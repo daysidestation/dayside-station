@@ -1,0 +1,150 @@
+# Fitness Hardware Manager
+
+Proposed specification · 28 December 2026
+
+## Problem and outcome
+
+A garage workout can display heart rates while half its receiver coverage is gone. A healthy WebSocket and a running service concealed two stale USB handles. Restarting the sensor bridge restored one radio. The second still failed USB identification. The person at the TV could see intermittent readings but had no way to tell which physical receiver had failed.
+
+Fitness should answer three questions from the TV in under ten seconds.
+
+1. What should be connected here, and what is actually usable?
+2. Which physical device, port, service or signal path needs attention?
+3. What has already been tried, and which safe checks can I run without interrupting the workout?
+
+The Linux station owns discovery and hardware operations. Fitness presents the local station's evidence. A build without this capability continues to run Fitness unchanged.
+
+## Experience
+
+Use one registered identity, `hardware-manager`, with two presentations following the [application registry](2026-12-28-application-registry-design.md).
+
+- **Widget** in Fitness settings and optionally a dashboard panel. Show a quiet summary while ready. Show the highest priority problem and counts during a fault. Select it to open the applet. No recurring toast, forced navigation or takeover of playback.
+- **Applet** opens in a right drawer from the Fitness home settings and the player sidebar's Settings → Hardware. Provide the same entry without requiring a workout. In immersive playback, use the existing sidebar invocation. Return to the exact caller, focus and scroll position on Back. Back from detail returns to the list first. Preserve player, timers, audio, workout, HR collection, governance and emergency controls.
+- **Inputs** support touch, arrows, Select and Back. A row has one focus stop. Use large text, labels and icons alongside color. Keep selected rows stable when USB addresses change. A new fault must never move focus onto an action.
+
+Illustrative display using fictional installation labels
+
+```text
+Hardware                         Checked 4 s ago
+ANT+ receivers                   Degraded · 1 of 2 scanning
+  A · TV stand · blue label      Scanning · packets 1 s ago
+  B · Bike wall · yellow label   USB identification failed ›
+Display                          Ready · 1080p 60 Hz
+Camera                           Present · idle
+Microphone                       Ready · selected
+TV serial control                Open · last reply 32 s ago
+Keypads                          2 of 2 bound
+All connected hardware           12 devices · 2 hubs          ›
+                                 [Check again]          [Back]
+```
+
+Detail shows a human label, model, physical chain (machine → hub label → socket number), expected role, current evidence at each layer, last known good time, last change, next automatic retry and recent recovery results. Show the most specific supported explanation. For example, “USB identification timed out. The other receiver is still scanning.” If an identity is inferred from a previously mapped port, say “Last seen here”. If no label is known, show the hub path and nearby identified siblings. Never invent a physical location. A commissioned label or diagram must distinguish two visually identical receivers without unplugging one. Highlight the active row when a physical connect event occurs.
+
+## Build contract and identity
+
+Extend the validated Linux module descriptors and the target manifest consumed by [package.mjs](../../../__platforms/linux/package.mjs). Compile a versioned hardware expectation list beside the unit and package metadata in `selection.json`. Today the union of module `usb` IDs describes compatible products. It cannot express quantity, optionality, distinct roles or expected topology. Keep that field compatible. Modules declare supported probes, roles and operations. A device profile selects the actual expectations. Example of the proposed target section follows.
+
+```yaml
+hardware:
+  version: 1
+  roles:
+    - id: ant
+      provider: fitness/sensor-bridge
+      kind: ant-receiver
+      required: 2
+      minimumUsable: 1
+      match: {usbIds: ['0fcf:1008', '0fcf:1009']}
+      slots: [ant-a, ant-b]
+    - {id: camera, kind: video-input, required: 1, minimumUsable: 1}
+    - {id: microphone, kind: audio-input, required: 1, minimumUsable: 1}
+    - {id: display, kind: display-output, required: 1, minimumUsable: 1}
+    - {id: tv-control, kind: serial, required: 1, minimumUsable: 1}
+```
+
+Reject duplicate slot IDs, unsupported kinds or operations, missing providers, impossible counts and invalid selectors at build time. A missing expectation list on an older release means inventory only. Never learn the expected count from a degraded boot. The garage profile requires two independently open scanning radios. One is sufficient to continue a workout.
+
+Keep serials, port bindings, room labels and optional physical diagrams in private installation data under /etc/dayside, set during commissioning or by a trusted backend operator. Exclude them from distributable builds. Bind by unique verified device identity first, then validated controller and hub port chain plus compatible product. A USB bus address, tty number or camera index is transient. Repeated serials, moved devices and ambiguous matches must be visible. Never assign one receiver to two slots. Group composite devices by physical parent, allowing a webcam and its microphone to supply distinct functions. An unexpected occupant disarms repair at that location. Preserve the missing expected row and show the new device separately.
+
+## Linux evidence
+
+A packaged collector observes changes through udev and reconciles every 10 seconds. It reads bounded, typed findings from the services that own devices. Publish snapshots atomically under /run/dayside-health using a dedicated hardware subdirectory separate from existing summary files. The Electron process reads sanitized output as the device account. Keep privileged probes and repair inside narrowly scoped native services. No new LAN listener.
+
+| Surface | Evidence required | What distinguishes a fault |
+| --- | --- | --- |
+| All USB ports, hubs and devices | Controller, parent chain, USB 2/3 peer mapping, model, driver, attach state and last enumeration error | Physically disconnected, connected but unidentifiable, occupied by another device, or controller unavailable |
+| ANT+ | Expected slot, current node, bridge's matching live descriptor, scanner startup result and last packet per receiver | Deleted handle, unopened device, scan failure or lost redundancy even with a healthy socket |
+| Heart rate and cadence | Per-receiver packet counts before deduplication, gap lengths, last usable sample, frozen counter and rejected-value counts | Separate packet loss, repeated stale data, missing reading and display timeout |
+| Webcam and capture devices | V4L2 capabilities, selected source, permission, current owner and last frame time when active | A device file alone cannot prove frames are arriving |
+| Microphones and speakers | ALSA and PipeWire device, active route, mute, availability and stream progress | Distinguish mute, wrong input, idle, busy and stalled |
+| Displays and TV | DRM connector, active X11 or Sway output, actual and expected mode, refresh, link and independent TV power evidence | A running kiosk does not prove the panel is displaying it |
+| Serial adapters | Stable USB binding, port ownership, configured TV mapping and last successful protocol response | Separate enumeration, open handle and confirmed communication |
+| Input and other hardware | Keypads, remotes, gamepads, Bluetooth adapters, fingerprint reader, storage, network and unclassified peripherals | Report service binding, missing runtime dependencies, crash loops and unsupported tests. Never expose fingerprints, keystrokes, file contents or network secrets |
+
+Include all detected peripherals in the topology even when no corresponding module is installed. Label unsupported evidence “Unknown”. A probe must not open an exclusive serial stream, capture audio or video, initiate pairing or claim a live sensor. Read existing owner evidence. Sample rate and signal information must respect recording isolation. For ANT+ log measured RSSI per receiver and anonymous source only when the driver supplies a fresh valid value. Show dBm only for a verified unit. Use “Signal strength unavailable” otherwise. Never substitute BLE measurements, infer dBm from missing packets or diagnose the wearer's health. Retain aggregate one-minute buckets for 24 hours with a 20-minute view aligned to recovery events. No raw biometrics or recordings in the hardware history.
+
+## State and freshness
+
+A slot carries independent presence, binding, functional evidence and freshness. Count a radio as usable only after a matching live handle and successful scanner start. An idle transmitter is normal. Keep missing, unknown, faulted and idle distinct. Compute each role against its own minimum. A failed role never blocks unrelated functions.
+
+| Evidence | Summary | Allowed response |
+| --- | --- | --- |
+| 2 of 2 scanning, no straps broadcasting | Ready · idle | Observe |
+| 1 of 2 scanning | Degraded · reduced coverage | Preserve the healthy radio and investigate the other slot |
+| 0 of 2 scanning with current evidence | Unavailable | Attempt bounded recovery and show reason |
+| Report absent, unsupported or stale | Unknown · last checked time | Recheck only, never report green |
+| Recovery running | Show prior state with progress | Deduplicate requests and verify before declaring success |
+
+Mark a local probe stale after 30 seconds without an observation. Mark remote delivery stale after 60 seconds without a report. Use server receipt time plus sample age to handle clock skew. Sequence by boot ID and increasing revision. Reject late results from earlier boots. Persist the last good timestamp and bounded incident history across collector restarts. Keep the last snapshot visible with its age during transport loss. A lost device authorization instead closes the view and displays only the standard spinning sun.
+
+## APIs and delivery
+
+Extend [the outbound station reporter](../../../__platforms/linux/terminal/reporter.mjs) and [machine reader](../../../__platforms/linux/terminal/machine.mjs). The primary screen reports machine hardware once for the host through existing `POST /api/v1/device/station/report`. Negotiate an optional `hardware.v1` capability and validate the new report field on both ends. Preserve older reporters and readers. Associate additional screens only through backend-owned host membership. Use the paired station identity, never a query-selected device ID.
+
+Proposed same-origin API operations, subject to the repository's [API contract process](../../../__docs/runbooks/api-contract-playbook.md)
+
+| Operation | Contract |
+| --- | --- |
+| GET /api/v1/device/station/hardware | Redacted snapshot of the caller's host. Include revision, age, counts, slots, topology, reasons and permitted actions. Support ETag and private no-store responses. |
+| GET /api/v1/device/station/hardware/history?slot=ant-b&minutes=20 | Bounded history for a local slot, 1–1440 minutes. Return gaps in evidence explicitly. |
+| POST /api/v1/device/station/hardware/check | Coalesce a read-only rescan. Accept an optional declared slot and current revision. Return 202 with an operation ID. |
+| POST /api/v1/device/station/hardware/recover | Request the local policy's predefined recovery for an eligible slot. Disabled by default. Accept only slot, expected revision and idempotency key. |
+| GET /api/v1/device/station/hardware/operations/{id} | Caller-bound progress, refusal reason, verification result and new revision. Expire after ten minutes. |
+
+Example excerpt from the proposed snapshot
+
+```json
+{
+  "schema": "hardware.v1", "revision": "boot7.184", "ageMs": 4100,
+  "roles": [{"id":"ant","expected":2,"usable":1,"state":"degraded"}],
+  "slots": [
+    {"id":"ant-a","presence":"present","binding":"open","function":"scanning","actions":["check"]},
+    {"id":"ant-b","presence":"unidentified","binding":"closed","function":"unknown",
+     "reason":"usb_descriptor_timeout","location":"Bike wall · port 3","actions":["check"]}
+  ]
+}
+```
+
+Render cached data immediately. Reuse the station command queue to wake a pending long poll for a check and send the new observation with its result. Coalesce simultaneous views across the host. Subscribe to authorized snapshot changes while open and unsubscribe on close. Return an explicit pending state after 5 seconds. Time out interactive requests after 30 seconds without claiming a hardware failure. Never replay a timed-out repair automatically. Reject invalid input, unauthorized callers, stale revisions, unknown slots, unavailable services and excess requests with 400, 401/403, 409, 404, 503 and 429 respectively. Never redirect to sign-in.
+
+## Control and recovery boundaries
+
+- Public access is read-only plus **Check again**. An operator may separately authorize **Request recovery** per station and role through backend policy. No public trust, account, enrollment, pairing, credential, unrestricted power or shell controls. An untrusted browser gets no inventory. Validate scope at both enqueue and execution.
+- The station chooses the operation. Never accept command strings, file paths, USB addresses, service names or arbitrary destinations from the browser. Use short-lived IDs, one in-flight action per host, audited decisions and a ten-second minimum between rescans. Recheck identity, topology, active use and permissions immediately before acting.
+- Share one recovery coordinator with automatic healing. For an enumerated receiver without a live handle, prefer attaching just that receiver. If only a bridge restart is available, defer it during a workout with a working peer. Preserve intentional stops, private recording and unrelated services. Suppress repeated attempts for at least five minutes. Only permit a targeted power retry when the hub advertises individual switching and the physical socket, parent and companion port have been verified. Persist the intended restoration before disabling a port. After interruption, re-enable only the same verified port on the same hub instance. Never cycle a shared hub, mounted storage, the active display or an ambiguous socket through Fitness. On a shared-power hub show “Automatic port reset unavailable” with the recovery reason.
+- Distinguish requested, running, deferred, verified, failed and unknown outcomes. For a returning radio verify recognition, live ownership and scanner readiness. Where a transmitter is active, show whether packets reached each receiver. On exhausted recovery show the affected physical label, last error and remote support reference. Keep one-radio service degraded until both are verified.
+
+## Delivery and acceptance
+
+1. Compile expectations and fixture-test identity reconciliation, composite devices, duplicate serials and stable physical labels. Install the collector in the Linux package. Check mixed versions, absent modules and rollback to the prior release.
+2. Register the report extension, scoped APIs and command handlers. Add the read-only Widget and Applet using [FitnessApp](../../../__app_modules/wellness/fitness/browser/FitnessApp.jsx), [FitnessPanels](../../../__app_modules/wellness/fitness/browser/FitnessScreenProvider.jsx) and [player sidebar](../../../__app_modules/wellness/fitness/browser/player/FitnessSidebar.jsx). Verify keypad navigation and a 1080p TV at viewing distance.
+3. Add policy-controlled requests only after testing denial, replay, cooldown, active use, device substitution and concurrent recovery. Roll out to a test host before a live gym.
+
+Release tests must demonstrate all of the following.
+
+- Boot with one of two expected receivers absent. The first report says 1 of 2 even without prior history. Identify the missing socket from installation data.
+- Replay two deleted USB handles, one new address and one descriptor timeout. Show the active socket independently of transport health. Recover the new address once. Keep the other fault visible. A successful command alone never clears it.
+- Reconnect the missing stick under a different device number. Restore 2 of 2 only when both scanners are ready. Swap in an unrelated device and verify no reset is sent.
+- Hold a steady BPM with an advancing beat count, then simulate frozen counts, radio silence and unavailable RSSI. The UI distinguishes all four. No hardware reset follows from a quiet strap.
+- Lose a camera stream, mute a microphone, remove a serial adapter, change a display mode and fail the keypad dependency. Each row identifies the affected layer without interrupting other functions.
+- Disconnect the station, replay stale reports, revoke access and try a cross-host request. Preserve age where authorized and never display a login or grant remote access.
+- Open and dismiss the Hardware drawer during active playback. Restore input focus and verify unchanged player position, session identity, timers and sensor collection.
