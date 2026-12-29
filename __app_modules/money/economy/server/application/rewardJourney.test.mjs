@@ -10,7 +10,7 @@ import { EarningsPreviewService } from './EarningsPreviewService.mjs';
 import { PayoutService } from './PayoutService.mjs';
 import { WeekCloseService } from './WeekCloseService.mjs';
 import { weeklyPreview } from './admin/WeeklyPreview.mjs';
-import { resolveRewardScope } from './rewardScope.mjs';
+import { resolveRewardScope } from '../api/rewardScope.mjs';
 
 const week = '2026-12-28';
 const learnerId = 'ari';
@@ -25,21 +25,23 @@ const policy = {
 const logger = { info() {}, warn() {}, debug() {}, error() {} };
 
 function start(dir, clock) {
-  const listUsers = () => [learnerId];
+  const listUsers = () => [learnerId, 'bea'];
   const configService = {
     getDefaultHouseholdId: () => 'home', getHouseholdAppConfig: () => policy, getHouseholdUsers: listUsers,
-    getUserProfile: id => id === learnerId ? { id } : null,
+    getUserProfile: id => listUsers().includes(id) ? { id } : null,
     getUserDir: id => join(dir, id), getHouseholdPath: rel => join(dir, rel),
   };
   const { economyService: economy, earnRulesService: rules, configProjection: config, weekTerms, market,
     contestResults } = createEconomyApi({ configService, timezone: 'UTC', clock, logger });
   const preview = new EarningsPreviewService({
     rules, weekTerms, clock, timezone: 'UTC', logger, contestResults,
-    learners: async () => [{ id: learnerId, name: 'Ari' }],
+    learners: async () => [{ id: learnerId, name: 'Ari' }, { id: 'bea', name: 'Bea' }],
     schoolEvidence: { schoolWeek: async () => ({}) },
     ringEvidence: { standings: async ({ fromMs, toMs }) => {
       const sessions = workout.startMs >= fromMs && workout.startMs < toMs ? [workout] : [];
-      return [{ learnerId, rings: sessions.length ? workout.rings : 0, sessions }];
+      return [{ learnerId, rings: sessions.length ? workout.rings : 0, sessions },
+        { learnerId: 'bea', rings: sessions.length ? 120 : 0,
+          sessions: sessions.map(session => ({ ...session, sessionId: 'walk', rings: 120 })) }];
     } },
     achievementEvidence: { week: async ({ week: window }) => ({
       learners: { ari: { milestones: { 'rings-lifetime': window.from === week
@@ -101,14 +103,25 @@ it('Reconcile every authorized surface', async ({ onTestFinished }) => {
   const before = structuredClone(first.ledger.transactions());
   const { postings } = await first.admin.settlement({ week });
   expect(first.ledger.transactions()).toEqual(before);
-  expect(postings.map(row => row.creditMicros).sort((a,b) => a-b)).toEqual([1000000, 6000000, 8200000]);
+  expect(postings.map(row => row.creditMicros).sort((a,b) => a-b)).toEqual([1000000, 1000000, 1200000, 6000000, 8200000]);
 
   now = '2027-01-03T23:30Z';
   await first.close.close({ weekId: week });
   const journal = structuredClone(first.ledger.transactions());
-  const credits = journal.flatMap(t => t.lines).filter(line => line.account === 'acct:ari:wallet:gold');
-  const posted = { creditMicros: credits.reduce((sum, line) => sum + Math.round(line.delta * 1e6), 0) };
-  expect(posted.creditMicros).toBe(15200000);
+  const credits = journal.flatMap(t => t.lines
+    .filter(line => line.account.endsWith(':wallet:gold'))
+    .map(line => {
+      const beneficiary = line.account.split(':')[1];
+      const week = t.links?.week ?? t.meta.legacy.meta.weekId;
+      const origin = journal.find(row => row.id === t.links?.source)?.meta.legacy;
+      const source = t.links?.award === 'Pearl' ? [week, beneficiary, origin.ruleId].join(':')
+        : origin?.meta.kind ?? t.meta.legacy.meta.from;
+      return { week, source, beneficiary, creditMicros: Math.round(line.delta * 1e6) };
+    }));
+  expect(credits).toHaveLength(postings.length);
+  for (const { week, source, beneficiary, creditMicros } of postings) {
+    expect(credits).toContainEqual({ week, source, beneficiary, creditMicros });
+  }
   expect(first.ledger.integrity()).toEqual([]);
   now = '2027-01-04T12:00Z';
   const restarted = start(dir, clock);

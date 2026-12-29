@@ -233,6 +233,7 @@ describe('Arcade rewards', () => {
     };
     await press(9);
     expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    await press();
     await press(9, 15);
     expect(document.activeElement).toBe(buy);
     expect(DaysideAPI).toHaveBeenCalledTimes(1);

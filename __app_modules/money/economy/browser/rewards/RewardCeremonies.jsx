@@ -45,7 +45,8 @@ function Surface({ surfaceClaims, events, options, surfaceId, presentation = 'to
       if (!muted && !describe(card)[2]) playCoinCue({ sound: 'school/_ux/coin.mp3' });
     }
     const timer = setTimeout(() => {
-      queue.finish();
+      // On member expiry, recompute a grouped amount before advancing.
+      if (Date.now() < card.expires) queue.finish();
       show(queue.next());
     }, Math.min(durations[presentation] ?? durations.toast, card.expires - Date.now()));
     return () => clearTimeout(timer);

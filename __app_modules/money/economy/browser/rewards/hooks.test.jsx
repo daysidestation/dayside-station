@@ -172,10 +172,12 @@ it('uses the server week for previous and filters participant names, standings a
     // An earlier server can still include its duplicate roster during rollout.
     rewards: { personal: { c: { silver: 12 } } },
     learners: [{ learnerId: 'a' }, { learnerId: 'c' }],
-    contests: [{ leaderIds: ['c'], holderIds: [], tied: true, contenderIds: ['a', 'c'], standings: [{ learnerId: 'c' }] }],
+    contests: [{ status: 'pending', holderIds: [], leaderIds: ['c'], contenderIds: ['c'], standings: [] },
+      { status: 'pending', leaderIds: ['c'], holderIds: [], tied: true, contenderIds: ['a', 'c'], standings: [{ learnerId: 'c' }] }],
   });
   expect(result.current.view.learners).toEqual([{ learnerId: 'a' }]);
-  expect(result.current.view.contests[0]).toMatchObject({ leaderIds: [], standings: [], tied: false });
+  expect(result.current.view.contests[0]).toMatchObject({ leaderIds: [], standings: [], status: 'unknown' });
+  expect(result.current.view.contests[1]).toMatchObject({ tied: true, contenderIds: ['a'] });
   expect(result.current.view).not.toHaveProperty('rewards');
   await answer(streams()[0], page('base'));
   act(wake);

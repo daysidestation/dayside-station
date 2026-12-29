@@ -227,3 +227,11 @@ it('projects outstanding prior Silver across rollover, debit interruption and la
   txns.push({ kind: 'spend', delta: -3, at: '2026-12-28T15:03:00Z' });
   expect(await read()).toEqual({ projected: 1, posted: 1, provisional: false });
 });
+
+it('preserves a joint result for a self projection and hides inaccessible winners', async () => {
+  const service = projection();
+  const self = id => service.view({ learnerId: id, scope: { subjects: [id], contexts: ['fitness'],
+    fields: ['identity', 'silver', 'rewards'], actions: ['earnings.history'] } });
+  expect((await self('a')).contests).toMatchObject([{ status: 'won', holderIds: ['a'], tied: true }]);
+  expect((await self('gone')).contests).toMatchObject([{ status: 'unknown', holderIds: [], leaderIds: [] }]);
+});

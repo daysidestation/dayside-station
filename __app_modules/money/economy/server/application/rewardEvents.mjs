@@ -143,9 +143,10 @@ export function createRewardEvents({ economy, config, board, contestResults, clo
       const baseline = event.type === 'medallion.earned' &&
         (previous?.week !== current.week || !previous.certificationSources.has(event.subjects[0]));
       if (previous && !baseline && !seen.has(id)) events.push(event);
-      seen.set(id, now);
+      // A cursor can stay live while a provider is offline for days.
+      seen.set(id, now + (event.transactionRef ? DAY : 7 * DAY));
     }
-    for (const [id, time] of seen) if (time < now - DAY) seen.delete(id);
+    for (const [id, expires] of seen) if (expires < now) seen.delete(id);
     const cursor = uuid();
     if (watermarks.size >= MAX_CURSORS) watermarks.delete(watermarks.keys().next().value);
     watermarks.set(cursor, { binding, live, expires: now + DAY, revision: scope.revision,

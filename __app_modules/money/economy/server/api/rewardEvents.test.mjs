@@ -203,3 +203,20 @@ it('keeps payments and last week’s contests in the committed area when rules c
     expect.objectContaining({ type: 'gem.shared', week: '2026-12-21', subjects: ['a','b'] }),
   ]));
 });
+
+it('remembers certifications through a multi-day evidence outage with live cursors', async () => {
+  const { state, read } = fixture();
+  const original = { key: 'old', day: week, level: 'silver' };
+  state.learner.certifications = [original];
+  let { cursor } = (await read(undefined, 'earnings').expect(200)).body;
+  delete state.learner.certifications;
+  for (let i = 0; i < 3; i++) {
+    state.now += 12 * 3600000;
+    const next = (await read(cursor, 'earnings').expect(200)).body;
+    expect(next.reset).toBe(false);
+    cursor = next.cursor;
+  }
+  state.learner.certifications = [original, { key: 'new', day: week, level: 'gold' }];
+  expect((await read(cursor, 'earnings').expect(200)).body.events)
+    .toMatchObject([{ type: 'medallion.earned', ruleId: 'medallions-gold' }]);
+});

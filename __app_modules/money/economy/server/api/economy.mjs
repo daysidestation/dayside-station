@@ -1,4 +1,4 @@
-import { resolveRewardScope } from '../application/rewardScope.mjs';
+import { resolveRewardScope } from './rewardScope.mjs';
 import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
@@ -19,7 +19,7 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  *   POST /users/:userId/sessions                        → { userId, sessionId, balance, drainPerSecond }
  *   POST /users/:userId/sessions/:sessionId/settle      → { userId, balance, depleted }   (coins = CUMULATIVE consumed)
  *   POST /users/:userId/sessions/:sessionId/close       → { userId, balance }             (coins = CUMULATIVE consumed)
- *   GET  /users/:userId/bank                            → { studyDay, balances, history, pass: {[privilege]}, offers, weekEndsAt, weekEndsOn }
+ *   GET  /users/:userId/bank                            → { studyDay, balances, history, settlement, pass: {[privilege]}, offers, weekEndsAt, weekEndsOn }
  *   POST /users/:userId/passes                {privilege, coin}            → { userId, pass, balances }
  *   POST /users/:userId/passes/:passId/consume {playedMs}                   → { userId, pass, duplicate }
  *   POST /users/:userId/passes/:passId/refund  {playedMs, reason}           → { userId, pass, refunded, duplicate, balances }
@@ -53,7 +53,7 @@ const refusingRoute = (statuses) => (fn) => asyncHandler(async (req, res, next) 
 const passRoute = refusingRoute(PASS_STATUS);
 const adjustRoute = refusingRoute(ADJUST_STATUS);
 
-export function createEconomyRouter({ economyService, bankService = null, rewardEvents = null, displayLearners = () => [], logger = console }) {
+export function createEconomyRouter({ economyService, bankService = null, bankSettlement = null, rewardEvents = null, displayLearners = () => [], logger = console }) {
   if (!economyService) throw new Error('createEconomyRouter requires economyService');
   const router = express.Router();
 
@@ -116,7 +116,20 @@ export function createEconomyRouter({ economyService, bankService = null, reward
       if (req.screen?.shared && (!req.rewardSubjects?.().includes(req.params.userId)
           || !(await displayLearners()).includes(req.params.userId))) return res.sendStatus(403);
       const bank = await bankService.bank(req.params.userId);
-      res.set('Cache-Control', 'no-store').json(req.screen?.shared ? { balances: { silver: bank.balances.silver } } : bank);
+      res.set('Cache-Control', 'no-store');
+      if (req.screen?.shared) return res.json({ balances: { silver: bank.balances.silver } });
+      if (!bankSettlement || bank.mode !== 'live' || req.accessData?.projectionId !== 'economy.history.response') {
+        return res.json(bank);
+      }
+      let settlement = null;
+      try {
+        const scope = resolveRewardScope(req, { operation: '/economy/users/:userId/bank', action: 'economy.history' });
+        settlement = await bankSettlement({ scope, learnerId: req.params.userId });
+      } catch (error) {
+        // Missing evidence must not take down the independently authorized ledger.
+        logger.warn?.('economy.bank.settlement-unavailable', { status: error.status });
+      }
+      res.json({ ...bank, settlement });
     }));
   }
 

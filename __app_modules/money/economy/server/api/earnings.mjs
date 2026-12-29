@@ -24,7 +24,7 @@
  * the current one. Use cases arrive built (api-no-apps / api-no-domains).
  */
 import express from 'express';
-import { resolveRewardScope } from '../application/rewardScope.mjs';
+import { resolveRewardScope } from './rewardScope.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
 export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnings = null, rewardsBoard = null, logger = console } = {}) {

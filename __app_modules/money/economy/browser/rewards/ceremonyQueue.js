@@ -33,7 +33,7 @@ function visibleCard(group, now) {
   if (!first) return null;
   const field = first.type === 'pearl.progressed' ? 'delta' : 'amount';
   const total = group.members.reduce((sum, event) => sum + event[field], 0);
-  const expires = Math.max(...group.members.map(event => event.expires));
+  const expires = Math.min(...group.members.map(event => event.expires));
   group.card = { ...first, [field]: Number(total.toFixed(6)), expires, cue: group.cue };
   return group.card;
 }

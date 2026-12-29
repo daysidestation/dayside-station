@@ -1,6 +1,6 @@
 .school-rewards-modal {
   box-sizing: border-box;
-  width: min(calc(100% - 1rem), 68rem);
+  width: min(calc(100% - 1rem), 80rem);
   height: fit-content;
   max-width: 100%;
   max-height: min(calc(100% - 1rem), 52rem);
@@ -18,7 +18,15 @@
   &__body {
     overflow: auto;
     overscroll-behavior: contain;
-    padding: 1rem;
+    padding: .35rem;
+  }
+  .economy-collection {
+    padding: .65em;
+    .ec-weekly { flex: 1 1 14em; }
+    .ec-heading { margin-bottom: .55em; }
+    .ec-panel { padding: .75em; }
+    .ec-body, .ec-personal, .ec-goals, .ec-contests { gap: .6em; }
+    .ec-grid[data-density="dense"] { --size: 3.5em; gap: .3em; }
   }
   footer {
     display: flex;
@@ -27,11 +35,22 @@
     gap: .75rem;
     padding: .5rem 1rem;
     border-top: 1px solid var(--ds-border);
-    button { min-height: 44px; }
+    button {
+      min-height: 44px;
+      padding: .55em 1.2em;
+      border: 1px solid var(--ds-border, transparent);
+      border-radius: .8em;
+      background: var(--ds-surface-alt, color-mix(in srgb, currentColor 8%, var(--ds-background)));
+      color: inherit;
+      font: 600 1.125rem "Roboto Condensed", sans-serif;
+      cursor: pointer;
+      &:hover { background: color-mix(in srgb, currentColor 16%, var(--ds-background)); }
+      &:focus-visible { outline: 3px solid var(--ds-accent, currentColor); outline-offset: 2px; }
+    }
   }
 }
 .school-rewards-scrim > .school-rewards-modal {
   display: flex;
-  width: min(100%, 68rem);
+  width: min(100%, 80rem);
   max-height: min(100%, 52rem);
 }

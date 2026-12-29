@@ -21,7 +21,7 @@ export default function RewardsChest({ learnerId, name, onOpen, onBeginOpening, 
       <RewardChest name={name} available={view?.wallet?.available} onOpen={onOpen} disabled={disabled} />
     </span>
     <RewardCeremonies surfaceId="school-board" presentation="toast" paused={paused}
-      muted={coinCeremony?.volume === 0 || [false, '', 'none'].includes(coinCeremony?.sound)}
+      muted={coinCeremony?.volume === 0 || coinCeremony?.sound === false || ['', 'none'].includes(coinCeremony?.sound?.toString().trim().toLowerCase())}
       options={{ ...options, learners: view?.learners, mode: view?.mode, enabled: coinCeremony?.enabled !== false }} />
   </>;
 }

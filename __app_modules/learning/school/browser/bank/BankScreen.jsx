@@ -1,3 +1,4 @@
+import { SettlementPreview } from '../../../../../frontend/src/lib/economy/RewardCollection.jsx';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 /**
@@ -8,8 +9,8 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
  * THREE TABS. The screen's primary job is "here is the balance, how did it get
  * here", so History opens first and the other two are a tap away:
  *
- *   1. History. The balances (silver "becomes gold in N days"; gold and gems
- *      "yours for good"), then the ledger as a table grouped by day
+ *   1. History. The balances (silver "becomes gold in N days"; Gold savings
+ *      and priced Gems), Sunday deposit and the ledger as a table grouped by day
  *      (`BankLedger.jsx`). Earnings are paid in as they are earned, so the
  *      ledger is the whole story: there is no "not yet paid" panel.
  *   2. How to earn. Today's remaining work: the next sheet (`/next`) and the
@@ -218,9 +219,13 @@ export default function BankScreen({ learner, bankScopeKey, onExit, idleTimeoutS
                   <StatCard
                     label={coinLabel(<GemIcon className="school-bank-screen__stat-icon" />, 'Gems')}
                     value={coinFigure(data.balances.gems)}
-                    trend="yours for good"
+                    trend="Priced Gems become Gold on Sunday"
                   />
                 </section>
+                {data.settlement && <section className="school-bank-screen__section" aria-label="Sunday deposit">
+                  <h3 className="school-bank-screen__heading">Sunday deposit</h3>
+                  <SettlementPreview settlement={data.settlement} />
+                </section>}
                 <section className="school-bank-screen__section school-bank-screen__history" aria-label="History" data-testid="bank-history">
                   <LedgerTable history={data.history} now={at} />
                 </section>

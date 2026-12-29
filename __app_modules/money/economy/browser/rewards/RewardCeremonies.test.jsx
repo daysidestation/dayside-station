@@ -278,3 +278,15 @@ it('recomputes an interrupted group without playing a second cue', async () => {
   expect(current().textContent).toContain('3 Silver');
   expect(playCoinCue).toHaveBeenCalledTimes(1);
 });
+
+it('removes an expired member of an active group without replaying its cue', async () => {
+  await mount();
+  await deliver({ ...paid, occurredAt: new Date(Date.parse(now) - 899000).toISOString() },
+    { ...paid, id: 'paid-2', transactionRef: 'paid-2' });
+  expect(current().textContent).toContain('4 Silver');
+  tick(1000);
+  expect(current().textContent).toContain('2 Silver');
+  expect(playCoinCue).toHaveBeenCalledTimes(1);
+  tick();
+  expect(current()).toBeNull();
+});

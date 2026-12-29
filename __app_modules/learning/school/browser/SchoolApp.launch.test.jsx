@@ -774,7 +774,7 @@ describe('SchoolApp — the bank door opens one kid\'s bank on the locked panel'
     earningsRosterMock.mockReset().mockImplementation(async () => pricedKid1());
     bankOpenMock.mockReset().mockResolvedValue({ ok: true, status: 200, data: { launchTarget: BANK_TARGET } });
     economyBankMock.mockReset().mockResolvedValue({ ok: true, status: 200, data: {
-      mode: 'live', balances: { silver: 6, gold: 3, gems: 0 }, history: [], pass: {}, offers: {},
+      mode: 'live', settlement: { projected: 1.6, posted: 0, provisional: true }, balances: { silver: 6, gold: 3, gems: 0 }, history: [], pass: {}, offers: {},
       weekEndsAt: null, weekEndsOn: null, studyDay: '2026-09-07',
     } });
     window.history.replaceState({}, '', '/');
@@ -846,6 +846,7 @@ describe('SchoolApp — the bank door opens one kid\'s bank on the locked panel'
     expect(bankOpenMock).toHaveBeenCalledWith(expect.objectContaining({ learnerId: 'kid1' }));
     expect(economyBankMock).toHaveBeenCalledWith('kid1');
     expect(bank).toHaveTextContent('Alpha');
+    expect(await within(bank).findByLabelText('Sunday deposit')).toHaveTextContent(/Estimated deposit.*1.6.*Gold.*Posted.*0/);
     expect(await screen.findByTestId('bank-balances')).toHaveTextContent('6');
     expect(screen.queryByTestId('selfservice-keypad')).toBeNull();
     expect(screen.queryByRole('dialog', { name: "Alpha's rewards" })).toBeNull();

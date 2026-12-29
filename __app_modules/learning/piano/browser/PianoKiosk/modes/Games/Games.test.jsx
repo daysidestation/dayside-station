@@ -186,14 +186,14 @@ function Navigator({ to }) {
 // Pass an explicit roster to exercise the `schoolLearner` wiring itself.
 function gamesTree(
   initialEntry = '/games', currentUser = 'guest', config = testConfig, navTargets = [],
-  users = [{ id: currentUser, name: currentUser }],
+  users = [{ id: currentUser, name: currentUser }], interrupted = false,
 ) {
   return (
     <MemoryRouter initialEntries={[initialEntry]}>
       <ActivePianoProvider pianoId="test" basePath="" config={config}>
         <PianoUserContext.Provider value={{ currentUser, currentProfile: { id: currentUser, name: currentUser }, users }}>
           <PianoMidiProvider>
-            <PianoRewardCeremonies />
+            <PianoRewardCeremonies interrupted={interrupted} />
             {navTargets.map((to) => <Navigator key={to} to={to} />)}
             <Routes>
               <Route path="sheetmusic/*" element={<div>Score</div>} />
@@ -395,9 +395,9 @@ describe('Games mode', () => {
 
 describe('Piano rewards', () => {
   const session = { state: 'signed-in', householdId: 'home', accountId: 'user', personId: 'a', sessionId: 's' };
-  const tree = (player = 'a', path = '/games') => (
+  const tree = (player = 'a', path = '/games', interrupted = false) => (
     <AccessSessionContext.Provider value={session}>
-      {gamesTree(path, player, testConfig, ['/games', '/games/probe-game', '/sheetmusic/piece'])}
+      {gamesTree(path, player, testConfig, ['/games', '/games/probe-game', '/sheetmusic/piece'], undefined, interrupted)}
     </AccessSessionContext.Provider>
   );
   const contest = { contestId: 'chess', label: 'Chess', activity: 'chess-level', contexts: ['arcade', 'piano'],
@@ -434,6 +434,18 @@ describe('Piano rewards', () => {
   }
 
   const visibleEvents = () => Array.from(document.querySelectorAll('[data-event-id]'), node => node.dataset.eventId);
+
+  it('waits for an interrupted menu and requests one fresh collection on entry', async () => {
+    const root = render(tree('a', '/games', true));
+    await screen.findByText('Practice days');
+    const reads = daysideApi.mock.calls.filter(([url]) => url.includes('earnings/rewards'));
+    expect(reads).toHaveLength(1);
+    expect(reads[0][0]).toContain('fresh=1');
+    await earnMedallion();
+    expect(visibleEvents()).toEqual([]);
+    root.rerender(tree());
+    expect(visibleEvents()).toEqual(['medallion-1']);
+  });
 
   it('Respect the performance boundary', async () => {
     render(tree('a', '/sheetmusic/piece'));

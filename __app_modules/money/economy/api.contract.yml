@@ -115,13 +115,7 @@ components:
             trophyUnavailable: {type: boolean}
         actions: {type: array, items: {type: string}}
         settlement:
-          type: [object, "null"]
-          required: [projected, posted, provisional]
-          additionalProperties: false
-          properties:
-            projected: {type: [number, "null"]}
-            posted: {type: [number, "null"]}
-            provisional: {type: boolean}
+          $ref: "#/components/schemas/RewardSettlement"
       if:
         properties:
           actions: {contains: {const: room.view}}
@@ -132,6 +126,14 @@ components:
           settlement: {type: "null"}
           achievements: {type: "null"}
           period: {properties: {spent: {type: "null"}}}
+    RewardSettlement:
+      type: [object, "null"]
+      required: [projected, posted, provisional]
+      additionalProperties: false
+      properties:
+        projected: {type: [number, "null"]}
+        posted: {type: [number, "null"]}
+        provisional: {type: boolean}
     RewardGoal:
       type: object
       required: [ruleId, activity, contexts, label, state, progress, target, unit, awardedAmount, offeredAmount, stone, color, value]
@@ -936,10 +938,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
   http:
-    description: "Read folded balance, history and pass offers."
+    description: "Read folded balance, history, pass offers and the personal Sunday deposit estimate. Shared displays receive Silver only."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"userId": {"type": "string"}, "mode": {"type": "string"}, "studyDay": {"type": "string"}, "balances": {"$ref": "#/components/schemas/Balances"}, "history": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "at": {"type": "string"}, "kind": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}, "source": {"type": "string"}, "label": {"type": "string"}, "detail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "legs": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "delta": {"type": "number"}}, "required": ["currency", "delta"]}}, "balanceAfter": {"$ref": "#/components/schemas/Balances"}}, "required": ["text", "at", "kind", "ids", "source", "label", "detail", "legs", "balanceAfter"]}}, "pass": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/PassState"}}, "offers": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object", "properties": {"coin": {"type": "string"}, "price": {"type": "number"}, "affordable": {"type": "boolean"}}, "required": ["coin", "price", "affordable"]}}}, "weekEndsAt": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "number"}]}, {"type": "null"}]}, "weekEndsOn": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["userId", "mode", "studyDay", "balances", "history", "pass", "offers", "weekEndsAt", "weekEndsOn"]}, {"title": "Shared display", "type": "object", "properties": {"balances": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"], "additionalProperties": false}}, "required": ["balances"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"userId": "kid", "mode": "live", "studyDay": "2026-11-25", "balances": {"silver": 20, "gold": 0, "gems": 0}, "history": [], "pass": {"piano.games": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "active", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}}, "offers": {"piano.games": [{"coin": "silver", "price": 3, "affordable": true}]}, "weekEndsAt": null, "weekEndsOn": null}}, "sharedDisplay": {"value": {"balances": {"silver": 4}}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"settlement": {"$ref": "#/components/schemas/RewardSettlement"}, "userId": {"type": "string"}, "mode": {"type": "string"}, "studyDay": {"type": "string"}, "balances": {"$ref": "#/components/schemas/Balances"}, "history": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "at": {"type": "string"}, "kind": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}, "source": {"type": "string"}, "label": {"type": "string"}, "detail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "legs": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "delta": {"type": "number"}}, "required": ["currency", "delta"]}}, "balanceAfter": {"$ref": "#/components/schemas/Balances"}}, "required": ["text", "at", "kind", "ids", "source", "label", "detail", "legs", "balanceAfter"]}}, "pass": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/PassState"}}, "offers": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object", "properties": {"coin": {"type": "string"}, "price": {"type": "number"}, "affordable": {"type": "boolean"}}, "required": ["coin", "price", "affordable"]}}}, "weekEndsAt": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "number"}]}, {"type": "null"}]}, "weekEndsOn": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["userId", "mode", "studyDay", "balances", "history", "pass", "offers", "weekEndsAt", "weekEndsOn"]}, {"title": "Shared display", "type": "object", "properties": {"balances": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"], "additionalProperties": false}}, "required": ["balances"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"settlement": {"projected": 2, "posted": 0, "provisional": true}, "userId": "kid", "mode": "live", "studyDay": "2026-11-25", "balances": {"silver": 20, "gold": 0, "gems": 0}, "history": [], "pass": {"piano.games": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "active", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}}, "offers": {"piano.games": [{"coin": "silver", "price": 3, "affordable": true}]}, "weekEndsAt": null, "weekEndsOn": null}}, "sharedDisplay": {"value": {"balances": {"silver": 4}}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -1613,7 +1615,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
   http:
-    description: "Read folded balance, history and pass offers."
+    description: "Read folded balance, history, pass offers and the personal Sunday deposit estimate. Shared displays receive Silver only."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *response21

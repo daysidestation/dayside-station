@@ -99,7 +99,7 @@ it('offers scoped sign-in without bank access for a face selection', async () =>
   expect(DaysideAPI).not.toHaveBeenCalled();
   expect(bank).not.toHaveBeenCalled();
 });
-it.each([[undefined, 1], ['none', 0], ['', 0]])('shows a repeated payment once and respects sound %j', async (sound, cues) => {
+it.each([[undefined, 1], ['none', 0], ['NoNe', 0], ['', 0]])('shows a repeated payment once and respects sound %j', async (sound, cues) => {
   render(<Host sound={sound} />);
   await act(async () => {});
   const paid = { id: 'paid', type: 'silver.earned', transactionRef: 't', ruleId: 'math', occurredAt: new Date().toISOString(),

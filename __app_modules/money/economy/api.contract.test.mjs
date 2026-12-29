@@ -99,6 +99,7 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
       const workoutEarnings = new WorkoutEarningsService({ preview, economy: api.economyService, config: api.configProjection, rewardsBoard, logger });
       rt.bindAdmin({ earnRules: api.earnRulesService, earningsPreview: preview });
       api.useEarningsQuote(preview);
+      api.useRewardsBoard(rewardsBoard);
       api.useRewardEvents(createRewardEvents({ board: rewardsBoard, economy: api.economyService, config: api.configProjection,
         contestResults: api.contestResults, clock: () => now }));
       const app = express().set('trust proxy', 'loopback');
@@ -525,6 +526,7 @@ it('validates each restricted display response against its registered schema', a
     const { body } = await get(path).expect(200);
     const schema = document.paths[template].get.responses['200'].content['application/json'].schema;
     expect(validateApiPayload(schema, body, document), path).toEqual([]);
+    if (path.endsWith('/bank')) expect(body).toEqual({ balances: { silver: 0 } });
     const display = schema.anyOf[1];
     expect(validateApiPayload(display, body, document), path).toEqual([]);
     expect(validateApiPayload(display, { ...body, history: [] }, document), path).not.toEqual([]);
@@ -544,10 +546,16 @@ it('validates each restricted display response against its registered schema', a
   await get(path + '?week=2026-02-30').expect(400);
   await get(economy + '/users/parent/bank').expect(403);
   f.actor('kid');
+  const bank = await f.invoke('get', economy + '/users/kid/bank', economy + '/users/{userId}/bank');
+  expect(bank.settlement).toMatchObject({ posted: 0 });
+  f.grants.splice(f.grants.findIndex(g => g.id === 'economy.historykid'), 1);
+  await f.call.get(economy + '/users/kid/bank').expect(403);
+  await f.call.head(economy + '/users/kid/bank').expect(403);
   for (const [context, ruleId] of [['fitness','pearl-ring-days'], ['piano','pearl-piano-practice'], ['school','pearl-explorer']]) {
     const own = await f.invoke('get', path + '?context=' + context + '&week=2026-12-28&learnerId=kid', path);
     expect(own.goals.map(g => g.ruleId)).toContain(ruleId);
     expect(own.wallet).not.toHaveProperty('gold');
+    expect(own.settlement).toBeNull();
     expect(own.learners.map(l => l.learnerId)).toEqual(['kid']);
     expect(validateApiPayload(schema, { ...body, goals: own.goals }, document)).not.toEqual([]);
   }

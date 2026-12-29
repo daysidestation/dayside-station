@@ -103,7 +103,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   market.bindAdmin({ economy: economyService, listUsers: () => configProjection.users() });
   // Each week's contest winners, recorded before anyone is paid. One instance:
   // the preview and the payout must share its write queue.
-  let rewardEvents;
+  let rewardEvents, rewardsBoard;
   const contestResults = new YamlContestResultsStore({ configService, clock, logger,
     onDecided: () => rewardEvents?.contestDecided() });
   if (ledgerStore === 'journal') market.jobs?.useContestResults?.(contestResults);
@@ -129,6 +129,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   let earningsQuote = null;
   const displayLearners = () => earningsQuote?.displayLearners?.() ?? [];
   const router = createEconomyRouter({ economyService, bankService, displayLearners, logger,
+    bankSettlement: async args => (await rewardsBoard?.view(args))?.settlement ?? null,
     rewardEvents: { read(args) {
       if (!rewardEvents) throw Object.assign(new Error('Rewards unavailable'), { status: 503 });
       return rewardEvents.read(args);
@@ -137,6 +138,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   router.use('/market', market.router);
   return {
     economyService, earnRulesService, weekTerms, contestResults, bankService, configProjection, studyCalendar, ledgerStore,
+    useRewardsBoard(service) { rewardsBoard = service; },
     useRewardEvents(service) { rewardEvents = service; },
     useEvidenceLabels(fn) { evidenceLabels = typeof fn === 'function' ? fn : null; },
     useSheetRewards(fn) { sheetRewards = typeof fn === 'function' ? fn : null; },

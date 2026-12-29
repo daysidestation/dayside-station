@@ -32,9 +32,9 @@ export function Avatar({ id, learners }) {
 
 const captions = { leading: 'Leading', tied: 'Tied lead', won: 'Won', shared: 'Shared win',
   empty: 'Open', unavailable: 'Unavailable', unclaimed: 'Unclaimed' };
-function result({ status, holderIds, contenderIds }) {
-  if (status === 'won') return { state: holderIds.length > 1 ? 'shared' : 'won', ids: holderIds };
-  if (status === 'pending') return { state: contenderIds.length > 1 ? 'tied' : contenderIds.length ? 'leading' : 'empty', ids: contenderIds };
+function result({ status, holderIds, contenderIds, tied }) {
+  if (status === 'won') return { state: tied || holderIds.length > 1 ? 'shared' : 'won', ids: holderIds };
+  if (status === 'pending') return { state: tied || contenderIds.length > 1 ? 'tied' : contenderIds.length ? 'leading' : 'empty', ids: contenderIds };
   return { state: status === 'unclaimed' ? status : 'unavailable', ids: [] };
 }
 

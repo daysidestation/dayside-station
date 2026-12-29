@@ -171,9 +171,8 @@ const pianoScope = learnerId => ({ context: 'piano', audience: 'personal', learn
 const appliesToPiano = activity => activity.contexts.includes('piano');
 
 function PianoCollection({ learnerId }) {
-  const { view, error, refresh } = useRewards(pianoScope(learnerId));
-  // A game may have just finished. Bypass the minute-shared evidence on return.
-  useEffect(() => { refresh(); }, [refresh]);
+  // A game may have just finished. Request fresh evidence on the first read.
+  const { view, error } = useRewards({ ...pianoScope(learnerId), fresh: true });
   if (!view || view.mode === 'off' || view.learnerId !== learnerId) return null;
   const scoped = { ...view, goals: view.goals.filter(appliesToPiano), contests: view.contests.filter(appliesToPiano) };
   return <RewardCollection view={scoped} error={error} context="piano" layout="compact"

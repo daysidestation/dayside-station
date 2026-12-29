@@ -62,14 +62,14 @@ it.each([0, 1, 9, 13])('renders %i competitions once with a long label', count =
 });
 
 it('uses contenders, keeps wins separate and preserves unavailable results', () => {
-  const contests = [race, { ...race, contenderIds: [] }, { ...race, contenderIds: ['a'] },
+  const contests = [race, { ...race, status: 'won', holderIds: ['a'], tied: true }, { ...race, contenderIds: [] }, { ...race, contenderIds: ['a'] },
     { ...race, status: 'unclaimed' }, { ...race, status: 'unknown', value: null },
     { ...race, status: 'won', holderIds: ['b'] }].map((row, i) => ({ ...row, contestId: String(i) }));
   render(<Host view={{ ...view, contests, wallet: { available: null } }} interaction="display" />);
   expect(screen.queryByRole('button')).toBeNull();
   expect(screen.getByLabelText('Available balance').textContent).toContain('Unavailable');
   expect(screen.getByLabelText('Weekly earnings').textContent).toContain('Unavailable Gems');
-  for (const state of ['empty','leading','tied','unclaimed','unavailable','won'])
+  for (const state of ['empty','leading','tied','unclaimed','unavailable','won','shared'])
     expect(document.querySelector('[data-state="' + state + '"]')).toBeTruthy();
 });
 

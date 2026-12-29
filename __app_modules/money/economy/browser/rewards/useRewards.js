@@ -1,3 +1,4 @@
+import { visibleContest } from '../../portable/contestVisibility.mjs';
 import { useCallback, useContext, useEffect, useSyncExternalStore } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { subscribeToken } from '@/lib/auth.js';
@@ -84,12 +85,7 @@ function narrow({ rewards: _retiredRoster, ...view }, participants) {
   const include = id => participants.includes(id);
   const visible = row => include(row.learnerId);
   return { ...view, learners: view.learners.filter(visible),
-    contests: view.contests.map(row => {
-      const holderIds = row.holderIds.filter(include);
-      const contenderIds = row.contenderIds.filter(include);
-      return { ...row, leaderIds: row.leaderIds.filter(include), holderIds, contenderIds,
-        tied: (holderIds.length || contenderIds.length) > 1, standings: row.standings.filter(visible) };
-    }) };
+    contests: view.contests.map(row => visibleContest(row, include)) };
 }
 
 function createStore({ context, learnerId, participants, period }) {
@@ -198,7 +194,7 @@ function createStore({ context, learnerId, participants, period }) {
     if (viewCount) void read(true);
     void recover();
   }
-  function subscribe(listener, events) {
+  function subscribe(listener, events, fresh) {
     listeners.add(listener);
     const needsView = !events || period === 'previous';
     if (needsView) viewCount++;
@@ -212,7 +208,7 @@ function createStore({ context, learnerId, participants, period }) {
         connected = status.connected;
       });
     }
-    if (needsView && viewCount === 1) void read(false);
+    if (needsView && viewCount === 1) void read(fresh);
     if (events && eventCount === 1) void recover();
     return () => {
       listeners.delete(listener);
@@ -235,16 +231,17 @@ function createStore({ context, learnerId, participants, period }) {
 export function useRewardState(options, events) {
   const identity = useIdentity();
   const key = scopeKey(identity, options);
+  const fresh = options?.fresh === true;
   const subscribe = useCallback(listener => {
     if (!key) return () => {};
     if (!active.has(key)) active.set(key, createStore(JSON.parse(key)));
     const store = active.get(key);
-    const release = store.subscribe(listener, events);
+    const release = store.subscribe(listener, events, fresh);
     return () => {
       release();
       if (!store.listeners.size) active.delete(key);
     };
-  }, [key, events]);
+  }, [key, events, fresh]);
   // Select during render. An effect-only reset can paint the last wallet
   // for one frame under the next learner's name.
   return useSyncExternalStore(subscribe, () => active.get(key)?.snapshot() ?? (key || identity === undefined ? waiting : idle));

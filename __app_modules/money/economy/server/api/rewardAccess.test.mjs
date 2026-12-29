@@ -1,4 +1,5 @@
-import { scopedRewards, resolveRewardScope } from '../application/rewardScope.mjs';
+import { resolveRewardScope } from './rewardScope.mjs';
+import { scopedRewards } from '../application/rewardScope.mjs';
 import express from 'express';
 import request from 'supertest';
 import { it, expect } from 'vitest';

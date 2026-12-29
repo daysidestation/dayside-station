@@ -277,6 +277,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     });
     // Kept boards and the shared achievement copy drop on new evidence.
     const { createRewardEvents } = await import('../application/rewardEvents.mjs');
+    economyApi.useRewardsBoard?.(rewardsBoard);
     const rewardEvents = createRewardEvents({ economy: economyApi.economyService, board: rewardsBoard,
       contestResults: economyApi.contestResults, config: economyApi.configProjection, clock, onChanged: rewardInvalidation(eventBus) });
     economyApi.useRewardEvents?.(rewardEvents);

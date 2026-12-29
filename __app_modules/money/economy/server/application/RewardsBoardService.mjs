@@ -1,3 +1,4 @@
+import { visibleContest } from '../../portable/contestVisibility.mjs';
 /**
  * Read the weekly rewards and current Gold balances.
  *
@@ -134,13 +135,7 @@ export class RewardsBoardService {
     const visible = id => peers.has(id);
     const selected = scope.subjects.includes(learnerId) && roster?.learners.find(l => l.learnerId === learnerId);
     const details = data.details ?? { contests: [], goals: new Map() };
-    const contests = allowed('standings') || allowed('rewards') ? details.contests.filter(relevant).map(row => {
-      const holderIds = row.holderIds.filter(visible);
-      const leaderIds = row.leaderIds.filter(visible);
-      const contenderIds = row.contenderIds.filter(visible);
-      return { ...row, holderIds, leaderIds, contenderIds, tied: (holderIds.length || contenderIds.length) > 1,
-        standings: row.standings.filter(s => visible(s.learnerId)) };
-    }) : [];
+    const contests = allowed('standings') || allowed('rewards') ? details.contests.filter(relevant).map(row => visibleContest(row, visible)) : [];
     const result = scopedRewards(board, scope);
     if (allowed('silver')) {
       for (const row of result.learners) row.available = wallets[row.learnerId]?.available ?? null;

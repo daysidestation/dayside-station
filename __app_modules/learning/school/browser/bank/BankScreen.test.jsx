@@ -212,7 +212,7 @@ describe('BankScreen', () => {
     expect(stats[0]).toHaveTextContent('becomes gold in 4 days');
     expect(stats[1]).toHaveTextContent('12');
     expect(stats[1]).toHaveTextContent('yours for good');
-    expect(stats[2]).toHaveTextContent('yours for good');
+    expect(stats[2]).toHaveTextContent('Priced Gems become Gold on Sunday');
 
     expect(screen.getByTestId('bank-history')).toBeInTheDocument();
     expect(screen.queryByTestId('bank-spend')).toBeNull();

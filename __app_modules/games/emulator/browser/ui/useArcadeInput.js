@@ -69,6 +69,7 @@ export function useArcadeInput({ onIntent, enabled = true, getGamepads, primeOnS
 
     const poll = () => {
       const pads = read();
+      const presses = new Set();
       for (const gp of pads) {
         if (!gp) continue;
         const b = gp.buttons || [];
@@ -88,9 +89,13 @@ export function useArcadeInput({ onIntent, enabled = true, getGamepads, primeOnS
           continue;
         }
         for (const [intent, active] of Object.entries(intents)) {
-          if (edge(`${gp.index}:${intent}`, active)) onIntentRef.current?.(intent);
+          if (edge(`${gp.index}:${intent}`, active)) presses.add(intent);
         }
       }
+      // Moving focus and activating it must take separate presses, even
+      // when two controllers report edges in the same frame.
+      if (presses.size > 1) presses.delete('select');
+      for (const intent of presses) onIntentRef.current?.(intent);
       raf = requestAnimationFrame(poll);
     };
     raf = requestAnimationFrame(poll);

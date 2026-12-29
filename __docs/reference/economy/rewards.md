@@ -164,6 +164,13 @@ projection as an estimate. There is no nested `rewards` response. See
 [access checks](../iam/api-contracts.md#weekly-rewards) and
 [server cache behavior](economy.md#rewards-board).
 
+In School, open your chest and choose **Bank log** to see the Sunday deposit.
+The bank verifies `economy.history` separately for the signed-in learner.
+`GET /api/v1/economy/users/:userId/bank` includes the same current-week
+settlement estimate when available. Shared displays receive only Silver.
+Filtered standings keep the original tie when a holder is visible. If the
+whole result is hidden, the badge reads **Unavailable**.
+
 Use `RewardCollection` for details and `RewardCeremonies` for presentation.
 Hosts own input, interruption and focus. The notification on `economy-rewards`
 contains only `{"type":"changed"}`. The shared client refreshes the view and
