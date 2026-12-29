@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => { CanvasRenderingContext2D.prototype.fillText = originalFillText; });
 
-const quiet = { info() {}, warn() {}, error() {}, debug() {} };
+const noLog = { info() {}, warn() {}, error() {}, debug() {} };
 const png = async (model) => { drawn = []; await renderSessionResultPng(model); return drawn; };
 const receipt = async (document) => { drawn = []; await createDocumentReceiptRenderer({ theme }).createCanvas(document, { tokens: {} }); return drawn; };
 const textReceipt = document => createDocumentEscPosRenderer().render(document).items
@@ -40,7 +40,7 @@ async function gradeOneOfThree(statuses = ['incorrect', 'correct', 'incorrect'])
   const outcome = await new RecordCardScanOutcome({
     datastore: { readAllAttempts: () => attempts, readAttemptsInRange: () => attempts, appendAttempt: (_id, attempt) => { attempts.push(attempt); return attempt; } },
     sessions: { readEvents: async () => structuredClone(events), appendEvent: async (_id, event) => { events.push({ ...event, seq: events.length + 1 }); } },
-    resultArtifacts: { putMachineIfAbsent: async () => ({ created: true }) }, renderMachineResult, logger: quiet,
+    resultArtifacts: { putMachineIfAbsent: async () => ({ created: true }) }, renderMachineResult, logger: noLog,
   }).execute({ testId: '1234567', card: {
     cardId: '1234567', recordId: 'arts/quiz-1@abcdef123:v0:1-3', documentId: 'arts/quiz-1', rev: 'abcdef123', variant: 0,
     learnerId: 'learner4', sessionId: 'ses_1', revisionSuperseded: false, renderedAt: '2026-08-04T00:00:00.000Z',

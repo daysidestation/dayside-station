@@ -12,7 +12,7 @@ import { Sharing } from '../../../../__capabilities/sharing/server/public.mjs';
 import { ShareGateway } from './application/ShareGateway.mjs';
 import { ShareRouter } from './application/ShareRouter.mjs';
 
-const silent = { info() {}, warn() {}, debug() {}, error() {} };
+const noLog = { info() {}, warn() {}, debug() {}, error() {} };
 
 it('IF12.1: the intake is built without the guest sharing owner or its transport', () => {
   const files = execFileSync('git', ['ls-files', '--', '__app_modules/household/share'], { encoding: 'utf8' })
@@ -24,8 +24,8 @@ it('IF12.1: the intake is built without the guest sharing owner or its transport
 
 it('IF12.1: a target that takes a share is not an operation a guest can run', async () => {
   const deliver = vi.fn(async () => ({ ok: true }));
-  const intake = new ShareRouter({ gateway: new ShareGateway({ logger: silent,
-    destinations: [{ id: 'journal', accepts: () => true, deliver }] }), logger: silent });
+  const intake = new ShareRouter({ gateway: new ShareGateway({ logger: noLog,
+    destinations: [{ id: 'journal', accepts: () => true, deliver }] }), logger: noLog });
   let saved;
   const sharing = new Sharing({ createId: randomId, digest: async text => text,
     store: { read: async () => saved, change: async act => { saved = act(saved); } } });
