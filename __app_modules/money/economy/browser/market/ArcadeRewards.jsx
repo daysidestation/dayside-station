@@ -54,6 +54,7 @@ function GameTime({ person, available, refresh }) {
   };
   return <div>
     {reason ? <p role="status">{reason}</p> : <>
+      <p>Press → to focus Buy, then select to request confirmation.</p>
       <button type="button" data-arcade-action onClick={purchase}>Buy {units} minutes for {amount} Silver</button>
       <p>At this price, {available} Silver covers about {Math.floor(available / amount) * units} minutes before play limits.</p>
     </>}

@@ -87,10 +87,17 @@ export function ArcadeShell({
       if (intent === 'back') dismiss();
       if (intent === 'select') {
         const focused = document.activeElement;
-        if (panel.current?.contains(focused) && focused.tagName === 'BUTTON') focused.click();
-        else panel.current?.querySelector('[data-arcade-action]')?.click();
+        if (panel.current?.contains(focused) && focused.tagName === 'BUTTON'
+            && (!focused.hasAttribute('data-arcade-action') || panel.current.scrollTop === 0)) focused.click();
       }
-      if (intent === 'down' || intent === 'up') panel.current.scrollTop += intent === 'down' ? 100 : -100;
+      if (intent === 'right') {
+        panel.current.scrollTop = 0;
+        panel.current.querySelector('[data-arcade-action]')?.focus({ preventScroll: true });
+      }
+      if (intent === 'down' || intent === 'up') {
+        panel.current.focus({ preventScroll: true });
+        panel.current.scrollTop += intent === 'down' ? 100 : -100;
+      }
       return;
     }
     if (rewardFocus) {
@@ -170,7 +177,12 @@ export function ArcadeShell({
         )}
       </div>
       {rewardsOpen && inputEnabled && <div ref={panel} className="emu-arcade-rewards" tabIndex={-1}
-        role="dialog" aria-modal="true" aria-label="Arcade rewards">
+        role="dialog" aria-modal="true" aria-label="Arcade rewards"
+        onScroll={event => {
+          if (event.currentTarget.scrollTop > 0 && document.activeElement?.hasAttribute('data-arcade-action')) {
+            event.currentTarget.focus({ preventScroll: true });
+          }
+        }}>
         {rewards}
         <button type="button" onClick={dismiss}>Back to games</button>
       </div>}

@@ -45,6 +45,7 @@ export function useArcadeInput({ onIntent, enabled = true, getGamepads, primeOnS
       const intent = KEY_INTENT[e.key];
       if (!intent) return;
       e.preventDefault();
+      if (intent === 'select' && e.repeat) return;
       onIntentRef.current?.(intent);
     };
     window.addEventListener('keydown', handler);

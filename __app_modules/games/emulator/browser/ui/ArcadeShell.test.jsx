@@ -160,7 +160,7 @@ vi.mock('../../../../money/economy/browser/rewards/useRewards.js', () => ({ useR
 
 describe('Arcade rewards', () => {
   const key = key => fireEvent.keyDown(window, { key });
-  function show(available, { shared = false, expired = false } = {}) {
+  function show(available, { shared = false, expired = false, getGamepads } = {}) {
     const view = { learnerId: shared ? null : 'kid', wallet: { available }, period: { earned: 444 },
       learners: [{ learnerId: 'kid', available }], actions: shared ? ['room.view'] : ['earnings.history'],
       goals: [], contests: [], freshness: { fresh: true } };
@@ -173,7 +173,7 @@ describe('Arcade rewards', () => {
       throw Error('Unexpected call');
     });
     const select = vi.fn();
-    render(<ArcadeShell games={games} consoles={consoles} onSelectGame={select}
+    render(<ArcadeShell games={games} consoles={consoles} onSelectGame={select} getGamepads={getGamepads}
       rewards={<economy.ArcadeRewards learnerId={view.learnerId} />} />);
     key('ArrowUp'); key('ArrowLeft'); key('Enter');
     return select;
@@ -184,6 +184,8 @@ describe('Arcade rewards', () => {
     expect(screen.getByLabelText('Available balance').textContent).toContain(String(available));
     expect(useRewards.mock.calls.at(-1)[0]).toMatchObject({ context: 'arcade', learnerId: 'kid' });
     expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual(['api/v1/economy/market/quotes']);
+    key('ArrowRight');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Buy/ }));
     key('Enter');
     expect(await screen.findByText(/time added/i)).toBeTruthy();
     expect(DaysideAPI.mock.calls[1][1]).toMatchObject({ owner: 'kid', action: 'purchase', offer: 'block',
@@ -198,12 +200,55 @@ describe('Arcade rewards', () => {
     expect(screen.queryByRole('button', { name: /buy/i })).toBeNull();
     expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
+  it('requires explicit Buy focus and a fresh Select after scrolling', async () => {
+    show(60);
+    const buy = await screen.findByRole('button', { name: /Buy/ });
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+    key('Enter');
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    key('ArrowRight');
+    expect(document.activeElement).toBe(buy);
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    key('ArrowDown'); key('Enter');
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    key('ArrowRight');
+    const panel = screen.getByRole('dialog');
+    panel.scrollTop = 300;
+    fireEvent.scroll(panel);
+    key('Enter');
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    key('ArrowRight'); key('Enter');
+    expect(await screen.findByText(/time added/i)).toBeTruthy();
+  });
+  it('gamepad Start ignores an unfocused or scrolled price and needs a fresh press after focus', async () => {
+    const pad = { index: 0, id: 'Sample', mapping: 'standard', axes: [], buttons: [] };
+    let reads = 0;
+    show(60, { getGamepads: () => { reads++; return [pad]; } });
+    const buy = await screen.findByRole('button', { name: /Buy/ });
+    const press = async (...buttons) => {
+      const before = reads;
+      pad.buttons = Array.from({ length: 16 }, (_, i) => ({ pressed: buttons.includes(i) }));
+      await waitFor(() => expect(reads).toBeGreaterThan(before + 1));
+    };
+    await press(9);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    await press(9, 15);
+    expect(document.activeElement).toBe(buy);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    await press(13);
+    await press(9);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    await press(15);
+    await press(9);
+    expect(await screen.findByText(/time added/i)).toBeTruthy();
+  });
   it('cancels an opening purchase on Back and restores the rewards trigger', async () => {
     show(60);
     await screen.findByRole('button', { name: /Buy/ });
     let opened;
     DaysideAPI.mockImplementationOnce(() => new Promise(resolve => { opened = resolve; }));
-    key('Enter');
+    key('ArrowRight'); key('Enter');
     key('Escape');
     expect(document.activeElement.textContent).toBe('Rewards & game time');
     opened({ id: 'pending', state: 'open' });

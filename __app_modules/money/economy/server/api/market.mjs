@@ -67,6 +67,14 @@ const CHILD_ACTIONS = new Set([
   'pool-approve', 'deposit', 'deposit-break', 'deposit-rollover', 'buy', 'sell', 'cash-out', 'remote-start',
 ]);
 
+function validArcadeQuote(quote) {
+  if (!Number.isSafeInteger(quote?.amount) || quote.amount < 1
+      || !Number.isFinite(quote.units) || quote.units <= 0
+      || typeof quote.expiresAt !== 'string' || Object.keys(quote).length !== 3) return false;
+  const expiry = Date.parse(quote.expiresAt);
+  return Number.isFinite(expiry) && new Date(expiry).toISOString() === quote.expiresAt;
+}
+
 const route = (fn) => asyncHandler(async (req, res) => {
   try {
     res.json(await fn(req));
@@ -82,8 +90,10 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
 
   // Scoped activity routes are already bound to this verified storage key.
   // Hide foreign objects just as we would a missing intent or grant.
-  const owns = (req, key) => !req.authIdentity?.membership
-    || (!!key && req.authIdentity.membership.storageKey === key);
+  // An account without a membership cannot inherit a terminal's access.
+  // Terminal callers without account identity are gated by mounted dispatch.
+  const owns = (req, key) => !req.authIdentity
+    || (!!key && req.authIdentity.membership?.storageKey === key);
   const visibleGrant = (req, grant) => !req.authIdentity?.membership ||
     (grant?.participants?.length === 1 && owns(req, grant.participants[0].person) &&
       owns(req, grant.host) && !Object.keys(grant.covers ?? {}).length);
@@ -130,11 +140,14 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     const { owner, action, details = {}, offer = null, currency = null } = req.body || {};
     if (!owner || !action) throw new HttpRefusal('BAD_REQUEST', 'owner and action are required');
     if (!CHILD_ACTIONS.has(action)) throw new HttpRefusal('BAD_REQUEST', `${action} cannot be opened here`);
+    if (req.authIdentity && !req.authIdentity.membership) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+    const shown = details?.arcadeQuote;
+    if (shown !== undefined && (action !== 'purchase' || !validArcadeQuote(shown))) {
+      throw new HttpRefusal('BAD_REQUEST', 'Use the game time amount, minutes and expiry from the quote.');
+    }
     let quote = null;
     if (action === 'purchase' || action === 'top-up') {
       if (!owns(req, owner)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
-      const shown = details?.arcadeQuote;
-      if (shown && action !== 'purchase') throw new HttpRefusal('BAD_REQUEST', 'Choose a game time purchase.');
       quote = shown ? await market.arcadeQuote(owner) : await market.quote(owner, offer, currency);
       if (shown) {
         const expires = Date.parse(shown.expiresAt);

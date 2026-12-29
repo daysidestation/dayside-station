@@ -233,6 +233,8 @@
     padding: .6em 1em;
     border: 2px solid #7c83ff;
     margin-block: .6em;
+
+    &:focus { outline: .25rem solid #facc15; outline-offset: .2rem; }
     cursor: pointer;
   }
 }

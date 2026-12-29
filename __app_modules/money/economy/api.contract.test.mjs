@@ -69,6 +69,7 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
   let actor = 'kid';
   let current = true;
   let signed = true;
+  let membership = true;
   const runtime = { catalog, directory, routes: { enabledFor: () => true, isCurrent: () => current },
     sessionStore: { resolve: () => current }, accessService: new AccessService({ catalog, memberships: directory,
       clock: () => 1, audit: () => true, policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }) };
@@ -100,7 +101,7 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
         const member = members.find(m => m.accountId === actor);
         if (member) {
           if (signed) req.user = { sub: member.personId, hid: 'home', roles: member.roles };
-          req.authIdentity = { householdId: 'home', membership: member, actor: { kind: 'account', id: member.accountId },
+          req.authIdentity = { householdId: 'home', membership: membership ? member : null, actor: { kind: 'account', id: member.accountId },
             session: { id: 'session' }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }] };
         }
         next();
@@ -145,7 +146,7 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
     return res.body;
   };
   return { api, rt, call, invoke, grants, compiled, rewardsBoard, panel, printing, file, dir, actor: id => { actor = id; },
-    current: value => { current = value; }, signed: value => { signed = value; }, advance: ms => { now = new Date(now.getTime() + ms); } };
+    membership: value => { membership = value; }, current: value => { current = value; }, signed: value => { signed = value; }, advance: ms => { now = new Date(now.getTime() + ms); } };
 }
 
 it('preserves wallet owners, issuer authority, parent confirmation and signed admin mutations', async () => {
@@ -586,4 +587,57 @@ it('checks event grants, cursor binding and committed deltas at the mounted rout
   expect(reset.body).toMatchObject({ reset: true, events: [] });
   f.panel.grants = sharedScreen.sharedScreenGrants('panel', [{ id: 'school', act: false }]);
   await f.call.get(own + '&after=' + before.cursor).set(station).expect(403);
+});
+
+it('binds Arcade quotes and intents to the mounted self grant, household and account session', async () => {
+  const f = await fixture({ journal: true });
+  await f.rt.ledger.post({ type: 'payout', ref: 'sample-arcade', authorizedBy: { kind: 'system', job: 'fixture' },
+    lines: [{ account: houseId('mint', 'silver'), delta: -30 }, { account: walletId('kid', 'silver'), delta: 30, tranche: 'earned' }] });
+  const quote = { person: 'kid', arcade: true, currency: 'silver' };
+  const { offer, amount, units, expiresAt } = await f.invoke('post', market + '/quotes', market + '/quotes', quote);
+  const intent = { owner: 'kid', action: 'purchase', offer, currency: 'silver', details: { arcadeQuote: { amount, units, expiresAt } } };
+  async function denied(status, headers = {}, extra = {}) {
+    for (const [route, body] of [['quotes', quote], ['intents', intent]]) {
+      await f.call.post(market + '/' + route).set(headers).send({ ...body, ...extra }).expect(status);
+    }
+    expect(f.rt.intents.open()).toEqual([]);
+  }
+  f.actor(null);
+  await denied(401);
+  f.panel.grants = sharedScreen.sharedScreenGrants('panel', [{ id: 'emulator', act: true }]);
+  await denied(403, { 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=test' });
+  f.actor('kid');
+  await denied(403, {}, { householdId: 'foreign' });
+  f.current(false);
+  await denied(403);
+  f.current(true);
+  const index = f.grants.findIndex(g => g.action === 'economy.write' && g.grantee.id === 'kid');
+  expect(index).toBeGreaterThanOrEqual(0);
+  const [grant] = f.grants.splice(index, 1);
+  await denied(403);
+  f.grants.push(grant);
+  f.membership(false);
+  await denied(403);
+  f.membership(true);
+  const open = await f.invoke('post', market + '/intents', market + '/intents', intent);
+  expect(open.state).toBe('open');
+  expect(f.rt.market.spendable('kid', 'silver')).toBe(30);
+  f.rt.intents.onMatched({ userId: 'kid' });
+  await expect.poll(() => f.rt.intents.get(open.id).state).toBe('done');
+  expect(f.rt.market.spendable('kid', 'silver')).toBe(20);
+});
+
+it('rejects malformed Arcade quote details in the schema and at the mounted endpoint', async () => {
+  const f = await fixture({ journal: true });
+  const op = f.compiled.openApi.paths[market + '/intents'].post;
+  const schema = op.requestBody.content['application/json'].schema;
+  const valid = op.requestBody.content['application/json'].examples.arcade.value;
+  const shown = valid.details.arcadeQuote;
+  for (const arcadeQuote of [null, {}, { ...shown, amount: '10' }, { ...shown, amount: 0 },
+    { ...shown, units: -1 }, { ...shown, expiresAt: 'tomorrow' }, { ...shown, owner: 'other' }]) {
+    const body = { ...valid, details: { arcadeQuote } };
+    expect(validateApiPayload(schema, body, f.compiled.openApi)).not.toEqual([]);
+    await f.invoke('post', market + '/intents', market + '/intents', body, 400);
+  }
+  expect(f.rt.intents.open()).toEqual([]);
 });
