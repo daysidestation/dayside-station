@@ -266,7 +266,7 @@ function modelNow() {
       roleCount: held.filter(role => !builtInRole(role)).length, personalSettingCount: exceptions.filter(row => row.person === id).length })),
     screens: screens.map(({ id, label, paired, areas }) => ({ id, label, paired, areas, lastSeenAt: seenAt(id) })),
     services: services.map(({ id, label, calls }) => ({ id, label, apiCount: calls.filter(call => operations.some(row => row.operation === call.entry)).length, lastCalledAt: seenAt(id) })),
-    roles: roles.map(role => ({ id: role.id, builtIn: role.builtIn, peopleCount: people.filter(person => person.roles.includes(role.id)).length, screenCount: 0,
+    roles: roles.map(role => ({ id: role.id, builtIn: role.builtIn, ...(role.builtIn ? {} : { name: role.name }), peopleCount: people.filter(person => person.roles.includes(role.id)).length, screenCount: 0,
       patternCount: heldPatterns(role).length })),
   },
 };

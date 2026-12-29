@@ -167,7 +167,7 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    padding-inline: 4px;
+    min-width: 44px;
     color: var(--map-ink);
     font-size: .875rem;
     font-weight: 600;
@@ -300,7 +300,6 @@
 }
 .access-map__filter {
   justify-content: space-between;
-  padding: 0 8px;
   button { font-size: .84375rem; }
   button[aria-pressed='true'] { text-decoration: underline; }
 }
@@ -316,13 +315,13 @@
   font-weight: 500;
   text-align: start;
   svg { color: var(--ds-accent); }
-  span:last-of-type { color: var(--ds-text-mid); font-size: .875rem; font-variant-numeric: tabular-nums; text-align: end; }
+  > span:last-of-type { color: var(--ds-text-mid); font-size: .875rem; font-variant-numeric: tabular-nums; text-align: end; }
   &[aria-expanded='true'] {
     background: var(--selected);
     border-color: var(--ds-accent);
     color: var(--map-ink);
     font-weight: 600;
-    span:last-of-type { color: inherit; }
+    > span:last-of-type { color: inherit; }
   }
   &:hover { background: var(--ground); }
   &:focus-visible { outline-offset: -2px; }
@@ -331,7 +330,7 @@
 .access-map__lead {
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
-  span { color: var(--map-ink); font-weight: 600; }
+  span { color: var(--ds-text-mid); }
 }
 .access-map__columns, .access-map__row {
   display: grid;
@@ -790,6 +789,8 @@
   .access.access-map .access--entity > .access__page { padding-inline: var(--ds-space-lg); }
   // Keep the 2px outline and its 2px offset inside the clipped main pane.
   .access-map__controls { padding: 4px; row-gap: 6px; }
+  .access-map__body > nav > :is(.access-map__filter, .access-map__note) { display: flex; padding-inline: 4px; }
+  .access-map__body > nav > .access-map__note { padding-bottom: 8px; }
   // Full-width links and the outer role cells meet the clipped pane edge.
   .access-map__api .access-map__pair > a:focus-visible,
   .access-map__entry > a:focus-visible,
@@ -800,7 +801,7 @@
   .access-map .access-index--role th:not(.access-index__number) .access-index__sort { padding-inline-start: 4px; }
   .access-map__group {
     padding-block: 5px;
-    small { grid-column: 1 / -1; text-wrap: pretty; }
+    small { grid-column: 3 / -1; span { display: inline-block; } }
   }
   .access-map__row { padding-block: 6px; }
   .access-map__item:has(.access-map__tick) .access-map__tick { margin-top: 6px; }

@@ -31,11 +31,11 @@ const current = () => document.querySelector('.access-through__row--place .acces
 const edit = () => click(screen.getByRole('button', { name: 'Edit' }));
 const review = () => within(screen.getByRole('region', { name: 'Review the change' }));
 
-it('shows the person’s place as in force today, and lets the owner make a member an administrator through the one review', async () => {
+it('shows the person’s place as in use today, and lets the owner make a member an administrator through the one review', async () => {
   person('adult-three');
   expect(current()).toBe('Member');
   expect(place().getByText(/A member uses the house’s apps\. Admin is for administrators/)).toBeTruthy();
-  expect(place().getByText('in force today')).toBeTruthy();
+  expect(place().getByText('in use today')).toBeTruthy();
   expect(place().queryByRole('button')).toBeNull();
   await edit();
   await click(place().getByRole('button', { name: 'Make an administrator' }));
@@ -43,7 +43,7 @@ it('shows the person’s place as in force today, and lets the owner make a memb
   expect(review().getByText('adult-three becomes an administrator, and can open Admin.')).toBeTruthy();
   expect(review().getByText(/is signed out everywhere and signs in again for it to apply\. Their other roles are kept/)).toBeTruthy();
   // The page says which value the edit changes: the profile, which is what is in force.
-  expect(review().getByText(/publishing changes the person’s profile, which is what is in force today/)).toBeTruthy();
+  expect(review().getByText(/publishing changes the person’s profile, which is what is in use today/)).toBeTruthy();
   // Nothing is saved yet, and nothing else can be started.
   expect(sent('activate')).toEqual([]);
   expect(place().queryByRole('button', { name: 'Hand over ownership' })).toBeNull();

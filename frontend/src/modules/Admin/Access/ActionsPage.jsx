@@ -502,7 +502,14 @@ function figures(group, map) {
   const { nameOf } = map;
   let summary;
   if (principal) summary = Object.entries(outcomes).filter(([, count]) => count).map(([key, count]) => ACTIONS.filterFor(ACTIONS.totals[key], count));
-  else summary = roles ? roles.slice().sort(roleOrder).map(role => ACTIONS.filterFor(nameOf('role', role.id) || role.id, TREE.some(role.count, total))) : [ACTIONS.roleUnknown];
+  else if (!roles) summary = [ACTIONS.roleUnknown];
+  else {
+    const named = role => nameOf('role', role.id) || role.id;
+    const ordered = roles.slice().sort(roleOrder);
+    const every = ordered.filter(role => role.count === total);
+    summary = [...(every.length ? [ACTIONS.allFor(every.map(named), total)] : []),
+      ...ordered.filter(role => role.count !== total).map(role => ACTIONS.filterFor(named(role), TREE.some(role.count, total)))];
+  }
   if (extra) summary.push(ACTIONS.second(extra));
   if (conditionalExtra) summary.push(ACTIONS.conditionalSecond(conditionalExtra));
   const role = selection.kind === 'role' && roles?.find(item => item.id === selection.id);
@@ -539,7 +546,7 @@ function GroupList({ map, groups, navigation, active, wide, change, renderMark }
             {!wide && <IconChevronRight size={16} aria-hidden />}
             {group.id === pages.id ? <IconLayoutDashboard size={18} aria-hidden /> : <DomainIcon id={group.id} />}
             <span>{group.label}</span><span>{count}</span>
-            {!wide && summary.length > 0 && <small>{summary.join(' · ')}</small>}
+            {!wide && summary.length > 0 && <small>{summary.map((text, index) => <React.Fragment key={text}>{index > 0 && ' '}<span>{text}{index < summary.length - 1 && ' ·'}</span></React.Fragment>)}</small>}
           </UnstyledButton>
           {!wide && selected && list(group)}
         </div>;
@@ -616,7 +623,9 @@ function ActionsMap({ renderRole, renderMark, roleName, location, route }) {
   const roles = useActionRoles(map);
   map.roleRoster = roles.roster;
   map.canCreate = !roles.editing.policy || roles.canCreate;
-  map.nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roles.nameOf(id) ?? roleName?.(id) : null);
+  // Where no policy is read to match against, the names are the summary's own, as its counts are.
+  const summaryName = id => (roles.enabled ? null : map.model?.index?.roles?.find(row => row?.id === id)?.name);
+  map.nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roles.nameOf(id) ?? roleName?.(id) ?? summaryName(id) ?? null : null);
   if (custom) map.coverage = projectCoverage(null);
   const { catalog, blocked, model } = map;
   useStickyHeader(root, Boolean(catalog));

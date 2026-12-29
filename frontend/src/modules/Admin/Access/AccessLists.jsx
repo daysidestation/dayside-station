@@ -262,7 +262,7 @@ export function KindSummary({ kind, rows, href = linkTo }) {
     {states.length > 0 && <dl className="access-about__states">{states.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString()}</dd></div>)}</dl>}
     <h2>{INDEX.attention}</h2>
     {wanting.length ? <ul className="access-about__needs">{wanting.map(([say, list]) => <li key={say(list)}>
-      <span className="access-about__who">{list.slice(0, 3).map((row, index) => <React.Fragment key={row.id}>{index > 0 && (index === list.length - 1 ? ' and ' : ', ')}
+      <span className="access-about__who">{list.slice(0, 3).map((row, index) => <React.Fragment key={row.id}>{index > 0 && <span className="access-about__sep">{index === list.length - 1 ? ' and ' : ', '}</span>}
         <Link to={href({ kind, id: row.id })}>{shownName(row)}</Link></React.Fragment>)}{list.length > 3 && INDEX.andMore(list.length - 3)}</span>
       <span className="access-about__what">{say(list)}</span>
     </li>)}</ul> : <p className="access__none">{INDEX.nothingNeeds}</p>}

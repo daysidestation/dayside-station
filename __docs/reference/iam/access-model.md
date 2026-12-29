@@ -202,7 +202,7 @@ operations and the administration of access, which no pattern gives.
   index: { people: [{ id, signIn, place, roleCount, personalSettingCount }],
            screens: [{ id, label, paired, areas: [{ id, act }], lastSeenAt }],
            services: [{ id, label, apiCount, lastCalledAt }],
-           roles: [{ id, builtIn, peopleCount, screenCount, patternCount }] } }
+           roles: [{ id, name?, builtIn, peopleCount, screenCount, patternCount }] } }
 ```
 
 `apps` lists each app with the path prefixes that make it up: giving a role

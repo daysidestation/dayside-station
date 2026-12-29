@@ -451,8 +451,9 @@ export function createAccessModel({
   const screensInRole = memo(id => new Set(devicesInRole(id).map(row => row.subject.id).filter(id => screenIds.has(id))));
 
   function roleIndex(id) {
+    const name = policy?.roles?.find(row => row.id === id)?.name;
     return {
-      id, builtIn: builtIns.includes(id),
+      id, builtIn: builtIns.includes(id), ...(name ? { name } : {}),
       peopleCount: policy && roster ? peopleInRole(id).size : null,
       screenCount: policy && screens?.paired ? screensInRole(id).size : null,
       patternCount: policy || builtIns.includes(id) ? heldPatterns(id).length : null,

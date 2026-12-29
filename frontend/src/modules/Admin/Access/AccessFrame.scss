@@ -112,6 +112,7 @@
   th, td { padding: 8px 28px 8px 0; text-align: left; vertical-align: baseline; font-weight: 400; }
   th:last-child, td:last-child { padding-right: 0; }
   thead th { padding: 0 28px 6px 0; color: var(--ds-text-low); font-size: 0.8125rem; border-bottom: 1px solid var(--ds-border); white-space: nowrap; }
+  thead td { border-bottom: 1px solid var(--ds-border); }
   tbody tr { border-bottom: 1px solid color-mix(in srgb, var(--ds-border) 55%, transparent); }
   tbody tr:hover { background: color-mix(in srgb, var(--ds-text-high) 3%, transparent); }
   tbody th { white-space: nowrap; }
@@ -423,3 +424,8 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+// On a phone the list is the page: what the kind means and its totals, which the rows already say, need the room beside it.
+@container (max-width: 560px) { .access-about :is(.access-about__means, .access-about__states) { display: none; } }
+// There the names in a run stand apart to be tapped, so the gap separates them.
+@container (max-width: 760px) { .access-about__sep { display: none; } }

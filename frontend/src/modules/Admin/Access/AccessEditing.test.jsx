@@ -34,24 +34,24 @@ const how = () => within(screen.getByRole('region', { name: 'Gets access through
 const edit = () => click(screen.getByRole('button', { name: 'Edit' }));
 const review = () => within(screen.getByRole('region', { name: 'Review the change' }));
 const tick = name => screen.getByRole('checkbox', { name });
-const filter = value => fireEvent.change(screen.getByRole('searchbox', { name: 'Filter permissions' }), { target: { value } });
+const filter = value => fireEvent.change(screen.getByRole('searchbox', { name: 'Filter actions' }), { target: { value } });
 
-it('marks each row that is in force today, says once in the header what the saved policy does, and shows no control until Edit', async () => {
+it('marks each row that is in use today, says once in the header what the saved policy does, and shows no control until Edit', async () => {
   person('adult-three');
   expect(how().queryByRole('note')).toBeNull();
   const profile = how().getByText('Profile roles').closest('li');
   expect(profile.querySelector('.access__run').textContent).toBe('member');
-  expect(within(profile).getByText('in force today')).toBeTruthy();
+  expect(within(profile).getByText('in use today')).toBeTruthy();
   // A role from the saved policy does not say it is in force; the header says what it does, and nothing repeats it.
-  expect(within(how().getByRole('link', { name: 'helper' }).closest('li')).queryByText('in force today')).toBeNull();
-  expect(document.body.textContent.split('It is enforced only when Enforce is on.').length - 1).toBe(1);
-  expect(document.querySelector('.access-head__summary').textContent).toMatch(/Warnings count it now\. It is enforced only when Enforce is on\.$/);
-  expect(within(how().getByText('Member').closest('li')).getByText('in force today')).toBeTruthy();
+  expect(within(how().getByRole('link', { name: 'helper' }).closest('li')).queryByText('in use today')).toBeNull();
+  expect(document.body.textContent.split('Warn only logs what this would refuse.').length - 1).toBe(1);
+  expect(document.querySelector('.access-head__summary').textContent).toMatch(/Warn only logs what this would refuse\.$/);
+  expect(within(how().getByText('Member').closest('li')).getByText('in use today')).toBeTruthy();
   // Reading the page, nothing can be changed by a stray click.
   expect(how().queryByRole('button')).toBeNull();
   await edit();
   // What Edit changes, against what answers today, is said once, at the top of Edit.
-  expect(document.querySelector('.access__edit-note').textContent).toBe('Edit changes the saved policy, which is not in force for this person yet. What the mode means');
+  expect(document.querySelector('.access__edit-note').textContent).toBe('Changes are saved, but do not decide this person’s access yet. What the mode means');
   // The mode is explained on the Overview only: here it is a link to it.
   expect(document.querySelector('.access__edit-note a').getAttribute('href')).toBe('/admin/access#mode');
   // Member comes with the place, with nothing to remove; Helper is given in the policy, removable.
@@ -123,13 +123,13 @@ it('sets a personal allow or deny from a control that shows the setting, in Edit
   const setting = how().getByRole('radiogroup', { name: 'Personal setting for finance.reports.read' });
   expect(within(setting).getByRole('radio', { name: 'Allow' }).checked).toBe(true);
   // The ones still following roles are folded away, each with the same control.
-  expect(how().getByText('11 permissions can take one; all follow this person’s roles')).toBeTruthy();
+  expect(how().getByText('11 actions can take one; all follow this person’s roles')).toBeTruthy();
   const other = how().getByRole('radiogroup', { name: 'Personal setting for finance.history.read' });
   expect(within(other).getByRole('radio', { name: 'Follow roles' }).checked).toBe(true);
   expect(other.closest('li').textContent).toMatch(/Not allowed, no role gives it/);
   await click(within(setting).getByRole('radio', { name: 'Deny' }));
   expect(sent('preview')[0].candidate).toEqual({ personId: 'adult-three', action: 'finance.reports.read', effect: 'deny', householdId: 'home' });
-  expect(review().getByText('Deny adult-three this permission personally, whatever their roles give.')).toBeTruthy();
+  expect(review().getByText('Deny adult-three this action personally, whatever their roles give.')).toBeTruthy();
 });
 
 it('says why an administrator cannot change their own access, and why a child is given no role', async () => {
@@ -470,11 +470,11 @@ it('lets an assignment that is not in force be taken away, and names a role that
   const idle = { id: 'assignment.adult-two.tutor', roleId: 'tutor', subject: { kind: 'person', id: 'adult-two' }, resource: null, personId: 'adult-two', available: false };
   person('adult-two', { [POLICY]: { ...policy, unavailableAssignments: [idle], householdRoles: policy.householdRoles.filter(id => id !== 'helper'),
     roles: policy.roles.map(row => (row.id === 'helper' ? { ...row, direct: [], inherited: [] } : row)) } });
-  expect(how().getByText(/not in force: this person cannot use it as things stand/)).toBeTruthy();
+  expect(how().getByText(/this person cannot use it as things stand/)).toBeTruthy();
   await edit();
   expect(how().getByRole('button', { name: 'Remove role tutor' }).disabled).toBe(false);
   fireEvent.click(how().getByRole('textbox', { name: 'Role to give' }));
-  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Helper (gives no permission yet)', 'Tag keeper (bound to one machine)', 'Reader', 'Coach', 'Older reader']);
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Helper (gives no action yet)', 'Tag keeper (bound to one machine)', 'Reader', 'Coach', 'Older reader']);
 });
 
 it('closes a role’s edit when the policy it was opened on is replaced', async () => {

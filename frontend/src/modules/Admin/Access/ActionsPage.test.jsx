@@ -67,7 +67,7 @@ it('opens the shared group on a wide screen, with NFC first and a separate page 
   expect(row('Shared services').getAttribute('aria-expanded')).toBe('true');
   expect(row('Open pages').textContent).toContain('3');
   expect(screen.getByText('NFC tags')).toBeTruthy();
-  expect(screen.getByText(/Owner 3 of 3/)).toBeTruthy();
+  expect(screen.getByText(/Owner all 3/)).toBeTruthy();
   expect(row('Map a tag').textContent).toContain('See what a tag does');
   expect(row('Remove a tag').textContent).toMatch(/denial/i);
   expect(screen.getByText(/Warn logs what the policy would refuse/)).toBeTruthy();
@@ -189,7 +189,7 @@ it('starts folded on a phone and opens a single full-width group with the same f
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
   await open();
   expect(row('Shared services').getAttribute('aria-expanded')).toBe('false');
-  expect(row('Shared services').textContent).toContain('Owner 3 of 3');
+  expect(row('Shared services').textContent).toContain('Owner all 3');
   expect(screen.queryByText('Map a tag on a phone')).toBeNull();
   fireEvent.click(row('Shared services'));
   expect(row('Map a tag')).toBeTruthy();
@@ -1055,7 +1055,7 @@ it('counts actions separately from standalone entries and preserves each distinc
   await open();
   const group = row('Shared services');
   expect(group.querySelector('span:last-of-type').textContent).toBe('3');
-  expect(screen.getByText('Owner 3 of 3')).toBeTruthy();
+  expect(screen.getByText('Owner all 3')).toBeTruthy();
   expect(screen.getByText('2 other APIs')).toBeTruthy();
   expect(screen.getByText('Open to anyone')).toBeTruthy();
   expect(screen.getByText('Checks for itself')).toBeTruthy();
@@ -1267,7 +1267,7 @@ it('keeps the selected person, role, unknown and self-check evidence on exact de
 });
 
 it.each([
-  ['role:owner', 'In this role', 'Owner 1 of 1'],
+  ['role:owner', 'In this role', /^Owner.* 1 of 1$/],
   ['person:lee', 'Covered by the policy', 'Covered 1'],
 ])('includes the matching page in the group tally when searching All as %s', async (who, outcome, total) => {
   await open({ who, q: 'tags.page', ...(who === 'person:lee' && { targetType: 'device', targetId: 'a' }) });

@@ -43,7 +43,7 @@ export function destinationOf(pathname) {
 }
 
 /** `nameOf`, and the read it rests on. */
-function useNames(model) {
+function useNames(model, { roles }) {
   // The household's own list carries the names people are called by; the access model knows people by id.
   const household = useApiResource('/api/v1/admin/household', { label: LOG_NAME.names });
   const nameOf = useMemo(() => {
@@ -51,8 +51,9 @@ function useNames(model) {
     for (const row of household.data?.members ?? []) if (row.display_name && row.display_name !== row.username) names.set(`person:${row.username}`, row.display_name);
     for (const row of model?.index?.screens ?? []) if (row.label && row.label !== row.id) names.set(`screen:${row.id}`, row.label);
     for (const row of model?.index?.services ?? []) if (row.label && row.label !== row.id) names.set(`service:${row.id}`, row.label);
+    if (roles) for (const row of model?.index?.roles ?? []) if (row?.name && !names.has(`role:${row.id}`)) names.set(`role:${row.id}`, row.name);
     return (kind, id) => (kind === 'group' ? groupName(id) : names.get(`${kind}:${id}`) ?? null);
-  }, [household.data, model]);
+  }, [household.data, model, roles]);
   return [nameOf, household];
 }
 
@@ -200,7 +201,8 @@ const SUMMARY_KEPT_MS = 60_000;
 export default function AccessLayout() {
   const location = useLocation();
   const model = useSummaryRead();
-  const [nameOf, names] = useNames(model.data);
+  // Actions names roles itself, only from a policy that matches the model it shows.
+  const [nameOf, names] = useNames(model.data, { roles: !isActionsPath(location.pathname) });
   useCrumbs();
   const { data, loading, error, reload, refresh } = model;
   const [saves, setSaves] = useState(0);
