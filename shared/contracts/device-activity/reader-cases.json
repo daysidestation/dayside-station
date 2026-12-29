@@ -994,7 +994,7 @@
       "revision": 0,
       "observedAt": 0,
       "activities": [
-        {"id":"doc","schema":"reading.session","version":1,"label":"Reading","primary":true,"focused":true,"payload":{"workId":"komga:book","page":90,"title":"August 2010","cover":"/api/v1/cover.jpg"},"progress":[{"key":"p","kind":"pages","unit":"pages","direction":"up","current":90,"rate":0,"advancing":false,"to":91,"total":128,"contentId":"komga:book","label":"Kaziranga","next":"Lost Giants"}],"contexts":[{"schema":"view","version":1,"payload":{"zoom":1,"fit":"page","layout":"double"}},{"schema":"controlTarget","version":1,"payload":{"activityId":"doc","actions":["turn","zoom","move"]}}]},
+        {"id":"doc","schema":"reading.session","version":1,"label":"Reading","primary":true,"focused":true,"payload":{"workId":"komga:book","page":90,"title":"August 2010","cover":"/api/v1/cover.jpg"},"progress":[{"key":"p","kind":"pages","unit":"pages","direction":"up","current":90,"rate":0,"advancing":false,"to":91,"total":128,"contentId":"komga:book","label":"Kaziranga","next":"Lost Giants"}],"contexts":[{"schema":"view","version":1,"payload":{"zoom":2.35,"fit":"page","layout":"double","x":0.25,"y":0.6}},{"schema":"controlTarget","version":1,"payload":{"activityId":"doc","actions":["turn","zoom","view","move"]}}]},
         {"id":"player","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"session","state":"paused","currentItem":{"contentId":"komga:book","format":"readable_paged","title":"August 2010","thumbnail":"/api/v1/small.jpg"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":40},"meta":{"ownerId":"device","updatedAt":"2026-01-01T00:00:00Z"}},"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"player","actions":["move"]}}]}
       ]
     },
@@ -1004,7 +1004,7 @@
     "says": {
       "doc": {"title":"August 2010","line":"Pages 90–91 of 128 · Kaziranga","next":"Lost Giants","picture":"/api/v1/cover.jpg"}
     },
-    "actions": {"player":["move"],"document":["turn","zoom","move"]}
+    "actions": {"player":["move"],"document":["turn","zoom","view","move"]}
   },
   {
     "name": "every viewer describes a score alike",

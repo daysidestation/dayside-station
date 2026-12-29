@@ -23,7 +23,7 @@ import Foundation
     /// refuses the command, and with one open the page takes it.
     static let capabilities: [String: [String]] = [
         "transport": [], "queue": [], "config": [], "input": [], "load": ["display"],
-        "reading": ["turn", "goTo", "zoom", "fit", "pan", "layout", "close"],
+        "reading": ["turn", "goTo", "zoom", "fit", "pan", "view", "layout", "close"],
     ]
     static let beat: TimeInterval = 5
     /// How long the page may take to show the document, and how often it is asked for again.

@@ -31,7 +31,7 @@ const paramsFor = (group, word) => {
     return { command: 'config', params: { setting: word, value: word === 'mix' ? { channel: 'master', level: 50 } : value } };
   }
   if (group === 'reading') {
-    const extra = word === 'goTo' ? { page: 2 } : word === 'pan' ? { direction: 'right' } : READING_CHOICES[word] ? { to: READING_CHOICES[word][0] } : {};
+    const extra = word === 'goTo' ? { page: 2 } : word === 'view' ? { page: 2, zoom: 2, x: 0.5, y: 0.5 } : word === 'pan' ? { direction: 'right' } : READING_CHOICES[word] ? { to: READING_CHOICES[word][0] } : {};
     return { command: 'reading', params: { action: word, ...extra } };
   }
   return { command: 'input', params: { action: word, ...(word === 'navigate' ? { direction: 'up' } : {}) } };
