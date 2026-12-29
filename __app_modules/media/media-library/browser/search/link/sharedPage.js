@@ -1,6 +1,7 @@
 // The page a link was shared from, when Dayside Dispatch shows this one over it (popup.js in the extension).
 // Anywhere else, or with a Dispatch that does not answer, there is no such page and nothing waits for it.
-const ANSWER_MS = 500;
+// A busy computer can take a good part of a second to answer; the tap already shows "Sending…" meanwhile.
+const ANSWER_MS = 2000;
 const framed = () => window.parent !== window;
 
 /** How far that page has played `url`: `{ seconds, length }`, or null. */
