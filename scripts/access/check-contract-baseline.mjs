@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Check the pushed Git objects, even when HEAD or the uncommitted files differ.
 // The installed checker still owns registration, dispatch and coverage checks.
+import { existsSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
@@ -68,7 +69,7 @@ export function checkPushedBaseline(values) {
   return { ...review, count: records.length };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) try {
+if (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) try {
   const { values } = parseArgs({ options: { ref: { type: 'string', default: 'HEAD' }, base: { type: 'string' } } });
   const { issues, count, roleComparisonUnavailable, reviewRequired } = checkPushedBaseline(values);
   if (roleComparisonUnavailable) {
