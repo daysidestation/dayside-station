@@ -14,6 +14,17 @@ function mondayStart(day, calendar) {
 export function createWeekTerms({ household, store, drawStore, earnRules, config, calendar, clock }) {
   const currentWeek = () => weekWindowFor(studyDayForInstant(clock().getTime(), calendar)).from;
 
+  // Resolve the local Sunday cutoff independently of the Monday UTC offset.
+  const priorWeek = week => new Date(Date.parse(week) - 7 * 86400000).toISOString().slice(0, 10);
+  const closeMs = week => {
+    const sunday = new Date(Date.parse(week) + 6 * 86400000).toISOString().slice(0, 10);
+    return studyDayWindowForDate(sunday, { ...calendar, boundaryHour: 0 }).endAtMs - 30 * 60000;
+  };
+  function dueWeek() {
+    const week = currentWeek();
+    return clock().getTime() >= closeMs(week) ? week : priorWeek(week);
+  }
+
   async function getWeekTerms(id, week, { persist = false } = {}) {
     if (!id || id !== household) throw new Error('Wrong household for week terms');
     const start = mondayStart(week, calendar);
@@ -72,7 +83,7 @@ export function createWeekTerms({ household, store, drawStore, earnRules, config
 
   const forWeek = (week = currentWeek(), options) => getWeekTerms(household, week, options);
   return {
-    getWeekTerms, forWeek,
+    getWeekTerms, forWeek, closeMs, dueWeek,
     previewMigration: () => previewSilverRate(config.catalog()),
     async earningsFor(week, { persist = false } = {}) {
       const terms = await forWeek(week, { persist });

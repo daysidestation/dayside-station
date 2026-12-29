@@ -197,13 +197,13 @@ export class PayoutService {
   }
 
   /** Every learner on the roster, from one roster read. A learner that fails is logged and skipped. */
-  async settleAll({ week = null } = {}) {
+  async settleAll({ week = null, fresh = false } = {}) {
     const mode = this.#mode();
     if (mode === 'off') {
       this.#logger.debug?.('economy.payout.off', { learnerId: null });
       return { learners: [], mode };
     }
-    const roster = await this.#preview.roster({ week, ...(mode === 'live' ? { persistTerms: true } : {}) });
+    const roster = await this.#preview.roster({ week, ...(fresh ? { fresh } : {}), ...(mode === 'live' ? { persistTerms: true } : {}) });
     const learners = [];
     for (const result of roster?.learners ?? []) {
       const { learnerId } = result;
@@ -291,7 +291,8 @@ export class PayoutService {
           }
           const award = currency === 'gems' ? line.prize : currency === 'pearls' && line.pearlGold
             ? { name: 'Pearl', gold: line.pearlGold } : null;
-          const meta = award ? { ...step.meta, weeklyAward: { ...award, week: weekId } } : step.meta;
+          const meta = award ? { ...step.meta, weeklyAward: { ...award, week: weekId } }
+            : currency === 'silver' && weekId ? { ...step.meta, earnedWeek: weekId } : step.meta;
           owed.push({ ref, evidenceRef: line.ref, currency, amount, kind, ruleId: line.ruleId, timeliness: line.timeliness ?? null, meta });
         }
       }

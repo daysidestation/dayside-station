@@ -6,9 +6,8 @@
  * once more (`PayoutService.settleAll`, which catches last-minute contest and
  * day-met lines and gives the roster), then for each wallet and each valid
  * rule convert the whole `from` balance (`EconomyService.convert`, one locked
- * read-check-pair). What converts is the balance at close time, not the
- * week's earnings: silver minted after a close (a late grade) sits in the
- * wallet and converts at the next one.
+ * read-check-pair). Approved weeks include late earnings under the
+ * original rate. Legacy weeks retain their next-close conversion policy.
  *
  * Whose wallet: every roster learner, plus every other household user with
  * at least one `source: payout` entry (a kid who left the roster, a
@@ -54,7 +53,7 @@ export function closeRef(learnerId, weekId) {
 }
 
 export class WeekCloseService {
-  #payout; #weekTerms; #economy; #config; #listUsers; #logger;
+  #payout; #weekTerms; #settleAwards; #economy; #config; #listUsers; #logger;
 
   /**
    * @param {object} deps
@@ -63,11 +62,12 @@ export class WeekCloseService {
    * @param {{catalog: () => {mode: string, week_close: {convert: object[]}}}} deps.config - EconomyConfigProjection
    * @param {() => string[]} [deps.listUsers] - household users with a wallet (`EconomyConfigProjection.users`)
    */
-  constructor({ payout, economy, config, weekTerms = null, listUsers = () => [], logger = console }) {
+  constructor({ payout, economy, config, weekTerms = null, settleAwards = null, listUsers = () => [], logger = console }) {
     if (!payout?.settleAll || !payout?.currentStudyDay) throw new Error('WeekCloseService requires payout');
     if (!economy?.convert) throw new Error('WeekCloseService requires economy');
     if (!config?.catalog) throw new Error('WeekCloseService requires config');
     this.#weekTerms = weekTerms;
+    this.#settleAwards = settleAwards;
     this.#payout = payout;
     this.#economy = economy;
     this.#config = config;
@@ -77,6 +77,13 @@ export class WeekCloseService {
 
   /** The week a close run now would close, from the preview's own study day. */
   closingWeek() { return closingWeekFor(this.#payout.currentStudyDay()); }
+
+  // Scheduled retries only run for approved weeks with a known cutoff.
+  async recover() {
+    if (this.#config.catalog().mode !== 'live') return;
+    const weekId = this.#weekTerms?.dueWeek?.();
+    if (weekId && await this.#weekTerms.forWeek(weekId)) return this.close({ weekId });
+  }
 
   /** Valid rules in config order. A bad one logs `bad-rule` and is skipped. */
   #rules(list, weekId) {
@@ -148,29 +155,63 @@ export class WeekCloseService {
 
     let settled = null;
     try {
-      settled = await this.#payout.settleAll({ week });
+      settled = await this.#payout.settleAll({ week, fresh: true });
     } catch (err) {
       // No roster this time: the payout earners still close.
       const level = err?.code === 'CORRUPT_LEDGER' ? 'error' : 'warn';
       this.#logger[level]?.('economy.week-close.settle-failed', { weekId: week, error: message(err), code: err?.code ?? null });
     }
+    const weekly = terms && this.#weekly(terms);
     const counts = { converted: 0, repaired: 0, wouldConvert: 0, belowRate: 0, skipped: 0, failed: 0 };
     const learners = [];
     for (const [learnerId, requireEntry] of this.#wallets(settled)) {
       // One learner's failed settle is logged by PayoutService; their close still runs.
       const results = [];
-      for (const rule of rules) results.push(await this.#convert(learnerId, week, rule, mode, counts, requireEntry));
+      for (const rule of rules) results.push(await this.#convert(learnerId, week, rule, mode, counts, requireEntry, weekly));
       learners.push({ learnerId, results });
     }
+    if (mode === 'live') await this.#settleAwards?.();
     this.#logger.info?.('economy.week-close.closed', { weekId: week, mode, learners: learners.length, rules: rules.length, ...counts });
     return { weekId: week, mode, learners };
   }
 
-  async #convert(learnerId, weekId, { from, to, rate }, mode, counts, requireEntry) {
+  #weekly(terms) {
+    return { terms, cutoff: this.#weekTerms.closeMs?.(terms.week) ?? Date.parse(addDays(terms.week, 6) + 'T23:30:00Z') };
+  }
+
+  // Discover unfinished pairs and later earning increments before converting
+  // the current remainder. Every balance decision is repeated under lock.
+  async #outstanding(learnerId, weekId) {
+    const history = await this.#economy.getHistory(learnerId);
+    const credits = new Set(history.filter(t => t.kind === 'convert' && t.currency === 'gold').map(t => t.ref));
+    const touched = new Set();
+    const closed = new Set(); // History is newest first.
+    for (const t of history) {
+      if (t.currency !== 'silver') continue;
+      if (t.meta?.earnedWeek < weekId && !closed.has(t.meta.earnedWeek)) touched.add(t.meta.earnedWeek);
+      if (t.source === 'week-close' && t.meta?.weekId < weekId) {
+        closed.add(t.meta.weekId);
+        if (!credits.has(t.ref + ':gold')) touched.add(t.meta.weekId);
+      }
+    }
+    return [...touched].sort();
+  }
+
+  async #convert(learnerId, weekId, { from, to, rate }, mode, counts, requireEntry, weekly) {
     const base = { learnerId, weekId, from, to, rate };
     try {
+      if (weekly && from === 'silver' && to === 'gold' && !weekly.prior && this.#economy.getHistory) {
+        for (const prior of await this.#outstanding(learnerId, weekId)) {
+          const original = await this.#weekTerms.forWeek(prior, { persist: mode === 'live' });
+          if (!original) continue;
+          const result = await this.#convert(learnerId, prior, { from, to, rate: original.silverToGold },
+            mode, counts, requireEntry, { ...this.#weekly(original), prior: true });
+          if (result.status === 'failed') return result;
+        }
+      }
       const res = await this.#economy.convert(learnerId, {
         from, to, rate, ref: closeRef(learnerId, weekId),
+        ...(weekly && from === 'silver' && to === 'gold' ? { weekly } : {}),
         action: 'week-close', source: 'week-close', meta: { weekId }, dryRun: mode === 'dry-run', requireEntry,
       });
       // A repair goes to the currency the first half named, which may not be today's rule's.

@@ -8,6 +8,12 @@ import { EconomyConfigProjection } from '../adapters/config/EconomyConfigProject
 import { EconomyService } from "./EconomyService.mjs";
 import { WeekCloseService, closingWeekFor } from "./WeekCloseService.mjs";
 import { createTransaction } from "../domain/index.mjs";
+import { makeMarket, BASE_CONFIG } from '../testing/marketTestkit.mjs';
+import { JournalEconomyDatastore } from '../adapters/persistence/JournalEconomyDatastore.mjs';
+import { MarketJobs } from './market/MarketJobs.mjs';
+import { PayoutService } from './PayoutService.mjs';
+import { startWeekClose } from '../composition/earnings.mjs';
+
 // Cases that corrupt the per-user shard files directly: legacy file layout only
 // (see EconomyService.journal.test.mjs, which sets the env).
 const legacyFileOnly = process.env.ECONOMY_LEDGER_UNDER_TEST === 'journal' ? it.skip : it;
@@ -402,4 +408,156 @@ describe('WeekCloseService.close', () => {
       expect.objectContaining({ level: 'info', data: expect.objectContaining({ weekId: WEEK, mode: 'live', converted: 1 }) }),
     ]);
   });
+});
+
+const terms = { week: WEEK, silverToGold: 0.1, prices: { Emerald: 3, Diamond: 6, Amber: 1, Pearl: 1 },
+  convert: [{ from: 'silver', to: 'gold', rate: 0.1 }] };
+const child = LEARNERS[0];
+
+function journalClose(onTestFinished) {
+  const m = makeMarket({ currencies: { ...BASE_CONFIG.currencies, gems: { precision: 0 }, pearls: { precision: 6 } } });
+  onTestFinished(() => fs.rmSync(m.dir, { recursive: true, force: true }));
+  const datastore = new JournalEconomyDatastore({ ledger: m.ledger, legacy: new YamlEconomyDatastore({ configService }) });
+  const log = recorder();
+  const economy = new EconomyService({ datastore, configProjection: new EconomyConfigProjection({ configService }),
+    clock: () => new Date(m.clock.now), logger: log.logger });
+  const jobs = new MarketJobs({ ledger: m.ledger, calendar: { weekCloseMs: () => Date.parse('2026-09-27T23:30Z') } });
+  const config = { catalog: () => ({ mode: 'live', week_close: { cron: '30 23 * * 0', convert: SILVER_TO_GOLD } }) };
+  const lines = [];
+  const preview = { preview: async () => ({}), currentStudyDay: () => '2026-09-28', roster: async () => ({
+    learners: [{ learnerId: child, windows: { school: { from: WEEK } }, lines }],
+  }) };
+  const payout = new PayoutService({ economy, config, preview, logger: log.logger });
+  const service = new WeekCloseService({ payout, economy, config, logger: log.logger,
+    weekTerms: { forWeek: async () => terms, dueWeek: () => WEEK },
+    settleAwards: () => jobs.settleAwards() });
+  m.clock.now = Date.parse('2026-09-27T22:00Z');
+  return { ...m, jobs, config, service, economy, lines, datastore };
+}
+
+it("Conserve every micro-Gold across retries", async ({ onTestFinished }) => {
+  const { settlementPlan, split } = await import('./settlementPlan.mjs');
+  function creditMicros(silver, prizes, pearls) {
+    return settlementPlan(terms, prizes.map((name, i) => ({ contestId: String(i), status: 'won',
+      holderIds: [child], prize: { name: name[0].toUpperCase() + name.slice(1) } })),
+    [{ learnerId: child, ruleId: 'goal', awardedAmount: pearls }], { [child]: silver })
+      .reduce((sum, p) => sum + p.creditMicros, 0);
+  }
+  expect(creditMicros(37, ['emerald','diamond'], 2.5)).toBe(15200000);
+  expect(split(3000000,2)).toEqual([1500000,1500000]);
+  expect(split(1000000,3)).toEqual([333334,333333,333333]);
+  expect(settlementPlan(terms, [{ status: 'unclaimed', holderIds: [] }], [], { [child]: 0 })).toEqual([]);
+  const { service, economy, ledger, market, datastore, clock, fund } = journalClose(onTestFinished);
+  await fund(child, 'silver', 37);
+  await fund(child, 'gold', 4);
+  await fund(child, 'gems', 2);
+  clock.now = Date.parse('2026-09-27T23:30Z');
+  const quote = await market.quote(child, 'block', 'silver');
+  const append = datastore.appendTransaction.bind(datastore);
+  let reachedCredit, interrupt;
+  const reached = new Promise(resolve => { reachedCredit = resolve; });
+  const paused = new Promise(resolve => { interrupt = resolve; });
+  datastore.appendTransaction = async (id, txn) => {
+    if (txn.currency === 'gold') {
+      reachedCredit();
+      await paused;
+      throw new Error('interrupted');
+    }
+    return append(id, txn);
+  };
+  const close = service.close();
+  await reached;
+  const purchase = market.purchase({ person: child, quote, intentId: 'race', authorizedBy: { kind: 'fingerprint', person: child } });
+  interrupt();
+  await Promise.all([close, expect(purchase).rejects.toMatchObject({ code: 'UNAFFORDABLE' })]);
+  datastore.appendTransaction = append;
+  await service.close();
+  expect(await economy.peekBalance(child)).toEqual({ silver: 0, gold: 7.7, gems: 2, pearls: 0 });
+  const afterRecovery = structuredClone(ledger.transactions());
+  await service.close();
+  const afterReplay = ledger.transactions();
+  expect(afterReplay).toEqual(afterRecovery);
+});
+
+it('catches up a missed Sunday 23:30 and prices only late evidence at the original rate', async ({ onTestFinished }) => {
+  const { service, config, economy, lines, clock, fund, ledger } = journalClose(onTestFinished);
+  await fund(child, 'silver', 10);
+  clock.now = Date.parse('2026-09-28T10:00Z');
+  await fund(child, 'silver', 8);
+  const tasks = {};
+  startWeekClose({ weekCloseService: service, config, scheduler: { registerTask(key, _, run) { tasks[key] = run; } } });
+  await tasks['economy:week-close-recover']();
+  expect(await economy.peekBalance(child)).toMatchObject({ silver: 8, gold: 1 });
+  lines.push({ status: 'earned', kind: 'day-met', ref: 'earned', ruleId: 'goal', amount: { silver: 3, pearls: 0.25 }, pearlGold: 1 });
+  await service.close();
+  expect(await economy.peekBalance(child)).toMatchObject({ silver: 8, gold: 1.55, pearls: 0 });
+  lines[0].amount.silver = 5;
+  await Promise.all([service.close(), service.close()]);
+  expect(await economy.peekBalance(child)).toMatchObject({ silver: 8, gold: 1.75 });
+  expect(ledger.integrity()).toEqual([]);
+});
+
+it('settles a joint result in sorted order and unwinds a reversed solo award once', async ({ onTestFinished }) => {
+  const { service, jobs, clock, ledger, economy } = journalClose(onTestFinished);
+  jobs.useContestResults({ weeks: async () => [WEEK], week: async () => ({
+    game: { contest: 'chess', winners: ['z', 'b', 'a'], prize: { name: 'Amber', gold: 1 } },
+    none: { contest: 'empty', winners: [], prize: { name: 'Diamond', gold: 6 } },
+  }) });
+  const solo = await economy.mint(child, { currency: 'gems', amount: 1, ref: 'solo', kind: 'prize',
+    meta: { weeklyAward: { name: 'Emerald', gold: 3, week: WEEK } } });
+  clock.now = Date.parse('2026-09-28T10:00Z');
+  await service.close();
+  expect(['a', 'b', 'z'].map(id => ledger.balance('acct:' + id + ':wallet:gold'))).toEqual([0.333334, 0.333333, 0.333333]);
+  expect(await economy.peekBalance(child)).toMatchObject({ gems: 0, gold: 3 });
+  await ledger.reverse(solo.txnId, { authorizedBy: { kind: 'admin' } });
+  await service.close();
+  await service.close();
+  expect(await economy.peekBalance(child)).toMatchObject({ gems: 0, gold: 0 });
+  expect(ledger.integrity()).toEqual([]);
+});
+
+it('uses Sunday local 23:30 on both daylight-saving changes', async () => {
+  const { createWeekTerms } = await import('./weekTerms.mjs');
+  for (const [week, cutoff] of [['2026-03-02', '2026-03-09T06:30Z'], ['2026-10-26', '2026-11-02T07:30Z']]) {
+    let now = Date.parse(cutoff) - 1;
+    const weeks = createWeekTerms({ calendar: { timezone: 'America/Los_Angeles' }, clock: () => new Date(now) });
+    expect(weeks.dueWeek()).not.toBe(week);
+    now++;
+    expect(weeks.dueWeek()).toBe(week);
+    expect(weeks.closeMs(week)).toBe(now);
+  }
+});
+
+it('honors a prior approved week even if its late payout arrives during a repriced week', async () => {
+  const { economy } = setup();
+  const next = '2026-09-28';
+  const current = { week: next, silverToGold: 0.2, convert: [{ from: 'silver', to: 'gold', rate: 0.2 }] };
+  const service = new WeekCloseService({
+    economy, logger: {}, config: { catalog: () => ({ mode: 'live' }) },
+    payout: { currentStudyDay: () => '2026-10-05', settleAll: async () => ({ learners: [{ learnerId: child }] }) },
+    weekTerms: { forWeek: async week => week === WEEK ? terms : current },
+  });
+  await economy.mint(child, { amount: 10, ref: 'old', meta: { earnedWeek: WEEK } });
+  await service.close({ weekId: WEEK });
+  await economy.mint(child, { amount: 5, ref: 'current', meta: { earnedWeek: next } });
+  await economy.mint(child, { amount: 13, ref: 'old', meta: { earnedWeek: WEEK } });
+  await service.close();
+  await service.close();
+  expect(await economy.peekBalance(child)).toMatchObject({ silver: 0, gold: 2.3 });
+});
+
+it('rounds the total once across late Silver corrections', async () => {
+  const { economy } = setup();
+  const rate = 1 / 3;
+  const service = new WeekCloseService({
+    economy, logger: {}, config: { catalog: () => ({ mode: 'live' }) },
+    payout: { currentStudyDay: () => SUNDAY, settleAll: async () => ({ learners: [{ learnerId: child }] }) },
+    weekTerms: { forWeek: async () => ({ week: WEEK, silverToGold: rate, convert: [{ from: 'silver', to: 'gold', rate }] }) },
+  });
+  for (let amount = 1; amount <= 3; amount++) {
+    await economy.mint(child, { amount, ref: 'increment', meta: { earnedWeek: WEEK } });
+    await service.close();
+    await service.close();
+  }
+  expect(await economy.peekBalance(child)).toMatchObject({ silver: 0, gold: 1 });
 });

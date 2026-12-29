@@ -253,6 +253,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     // Started by `startWeekClose`.
     const weekCloseService = new WeekCloseService({
       payout: payoutService,
+      settleAwards: economyApi.ledgerStore === 'journal' ? () => economyApi.market.jobs.settleAwards() : null,
       weekTerms: economyApi.weekTerms,
       economy: economyApi.economyService,
       config: economyApi.configProjection,
@@ -558,6 +559,10 @@ export function startWeekClose({ weekCloseService, config, enabled = true, sched
     return { stop() {} };
   }
   let stopped = false;
+  scheduler?.registerTask?.('economy:week-close-recover', '15 * * * *', async () => {
+    if (stopped) return;
+    try { await weekCloseService.recover(); } catch (err) { fail(err); }
+  });
   scheduler?.registerTask?.('economy:week-close', cron.trim(), async () => {
     if (stopped) return;
     try {

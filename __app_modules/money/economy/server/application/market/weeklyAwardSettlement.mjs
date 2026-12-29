@@ -1,5 +1,6 @@
 import { walletId, houseId } from '../../domain/market/journal.mjs';
-import { fromUnits, toUnits } from '../../domain/market/amounts.mjs';
+import { settlementPlan } from '../settlementPlan.mjs';
+import { fromUnits } from '../../domain/market/amounts.mjs';
 import { stones, validGold } from '../../../portable/gemPrizes.mjs';
 
 // Awards earned late still belong to the original week. A single journal
@@ -14,9 +15,14 @@ export async function settleWeeklyAwards({ ledger, calendar, results, config }) 
     const result = await ledger.post({ ref, type, links, lines, authorizedBy: { kind: 'system', job: 'weekly-awards' } });
     if (!result.duplicate && !result.dryRun) count++;
   }
-  const transactions = ledger.transactions();
+  const transactions = [...ledger.transactions()];
   const reversed = new Set(transactions.filter(t => t.type === 'reversal').map(t => t.links?.reverses));
   for (const t of transactions) {
+    if (t.authorized_by?.job === 'weekly-awards' && reversed.has(t.links?.source) && !reversed.has(t.id)) {
+      const undo = await ledger.reverse(t.id, { authorizedBy: { kind: 'system', job: 'weekly-awards' },
+        note: 'Weekly award source reversed' });
+      if (!undo.duplicate && !undo.dryRun) count++;
+    }
     const entry = t.meta?.legacy;
     const award = entry?.meta?.weeklyAward;
     if (!award || !['payout', 'prize'].includes(t.type) || reversed.has(t.id) || !closed(award.week)) continue;
@@ -25,10 +31,13 @@ export async function settleWeeklyAwards({ ledger, calendar, results, config }) 
     if (pearl ? award.name !== 'Pearl' || !validGold(award.gold) : currency !== 'gems' || !validStone(award)) continue;
     const credit = t.lines.find(l => l.account.startsWith('acct:') && l.account.endsWith(':wallet:' + currency) && l.delta > 0);
     if (!credit || (!pearl && credit.delta !== 1)) continue;
-    const ref = pearl ? 'pearl-settle:' + t.id : 'gem-settle:' + t.id + ':' + credit.account;
-    if (ledger.findByRef(ref)) continue;
-    const gold = credit.delta * award.gold;
-    await post(ref, { source: t.id, week: award.week, award: award.name, ruleId: entry.ruleId }, [
+    const learnerId = credit.account.split(':')[1];
+    const [posting] = settlementPlan({ week: award.week, prices: { [award.name]: award.gold } },
+      pearl ? [] : [{ source: t.id, status: 'won', contestId: entry.ruleId ?? t.id, holderIds: [learnerId], prize: award }],
+      pearl ? [{ source: t.id, learnerId, awardedAmount: credit.delta }] : []);
+    if (!posting || ledger.findByRef(posting.ref)) continue;
+    const gold = fromUnits(posting.creditMicros, 6);
+    await post(posting.ref, { source: t.id, week: award.week, award: award.name, ruleId: entry.ruleId }, [
       { account: credit.account, delta: -credit.delta, tranche: 'earned' },
       { account: houseId('mint', currency), delta: credit.delta },
       { account: houseId('mint', 'gold'), delta: -gold },
@@ -44,14 +53,13 @@ export async function settleWeeklyAwards({ ledger, calendar, results, config }) 
       const { prize, contest } = record;
       const ids = [...new Set(record.winners)].sort();
       if (ids.length < 2 || !contest || !prize || !validStone(prize)) continue;
-      const ref = 'shared-gem:' + week + ':' + contest;
-      if (ledger.findByRef(ref)) continue;
-      const units = toUnits(prize.gold, 6);
-      const share = Math.floor(units / ids.length);
-      await post(ref, { week, ruleId, contest, award: prize.name }, [
+      const shares = settlementPlan({ week, prices: { [prize.name]: prize.gold } },
+        [{ contestId: contest, status: 'won', holderIds: ids, prize }]);
+      if (ledger.findByRef(shares[0].ref)) continue;
+      await post(shares[0].ref, { week, ruleId, contest, award: prize.name }, [
         { account: houseId('mint', 'gold'), delta: -prize.gold },
-        ...ids.map((id, i) => ({ account: walletId(id, 'gold'), tranche: 'earned',
-          delta: fromUnits(share + Number(i < units % ids.length), 6) })),
+        ...shares.map(p => ({ account: walletId(p.beneficiary, 'gold'), tranche: 'earned',
+          delta: fromUnits(p.creditMicros, 6) })),
       ], 'gem-settlement');
     }
   }

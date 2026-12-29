@@ -15,6 +15,8 @@ import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index
 import { shortId } from '#system/utils/id.mjs';
 import { studyDayForInstant } from "../../../../learning/school/server/domain-study-day.mjs";
 
+import { weeklyCredit, weeklySilver } from './settlementPlan.mjs';
+
 const STALE_SESSION_MS = 5 * 60 * 1000; // no settle for 5 min → session considered dead
 // How long after the purchase the server still believes a "played under a
 // minute" claim: the refund window plus this much for picking and loading a
@@ -36,7 +38,7 @@ const isRate = (rate) => typeof rate === 'number' && Number.isFinite(rate) && ra
  * that rate gives. Anything else is refused,
  * since repairing from it would mint coins nobody can account for.
  */
-function repairFigures(fromHalf, from, ref) {
+function repairFigures(fromHalf, from, ref, maxCredit = null) {
   const m = fromHalf.meta;
   const refuse = (why) => { throw new ValidationError(`convert ${ref}: cannot repair, ${why}`, { code: 'BAD_CONVERT_HALF' }); };
   if (!isCoinAmount(from, -fromHalf.delta)) refuse(`the ${from} half has delta ${fromHalf.delta}`);
@@ -45,7 +47,7 @@ function repairFigures(fromHalf, from, ref) {
   if (!CURRENCIES.includes(m.to) || m.to === from) refuse(`meta.to is ${m.to}`);
   if (!isRate(m.rate)) refuse(`meta.rate is ${m.rate}`);
   const spent = -fromHalf.delta;
-  if (!isCoinAmount(m.to, m.got) || quantize(m.to, m.got) > convertedAmount(spent, m.rate, m.to)) refuse(`meta.got is ${m.got}`);
+  if (!isCoinAmount(m.to, m.got) || quantize(m.to, m.got) > (maxCredit ?? convertedAmount(spent, m.rate, m.to))) refuse(`meta.got is ${m.got}`);
   return { to: m.to, rate: m.rate, spent, got: m.got };
 }
 
@@ -411,7 +413,7 @@ export class EconomyService {
    *   `isPayoutEntry`)
    * @returns {Promise<{userId: string, status: string, spent: number, got: number, rate: number, to: string, txnIds: string[]}>}
    */
-  async convert(userId, { from, to, rate, ref, action = 'convert', source = 'convert', meta = null, dryRun = false, requireEntry = null }) {
+  async convert(userId, { from, to, rate, ref, action = 'convert', source = 'convert', meta = null, dryRun = false, requireEntry = null, weekly = null }) {
     this.#assertUser(userId);
     if (!CURRENCIES.includes(from) || !CURRENCIES.includes(to) || from === to) {
       throw new ValidationError(`convert needs two different currencies, got ${from} → ${to}`);
@@ -420,6 +422,9 @@ export class EconomyService {
     if (typeof ref !== 'string' || !ref.trim()) throw new ValidationError('convert ref is required');
     return this.#tellAfter(userId, this.#ds.withUserLock(userId, async () => {
       const txns = this.#ds.readAllTransactions(userId, { strict: true });
+      // Same lock as a purchase, including the choice of the next correction ref.
+      const pending = weekly && weeklySilver(txns, weekly.terms, weekly.cutoff, ref);
+      if (pending) ref = pending.ref;
       const isHalf = (t, r, c) => t.kind === 'convert' && t.ref === r && (t.currency ?? 'silver') === c;
       const result = (status, spent, got, { rate: r = rate, to: c = to, txnIds = [] } = {}) => ({ userId, status, spent, got, rate: r, to: c, txnIds });
       const at = this.#now();
@@ -431,7 +436,8 @@ export class EconomyService {
       const fromHalf = txns.find((t) => isHalf(t, ref, from));
       if (fromHalf) {
         // The first half says what the pair is; today's rule does not.
-        const original = repairFigures(fromHalf, from, ref);
+        const original = repairFigures(fromHalf, from, ref, pending?.priorSpent
+          ? weeklyCredit(weekly.terms, userId, -fromHalf.delta, pending.priorSpent) : null);
         const toRef = `${ref}:${original.to}`;
         const toHalf = txns.find((t) => isHalf(t, toRef, original.to));
         const opts = { rate: original.rate, to: original.to };
@@ -453,10 +459,12 @@ export class EconomyService {
         throw new ValidationError(`convert ${ref}: the ${to} half exists without the ${from} half`, { code: 'ORPHAN_CONVERT_HALF' });
       }
 
-      const spent = foldBalances(txns)[from];
+      const spent = pending?.available ?? foldBalances(txns)[from];
       if (spent <= 0) return result('nothing', 0, 0);
       if (requireEntry != null && !txns.some((t) => requireEntry(t))) return result('not-an-earner', 0, 0);
-      const got = convertedAmount(spent, rate, to);
+      const got = weekly
+        ? weeklyCredit(weekly.terms, userId, spent, pending.priorSpent)
+        : convertedAmount(spent, rate, to);
       if (got <= 0) return { ...result('below-rate', 0, 0), balance: spent };
       const figures = { to, rate, spent, got };
       const out = half(from, -spent, ref, figures);
