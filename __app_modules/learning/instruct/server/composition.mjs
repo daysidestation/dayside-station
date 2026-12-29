@@ -29,12 +29,14 @@ export function createInstruct({ eventBus, sessionPath, schedule, activities = n
   const library = new ProgramStore({ path: programPath });
   const programs = new PublishProgram({ ...deps, providers, logger, store: library });
   const store = new RunStore({ path: runPath });
-  const enrollment = new Enrollment({ ...deps, providers, newId, programs: library, store });
+  const installed = new Map([['instruct.prompt', manualActivity], ...activities]
+    .map(([name, provider]) => [name, activityProvider(provider)]));
+  const enrollment = new Enrollment({ ...deps, activities: installed, providers, newId, programs: library, store });
   const reviews = new RecordOutcome({ ...deps, store, lookupOutcome, manualProviders: new Set(['instruct.prompt']) });
   const recordOutcome = reviews.recordOutcome.bind(reviews);
   const sessions = new Sessions({ ...deps, enrollment, recordOutcome, newId, schedule, logger,
     store: new SessionStore({ path: sessionPath }), authorize: liveAccess(deps),
-    providers: new Map([['instruct.prompt', manualActivity], ...activities].map(([name, provider]) => [name, activityProvider(provider)])),
+    providers: installed,
   });
   if (eventBus) eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
   const router = instructRouter({ sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });

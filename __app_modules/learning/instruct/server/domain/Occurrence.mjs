@@ -93,8 +93,11 @@ function successor(run, snapshot, row, activity) {
 export function activeRow(run, key, row) {
   const adjustment = run.adjustments.find(item => item.key === key && item.slotId === row.slotId);
   if (!adjustment) return row;
-  const { config, input: selection, stepKey, cursorRevision, revision } = adjustment;
-  return { ...row, selection, config, reason: 'adjusted',
+  const { config, input: selection, stepKey, cursorRevision, revision, nativeRevision } = adjustment;
+  const active = { ...row, selection, config, reason: 'adjusted' };
+  if (nativeRevision !== undefined) active.nativeRevision = nativeRevision;
+  else delete active.nativeRevision;
+  return { ...active,
     ...(stepKey && { stepKey, cursorRevision, adjustmentRevision: revision }) };
 }
 
@@ -174,13 +177,16 @@ export function selectedPlan(run, entry) {
   return plan;
 }
 
-export function freeze(run, key, actorId, now) {
+export function freeze(run, key, actorId, now, versions = new Map()) {
   const entry = entryFor(run, key, now);
   invariant(entry.state === 'ready', 'Assignment is not ready to launch.');
   const plan = selectedPlan(run, entry);
   const snapshot = structuredClone({ ...entry, state: 'launched', runId: run.runId, participantId: run.participantId,
     revision: run.program.revision, plan, actorId, launchedAt: now, launchRevision: run.revision + 1,
     exception: run.term.exceptions.find(item => item.key === key) ?? null });
+  for (const row of snapshot.rows) {
+    if (versions.has(row.slotId)) row.nativeRevision = versions.get(row.slotId);
+  }
   return { ...run, frozen: { ...run.frozen, [key]: snapshot } };
 }
 
@@ -317,6 +323,7 @@ export function validateRun(run) {
     check(Array.isArray(rows) && rows.length === plan.activities.length);
     rows.forEach((row, index) => {
       const activity = plan.activities[index];
+      check(row.nativeRevision === undefined || (row.config && typeof row.nativeRevision === 'string' && row.nativeRevision.length));
       check(row.slotId === activity.slotId && row.cursorKey === planId + ':' + activity.slotId
         && Number.isSafeInteger(row.cursorRevision) && row.cursorRevision >= 0
         && row.cursorRevision <= (run.cursors[row.cursorKey]?.revision ?? 0)
@@ -342,7 +349,8 @@ export function validateRun(run) {
       && JSON.stringify(snapshot.plan) === JSON.stringify(selectedPlan(run, snapshot)));
   }
   const adjusted = new Set();
-  for (const { key, slotId, input, actorId, at, config, stepKey, cursorRevision, revision } of run.adjustments) {
+  for (const { key, slotId, input, actorId, at, config, stepKey, cursorRevision, revision, nativeRevision } of run.adjustments) {
+    check(nativeRevision === undefined || (typeof nativeRevision === 'string' && nativeRevision.length));
     const snapshot = run.frozen[key];
     const row = snapshot?.rows.find(value => value.slotId === slotId);
     const activity = plans.get(snapshot?.planId)?.activities.find(value => value.slotId === slotId);

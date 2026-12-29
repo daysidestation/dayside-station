@@ -15,7 +15,7 @@ const program = () => ({ ...ref, title: 'Drawing', activities: [
   { slotId: 'color', provider: 'instruct.prompt', selection: 'pick', config: { instructions: 'Red' } },
 ] });
 
-async function fixture(value = program()) {
+async function fixture(value = program(), activities) {
   const { Enrollment } = await import('./enrollment.mjs');
   const data = new Map();
   const store = {
@@ -28,7 +28,7 @@ async function fixture(value = program()) {
   };
   const iam = { accessService: { authorize: async () => ({ effect: 'allow', policyRevision: 1 }) }, current: () => true };
   const school = { learners: async () => [{ id: 'sam' }, { id: 'alex' }] };
-  const service = new Enrollment({ store, school, iam, householdId: 'home', clock: () => now,
+  const service = new Enrollment({ store, school, iam, activities, householdId: 'home', clock: () => now,
     programs: { read: async () => ({ adoptedRevision: 1, versions: [value] }) }, providers: new Map([['instruct.prompt', () => true]]),
     newId: () => 'run' + data.size }).bind({ identity, householdId: 'home' });
   const enroll = (participantId = 'sam', calendar = term) => service.enroll({ participantId, ref, term: calendar });
@@ -180,4 +180,19 @@ it('rejects calendar progression before creating an unfinishable two-step on-dem
   await expect(enroll('alex', { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '03:00' }, range: { count: 2 } }))
     .rejects.toThrow(/dated schedule/);
   expect(store.compareAndSwap).toHaveBeenCalledTimes(1);
+});
+
+it('pins a delayed native choice separately and rejects changed content without editing the launch', async () => {
+  const versions = { Circle: 'first', Red: 'red' };
+  const activities = new Map([['instruct.prompt', {
+    preflight: ({ instructions }) => ({ nativeRevision: versions[instructions] }),
+  }]]);
+  const { service, key, runId, data } = await fixture(program(), activities);
+  const first = await service.launch(key, identity.actor, 1);
+  await service.adjust({ runId, key, slotId: 'color', input: 0, expectedRevision: 2 });
+  expect(await service.launch(key, identity.actor, 3)).toEqual(first);
+  versions.Red = 'replacement';
+  await expect(service.launch(key, identity.actor, 3)).rejects.toMatchObject({ code: 'enrollment_conflict' });
+  expect(data.get(runId).frozen[key]).toEqual(first);
+  expect(data.get(runId).revision).toBe(3);
 });

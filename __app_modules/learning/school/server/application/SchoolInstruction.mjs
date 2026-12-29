@@ -45,9 +45,11 @@ export function schoolInstruction({ householdId, lessons, rooms, evidence, schoo
         !item.choices.includes(item.answer) || new Set(item.choices).size !== item.choices.length)) return null;
     const lesson = { id, revision, source: { courseId: unit.courseId }, beats: bank.items.map(item => ({
       id: item.id, use: 'choice@1', with: { prompt: item.prompt, options: item.choices },
-      response: 'each', answerKey: item.choices.indexOf(item.answer), graded: true, skill: item.concepts?.[0],
+      response: 'each', answerKey: item.choices.indexOf(item.answer), graded: false,
     })) };
-    return { lesson, rules: lesson.beats.map(beat => ({ beatId: beat.id, skill: beat.skill ?? beat.id })) };
+    // A curriculum bank supplies answer keys for practice. Only a published
+    // lesson with an adopted School mapping above can supply grading rules.
+    return { lesson, rules: [] };
   }
 
   const room = instructionRoom({ householdId, rooms, evidence, load, exchange: schoolReads?.exchange });

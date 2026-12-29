@@ -5,8 +5,8 @@ import { adjust, createRun, editRun, entryFor, expectRevision, freeze, invariant
 import { choices } from '../../portable/term.mjs';
 
 export class Enrollment {
-  constructor({ store, programs, school, providers, householdId, iam, clock, newId }) {
-    Object.assign(this, { store, programs, school, providers, householdId, iam, clock, newId });
+  constructor({ store, programs, school, providers, activities, householdId, iam, clock, newId }) {
+    Object.assign(this, { store, programs, school, providers, activities, householdId, iam, clock, newId });
   }
 
   bind({ identity, householdId }) {
@@ -52,6 +52,26 @@ export class Enrollment {
         }
       }
     };
+    // Schedule and Live launch the same occurrence. Capture native content
+    // once alongside the selected step, even if a provider reuses a catalog ID.
+    const nativeVersions = async (run, entry, onlySlot) => {
+      const versions = new Map();
+      for (const { slotId, provider, config } of selectedPlan(run, entry).activities) {
+        if (onlySlot !== undefined && slotId !== onlySlot) continue;
+        const activity = this.activities?.get(provider);
+        if (!activity?.preflight) continue;
+        const check = await activity.preflight(config, run.participantId);
+        if (!check) {
+          throw new ApplicationError('This activity cannot run here. Try a local prompt instead.', { code: 'material_unavailable' });
+        }
+        if (typeof check.nativeRevision === 'string') versions.set(slotId, check.nativeRevision);
+      }
+      return versions;
+    };
+    const verifyVersions = (entry, versions) => {
+      invariant(entry.rows.every(row => row.nativeRevision === versions.get(row.slotId)),
+        'Activity changed since launch. Select the original material.');
+    };
     const available = async (run, entry, context) => {
       if (!entry.assignmentId || entry.state === 'completed') return entry;
       try {
@@ -66,7 +86,14 @@ export class Enrollment {
       const run = await read(input.runId, action);
       expectRevision(run, input.expectedRevision);
       const updated = change(run, input, identity.actor.id, this.clock());
-      if (action !== 'edit') await checkMaterials(run.program, entryFor(updated, input.key, this.clock()));
+      if (action !== 'edit') {
+        const entry = entryFor(updated, input.key, this.clock());
+        await checkMaterials(run.program, entry);
+        if (action === 'adjust') {
+          const versions = await nativeVersions(run, entry, input.slotId);
+          if (versions.has(input.slotId)) updated.adjustments.at(-1).nativeRevision = versions.get(input.slotId);
+        }
+      }
       return save(action, updated, run.revision);
     };
     return {
@@ -132,26 +159,35 @@ export class Enrollment {
         invariant(['ready', 'launched'].includes(entry.state), 'Assignment unavailable.');
         await checkMaterials(run.program, entry);
         return { participantId: run.participantId, plan: selectedPlan(run, entry),
-          steps: entry.rows.map(({ slotId, stepKey }) => ({ slotId, stepKey })) };
+          steps: entry.rows.map(({ slotId, stepKey, nativeRevision }) => ({
+            slotId, stepKey, ...(nativeRevision !== undefined && { nativeRevision }),
+          })) };
       },
       launch: async (assignmentId, actor, expectedRevision) => {
         if (typeof assignmentId !== 'string' || actor?.id !== identity?.actor?.id || actor?.kind !== 'account') denied();
         const run = await read(assignmentId.split(':')[0], 'launch');
         const entry = entryFor(run, assignmentId, this.clock());
         await checkMaterials(run.program, entry);
+        invariant(entry.state === 'ready' || run.frozen[entry.key], 'Assignment is not ready to launch.');
+        const versions = await nativeVersions(run, entry);
         if (run.frozen[entry.key]) {
+          verifyVersions(entry, versions);
           await access('launch');
           return run.frozen[entry.key];
         }
         if (expectedRevision !== undefined) expectRevision(run, expectedRevision);
-        const updated = freeze(run, entry.key, actor.id, this.clock());
+        const updated = freeze(run, entry.key, actor.id, this.clock(), versions);
         try {
           await save('launch', updated, run.revision);
           return updated.frozen[entry.key];
         } catch (error) {
           if (error.code !== 'enrollment_conflict') throw error;
           const latest = await read(run.runId, 'launch');
-          if (latest.frozen[entry.key]) return latest.frozen[entry.key];
+          const winner = latest.frozen[entry.key];
+          if (winner?.launchRevision === run.revision + 1) {
+            verifyVersions(winner, versions);
+            return winner;
+          }
           throw error;
         }
       },

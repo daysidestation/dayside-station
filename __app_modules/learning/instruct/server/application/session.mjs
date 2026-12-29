@@ -68,13 +68,9 @@ export class Sessions {
       validateDefinition(plan);
     }
     if (!participantId || (mode === 'independent' && participantId !== ctx.identity.membership.personId)) refuse();
-    const versions = new Map();
     for (const activity of plan.activities) {
       const provider = this.providers.get(activity.provider);
-      const valid = await provider?.validate(activity.config, mode) === true;
-      const check = valid && (provider.preflight ? await provider.preflight(activity.config, participantId) : true);
-      if (typeof check?.nativeRevision === 'string') versions.set(activity.slotId, check.nativeRevision);
-      if (!check) {
+      if (await provider?.validate(activity.config, mode) !== true) {
         throw new ApplicationError('This activity cannot run here. Try a local prompt instead.', { code: 'material_unavailable' });
       }
     }
@@ -92,10 +88,8 @@ export class Sessions {
     const session = {
       sessionId: this.newId(), householdId: ctx.householdId, ownerId: ctx.identity.actor.id, participantId,
       ...(assignmentId && { assignmentId, launchRevision }), mode, plan, state: 'ready', revision: 1,
-      cursor: { activity: 0, cue: 0 }, runs: plan.activities.map(({ slotId }) => ({
-        ...(steps?.find(step => step.slotId === slotId) ?? { slotId }),
-        ...(versions.has(slotId) && { nativeRevision: versions.get(slotId) }),
-      })),
+      cursor: { activity: 0, cue: 0 }, runs: plan.activities.map(({ slotId }) =>
+        steps?.find(step => step.slotId === slotId) ?? { slotId }),
       attempts: [], evidence: [], decisions: [], pending: null,
     };
     if (!await this.authorize(ctx, session, true)) refuse();

@@ -51,8 +51,8 @@ async function fixture(onTestFinished, extra = {}) {
       req.householdId = ctx.householdId;
       next();
     }, router);
-    const post = async (path, input) => (await request(app).post('/api/v1/instruct/' + path)
-      .set('Sec-Fetch-Site', 'same-origin').send(input).expect(200)).body;
+    const post = async (path, input, status = 200) => (await request(app).post('/api/v1/instruct/' + path)
+      .set('Sec-Fetch-Site', 'same-origin').send(input).expect(status)).body;
     const get = async path => (await request(app).get('/api/v1/instruct/' + path).expect(200)).body;
     const connect = async sessionId => {
       await sessions.observe(ctx, sessionId, frame);
@@ -67,7 +67,7 @@ async function fixture(onTestFinished, extra = {}) {
       };
       return { sessionId, command, direct, send, act: input => send('activity', input) };
     };
-    const launch = async id => {
+    const enroll = async id => {
       const entry = (await get('library')).materials.find(row => row.id === id);
       expect(entry).toBeTruthy();
       const material = { owner: 'school', id, revision: entry.revision };
@@ -76,10 +76,16 @@ async function fixture(onTestFinished, extra = {}) {
       await post('library/adopt', { ref, expectedRevision: 1 });
       const { runId } = await post('enrollments/enroll', { ref, participantId: 'sam',
         term: { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '00:00' }, range: { count: 1 } } });
-      const { sessionId } = await post('sessions', { mode: 'instructor-led', assignmentId: runId + ':step:1', expectedRevision: 1 });
-      return connect(sessionId);
+      return { runId, key: runId + ':step:1' };
     };
-    return { sessions, launch, connect, get };
+    const open = (assignmentId, expectedRevision, status) =>
+      post('sessions', { mode: 'instructor-led', assignmentId, expectedRevision }, status);
+    const launch = async id => {
+      const { key } = await enroll(id);
+      const { sessionId } = await open(key, 1);
+      return { ...await connect(sessionId), key };
+    };
+    return { sessions, enroll, launch, open, post, connect, get };
   }
   return { ...install(), install, root, evidence, frame, block: action => { blocked = action; },
     stored: () => readTextFromPath(root + '/sessions.json') };
@@ -139,7 +145,7 @@ it('resumes the pending card after a self-rating without grading the quiz', asyn
     now: () => 1, id: () => 'native-session',
   });
   const { launch, install, sessions, frame, evidence } = await fixture(onTestFinished, { flashcardStudy });
-  const { sessionId, send, command, direct } = await launch('cards:land');
+  const { sessionId, send, command, direct, key } = await launch('cards:land');
   expect((await send('start')).card.id).toBe('c1');
   const rating = command('activity', { type: 'rate', cardId: 'c1', rating: 'again' });
   const first = await direct(rating);
@@ -150,8 +156,14 @@ it('resumes the pending card after a self-rating without grading the quiz', asyn
   expect(frame.mock.lastCall[0].activity.card.id).toBe('c2');
   expect(state.events.filter(row => row.type === 'flashcard_review')).toHaveLength(1);
   deck.cards[1].front = face('replacement');
-  expect((await install().connect(sessionId)).sessionId).toBe(sessionId);
+  const resumed = await install().connect(sessionId);
   expect(frame.mock.lastCall[0].activity.kind).toBe('unavailable');
+  await resumed.send('finish');
+  const restart = install();
+  await restart.open(key, 2, 409);
+  expect((await restart.get('sessions')).sessions).toEqual([]);
+  deck.cards[1].front = face('c2');
+  await restart.open(key, 2);
   expect(evidence.listEvidence({ learnerIds: ['sam'] })).toEqual([]);
 });
 
@@ -209,21 +221,23 @@ it('does not accept a graded flag from a family publication as an adopted School
   expect(JSON.parse(stored())[0].evidence).toEqual([]);
 });
 
-it('uses the approved unit and native bank for a single attributed response', async ({ onTestFinished }) => {
+for (const concepts of [undefined, ['water']]) it('keeps an unmapped bank poll ungraded ' +
+  (concepts ? 'with concepts' : 'without concepts'), async ({ onTestFinished }) => {
   const unit = { unitId: 'earth', title: 'Earth', bank: 'weather', courseId: 'science' };
-  const { launch, evidence } = await fixture(onTestFinished, {
+  const { launch, evidence, stored } = await fixture(onTestFinished, {
     schoolReads: { materials: () => [{ ...unit, revision: fingerprint(unit) }], instructionUnit: () => unit },
     schoolService: { getBank: () => ({ id: 'weather', items: [{ id: 'rain', prompt: 'Frozen?',
-      type: 'multiple_choice', choices: ['Ice', 'Steam'], answer: 'Ice' }] }) },
+      type: 'multiple_choice', choices: ['Ice', 'Steam'], answer: 'Ice', concepts }] }) },
   });
   const { send, act } = await launch('earth');
-  expect(await send('start')).toMatchObject({ beat: { id: 'rain' } });
+  const start = await send('start');
   await act({ type: 'open' });
   await act({ type: 'vote', choice: 0 });
   await act({ type: 'close' });
   await send('finish');
-  expect(evidence.listEvidence({ learnerIds: ['sam'] })).toMatchObject([{ learning: { courseId: 'science' },
-    measures: { correct: 1 } }]);
+  expect(evidence.listEvidence({ learnerIds: ['sam'] })).toEqual([]);
+  expect(JSON.parse(stored())[0].evidence).toEqual([]);
+  expect(start).toMatchObject({ beat: { id: 'rain' }, graded: false });
 });
 
 it('distinguishes a missing evidence directory from unreadable and corrupt day files', async ({ onTestFinished }) => {
@@ -235,4 +249,50 @@ it('distinguishes a missing evidence directory from unreadable and corrupt day f
   expect(read).toThrow();
   writeFileAtomic(dir + '/2026-12-27.yml', 'invalid: true');
   expect(read).toThrow(/corrupt/);
+});
+
+it('freezes the deck on Schedule launch before Live opens and rejects changed content on both routes', async ({ onTestFinished }) => {
+  const deck = { id: 'land', title: 'Land', revision: '1', cards: [{ cardId: 'first' }] };
+  const flashcardStudy = { listDecks: () => [deck], getDeck: () => deck };
+  const { enroll, post, install } = await fixture(onTestFinished, { flashcardStudy });
+  const assignment = await enroll('cards:land');
+  await post('enrollments/launch', { ...assignment, expectedRevision: 1 });
+  const restart = install();
+  await restart.post('enrollments/launch', { ...assignment, expectedRevision: 1 });
+  deck.cards[0].cardId = 'changed';
+  await restart.post('enrollments/launch', { ...assignment, expectedRevision: 2 }, 409);
+  await restart.open(assignment.key, 2, 409);
+  expect((await restart.get('sessions')).sessions).toEqual([]);
+  deck.cards[0].cardId = 'first';
+  await restart.open(assignment.key, 2);
+});
+
+for (const changed of [true, false]) it('compares a concurrent Schedule launch with ' +
+  (changed ? 'changed content' : 'unchanged content'), async ({ onTestFinished }) => {
+  const deck = { id: 'land', title: 'Land', revision: '1', cards: [{ cardId: 'first' }] };
+  const reading = Promise.withResolvers();
+  const proceed = Promise.withResolvers();
+  let first = true;
+  const flashcardStudy = { listDecks: () => [deck], getDeck: async () => {
+    const selected = structuredClone(deck);
+    if (first) {
+      first = false;
+      reading.resolve();
+      await proceed.promise;
+    }
+    return selected;
+  } };
+  const { enroll, post, open, get } = await fixture(onTestFinished, { flashcardStudy });
+  const assignment = await enroll('cards:land');
+  const pending = open(assignment.key, 1, changed ? 409 : 200);
+  await reading.promise;
+  if (changed) deck.cards[0].cardId = 'winner';
+  try {
+    await post('enrollments/launch', { ...assignment, expectedRevision: 1 });
+  } finally {
+    proceed.resolve();
+  }
+  await pending;
+  expect((await get('sessions')).sessions).toHaveLength(changed ? 0 : 1);
+  if (changed) await open(assignment.key, 2);
 });
