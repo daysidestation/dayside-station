@@ -153,6 +153,7 @@ function Room({ api, sessionId, assignmentId }) {
     function connect() {
       const ws = socket = api.lessonSocket();
       let generation, sequence = 0, latest, waiting = 0, sentAt, stopping = false, lastFrame = Date.now();
+      let awaitingCompletion = false;
       const write = input => {
         if (ended || ws !== socket || ws.readyState !== 1) return;
         ws.send(JSON.stringify({ ...input, sessionId }));
@@ -189,7 +190,10 @@ function Room({ api, sessionId, assignmentId }) {
           return;
         }
         if (waiting) --waiting;
-        if (!waiting) stopping = false;
+        if (!waiting) {
+          stopping = false;
+          awaitingCompletion = false;
+        }
         setBusy(waiting > 0);
         if (frame.status !== 'accepted') {
           setError('Lesson changed. Reconnecting to check the latest step.');
@@ -207,6 +211,9 @@ function Room({ api, sessionId, assignmentId }) {
           ws.close();
           return;
         }
+        // Finish and receipt reconciliation can release direction before
+        // the completed snapshot reaches us. Keep the timeout above active.
+        if (awaitingCompletion) return;
         if (generation) write({ type: 'renew', generation });
         else if (latest) write({ type: 'refresh' });
       }, 10000);
@@ -217,7 +224,10 @@ function Room({ api, sessionId, assignmentId }) {
         const acquiring = requestsDirection(action);
         const contributing = action === 'contribute';
         if (!acquiring && !generation && !contributing && action !== 'redeem') return;
-        if (!waiting) sentAt = Date.now();
+        if (!waiting) {
+          sentAt = Date.now();
+          awaitingCompletion = action === 'finish' || action === 'refresh';
+        }
         ++waiting;
         stopping = stop;
         setBusy(true);

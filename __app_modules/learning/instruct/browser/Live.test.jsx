@@ -30,6 +30,57 @@ const snapshot = { type: 'snapshot', sessionId: 'session', title: 'Class', state
 const click = label => fireEvent.click(screen.getByRole('button', { name: label }));
 const advance = ms => act(() => vi.advanceTimersByTime(ms));
 
+it.each([
+  ['Finish', 'direct', false],
+  ['Check receipt', 'refresh', true],
+])('does not renew released direction while %s completion is in transit', (label, type, pending) => {
+  vi.useFakeTimers();
+  try {
+    const { sockets: [socket] } = fixture();
+    socket.receive(snapshot);
+    click('Take control');
+    socket.receive({ ...snapshot, control: 'mine', pending });
+    socket.receive({ type: 'acquire', status: 'accepted', generation: 'lease' });
+    advance(9955);
+    click(label);
+    expect(socket.frames.at(-1)).toMatchObject({ type, generation: 'lease', ...(pending ? {} : { action: 'finish' }) });
+    const sent = socket.frames.length;
+    advance(120);
+    expect(socket.frames).toHaveLength(sent);
+    socket.receive({ ...snapshot, revision: 4, state: 'completed' });
+    socket.receive({ type, status: 'accepted' });
+    advance(10000);
+    expect(socket.frames.at(-1)).toEqual({ type: 'refresh', sessionId: 'session' });
+    expect(screen.getByText(/Lesson finished/)).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('resumes renewal after a nonfinal receipt check and times out a lost Finish reply', ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const { sockets } = fixture();
+  const [socket] = sockets;
+  socket.receive(snapshot);
+  click('Take control');
+  socket.receive({ ...snapshot, control: 'mine', pending: true });
+  socket.receive({ type: 'acquire', status: 'accepted', generation: 'lease' });
+  click('Check receipt');
+  socket.receive({ ...snapshot, control: 'mine', revision: 4 });
+  socket.receive({ type: 'refresh', status: 'accepted' });
+  advance(10000);
+  expect(socket.frames.at(-1)).toMatchObject({ type: 'renew', generation: 'lease' });
+  click('Finish');
+  socket.receive({ type: 'renew', status: 'accepted' });
+  advance(30000);
+  expect(socket.frames.at(-1)).toMatchObject({ type: 'direct', action: 'finish' });
+  expect(socket.readyState).toBe(3);
+  advance(1200);
+  sockets[1].onopen();
+  expect(sockets[1].frames).toEqual([{ type: 'observe', sessionId: 'session' }]);
+});
+
 it('drops an unanswered command despite renewals and waits for fresh direction without replay', ({ onTestFinished }) => {
   vi.useFakeTimers();
   onTestFinished(() => vi.useRealTimers());
@@ -43,6 +94,7 @@ it('drops an unanswered command despite renewals and waits for fresh direction w
   expect(first.frames.at(-1)).toMatchObject({ type: 'direct', generation: 'old', action: 'hold' });
   for (let i = 0; i < 2; ++i) {
     advance(10000);
+    expect(first.frames.at(-1)).toMatchObject({ type: 'renew', generation: 'old' });
     first.receive({ type: 'renew', status: 'accepted' });
   }
   advance(10000);
