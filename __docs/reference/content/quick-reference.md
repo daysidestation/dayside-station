@@ -284,6 +284,7 @@ See `content-sources.md` § Search Tiers for per-adapter details.
 | `getCapabilities(localId)` | — | List of capabilities for an item |
 | `getContainerType(id)` | — | Container type string for selection strategy inference |
 | `getStoragePath(id)` | — | Persistence key for watch state storage |
+| `progressIdentity` (getter) | — | Stable name progress is filed under; does not follow a rename of `source` |
 | `getSearchCapabilities()` | searchable | Supported search filters and query mappings |
 
 ---

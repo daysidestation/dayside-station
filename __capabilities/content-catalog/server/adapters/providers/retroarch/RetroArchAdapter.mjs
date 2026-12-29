@@ -29,6 +29,7 @@ export class RetroArchAdapter {
   }
 
   get source() { return 'retroarch'; }
+  get progressIdentity() { return 'retroarch'; }
   get prefixes() { return [{ prefix: 'retroarch' }]; }
 
   async getList(id) {

@@ -325,14 +325,18 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
   }
 
   usesSourceProgress(resolution) {
-    return resolution?.source === 'plex';
+    return this.#source(resolution)?.progressByLibrary === true;
+  }
+
+  progressIdentity(resolution) {
+    return this.#source(resolution)?.progressIdentity || resolution?.source;
   }
 
   async progressNamespace(resolution, contentRef = null) {
     const source = this.#source(resolution);
     return typeof source?.getStoragePath === 'function'
       ? source.getStoragePath(contentRef ?? resolution.localId)
-      : resolution?.source;
+      : this.progressIdentity(resolution);
   }
 
   async listNamespace(listId) {

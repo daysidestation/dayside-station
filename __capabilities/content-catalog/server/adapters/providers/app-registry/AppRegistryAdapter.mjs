@@ -24,6 +24,7 @@ export class AppRegistryAdapter {
   }
 
   get source() { return 'app'; }
+  get progressIdentity() { return 'app'; }
   get contentFormat() { return 'app'; }
   get prefixes() { return [{ prefix: 'app' }]; }
 

@@ -25,6 +25,8 @@ export class ImmichCanvasAdapter {
     return 'canvas-immich';
   }
 
+  get progressIdentity() { return 'canvas-immich'; }
+
   get prefixes() {
     return [{ prefix: 'canvas-immich' }];
   }
