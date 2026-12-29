@@ -2268,6 +2268,7 @@
       "fitness:longitudinal",
       "fitness:suggestions",
       "fitness:momentum",
+      "fitness:hardware-manager",
       "clock",
       "screen-identity",
       "weather",
