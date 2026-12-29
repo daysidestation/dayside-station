@@ -130,6 +130,20 @@ describe('Session', () => {
       expect(session.durationMs).toBe(3600000);
     });
 
+    test('SD05.3: a new end replaces a stored duration instead of reusing it', () => {
+      const stored = new Session({ sessionId: '20260111120000', startTime: 1000, endTime: 16000, durationMs: 15000 });
+      stored.end(41000);
+      expect(stored.endTime).toBe(41000);
+      expect(stored.durationMs).toBe(40000);
+      expect(stored.spanRevised).toBe(true);
+    });
+
+    test('SD05.3: a session whose span was not revised says so', () => {
+      const stored = new Session({ sessionId: '20260111120000', startTime: 1000, endTime: 16000, durationMs: 15000 });
+      expect(stored.spanRevised).toBe(false);
+      expect(stored.durationMs).toBe(15000);
+    });
+
     test('marks session finalized so it cannot be auto-merged', () => {
       session.end(session.startTime + 1000);
       expect(session.finalized).toBe(true);

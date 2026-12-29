@@ -207,4 +207,37 @@ export function appendStrengthRun(existing, run) {
   return { runs };
 }
 
-export default { presentParticipantIds, makeStrengthRun, appendStrengthRun };
+/**
+ * Union two strength blocks of the same session, so neither side's runs are lost.
+ *
+ * Used wherever two copies of a session meet: a whole-session save meeting the
+ * stored record, and a session merge. A run both sides hold (same workout and
+ * completion time, or the same content when there is no completion time) is
+ * kept once, in the incoming copy. Runs come out oldest first by completion
+ * time; runs with no completion time keep their order after the timed ones.
+ *
+ * @param {Object|null} base The block already held (for a save: the stored one).
+ * @param {Object|null} incoming The block arriving.
+ * @returns {{runs: Object[]}|null} The union, or null when neither side has a run.
+ */
+export function mergeStrengthRuns(base, incoming) {
+  const usable = (block) => (Array.isArray(block?.runs) ? block.runs.filter((run) => run && typeof run === 'object') : []);
+  let merged = { runs: usable(base) };
+  for (const run of usable(incoming)) {
+    const untimedCopy = run.completedAt == null
+      && merged.runs.some((held) => JSON.stringify(held) === JSON.stringify(run));
+    if (!untimedCopy) merged = appendStrengthRun(merged, run);
+  }
+  if (merged.runs.length === 0) return null;
+  const time = (run) => {
+    const ms = Date.parse(run.completedAt ?? '');
+    return Number.isFinite(ms) ? ms : Infinity;
+  };
+  const runs = merged.runs
+    .map((run, position) => ({ run, position }))
+    .sort((a, b) => (time(a.run) - time(b.run)) || (a.position - b.position))
+    .map((entry) => entry.run);
+  return { runs };
+}
+
+export default { presentParticipantIds, makeStrengthRun, appendStrengthRun, mergeStrengthRuns };

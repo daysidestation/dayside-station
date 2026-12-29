@@ -21,6 +21,13 @@ import {
   listDirsMatching,
   deleteYaml,
   deleteDir,
+  deleteFile,
+  removeEmptyDirectory,
+  listFiles,
+  fileExists,
+  yamlExists,
+  readBinary,
+  writeBinaryAtomic,
   readFile,
   writeFile,
   getStats
@@ -32,6 +39,7 @@ import { selectPrimaryMedia, selectPrimaryMediaSummary, buildSelectionConfig } f
 import { hydrateTimeline, dehydrateTimeline } from "./SessionTimelineCodec.mjs";
 import { stampIntegrity } from "../../domain-services-session-integrity.mjs";
 import { evaluateJunkSessionRecord } from "../../../shared/junkSession.mjs";
+import { mergeStrengthRuns } from "../../domain/workout/strengthLog.mjs";
 
 // ── Session list index (derived read cache) ──────────────────────────────
 // The /sessions?since=Nd and /suggestions endpoints build per-session summaries
@@ -41,6 +49,8 @@ import { evaluateJunkSessionRecord } from "../../../shared/junkSession.mjs";
 // YAML files. It lives in a sibling `_index/` dir (NOT inside the day folders) so
 // writing it never disturbs the day-folder mtimes the staleness check relies on.
 const INDEX_DIR_NAME = '_index';
+// Journals of session merges that have not finished: fitness/log/_merge/{target}_{source}.yml
+const MERGE_JOURNAL_DIR_NAME = '_merge';
 // Bump when the cached summary shape changes — a mismatch is treated as empty
 // (rebuilt on demand), so old shards never serve stale-shaped data.
 // v4: primary-media selection became longest-wins (near-tie recency tiebreak),
@@ -72,7 +82,7 @@ export function dehydrateSessionRecord(session) {
   const hasV3Session = !!session.session;
   const hasV3Participants = Object.keys(session.participants).length > 0;
   const result = { version: session.version, sessionId: session.sessionId.toString() };
-  if (hasV3Session) result.session = session.session;
+  if (hasV3Session) result.session = storedSpanBlock(session);
   if (session.timezone) result.timezone = session.timezone;
   if (hasV3Participants) result.participants = session.participants;
   if (!hasV3Session) Object.assign(result, { startTime: session.startTime, endTime: session.endTime, durationMs: session.durationMs });
@@ -91,7 +101,37 @@ export function dehydrateSessionRecord(session) {
   if (session.metadata && Object.keys(session.metadata).length > 0) result.metadata = session.metadata;
   if (session.timelapse) result.timelapse = session.timelapse;
   if (session.strength?.runs?.length > 0) result.strength = session.strength;
+  for (const [key, value] of Object.entries(session.extensions || {})) {
+    if (!(key in result)) result[key] = value;
+  }
   return result;
+}
+
+/**
+ * The nested v3 `session` block to store. A session whose span was revised
+ * (ended at a new time, merged) gets the revised sides rewritten from the root
+ * span: local time text in the record's timezone, and the duration converted
+ * from milliseconds to whole seconds. This is the only place that conversion
+ * is made for storage. A side whose instant did not change keeps its stored
+ * text, and a session whose span was not revised keeps the whole block.
+ */
+function storedSpanBlock(session) {
+  const block = session.session;
+  if (!session.spanRevised) return block;
+  // Same timezone rule as the read in findById, so the text reads back to the same instant.
+  const tz = typeof session.timezone === 'string' ? session.timezone : 'UTC';
+  const next = { ...block };
+  for (const [key, ms] of [['start', session.startTime], ['end', session.endTime]]) {
+    if (!Number.isFinite(ms)) continue;
+    const wholeSecond = Math.floor(ms / 1000) * 1000;
+    if (parseToUnixMs(block[key], tz) === wholeSecond) continue;
+    next[key] = moment.tz(wholeSecond, tz).format('YYYY-MM-DD HH:mm:ss');
+  }
+  const start = parseToUnixMs(next.start, tz);
+  const end = parseToUnixMs(next.end, tz);
+  if (start != null && end != null) next.duration_seconds = Math.max(0, Math.round((end - start) / 1000));
+  else if (Number.isFinite(session.durationMs)) next.duration_seconds = Math.round(session.durationMs / 1000);
+  return next;
 }
 
 /**
@@ -216,21 +256,58 @@ export class YamlSessionDatastore extends ISessionDatastore {
    * @param {string} householdId
    * @returns {Promise<void>}
    */
-  async save(session, householdId) {
+  async save(session, householdId, { durable = false } = {}) {
     const data = dehydrateSessionRecord(session);
     const paths = this.getStoragePaths(data.sessionId, householdId);
     if (!paths) throw new InfrastructureError('Invalid sessionId', {
         code: 'VALIDATION_ERROR'
       });
 
-    return this.#enqueue(paths, () => {
-      const existing = loadYamlCachedEntry(paths.sessionFilePath).value;
-      const pending = existing ? null : loadYamlCachedEntry(paths.pendingMemoPath).value;
-      const previous = existing ?? pending ?? {};
-      this.#saveUnlocked(reconcileMemoEvents(data, previous.metadata?.memoDecisions, previous), paths, householdId);
-      // Only retire the pre-save journal after the durable session write.
-      if (pending) deleteYaml(paths.pendingMemoPath);
+    return this.#enqueue(paths, () => this.#reconcileAndSave(data, paths, householdId, { durable }));
+  }
+
+  /**
+   * Load a session, change it and save it as one step of the session's write
+   * queue, so no other save of the same session can land between the read and
+   * the write. `mutate` gets the record as `findById` returns it and returns
+   * the session to store (or a falsy value to store nothing). It must not call
+   * `save` or `update` for the same session: that would wait on itself.
+   *
+   * @param {string} sessionId
+   * @param {string} householdId
+   * @param {(record: Object) => Object|null|Promise<Object|null>} mutate
+   * @param {Object} [options]
+   * @param {boolean} [options.durable] Flush to disk before returning
+   * @returns {Promise<Object|null>} What `mutate` returned, or null when there is no such session
+   */
+  async update(sessionId, householdId, mutate, { durable = false } = {}) {
+    const paths = this.getStoragePaths(sessionId, householdId);
+    if (!paths) return null;
+    return this.#enqueue(paths, async () => {
+      const record = this.#read(paths);
+      if (!record) return null;
+      const next = await mutate(record);
+      if (!next) return null;
+      this.#reconcileAndSave(dehydrateSessionRecord(next), paths, householdId, { durable });
+      return next;
     });
+  }
+
+  // Runs inside the session's write queue. What the server holds in the stored
+  // record and a whole-session save does not carry is put back before the write:
+  // memo decisions, strength runs and the merged-from list.
+  #reconcileAndSave(data, paths, householdId, { durable = false } = {}) {
+    const existing = loadYamlCachedEntry(paths.sessionFilePath).value;
+    const pending = existing ? null : loadYamlCachedEntry(paths.pendingMemoPath).value;
+    const previous = existing ?? pending ?? {};
+    const held = { ...data };
+    const strength = mergeStrengthRuns(existing?.strength, data.strength);
+    if (strength) held.strength = strength;
+    const mergedFrom = [...new Set([...(existing?.metadata?.mergedFrom || []), ...(data.metadata?.mergedFrom || [])])];
+    if (mergedFrom.length > 0) held.metadata = { ...(data.metadata || {}), mergedFrom };
+    this.#saveUnlocked(reconcileMemoEvents(held, previous.metadata?.memoDecisions, previous), paths, householdId, { durable });
+    // Only retire the pre-save journal after the durable session write.
+    if (pending) deleteYaml(paths.pendingMemoPath);
   }
 
   #writes = new Map();
@@ -246,7 +323,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
     }
   }
 
-  #saveUnlocked(data, paths, householdId) {
+  #saveUnlocked(data, paths, householdId, { durable = false } = {}) {
     ensureDir(paths.sessionsDir);
     ensureDir(paths.screenshotsDir);
 
@@ -271,9 +348,9 @@ export class YamlSessionDatastore extends ISessionDatastore {
     const hasManifest = !!snapshots
       && ((Array.isArray(snapshots.captures) && snapshots.captures.length > 0)
         || snapshots.updatedAt != null);
-    if (hasManifest) saveYaml(paths.snapshotsFilePath, snapshots);
+    if (hasManifest) saveYaml(paths.snapshotsFilePath, snapshots, durable ? { durable: true } : {});
 
-    saveYaml(paths.sessionFilePath, history, { durable: !!history.metadata?.memoDecisions });
+    saveYaml(paths.sessionFilePath, history, { durable: durable || !!history.metadata?.memoDecisions });
     this.#invalidateIndexDay(paths.sessionDate, householdId);
   }
 
@@ -409,7 +486,11 @@ export class YamlSessionDatastore extends ISessionDatastore {
   async findById(sessionId, householdId) {
     const paths = this.getStoragePaths(sessionId, householdId);
     if (!paths) return null;
+    return this.#read(paths);
+  }
 
+  /** The stored record at `paths`, in the shape `findById` returns. */
+  #read(paths) {
     const data = loadYamlSafe(paths.sessionFilePath);
     if (!data) return null;
 
@@ -971,9 +1052,145 @@ export class YamlSessionDatastore extends ISessionDatastore {
     deleteYaml(paths.sessionFilePath);
     // Also remove the screenshots directory (one level up to get the session dir)
     const sessionMediaDir = path.dirname(paths.screenshotsDir);
-    deleteDir(sessionMediaDir);
+    // deleteDir answers false both for "was not there" and for "could not remove".
+    if (!deleteDir(sessionMediaDir) && dirExists(sessionMediaDir)) {
+      this.logger?.warn?.('fitness.session.delete.media_not_removed', { sessionId: String(sessionId), sessionDate: paths.sessionDate });
+    }
     this.#invalidateIndexDay(paths.sessionDate, householdId);
   }
+
+  // ── Session merge: journal, frame copy, verification, source retirement ──
+
+  #mergeJournalPath(sourceId, targetId, householdId) {
+    const digits = (id) => String(id).replace(/\D/g, '');
+    return path.join(
+      this.configService.getHouseholdPath('fitness/log', householdId),
+      MERGE_JOURNAL_DIR_NAME,
+      `${digits(targetId)}_${digits(sourceId)}`
+    );
+  }
+
+  /** The journal of a merge of `sourceId` into `targetId` that has not finished, or null. */
+  async readMergeJournal(sourceId, targetId, householdId) {
+    return loadYamlSafe(this.#mergeJournalPath(sourceId, targetId, householdId)) || null;
+  }
+
+  /** Record how far a merge has got. Written durably: a restart reads it to resume. */
+  async writeMergeJournal(sourceId, targetId, householdId, entry) {
+    const digits = (id) => String(id).replace(/\D/g, '');
+    saveYaml(this.#mergeJournalPath(sourceId, targetId, householdId), {
+      version: 1, sourceSessionId: digits(sourceId), targetSessionId: digits(targetId), ...entry,
+    }, { durable: true });
+  }
+
+  async clearMergeJournal(sourceId, targetId, householdId) {
+    deleteYaml(this.#mergeJournalPath(sourceId, targetId, householdId));
+  }
+
+  /**
+   * Copy every frame file of the source session into the target's frame folder
+   * and return the source's manifest entries rewritten for the target. Nothing
+   * of the source is changed. Safe to repeat: a frame already in the target
+   * with the same bytes is not copied again. A source frame whose name is taken
+   * in the target by a different image is stored under a name that carries the
+   * source id, so neither image is lost.
+   *
+   * @returns {Promise<{files: Object<string,string>, captures: Object[]}>} `files` maps each source
+   *   file name to its name in the target.
+   */
+  async copyCaptures(sourceId, targetId, householdId) {
+    const source = this.getStoragePaths(sourceId, householdId);
+    const target = this.getStoragePaths(targetId, householdId);
+    if (!source || !target) throw new InfrastructureError('Invalid sessionId', { code: 'VALIDATION_ERROR' });
+
+    const files = {};
+    const names = listFiles(source.screenshotsDir).sort();
+    if (names.length > 0) ensureDir(target.screenshotsDir);
+    for (const name of names) {
+      const bytes = readBinary(path.join(source.screenshotsDir, name));
+      if (!bytes) throw new InfrastructureError(`Cannot read frame ${name}`, { code: 'FRAME_UNREADABLE' });
+      const taken = new Set(listFiles(target.screenshotsDir));
+      let dest = name;
+      for (let n = 1; taken.has(dest) && !sameBytes(path.join(target.screenshotsDir, dest), bytes); n += 1) {
+        dest = alternateFrameName(name, source.sessionFilePath, n);
+      }
+      const destPath = path.join(target.screenshotsDir, dest);
+      if (!sameBytes(destPath, bytes)) writeBinaryAtomic(destPath, bytes, { durable: true });
+      files[name] = dest;
+    }
+
+    const record = loadYamlSafe(source.sessionFilePath);
+    const manifest = record?.snapshots || loadYamlSafe(source.snapshotsFilePath);
+    const captures = (Array.isArray(manifest?.captures) ? manifest.captures : [])
+      .filter((capture) => capture && typeof capture === 'object')
+      .map((capture) => {
+        const filename = files[capture.filename] ?? capture.filename;
+        return { ...capture, filename, path: `${target.screenshotsRelativeBase}/${filename}` };
+      });
+    return { files, captures };
+  }
+
+  /** Which of `filenames` are not in the session's frame folder. */
+  async missingCaptureFiles(sessionId, householdId, filenames) {
+    const paths = this.getStoragePaths(sessionId, householdId);
+    if (!paths) return [...filenames];
+    return filenames.filter((name) => !fileExists(path.join(paths.screenshotsDir, name)));
+  }
+
+  /**
+   * Retire a source session whose content is already in the target. A source
+   * frame is removed only when the target holds a byte-identical copy under the
+   * name `files` gives it. The source record is removed last, and only when its
+   * media folder is gone, so an incomplete retirement leaves a session that is
+   * still listed and can be retired again.
+   *
+   * @param {Object<string,string>} files Source file name to target file name, from `copyCaptures`.
+   * @returns {Promise<{retired: boolean, leftover: string[]}>} `leftover`: what is still in the
+   *   source media folder.
+   */
+  async retireMergedSource(sourceId, targetId, householdId, files = {}) {
+    const source = this.getStoragePaths(sourceId, householdId);
+    const target = this.getStoragePaths(targetId, householdId);
+    if (!source || !target) throw new InfrastructureError('Invalid sessionId', { code: 'VALIDATION_ERROR' });
+
+    for (const name of listFiles(source.screenshotsDir)) {
+      const dest = files[name];
+      const sourcePath = path.join(source.screenshotsDir, name);
+      const bytes = readBinary(sourcePath);
+      if (dest && bytes && sameBytes(path.join(target.screenshotsDir, dest), bytes)) deleteFile(sourcePath);
+    }
+    deleteYaml(source.snapshotsFilePath);
+    const mediaDir = path.dirname(source.screenshotsDir);
+    removeEmptyDirectory(source.screenshotsDir);
+    removeEmptyDirectory(mediaDir);
+
+    if (dirExists(mediaDir)) {
+      const leftover = [
+        ...listFiles(source.screenshotsDir, { excludeHidden: false }).map((name) => `screenshots/${name}`),
+        ...listFiles(mediaDir, { excludeHidden: false }),
+      ];
+      return { retired: false, leftover };
+    }
+
+    deleteYaml(source.sessionFilePath);
+    this.#invalidateIndexDay(source.sessionDate, householdId);
+    const retired = !yamlExists(source.sessionFilePath);
+    return { retired, leftover: retired ? [] : [path.basename(source.sessionFilePath)] };
+  }
+}
+
+
+function sameBytes(filePath, bytes) {
+  const existing = readBinary(filePath);
+  return Buffer.isBuffer(existing) && existing.equals(bytes);
+}
+
+/** `2026-10-10_0003.jpg` from source `…/20261010020000` → `2026-10-10_0003_m20261010020000.jpg`. */
+function alternateFrameName(name, sourceFilePath, attempt) {
+  const extension = path.extname(name);
+  const stem = name.slice(0, name.length - extension.length);
+  const suffix = attempt > 1 ? `-${attempt}` : '';
+  return `${stem}_m${path.basename(sourceFilePath)}${suffix}${extension}`;
 }
 
 /**

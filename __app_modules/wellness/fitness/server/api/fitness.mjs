@@ -948,14 +948,27 @@ export function createFitnessRouter(config) {
   /**
    * POST /api/fitness/sessions/merge - Merge two sessions
    * Body: { sourceSessionId, targetSessionId, household }
+   * 400: the two ids name the same session (SAME_SESSION), an id is not a
+   * real 14-digit date and time (INVALID_SESSION_ID), a session is finalized
+   * (SESSION_FINALIZED) or ended outside the merge window (MERGE_WINDOW_ELAPSED).
    */
   router.post('/sessions/merge', asyncHandler(async (req, res) => {
-    const { sourceSessionId, targetSessionId, household } = req.body;
+    const { sourceSessionId, targetSessionId, household } = req.body || {};
     if (!sourceSessionId || !targetSessionId) {
       return res.status(400).json({ error: 'sourceSessionId and targetSessionId are required' });
     }
+    // Two spellings of one id name one session, and merging a session into
+    // itself would save it and then delete it. Refuse before the service reads
+    // anything, along with ids that are not a real date and time.
+    try {
+      sessionService.canonicalMergeIds(sourceSessionId, targetSessionId);
+    } catch (error) {
+      if (error?.name !== 'ValidationError') throw error;
+      return res.status(400).json({ error: error.message, code: error.code, field: error.field });
+    }
     // EntityNotFoundError → 404 is mapped by name in the error middleware.
-    const merged = await sessionService.mergeSessions(sourceSessionId, targetSessionId, household);
+    const outcome = await sessionService.mergeSessionsWithOutcome(sourceSessionId, targetSessionId, household);
+    const merged = outcome.session;
     fitnessSessionOperations?.notifySessionsChanged?.({
       operation: 'merged', sessionId: merged.sessionId?.toString() ?? targetSessionId,
       householdId: household,
@@ -963,14 +976,19 @@ export function createFitnessRouter(config) {
     logger.info?.('fitness.sessions.merged', {
       sourceSessionId,
       targetSessionId,
-      mergedId: merged.sessionId?.toString()
+      mergedId: merged.sessionId?.toString(),
+      sourceRetired: outcome.sourceRetired,
+      resumed: outcome.resumed
     });
     return res.json({
       merged: true,
       sessionId: merged.sessionId?.toString(),
       startTime: merged.startTime,
       endTime: merged.endTime,
-      durationMs: merged.durationMs
+      durationMs: merged.durationMs,
+      // false: the merged session is complete, but something is still in the
+      // source's media folder. Posting the same merge again retries the cleanup.
+      sourceRetired: outcome.sourceRetired
     });
   }));
 
