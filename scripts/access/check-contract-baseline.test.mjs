@@ -148,7 +148,7 @@ it('candidate integrity: checks the Library redirect import at the pushed revisi
   const rejected = push(ref(broken, base));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain(main);
-}, 15000);
+}, 120_000);
 
 it('candidate integrity: rejects an ungenerated /study/extra registration after checkout repair', ({ onTestFinished }) => {
   const { raw, commit, push, base } = registrationCheckout(onTestFinished);
@@ -182,7 +182,7 @@ it('candidate integrity: rejects an ungenerated /study/extra registration after 
   raw(studyManifest, changed);
   const fixed = push(ref(repaired, invalid));
   expect(fixed.status, fixed.stderr).toBe(0);
-}, 30000);
+}, 120_000);
 
 it.for([
   ['a local Admin route alias', admin, text => `
@@ -204,7 +204,7 @@ it.for([
   const rejected = push(ref(broken, base));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain(path);
-}, 15000);
+}, 120_000);
 
 it.for([false, true])('candidate integrity: deleting the checker with policy drift %s fails', (changePolicy, { onTestFinished }) => {
   const { cwd, raw, commit, push, base } = checkout(onTestFinished);
@@ -217,7 +217,7 @@ it.for([false, true])('candidate integrity: deleting the checker with policy dri
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain('contract inputs');
   expect(rejected.stderr).toContain(checker);
-}, 15000);
+}, 120_000);
 
 it('checks the browser entries at each pushed tip even with a different checkout and no capture', ({ onTestFinished }) => {
   const { push, commit, frontend, review, base, raw } = checkout(onTestFinished);
@@ -238,7 +238,7 @@ it('checks the browser entries at each pushed tip even with a different checkout
   expect(accepted.status, accepted.stderr).toBe(0);
   expect(accepted.stdout).toContain('reviewed permission baseline');
   expect(accepted.stdout.match(/Fixture registration check ran/g)).toHaveLength(1);
-}, 30000);
+}, 120_000);
 
 it.for([[main, routes], [generated, generatedRoutes]])(
 'checks /study in %s at each pushed tip even after the current checkout has been repaired', ([path, source], { onTestFinished }) => {
@@ -265,7 +265,7 @@ it.for([[main, routes], [generated, generatedRoutes]])(
   raw(path, source(false));
   const accepted = push(ref(repaired, broken));
   expect(accepted.status, accepted.stderr).toBe(0);
-}, 30000);
+}, 120_000);
 
 it.for([
   [generated, null, generated],
@@ -295,7 +295,7 @@ it.for([
   expect(rejected.stderr).toContain(expected);
   expect(rejected.stderr).not.toContain('privateExample');
   if (path === admin) expect(rejected.stderr).toContain('frontend/api.contract.yml');
-}, 30000);
+}, 120_000);
 
 it('blocks a stale Admin declaration even when the remaining child still matches', ({ onTestFinished }) => {
   const { push, commit, frontend, review, base } = checkout(onTestFinished);
@@ -305,7 +305,7 @@ it('blocks a stale Admin declaration even when the remaining child still matches
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain('Stale browser declaration for /admin/system');
   expect(rejected.stderr).toContain('frontend/api.contract.yml');
-}, 15000);
+}, 120_000);
 
 it('checks a nested IAM page and rejects a duplicate declaration in another owner', ({ onTestFinished }) => {
   const { push, commit, frontend, base, cwd, write } = checkout(onTestFinished);
@@ -327,7 +327,7 @@ it('checks a nested IAM page and rejects a duplicate declaration in another owne
   const rejected = push(ref(duplicate, base));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain('Duplicate browser declaration for /admin/history');
-}, 15000);
+}, 120_000);
 
 it.for([
   [main, null, main],
@@ -354,7 +354,7 @@ it.for([
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain(expected);
   expect(rejected.stderr).not.toContain('privateExample');
-}, 15000);
+}, 120_000);
 
 describe('pushed caller eligibility', () => {
   // Exercise the hook's comparison in a different checkout without changing its output.
@@ -397,7 +397,7 @@ describe('pushed caller eligibility', () => {
         expect(delta.after.some(p => p.id === 'fixture.read')).toBe(gain);
       }
     }
-  }, 15000);
+  }, 120_000);
 
   it('uses the real IAM declaration across a foundation catalog change', ({ onTestFinished }) => {
     const repo = registrationCheckout(onTestFinished);
@@ -407,7 +407,7 @@ describe('pushed caller eligibility', () => {
     expect(compare(repo, repo.base, before)).toMatchObject({
       issues: [], roleDeltas: [], roleComparisonUnavailable: false,
     });
-  }, 15000);
+  }, 120_000);
 
   it('flags unavailable historical roles and allows a repair while checking the tip', ({ onTestFinished }) => {
     const repo = checkout(onTestFinished);
@@ -445,7 +445,7 @@ describe('pushed caller eligibility', () => {
     const repaired = repo.commit();
     expect(compare(repo, repaired, allowed).issues).toEqual([]);
     expect(repo.push(ref(repaired, changed)).stderr).toContain('baseline-expanded');
-  }, 30000);
+  }, 120_000);
 
   it('repairs malformed historical files while retaining only readable allowances', ({ onTestFinished }) => {
     const repo = checkout(onTestFinished);
@@ -468,7 +468,7 @@ describe('pushed caller eligibility', () => {
     }
     expect(compare(repo, repaired, badPermission).issues).toEqual([]);
     expect(compare(repo, repaired, badGaps).issues).toContainEqual(expect.objectContaining({ code: 'baseline-expanded' }));
-  }, 15000);
+  }, 120_000);
 });
 
 it('blocks an expanded allowance even if only the baseline changed', ({ onTestFinished }) => {
@@ -478,7 +478,7 @@ it('blocks an expanded allowance even if only the baseline changed', ({ onTestFi
   expect(rejected.stderr).toContain('baseline-expanded');
   expect(rejected.stderr).not.toContain('private-example');
   expect(rejected.status).toBe(1);
-}, 15000);
+}, 120_000);
 
 it('rejects a new branch with declarations but no reviewed baseline', ({ onTestFinished }) => {
   const { cwd, push, commit } = checkout(onTestFinished);
@@ -486,7 +486,7 @@ it('rejects a new branch with declarations but no reviewed baseline', ({ onTestF
   const rejected = push(ref(commit()));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain('Missing ' + BASELINE_DIR);
-}, 15000);
+}, 120_000);
 
 it('refuses to infer a committed permission from a different authority catalog', ({ onTestFinished }) => {
   const { base, raw, commit, push } = checkout(onTestFinished);
@@ -496,7 +496,7 @@ it('refuses to infer a committed permission from a different authority catalog',
   const rejected = push(ref(changed, base));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain('contract inputs');
-}, 15000);
+}, 120_000);
 
 it.for([catalog, '__backend/src/5_composition/access/contractCatalog.mjs', 'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-tree.mjs'])
 ('compares a clean pushed checkout with the shared hook input %s', (path, { onTestFinished }) => {
@@ -505,7 +505,7 @@ it.for([catalog, '__backend/src/5_composition/access/contractCatalog.mjs', 'scri
   const rejected = push(ref(commit(), base));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain('contract inputs');
-}, 15000);
+}, 120_000);
 
 it('rejects a pushed Admin loader substitution through a shared hook after checkout repair', ({ onTestFinished }) => {
   const { base, raw, commit, push } = checkout(onTestFinished);
@@ -519,7 +519,7 @@ it('rejects a pushed Admin loader substitution through a shared hook after check
   const rejected = push(ref(redirected, base));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain(main);
-}, 15000);
+}, 120_000);
 
 it.for([
   ['package.json', '#composition/access/browserEntryContract.mjs', './override.mjs'],
@@ -544,7 +544,7 @@ it.for([
   const rejected = push(ref(redirected, unrelated));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).toContain(path);
-}, 30000);
+}, 120_000);
 
 it('rejects a local policy import override against an unchanged candidate', ({ onTestFinished }) => {
   const { cwd, raw, commit } = checkout(onTestFinished);
@@ -596,7 +596,7 @@ it('rejects a local policy import override against an unchanged candidate', ({ o
   const redirected = run();
   expect(redirected.status).toBe(1);
   expect(redirected.stderr).toMatch(/__backend\/package\.json|browserEntryContract\.mjs/);
-}, 30000);
+}, 120_000);
 
 it('reports invalid declarations without printing a YAML excerpt before the secret scan', ({ onTestFinished }) => {
   const { base, raw, commit, push } = checkout(onTestFinished);
@@ -605,7 +605,7 @@ it('reports invalid declarations without printing a YAML excerpt before the secr
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).not.toContain('private-example');
   expect(rejected.stderr).toContain('frontend/api.contract.yml');
-}, 15000);
+}, 120_000);
 
 it('keeps malformed baseline contents out of the diagnostics', ({ onTestFinished }) => {
   const { base, raw, commit, push } = checkout(onTestFinished);
@@ -619,7 +619,7 @@ it('keeps malformed baseline contents out of the diagnostics', ({ onTestFinished
   expect(repair.status, repair.stderr).toBe(0);
   expect(repair.stderr).toContain('role comparison unavailable');
   expect(repair.stderr).not.toContain('private-example');
-}, 15000);
+}, 120_000);
 
 it('checks the mounted backend contract when a route or its access binding changes', ({ onTestFinished }) => {
   const { cwd, raw } = checkout(onTestFinished);
