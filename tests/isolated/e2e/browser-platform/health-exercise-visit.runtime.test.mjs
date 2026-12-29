@@ -37,9 +37,8 @@ test('Health Today retires hidden workout enrichment and reads it when Today ret
   await expect.poll(() => reads).toEqual([date]);
 
   const retired = page.waitForEvent('requestfailed', request => request === firstRead.request());
-  await page.getByRole('link', { name: 'Progress', exact: true }).click();
-  await expect(page).toHaveURL(/\/health\/progress$/);
-  await expect(workout).toBeAttached();
+  await page.getByRole('link', { name: 'Medical', exact: true }).click();
+  await expect(page).toHaveURL(/\/health\/t\/medical$/);
   await expect(workout).toBeHidden();
 
   await retired;

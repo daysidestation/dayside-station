@@ -27,11 +27,14 @@ const householdId = 'home';
 const leaf = (id, extra = {}) => ({ id, label: 'Fixture ' + id, serviceId: id.split('.')[0], resourceType: 'device', scope: 'household', defaultRoles: [], effects: ['read'], sensitive: false,
   authority: null, operations: [], callerKinds: ['account', 'device', 'service'], surfaces: ['browser', 'service'], proof: ['session', 'device', 'service'], relationship: null, ...extra });
 const leaves = [leaf('nfc.tags.map', { effects: ['write'] }), leaf('nfc.tags.remove', { effects: ['write'] }), leaf('nfc.tags.read'),
+  leaf('nfc.taps.submit', { relationship: 'device-owner', callerKinds: ['account', 'device'], effects: ['write', 'execute'], defaultRoles: ['member'] }),
   leaf('nfc.tags.list', { relationship: 'device-owner', callerKinds: ['account', 'device'] }),
   leaf('records.read', { resourceType: 'person', scope: 'person', relationship: 'subject' }),
   leaf('door.open', { resourceType: 'router', proof: ['biometric_user'] }), leaf('admin.enter', { serviceId: 'iam', resourceType: 'app', authority: 'admin' })];
 const entry = (operationId, operation, action, extra = {}) => ({ operationId, channel: 'http', operation, variant: '', action, access: 'protected', ...extra });
 const operations = [entry('tag.map', 'POST /tag', 'nfc.tags.map', { additionalActions: ['nfc.tags.read'] }), entry('tag.remove', 'DELETE /tag', 'nfc.tags.remove', { additionalActions: ['nfc.tags.read'] }),
+  entry('nfc.taps', 'POST /api/v1/device/:deviceId/nfc/taps', 'nfc.taps.submit',
+    { additionalActions: ['nfc.tags.read'], additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' } }),
   entry('tag.read', 'GET /tag', 'nfc.tags.read'), entry('tag.list', 'GET /tags', 'nfc.tags.read'), entry('open', 'GET /open', null, { access: 'public' }),
   entry('page', '/tags', 'nfc.tags.read', { channel: 'spa' })];
 let root, runtime, app, targets, screens, workloads, identity, seen, rosterDown;
@@ -89,6 +92,19 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('one person', () => {
+  it('answers the ordinary tap from the owner and phone checks while a lookup still needs read', async () => {
+    change({ assignments: runtime.policies.read(householdId).assignments.filter(row => row.roleId !== 'reader') });
+    for (const [path, status] of [['/person/pat', 'depends'], [phone('A'), 'covered'], [phone('B'), 'not_covered']]) {
+      const answer = await ask(path);
+      expect(of(answer, 'nfc.taps.submit').status).toBe(status);
+      expect(of(answer, 'nfc.tags.read').status).toBe('not_covered');
+      expect(of(answer, 'nfc.taps')).toEqual({});
+    }
+    expect(of(await ask(phone('A')), 'tag.map')).toEqual({ status: 'not_covered', missing: ['nfc.tags.read'] });
+    rosterDown = true;
+    expect(of(await ask(phone('A')), 'nfc.taps.submit').status).toBe('unknown');
+  });
+
   it('is covered on the phone the role is limited to, not on another, and depends when none is chosen', async () => {
     const onA = await ask(phone('A'));
     expect(onA.target).toEqual({ ...A, label: 'Phone A', verified: true });

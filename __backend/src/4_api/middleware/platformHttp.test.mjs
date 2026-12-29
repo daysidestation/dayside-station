@@ -58,6 +58,58 @@ describe('platform HTTP middleware', () => {
       expect(off['Content-Security-Policy']).toBeUndefined();
     });
 
+    it.each([false, true])('serves exact Admin Access detail links ending in an asset extension (demo %s)', async demo => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), '.frontend-'));
+      try {
+        const frameAncestors = "frame-ancestors 'self'";
+        const index = '<!doctype html><title>Station</title>';
+        const pages = demo ? new Map([['/index.html', '<!doctype html><title>Demo</title>']]) : null;
+        fs.writeFileSync(path.join(dir, 'index.html'), index);
+        const assets = path.join(dir, 'admin/access/permission');
+        fs.mkdirSync(assets, { recursive: true });
+        const sourceMap = { version: 3, sources: [], mappings: '' };
+        fs.writeFileSync(path.join(assets, 'existing.map'), JSON.stringify(sourceMap));
+        const app = express();
+        app.use(createFrontendStaticRouter({ frontendPath: dir, frameAncestors, pages }));
+        const details = [
+          '/admin/access/permission/nfc.tags.map',
+          '/admin/access/permission/nfc.tags%2Emap',
+          '/admin/access/permission/nfc.tags.read',
+          '/admin/access/operation/tags%2Fone%252F~wide.map',
+          '/admin/access/role/reading.map?edit=1',
+        ];
+        for (const url of details) {
+          const res = await request(app).get(url).set('Accept', 'text/html');
+          expect(res.status, url).toBe(200);
+          expect(res.text).toBe(pages?.get('/index.html') ?? index);
+          expect(res.headers['content-type']).toMatch(/^text\/html/);
+          expect(res.headers['content-security-policy']).toBe(frameAncestors);
+          expect(res.headers['cache-control']).toBe('no-cache, no-store, must-revalidate');
+          expect(res.headers['document-policy']).toBe('js-profiling');
+          const head = await request(app).head(url).set('Accept', 'text/html');
+          expect(head.status, url).toBe(200);
+          expect(head.headers['content-type']).toMatch(/^text\/html/);
+          expect(head.headers['content-security-policy']).toBe(frameAncestors);
+          expect(head.text).toBeUndefined();
+        }
+        const existing = await request(app).get('/admin/access/permission/existing.map').set('Accept', 'text/html');
+        expect(existing.status).toBe(200);
+        expect(existing.body).toEqual(sourceMap);
+        expect(existing.headers['content-security-policy']).toBeUndefined();
+        for (const url of ['/admin/access/permission/nfc.tags.map/chunk.map', '/admin/access/permissions/nfc.tags.map',
+          '/admin/access/person/nfc.tags.map', '/admin/access/actions/nfc.tags.map', '/assets/gone.map',
+          '/api/v1/admin/access/permission/nfc.tags.map', '/ws/admin/access/permission/nfc.tags.map']) {
+          expect((await request(app).get(url).set('Accept', 'text/html')).status, url).toBe(404);
+        }
+        const detail = '/admin/access/permission/nfc.tags.map';
+        expect((await request(app).post(detail).set('Accept', 'text/html')).status).toBe(404);
+        expect((await request(app).get(detail).set('Accept', 'application/json')).status).toBe(404);
+        expect((await request(app).get(detail).set('Sec-Fetch-Dest', 'script')).status).toBe(404);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     it('the static router sends it for index.html and SPA routes, not for assets', async () => {
       // An installation may sit inside a dot-folder.
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), '.frontend-'));

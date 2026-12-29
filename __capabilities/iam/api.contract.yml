@@ -61,7 +61,7 @@ operations:
     http:
       description: "View the household's access policy, roles and assignments. Without scoped sign-in it shows the saved policy warning mode judges by, or the proposed one until warn saves it, and says so in mode and policySaved."
       security: [{"session": []}, {"sessionCookie": []}]
-      responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included.", "content": {"application/json": {"schema": {"type": "object", "required": ["householdId", "revision", "canChange", "catalogAvailable", "history"], "properties": {"history": {"$ref": "#/components/schemas/IamAccessHistory"}, "householdId": {"type": "string"}, "revision": {"type": "integer"}, "canChange": {"type": "boolean"}, "catalogAvailable": {"type": "boolean"}, "mode": {"enum": ["off", "warn"]}, "policySaved": {"type": "boolean"}, "roles": {"type": "array", "items": {"type": "object"}}, "roleActions": {"type": "array", "items": {"type": "string"}}, "subjects": {"type": "array", "items": {"type": "object"}}, "assignments": {"type": "array", "items": {"type": "object"}}, "groups": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"history": [], "householdId": "home", "revision": 3, "canChange": true, "catalogAvailable": true}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Administrator access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
+      responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included.", "content": {"application/json": {"schema": {"type": "object", "required": ["householdId", "revision", "canChange", "catalogAvailable", "history"], "properties": {"history": {"$ref": "#/components/schemas/IamAccessHistory"}, "householdId": {"type": "string"}, "revision": {"type": "integer"}, "canChange": {"type": "boolean"}, "catalogAvailable": {"type": "boolean"}, "mode": {"enum": ["off", "warn"]}, "policySaved": {"type": "boolean"}, "roles": {"type": "array", "items": {"type": "object"}}, "roleCatalogSize": {"type": "integer", "minimum": 0, "description": "Number of household permissions in the installed role catalog when catalogAvailable is true."}, "roleCatalogVersion": {"type": "string", "minLength": 1, "description": "Opaque version of the installed household role catalog when catalogAvailable is true."}, "roleActions": {"type": "array", "items": {"type": "string"}}, "subjects": {"type": "array", "items": {"type": "object"}}, "assignments": {"type": "array", "items": {"type": "object"}}, "groups": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"history": [], "householdId": "home", "revision": 3, "canChange": true, "catalogAvailable": true}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Administrator access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access
@@ -384,7 +384,44 @@ operations:
                 params: {type: object}
                 roleId: {type: string}
       responses:
-        '200': {description: Read-only simulated permission decision}
+        '200':
+          description: Read-only simulated permission decision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, effect, reason, conditional]
+                properties:
+                  mode: {const: simulation}
+                  effect: {enum: [allow, deny, challenge, unavailable]}
+                  reason: {type: string}
+                  conditional: {type: boolean}
+                  resource: &simulationResource
+                    description: Checked public service or Admin app. Omitted for private, unresolved, public or unavailable decisions.
+                    type: object
+                    required: [type, id]
+                    additionalProperties: false
+                    properties:
+                      type: {enum: [router, app]}
+                      id: {type: string, minLength: 1, maxLength: 122, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$'}
+                    if: {properties: {type: {const: app}}}
+                    then: {properties: {id: {const: admin}}}
+                  additionalPermissions:
+                    type: object
+                    required: [decisions, unresolved]
+                    properties:
+                      unresolved: {type: boolean}
+                      decisions:
+                        type: array
+                        items:
+                          type: object
+                          required: [action, effect, reason, conditional]
+                          properties:
+                            action: {type: string}
+                            effect: {enum: [allow, deny, challenge, unavailable]}
+                            reason: {type: string}
+                            conditional: {type: boolean}
+                            resource: *simulationResource
         '403': {description: Explorer simulation or role unavailable}
         '404': {description: Selected operation unavailable}
         '409': {description: Policy revision changed}
@@ -405,8 +442,12 @@ operations:
             application/json:
               schema:
                 type: object
-                required: [permissions]
+                required: [permissions, roleCatalogVersion]
                 properties:
+                  roleCatalogVersion:
+                    type: string
+                    minLength: 1
+                    description: Opaque version of the installed household role catalog.
                   permissions:
                     type: array
                     items:
@@ -773,7 +814,7 @@ operations:
           description: List operations and views
           content:
             application/json:
-              schema: {type: object, required: [total, items], properties: {total: {type: integer}, items: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}}}}
+              schema: {type: object, required: [total, items], properties: {total: {type: integer}, items: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: &actionConditions {type: object, minProperties: 1, maxProperties: 16, propertyNames: {pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$'}, additionalProperties: {type: string, minLength: 1, maxLength: 64, pattern: '^[a-z][a-z0-9_]*$'}}}}}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}
@@ -814,7 +855,7 @@ operations:
           description: Read one operation and who can call it
           content:
             application/json:
-              schema: {allOf: [{type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}, {type: object, required: [callers], properties: {permission: {type: [object, 'null']}, alsoNeeds: {type: array, items: {type: string}}, callers: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}]}
+              schema: {allOf: [{type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}, {type: object, required: [callers], properties: {permission: {type: [object, 'null']}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: *actionConditions, callers: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}]}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '404': {description: Nothing has this id}
@@ -879,7 +920,7 @@ operations:
                       proof: {type: array, items: {type: string}}
                       relationship: {enum: [null, subject, device-owner]}
                       authority: {enum: [null, admin, owner]}
-                  operations: &permissionOperations {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}, alsoNeeds: {type: array, items: {type: string}}}}}
+                  operations: &permissionOperations {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: *actionConditions}}}
                   alsoNeededFor: *permissionOperations
                   roles: {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}
                   holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}
@@ -1116,14 +1157,14 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read every permission, grouped
-      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it, the roles that give it and how, personal exceptions, operations needing a further permission, assignments bound to one target, and how many people, screens and services hold it. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
+      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it, the roles that give it and how, personal exceptions, operations needing a further permission, assignments bound to one target, and how many people, screens and services hold it. The root policyRevision matches the summary, including null. Each row includes the conditions that apply, omitting empty fields and the object itself when empty. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
       responses:
         '200':
           description: Read every permission, grouped
           content:
             application/json:
-              schema: {type: object, required: [groups, permissions, reasons], properties: {groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, permissions: {type: array, items: {type: object, required: [id, label, path, group, serviceId, effects, sensitive, defaultRoles, operations, roles, exceptions, extra, limited, holders], properties: {id: {type: string}, label: {type: [string, 'null'], description: Plain name when the contract gives one}, path: {type: string}, group: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: integer}, roles: {description: The roles the policy gives it through. Null when the policy could not be read, oneOf: [{type: 'null'}, {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}]}, exceptions: {type: [object, 'null'], required: [allow, deny], properties: {allow: {type: integer, minimum: 0}, deny: {type: integer, minimum: 0}}}, extra: {type: integer, minimum: 0, description: Operations that need a further permission}, limited: {type: [integer, 'null'], minimum: 0, description: Assignments bound to one target}, holders: {type: object, required: [people, screens, services], properties: {people: {type: [integer, 'null']}, screens: {type: [integer, 'null']}, services: {type: integer}}}}}}, reasons: {type: object}}}
+              schema: {type: object, required: [policyRevision, groups, permissions, reasons], properties: {policyRevision: {type: [integer, 'null']}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, permissions: {type: array, items: {type: object, required: [id, label, path, group, serviceId, effects, sensitive, defaultRoles, operations, roles, exceptions, extra, limited, holders], properties: {id: {type: string}, label: {type: [string, 'null'], description: Plain name when the contract gives one}, path: {type: string}, group: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, conditions: {type: object, minProperties: 1, properties: {callerKinds: {type: array, items: {type: string}}, surfaces: {type: array, items: {type: string}}, proof: {type: array, items: {type: string}}, relationship: {enum: [subject, device-owner]}, authority: {enum: [admin, owner]}}}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: integer}, roles: {description: The roles the policy gives it through. Null when the policy could not be read, oneOf: [{type: 'null'}, {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}]}, exceptions: {type: [object, 'null'], required: [allow, deny], properties: {allow: {type: integer, minimum: 0}, deny: {type: integer, minimum: 0}}}, extra: {type: integer, minimum: 0, description: Operations that always need a further permission}, conditionalExtra: {type: integer, minimum: 1, description: Operations that need a further permission in some cases}, limited: {type: [integer, 'null'], minimum: 0, description: Assignments bound to one target}, holders: {type: object, required: [people, screens, services], properties: {people: {type: [integer, 'null']}, screens: {type: [integer, 'null']}, services: {type: integer}}}}}}, reasons: {type: object}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}
@@ -1137,7 +1178,7 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read every permission, grouped
-      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it, the roles that give it and how, personal exceptions, operations needing a further permission, assignments bound to one target, and how many people, screens and services hold it. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
+      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it, the roles that give it and how, personal exceptions, operations needing a further permission, assignments bound to one target, and how many people, screens and services hold it. The root policyRevision matches the summary, including null. Each row includes the conditions that apply, omitting empty fields and the object itself when empty. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
       responses:
         '200':
@@ -1163,7 +1204,7 @@ operations:
           description: Read the operations of one channel, grouped
           content:
             application/json:
-              schema: {type: object, required: [total], properties: {total: {type: integer}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, items: {type: array, items: {type: object, required: [id, channel, operation, group, area], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, group: {type: string}, area: {type: string}, alsoNeeds: {type: array, items: {type: string}}}}}}}
+              schema: {type: object, required: [total], properties: {total: {type: integer}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, items: {type: array, items: {type: object, required: [id, channel, operation, group, area], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, group: {type: string}, area: {type: string}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: *actionConditions}}}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}

@@ -24,8 +24,8 @@ const cases = [
   },
   {
     name: 'Admin Integration Detail', region: 'Integration details',
-    path: integrationsPath + '/plex', endpoint: integrationsEndpoint + '/plex',
-    payload: { integration: { provider: 'plex', category: 'media' } },
+    path: integrationsPath + '/strava', endpoint: integrationsEndpoint + '/strava',
+    payload: { integration: { provider: 'strava', category: 'fitness' } },
     result: 'Service Info', back: page => page.getByText('Back to Integrations', { exact: true }),
     exit: page => page.getByRole('heading', { name: 'Integrations', exact: true }), destination: integrationsPath,
   },

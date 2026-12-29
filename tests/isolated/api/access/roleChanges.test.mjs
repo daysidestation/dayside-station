@@ -209,6 +209,26 @@ it('refuses adding a future selector that overlaps an already fixed denied actio
 const asOwner = () => { identity = { ...identity, actor: { kind: 'account', id: 'ola' }, membership: runtime.directory.member(householdId, 'ola') }; };
 const holding = (id, patterns, parents = []) => ({ ...role(id, [], parents), patterns });
 
+it('reviews removal of a single permission without promising later additions', async () => {
+  // This catalog declares the named permission as a read.
+  const previous = leaves[0];
+  leaves[0] = { ...previous, effects: ['read'] };
+  try {
+    const exact = { pattern: map, effects: ['read'] };
+    change({ roles: [holding('reader', [exact])] });
+    const prepared = await preview(candidate(holding('reader', []))).expect(200);
+    const [loss] = prepared.body.diff.roleChanges;
+    expect(loss.removed).toEqual([map]);
+    expect(loss.removedPatterns).toMatchObject([{
+      ...exact, label: 'nfc.tags.map (read)', future: false, covers: { total: 1 },
+      text: 'Removes nfc.tags.map (read): the role no longer covers 1 permission (nfc 1) through it.',
+    }]);
+    expect(current().roles).toEqual([holding('reader', [exact])]);
+  } finally {
+    leaves[0] = previous;
+  }
+});
+
 it('reviews a pattern in words: what it covers today by service, and that it covers what is added later', async () => {
   const prepared = await preview(candidate(holding('reader', ['nfc.*']))).expect(200);
   const [change] = prepared.body.diff.roleChanges;
@@ -222,6 +242,52 @@ it('reviews a pattern in words: what it covers today by service, and that it cov
   expect(narrowed.body.diff.roleChanges[0]).toMatchObject({ removed: [map],
     addedPatterns: [{ pattern: 'nfc.*', effects: ['read'], label: 'nfc.* (read)', covers: { total: 1 } }],
     removedPatterns: [{ pattern: 'nfc.*', text: 'Removes nfc.*: the role no longer covers 2 permissions (nfc 2) through it, or anything added under it later.' }] });
+});
+
+it.each([
+  ['*', ['read'], [read, 'calendar.events'], 'across services', 'read'],
+  ['nfc.tags.*', ['read'], [read], 'under nfc.tags', 'read'],
+  ['nfc.*', ['read', 'execute'], [read, 'nfc.tags.scan'], 'under nfc', 'read or execute'],
+])('reviews only matching future permissions for %s with effects %j, including removal', async (pattern, effects, actions, where, allowed) => {
+  const extra = [
+    { ...leaves[0], id: 'nfc.tags.sync.read', effects: ['read', 'write'] },
+    { ...leaves[0], id: 'nfc.tags.save.read', effects: ['write'] },
+    { ...leaves[0], id: 'nfc.tags.scan', effects: ['read', 'execute'], sensitive: true },
+    { ...leaves[0], id: 'calendar.events', serviceId: 'calendar', effects: ['read'] },
+  ];
+  const previous = catalog.action;
+  catalog.action = id => {
+    const permission = extra.find(entry => entry.id === id);
+    return permission ? { ...descriptors[0], ...permission } : previous(id);
+  };
+  leaves.push(...extra);
+  try {
+    const selection = { pattern, effects };
+    const label = `${pattern} (${effects.join(', ')})`;
+    const reader = holding('reader', [selection]);
+    change({ roles: [holding('reader', []), role('child', [], ['reader'])] });
+    asOwner();
+    const prepared = await preview(candidate(reader)).expect(200);
+    const [added, inherited] = prepared.body.diff.roleChanges;
+    expect(added.added).toEqual(actions);
+    expect(added.addedPatterns).toMatchObject([{ ...selection, label, future: true,
+      covers: { total: actions.length, sensitive: pattern === 'nfc.*' ? 1 : 0 } }]);
+    expect(inherited.addedFuture).toEqual([{ path: ['child', 'reader'], ...selection, actions }]);
+    expect(inherited.addedPatterns).toEqual([]);
+    const [summary] = added.addedPatterns;
+    expect(summary.text).toContain(`It will also cover eligible permissions added later ${where} if every effect is ${allowed}.`);
+    expect(summary.text.includes('1 of them sensitive')).toBe(pattern === 'nfc.*');
+    await publish(prepared).expect(200);
+    const removed = await preview(candidate(holding('reader', []))).expect(200);
+    const [loss, inheritedLoss] = removed.body.diff.roleChanges;
+    expect(loss.removed).toEqual(actions);
+    expect(inheritedLoss.removedFuture).toEqual([{ path: ['child', 'reader'], ...selection, actions }]);
+    expect(loss.removedPatterns).toMatchObject([{ ...selection, label, future: true, covers: summary.covers }]);
+    expect(loss.removedPatterns[0].text).toContain(`It would also have covered eligible permissions added later ${where} if every effect was ${allowed}.`);
+  } finally {
+    leaves.splice(-extra.length);
+    catalog.action = previous;
+  }
 });
 
 it('a permission declared later under a held prefix is covered with no new revision', async () => {
@@ -244,6 +310,7 @@ it('a permission declared later under a held prefix is covered with no new revis
 it('lets only the owner give *, and nobody more than they hold', async () => {
   // An administrator holds `*` without the owner-only actions, so `*` itself is more than they hold.
   await preview(candidate(holding('everything', ['*']))).expect(403);
+  await preview(candidate(holding('reader', [{ pattern: '*', effects: ['read'] }]))).expect(403);
   await preview(candidate(holding('everything', ['nfc.*', '*']))).expect(403);
   await preview(candidate(holding('reader', ['nfc.*']))).expect(200);
   // Denied one permission under the prefix, the administrator cannot give the prefix.

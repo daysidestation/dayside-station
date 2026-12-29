@@ -5,7 +5,7 @@ import * as ui from './index.js';
 // __docs/reference/frontend/design-system.md must be reachable from the barrel.
 const PUBLIC_EXPORTS = [
   'useViewScroll', 'COMPACT_VIEWPORT_QUERY', 'useCompactViewport',
-  'AppFrame', 'AppView', 'PlaybackFrame', 'useAppMainRef',
+  'AppFrame', 'AppView', 'ViewOverlays', 'PlaybackFrame', 'useAppMainRef',
   'AppThemeProvider', 'AppChrome', 'ChromeTools', 'DaysideWordmark', 'PlaybackHeader', 'Sheet', 'ActionMenu', 'ConfirmModal', 'FormDialog',
   'useOverlayScrollLock', 'useSheetSubmission', 'useKeyedSubmission', 'usePressHoldOffer',
   'useFocusAfterRemoval', 'useFocusRegion', 'useRetryRegion',

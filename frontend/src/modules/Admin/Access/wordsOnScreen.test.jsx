@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 
 const resource = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
@@ -18,6 +18,7 @@ const PAGES = [
   ['the people', '/admin/access/people'],
   ['the screens', '/admin/access/screens'],
   ['the services', '/admin/access/services'],
+  ['the actions', '/admin/access/actions'],
   ['the roles', '/admin/access/roles'],
   ['the permissions', '/admin/access/permissions'],
   ['the APIs', '/admin/access/apis'],
@@ -59,6 +60,13 @@ for (const [mode, overrides] of Object.entries(MODES)) {
   it.each(PAGES)(`shows no dead word on %s in ${mode}`, (_name, at) => {
     resource.mockImplementation(fixtureResource(overrides()));
     const { container } = render(inAccess(at));
+    for (const records of container.querySelectorAll('.access-map__records')) {
+      const reveal = records.querySelector('button[aria-expanded="false"]');
+      expect(reveal).toBeTruthy();
+      fireEvent.click(reveal);
+      expect(records.querySelector('.access__callers, .access__section')).toBeTruthy();
+      expect(records.textContent).not.toContain('Reading actions');
+    }
     for (const details of container.querySelectorAll('details')) details.open = true;
     const text = said(container);
     expect(text.length).toBeGreaterThan(40);

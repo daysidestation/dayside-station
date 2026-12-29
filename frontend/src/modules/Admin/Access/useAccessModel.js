@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ACCESS_API, apiPathFor } from './accessLinks.js';
 import { isRefusal } from './accessLock.js';
@@ -28,9 +28,9 @@ export function useSummaryRead(enabled = true) {
  * The summary: mode, counts, what is unchecked, and the index of people, screens, services and roles.
  * One read serves the frame and its pages; the frame decides when it is asked again.
  */
-export function useAccessModel() {
+export function useAccessModel(enabled = true) {
   const { summary } = useAccessShell();
-  const own = useSummaryRead(!summary);
+  const own = useSummaryRead(!summary && enabled);
   return summary ?? own;
 }
 
@@ -48,13 +48,21 @@ const changesWithASave = path => !NOT_SAVED_HERE.some(fixed => path === fixed ||
  * One that is refused tells the lock of the whole of Access (accessLock.js), whichever part asked for it, and is
  * read again once when Retry has opened that lock (`reopens: false` where it is asked again anyway).
  */
-function useProjection(path, label, { follows = true, reopens = true } = {}) {
+function useProjection(path, label, { follows = true, reopens = true, generation, paused = false } = {}) {
+  // On a 403 the frame can reopen itself after checking the policy. A read
+  // denied in this round must still wait for an explicit retry.
+  const [denied, setDenied] = useState(null);
+  const held = generation !== undefined && denied?.generation === generation;
   // A mounted reader may switch away and back to the same address. Its
   // previous list of people must not reappear while the new read is pending.
-  const read = useAllowed(useApiResource(path, { ...READ, enabled: Boolean(path), resetOnDisable: true, label }));
+  const read = useAllowed(useApiResource(path, {
+    ...READ, enabled: Boolean(path) && !paused && !held, resetOnDisable: true, label,
+    deps: [generation], clearDataOnError: generation !== undefined,
+  }));
   const before = useRef(false);
   if (read.data) before.current = true;
-  useRefusedRead(read.error, path === ACCESS_API ? (before.current ? 'again' : 'first') : null);
+  useRefusedRead(held ? denied.error : read.error, path === ACCESS_API ? (before.current ? 'again' : 'first') : null);
+  if (generation !== undefined && !held && isRefusal(read.error?.status)) setDenied({ generation, error: read.error });
   const { saves, openings } = useAccessShell();
   const seen = useRef({ saves, openings });
   useEffect(() => {
@@ -63,6 +71,16 @@ function useProjection(path, label, { follows = true, reopens = true } = {}) {
     const changed = was.saves !== saves && follows && path && changesWithASave(path);
     if (changed || (was.openings !== openings && reopens && path && isRefusal(read.error?.status))) read.reload();
   }, [saves, openings]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A new policy can leave the path unchanged. Hide the previous answer in
+  // the render that asks again, before the transport's effect starts.
+  const [accepted, setAccepted] = useState(generation);
+  // This effect follows the resource effect. A fast answer can settle in
+  // the same batch as its loading transition, skipping a loading render.
+  useEffect(() => { setAccepted(generation); }, [generation]);
+  if (held) return { ...read, error: denied.error, data: null, loading: false };
+  if (generation !== undefined && (paused || accepted !== generation || read.loading || read.error)) {
+    return { ...read, data: null, loading: !paused && !read.error };
+  }
   return read;
 }
 

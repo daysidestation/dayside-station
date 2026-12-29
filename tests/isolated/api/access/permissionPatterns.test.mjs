@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { AccessService } from '#apps/auth/AccessService.mjs';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { createAdministration } from '../../../../__capabilities/iam/server/public.mjs';
 import { readContractManifests } from '#composition/access/accessModelSources.mjs';
 import { builtInRolePermissions, describeRoles, expandRoleGrants, isDelegableRolePermission, patternPermissions, validateRolePolicy }
   from '../../../../__capabilities/iam/server/domain/roleGrants.mjs';
@@ -150,6 +153,88 @@ describe('what a pattern covers on a role a household makes', () => {
     expect(held(policy, later)).toEqual(expect.arrayContaining(['school.grades.write', 'printer.print']));
     expect(describeRoles(policy, later).find(row => row.id === 'teacher').covered)
       .toContainEqual({ action: 'school.grades.write', path: ['teacher'], pattern: 'school.*', wide: true });
+  });
+
+  it('selects only eligible pure reads across services, now and later, directly and through a parent', () => {
+    const reads = { pattern: '*', effects: ['read'] };
+    expect(patternLabel(parsePattern(reads))).toBe('* (read)');
+    expect(() => validateRolePolicy(given([role('reader', ['*.read'])]), fixture)).toThrow(/pattern/i);
+
+    const later = [...fixture,
+      permission('school.roster', 'school', { authority: 'admin' }),
+      permission('fitness.history', 'fitness'),
+      permission('school.save.read', 'school', { effects: ['write'] }),
+      permission('school.run', 'school', { effects: ['execute'] }),
+      permission('school.sync.read', 'school', { effects: ['read', 'write'] }),
+      permission('school.device.read', 'school', { callerKinds: ['device'] }),
+      permission('fitness.service.read', 'fitness', { callerKinds: ['service'] }),
+      permission('school.owner.read', 'school', { authority: 'owner' }),
+      permission('admin.enter', 'iam', { authority: 'admin' }),
+      permission('access.policy.read', 'iam', { authority: 'admin' }),
+      permission('access.sessions.manage', 'iam'),
+    ];
+    const before = ['fitness.sessions.read', 'school.read', 'school.reports.read', 'schoolhouse.read'];
+    const after = [...before, 'fitness.history', 'school.roster'].sort();
+    expect(held(given([]), later)).toEqual(['nfc.taps.submit']);
+    const reader = role('reader', [reads]);
+    const child = role('child', [], { parents: ['reader'] });
+    const inherited = given([reader, child]);
+    inherited.assignments = inherited.assignments.filter(row => row.roleId === 'child');
+    for (const policy of [given([reader]), inherited]) {
+      validateRolePolicy(policy, fixture);
+      expect(added(policy)).toEqual(before);
+      expect(added(policy, later)).toEqual(after);
+      const who = ctx('pat');
+      const grants = expandRoleGrants(policy, later, who);
+      expect(grants.filter(row => row.delegated).map(row => row.action)).toEqual(['school.roster']);
+      const restricted = { ...policy, grants: [{ id: 'no', action: 'fitness.history', effect: 'deny',
+        mandatory: false, scope: 'household', grantee: { kind: 'person', id: 'pat' } }] };
+      const decide = action => resolveGrants(who, action, { type: 'router', id: action.serviceId, householdId: 'home' },
+        restricted, 'candidate', grants);
+      expect(decide(later.find(row => row.id === 'fitness.history'))).toMatchObject({ effect: 'deny', sources: ['no'] });
+      expect(decide(later.find(row => row.id === 'school.roster'))).toMatchObject({ effect: 'allow', delegated: true });
+    }
+    const schoolOnly = given([role('reader', [{ ...reads, pattern: 'school.*' }])]);
+    expect(added(schoolOnly, later)).toEqual(['school.read', 'school.reports.read', 'school.roster']);
+  });
+
+  it('reserves creating, adding, inheriting and assigning * (read) for the owner at policy preview', async () => {
+    const reader = role('reader', [{ pattern: '*', effects: ['read'] }]);
+    const child = role('child', [], { parents: ['reader'] });
+    const save = definition => ({ kind: 'saveRole', role: definition });
+    const assign = (roleId, subject = { kind: 'person', id: 'pat' }) => ({
+      kind: 'assign', assignment: { id: 'give.' + roleId, roleId, subject, resource: null },
+    });
+    const permissions = [permission('school.read', 'school', { resourceType: 'household' })];
+    const descriptor = { scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+    const actions = new ActionCatalog([{ id: 'grants.change', authority: 'admin', ...descriptor },
+      { id: 'school.read', ...descriptor }]);
+    const catalog = { action: id => actions.action(id), permissions: () => permissions };
+    const members = [member('ola', ['owner', 'admin']), member('ada', ['admin']), member('pat')];
+    const lookup = (_home, id) => members.find(row => row.accountId === id);
+    const directory = { snapshot: () => ({ revision: 1, members }), member: lookup, forAccount: lookup };
+    const now = Date.now();
+    const identity = person => ({ ...ctx(person.accountId, person.roles),
+      session: { id: 'session', authMethod: 'passkey', proofAt: now }, evidence: [{ kind: 'session', expiresAt: now + 60000 }] });
+    for (const [roles, candidate] of [
+      [[], save(reader)], [[role('reader')], save(reader)], [[reader], save(child)],
+      [[reader], assign('reader')], [[reader, child], assign('child')],
+      [[reader, child], assign('child', { kind: 'group', id: 'staff' })],
+    ]) {
+      const policy = { ...given(roles), assignments: [], groups: [{ id: 'staff', personIds: ['pat'] }], grants: [{ id: 'change', action: 'grants.change',
+        scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } }] };
+      const policies = { readForDecision: () => policy };
+      const accessService = new AccessService({ catalog, policies, memberships: directory, clock: () => now, audit: () => true });
+      const api = createAdministration({ policies, directory, accessService, current: () => true, hash: JSON.stringify,
+        permissions: () => permissions, actions: () => [], services: () => [], clock: () => now });
+      const preview = person => api.preview(identity(person), { householdId: 'home', ...candidate }, policy.revision);
+      expect(await preview(members[0])).toMatchObject({ digest: expect.any(String), diff: { kind: candidate.kind } });
+      expect(await preview(members[1])).toEqual({ status: 403 });
+      // An administrator can give the same current permission through a service prefix.
+      const narrower = save(role('school-reader', [{ pattern: 'school.*', effects: ['read'] }]));
+      expect(await api.preview(identity(members[1]), { householdId: 'home', ...narrower }, policy.revision))
+        .toMatchObject({ digest: expect.any(String), diff: { kind: 'saveRole' } });
+    }
   });
 
   it('stacks through parent roles, and names the pattern and the role it comes from', () => {

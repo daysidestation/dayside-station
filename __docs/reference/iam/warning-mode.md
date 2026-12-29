@@ -117,8 +117,8 @@ and completeness before interpreting a quiet period.
 ### For whom
 
 Each `would_refuse` and `repeated` event says who asked and what for, in the ids the
-[access model](access-model.md) uses, so a warning leads to that caller's page and that
-operation's page in Admin.
+[access model](access-model.md) uses. Follow the caller link to their page
+and the operation link to the exact entry in [Actions](access-model.md#actions-in-admin).
 
 | Field | Holds |
 |---|---|
@@ -274,6 +274,36 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 - Enforcement also asks for a secure connection, a recent sign-in for some changes
   and the right address. Warning mode does not report those.
 - A connection that stays open, such as an event stream, is judged when it closes.
+
+## Reproduce the Access walkthrough
+
+Use a fresh disposable Linux checkout with dependencies and Chromium installed,
+a built frontend and no local `.env`. Run one installation at a time, separately
+from the differential comparison. From the repository root, start the invented
+Warn household and wait for `ready` in the first terminal.
+
+```sh
+work=$(mktemp -d)
+echo "$work"
+node scripts/access/e2e/serve.mjs --state "$work/state.json"
+```
+
+In a second terminal at the repository root, set `work` to the printed directory.
+Choose the focused Actions and warning walk or the full walk. Both edit the
+fixture. Stop the server with Ctrl+C and start fresh before another run.
+Keep the state, screenshots and `walk.json` private.
+
+```sh
+node scripts/access/e2e/walk.mjs --state "$work/state.json" --shots "$work/focused" --only overview,links,view,refusal
+node scripts/access/e2e/walk.mjs --state "$work/state.json" --shots "$work/full"
+```
+
+Before any edits, the walk checks the invented member’s `camera.get` in
+Actions. The member lacks `camera.read`. The actual `GET /api/v1/camera`
+returns 200 with a matching `not_permitted` warning. In a separate disposable Warn
+trial, `GET /api/v1/automotive/service-types` returned 403 at an earlier
+guard without a warning. The [scoped test](../../../tests/isolated/e2e/iamActions.runtime.test.mjs)
+checks that route through assignment and removal.
 
 ## What warnings cannot tell you
 

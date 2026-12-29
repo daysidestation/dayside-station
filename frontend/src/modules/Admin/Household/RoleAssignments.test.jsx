@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import RoleAssignments from './RoleAssignments.jsx';
@@ -97,6 +97,28 @@ it('shows agent scope and previews a workload revoke', () => {
   expect(screen.getByText('device · A')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Preview revoke' }));
   expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'lens.reader' });
+});
+
+it('tells devices, services and agents apart with their limits and revokes the chosen assignment', () => {
+  const onPreview = vi.fn();
+  const rows = [['device', 'A', 'device', 'Enrolled phone', 'nfc.tags.read'], ['service', 'Doorbell', 'service', 'Door chime', 'lens.read'],
+    ['service', 'Lens', 'agent', 'Limited agent', 'lens.remove']]
+    .map(([kind, id, category, label, limit]) => ({ kind, id, category, label, limits: [limit], targets: [] }));
+  const assignments = rows.map(({ kind, id }) => ({ ...assignment, id: id + '.reader', subject: { kind, id }, resource: { type: 'device', id: 'target-' + id },
+    ...(id === 'Doorbell' ? { available: false } : {}) }));
+  render(<MantineProvider><RoleAssignments data={{ ...data, subjects: [pat, ...rows], assignmentSubjects: [pat, ...rows], assignments, derivedAssignments: [] }}
+    onPreview={onPreview} onDraftChange={() => {}} /></MantineProvider>);
+  for (const [title, limit, id] of [['Device · Enrolled phone', 'nfc.tags.read', 'A'], ['Service · Door chime', 'lens.read', 'Doorbell'],
+    ['Agent · Limited agent', 'lens.remove', 'Lens']]) {
+    const card = within(screen.getByText(title, { selector: 'p' }).closest('.mantine-Paper-root'));
+    expect(card.getByText('Teacher')).toBeTruthy();
+    expect(card.getByText('device · target-' + id)).toBeTruthy();
+    expect(card.getByText('Credential limits: ' + limit)).toBeTruthy();
+    expect(Boolean(card.queryByText('Unavailable source'))).toBe(id === 'Doorbell');
+    fireEvent.click(card.getByRole('button', { name: 'Preview revoke' }));
+    expect(onPreview).toHaveBeenLastCalledWith({ kind: 'revoke', assignmentId: id + '.reader' });
+  }
+  expect(onPreview).toHaveBeenCalledTimes(3);
 });
 
 it('publishes a workload revocation through the shared review and reloads the assignments', async () => {

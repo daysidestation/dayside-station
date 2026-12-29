@@ -78,7 +78,7 @@ test('Health restores the mounted Today log and draft after visiting Settings', 
   const todayPosition = await settleScroll(main, 550);
   expect(todayPosition).toBe(550);
   await page.getByRole('button', { name: 'Health settings', exact: true }).click();
-  await expect(main.getByRole('heading', { name: 'Food log display', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Food log tools', exact: true })).toBeVisible();
   await expect.poll(scroll).toBe(0);
   returning = true;
   try {

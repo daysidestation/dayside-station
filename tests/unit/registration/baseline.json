@@ -33,14 +33,14 @@
       "operationId": "browser.admin.access.operation.id",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "OperationPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/permission/:id",
       "operationId": "browser.admin.access.permission.id",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "PermissionPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/person/:id",
@@ -54,7 +54,7 @@
       "operationId": "browser.admin.access.role.id",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "RolePage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/group/:id",
@@ -82,7 +82,7 @@
       "operationId": "browser.admin.access.new-role",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "Navigate"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/people",
@@ -110,14 +110,14 @@
       "operationId": "browser.admin.access.roles",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "IndexPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/roles/new",
       "operationId": "browser.admin.access.roles.new",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "NewRolePage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/groups",
@@ -138,21 +138,28 @@
       "operationId": "browser.admin.access.permissions",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "CatalogPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/apis",
       "operationId": "browser.admin.access.apis",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "CatalogPage"
+      "render": "ActionsPage"
+    },
+    {
+      "operation": "/admin/access/actions",
+      "operationId": "browser.admin.access.actions",
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/views",
       "operationId": "browser.admin.access.views",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "CatalogPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/warnings",
@@ -166,21 +173,21 @@
       "operationId": "browser.admin.access.operation.list",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "ToList"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/permission",
       "operationId": "browser.admin.access.permission.list",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "ToList"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/role",
       "operationId": "browser.admin.access.role.list",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "ToList"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/group",
@@ -1207,7 +1214,6 @@
     "StationEntry": "/admin",
     "/finance": "/finances",
     "/admin/(index)": "content/lists/menus",
-    "/admin/access/new-role": "/admin/access/roles/new",
     "/admin/*": "content/lists/menus",
     "OfficeRedirect": "/screen/office",
     "TVRedirect": "/screen/living-room?preview=demo",

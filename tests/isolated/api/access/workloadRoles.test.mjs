@@ -142,6 +142,80 @@ it('limited agent loses next call with the same credential', async () => {
   await preview({ kind: 'restore', sourceRevision: saved.revision }).expect(403);
 });
 
+// Enrolls beside the agent, so both have to stay apart in what the administrator sees.
+async function secondWorkload(entry, action, assignmentId) {
+  const issuer = start();
+  const save = (row = entry) => dataService.household.writeAtomic('auth/workloads', { entries: [enrollment, ...(row ? [row] : [])] }, householdId);
+  save();
+  const token = (await registry.issue({ ctx: issuer, householdId, credentialId: entry.credentialId })).credential;
+  const actor = { kind: entry.kind, id: entry.id };
+  const assignment = { id: assignmentId, roleId: action === read ? role.id : 'phone-reader', subject: actor, resource };
+  const inspect = async () => (await request(app).get(path).expect(200)).body;
+  const listed = async () => (await inspect()).assignments.find(row => row.id === assignmentId);
+  const call = (id = resource.id) => request(app).post('/invoke/' + action + '/' + id).set('Authorization', token);
+  return { token, actor, save, inspect, listed, call, grant: { kind: 'assign', assignment } };
+}
+
+async function expectBoundedAndRevocable(entry, workload, action) {
+  const { token, actor, save, inspect, listed, call, grant } = workload;
+  const seen = await inspect();
+  expect(seen.subjects.filter(row => row.id === entry.id && row.kind === entry.kind)).toEqual([
+    { ...actor, label: entry.label, category: entry.kind, limits: [action],
+      targets: [expect.objectContaining({ ...resource, actions: [action] })] }]);
+  expect(seen.subjects).toContainEqual(expect.objectContaining({ ...subject, category: 'agent' }));
+  // Without the role, the credential alone opens nothing.
+  await call().expect(403);
+  await preview({ ...grant, assignment: { ...grant.assignment, resource: { ...resource, id: 'B' } } }).expect(403);
+  await publish(await preview(grant).expect(200)).expect(200);
+  await call().expect(200);
+  await call('B').expect(403);
+  // Unknown, disabled and stale: never shown as usable, never usable, never assignable.
+  const other = { ...grant, assignment: { ...grant.assignment, id: 'another' } };
+  for (const row of [null, { ...entry, enabled: false }, { ...entry, expiresAt: Date.now() - 1 }]) {
+    save(row);
+    expect(await listed()).toMatchObject({ available: false });
+    expect((await inspect()).subjects.some(row => row.id === entry.id && row.kind === entry.kind)).toBe(false);
+    await call().expect(403);
+    await preview(other).expect(403);
+  }
+  save();
+  expect(await listed()).toMatchObject({ available: true });
+  await call().expect(200);
+  const revoke = await preview({ kind: 'revoke', assignmentId: grant.assignment.id }).expect(200);
+  const whole = JSON.stringify([await inspect(), revoke.body]);
+  for (const hidden of [token, entry.credentialId, entry.secret, enrollment.credentialId, enrollment.secret]) expect(whole).not.toContain(hidden);
+  await publish(revoke).expect(200);
+  expect(await listed()).toBeUndefined();
+  await call().expect(403);
+  expect(effects).toEqual([action, action]);
+}
+
+it('an enrolled service shows its limits, hides its credential and loses its next call on revoke', async () => {
+  const actor = { kind: 'service', id: 'Doorbell' };
+  const entry = { ...actor, label: 'Door chime', credentialId: 'chime-key', secret: 'chime-secret', usages: ['lens'],
+    grants: [{ id: read, action: read, grantee: actor, scope: 'resource', resource }] };
+  await expectBoundedAndRevocable(entry, await secondWorkload(entry, read, 'chime.reader'), read);
+});
+
+it('an enrolled device shows its limits, hides its credential and loses its next call on revoke', async () => {
+  const actor = { kind: 'device', id: 'A' };
+  const action = { ...actions[0], id: 'nfc.tags.read', serviceId: 'nfc', callerKinds: ['account', 'device'],
+    proof: ['session', 'device'], relationship: 'device-owner', operations: [{ action: 'nfc.tags.read', resolver: 'nfc.device' }] };
+  const entry = { ...actor, label: 'Enrolled phone', credentialId: 'phone-key', secret: 'phone-secret', ownerPersonId: 'pat', usages: ['phone-inbox'],
+    grants: [{ id: action.id, action: action.id, grantee: actor, scope: 'resource', resource }] };
+  actions.push(action);
+  try {
+    const workload = await secondWorkload(entry, action.id, 'phone.reader');
+    configService.getHouseholdAuth = () => ({ A: { token: workload.token } });
+    configService.getHouseholdDevices = () => ({ devices: { A: { owner: 'pat', nfc_admin: true, content_control: { provider: 'phone-inbox' } } } });
+    runtime.policies.activate(householdId, current().revision, { ...current(),
+      roles: [role, { id: 'phone-reader', name: 'Phone reader', direct: [action.id], parents: [] }],
+      grants: [...current().grants, { id: 'owner.read', action: action.id, grantee: { kind: 'person', id: 'pat' },
+        scope: 'resource', resource, effect: 'allow' }] });
+    await expectBoundedAndRevocable(entry, workload, action.id);
+  } finally { actions.pop(); }
+});
+
 it.each(['lens', 'nfc'])('a limited agent stays limited when a release adds an action to its %s service', async service => {
   const held = service + '.read', tune = service + '.tune';
   const installed = actions.length;

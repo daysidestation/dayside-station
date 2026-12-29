@@ -49,11 +49,11 @@ const bar = () => within(screen.getByRole('group', { name: 'Changes not yet publ
 it('shows a whole-app selection saved before patterns as the pattern it is now, its own and its parent’s', () => {
   role('reader');
   const holds = () => within(screen.getByRole('group', { name: 'Holds' }));
-  expect(holds().getByText('school.* (read; ordinary only)').closest('li').textContent).toMatch(/and whatever is added under it later/);
+  expect(holds().getByText('school.* (read; ordinary only)').closest('li').textContent).toContain('including future matching actions');
   expect(holds().getByText('1 permission by name')).toBeTruthy();
   cleanup();
   const { container } = role('older-reader');
-  expect(holds().getByText('school.* (read; ordinary only)').closest('li').textContent).toMatch(/from reader$/);
+  expect(holds().getByText('school.* (read; ordinary only)').closest('li').textContent).toMatch(/including future matching actions.*from reader$/);
   expect(hrefs(container)).toContain('/admin/access/role/reader');
   cleanup();
   role('tutor');
@@ -92,7 +92,7 @@ it('takes a pattern away, and says who loses what it gave', async () => {
   await click(bar().getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate.role.patterns).toEqual([]);
   const review = part('Review the change');
-  expect(review.getByText(/^Removes school\.\* \(read; ordinary only\): the role no longer covers 12 permissions \(school 12\)/)).toBeTruthy();
+  expect(review.getByText('Removes school.* (read; ordinary only): the role no longer covers 12 permissions (school 12) through it. It would also have covered eligible permissions added later under school if every effect was read. Ordinary permissions only. Sensitive permissions are excluded.')).toBeTruthy();
   expect(review.getByText(/It loses/).textContent).toMatch(/^It loses school\./);
   await click(review.getByRole('button', { name: 'Publish' }));
   expect(screen.getByText(/Published as revision 5/)).toBeTruthy();

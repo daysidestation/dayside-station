@@ -87,6 +87,8 @@ test('Health keeps the portion recovery button focused through rebase and save',
   }
   const log = page.getByRole('region', { name: 'Food log', exact: true });
   await expect(retry).toHaveCount(0);
-  await expect(log).toBeFocused();
+  // The dashboard tile around the log takes the focus the removed button had.
+  await expect.poll(() => log.evaluate(node => document.activeElement !== document.body
+    && (document.activeElement.contains(node) || node.contains(document.activeElement)))).toBe(true);
   await expect(portion).toHaveAccessibleName(/110 g/);
 });

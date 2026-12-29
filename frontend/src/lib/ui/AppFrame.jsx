@@ -14,15 +14,15 @@ export function useViewOverlaysActive() {
   return useContext(ViewOverlaysContext);
 }
 
+/** Keep sheets and menus mounted but out of sight while what they belong to is not shown. */
+export function ViewOverlays({ active, children }) {
+  const parentOverlaysActive = useViewOverlaysActive();
+  return <ViewOverlaysContext.Provider value={parentOverlaysActive && active}>{children}</ViewOverlaysContext.Provider>;
+}
+
 // Keep a view mounted while its route is inactive so drafts can be resumed.
 export function AppView({ active, suspendOverlays = false, children }) {
-  const parentOverlaysActive = useViewOverlaysActive();
-  const overlaysActive = parentOverlaysActive && active && !suspendOverlays;
-  return (
-    <ViewOverlaysContext.Provider value={overlaysActive}>
-      <div hidden={!active}>{children}</div>
-    </ViewOverlaysContext.Provider>
-  );
+  return <ViewOverlays active={active && !suspendOverlays}><div hidden={!active}>{children}</div></ViewOverlays>;
 }
 
 /** A new `mainKey` starts the main area afresh, scrolled to its top, inside the same frame. */

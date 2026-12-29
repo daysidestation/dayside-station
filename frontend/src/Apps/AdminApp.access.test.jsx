@@ -73,7 +73,7 @@ it('keeps the frame on a move inside Access, reads the summary once, and starts 
   const kept = bar(), main = screen.getByRole('main');
   await waitFor(() => expect(document.querySelector('.access-index a[href="/admin/access/person/adult-three"]')).toBeTruthy());
   expect(summaries()).toBe(1);
-  for (const [name, title] of [['Roles', 'Roles'], ['Overview', 'Access'], ['History', 'History']]) {
+  for (const [name, title] of [['Actions', 'Actions'], ['Overview', 'Access'], ['History', 'History']]) {
     main.scrollTop = 400;
     await click(within(bar()).getByRole('link', { name }));
     await heading(title);
@@ -86,6 +86,24 @@ it('keeps the frame on a move inside Access, reads the summary once, and starts 
   expect(bar()).toBe(kept);
   expect(screen.getByRole('main')).toBe(main);
   expect(summaries()).toBe(1);
+});
+
+it('uses the shared draft confirmation once on a sidebar move', async () => {
+  const prompt = vi.fn(() => false);
+  vi.stubGlobal('confirm', prompt);
+  await open('/admin/access/role/helper');
+  await press('Edit');
+  const field = await screen.findByRole('textbox', { name: 'Name' });
+  fireEvent.change(field, { target: { value: 'Unsaved role' } });
+  const menus = screen.getByRole('link', { name: 'Menus' });
+  await click(menus);
+  const dialog = await screen.findByRole('dialog');
+  await click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(field.value).toBe('Unsaved role');
+  await click(menus);
+  await click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }));
+  expect(prompt).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByTestId('address').textContent).toBe('/admin/content/lists/menus'), { timeout: 1500 });
 });
 
 it('stays where it was scrolled to when only the search or the hash of the address changes', async () => {
@@ -146,13 +164,35 @@ it('shows no old owner on the list of people opened before a handover was answer
 
 // One address for each route the Admin app has under Access. A route without one here fails the first of these.
 const EXAMPLES = {
-  '': '', people: '/people', screens: '/screens', services: '/services', roles: '/roles', 'roles/new': '/roles/new', groups: '/groups', 'groups/new': '/groups/new',
+  '': '', people: '/people', screens: '/screens', services: '/services', actions: '/actions', roles: '/roles', 'roles/new': '/roles/new', groups: '/groups', 'groups/new': '/groups/new',
   permissions: '/permissions', apis: '/apis', views: '/views', warnings: '/warnings', history: '/history', system: '/system',
   'operation/:id': '/operation/browser.admin.access', 'permission/:id': '/permission/finance.reports.read', 'role/:id': '/role/helper', 'group/:id': '/group/policy.weekend-helpers',
   'person/:id': '/person/adult-one', 'screen/:id': '/screen/screen-a', 'service/:id': '/service/relay-one',
   operation: '/operation', permission: '/permission', role: '/role', person: '/person', screen: '/screen', service: '/service', group: '/group',
   'new-role': '/new-role', '*': '/no-such-page',
 };
+it('shows Actions in the Admin breadcrumbs, page title and active tab on every map address', async () => {
+  await open(ACCESS + '/actions');
+  const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  for (const path of ['actions', 'roles', 'role', 'roles/new', 'new-role', 'role/helper', 'permissions',
+    'permission', 'permission/finance.reports.read', 'apis', 'operation', 'operation/browser.admin.access', 'views']) {
+    await act(async () => { go(ACCESS + '/' + path); });
+    const section = path.split('/')[0];
+    const label = {
+      'roles/new': 'New role', 'role/helper': 'Helper',
+      'permission/finance.reports.read': 'Finance.reports.read', 'operation/browser.admin.access': 'Browser.admin.access',
+    }[path];
+    await waitFor(() => {
+      expect(crumbs.textContent).toBe(['Admin', 'Access', 'Actions', label].filter(Boolean).join('/'));
+      expect(crumbs.querySelector('[aria-current="page"]').textContent).toBe(label ?? 'Actions');
+      if (label) expect(within(crumbs).getByRole('link', { name: 'Actions' }).getAttribute('href')).toBe(ACCESS + '/' + section);
+    }, { timeout: 1500 });
+    expect(within(bar()).getByRole('link', { name: 'Actions' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('combobox', { name: 'Access page' }).value).toBe(ACCESS + '/actions');
+    expect(within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Actions' })).toBeTruthy();
+  }
+}, 25000);
+
 it('has an example of every route under Access', () => {
   const routes = [...readFileSync(fileURLToPath(import.meta.url).replace(/access\.test\.jsx$/, 'jsx'), 'utf8').matchAll(/path="access(?:\/([^"]*))?"/g)].map(([, rest]) => rest ?? '');
   expect(routes.length).toBeGreaterThan(20);
