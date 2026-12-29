@@ -19,7 +19,7 @@ import { instructRouter } from './api/instruct.mjs';
 
 export { authorize } from './application/access.mjs';
 
-export function createInstruct({ scores, eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome, householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger }) {
+export function createInstruct({ scores, presentation, eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome, householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger }) {
   const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
   const deps = { school, householdId, clock, iam, activities };
   const providers = new Map([
@@ -35,7 +35,7 @@ export function createInstruct({ scores, eventBus, sessionPath, schedule, activi
   const enrollment = new Enrollment({ ...deps, activities: installed, providers, newId, programs: library, store });
   const reviews = new RecordOutcome({ ...deps, store, lookupOutcome, manualProviders: new Set(['instruct.prompt']) });
   const recordOutcome = reviews.recordOutcome.bind(reviews);
-  const sessions = new Sessions({ ...deps, enrollment, recordOutcome, newId, schedule, logger,
+  const sessions = new Sessions({ ...deps, presentation, enrollment, recordOutcome, newId, schedule, logger,
     store: new SessionStore({ path: sessionPath }), authorize: liveAccess(deps),
     providers: installed,
   });

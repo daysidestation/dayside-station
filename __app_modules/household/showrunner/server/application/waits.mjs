@@ -24,3 +24,9 @@ export function follow(promise, clock) {
   );
   return state;
 }
+
+/** Recheck grants after waiting on a device. Callers also check cancellation
+ * synchronously at the write, including a changed generation or endpoint. */
+export async function mayDispatch(signal) {
+  return !signal?.cancelled && (!signal?.authorized || await signal.authorized());
+}

@@ -173,9 +173,35 @@ export class Sessions {
     for (const [id, { lease }] of this.leases) if (lease.endpointId === endpointId) this.release(id, true);
   }
 
+  // Server-side only. Wire commands carry the direction generation, never
+  // the live target handle. Presentation cannot change the provider cursor.
+  async acquireTarget(ctx, { sessionId, generation, target, slot, mode = 'exclusive' }) {
+    if (!ctx?.identity?.actor?.id || !this.presentation || !['screen', 'piano'].includes(target?.kind) || typeof target.device !== 'string') return denied;
+    const valid = () => current(ctx) && holds(this.leases.get(sessionId)?.lease, ctx, generation, this.clock())
+      && (!this.iam || this.iam.current(ctx.identity) === true);
+    const authorized = async () => {
+      if (!valid()) return false;
+      const session = await this.store.read(sessionId);
+      return Boolean(session && canDirect(session, ctx.identity) && session.plan.activities[session.cursor.activity].slotId === slot
+        && await this.authorize(ctx, session, true) && valid());
+    };
+    if (!await authorized() || !valid()) return denied;
+    const lease = this.leases.get(sessionId);
+    if (this.presentation.owns(lease.target)) return { status: 'busy' };
+    const handle = this.presentation.acquire({ owner: sessionId, actor: ctx.identity.actor.id, current: valid, authorized },
+      { device: target.device, kind: target.kind, label: target.kind === 'piano' ? 'Piano' : 'Screen' }, slot, mode);
+    if (handle.generation) lease.target = handle;
+    return handle;
+  }
+
+  present(handle, cue) { return this.presentation.present(handle, cue); }
+  observeTarget(handle) { return this.presentation.observe(handle); }
+  releaseTarget(handle) { return this.presentation.release(handle); }
+
   release(id, notify = false) {
     const owner = this.leases.get(id);
     if (!owner) return;
+    if (owner.target) this.presentation.release(owner.target, { leave: false });
     this.leases.delete(id);
     this.logger?.info?.('instruct.direction.released', { actorId: owner.lease.actorId, sessionId: id, endpointId: owner.lease.endpointId });
     owner.cancel();
@@ -188,11 +214,11 @@ export class Sessions {
     try { await provider.close(handle); } catch { this.logger?.warn?.('instruct.close.failed'); }
   }
 
-  arm(id, lease, handle) {
+  arm(id, lease, handle, target) {
     const cancel = this.schedule(() => {
       if (this.leases.get(id)?.cancel === cancel) this.release(id, true);
     }, lifetime);
-    this.leases.set(id, { lease, cancel, handle });
+    this.leases.set(id, { lease, cancel, handle, target });
   }
 
   async acquire(ctx, id, takeover = false) {
@@ -223,7 +249,7 @@ export class Sessions {
     const owner = this.leases.get(id);
     if (!holds(owner?.lease, ctx, generation, this.clock())) return denied;
     owner.cancel();
-    this.arm(id, { ...owner.lease, expiresAt: this.clock() + lifetime }, owner.handle);
+    this.arm(id, { ...owner.lease, expiresAt: this.clock() + lifetime }, owner.handle, owner.target);
     return accepted;
   }
 
@@ -341,6 +367,7 @@ export class Sessions {
     if (next.state === 'completed') this.release(sessionId);
     else if (next.cursor.activity !== cursor.activity) {
       const owner = this.leases.get(sessionId);
+      if (owner?.target?.slot === activity.slotId) this.presentation.release(owner.target, { leave: false });
       if (owner?.handle) { this.close(owner.handle); owner.handle = null; }
     }
     await this.publish(next);

@@ -3875,6 +3875,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // and the TV. It plays nothing itself: every command goes through the device
   // services above. __docs/reference/household/showrunner.md
   // ==========================================================================
+  let presentation;
   try {
     const { createShowrunner } = await import("../../__app_modules/household/showrunner/server/composition/showrunner.mjs");
     const { DeviceScreenControlService } = await import('#apps/devices/services/DeviceScreenControlService.mjs');
@@ -3883,6 +3884,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     const showrunner = createShowrunner({
       directory: configService.getHouseholdPath('showrunner', householdId),
       householdId, userService, displayName: personDisplayName,
+      resolveTarget: canonicalActivityDevice, scopedAuth: scopedAuthRuntime,
       deviceKnown: (id) => Boolean(deviceServices.deviceService.get(id)),
       contentCatalog: contentServices.contentCatalog, artService,
       sessions: sessionControlService, tracker: screenContentTracker, wakeAndLoad: wakeAndLoadService, fleet: deviceFleetService,
@@ -3898,6 +3900,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       scheduler: new NodeApplicationScheduler(), publish: (message) => eventBus.broadcast('showrunner', message),
       newId: () => crypto.randomUUID(), logger: showrunnerLogger,
     });
+    presentation = showrunner.presentation;
     v1Routers.showrunner = showrunner.router;
     server?.once?.('close', () => showrunner.stop());
   } catch (err) {
@@ -3963,6 +3966,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   const { schoolReads, schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, virtualReceiptPrinter: virtualHardware?.receiptPrinter ?? null, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
   v1Routers.instruct = createInstructRouter({
+    presentation,
     pianoAttemptStore, sheetMusicAdminService, mediaBasePath,
     schoolReads, learning, schoolLearningEvidence, schoolService, flashcardStudy, scopedAuth: scopedAuthRuntime,
     eventBus, sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),

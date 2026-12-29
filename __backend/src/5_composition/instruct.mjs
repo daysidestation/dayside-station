@@ -6,7 +6,7 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { expandContractManifest } from './access/contractManifest.mjs';
 import { permissionRecord } from './access/contractCatalog.mjs';
 
-export function createInstruct({ timezone, clock = Date.now, scopedAuth, ...deps }) {
+export function createInstruct({ timezone, clock = Date.now, scopedAuth, presentation, ...deps }) {
   // Keep the same role permissions when the installation disables contract dispatch.
   if (scopedAuth) {
     const [manifest] = loadContractManifests(['__app_modules/learning/instruct']);
@@ -32,7 +32,7 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, ...deps
     schoolReads = { ...schoolReads, materials: school.materials };
   }
   return compose({
-    ...deps, activities, activityValidators, scores: piano.scores, schoolReads,
+    ...deps, activities, activityValidators, presentation, scores: piano.scores, schoolReads,
     lookupOutcome: (reference, ctx) => {
       const provider = activities.get(reference.provider);
       return provider?.lookupOutcome ? provider.lookupOutcome(reference, ctx) : deps.lookupOutcome?.(reference, ctx);

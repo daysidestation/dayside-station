@@ -2,6 +2,8 @@
  * Showrunner: a live family event run from an admin's phone.
  * Reference: __docs/reference/household/showrunner.md
  */
+import { AcquireTarget } from '../../../../../__capabilities/presentation/server/public.mjs';
+import { TargetGateway } from '../application/TargetGateway.mjs';
 import { PianoStageGateway } from '../application/PianoStageGateway.mjs';
 import { ScreenRoomGateway } from '../application/ScreenRoomGateway.mjs';
 import { ShowContent } from '../application/ShowContent.mjs';
@@ -32,7 +34,7 @@ export function signedInPerson(req, householdId) {
  */
 export function createShowrunner({
   directory, householdId, userService, displayName, deviceKnown, contentCatalog, artService, sessions, sendCommand, screen, tracker,
-  wakeAndLoad, fleet, receivers, hasActiveCall, scheduler, publish, newId, logger,
+  wakeAndLoad, fleet, receivers, hasActiveCall, scheduler, publish, newId, logger, scopedAuth, resolveTarget = id => id,
 }) {
   const clock = { now: () => Date.now(), wait: (milliseconds) => scheduler.wait(milliseconds) };
   const profileOf = (userId) => {
@@ -40,24 +42,44 @@ export function createShowrunner({
     return profile && (profile.household_id ?? householdId) === householdId ? profile : null;
   };
   const shared = { sessions, receivers, clock, scheduler, newId, logger };
+  const gateways = {
+    piano: new PianoStageGateway({ ...shared, screen, sendStage: (id, params, commandId) => sendCommand(id, 'stage', params, commandId) }),
+    screen: new ScreenRoomGateway({
+      ...shared, tracker, wakeAndLoad, fleet, hasActiveCall,
+      sendDisplay: (id, ref, commandId, how) => sendCommand(id, 'display', displayParams(ref, how), commandId),
+    }),
+  };
+  const presentation = new AcquireTarget({
+    clock, logger, gateway: new TargetGateway(gateways, logger),
+    resolveTarget: alias => {
+      const device = resolveTarget(alias);
+      return device && deviceKnown(device) ? device : null;
+    },
+  });
   const service = new ShowrunnerService({
     store: new YamlShowStore({ directory, logger }),
     content: new ShowContent({ catalog: contentCatalog, looks: artService, clock, scheduler, logger }),
-    gateways: {
-      piano: new PianoStageGateway({ ...shared, screen, sendStage: (id, params, commandId) => sendCommand(id, 'stage', params, commandId) }),
-      screen: new ScreenRoomGateway({
-        ...shared, tracker, wakeAndLoad, fleet, hasActiveCall,
-        sendDisplay: (id, ref, commandId, how) => sendCommand(id, 'display', displayParams(ref, how), commandId),
-      }),
-    },
+    gateways, presentation,
     people: (userId) => { const profile = profileOf(userId); return profile ? { id: userId, name: displayName(profile, userId) } : null; },
     deviceKnown, clock, scheduler, publish, logger,
   });
   service.start();
   const router = createShowrunnerRouter({
     service,
-    callerOf: (req) => { const userId = signedInPerson(req, householdId); return { userId, canRun: Boolean(userId) && rolesAllow(profileRoles(profileOf(userId)), 'shows.run') }; },
+    callerOf: (req) => {
+      const userId = signedInPerson(req, householdId);
+      const identity = req.authIdentity;
+      const expiry = req.user?.exp;
+      const current = () => Boolean(userId) && rolesAllow(profileRoles(profileOf(userId)), 'shows.run')
+        && (scopedAuth ? Boolean(identity?.session?.id && scopedAuth.routes.isCurrent(identity)
+          && scopedAuth.sessionStore.resolve({ householdId, accountId: identity.actor.id, sid: identity.session.id }))
+          : !expiry || expiry * 1000 > clock.now());
+      const authorized = async (action = 'showrunner.write') => current() && (!scopedAuth || (await scopedAuth.accessService.authorize(
+        { ...identity, surface: 'browser' }, action, { type: 'router', id: 'showrunner', householdId },
+      )).effect === 'allow');
+      return { userId, canRun: current(), guard: { current, authorized } };
+    },
   });
   logger.info?.('showrunner.ready', {});
-  return { router, service, stop: () => service.stop() };
+  return { router, service, presentation, stop: () => service.stop() };
 }

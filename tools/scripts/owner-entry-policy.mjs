@@ -1,5 +1,6 @@
 /** Reviewed build-time visibility and executable server layer; no discovery. */
 export const OWNER_ENTRY_POLICY = Object.freeze({
+  '__capabilities/presentation/server/public.mjs': 'application',
   '__app_modules/learning/school/services/ti86-app/ti86.cli.mjs': 'cli',
   '__app_modules/learning/piano/services/piano/simulation.mjs': 'cli',
   '__platforms/esp32/boards/recipes.mjs': null,

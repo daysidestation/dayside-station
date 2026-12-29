@@ -350,6 +350,13 @@ describe('a TV', () => {
     expect(await settled(t.gateway.run(hall, { kind: 'start', content: 'a/b' }))).toMatchObject({ ok: false, code: 'TV_BUSY' });
   });
 
+  it('a matching film cannot confirm a different dispatch id', async () => {
+    const t = tv();
+    t.state.snapshot = playing;
+    t.wakeAndLoad.execute.mockResolvedValue({ ok: true, dispatchId: 'old-load' });
+    expect(await settled(t.gateway.run(hall, film))).toMatchObject({ ok: false, code: 'TV_BUSY' });
+  });
+
   it('a film that starts after 70 seconds is still on, within the phone’s time', async () => {
     const t = tv({ power: 'off' }), answer = heldLoad(t);
     const run = t.gateway.run(hall, film);
