@@ -100,7 +100,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
     earnRules: earnRulesService, config: configProjection, calendar: studyCalendar, clock,
   });
   market.bind({ weekTerms });
-  market.bindAdmin({ economy: economyService });
+  market.bindAdmin({ economy: economyService, listUsers: () => configProjection.users() });
   // Each week's contest winners, recorded before anyone is paid. One instance:
   // the preview and the payout must share its write queue.
   let rewardEvents;

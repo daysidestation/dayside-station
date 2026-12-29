@@ -24,7 +24,9 @@
  */
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import { weekWindowFor } from "../../../../learning/school/server/study-calendar.mjs";
-import { CURRENCIES, isPayoutEntry } from "../domain/index.mjs";
+import { CURRENCIES } from "../domain/index.mjs";
+import { closeRef, closingWallets, outstandingWeeks } from './settlementPlan.mjs';
+export { closeRef };
 
 // Failures a retry cannot fix: a person has to look at the ledger.
 const NEEDS_A_PERSON = new Set(['CORRUPT_LEDGER', 'BAD_CONVERT_HALF', 'ORPHAN_CONVERT_HALF']);
@@ -45,11 +47,6 @@ const message = (err) => err?.message ?? String(err);
 export function closingWeekFor(studyDay) {
   const monday = weekWindowFor(studyDay).from;
   return weekday(studyDay) === 0 ? monday : addDays(monday, -7);
-}
-
-/** The ref a learner's week-close pair is written under (its `from` half). */
-export function closeRef(learnerId, weekId) {
-  return `close:${learnerId}:${weekId}`;
 }
 
 export class WeekCloseService {
@@ -109,24 +106,6 @@ export class WeekCloseService {
   }
 
   /**
-   * Whose wallets close: roster learners unconditionally (PayoutService has
-   * already said once which of them have no wallet), then the other
-   * household users, converted only if they have a payout entry. Without a
-   * roster (the settle failed) only the second group is known.
-   */
-  #wallets(settled) {
-    const wallets = new Map();
-    for (const entry of settled?.learners ?? []) {
-      if (entry?.reason === 'not-a-user' || !entry?.learnerId) continue;
-      wallets.set(entry.learnerId, null);
-    }
-    for (const userId of this.#listUsers() ?? []) {
-      if (!wallets.has(userId)) wallets.set(userId, isPayoutEntry);
-    }
-    return wallets;
-  }
-
-  /**
    * Close one week. `weekId` is any day in it (normalised to its Monday);
    * omitted, it is `closingWeek()`. A week whose Sunday is still ahead is
    * refused (`ValidationError`, code `WEEK_NOT_ENDED`). A failed week-wide
@@ -166,7 +145,7 @@ export class WeekCloseService {
     const weekly = terms && this.#weekly(terms);
     const counts = { converted: 0, repaired: 0, wouldConvert: 0, belowRate: 0, skipped: 0, failed: 0 };
     const learners = [];
-    for (const [learnerId, requireEntry] of this.#wallets(settled)) {
+    for (const [learnerId, requireEntry] of closingWallets(settled?.learners, this.#listUsers())) {
       // One learner's failed settle is logged by PayoutService; their close still runs.
       const results = [];
       for (const rule of rules) results.push(await this.#convert(learnerId, week, rule, mode, counts, requireEntry, weekly));
@@ -183,27 +162,12 @@ export class WeekCloseService {
 
   // Discover unfinished pairs and later earning increments before converting
   // the current remainder. Every balance decision is repeated under lock.
-  async #outstanding(learnerId, weekId) {
-    const history = await this.#economy.getHistory(learnerId);
-    const credits = new Set(history.filter(t => t.kind === 'convert' && t.currency === 'gold').map(t => t.ref));
-    const touched = new Set();
-    const closed = new Set(); // History is newest first.
-    for (const t of history) {
-      if (t.currency !== 'silver') continue;
-      if (t.meta?.earnedWeek < weekId && !closed.has(t.meta.earnedWeek)) touched.add(t.meta.earnedWeek);
-      if (t.source === 'week-close' && t.meta?.weekId < weekId) {
-        closed.add(t.meta.weekId);
-        if (!credits.has(t.ref + ':gold')) touched.add(t.meta.weekId);
-      }
-    }
-    return [...touched].sort();
-  }
-
   async #convert(learnerId, weekId, { from, to, rate }, mode, counts, requireEntry, weekly) {
     const base = { learnerId, weekId, from, to, rate };
     try {
       if (weekly && from === 'silver' && to === 'gold' && !weekly.prior && this.#economy.getHistory) {
-        for (const prior of await this.#outstanding(learnerId, weekId)) {
+        const history = await this.#economy.getHistory(learnerId, { appendOrder: true });
+        for (const prior of outstandingWeeks(history, weekId)) {
           const original = await this.#weekTerms.forWeek(prior, { persist: mode === 'live' });
           if (!original) continue;
           const result = await this.#convert(learnerId, prior, { from, to, rate: original.silverToGold },

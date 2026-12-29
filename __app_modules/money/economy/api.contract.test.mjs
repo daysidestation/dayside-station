@@ -63,6 +63,7 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
     accountId: 'teacher', active: true, ageClass: 'adult', roles: ['member', 'teacher'] });
   const configService = {
     getHouseholdAppConfig: () => config, getHouseholdAppConfigPath: () => file,
+    getHouseholdUsers: () => members.map(m => m.storageKey),
     reloadHouseholdAppConfig: () => { config = loadYaml(file); },
     getUserProfile: id => members.some(m => m.storageKey === id) ? { id, display_name: id } : null,
     getUserDir: id => join(dir, id), getHouseholdPath: rel => join(dir, rel),
@@ -737,4 +738,36 @@ it('keeps legacy draws intact through the household Monday and refuses unguarded
   expect((await f.api.earnRulesService.get()).users.kid.multiplier).toBe(2);
   expect((await f.api.weekTerms.rulesFor(null)).revision).toBe(1);
   expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(13);
+});
+
+it('projects the same late and off-roster Silver as the approved close without writing', async () => {
+  const f = await fixture({ journal: true, weekly: true, teacher: true });
+  f.actor('parent');
+  const prior = '2026-12-28', week = '2027-01-04';
+  const settings = await f.invoke('get', admin + '/settings');
+  await f.call.put(admin + '/settings/weekly-rate').send({ week, silverToGold: 0.2, baseRevision: settings.revision }).expect(200);
+  f.advance(7 * 86400000);
+  const economy = f.api.economyService;
+  await economy.mint('kid', { amount: 10, ruleId: 'lesson', ref: 'old', meta: { earnedWeek: prior } });
+  await economy.mint('kid', { amount: 5, ruleId: 'lesson', ref: 'new', meta: { earnedWeek: week } });
+  await economy.mint('teacher', { amount: 3, ruleId: 'lesson', ref: 'off', meta: { earnedWeek: week } });
+  await economy.deposit('parent', { amount: 30, source: 'payout' });
+  const before = structuredClone(f.rt.ledger.transactions());
+  const { postings } = await f.invoke('get', admin + '/settlement/preview');
+  const silver = postings.filter(row => row.source === 'silver');
+  expect(silver.map(row => [row.beneficiary, row.week, row.debit, row.creditMicros])).toEqual([
+    ['kid', prior, 10, 1000000], ['kid', week, 5, 1000000], ['teacher', week, 3, 600000],
+  ]);
+  expect(f.rt.ledger.transactions()).toEqual(before);
+  f.advance(5 * 86400000);
+  const { WeekCloseService } = await import('./server/application/WeekCloseService.mjs');
+  const service = new WeekCloseService({
+    economy, config: f.api.configProjection, weekTerms: f.api.weekTerms, listUsers: () => f.api.configProjection.users(), logger,
+    payout: { currentStudyDay: () => '2027-01-11', settleAll: async () => ({ learners: [{ learnerId: 'kid' }, { learnerId: 'other' }] }) },
+  });
+  await service.close({ weekId: week });
+  for (const id of ['kid', 'teacher', 'parent']) {
+    const micros = silver.filter(row => row.beneficiary === id).reduce((sum, row) => sum + row.creditMicros, 0);
+    expect((await economy.peekBalance(id)).gold).toBe(micros / 1e6);
+  }
 });

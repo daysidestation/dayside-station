@@ -270,6 +270,7 @@ function createAdmin({ configService, terms, store, baseDir, ledger, market, mon
   };
   const weekly = weeklyPreview({
     terms: () => need(terms(), 'weekly terms'), earnings: () => need(late.preview, 'earnings'),
+    listUsers: () => need(late.listUsers, 'household users')(),
     economy: () => need(late.economy, 'wallet'), learners, earnRules: rulesPort, nextMonday,
     legacyRate: () => {
       const rules = configService.getHouseholdAppConfig?.(null, 'economy')?.week_close?.convert;
@@ -287,7 +288,8 @@ function createAdmin({ configService, terms, store, baseDir, ledger, market, mon
      * ledgerStore() is the store chosen at boot; configuredLedgerStore() what
      * the config says now (they differ until a restart).
      */
-    bind({ economy, earnRules: rules, weekOwed, earningsPreview, payout, gamesConfig, emulatorSettings, fitnessNav, ledgerStore, configuredLedgerStore } = {}) {
+    bind({ economy, listUsers, earnRules: rules, weekOwed, earningsPreview, payout, gamesConfig, emulatorSettings, fitnessNav, ledgerStore, configuredLedgerStore } = {}) {
+      if (listUsers) late.listUsers = listUsers;
       if (economy) late.economy = economy;
       if (earningsPreview) late.preview = earningsPreview;
       if (rules) late.earnRules = rules;
