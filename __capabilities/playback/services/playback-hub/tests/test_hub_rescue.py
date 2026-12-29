@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Getting back a missing speaker, on a clock that jumps. No Bluetooth, light or player."""
-import json
+from unittest.mock import patch
 import os
 from pathlib import Path
 import sys
@@ -39,6 +39,11 @@ class World:
         self.happen('wait', seconds)
 
     # the light
+    changed = '2026-12-28T15:00:00Z'
+
+    def snapshot(self, entity):
+        return self.light, self.changed
+
     def state(self, entity):
         return self.light
 
@@ -85,6 +90,19 @@ class Speaker:
     def is_shared(self):
         return self.device.get('class') == 'public'
 
+    pending = None
+
+    def light_pending(self, cast):
+        return self.pending == cast
+
+    def check_light(self, cast):
+        if not self.device.get('ha_entity_id'):
+            return True
+        result = self._light.verify(LAMP, cast)
+        if result not in ('ok', 'ended'):
+            self.end(only=cast, keep_light=True, reason='light_' + result)
+        return result == 'ok'
+
     def end(self, only=None, keep_light=False, reason=''):
         arm = self._arms.take(5, only)
         if arm:
@@ -113,7 +131,7 @@ class Case(unittest.TestCase):
 
     def play(self, played=False, lit=True, **more):
         self.arms.arm(5, '100', lit_by_play=lit, wake_seconds=0, source=more.pop('source', 'api'))
-        self.arms.update(5, lambda arm: {**arm, 'played': played, **more})
+        self.arms.update(5, lambda arm: {**arm, 'played': played, 'light_on_since': self.world.changed, **more})
 
     def stop(self):
         self.speaker.end(reason='stop')
@@ -127,9 +145,6 @@ class Case(unittest.TestCase):
     def went(self, *did):
         self.assertEqual(list(did), self.world.did)
 
-    def powered(self):
-        return [did for did in self.world.did if did in ('on', 'off')]
-
 
 class NotComing(Case):
     def test_a_call_is_enough(self):
@@ -140,42 +155,29 @@ class NotComing(Case):
         self.assertEqual([('page', 'ok')], self.steps())
         self.assertTrue(self.arms.is_armed(5))
 
-    def test_switching_its_power_brings_it(self):
-        self.play()
-        self.world.linked = lambda: 'on' in self.world.did
+    def test_verified_first_connection_timeout(self):
+        self.play(played=False, lit=False)
         self.run_check()
-        self.went('call', 'off', 'on', 'call')
-        self.assertEqual(1, self.arms.read(5)['cast_power_cycles'])
-        self.assertEqual([], self.alerts)
+        self.went('call')
+        self.assertEqual(['no_connect'], self.speaker.ended)
 
     def test_when_nothing_helps_it_is_told_once_and_ends(self):
         self.play()
         self.run_check()
-        self.went('call', 'off', 'on', 'call', 'forget hci1', 'off', 'on', 'pair hci1', 'off')
-        self.assertEqual([('page', 'fail'), ('power_cycle', 'fail'), ('repair', 'fail')], self.steps())
+        self.run_check()
+        self.went('call', 'off')
+        self.assertEqual([('page', 'fail')], self.steps())
         self.assertEqual(1, len(self.alerts))
         self.assertEqual('cast_connect_fail', self.alerts[0][1])
         self.assertIn('Bedroom', self.alerts[0][2])
         self.assertFalse(self.arms.is_armed(5))
-        self.assertFalse(self.rescue._unpaired.exists())
-        link = json.loads((self.speaker.folder / '.link.json').read_text())
-        self.assertEqual((0, 0), (link['hold_until'], link['next_at']))
 
-    def test_somebody_elses_light_is_never_touched(self):
-        for state, lit in (('on', False), (None, False)):
-            with self.subTest(state):
-                self.world.did.clear()
-                self.world.light = state
-                self.play(lit=lit)
-                self.run_check()
-                self.went('call')
-                self.assertFalse(self.arms.is_armed(5))
-
-    def test_an_unreadable_light_is_not_switched_to_and_fro(self):
-        self.world.light = None
+    def test_unreadable_before_call(self):
         self.play()
+        self.world.light = None
         self.run_check()
-        self.went('call', 'off')  # only the end of the play switches it off
+        self.went()
+        self.assertEqual(['light_unknown'], self.speaker.ended)
 
     def test_a_light_switched_off_by_hand_ends_the_play(self):
         self.play()
@@ -184,10 +186,15 @@ class NotComing(Case):
         self.went('call')
         self.assertEqual((['light_off'], []), (self.speaker.ended, self.alerts))
 
-    def test_a_restart_does_not_repeat_what_was_done(self):
-        self.play(cast_power_cycles=1, cast_repairs=1)
+    def test_retry_after_bluetooth_error_checks_power_again(self):
+        self.play()
+        with patch.object(self.world, 'call_back', side_effect=OSError):
+            self.run_check()
+        self.assertTrue(self.arms.is_armed(5))
+        self.world.changed = '2026-12-28T15:01:00Z'
         self.run_check()
-        self.went('call', 'off')
+        self.went()
+        self.assertEqual(['light_changed'], self.speaker.ended)
 
     def test_an_alarm_that_cannot_sound_is_critical(self):
         self.play(source='scheduled:morning')
@@ -212,50 +219,31 @@ class Overtaken(Case):
         self.went('call')
         self.assertEqual(([], []), (self.speaker.ended, self.alerts))
 
-    def test_a_stop_while_the_power_is_off_leaves_it_off(self):
+    def test_stop_during_call_restores_light_once(self):
         self.play()
-        self.world.when['wait', 4] = self.stop
+        self.world.when['link', 3] = self.stop
         self.run_check()
-        self.assertEqual((['off', 'off'], 'off'), (self.powered(), self.world.light))
+        self.went('call', 'off')
+        self.assertEqual(['stop'], self.speaker.ended)
 
-    def test_a_stop_as_the_power_returns(self):
+    def test_replacement_during_call(self):
         self.play()
-        self.world.when['on',] = lambda: self.arms.take(5)
+        self.world.when['link', 3] = self.play
         self.run_check()
-        self.assertEqual((['off', 'on', 'off'], 'off'), (self.powered(), self.world.light))
+        self.went('call')
+        self.assertTrue(self.arms.is_armed(5))
+        self.assertEqual([], self.alerts)
 
-    def test_a_newer_play_while_the_power_is_off_gets_it_back(self):
+    def test_replacement_before_worker_runs(self):
         self.play()
-        self.world.when['wait', 4] = self.play
-        self.run_check()
-        self.assertEqual(('on', [], True), (self.world.light, self.speaker.ended, self.arms.is_armed(5)))
-
-    def test_a_stopped_play_still_finishes_the_pairing(self):
-        for moment in (('forget',), ('wait', 4), ('wait', 15)):
-            with self.subTest(moment):
-                self.world.did.clear()
-                self.world.light = 'on'
-                self.play(cast_power_cycles=1)
-                self.world.when[moment] = self.stop
-                self.run_check()
-                self.assertIn('pair hci1', self.world.did)
-                self.assertEqual(('off', []), (self.world.light, self.alerts))
-
-    def test_a_light_switched_on_after_the_stop_stays_on(self):
-        self.play(cast_power_cycles=1)
-        self.world.when['wait', 4] = lambda: (self.stop(), setattr(self.world, 'light', 'on'))
-        self.run_check()
-        self.assertEqual((['off', 'off'], 'on'), (self.powered(), self.world.light))
-
-    def test_a_newer_play_during_the_pairing(self):
-        for moment in (('forget',), ('wait', 4)):
-            with self.subTest(moment):
-                self.world.did.clear()
-                self.play(cast_power_cycles=1)
-                self.world.when[moment] = self.play
-                self.run_check()
-                self.assertIn('pair hci1', self.world.did)
-                self.assertEqual(('on', [], []), (self.world.light, self.speaker.ended, self.alerts))
+        start = threading.Thread.start
+        def replace_then_start(thread):
+            self.play()
+            start(thread)
+        with patch.object(threading.Thread, 'start', replace_then_start):
+            self.run_check()
+        self.went()
+        self.assertTrue(self.arms.is_armed(5))
 
     def test_a_stop_at_the_very_last_look_is_no_failure(self):
         self.play(lit=False)
@@ -273,12 +261,45 @@ class Overtaken(Case):
 
 
 class Dropped(Case):
-    def test_it_is_called_for_a_while_then_power_cycled_then_given_up(self):
-        self.device['cast_reconnect_sec'] = 45
+    def test_unknown_at_drop_ends_request(self):
         self.play(played=True)
+        self.world.light = None
         self.run_check()
-        self.went('call', 'off', 'on', 'call', 'off')
+        self.went()
+        self.assertEqual(['light_unknown'], self.speaker.ended)
+
+    def test_off_during_hold_cannot_trigger_power_cycle(self):
+        self.play(played=True)
+        self.world.when['link', 3] = lambda: setattr(self.world, 'light', 'off')
+        self.run_check()
+        self.went('call')
+        self.assertEqual(['light_off'], self.speaker.ended)
+
+    def test_changed_on_successful_reconnect(self):
+        self.play(played=True)
+        def reconnect():
+            self.world.changed = '2026-12-28T15:02:00Z'
+            self.world.linked = lambda: True
+        self.world.when['link', 3] = reconnect
+        self.run_check()
+        self.went('call')
+        self.assertEqual(['light_changed'], self.speaker.ended)
+
+    def test_without_switch(self):
+        del self.device['ha_entity_id']
+        self.play(played=True)
+        self.world.light = None
+        self.run_check()
+        self.went('call')
         self.assertEqual(['no_reconnect'], self.speaker.ended)
+
+    def test_powered_drop_times_out_without_cycling(self):
+        self.device['cast_reconnect_sec'] = 45
+        self.play(played=True, lit=False)
+        self.run_check()
+        self.went('call')
+        self.assertEqual(['no_reconnect'], self.speaker.ended)
+        self.assertFalse(self.arms.is_armed(5))
         self.assertEqual(45, next(d['took_sec'] for n, d in self.events if n == 'cast.reconnect'))
 
     def test_when_it_returns_the_play_stands(self):
@@ -302,15 +323,16 @@ class When(Case):
         return bool(self.world.did)
 
     def test_not_before_it_had_time_to_come(self):
-        self.arms.arm(5, '100')
+        self.play(wake_until=self.world.time + 20)
         self.assertFalse(self.begun())
         self.world.time += 20
         self.assertTrue(self.begun())
 
     def test_not_while_its_light_is_coming_on(self):
-        self.play(light_pending=True, light_pending_at=self.world.time)
+        self.play()
+        self.speaker.pending = self.arms.cast_id(self.arms.read(5))
         self.assertFalse(self.begun())
-        self.world.time += 91
+        self.speaker.pending = None
         self.assertTrue(self.begun())
 
     def test_not_for_others(self):
@@ -375,6 +397,12 @@ class Repair(Case):
         self.device['auto_repair'] = False
         self.rescue.repair('hci2')
         self.assertEqual('not_enabled', self.why())
+        self.went()
+
+    def test_delayed_outage_cannot_repair_an_ended_cast(self):
+        self.play(lit=False)
+        self.stop()
+        self.rescue.repair('hci2', 'outage')
         self.went()
 
     def test_which_adapter(self):

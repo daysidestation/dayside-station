@@ -135,7 +135,8 @@ class Light:
                 return 'ended'
             if not connected:
                 asking()
-            worked = self._switches.set(entity, True)
+            # A lost reply may hide a successful wake followed by the listener switching it off.
+            worked = self._switches.set(entity, True, tries=1)
 
             def settle(arm):
                 kept = {key: value for key, value in arm.items() if key not in ('light_pending', 'light_pending_at', 'light_claim_prior')}

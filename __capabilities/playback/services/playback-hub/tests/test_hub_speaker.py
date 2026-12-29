@@ -15,7 +15,7 @@ from hub import speaker as module  # noqa: E402
 from hub.arms import Arms  # noqa: E402
 from hub.light import Light, Switches  # noqa: E402
 from hub.speaker import Services, Speaker  # noqa: E402
-from hub.station import Unavailable  # noqa: E402
+from hub.station import Station, Unavailable  # noqa: E402
 
 LAMP = 'switch.lamp'
 
@@ -268,6 +268,27 @@ class LightStop(Case):
         self.assertTrue(self.player.pid)
         self.assertEqual(['on'], self.home.did)
 
+    def test_lost_wake_response_cannot_turn_the_light_back_on(self):
+        self.home.now = 'off'
+        station = Station('https://station', fallback_base='http://fallback')
+
+        def wake(url, method, seconds, body):
+            self.assertEqual('POST', method)
+            self.home.set(LAMP, json.loads(body)['service'] == 'turn_on')
+            if len(self.home.did) == 1:
+                self.home.now = 'off'  # the listener switched it back off
+            raise TimeoutError('response lost')
+
+        station._open = wake
+        station.json = lambda url, seconds: {'state': self.home.now, 'lastChanged': self.home.changed}
+        self.settings['dayside_station'] = {'base_url': station.base}
+        self.light._switches = Switches(station, lambda: self.settings, wait=lambda seconds: None)
+        self.assertEqual('failed', self.speaker.deliver(self.speaker.cast('300')))
+        self.assertEqual(['on'], self.home.did)
+        self.assertEqual('off', self.home.now)
+        self.assertIsNone(self.arms.read(1))
+        self.assertFalse(self.player.pid)
+
     def test_wake_times_out_when_station_keeps_reporting_off(self):
         self.home.now = 'off'
         self.home.snapshot = lambda entity: ('off', None)
@@ -289,6 +310,24 @@ class LightStop(Case):
         self.home.changed = '2026-12-29T03:30:00.000001Z'
         self.assertFalse(self.speaker.check_light())
         self.assertEqual(['light_changed'], [event['reason'] for event in self.named('cast.ended')])
+
+    def test_stop_during_reconnect_preparation(self):
+        self.speaker.halt()
+
+        def stop_during_prepare():
+            self.home.now = 'off'
+            self.speaker.watch_light()
+
+        self.lists.meanwhile = stop_during_prepare
+        self.speaker.came()
+        self.assertFalse(self.player.pid)
+        self.assertFalse(self.arms.is_armed(1))
+
+    def test_invalid_timestamp(self):
+        self.home.changed = 'yesterday'
+        self.speaker.watch_light()
+        self.assertFalse(self.player.pid)
+        self.assertIsNone(self.arms.read(1))
 
     def test_saved_arm_without_timestamp_cannot_resume(self):
         self.speaker.halt()
