@@ -1,8 +1,7 @@
 # The reading log — a child's books, on paper, on the panel, and in the console
 
-> **Status:** current as of 2026-09-29. This is the durable reference; the
-> dated files in `ops:docs/superpowers/plans/` are the point-in-time record of how it got
-> here and why particular decisions were reversed.
+> The dated files in `ops:docs/superpowers/plans/` record how it got here and why
+> particular decisions were reversed.
 
 A child reads a physical book off-screen and records it themselves: type the
 number off the back once, then say what page they are on and, eventually, that
@@ -31,15 +30,13 @@ different stores. The comparison table at the end says which is which.
 
 **A shelf record is one child's pass through one book, at one time.** The book
 and the learner are attributes of it. Reading the same book twice is two
-records with two histories — which the household's real data already contained
-before the model admitted it.
+records with two histories.
 
-This was got wrong once and cost a redesign. The original key was
-`learner:isbn:entryId`, which welded three mutable facts into an identifier:
-correcting a mis-scanned ISBN made the id disagree with its own record, and
-moving a book to the sibling who actually read it was structurally impossible,
-because the store parsed the learner back out of the id to choose which file to
-write. The audit is `ops:docs/superpowers/specs/2026-09-06-book-log-data-model-redesign.md`.
+The id is opaque on purpose. A key such as `learner:isbn:entryId` welds three
+mutable facts into an identifier: correcting a mis-scanned ISBN would make the
+id disagree with its own record, and moving a book to the sibling who actually
+read it would be impossible. The audit is
+`ops:docs/superpowers/specs/2026-09-06-book-log-data-model-redesign.md`.
 
 ### The stored shape
 
@@ -68,12 +65,9 @@ readings:
 Four properties carry the design:
 
 - **`on` and `at` are different questions.** "I finished it Friday" logged on
-  Sunday is two facts, and one field could not hold both. Before the split,
-  `noonOf()` fabricated a noon instant and a backdated finish falsified
-  `openedAt` so the two would not contradict each other.
+  Sunday is two facts, and one field cannot hold both.
 - **Entries are addressable**, so a grown-up can name the row to fix.
-- **Status is stored, not inferred.** It used to be a function of array
-  position: `set-aside` held only while it was the last event.
+- **Status is stored, not inferred** from the order of the events.
 - **Reads stay derived.** Furthest page, percent, days read and last-touched
   are recomputed on every read by `projectReading`, so there is no second copy
   of the truth to disagree with the rows it came from.
@@ -99,12 +93,9 @@ status, page, percent, daysRead, and every obligation measurement.
 Only the first costs paper. The other two exist because "I am holding a book I
 want to log" should not begin with fetching a printout.
 
-**The code opens the shelf directly.** A reading code used to resolve to a
-launch card whose entire content was one button reading "Open Reading" over a
-"Go back" — asked of a child who had just spelled out, in six digits, the
-sentence that button said. The backend marks such a card
+**The code opens the shelf directly.** The backend marks the card
 `presentation.openImmediately` and the panel runs its single action instead of
-rendering it, so the child goes keypad → shelf.
+drawing a card with one button, so the child goes keypad → shelf.
 
 **A scan never takes a screen someone is using.** The panel knows whether it is
 busy — resting on the keypad with nothing running, nothing typed and nothing in
@@ -116,18 +107,12 @@ this?" question an idle scan asks, so that question has one home. Leaving a
 graded run asks first, in the card itself — a locked panel draws no header, so
 the confirm cannot live where the apple's does.
 
-This replaced a dead end. The corner state used to be one sentence with no
-button behind it, while the claim path refused outright whenever the panel was
-busy; a child's only recovery was to finish what they were doing and scan the
-book again.
-
 **Except on the child's own shelf, where the scan is already theirs.** The
 shelf's add step says "scan the barcode" (and a finished book says "scan its
 barcode"), so while a child's shelf is open the panel knows exactly who is
 reading. A scan that lands then is claimed for that child at once — no corner
 card, no trip home, no second "who's reading?" — and the shelf reopens on that
-book. On 2026-09-30 a learner did exactly what the add screen asked; the scan
-became a corner card, "Open it" sent him home, and he had to pick himself again.
+book.
 `SchoolApp` passes two things to `BookScanEntry`: `shelfLearnerId`, whose
 shelf is OPEN, and `scopeLearnerId`, set only while that shelf is ASKING for a
 barcode — its shelf view, the add flow's barcode step, a finished book's "scan
@@ -141,10 +126,9 @@ handed `shelfLearnerId`), so it can never file that scan to someone else.
 
 **Only a scan waiting when the shelf FIRST opened is left to the pile** — it is
 most likely another child's stack. That is keyed on `shelfLearnerId` changing,
-never on the scope: on 2026-11-05 a child scanned four books in seven seconds
-and two of them vanished, because the scope went null → learner every time the
-shelf left and re-entered its scan-ready view, and each return marked whatever
-had arrived meanwhile as "already waiting". A skip by this guard logs
+never on the scope: the scope drops and returns every time the shelf leaves and
+re-enters its scan-ready view, and scans that arrived meanwhile must not be
+treated as already waiting. A skip by this guard logs
 `scan.scoped-claim-skipped {reason: waiting-before-shelf-opened, isbn13}`
 (debug). A claim that the server granted after the shelf stopped being
 scan-ready is still delivered while that shelf is open: once claimed, the scan
@@ -166,10 +150,9 @@ scan made then stays pending on the server — claimed when the hold lifts, or
 left in the pile if the shelf closes first. (A claimed scan is no longer pending
 or offered by the pile, so a scan claimed and then dropped by a close is lost;
 the receipt window was the easy way to hit that.) A close or unmount with a
-scan still queued logs `school.book-shelf.scan.dropped {isbn13, reason}` at warn. Until 2026-11-05
-the shelf was keyed on the scan's `intentId`: every scan remounted it, showed
-"Getting your shelf…" again, and threw away an Add the child had started 24ms
-before. `scan.seeded` now carries the `isbn13`.
+scan still queued logs `school.book-shelf.scan.dropped {isbn13, reason}` at warn.
+Keying the shelf on the scan's `intentId` would remount it on every scan and
+throw away an Add in progress. `scan.seeded` carries the `isbn13`.
 
 **The shelf says at once that a scan landed** (`ScanStatusChip`, in the
 `ScreenHeader` `status` slot beside Done, so it moves nothing on the shelf). A
@@ -280,18 +263,15 @@ The bank read is unauthenticated in slice 1, so that door is the roster check
 plus the face tap and nothing more. See the bank screen in the School README.
 
 The door stands wherever the School panel does, the browser mount included —
-the same place the printed-code keypad already opens a shelf. It briefly also
-required the request to name the configured panel, which was theatre: the
-client names its own screen, so that check turned nobody away except the app's
-own browser mount.
+the same place the printed-code keypad opens a shelf. It does not check which
+panel asked: the client names its own screen, so such a check proves nothing.
 
-The rule is narrow on purpose: exactly one action, and that action a `program`.
+The rule for opening directly is narrow on purpose: exactly one action, and that action a `program`.
 A printing card also carries one button, and auto-running it would fire a
 thermal printer at a child who typed their code to see what was next. And it is
-never set alongside `confirmIdentity`, but since 2026-11-19 a card whose only
-action is the shelf (or Gratitude, or the Debrief) never carries
-`confirmIdentity`: a re-entered code opens directly and the shelf's header
-chip names the child. Other programs still ask.
+never set alongside `confirmIdentity`. A card whose only action is the shelf (or
+Gratitude, or the Debrief) never carries `confirmIdentity`: a re-entered code
+opens directly and the shelf's header chip names the child. Other programs ask.
 
 `useBookShelf.js` owns the whole state machine; the components paint. Its four
 rules, each earned:
@@ -327,23 +307,19 @@ accuses nobody, since the child may still be typing. It offers **Use this
 number** instead, the one button this pad ever shows, and the only way an older
 book the catalog lacks still gets logged.
 
-**Two field-driven corrections, 2026-09-06.** A `Clear number` button sat above
-the `3` and fired on pointerdown; a child wiped a half-typed ISBN four times in
-88 seconds. Clearing now lives behind a 600ms hold on backspace. And the three
-"where are you with it" doors were stacked text bars a pre-reader could not
-tell apart; they are square tiles with icons.
+**Clearing takes a 600ms hold on backspace.** There is no `Clear number` button,
+because a child's stray tap would wipe a half-typed ISBN. The three "where are
+you with it" choices are square tiles with icons, so a pre-reader can tell them
+apart.
 
 ### Scan-only mode (`books.manualEntry: false`)
 
-`school.yml` → `books.manualEntry: false` closes the typed door. It is **on in
-this household since 2026-09-29**; an absent key keeps the pad.
+`school.yml` → `books.manualEntry: false` closes the typed door. An absent key
+keeps the pad.
 
 Why: the pad accepts any number that checksums, and `9780123456786` — the
-digits 0–9 in order after `978` — happens to. In the week to 2026-09-29, 29 of
-the 39 readings children opened were that one number (one child: 25, sixteen
-in a single day), finished and re-finished for credit, against 118 rejected
-keypad mashes (`not-an-identifier`) and 108 pad clears. Not one book scan was
-logged in the same week. A scan needs the book in hand; a memorised number does not.
+digits 0–9 in order after `978` — happens to. A child can memorise that number
+and log it again and again for credit. A scan needs the book in hand.
 
 What it changes:
 
@@ -376,23 +352,20 @@ message the failed scan itself shows) and the scan logs `school.book-scan.wake-s
 The failure itself is logged once per wake as `school.book-scan.wake-failed`
 with `step` (`screenOn`/`toForeground` from the kiosk adapter, or `power`,
 `foreground`, `wake-threw`), `power` and `foreground` (each `{ok, step?,
-error?}`), and `error`, credential-shaped text redacted. Before 2026-10-19 the
-line carried only `screenId`, and on 10/18 seven scans in about five seconds
-fired seven wakes that all failed with no recorded cause.
+error?}`), and `error`, credential-shaped text redacted.
 
 ### What the shelf looks like
 
 **One grid, and the cover is the card.** Everything the child has read is a
-single wrapping shelf that scrolls: the Add tile in the top-left corner, then
-the books being read now, then every finished day back to the beginning,
-newest first. There used to be a "Today" row and a "Finished and set aside"
-row with their own headings and their own scrolling, and seeing yesterday
-meant crossing a seam.
+single wrapping shelf that scrolls: a **Reading now** group with the Add tile
+first and then the books being read, then every finished day back to the
+beginning, newest first. Older days load a week at a time as the child scrolls.
+With nothing being read, the Add tile is simply the first cell.
 
 A card is its cover and nothing else. The title, the author and the progress
-number moved to the panel a tap opens — on a shelf of picture books, three
-lines of words under every cover made a grid mostly made of text. The title
-survives as the card's accessible name and its tooltip, so nothing is lost to
+number are in the panel a tap opens, because three lines of words under every
+picture-book cover make a grid mostly of text. The title
+is still the card's accessible name and its tooltip, so nothing is lost to
 a screen reader or a mouse. Progress rides ON the art as a bar across the foot
 of the cover, and a finished book wears a green check in the corner while a
 set-aside one wears a bookmark.
@@ -400,8 +373,7 @@ set-aside one wears a bookmark.
 **A book with no cover art gets a drawn one**, not a blank: the title set
 large over a colour derived from the title itself, so the same book is the
 same colour on every shelf and two coverless books beside each other are told
-apart at a glance. A blank placeholder was the one book a child could not
-find.
+apart at a glance.
 
 **Days are read as colour, not as headings.** Each day takes the next colour
 from a cycling palette and that colour runs as a RAIL along the top of the
@@ -413,12 +385,11 @@ month is not the current one, and the weekday running down it.
 Two rules the layout keeps:
 
 - **A spine is never the last thing on a row.** A partition in the final cell
-  announced a day whose books were all on the row below — it labelled the
-  wrong shelf. The spine and the day's first book wrap as one unbreakable
+  would label the wrong shelf. The spine and the day's first book wrap as one unbreakable
   pair; everything after that first book wraps freely.
 - **The month is its own line, never appended to the number.** As one string,
-  "19 Aug" wrapped inside the spine while a bare "8" did not, so the numeral
-  sat at a different height on those days and the spines stopped lining up.
+  "19 Aug" wraps inside the spine while a bare "8" does not, and the spines stop
+  lining up.
 
 **Tapping a book opens it.** A book in progress opens the update panel — its
 page number, "I finished it", or set it aside. A finished book opens its
@@ -433,8 +404,7 @@ Book metadata (title, author, page count, description) lives in the household
 book cache, `<household>/books/{isbn13}.yml`, filled from Google Books and
 OpenLibrary and refreshed in the background every 30 days. Some books carry a
 **placeholder ISBN** — `978-0-12-345678-6` is the common one — which a provider
-answers with an unrelated title (2026-09-23: *Arthur and the Elephant* showed as
-a Portuguese psychology textbook).
+answers with an unrelated title.
 
 To correct one, edit that file: set `sources: [manual]`, write the right fields,
 and set anything unknown to `null` (including `coverUrl` when the provider's
@@ -465,8 +435,7 @@ log is another course.
   `Course · / Unit · / Lesson ·` from it, which is the only text an operator
   ever reads about the card.
 - **The code is capped at 12 uses**, not shortened in time. A slip left on the
-  counter was worth unlimited opens (one code was typed thirteen times in five
-  hours), but a log is genuinely repeatable. The two expiry clocks are
+  counter must not be worth unlimited opens, but a log is repeatable within a day. The two expiry clocks are
   deliberate and documented in `tokens.mjs`: **do not align them.**
 
 ---
@@ -505,10 +474,8 @@ serves the counted window an obligation is measured over — as
 reading" is distinguishable from "the obligation could not be read" — and it
 serves, on each revision, whether it can be undone and the refusal's own
 sentence. Both come from the functions the write path itself uses
-(`obligationWindow`, `readingEdits.mjs#undoRefusal`). The console had copies of
-each; a copy of "does this shrink the child's record?" is a copy free to drift,
-and the window copy went SILENT — stopping asking for a reason entirely — the
-moment a shelf read carried no obligation.
+(`obligationWindow`, `readingEdits.mjs#undoRefusal`). The console keeps no copy of
+either, because a copy is free to drift.
 
 **A grown-up can open a book for a child**, and it is a SHELF verb rather than
 one of the detail's bands — it makes a reading that does not exist yet, so it
@@ -596,7 +563,8 @@ quantity × a window × an optional scope: `20 pages a day`, `2 books a week`,
 `validateSchedule`, not here.
 
 `doneToday` means **nothing owed today**, not "finished with books" — the shelf
-never closes, and the reading code has no per-day cap for the same reason.
+never closes, and the reading code allows twelve opens rather than a lesson's
+three for the same reason.
 
 ---
 
@@ -612,9 +580,7 @@ never closes, and the reading code has no per-day cap for the same reason.
 | Launcher | `BookLogProgramLauncher` | `StoryTimeProgramLauncher` |
 
 Nothing on this page moves when story time changes. The living-room launch
-card's 2026-09-11 rebuild — today leading the shelf, an empty slot per story
-owed, the idle window drawn on the live slot, the reopen grace after an idle
-teardown — is entirely
+card is entirely
 [`reading-sessions.md`](reading-sessions.md#the-launch-card--the-shelf-and-the-slot-the-next-book-goes-into).
 The wall panel's own empty-slot affordance is a different element with a
 different job, and it is [`reading-shelf.md`](reading-shelf.md).

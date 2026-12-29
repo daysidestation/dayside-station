@@ -38,12 +38,12 @@ stateDiagram-v2
         carries this id.
     end note
     Picked --> Picked: tap the chip, pick someone else
-    Picked --> Anonymous: Sign out, or the id leaves the teacher roster
+    Picked --> Anonymous: Clear instructor, or the id leaves the teacher roster
 ```
 
 | What | Carrier | Lifetime |
 |---|---|---|
-| **The picked teacher** | `localStorage`, client-side | until **Sign out** (the header chip) or the id leaves the teacher roster; survives reloads and new tabs |
+| **The picked teacher** | `localStorage`, client-side | until **Clear instructor** (the header chip) or the id leaves the teacher roster; survives reloads and new tabs |
 | **The acting id on a write** | the request itself — `actorId`, `by`, `userId`, `gradedBy`, `settledBy`, `issuedBy`… per route | that one request |
 
 The server holds no teacher session. `TeacherGate.assert({ userId, action,
@@ -83,7 +83,12 @@ set up to sign in, so nothing was saved.") instead of waiting on it.
 ## 2. The navigation graph
 
 Every URL is complete workspace state — deep-linkable, refresh-safe,
-back-button-safe.
+back-button-safe. The console is the Instruct app, at `/instruct` and
+`/school/teacher`; the paths below follow either one.
+
+A child's page is one page, not a set of tabs: the day is always on top, and
+each other learner section is a fold under it. A section's URL opens its fold
+and scrolls to it.
 
 Console links are real anchors (middle-click and long-press still open a new
 tab), and the shell routes a plain left-click on one in-app through a single
@@ -98,6 +103,7 @@ flowchart TD
         DASH["/school/teacher<br/>Dashboard: today's digest"]
         QUEUE["/queue<br/>Action queue"]
         CURRIC["/curriculum<br/>Published curriculum"]
+        GCOINS["/coins<br/>Every learner's coins"]
         OPS["/operations<br/>School operations"]
     end
     subgraph learner["Learner scope — /students/:learnerId"]
@@ -105,7 +111,10 @@ flowchart TD
         COURSES["/courses<br/>Courses and enrollment"]
         HIST["/history<br/>Sessions and feedback"]
         READING["/reading<br/>The reading shelf"]
-        WORDS["/words<br/>Cards tab: card ladder cards and tuning"]
+        WORDS["/words<br/>Cards: card ladder cards and tuning"]
+        SENT["/sentences<br/>Sentence ladder record"]
+        DEBR["/debriefs<br/>After-school debriefs"]
+        LCOINS["/coins<br/>This child's coins"]
         REPORTS["/reports<br/>Records and grades"]
         LOPS["/operations<br/>Repair this child's record"]
     end
@@ -122,8 +131,7 @@ flowchart TD
     CURRIC -->|course card| CURRIC
 ```
 
-The interventions index renders in two places, and no longer on Curriculum
-(trim wave 5.3): **School Operations** shows the four school-scoped entries,
+The interventions index renders in two places: **School Operations** shows the four school-scoped entries,
 and a student's **Operations** page shows all eight, learner-scoped. Curriculum
 inspects published curriculum and links to Operations rather than re-rendering
 the index; Operations is one click away via the global nav rail from any page.
@@ -158,7 +166,7 @@ rail closes the rail first, and closing it returns focus to the control that
 opened it (the menu button, from the phone rail). The phone bar's grid sizes
 itself to its item count.
 
-**Cards** (tab id `words`) is one panel per card-ladder deck the learner is enrolled in
+**Cards** (section id `words`) is one panel per card-ladder deck the learner is enrolled in
 (`CardLadderWordsPanel`). The word table carries the grown-up word controls
 (reset, mark mastered, exclude, re-grade a typed answer, drop a deck from the
 pool). Under it, **Tuning** shows what the tuning agent has done for that word
@@ -172,8 +180,7 @@ acting teacher is the picked one, sent as `actorId`. Details:
 [tuning section](card-ladder.md#tuning-cardladdertuningservice-spec-7).
 
 `/students/:id` is the canonical short form for the Day; `/students/:id/overview`
-is a retired alias that the shell redirects there rather than 404ing (trim
-wave 5.6) — the old bookmark still resolves, just at the canonical URL. A
+is an old alias that the shell redirects there. A
 learner id that is no longer on the roster renders a named "Student not found"
 screen, not an empty page; an unparseable path renders "Page not found".
 
@@ -232,13 +239,15 @@ mode refuses it outright rather than falling through to a live runner. Details:
 
 This is the spine. A work session is an **append-only event log**; its state is
 derived on every read, never stored. The transition table below is the closed
-map — `TRANSITIONS` in `2_domains/school/sessions/sessionEvents.mjs`.
+map — `TRANSITIONS` in
+`__app_modules/learning/school/server/domain/sessions/sessionEvents.mjs`.
 
 ```mermaid
 stateDiagram-v2
     [*] --> created: agenda minted this lesson
 
     created --> issued: paper printed
+    created --> submitted: answered on the screen
     created --> media_dispatched: video sent to a screen
     created --> launch_dispatched: activity handed to a surface
     created --> program_dispatched: program day started
@@ -260,6 +269,7 @@ stateDiagram-v2
     media_stalled --> abandoned
     media_completed --> issued: now print the questions
     media_completed --> submitted
+    media_completed --> outcome_recorded
 
     launch_dispatched --> outcome_recorded
     launch_dispatched --> abandoned
@@ -271,6 +281,7 @@ stateDiagram-v2
 
     submitted --> graded
     graded --> outcome_recorded
+    outcome_recorded --> outcome_recorded: a gate was read again
     outcome_recorded --> rewarded
     outcome_recorded --> remediation_opened: needs another try
 
@@ -364,28 +375,33 @@ the dashboard's verdict about a lesson.
 
 ```mermaid
 flowchart TD
-    START["Subject, this study day"] --> SERVED{"Non-elective work<br/>passed or program done?"}
+    START["Subject, this study day"] --> UNAV{"Is a required program<br/>unavailable?"}
+    UNAV -->|yes| PU["faulted · program_unavailable"]
+    UNAV -->|no| SERVED{"Required lesson passed AND<br/>every required program done?"}
     SERVED -->|yes| S["served"]
     SERVED -->|no| ACT{"Anything actionable?"}
 
     ACT -->|"nothing actionable"| LADDER["Walk the excuse ladder<br/>first match wins"]
     LADDER --> L1["elective_only"]
-    LADDER --> L2["program_unavailable → FAULTED"]
-    LADDER --> L3["blocked_no_offer — blocker is reachable"]
-    LADDER --> L4["blocked_unreachable → FAULTED"]
-    LADDER --> L5["awaiting_grown_up"]
-    LADDER --> L6["opens_later"]
-    LADDER --> L7["caught_up"]
+    LADDER --> L2["no_history"]
+    LADDER --> L3["weekly_satisfied"]
+    LADDER --> L4["teacher_hold"]
+    LADDER --> L5["blocked_no_offer — blocker is reachable"]
+    LADDER --> L6["blocked_unreachable → FAULTED"]
+    LADDER --> L7["awaiting_grown_up"]
+    LADDER --> L8["opens_later"]
+    LADDER --> L9["caught_up"]
 
     ACT -->|"all backlog"| B["excused · optional_backlog"]
     ACT -->|"all not yet due"| D["excused · not_due_yet"]
     ACT -->|otherwise| O["obligated"]
 
+    PU --> NS
     S --> NS{"Not a school day?"}
     O --> NS
     B --> NS
     D --> NS
-    NS -->|"yes, and the verdict is not served"| NSE["excused · not_a_school_day"]
+    NS -->|"yes, and the verdict is not served"| NSE["excused · day_off, household_calendar<br/>or not_a_school_day"]
     O --> FOCUS{"Suppressed by a focus subject?"}
     FOCUS -->|yes| SUP["excused · suppressed_by_focus"]
 ```
@@ -398,14 +414,19 @@ be asked are not faults.
 
 **The distinction that exists because of a real incident:** being blocked by a
 sibling lesson the child can still reach *excuses* the day; being blocked by
-something nothing can reach is a **fault**, and it logs
-`school.agenda.blocked-unreachable`. A program that nothing can start is
+something nothing can reach is a **fault**. Nothing is logged for it: the
+console's row is the only signal. A program that nothing can start is
 reported, not planned.
 
 | Obligation state | What it means for the teacher | The move |
 |---|---|---|
 | `served` | done — nothing owed | none |
 | `obligated` | the day still owes this | let the child work it, or excuse/defer the lesson |
+| `excused · teacher_hold` | a grown-up is holding the unit | release the hold |
+| `excused · weekly_satisfied` | the week's target is already met | none |
+| `excused · no_history` | the program cannot say what happened that day | none |
+| `excused · day_off`, `household_calendar`, `not_a_school_day` | the house, the calendar or the course has the day off | none |
+| `excused · placeholder` | only a placeholder unit is planned | replace it with a real one, or accept |
 | `excused · caught_up` | there is no more of this course | assign more, or accept |
 | `excused · awaiting_grown_up` | a dormant unit needs a grown-up to open it | act on the unit |
 | `excused · opens_later` | a dated module has not opened | wait, or move the window |
@@ -807,7 +828,7 @@ trail; courses stay reviewed YAML.
 ## 9. Overrides, credit, and the eraser
 
 Three append-only logs, each its own evidence kind, each retractable, and the
-differences between them are load-bearing.
+differences between them matter.
 
 ```mermaid
 flowchart LR
@@ -1004,12 +1025,11 @@ flowchart TD
     F -->|"teacher dismisses"| DIS["Reason REQUIRED<br/>delivered to the child as a note"]
 ```
 
-**On-screen quizzes retake until passed, with no grown-up** (decision
-2026-10-21). A failed summary offers *Try again*, which reopens the sitting
+**On-screen quizzes retake until passed, with no grown-up.** A failed summary offers *Try again*, which reopens the sitting
 fresh — at every runner mount: library and catalog quizzes, catalog drills
 (`problems` modules), and the materials gate quiz. A failed catalog module shows
-it above the reflection prompt; a pass keeps the prompt alone. The runner no
-longer files a retake ask, so a child is never left waiting on a grown-up to
+it above the reflection prompt; a pass keeps the prompt alone. The runner files
+no retake ask, so a child is never left waiting on a grown-up to
 set up another try. Each restart is logged as `session` `restart`.
 
 **Retake asks still on file are dismiss-only.** Rows of `kind: 'retake'` filed
@@ -1131,7 +1151,7 @@ is the one place invariant 1 does not hold. Closing it needs a decision about
 what a child should read when their work is abandoned, which has not been
 taken.
 
-**A retake that is abandoned strands the parent session** (audit A10). Once a
+**A retake that is abandoned strands the parent session.** Once a
 remediation has been opened, the console does not offer another, because the
 server cannot honour one: `OpenRemediation` answers `already_opened` for any
 session that has a remediation — live, abandoned, or never scanned — and
