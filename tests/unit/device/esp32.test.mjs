@@ -63,7 +63,7 @@ it('validates pin, bus, radio, BLE capacity, driver identity and library contrac
 
 it('rejects incorrect boards and mixed projects before generation', () => {
   expect(esp32.validate(selection(['health/scale'], 'esp32dev'))).not.toEqual([])
-  expect(esp32.validate(selection(['health/scale', 'media/barcode']))).not.toEqual([])
+  expect(esp32.validate(selection(['health/scale', 'media-library/barcode']))).not.toEqual([])
   expect(esp32.validate(selection(['health/scale'], 'm5-atom-lite', 'unmapped'))).not.toEqual([])
 })
 
