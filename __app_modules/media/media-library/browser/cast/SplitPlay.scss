@@ -1,0 +1,28 @@
+.split-play {
+  max-width: 100%;
+  .mantine-Button-root { height: 2.75rem; font-size: .875rem; }
+  .mantine-Button-root:first-child { border-radius: 1.375rem 0 0 1.375rem; }
+  .mantine-Button-root:last-child { border-radius: 0 1.375rem 1.375rem 0; }
+  .mantine-Button-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+  &__act { flex: none; }
+  &__words {
+    display: grid;
+    text-align: left;
+    > * { grid-area: 1 / 1; }
+    [data-words]::before { content: attr(data-words); visibility: hidden; }
+  }
+  &__more.mantine-Button-root { flex: none; width: 2.75rem; padding: 0; border-left: 1px solid rgb(0 0 0 / 30%); }
+  // Where, in the darker half of the same pill.
+  &__where.mantine-Button-root {
+    min-width: 0;
+    padding-inline: .875rem;
+    color: var(--mantine-color-dark-0);
+    background: color-mix(in srgb, var(--mantine-primary-color-filled) 34%, var(--mantine-color-dark-6));
+    &:hover { background: color-mix(in srgb, var(--mantine-primary-color-filled) 46%, var(--mantine-color-dark-6)); }
+  }
+  &__choice { min-height: 2.75rem; }
+  &__name, &__meta { display: block; overflow-wrap: anywhere; }
+  &__name { font-weight: 500; }
+  &__meta { font-size: .75rem; color: var(--mantine-color-dark-1); }
+  &__unchecked { display: block; width: 18px; }
+}

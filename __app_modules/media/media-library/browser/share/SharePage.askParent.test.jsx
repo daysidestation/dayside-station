@@ -40,7 +40,7 @@ it('an unsigned visitor asks a parent with one tap and follows the ask to Zoom o
     <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} destinations={{}} />
   </MemoryRouter></MantineProvider>);
 
-  const button = await screen.findByText('Ask Pat to open Zoom on Living Room TV');
+  const button = await screen.findByLabelText('Ask Pat to open Zoom on Living Room TV');
   expect(calls.some(c => c.method === 'POST')).toBe(false);            // nothing is sent before the tap
   expect(document.body.textContent).not.toContain('SECRETPASS');
   fireEvent.click(button);
@@ -66,7 +66,7 @@ it.each([
   render(<MantineProvider><MemoryRouter>
     <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} destinations={{}} />
   </MemoryRouter></MantineProvider>);
-  fireEvent.click(await screen.findByText('Ask Pat to open Zoom on Living Room TV'));
+  fireEvent.click(await screen.findByLabelText('Ask Pat to open Zoom on Living Room TV'));
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe(text), { timeout: 10000 });
 }, 15000);
 

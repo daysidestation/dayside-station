@@ -39,7 +39,7 @@ it('a pasted meeting invitation offers the screen and one tap launches it there'
     <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} destinations={{}} />
   </MemoryRouter></MantineProvider>);
 
-  const join = await screen.findByText('Join on Living Room TV');
+  const join = await screen.findByLabelText('Join on Living Room TV');
   expect(calls.some(c => c.method === 'POST')).toBe(false);          // nothing is sent before the tap
   expect(document.body.textContent).not.toContain('abc123');         // the passcode is never shown
   fireEvent.click(join);

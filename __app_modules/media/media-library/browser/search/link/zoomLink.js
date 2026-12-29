@@ -35,7 +35,7 @@ const pause = (ms, signal) => new Promise(resolve => {
 
 /** A screen this person may open a meeting on. One launch per invitation: a repeat could open it twice. */
 const joinOn = (url, { deviceId, name }) => ({
-  id: deviceId, name, label: `Join on ${name}`,
+  id: deviceId, deviceId, name, label: 'Join', says: `Join on ${name}`,
   async send({ onStatus, signal }) {
     onStatus('Opening Zoom…');
     const result = await joinZoom(deviceId, { url, dispatchId: crypto.randomUUID(), signal });
@@ -45,7 +45,7 @@ const joinOn = (url, { deviceId, name }) => ({
 
 /** For a browser that may open nothing itself: a parent approves on their own phone. */
 const askFor = (url, screen, parent) => ({
-  id: `${screen.id}:${parent.id}`, name: screen.label, label: `Ask ${parent.name} to open Zoom on ${screen.label}`, cancellable: true,
+  id: `${screen.id}:${parent.id}`, deviceId: screen.id, name: screen.label, label: `Ask ${parent.name}`, says: `Ask ${parent.name} to open Zoom on ${screen.label}`, cancellable: true,
   async send({ onStatus, signal }) {
     const say = ask => sentence(ask, screen.label, parent.name);
     onStatus(`Asking ${parent.name}…`);

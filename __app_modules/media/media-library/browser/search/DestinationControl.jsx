@@ -15,16 +15,17 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useMergedRef } from '@mantine/hooks';
-import { IconChevronDown, IconDeviceDesktop, IconDeviceLaptop, IconHelpCircle } from '@tabler/icons-react';
+import { IconChevronDown, IconDeviceLaptop, IconHelpCircle } from '@tabler/icons-react';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
-import { deviceName, deviceGlyph } from "../fleet/deviceDisplay.js";
+import { deviceName } from "../fleet/deviceDisplay.js";
+import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { aimKey } from "../habits/aimKey.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
 import mediaLog from "../logging/mediaLog.js";
-import { DestinationMenu, GLYPHS, HERE_ROW_ID } from "./DestinationList.jsx";
+import { DestinationMenu, HERE_ROW_ID } from "./DestinationList.jsx";
 import "./Search.scss";
 
 const NO_IDS = Object.freeze([]);
@@ -100,7 +101,7 @@ export function useDestination() {
 function DestinationIcon({ current, size = 18 }) {
   if (current.source === 'ask') return <IconHelpCircle size={size} stroke={1.6} aria-hidden />;
   if (current.source === 'here') return <IconDeviceLaptop size={size} stroke={1.6} aria-hidden />;
-  const Icon = GLYPHS[deviceGlyph(current.devices[0])] ?? IconDeviceDesktop;
+  const Icon = deviceRowIcon(current.devices[0]);
   return <Icon size={size} stroke={1.6} aria-hidden />;
 }
 

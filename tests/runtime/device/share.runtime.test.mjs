@@ -42,8 +42,9 @@ test.beforeAll(async () => {
     nodePaths: [absolute('frontend/node_modules')],
     define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
     loader: { '.scss': 'empty', '.css': 'empty', '.js': 'jsx', '.svg': 'dataurl' },
-    // Vite's `?raw`: the file as text.
-    plugins: [{ name: 'raw', setup: b => b.onLoad({ filter: /./, namespace: 'file' }, args => args.suffix === '?raw' ? { contents: readFileSync(args.path, 'utf8'), loader: 'text' } : null) }],
+    // Vite's `?raw`: the file as text, and `?url`: its address, for the PDF reader that the remote's player can load.
+    plugins: [{ name: 'raw', setup: b => b.onLoad({ filter: /./, namespace: 'file' }, args => args.suffix === '?raw' ? { contents: readFileSync(args.path, 'utf8'), loader: 'text' }
+      : args.suffix === '?url' ? { contents: 'export default ""', loader: 'js' } : null) }],
     jsx: 'automatic', write: false, bundle: true, minify: true,
   })
   const script = result.outputFiles[0].contents
@@ -144,7 +145,7 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     const routed = context.waitForEvent('page')
     await worker.evaluate(url => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', linkUrl: url, pageUrl: 'https://example.org' }), video)
     const page = await routed
-    const library = page.getByRole('button', { name: 'Library', exact: true })
+    const library = page.getByRole('button', { name: 'Play now on Library' })
     await expect(library).toBeVisible()
     expect(sent).toEqual([])
     await library.click()
@@ -161,7 +162,7 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
       await expect.poll(() => Boolean(panel = context.pages().find(page => !before.includes(page) && page.url().startsWith(origin)))).toBe(true)
       return panel
     }
-    await expect((await press({ title: 'Overture', url: video })).getByRole('button', { name: 'Library', exact: true })).toBeVisible()
+    await expect((await press({ title: 'Overture', url: video })).getByRole('button', { name: 'Play now on Library' })).toBeVisible()
     await expect(note(await press({ title: 'A story', url: 'https://example.org/story' }))).toHaveValue('https://example.org/story')
     expect(sent).toHaveLength(1)
     for (const host of ['www', 'music']) {
@@ -293,14 +294,21 @@ test('the popout frames the station, signed in, and no other page can', async ({
 
     // What is being shared is there at once, before the station has answered anything.
     hold = new Promise(done => { release = done })
-    const early = await open('#url=https%3A%2F%2Fexample.org%2Fa&title=A+page')
-    await expect(early.locator('#about')).toHaveText('A page')
-    await expect(early.locator('#from')).toHaveText('example.org')
+    const early = await open('#url=https%3A%2F%2Fyoutu.be%2Faqz-KE-bpKQ&title=A+film')
+    await expect(early.locator('#about')).toHaveText('A film')
+    await expect(early.locator('#from')).toHaveText('youtu.be')
+    await expect(early.locator('.pill').first()).toBeVisible()
     await early.screenshot({ path: info.outputPath('popout-early.png') })
+    // An address no screen is known to play is drawn as words: no picture, no send button.
+    const plain = await open('#url=https%3A%2F%2Fexample.org%2Fa&title=A+page')
+    await expect(plain.locator('#waiting .well')).toHaveText(/A page\s+https:\/\/example\.org\/a/)
+    await expect(plain.locator('.pill').first()).toBeHidden()
+    await plain.screenshot({ path: info.outputPath('popout-early-page.png') })
     release(); hold = null
     await expect(early.locator('#about')).toBeHidden()
     await expect(early.locator('iframe')).toBeVisible()
     await early.close()
+    await plain.close()
     const popout = await open('#text=Hello')
     const inside = popout.frameLocator('iframe')
     await expect(inside.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello')
@@ -437,7 +445,7 @@ cover: "{cover}"`)
       const id = await worker.evaluate(async url => (await chrome.tabs.query({ url: url + '*' }))[0]?.id, tab)
       await worker.evaluate(([id, url, item]) => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', pageUrl: url, ...item }, { id, title: 'Tab title' }), [id, tab, item])
       const view = await opened
-      await view.getByRole('button', { name: 'Library', exact: true }).click()
+      await view.getByRole('button', { name: 'Play now on Library' }).click()
       await expect(view.getByText('Sent to Library')).toBeVisible()
       return sent.at(-1)
     }

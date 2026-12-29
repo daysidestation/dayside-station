@@ -9,7 +9,10 @@
 //           later: a promise of what was still being looked up (a cover); the screens do not wait for it
 //           replaces: true when playing it now ends what a screen has on, so that screen asks first
 //           is(item): whether what a screen reports playing is this, which gives that screen a remote
+//   plays({ url, sent })   optional: false when this can be told from the address alone, and then nothing is asked at all
 //   recall({ url, sent, tabTitle, controllerFor })   optional: the last answer about it, at once. The same, or undefined
+//   screens[]: { id, deviceId, name, isDefault?, label?, says?, cancellable?, send }     label: what pressing it says, for an
+//        offer with no actions ("Ask Pat"); says: the same in full, for a screen reader
 //   screens[].send({ action, onStatus, signal }) -> { ok, message, final? }
 //   screens[].deviceId: the screen whose own reports say whether what was sent plays
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -35,16 +38,20 @@ export function findLink({ url = '', text = '', words = text }) {
   return null;
 }
 
-/** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer, retry? }` for one link; `retry` comes with `failed`. Looking sends nothing to a screen. */
+const NOT_KNOWN = Object.freeze({ state: 'none', asked: false });
+
+/** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer, retry? }` for one link; `retry` comes with `failed`, and
+ * `asked: false` with a `none` that the address alone told. Looking sends nothing to a screen. */
 export function useScreenSender(url, sent = null, tabTitle = null) {
   const fleet = useContext(FleetContext);
   const peek = useContext(PeekContext);
   const live = useRef({});
   live.current = { devices: fleet?.devices ?? [], peek };
   const controllerFor = id => live.current.peek.getController(id);
+  const plays = Boolean(url) && (findLink({ url, text: url }).kind.plays?.({ url, sent }) ?? true);
   // What was found last time shows while it is looked up again, so opening the same link twice draws it once.
   const [found, setFound] = useState(() => {
-    const offer = url ? findLink({ url, text: url }).kind.recall?.({ url, sent, tabTitle, controllerFor }) : undefined;
+    const offer = plays ? findLink({ url, text: url }).kind.recall?.({ url, sent, tabTitle, controllerFor }) : undefined;
     return offer === undefined ? {} : { url, state: offer ? 'ready' : 'none', offer };
   });
   const [asked, setAsked] = useState(0);
@@ -52,7 +59,7 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
   const known = live.current.devices.map(device => device.id).join('\n');
 
   useEffect(() => {
-    if (!url || loading) return undefined;
+    if (!plays || loading) return undefined;
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const settle = next => { if (!signal.aborted) setFound({ url, ...next }); };
@@ -71,8 +78,9 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
     });
     timer = setTimeout(look, SETTLE_MS);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [url, sent, tabTitle, loading, known, asked]);
+  }, [url, plays, sent, tabTitle, loading, known, asked]);
 
   if (!url) return { state: 'idle' };
+  if (!plays) return NOT_KNOWN;
   return found.url === url ? found : { state: 'checking' };
 }

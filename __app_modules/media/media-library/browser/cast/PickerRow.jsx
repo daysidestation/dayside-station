@@ -1,25 +1,11 @@
 // One row of a "where does it play" list: an icon for the kind of device, its
 // name, one muted line under it, and the question it asks before replacing what
-// is on. Drawn by the picker (DispatchTargetPicker.jsx) and by Dayside Dispatch
-// (search/link/SendToScreen.jsx), so a screen looks and answers the same in both.
+// is on, which Dayside Dispatch (search/link/SendToScreen.jsx) asks as well.
 import React from 'react';
 import { Button, Loader } from '@mantine/core';
-import { IconBrowser, IconCheck, IconDeviceDesktop, IconDeviceMobile, IconDeviceTablet, IconDeviceTv, IconSpeakerphone } from '@tabler/icons-react';
+import { IconCheck } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { deviceGlyph } from "../fleet/deviceDisplay.js";
 import "./Cast.scss";
-
-const GLYPHS = {
-  tv: IconDeviceTv,
-  desktop: IconDeviceDesktop,
-  tablet: IconDeviceTablet,
-  speaker: IconSpeakerphone,
-  browser: IconBrowser,
-  phone: IconDeviceMobile,
-};
-
-/** The icon for a device's kind, one size and weight on every row. */
-export const deviceRowIcon = (device) => GLYPHS[deviceGlyph(device)] ?? IconDeviceDesktop;
 
 /** "Room · status", either half alone when the other is missing. */
 export function metaLine(room, status) {
@@ -29,7 +15,8 @@ export function metaLine(room, status) {
 // The question can open under the finger that asked it, so the second half of a double tap is no answer.
 const DOUBLE_TAP_MS = 500;
 
-function ReplacePrompt({ id, what, confirmLabel, onConfirm }) {
+/** Asks before what is on a screen ends. */
+export function ReplacePrompt({ id, what, confirmLabel, onConfirm }) {
   const since = React.useRef(performance.now());
   // `detail` counts pointer clicks; a key press or a screen reader has none.
   const answer = (event) => { if (!event.detail || performance.now() - since.current > DOUBLE_TAP_MS) onConfirm(event); };
@@ -48,11 +35,10 @@ function ReplacePrompt({ id, what, confirmLabel, onConfirm }) {
   );
 }
 
-/** `ActionIcon` stands at the row's end, where a tap can mean more than one thing. */
 export function PickerRow({
   testId, Icon, name, meta, metaTone, usual = false, pressed, showCheck, pending, replaceWhat, confirmLabel,
   onPress, onConfirm, autoFocus, statusTestId, busy = false, playingThis = false, disabled = false, trailing = null,
-  soundOnly = false, ActionIcon = null,
+  soundOnly = false,
 }) {
   const statusId = React.useId();
   return (
@@ -84,7 +70,6 @@ export function PickerRow({
           )}
         </span>
         {busy && <Loader size={16} color="gray" className="cast-row__spinner" data-testid={`${testId}-busy`} aria-hidden />}
-        {ActionIcon && !busy && <ActionIcon className="cast-row__icon" size={18} stroke={1.75} aria-hidden />}
         {showCheck && !busy && (
           <span className="cast-row__check" aria-hidden>{pressed ? <IconCheck size={18} stroke={2.2} /> : null}</span>
         )}

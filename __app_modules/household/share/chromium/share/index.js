@@ -1,4 +1,5 @@
 import { bookmarkletSettings } from './bookmarklet.js';
+import { hasScreens } from './known-sites.js';
 import { mapped } from './site-mapping.js';
 import { pagePosition, pausePage } from './page-media.js';
 import { siteSettings } from './site-settings.js';
@@ -28,6 +29,8 @@ export default {
   // A page with no web address, such as a new tab, still gets the share view to paste into.
   button: async ({ id, url, title }, context) =>
     context.open(sharePath(await withMapping({ url, title, tab: id }, context)) ?? '/share', { panel: true }),
+  /** Whether the station's page for this address will have a Screen tab. */
+  hasScreens,
   /** How far the page in this tab has played: `{ seconds, length }`, or null. A player in a frame of the page counts too. */
   async position(tabId, { browser }) {
     const answers = await browser.scripting.executeScript({ target: { tabId, allFrames: true }, func: pagePosition }).catch(() => []);

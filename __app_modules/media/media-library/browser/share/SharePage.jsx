@@ -73,8 +73,8 @@ function ManualEntry({ problem, onSubmit }) {
   </Stack>;
 }
 
-/** Its own window: it must stay open while it shares, and Dispatch's popout closes at the first press elsewhere. */
-const openScreenShare = () => window.open('/share/screen', 'dayside-screen-share', 'popup,width=460,height=620');
+/** Its own window: it must stay open while it shares, and Dispatch's popout closes at the first press elsewhere. It fits itself to what is in it. */
+const openScreenShare = () => window.open('/share/screen', 'dayside-screen-share', 'popup,width=460,height=300');
 const canShareScreen = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
 const PROBLEM = 'This could not be read as a link or a note. Paste it here.';

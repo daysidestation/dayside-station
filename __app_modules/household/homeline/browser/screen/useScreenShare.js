@@ -3,7 +3,7 @@
  * the picture then goes straight to the chosen screen over the home network,
  * under a Home Line lease of kind `screen`.
  *
- * phase: idle → choosing → opening → live → idle, or failed with a `problem`.
+ * phase: idle → choosing → opening → live → idle, or failed with a `problem`. `ended`: idle again after a share.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
@@ -52,7 +52,7 @@ export function useScreenShare() {
     peerRef.current.reset();
     setSession(null);
     setStream(null);
-    setState(old => ({ ...old, phase: problem ? 'failed' : 'idle', problem }));
+    setState(old => ({ ...old, phase: problem ? 'failed' : 'idle', problem, ended: true }));
   }, [logger]);
 
   const onEvent = useCallback(event => {
@@ -67,7 +67,7 @@ export function useScreenShare() {
   const start = useCallback(async (target) => {
     if (run.current && !run.current.ended) return;
     const current = run.current = { ended: false };
-    setState({ phase: 'choosing', target, problem: null, sound: false });
+    setState({ phase: 'choosing', target, problem: null, sound: false, ended: false });
     try {
       current.stream = await navigator.mediaDevices.getDisplayMedia(CAPTURE);
     } catch (error) {

@@ -23,14 +23,12 @@
 // pick, once, `dest.list-picked {from, to, via, rank, oneOff}`.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
-import {
-  IconCheck, IconChevronDown, IconDeviceDesktop, IconDeviceLaptop, IconDeviceMobile,
-  IconDeviceTablet, IconDeviceTv, IconSpeakerphone, IconBrowser, IconDevicesPlus,
-} from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDeviceLaptop, IconDevicesPlus } from '@tabler/icons-react';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
-import { deviceName, deviceGlyph } from "../fleet/deviceDisplay.js";
+import { deviceName } from "../fleet/deviceDisplay.js";
+import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { rankScreens, SCREEN_TOP_N, isBrowserDevice } from "../fleet/screenRanking.js";
 import { isAppScreen } from "../fleet/appScreens.js";
 import { pickerStatus, deviceKind } from "../cast/castCopy.js";
@@ -45,15 +43,6 @@ const FILM = Object.freeze({ type: 'movie' });
 export const HERE_ROW_ID = 'local';
 // Above the search results (Mantine popover layer, 300) and the item dialogs.
 const LIST_Z_INDEX = 600;
-
-export const GLYPHS = {
-  tv: IconDeviceTv,
-  desktop: IconDeviceDesktop,
-  tablet: IconDeviceTablet,
-  speaker: IconSpeakerphone,
-  browser: IconBrowser,
-  phone: IconDeviceMobile,
-};
 
 /**
  * The screens a list offers for `item` (a film when null), ranked. Pure.
@@ -123,7 +112,7 @@ function RowBody({ name, status, tone, testId }) {
 function ScreenRow({ device, checked, rank, onPick, testId, contentId, oneOff, moreRow }) {
   const entry = useLiveEntry(device.id);
   const state = destinationConsequence({ entry, device, contentId, oneOff });
-  const Icon = GLYPHS[deviceGlyph(device)] ?? IconDeviceDesktop;
+  const Icon = deviceRowIcon(device);
   return (
     <Menu.Item
       data-testid={`${testId}-row-${device.id}`}

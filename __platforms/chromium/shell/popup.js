@@ -69,10 +69,12 @@ function sketch(url) {
   const shared = new URLSearchParams(new URL(url).hash.slice(1));
   const link = shared.get('url');
   const host = link && URL.canParse(link) ? new URL(link).hostname : '';
-  document.querySelector('#waiting').dataset.of = host ? 'link' : shared.get('text') ? 'words' : 'nothing';
+  const words = [...new Set([shared.get('title'), shared.get('text'), link].filter(Boolean))].join('\n');
+  const plays = host && features.some(feature => feature.hasScreens?.(url));
+  document.querySelector('#waiting').dataset.of = plays ? 'link' : words ? 'words' : 'nothing';
   document.querySelector('#about').textContent = shared.get('title') || host;
   document.querySelector('#from').textContent = host;
-  document.querySelector('#waiting .well').textContent = shared.get('text') ?? '';
+  document.querySelector('#waiting .well').textContent = words;
 }
 
 // The tab the popout was opened from, and the page it showed then.
