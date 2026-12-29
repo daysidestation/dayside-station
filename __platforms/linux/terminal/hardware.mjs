@@ -14,7 +14,7 @@ function rows(items, max, fields) {
       if (value === undefined) continue
       if (key === 'actions') {
         row.actions = ['check', 'recover'].filter(action => Array.isArray(value) && value.includes(action))
-      } else if (value === null || Number.isFinite(value)
+      } else if (value === null || value === true || Number.isFinite(value)
           || (typeof value === 'string' && value.length <= 160 && !/[\x00-\x1f]/.test(value))) {
         row[key] = value
       }
@@ -35,8 +35,8 @@ async function snapshot(file, build, now) {
     if (release !== build || schema !== 'hardware.v1' || typeof revision !== 'string'
         || !/^[a-z0-9-]{1,80}\.\d{1,15}$/.test(revision)) return
     const roles = rows(raw.roles, 64, 'id kind label expected usable state')
-    const slots = rows(raw.slots, 128, 'id role label location model presence binding function reason power nextRetryAt lastGoodAt lastChangedAt actions rssiDbm lastPacketAgeMs')
-    const topology = rows(raw.topology, 512, 'id parent label kind state location')
+    const slots = rows(raw.slots, 128, 'id key keyShared role label location lastLocation portId lastPortId model condition presence binding function reason power nextRetryAt lastGoodAt lastChangedAt actions rssiDbm lastPacketAgeMs')
+    const topology = rows(raw.topology, 512, 'id key keyShared parent label kind state location port ports driver sameHubAs condition')
     const ids = new Set(slots.map(s => s.id))
     const knownSlot = item => typeof item.slot === 'string' && ids.has(item.slot)
     const history = rows(raw.history, 8192, 'slot at packets gaps maxGapMs rssiDbm invalid frozen accepted').filter(knownSlot)
@@ -46,7 +46,7 @@ async function snapshot(file, build, now) {
     if (ageMs >= 30_000) {
       for (const role of roles) role.state = 'unknown'
       for (const slot of slots) {
-        Object.assign(slot, { presence: 'unknown', binding: 'unknown', function: 'unknown', reason: 'stale', actions: ['check'] })
+        Object.assign(slot, { presence: 'unknown', binding: 'unknown', function: 'unknown', condition: 'unknown', reason: 'stale', actions: ['check'] })
         delete slot.rssiDbm
         delete slot.lastPacketAgeMs
       }

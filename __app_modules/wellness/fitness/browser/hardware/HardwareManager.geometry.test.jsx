@@ -24,8 +24,9 @@ beforeAll(async () => {
 afterAll(() => browser?.close());
 afterEach(cleanup);
 
-async function draw(name, options, extra, size = { width: 1371, height: 771 }) {
+async function draw(name, options, extra, size = { width: 1371, height: 771 }, change) {
   const report = { snapshot: station(options), age: 0, at: Date.parse('2026-12-29T21:24:00Z'), stale: false, ...extra };
+  change?.(report.snapshot);
   render(<HardwareContext.Provider value={{ report, run: vi.fn(), request: vi.fn() }}><HardwareManager /></HardwareContext.Provider>);
   const html = document.querySelector('.hw-screen').outerHTML;
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1.4 });
@@ -39,6 +40,7 @@ async function draw(name, options, extra, size = { width: 1371, height: 771 }) {
       wide: document.documentElement.scrollWidth, cut: list.scrollHeight - list.clientHeight,
       lowest: Math.max(...seen.map(e => e.getBoundingClientRect().bottom)),
       gap: box('.hw-hubs').top - box('.hw-act').bottom,
+      right: Math.max(...[...document.querySelectorAll('.hw-screen h1, .hw-list small, .hw-list svg')].map(e => e.getBoundingClientRect().right)),
       small: [...document.querySelectorAll('.hw-screen button')].filter(b => b.getBoundingClientRect().height < 44).length,
       clipped: [...document.querySelectorAll('ol span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
     };
@@ -56,6 +58,12 @@ it.each([
   expect(out.cut).toBeLessThanOrEqual(0);
   expect(out.lowest).toBeLessThanOrEqual(771);
   expect(out.gap).toBeGreaterThan(0);
+});
+
+it('keeps the longest name a household can save inside the screen', async () => {
+  const out = await draw('long-name', {}, {}, undefined, snapshot => { snapshot.slots[1].label = 'W'.repeat(64); });
+  expect(out.wide).toBe(1371);
+  expect(out.right).toBeLessThanOrEqual(1371);
 });
 
 it('has no sideways scroll on a phone', async () => {

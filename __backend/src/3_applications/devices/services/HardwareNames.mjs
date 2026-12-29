@@ -88,6 +88,7 @@ export class HardwareNames {
     // The same device is a slot and a topology row. The slot has the better label and place.
     for (const slot of hardware?.slots ?? []) add(slot, kinds.get(slot.role), slot.presence);
     for (const row of hardware?.topology ?? []) {
+      if (row.sameHubAs) continue; // The fast half of a USB 3 hub that is already listed.
       // An empty socket is not equipment, unless somebody named what belongs there.
       if (connected(row.state) !== false || entryOf(saved, row.key).name) add(row, row.kind, row.state);
     }

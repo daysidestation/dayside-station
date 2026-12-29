@@ -57,7 +57,7 @@ it('opens from the warning and gives the place back without remounting the playe
   render(<HardwareProvider><video /><ReceiverWarning /></HardwareProvider>);
   const video = document.querySelector('video');
   video.currentTime = 42;
-  const warning = await screen.findByText(WARNING);
+  const warning = (await screen.findByText(WARNING)).closest('button');
   fireEvent.click(warning);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Yellow receiver isn’t plugged in');
   expect(document.activeElement.dataset.check).toBeDefined();
@@ -140,4 +140,30 @@ it('keeps the history it has when a later read fails', async () => {
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(screen.getByText('77')).toBeTruthy();
   expect(screen.queryByText(/can’t be read/)).toBeNull();
+});
+
+it('asks once more against the latest report when the first one was already old', async () => {
+  let body = station();
+  const sent = [];
+  vi.stubGlobal('fetch', vi.fn(async (path, init) => {
+    if (!path.endsWith('/check')) return usual(path, body);
+    sent.push(JSON.parse(init.body).revision);
+    if (sent.length === 1) { body = station({ revision: 'a.2' }); return { ok: false, status: 409 }; }
+    body = station({ revision: 'a.3', fixed: true });
+    return { ok: true, json: async () => ({ id: 'one', state: 'verified' }) };
+  }));
+  render(<HardwareProvider><ReceiverWarning /></HardwareProvider>);
+  fireEvent.click(await screen.findByText(WARNING));
+  fireEvent.click(screen.getByText('Check again'));
+  await screen.findByText('Yellow receiver is working now.');
+  expect(sent).toEqual(['a.1', 'a.2']);
+});
+
+it('answers a refused check at once and frees the button', async () => {
+  vi.stubGlobal('fetch', vi.fn(async path => path.endsWith('/check') ? { ok: false, status: 429 } : usual(path, station())));
+  render(<HardwareProvider><ReceiverWarning /></HardwareProvider>);
+  fireEvent.click(await screen.findByText(WARNING));
+  fireEvent.click(screen.getByText('Check again'));
+  await screen.findByText('Checked a moment ago. Wait a little and try again.');
+  expect(screen.getByText('Check again')).toBeTruthy();
 });

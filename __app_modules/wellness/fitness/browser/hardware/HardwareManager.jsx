@@ -70,7 +70,7 @@ export function ReceiverWarning() {
     ? bad[0].name + (bad[0].condition === 'missing' ? ' unplugged' : ' not working') : report.warning;
   return <div className="hw-warning" role="status">
     {text && <button type="button" onClick={event => launch(event.currentTarget, (bad[0] ?? receivers[0])?.id)}>
-      <BrokenRadio />{text}
+      <BrokenRadio /><span>{text}</span>
     </button>}
   </div>;
 }
@@ -141,26 +141,17 @@ export default function HardwareManager({ initial, onClose }) {
   const view = useMemo(() => describe(report), [report]);
   const [open, setOpen] = useState(initial ?? view?.first ?? view?.items[0]?.id ?? null);
   const [technical, setTechnical] = useState(null);
-  const [asked, setAsked] = useState(null);
   const [answer, setAnswer] = useState('');
   const panel = useRef(null);
   const wasTechnical = useRef(null);
   const back = () => technical ? setTechnical(null) : onClose?.();
   const canCheck = report?.snapshot.slots.some(s => s.actions?.includes('check'));
 
-  const check = () => {
+  const check = async () => {
     setAnswer('');
-    setAsked({ view, at: report.at, revision: report.snapshot.revision });
-    run('check');
+    const done = await run('check');
+    if (done) setAnswer(outcome(view, describe(done.report), done) ?? '');
   };
-  // The answer waits for the report that follows the check, so it speaks about what is on screen.
-  useEffect(() => {
-    if (!asked || !progress || progress.busy) return undefined;
-    const say = () => { setAnswer(outcome(asked.view, view, progress) ?? ''); setAsked(null); };
-    if (report?.snapshot.revision !== asked.revision || report?.stale) { say(); return undefined; }
-    const timer = setTimeout(say, 3000);
-    return () => clearTimeout(timer);
-  }, [asked, progress, report?.snapshot.revision, report?.stale, view]);
 
   useLayoutEffect(() => {
     const root = panel.current;
@@ -170,14 +161,14 @@ export default function HardwareManager({ initial, onClose }) {
     wasTechnical.current = technical;
   }, [technical, !!view]);
 
-  function keypress(key) {
+  function keypress(key, backwards) {
     if (document.querySelector('.emergency-overlay, .cycle-lock-screen, .unlock-prompt')) return false;
     const active = document.activeElement;
     const stops = [...panel.current.querySelectorAll('button:not([disabled])')];
     const inside = stops.includes(active);
     if (BACK.includes(key)) back();
     else if (PRESS.includes(key)) { if (inside) active.click(); }
-    else if (key === 'Tab') stops[(stops.indexOf(active) + 1) % stops.length]?.focus();
+    else if (key === 'Tab') stops[(stops.indexOf(active) + (backwards ? stops.length - 1 : 1)) % stops.length]?.focus();
     else if (key.startsWith('Arrow')) {
       const next = inside ? nextControl(active, stops, key) : stops[0];
       const scroller = panel.current.querySelector('.hw-technical');
@@ -186,7 +177,7 @@ export default function HardwareManager({ initial, onClose }) {
     } else return false;
     return true;
   }
-  useGamepadKeys(true, keypress);
+  useGamepadKeys(true, key => keypress(key));
   useEffect(() => {
     const handle = event => {
       if (event.repeat && PRESS.includes(event.key)) {
@@ -194,7 +185,7 @@ export default function HardwareManager({ initial, onClose }) {
         event.stopImmediatePropagation();
         return;
       }
-      if (!keypress(event.key)) return;
+      if (!keypress(event.key, event.shiftKey)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };
@@ -204,7 +195,9 @@ export default function HardwareManager({ initial, onClose }) {
 
   const toggle = id => setOpen(now => now === id ? null : id);
   const item = view?.items.find(i => i.id === technical);
-  const busy = !!progress?.busy || !!asked;
+  const gone = !!technical && !!view && !item;
+  useEffect(() => { if (gone) setTechnical(null); }, [gone]);
+  const busy = !!progress?.busy;
   return createPortal(<div className={'hw-screen' + (view?.stale ? ' is-old' : '')} ref={panel} role="dialog" aria-modal="true" aria-label="Hardware">
     <button type="button" className="hw-back" data-back onClick={back}><IconChevronLeft size={24} aria-hidden="true" />{item ? 'Back to Hardware' : 'Hardware'}</button>
     {!view ? <p className="hw-none">The garage computer hasn’t reported its hardware yet.</p>

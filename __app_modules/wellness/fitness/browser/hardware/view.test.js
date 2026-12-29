@@ -3,6 +3,8 @@ import { describe as group, expect, it } from 'vitest';
 import { describe, notice, outcome } from './view.js';
 import { nextControl } from './focus.js';
 import { station } from './testStation.js';
+import { parseHardware } from '../../../../../shared/contracts/devices/deviceReport.mjs';
+import { HardwareNames } from '../../../../../__backend/src/3_applications/devices/services/HardwareNames.mjs';
 
 const report = (options, extra) => ({ snapshot: station(options), age: 0, at: Date.parse('2026-12-29T21:24:00Z'), stale: false, ...extra });
 const socket = (view, id) => view.hubs.flatMap(h => h.ports).find(p => p.id === id);
@@ -68,6 +70,54 @@ group('what the Hardware screen says', () => {
     expect(view.text).toMatch(text);
   });
 
+  it.each([
+    ['on the computer itself', { id: 'port-3-4', parent: 'usb3' }, 'Check the plug in the garage computer itself'],
+    ['on the fast half of a hub', { id: 'port-4-1.2.1', parent: '4-1.2', port: 1 }, 'Check the plug in Webcam hub, port 1'],
+  ])('finds a failing port %s', (_, row, title) => {
+    const r = report({ fixed: true });
+    r.snapshot.topology.push({ kind: 'port', label: 'Port', state: 'timeout', condition: 'unidentified', ...row });
+    expect(describe(r).title).toBe(title);
+    expect(notice(r).text).toBe(title);
+  });
+
+  it('does not call unchecked devices working', () => {
+    expect(alter('mic', { condition: 'unknown' }, { fixed: true })).toMatchObject({ title: 'No problems found', text: '9 devices are working. Microphone couldn’t be checked.' });
+    const r = report();
+    Object.assign(r.snapshot, { slots: [], topology: [] });
+    expect(describe(r).title).toBe('No hardware reported yet');
+  });
+
+  it('always draws the hub that has the trouble', () => {
+    const r = report({ fixed: true });
+    r.snapshot.topology.push({ id: '3-9.4', parent: '3-9', kind: 'hub', label: 'Third hub', ports: 4, state: 'present' });
+    Object.assign(r.snapshot.slots.find(s => s.id === 'yellow'), { portId: '3-9.4.1', condition: 'fault' });
+    expect(describe(r).hubs.map(h => h.name)).toContain('Third hub');
+  });
+
+  it('gives the day for something missing since another day', () => {
+    expect(alter('yellow', { lastGoodAt: '2026-12-20T20:00:00.000Z' }).items.find(i => i.id === 'yellow').detail).toMatch(/^Last seen on Dec 20 at /);
+  });
+
+  it('claims no place it was not told', () => {
+    const at = change => alter('camera', { portId: undefined, key: undefined, ...change }).items.find(i => i.id === 'camera').detail;
+    expect(at({ location: 'Shelf hub, port 3' })).toBe('At Shelf hub, port 3.');
+    expect(at({})).toBe('');
+  });
+
+  it('reads a report that came through the station’s parser with the household’s names on it', () => {
+    const key = 'usb:0fcf:1008';
+    const raw = station({ badPort: true });
+    raw.slots.find(s => s.id === 'yellow').label = 'ANT+ stick';
+    const parsed = parseHardware({ ...raw, history: [], events: [] });
+    expect(parsed).toBeTruthy();
+    const names = new HardwareNames({ reports: {}, store: { read: () => ({ gym: { [key]: { name: 'Shelf receiver' } } }) } });
+    const view = describe({ ...report(), snapshot: names.apply('home', 'gym', parsed) });
+    expect(view.title).toBe('Check the plug in Webcam hub, port 1');
+    expect(view.text).toContain('the Shelf receiver is missing');
+    expect(view.items.find(i => i.id === 'yellow').detail).toContain('Keypad and mic hub, port 4');
+    expect(view.hubs.map(h => h.ports.length)).toEqual([4, 4]);
+  });
+
   it('uses no term from inside the system', () => {
     const pages = [{}, { fixed: true }, { badPort: true }].flatMap(o => [describe(report(o)), describe(report(o, { stale: true }))]);
     const text = pages.flatMap(v => [v.title, v.text, ...v.items.flatMap(i => [i.detail, i.status, i.name]), ...v.hubs.flatMap(h => h.ports.map(p => p.name))]).join('\n');
@@ -90,6 +140,12 @@ it('says what a check changed', () => {
   expect(outcome(before, describe(report({}, { stale: true })), { state: 'Outcome unknown' })).toBe('Still no update.');
   expect(outcome(before, before, { state: 'Outcome unknown' })).toBe('The check didn’t finish. Try again.');
   expect(outcome(before, before, { busy: true })).toBeNull();
+  const port = describe(report({ badPort: true }));
+  expect(outcome(port, before, done)).toBe('Webcam hub, port 1, isn’t failing any more.');
+  expect(outcome(before, port, done)).toBe('Webcam hub, port 1, can’t recognise what’s plugged in.');
+  const closed = report();
+  closed.snapshot.slots[1].condition = 'fault';
+  expect(outcome(describe(closed), describe(closed), { state: 'failed', reason: 'not_open' })).toMatch(/^Yellow receiver still won’t start/);
 });
 
 it('moves to the nearest control, not over it', () => {

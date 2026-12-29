@@ -11,6 +11,6 @@ const icons = {
 };
 
 export function DeviceIcon({ name, size = 24 }) {
-  const Icon = icons[name] ?? icons.usb;
+  const Icon = Object.hasOwn(icons, name ?? '') ? icons[name] : icons.usb;
   return <Icon size={size} stroke={1.75} aria-hidden="true" />;
 }

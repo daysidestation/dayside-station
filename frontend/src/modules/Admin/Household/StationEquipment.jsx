@@ -15,7 +15,7 @@ const KINDS = {
   'ant-receiver': 'ANT+ receiver', usb: 'USB device', hub: 'USB hub', controller: 'USB controller', 'display-output': 'Screen',
   'video-input': 'Camera', 'audio-input': 'Microphone', 'audio-output': 'Speaker', serial: 'Serial adapter',
 };
-const kindText = kind => KINDS[kind] ?? (kind ? kind.charAt(0).toUpperCase() + kind.slice(1).replaceAll('-', ' ') : '');
+const kindText = kind => (Object.hasOwn(KINDS, kind ?? '') && KINDS[kind]) || (kind ? kind.charAt(0).toUpperCase() + kind.slice(1).replaceAll('-', ' ') : '');
 const count = (n, words) => (n === 0 ? null : `${n} ${words}`);
 
 /** What is attached to each station. A failed refresh keeps the last answer; a save's answer replaces it. */

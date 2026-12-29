@@ -394,24 +394,134 @@ class Watch(unittest.TestCase):
 
 
 class Packaged(unittest.TestCase):
-    def test_attach_only_missing_declared_node_and_keep_peer(self):
-        role = dict(kind='ant-receiver', slots=[dict(id='second', hub='desk', port=3, usbId='0fcf:1009')],
-                    recovery=dict(actions=['attach'], cooldownSeconds=300))
-        policy = dict(hubs=[dict(id='desk', chain='3-9')], roles=[role])
-        inventory = {'3-9': ('1234:0001', 'hub'), '3-9.3': ('0fcf:1009', NODE)}
-        sample = (10, inventory, {'3-9.3': NODE, '3-9.4': PEER}, {PEER}, {})
-        state = {}
-        with patch.object(watch, 'observe', return_value=sample), patch.object(watch, 'save'), \
-                patch.object(watch, 'publish') as publish, patch.object(watch.time, 'time') as clock:
-            for now, expected in [(1000, False), (1010, True), (1100, False)]:
-                clock.return_value = now
-                self.assertEqual(watch.coordinate(state, sample, policy), expected)
-            publish.assert_any_call('attach.json', dict(time=1010000, node=NODE, usbId='0fcf:1009'))
-            inventory['3-9.3'] = ('0fcf:1008', NODE)
-            clock.return_value = 1400
-            self.assertFalse(watch.coordinate(state, sample, policy))
-            self.assertFalse(watch.coordinate(state, sample, {}))
-            self.assertFalse(watch.coordinate(state, None, policy))
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.health = Path(tmp.name)
+        self.policy = dict(hubs=[dict(id='desk', chain='3-9')], roles=[dict(
+            kind='ant-receiver', slots=[dict(id='second', hub='desk', port=3, usbId='0fcf:1009')],
+            recovery=dict(actions=['attach'], cooldownSeconds=300))])
+        for mock in (patch.object(watch, 'HEALTH', self.health), patch.object(watch, 'save')):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.state = {}
+
+    def tick(self, now, *sticks, live=(PEER,), pid=10, policy=None):
+        """sticks are (port, product, node). True when one was handed to the bridge."""
+        inventory = {'3-9': ('1234:0001', 'hub'), **{port: (usb, node) for port, usb, node in sticks}}
+        sample = (pid, inventory, {port: node for port, _, node in sticks}, set(live), {})
+        with patch.object(watch, 'observe', return_value=sample), patch.object(watch.time, 'time', return_value=now):
+            return watch.coordinate(self.state, sample, self.policy if policy is None else policy)
+
+    def test_attaches_a_stick_in_any_port_and_keeps_peer(self):
+        stick = ('3-7.1', '0fcf:1008', NODE)
+        self.assertFalse(self.tick(1000, stick, ('3-9.4', '0fcf:1008', PEER)))
+        self.assertTrue(self.tick(1010, stick, ('3-9.4', '0fcf:1008', PEER)))
+        self.assertEqual(json.loads((self.health/'attach.json').read_text()),
+                         dict(time=1010000, sticks=[dict(node=NODE, usbId='0fcf:1008')]))
+        self.assertEqual(json.loads((self.health/'result.json').read_text())['nodes'], [NODE])
+        self.taken()
+        self.assertFalse(self.tick(1100, stick))
+        self.assertTrue(self.tick(1311, stick))
+
+    def test_moving_twice_is_not_held_back_by_the_first_attach(self):
+        self.tick(1000)
+        self.assertTrue(self.tick(1010, ('3-9.3', '0fcf:1009', NODE)))
+        self.assertTrue(self.tick(1020, ('3-9.1', '0fcf:1009', '/dev/bus/usb/003/036')))
+        self.assertEqual(list(self.state['attach_at']), ['/dev/bus/usb/003/036'])
+
+    def asked(self):
+        return [stick['node'] for stick in json.loads((self.health/'attach.json').read_text())['sticks']]
+
+    def taken(self):
+        """The bridge reads the file, which removes it."""
+        (self.health/'attach.json').unlink()
+
+    def press(self, now):
+        (self.health/'check.json').write_text(json.dumps(dict(at=now)))
+
+    def test_two_sticks_plugged_in_together_are_handed_over_together(self):
+        self.tick(1000, live=())
+        self.assertTrue(self.tick(1010, ('3-9.1', '0fcf:1009', NODE), ('3-9.2', '0fcf:1008', PEER), live=()))
+        self.assertEqual(self.asked(), [NODE, PEER])
+
+    def test_a_second_stick_does_not_replace_a_request_nobody_read(self):
+        first, second = ('3-9.1', '0fcf:1009', NODE), ('3-9.2', '0fcf:1008', PEER)
+        self.tick(1000)
+        self.tick(1020, first, live=())
+        self.assertTrue(self.tick(1021.2, first, second, live=()))
+        self.assertEqual(self.asked(), [NODE, PEER])
+        # Still unread, so it is repeated with a new time.
+        self.assertFalse(self.tick(1031, first, second, live=()))
+        self.assertEqual(json.loads((self.health/'attach.json').read_text())['time'], 1031000)
+        self.taken()
+        self.assertFalse(self.tick(1041, first, second, live=()))
+        self.assertFalse((self.health/'attach.json').exists())
+        # A stick that has gone is not asked for again.
+        self.tick(1400, first, second, live=())
+        self.tick(1401, second, live=())
+        self.assertEqual(self.asked(), [PEER])
+
+    def test_a_loose_stick_is_left_alone_for_a_while(self):
+        self.tick(1000)
+        def drop(now, number, port='3-9.3'):
+            attached = self.tick(now, (port, '0fcf:1009', f'/dev/bus/usb/003/{number:03d}'))
+            (self.health/'attach.json').unlink(missing_ok=True)
+            return attached
+        self.assertEqual([drop(1010 + n, 40 + n) for n in range(5)], [True, True, True, False, False])
+        self.assertTrue(drop(1016, 46, '3-9.1')) # another port is another matter
+        self.press(1017)
+        self.assertTrue(drop(1018, 47))
+        self.assertFalse(drop(1019, 48))
+        self.assertTrue(drop(1140, 49))
+
+    def test_a_bridge_that_just_started_opens_its_own_sticks(self):
+        self.tick(1000)
+        self.assertFalse(self.tick(1010, ('3-9.3', '0fcf:1009', NODE), pid=11))
+        self.assertFalse(self.tick(1012, ('3-9.3', '0fcf:1009', NODE), pid=11)) # woken early
+        self.press(1013)
+        (self.health/'request.json').write_text(json.dumps(dict(at=1013, node=NODE)))
+        self.assertFalse(self.tick(1014, ('3-9.3', '0fcf:1009', NODE), pid=11)) # not even for a request
+        self.assertTrue(self.tick(1020, ('3-9.3', '0fcf:1009', NODE), pid=11))
+        # Nothing asked of the last bridge counts for the next one.
+        self.assertFalse(self.tick(1021, ('3-9.3', '0fcf:1009', NODE), pid=12))
+        self.assertFalse((self.health/'attach.json').exists())
+        self.assertTrue(self.tick(1031, ('3-9.3', '0fcf:1009', NODE), pid=12))
+
+    def test_a_new_stick_is_attached_on_the_first_look(self):
+        for now in (1000, 1010, 1020):
+            self.tick(now)
+        self.assertTrue(self.tick(1021, ('3-9.3', '0fcf:1009', NODE)))
+
+    def test_early_wakes_never_stop_the_timer(self):
+        self.assertIn('StartLimitIntervalSec=0', (MODULE/'dayside-ant-watch.service').read_text())
+
+    def test_check_again_gives_every_idle_stick_one_try(self):
+        first, second = ('3-9.1', '0fcf:1009', NODE), ('3-9.2', '0fcf:1008', PEER)
+        self.tick(1000)
+        self.assertTrue(self.tick(1010, first, live=()))
+        self.taken()
+        self.assertTrue(self.tick(1025, first, second, live=()))
+        self.taken()
+        self.press(1029)
+        # The second was tried four seconds ago and may still be opening.
+        self.assertTrue(self.tick(1030, first, second, live=()))
+        self.assertEqual(self.asked(), [NODE])
+        self.taken()
+        self.assertFalse((self.health/'check.json').exists())
+        self.assertTrue(self.tick(1040, first, second, live=()))
+        self.assertEqual(self.asked(), [PEER])
+        self.taken()
+        self.assertFalse(self.tick(1055, first, second, live=())) # one try for one press
+        self.press(1000)
+        self.assertFalse(self.tick(1100, first, second, live=()))
+
+    def test_no_policy_or_no_bridge_attaches_nothing(self):
+        stick = ('3-9.3', '0fcf:1009', NODE)
+        for now in (1000, 1010):
+            self.assertFalse(self.tick(now, stick, policy={}))
+        self.assertFalse(watch.coordinate(self.state, None, self.policy))
+        self.assertFalse((self.health/'attach.json').exists())
 
 
 if __name__ == '__main__':

@@ -45,6 +45,7 @@ $dim: #979797;
   flex: 0 0 50px;
   margin: 0 8px;
   button { width: 100%; justify-content: center; color: $amber; }
+  span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .hw-loss {
   display: inline-flex;
@@ -76,7 +77,7 @@ $dim: #979797;
   ul, ol { list-style: none; }
   svg { flex: none; display: block; }
   button { @include plain-button; }
-  h1 { font-size: 50px; line-height: 1.06; font-weight: 600; color: #fff; text-wrap: balance; }
+  h1 { font-size: 50px; line-height: 1.06; font-weight: 600; color: #fff; text-wrap: balance; overflow-wrap: anywhere; }
   h2 { font-size: 18px; font-weight: 400; color: $dim; }
   small { font-size: inherit; }
 
@@ -146,7 +147,7 @@ $dim: #979797;
       min-height: 46px;
       border-radius: 8px;
       &:focus-visible { outline-offset: -3px; }
-      span { flex: 1; font-size: 20px; color: #d0d0d0; }
+      span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 20px; color: #d0d0d0; }
       svg { color: $dim; }
       &[aria-expanded=true] span { color: #fff; }
       &[data-bad=true] { small, svg { color: $amber; } }

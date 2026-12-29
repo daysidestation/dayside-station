@@ -16,15 +16,20 @@ const KINDS = {
   gamepad: { icon: 'gamepad', group: 3 },
 };
 const ICON_GROUP = { receiver: 0, bluetooth: 0, tv: 1, remote: 1, microphone: 1, speaker: 1, camera: 2, keypad: 3, fingerprint: 3, palm: 3, gamepad: 3 };
+const kindOf = kind => Object.hasOwn(KINDS, kind ?? '') ? KINDS[kind] : null;
 const BAD = ['missing', 'unidentified', 'fault'];
 
 export const clock = at => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/** The day too, unless it is the day of the report. */
+const moment = (at, now) => (new Date(at).toDateString() === new Date(now).toDateString() ? ''
+  : 'on ' + new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ') + 'at ' + clock(at);
 const ago = ms => {
   const s = Math.max(1, Math.round(ms / 1000));
   return s < 60 ? s + (s === 1 ? ' second' : ' seconds') + ' ago' : Math.round(s / 60) + ' min ago';
 };
 const hubName = hub => hub?.label || 'USB hub';
 const portNumber = id => Number(String(id ?? '').split(/[.-]/).pop()) || null;
+const ROOT_PORT = /^\d+-\d+$/;
 const parentOf = id => String(id ?? '').replace(/[.-]\d+$/, '');
 
 /** Reports from before `condition` existed said the same thing in three fields. */
@@ -36,11 +41,22 @@ function conditionOf(slot, role) {
   return 'ok';
 }
 
-function sockets(topology, slots) {
+/** Every socket that can't tell what is in it, wherever it is. A USB 3 hub reports twice; both halves are one socket. */
+function failingPorts(topology) {
+  const twin = new Map(topology.filter(t => t.sameHubAs).map(t => [t.id, t.sameHubAs]));
+  return new Set(topology.filter(t => t.kind === 'port' && t.condition === 'unidentified').map(t => {
+    const id = t.id.slice(5);
+    return twin.has(t.parent) ? twin.get(t.parent) + '.' + (t.port ?? portNumber(id)) : id;
+  }));
+}
+
+const rank = hub => Math.max(...hub.ports.map(p => p.bad ? 3 : p.slot && BAD.includes(p.slot.condition) ? 2 : p.was ? 1 : 0));
+
+function sockets(topology, slots, failing) {
   const row = new Map(topology.map(t => [t.id, t]));
   const byPort = new Map(slots.filter(s => s.portId).map(s => [s.portId, s]));
   const was = new Map(slots.filter(s => s.condition === 'missing' && s.lastPortId).map(s => [s.lastPortId, s]));
-  const isBad = id => row.get('port-' + id)?.condition === 'unidentified';
+  const isBad = id => failing.has(id);
   return topology.filter(t => t.kind === 'hub' && !t.sameHubAs).map(hub => {
     const known = topology.filter(t => t.kind === 'port' && t.parent === hub.id).map(t => t.port ?? portNumber(t.id.slice(5)));
     const total = Math.min(16, Math.max(hub.ports ?? 0, ...known, 0));
@@ -53,17 +69,17 @@ function sockets(topology, slots) {
     return { id: hub.id, name: hubName(hub), note: hub.note, ports };
   }).filter(hub => hub.ports.some(p => p.bad || p.slot || p.was))
     // Two fit the TV beside the list. One with something wrong is always among them.
-    .sort((a, b) => Number(b.ports.some(p => p.bad)) - Number(a.ports.some(p => p.bad))).slice(0, 2)
+    .sort((a, b) => rank(b) - rank(a)).slice(0, 2)
     .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 }
 
 function detail(item, place, report) {
   const { slot, condition } = item;
-  const last = slot?.lastGoodAt && clock(slot.lastGoodAt);
+  const last = slot?.lastGoodAt && moment(slot.lastGoodAt, report.at);
   const parts = [];
   if (condition === 'missing') {
     const where = slot.lastPortId && place(slot.lastPortId);
-    parts.push(last ? 'Last seen at ' + last + (where ? ' in the ' + where : '') + '.' : 'Not seen since the garage computer started.');
+    parts.push(last ? 'Last seen ' + last + (where ? ' in the ' + where : '') + '.' : 'Not seen since the garage computer started.');
   } else {
     const where = place(item.portId);
     if (!report.stale && item.kind === 'ant-receiver' && condition === 'ok') {
@@ -74,7 +90,8 @@ function detail(item, place, report) {
     if (slot?.reason === 'permission_denied') parts.push('The screen isn’t allowed to use it.');
     if (where) parts.push((report.stale ? 'Was in the ' : 'In the ') + where + '.');
     else if (item.kind === 'display-output') parts.push(report.stale ? 'Was connected by HDMI.' : 'Connected by HDMI.');
-    else parts.push(report.stale ? 'Was connected to the garage computer itself.' : 'Connected to the garage computer itself.');
+    else if (!item.portId && slot?.location) parts.push((report.stale ? 'Was at ' : 'At ') + slot.location + '.');
+    else if (ROOT_PORT.test(item.portId)) parts.push(report.stale ? 'Was connected to the garage computer itself.' : 'Connected to the garage computer itself.');
   }
   if (slot?.keyShared || item.device?.keyShared) parts.push('There are two of these with nothing to tell them apart, so this name belongs to the port.');
   if (item.note) parts.push(item.note.replace(/[.\s]*$/, '.'));
@@ -84,17 +101,17 @@ function detail(item, place, report) {
 const STATUS = { missing: 'Not plugged in', unidentified: 'Not recognised', fault: 'Not working', unknown: 'Not checked' };
 
 /** The one line and the one next step. */
-function headline({ report, items, hubs, place }) {
+function headline({ report, items, failing, place }) {
   if (report.stale) {
     return { title: 'Hardware status has stopped updating',
       text: 'This is from ' + clock(report.at) + '. Your workout keeps going. If it lasts, restart the garage computer after your workout.' };
   }
   const bad = items.filter(i => i.bad);
   const missing = bad.filter(i => i.condition === 'missing');
-  const port = hubs.flatMap(h => h.ports).find(p => p.bad);
+  const [port] = failing;
   if (port) {
     const lost = missing.length === 1 ? ', and the ' + missing[0].name + ' is missing' : missing.length ? ', and ' + missing.length + ' devices are missing' : '';
-    return { title: 'Check the plug in ' + place(port.id),
+    return { title: 'Check the plug in ' + (place(port) ?? 'the garage computer itself'),
       text: 'Something there isn’t being recognised' + lost + '. Push the plug in firmly, or try another port or cable.' };
   }
   const receivers = items.filter(i => i.kind === 'ant-receiver');
@@ -102,7 +119,7 @@ function headline({ report, items, hubs, place }) {
   if (first) {
     const working = receivers.filter(i => i.condition === 'ok');
     const effect = first.kind === 'ant-receiver' && working.length
-      ? 'Heart rate still works through the ' + working[0].name + '.' : KINDS[first.kind]?.without;
+      ? 'Heart rate still works through the ' + working[0].name + '.' : kindOf(first.kind)?.without;
     const wired = first.kind === 'display-output' || first.kind === 'network';
     const step = first.slot?.reason === 'muted' ? 'Turn its mute switch off.'
       : first.condition === 'missing' ? (wired ? 'Check its cable at both ends.' : 'Plug it back into any free USB port.')
@@ -115,6 +132,13 @@ function headline({ report, items, hubs, place }) {
   if (receivers.length && receivers.every(i => i.condition === 'unknown')) {
     return { title: receivers.length > 1 ? 'The receivers haven’t been checked' : 'The receiver hasn’t been checked',
       text: 'The garage computer can’t tell yet whether straps and bikes will be heard. Try Check again.' };
+  }
+  if (!items.length) return { title: 'No hardware reported yet', text: 'The garage computer hasn’t listed any devices. Try Check again.' };
+  const unchecked = items.filter(i => i.condition === 'unknown');
+  const connected = items.length - unchecked.length;
+  if (unchecked.length) {
+    return { title: 'No problems found', text: connected + (connected === 1 ? ' device is' : ' devices are') + ' working. '
+      + (unchecked.length === 1 ? unchecked[0].name + ' couldn’t be checked.' : unchecked.length + ' couldn’t be checked.') };
   }
   const listening = receivers.filter(i => i.condition === 'ok').length;
   return { title: 'Everything is working',
@@ -129,22 +153,23 @@ export function describe(report) {
   const slots = raw.map(s => ({ ...s, condition: report.stale ? 'unknown' : conditionOf(s, roleOf.get(s.role)),
     portId: s.portId ?? (s.key && topology.find(t => t.key === s.key && t.kind !== 'port')?.id) }));
   // A stale report still knows what was missing, for the drawing.
-  const hubs = sockets(topology, report.stale ? slots.map((s, i) => ({ ...s, condition: conditionOf(raw[i], roleOf.get(s.role)) })) : slots);
+  const failing = failingPorts(topology);
+  const hubs = sockets(topology, report.stale ? slots.map((s, i) => ({ ...s, condition: conditionOf(raw[i], roleOf.get(s.role)) })) : slots, failing);
   const place = id => {
     const hub = topology.find(t => t.id === parentOf(id) && t.kind === 'hub');
     return hub ? hubName(hub) + ', port ' + portNumber(id) : null;
   };
   const items = slots.map(slot => {
     const kind = roleOf.get(slot.role)?.kind;
-    return { id: slot.id, kind, slot, name: slot.label || slot.model || 'New device', icon: slot.icon || KINDS[kind]?.icon || 'usb',
-      note: slot.note, group: KINDS[kind]?.group ?? 4, condition: slot.condition, portId: slot.portId };
+    return { id: slot.id, kind, slot, name: slot.label || slot.model || 'New device', icon: slot.icon || kindOf(kind)?.icon || 'usb',
+      note: slot.note, group: kindOf(kind)?.group ?? 4, condition: slot.condition, portId: slot.portId };
   });
   // Equipment the station was never told to expect still sits in a socket people can see.
   const extra = new Map();
   for (const port of hubs.flatMap(h => h.ports)) {
     if (!port.device || port.slot || port.device.kind === 'hub') continue;
     const item = { id: 'port:' + port.id, device: port.device, name: port.device.label || 'New device', icon: port.device.icon || 'usb',
-      note: port.device.note, group: ICON_GROUP[port.device.icon] ?? 4, condition: report.stale ? 'unknown' : 'ok', portId: port.id };
+      note: port.device.note, group: (Object.hasOwn(ICON_GROUP, port.device.icon ?? '') ? ICON_GROUP[port.device.icon] : 4), condition: report.stale ? 'unknown' : 'ok', portId: port.id };
     extra.set(port.id, item);
     items.push(item);
   }
@@ -155,16 +180,16 @@ export function describe(report) {
     item.detail = detail(item, place, report);
   }
   const item = id => items.find(i => i.id === id);
-  const failing = hubs.some(h => h.ports.some(p => p.bad));
   const drawn = hubs.map(hub => ({ ...hub, ports: hub.ports.map(({ id, number, bad, slot, device, was }) => {
     const here = slot ? item(slot.id) : extra.get(id);
     // Only the socket that needs a hand on it is marked while another is failing.
-    const gone = was && !report.stale && !failing ? item(was.id) : null;
+    const gone = was && !report.stale && !failing.size ? item(was.id) : null;
     return { id, number, bad, faulty: !bad && !!here?.bad, itemId: (here ?? gone)?.id, icon: (here ?? gone)?.icon, was: !!gone,
       name: bad ? 'Not recognised' : here?.name ?? (device ? device.label || 'New device' : gone ? gone.name + ' was here' : 'Free'),
       free: !bad && !here && !device && !gone };
   }) }));
-  return { ...headline({ report, items, hubs, place }), stale: report.stale, items, hubs: drawn,
+  return { ...headline({ report, items, failing, place }), stale: report.stale, items,
+    failing: [...failing].map(id => ({ id, name: place(id) ?? 'A USB port on the garage computer' })), hubs: drawn,
     first: items.find(i => i.bad)?.id ?? null,
     groups: GROUPS.map((name, i) => ({ name, items: items.filter(x => x.group === i) })).filter(g => g.items.length) };
 }
@@ -173,15 +198,22 @@ export function describe(report) {
 export function outcome(before, after, progress) {
   if (!progress || progress.busy) return null;
   const refused = { 'Please wait before checking again': 'Checked a moment ago. Wait a little and try again.',
-    'Inventory changed. Check again': 'Something was just plugged in or out. Try again.' }[progress.state];
+    'Inventory changed. Check again': 'Another check is still running. Try again in a moment.' }[progress.state];
   if (refused) return refused;
   if (!after || after.stale) return 'Still no update.';
-  if (!['verified', 'deferred'].includes(progress.state)) return 'The check didn’t finish. Try again.';
   const was = new Map(before?.items.map(i => [i.id, i.condition]));
   const better = after.items.filter(i => i.condition === 'ok' && BAD.includes(was.get(i.id)));
   const worse = after.items.filter(i => i.bad && !BAD.includes(was.get(i.id)));
+  const ports = (a, b) => (a?.failing ?? []).filter(p => !b?.failing.some(x => x.id === p.id));
+  const [broke] = ports(after, before);
+  const [fixed] = ports(before, after);
+  if (broke) return broke.name + ', can’t recognise what’s plugged in.';
   if (worse.length) return worse[0].name + ' stopped working.';
   if (better.length) return better.map(i => i.name).join(' and ') + (better.length > 1 ? ' are working now.' : ' is working now.');
+  if (fixed) return fixed.name + ', isn’t failing any more.';
+  const closed = progress.state === 'failed' && progress.reason === 'not_open' && after.items.find(i => i.kind === 'ant-receiver' && i.bad);
+  if (closed) return closed.name + ' still won’t start. Unplug it and plug it back in.';
+  if (!['verified', 'deferred'].includes(progress.state)) return 'The check didn’t finish. Try again.';
   return 'Checked just now. Nothing has changed.';
 }
 
@@ -189,7 +221,7 @@ export function outcome(before, after, progress) {
 export function notice(report) {
   const view = describe(report);
   if (!view || view.stale) return null;
-  if (view.hubs.some(h => h.ports.some(p => p.bad))) return { text: view.title, itemId: null };
+  if (view.failing.length) return { text: view.title, itemId: null };
   const bad = view.items.find(i => i.bad);
   return bad ? { text: view.title, itemId: bad.id } : null;
 }
