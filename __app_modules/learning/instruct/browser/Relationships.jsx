@@ -14,11 +14,17 @@ const labels = {
   identify: 'Learner', enrollment: 'Enrollment', schedule: 'Schedule', progress: 'Progress',
   grade: 'Grading eligibility', activity: 'Lesson status', direct: 'Direction',
 };
+// What still holds after a change that did not go through.
+const unchanged = {
+  revoke: 'Access was NOT revoked. It is still active. Tap Confirm revoke to try again.',
+  stop: 'Access was NOT stopped. It is still active. Tap Stop access to try again.',
+};
+const notGiven = 'Permission was not given. Nothing changed. Try again.';
 const describe = action => labels[action] || action.replace(/[A-Z]/g, letter => ' ' + letter.toLowerCase());
 
 export function Relationships({ api, participantId, instructors = [] }) {
   const [view, setView] = useState({});
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState({});
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   useEffect(() => {
@@ -30,7 +36,8 @@ export function Relationships({ api, participantId, instructors = [] }) {
         if (pending !== generation.current) return;
         setView(result === null ? { denied: true } : { ...result, snapshot: pending });
       } catch {
-        if (pending === generation.current) setView({ failed: true });
+        // Keep the last known list on screen: a row may hold an armed confirm step.
+        if (pending === generation.current) setView(previous => previous.relationships ? { ...previous, stale: true } : { failed: true });
       }
     }
     void refresh();
@@ -40,19 +47,27 @@ export function Relationships({ api, participantId, instructors = [] }) {
 
   async function change(row, decision, token) {
     setBusy(true);
-    setMessage('');
+    setMessage({});
     const grantId = row.id;
+    const refused = detail => setMessage({ alert: true, text: (unchanged[decision] || notGiven) + (detail ? ' ' + detail : '') });
     try {
-      const result = decision === 'revoke' ? await api.revoke({ grantId })
-        : await api.consent({ grantId, sessionId: row.sessionId, decision, token });
+      let result;
+      try {
+        result = decision === 'revoke' ? await api.revoke({ grantId })
+          : await api.consent({ grantId, sessionId: row.sessionId, decision, token });
+      } catch {
+        return refused('The request did not reach the server.');
+      }
       const pending = ++generation.current;
       if (!result) return setView({ denied: true });
-      if (result.error) return setMessage(result.error);
-      setMessage(decision === 'revoke' ? 'Access revoked.' : decision === 'stop' ? 'Access stopped.' : 'Permission granted for this lesson.');
-      const updated = await api.relationships(participantId);
-      if (pending === generation.current) setView(updated ? { ...updated, snapshot: pending } : { denied: true });
-    } catch {
-      setView({ failed: true });
+      if (result.error) return refused(result.error);
+      setMessage({ text: decision === 'revoke' ? 'Access revoked.' : decision === 'stop' ? 'Access stopped.' : 'Permission granted for this lesson.' });
+      try {
+        const updated = await api.relationships(participantId);
+        if (pending === generation.current) setView(updated ? { ...updated, snapshot: pending } : { denied: true });
+      } catch {
+        if (pending === generation.current) setView(previous => previous.relationships ? { ...previous, stale: true } : { failed: true });
+      }
     } finally {
       setBusy(false);
     }
@@ -66,7 +81,8 @@ export function Relationships({ api, participantId, instructors = [] }) {
         : !view.relationships.length ? <p>No instructional relationships.</p>
           : <ul>{view.relationships.map(row => <Relationship key={row.id + ':' + row.sessionId}
             snapshot={view.snapshot} {...{ api, row, busy, change, instructors, generation }} />)}</ul>}
-    <p role="status">{message}</p>
+    {view.stale && <p role="status">Access details could not be refreshed. Showing the last known list. Retrying…</p>}
+    {message.alert ? <p role="alert">{message.text}</p> : <p role="status">{message.text}</p>}
     <Link to="/admin/access">Manage policies in Admin Access</Link>
   </section>;
 }
@@ -116,7 +132,7 @@ function Relationship({ api, row, busy, change, instructors, generation, snapsho
 
   return <li>
     <div className="instruct-line">
-      <Identity id={instructor?.id || (row.name && personId)} name={name} />
+      <Identity id={instructor?.id || personId} name={name} />
       <Status state={denied ? 'paused' : row.effective.length ? 'complete' : 'incomplete'}>{status}</Status>
     </div>
     <div className="instruct-line">
