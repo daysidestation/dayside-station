@@ -27,12 +27,17 @@ export function lessonConnection(sessions) {
           result = await sessions.refresh(ctx, sessionId, generation);
         } else if (type === 'contribute' && Object.keys(input).length === 4 && typeof input.contributionToken === 'string') {
           result = await sessions.contribute(ctx, input);
+        } else if (type === 'offer' && typeof generation === 'string' && Number.isSafeInteger(input.revision)
+            && Object.keys(input).length === 3) {
+          result = await sessions.offerAssignment(ctx, input);
+        } else if (type === 'redeem' && typeof input.token === 'string' && Object.keys(input).length === 2) {
+          result = await sessions.resumeAssignment(ctx, input.token, sessionId);
         } else if (type === 'direct') result = await sessions.direct(ctx, input);
         else if (type === 'renew' && Object.keys(input).length === 2) result = await sessions.renew(ctx, sessionId, generation);
         else if (['acquire', 'takeover'].includes(type) && Object.keys(input).length === 1) {
           result = await sessions.acquire(ctx, sessionId, type === 'takeover');
         } else return deny();
-        if (result.status === 'denied') return deny();
+        if (result.status === 'denied' || result.status === 403) return deny();
         send({ type, status: result.status, generation: result.generation, revision: result.revision });
       },
       close: () => sessions.disconnect(endpointId),

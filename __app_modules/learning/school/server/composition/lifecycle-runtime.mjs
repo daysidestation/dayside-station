@@ -1134,6 +1134,7 @@ try {
   });
   v1Routers.school = createSchoolRouter(schoolApi);
   const schoolReads = createSchoolReads({
+    sessions: dependencies.schoolLifecycle.stores?.sessions,
     householdId, configService, schoolLearnerDirectory, getTeacherToday, getTeachers,
     guidedLessonService: guidedLesson.guidedLessonService, exchange: guidedLesson.exchange,
     schoolRecordsQuery: schoolApi.schoolRecordsQuery, schoolCurriculumQuery: schoolApi.schoolCurriculumQuery,

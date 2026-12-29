@@ -12,9 +12,10 @@ import { permissionRecord } from './access/contractCatalog.mjs';
 export function createInstruct({ timezone, clock = Date.now, scopedAuth, presentation, ...deps }) {
   // Keep the same role permissions when the installation disables contract dispatch.
   if (scopedAuth) {
-    const [manifest] = loadContractManifests(['__app_modules/learning/instruct']);
-    const { declaration } = expandContractManifest(manifest);
-    for (const permission of declaration.permissions) {
+    const manifests = loadContractManifests(['__app_modules/learning/instruct', '__app_modules/learning/school']);
+    const permissions = manifests.flatMap(manifest => expandContractManifest(manifest).declaration.permissions);
+    for (const permission of permissions) {
+      if (!permission.id.startsWith('instruct.') && !['school.teacher.read', 'school.teacher.write'].includes(permission.id)) continue;
       if (permission.authority !== 'admin') throw new Error('Missing Instruct admin permission ' + permission.id);
       if (!scopedAuth.catalog.action(permission.id)) scopedAuth.catalog.registerAction(permission);
       scopedAuth.catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, permission.authority));

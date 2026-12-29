@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Button, useKeyedSubmission } from '@/lib/ui';
 import { Identity, Status } from './Progress.jsx';
 import { SchoolRead } from './SchoolRead.jsx';
-import { instructLocation } from './teacherLocation.js';
+import { instructLocation, teacherLink } from './teacherLocation.js';
 
 const reasons = {
   waiting: 'Waiting for evidence', missing: 'Missing evidence', disputed: 'Disputed result',
@@ -18,12 +18,12 @@ const actions = {
 
 export function Review({ api, deny }) {
   return <SchoolRead load={api.reviews} onDenied={deny} label="Activity reviews">{data =>
-    <Queue initial={data.items} api={api} deny={deny} />}</SchoolRead>;
+    <Queue initial={data} api={api} deny={deny} />}</SchoolRead>;
 }
 
 function Queue({ initial, api, deny }) {
   const location = useLocation();
-  const [items, setItems] = useState(initial);
+  const [{ items, corrections }, setReviews] = useState(initial);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const current = useRef(null);
@@ -46,7 +46,7 @@ function Queue({ initial, api, deny }) {
         const data = await api.reviews(signal);
         if (signal.aborted) return;
         if (data === null) return deny();
-        setItems(data.items);
+        setReviews(data);
         setMessage(item ? 'Decision saved.' : 'Reviews refreshed.');
         heading.current?.focus();
       } catch {
@@ -61,7 +61,17 @@ function Queue({ initial, api, deny }) {
     </div>
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
-    {!items.length ? <p>No activities awaiting review.</p> : <ul>{items.map(item =>
+    {corrections?.length > 0 && <section aria-label="School grade changes">
+      <h4>Review corrected School grades</h4>
+      <ul>{corrections.map(({ participantId, sessionId, name, unitId, studyDay }) =>
+        <li key={sessionId} className="instruct-line">
+          <Identity id={participantId} name={name} />
+          <Link state={location.state} to={teacherLink(location, { learnerId: participantId, sessionId })}>
+            {unitId || 'Work session'} · {studyDay || 'Undated'} · Grade changed
+          </Link>
+        </li>)}</ul>
+    </section>}
+    {!items.length ? (!corrections?.length && <p>No activities awaiting review.</p>) : <ul>{items.map(item =>
       <li key={item.key + '/' + item.stepKey}>
         <div className="instruct-line">
           <Identity id={item.participantId} name={item.name} />

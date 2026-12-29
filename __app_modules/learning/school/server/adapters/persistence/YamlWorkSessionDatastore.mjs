@@ -297,6 +297,7 @@ export class YamlWorkSessionDatastore extends IWorkSessionRepository {
       // and how" (the economy's perfect-sheet gem): a `graded` event's
       // stamp and counts, and whether the evidence was later invalidated.
       gradedAt: state.gradedAt ?? null,
+      corrected: !state.evidenceInvalidated && state.gradeAdjustments.some(change => !change.retracted),
       gradedCorrectCount: state.gradedCorrectCount ?? null,
       gradedTotalCount: state.gradedTotalCount ?? null,
       evidenceInvalidated: state.evidenceInvalidated === true,
@@ -397,6 +398,21 @@ export class YamlWorkSessionDatastore extends IWorkSessionRepository {
         day,
         updatedAt: row.updatedAt ?? null,
       }));
+  }
+
+  // A separate projection keeps correction details and private reasons
+  // out of existing session lists. Reuse the cached native event fold.
+  async gradeChanges(learnerIds) {
+    const allowed = new Set(learnerIds);
+    const changes = [];
+    for (const { sessionIds, records } of await this.#scanAll()) {
+      records.forEach(({ row: { learnerId, day, row } }, index) => {
+        if (allowed.has(learnerId) && row.corrected) changes.push({
+          learnerId, sessionId: sessionIds[index], unitId: row.unitId ?? null, studyDay: row.studyDay ?? day,
+        });
+      });
+    }
+    return changes;
   }
 
   /** @inheritdoc */

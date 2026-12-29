@@ -1130,10 +1130,11 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
   http:
-    description: See released work for a learner.
+    description: Select one learner by participantId or request the signed-in participant's released work by host.
     security: [{session: []}, {sessionCookie: []}]
     parameters:
-    - {in: query, name: participantId, required: true, schema: {type: string}}
+    - {in: query, name: participantId, schema: {type: string}}
+    - {in: query, name: host, schema: {enum: [school, piano, fitness]}}
     responses:
       '200':
         description: Released assignments for this learner
@@ -1183,10 +1184,11 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
   http:
-    description: See released work for a learner.
+    description: Select one learner by participantId or request the signed-in participant's released work by host.
     security: [{session: []}, {sessionCookie: []}]
     parameters:
-    - {in: query, name: participantId, required: true, schema: {type: string}}
+    - {in: query, name: participantId, schema: {type: string}}
+    - {in: query, name: host, schema: {enum: [school, piano, fitness]}}
     responses:
       '200': {description: Access allowed}
       '400': {description: Invalid request}
@@ -1403,6 +1405,18 @@ operations:
               additionalProperties: false
               required: [items]
               properties:
+                corrections:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [participantId, name, sessionId, unitId, studyDay]
+                    properties:
+                      participantId: {type: string}
+                      name: {type: string}
+                      sessionId: {type: string}
+                      unitId: {type: [string, 'null']}
+                      studyDay: {type: [string, 'null']}
                 items:
                   type: array
                   items:
@@ -1535,6 +1549,8 @@ operations:
                       participantId: {type: string}
                       assignmentId: {type: string}
                       name: {type: string}
+                      provider: {type: string}
+                      handoff: {type: boolean, description: Pending participant continuation. Tokens are scoped to private lesson endpoints.}
                       mode: &lessonMode {enum: [independent, supervised, instructor-led]}
                       state: {enum: [ready, active, paused]}
             examples:

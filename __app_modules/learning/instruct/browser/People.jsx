@@ -6,6 +6,12 @@ import { Identity, Progress, Status } from './Progress.jsx';
 import { Appointments, dateLabel, FollowUp, stateLabel } from './Today.jsx';
 import { ReadingPosition, Roster, SchoolRead } from './SchoolRead.jsx';
 
+const sections = [
+  ['reading', 'Reading'], ['words', 'Cards'], ['sentences', 'Sentences'], ['debriefs', 'Debriefs'],
+  ['coins', 'Coins'], ['courses', 'Courses, milestones and Piano'], ['history', 'Work history'],
+  ['reports', 'Reports and frozen periods'], ['operations', 'Fix work'],
+];
+
 const shortDate = day => dateLabel(day, { month: 'short', day: 'numeric' });
 
 function History({ title, entries, empty }) {
@@ -58,7 +64,7 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
             <h2 tabIndex={-1}>{learner.name}</h2>
             <time dateTime={studyDay}>{dateLabel(studyDay)}</time>
           </div>
-          <Link to={teacherLink(location, { learnerId: learner.id, day: studyDay })}>Day record</Link>
+          <Link state={location.state} to={teacherLink(location, { learnerId: learner.id, day: studyDay })}>Day record</Link>
         </header>
         <div className="instruct-columns">
           <div>
@@ -66,6 +72,13 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
               <h3 id="review" tabIndex={-1}>Current reviews and holds</h3>
               <FollowUp learner={learner} day={today} />
               {learner.reviewCount === 0 && !learner.stuck?.length && <p>No reviews or holds pending.</p>}
+            </section>
+            <section>
+              <h3>School records</h3>
+              <nav aria-label={'School records for ' + learner.name}>
+                {sections.map(([section, label]) => <Link key={section} state={location.state}
+                  to={teacherLink(location, { learnerId: learner.id, day: studyDay, section })}>{label}</Link>)}
+              </nav>
             </section>
             <History title="Instructor feedback" entries={feedback} empty="No feedback yet." />
             <History title="Changes to work" entries={interventions} empty="No changes recorded." />

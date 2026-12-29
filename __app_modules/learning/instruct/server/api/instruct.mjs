@@ -185,9 +185,9 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
     receipt(await service.retire(id, expectedRevision)), ['id', 'expectedRevision']));
   router.get('/enrollments', operation(enrollment, async (service, _, head) => projectRuns(await service.list(head))));
   router.get('/assignments', operation(enrollment, async (service, _, head, req) => {
-    const { participantId, assignments } = await service.assignments(req.query.participantId, head);
+    const { participantId, assignments } = await service.assignments(req.query.participantId, head, req.query.host);
     return { participantId, assignments: assignments.map(projectAssignment) };
-  }, [], ['participantId']));
+  }, [], ['participantId', 'host']));
   const write = (run, allowed = ['runId', 'key', 'expectedRevision']) =>
     operation(enrollment, async (service, input, _, req) => {
       if (allowed.some(name => !Object.hasOwn(input, name)) || (allowed.includes('key')
@@ -210,7 +210,10 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
     ['runId', 'key', 'expectedRevision', 'edit', 'scope']));
   router.get('/reviews', operation(reviews, async (service, _, head) => {
     const items = await service.list(head);
-    return { items: items.map(({ runId, revision, participantId, name, key, slotId, stepKey,
+    const changes = await service.corrections(head);
+    const corrections = changes?.map(({ participantId, name, sessionId, unitId, studyDay }) =>
+      ({ participantId, name, sessionId, unitId, studyDay }));
+    return { corrections, items: items.map(({ runId, revision, participantId, name, key, slotId, stepKey,
       title, activity, effectiveDate, position, makeup, policy, reason, actions }) => ({
       runId, revision, participantId, name, key, slotId, stepKey, title, activity, effectiveDate, position,
       makeup, policy, reason, actions,
@@ -226,8 +229,8 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
     return { runId, revision, action, reason };
   }, decisionFields));
   router.get('/sessions', operation(sessions, async (service, _, head) => ({
-    sessions: (await service.list(head)).map(({ sessionId, title, mode, state, participantId, name, assignmentId }) =>
-      ({ sessionId, title, mode, state, participantId, name, assignmentId })),
+    sessions: (await service.list(head)).map(({ sessionId, title, mode, state, participantId, name, assignmentId, provider, handoff }) =>
+      ({ sessionId, title, mode, state, participantId, name, assignmentId, provider, handoff })),
   })));
   router.post('/sessions', operation(sessions, async (service, input) => {
     const { sessionId } = await service.openSession(input);

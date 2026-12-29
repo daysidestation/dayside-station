@@ -33,6 +33,9 @@ export default function SchoolHome({ grouped, onOpen, bankTitles }) {
             <span className="school-home2__subject-label"><Icon name="print" className="school-home2__library-icon" /> Print</span>
             <span className="school-home2__subject-hint">Worksheets you can print</span>
           </SchoolButton>
+          <a className="school-home2__library" href="/instruct?view=live&host=school">
+            <span className="school-home2__subject-label">My assignments</span>
+          </a>
         </nav>
         <section className="school-home2__subjects" aria-label="Subjects">
           {SUBJECTS.map((s) => {

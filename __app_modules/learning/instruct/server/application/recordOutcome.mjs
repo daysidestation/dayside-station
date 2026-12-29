@@ -57,6 +57,13 @@ export class RecordOutcome {
 
   bind(ctx) {
     return {
+      corrections: async head => {
+        await this.access(ctx);
+        if (head) return;
+        const changes = await this.school.corrections(this.householdId);
+        await this.access(ctx);
+        return changes;
+      },
       list: async head => {
         await this.access(ctx);
         if (head) return [];

@@ -12,11 +12,14 @@ export function instructLocation({ search, hash }, fields) {
 }
 
 export function teacherLink(location, { learnerId, courseId, day, sessionId, section } = {}) {
-  const pathname = section ? teacherSectionPath(section)
+  const pathname = section && learnerId ? teacherLearnerPath(learnerId, section)
+    : section ? teacherSectionPath(section)
     : sessionId ? teacherSessionPath(learnerId, sessionId)
     : courseId && learnerId ? teacherLearnerPath(learnerId, 'courses', courseId)
     : courseId ? teacherCoursePath(courseId)
     : teacherDayPath(learnerId, day);
-  const { search, hash } = instructLocation(location, { view: null });
+  const { search, hash } = instructLocation(location, {
+    view: null, ...(section && learnerId && day && { studyDay: day }),
+  });
   return { pathname, search, hash };
 }

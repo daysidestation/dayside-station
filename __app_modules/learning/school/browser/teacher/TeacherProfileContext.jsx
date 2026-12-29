@@ -22,7 +22,7 @@ const claimStore = {
 };
 const TeacherProfileContext = createContext(null);
 
-export function TeacherProfileProvider({ children }) {
+export function TeacherProfileProvider({ children, verifyActor }) {
   const schoolApi = useSchoolApi();
   const [status, setStatus] = useState('loading');
   const [configured, setConfigured] = useState(false);
@@ -79,14 +79,14 @@ export function TeacherProfileProvider({ children }) {
     status,
     configured,
     notSetUp,
-    teachers,
+    teachers, verifyActor,
     currentTeacher: teachers.find((teacher) => teacher.id === currentId) ?? null,
     claim,
     release,
     pickerOpen,
     openPicker,
     closePicker,
-  }), [status, configured, notSetUp, teachers, currentId, claim, release, pickerOpen, openPicker, closePicker]);
+  }), [verifyActor, status, configured, notSetUp, teachers, currentId, claim, release, pickerOpen, openPicker, closePicker]);
 
   return <TeacherProfileContext.Provider value={value}>{children}</TeacherProfileContext.Provider>;
 }

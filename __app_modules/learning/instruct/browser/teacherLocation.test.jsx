@@ -197,3 +197,15 @@ it.each([null, 'indeterminate', 'no_work_today'])('only totals a known week with
   await screen.findByText('Feedback');
   expect(Boolean(screen.queryByText('1 of 1 study day'))).toBe(state === 'no_work_today');
 });
+
+it('opens each specialist fold on the selected day without losing the return or fragment', async () => {
+  const api = { today: async () => ({ studyDay, roster }), person: async id => detail(id, 'Current') };
+  const query = 'return=%2Fschool%3Fx%3D1&day=2026-11-11&section=work';
+  render(<MemoryRouter initialEntries={['/instruct?view=people&' + query + '#review']}>
+    <People api={api} participantId="a" studyDay={studyDay} />
+  </MemoryRouter>);
+  const links = within(await screen.findByRole('navigation', { name: 'School records for Alex' })).getAllByRole('link');
+  const sections = ['reading', 'words', 'sentences', 'debriefs', 'coins', 'courses', 'history', 'reports', 'operations'];
+  expect(links.map(link => link.getAttribute('href'))).toEqual(sections.map(section =>
+    '/school/teacher/students/a/' + section + '?' + query + '&studyDay=' + studyDay + '#review'));
+});

@@ -2,7 +2,7 @@ import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, ConfirmModal, EmptyState, FieldRow, Select, useKeyedSubmission } from '@/lib/ui';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
-import { instructLocation } from './teacherLocation.js';
+import { instructLocation, teacherLink } from './teacherLocation.js';
 import { CueEditor, Order } from './CueEditor.jsx';
 import { Status } from './Progress.jsx';
 
@@ -45,6 +45,7 @@ export function Library({ api }) {
             <Link to={target(newId(), 'lesson')} state={location.state}>New lesson</Link>
             <Link to={target(newId(), 'program')} state={location.state}>New program</Link>
           </nav>}
+        <Link state={location.state} to={teacherLink(location, { section: 'curriculum' })}>School syllabi</Link>
       </header>
       {!id ? programs.length === 0 ? <EmptyState title="No lessons or programs yet" hint="Create a standalone lesson or plan a series." />
         : <ul>{programs.map(item => <li className="instruct-line" key={item.id}>

@@ -1,4 +1,8 @@
 export class ISchoolRead {
+  async corrections(householdId) {
+    throw new Error('ISchoolRead.corrections must be implemented');
+  }
+
   async materials({ householdId }) {
     throw new Error('ISchoolRead.materials must be implemented');
   }

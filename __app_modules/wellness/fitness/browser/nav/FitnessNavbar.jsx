@@ -84,6 +84,7 @@ const FitnessNavbar = ({
             );
           })
         )}
+        <a className="ds-touch ds-touch--secondary" href="/instruct?view=live&host=fitness">My assignments</a>
       </nav>
 
       <SidebarFooter onContentSelect={onNavigate} />

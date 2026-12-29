@@ -120,7 +120,12 @@ export class Enrollment {
         await access();
         return { learners: roster, runs: result };
       },
-      assignments: async (participantId, head) => {
+      assignments: async (participantId, head, host) => {
+        if (host !== undefined) {
+          if (!['school', 'piano', 'fitness'].includes(host) || participantId !== undefined) denied();
+          participantId = identity.membership?.storageKey ?? identity.membership?.personId;
+          if (!participantId) denied();
+        }
         await access('assignments');
         await checkLearner(participantId);
         if (head) return { participantId, assignments: [] };
@@ -131,7 +136,13 @@ export class Enrollment {
         for (const run of runs) {
           const released = schedule(run, now).filter(entry => ['ready', 'launched'].includes(entry.state));
           for (const entry of released) {
-            if ((await available(run, entry, context)).assignmentId) assignments.push({ ...entry, runId: run.runId, revision: run.revision });
+            if (host && !selectedPlan(run, entry).activities.some(activity =>
+              activity.provider.startsWith(host + '.'))) continue;
+            if ((await available(run, entry, context)).assignmentId) {
+              // Native launchers need a link and date, never the other hosts'
+              // content or the instructor's preparation.
+              assignments.push({ ...entry, ...(host && { rows: [] }), runId: run.runId, revision: run.revision });
+            }
           }
         }
         await access('assignments');
@@ -146,6 +157,18 @@ export class Enrollment {
       early: update('release', (run, input, actor, now) => releaseEarly(run, input.key, actor, now)),
       edit: update('edit', (run, input, actor, now) => editRun(run, input, now)),
       adjust: update('adjust', adjust),
+      continuation: async ({ assignmentId, participantId, cursor, runs, plan }) => {
+        const run = await read(assignmentId.split(':')[0], 'launch');
+        const entry = entryFor(run, assignmentId, this.clock());
+        const step = runs[cursor.activity];
+        const row = entry.rows.find(item => item.slotId === step.slotId);
+        if (run.participantId !== participantId || entry.state !== 'launched'
+            || run.program.revision !== plan.revision || !row?.config || row.stepKey !== step.stepKey
+            || row.nativeRevision !== step.nativeRevision) return null;
+        await checkMaterials(run.program, entry);
+        await access('launch');
+        return run.revision;
+      },
       prepare: async (assignmentId, revision) => {
         const run = await read(assignmentId.split(':')[0], 'launch');
         expectRevision(run, revision);

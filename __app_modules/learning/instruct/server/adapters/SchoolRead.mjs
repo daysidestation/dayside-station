@@ -2,15 +2,24 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ISchoolRead } from '../application/ports/ISchoolRead.mjs';
 
 export class SchoolRead extends ISchoolRead {
-  constructor({ householdId, directory, completion, studyDay, materials, courses, getTeacherToday, getTeachers, learnerOversight, appointments }) {
+  constructor({ householdId, directory, completion, studyDay, gradeChanges, materials, courses, getTeacherToday, getTeachers, learnerOversight, appointments }) {
     super();
-    Object.assign(this, { householdId, directory, completion, studyDay, readMaterials: materials, courseOverview: courses, getTeacherToday, getTeachers, learnerOversight, appointments });
+    Object.assign(this, { householdId, directory, completion, studyDay, gradeChanges, readMaterials: materials, courseOverview: courses, getTeacherToday, getTeachers, learnerOversight, appointments });
   }
 
   async learners(householdId) {
     if (!householdId || householdId !== this.householdId) throw new InfrastructureError('School household mismatch');
     if (!this.directory) throw new InfrastructureError('School unavailable');
     return this.directory.listLearners();
+  }
+
+  async corrections(householdId) {
+    if (!this.gradeChanges) return;
+    const roster = new Map((await this.learners(householdId)).map(row => [row.id, row.name || row.id]));
+    if (!roster.size) return [];
+    const changes = await this.gradeChanges([...roster.keys()]);
+    return changes.filter(row => roster.has(row.learnerId)).map(({ learnerId, sessionId, unitId, studyDay }) =>
+      ({ participantId: learnerId, name: roster.get(learnerId), sessionId, unitId, studyDay }));
   }
 
   async materials({ householdId }) {

@@ -240,6 +240,7 @@ export function PianoMenu() {
               );
             })}
           </ul>
+          {!pending && !curfew && <a className="ds-touch ds-touch--secondary" href="/instruct?view=live&host=piano">My assignments</a>}
           </>
         )}
         {curfew && (

@@ -4,7 +4,7 @@ import { Button, EmptyState, FieldRow, Select, useKeyedSubmission } from '@/lib/
 import { MAX_OCCURRENCES, WEEKDAYS } from '../../../../__capabilities/series-planning/portable/planner.mjs';
 import { choices, forecast } from '../portable/term.mjs';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
-import { instructLocation } from './teacherLocation.js';
+import { instructLocation, teacherLink } from './teacherLocation.js';
 import { Enrollment } from './Enrollment.jsx';
 import { Status } from './Progress.jsx';
 
@@ -25,6 +25,7 @@ export function Schedule({ api }) {
       <header>
         <h2 tabIndex={-1}>Schedule</h2>
         <Link to={instructLocation(location, { view: 'library' })} state={location.state}>Library</Link>
+        <Link state={location.state} to={teacherLink(location, { section: 'operations' })}>School calendar and days off</Link>
       </header>
       {published.length ? <Term {...{ published, materials, programs, api, deny }} /> : <>
         <EmptyState title="No published lessons or programs" hint="Publish a revision in Library to preview its schedule." /><Enrollment {...{ programs, api, deny }} /></>}

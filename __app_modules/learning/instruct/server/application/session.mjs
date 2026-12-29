@@ -1,3 +1,4 @@
+import { ResumeAssignment } from './usecases/ResumeAssignment.mjs';
 import { cueView, presentClip, currentPresentation, releaseClip } from './presentation.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { canonical, fingerprint } from '#system/utils/canonicalJson.mjs';
@@ -26,6 +27,7 @@ function source(session, ctx) {
 }
 
 export class Sessions {
+  handoffs = new ResumeAssignment(this);
   leases = new Map();
   observers = new Set();
   lanes = new Map();
@@ -42,13 +44,24 @@ export class Sessions {
         if (!head) for (const session of await this.store.list()) {
           if (session.state === 'completed') continue;
           const access = await this.authorize(ctx, session);
-          if (access) sessions.push({ ...description(session), name: access.name });
+          if (access) sessions.push({ ...description(session), name: access.name,
+            ...(session.assignmentId && { provider: session.plan.activities[session.cursor.activity].provider,
+              handoff: Boolean(this.handoffs.active(session)) }) });
         }
         if (!await this.authorize(ctx)) refuse();
         return sessions;
       },
       openSession: source => this.openSession(ctx, source),
     };
+  }
+
+  offerAssignment(ctx, input) { return this.handoffs.offer(ctx, input); }
+
+  resumeAssignment(ctx, token, sessionId) {
+    // Each private connection observes exactly one lesson.
+    const observed = [...this.observers].find(item => item.ctx === ctx);
+    if (!observed || (sessionId !== undefined && observed.sessionId !== sessionId)) return { status: 403 };
+    return this.handoffs.redeem(ctx, token, observed.sessionId);
   }
 
   async openSession(ctx, source) {
@@ -176,7 +189,8 @@ export class Sessions {
         }
       }
     }
-    await stream({ ...description(session), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
+    const handoff = direction && this.handoffs.projection(ctx, session);
+    await stream({ ...description(session), ...(handoff && { handoff }), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
       cue: cueText(activity, cursor.cue), next: next && cueText(plan.activities[next.activity], next.cue),
       ...(provider?.project && { provider: activity.provider, activity: native, started: Boolean(resume) }),
       slotId: activity.slotId, pending: Boolean(session.pending),
@@ -282,6 +296,8 @@ export class Sessions {
     this.leases.delete(id);
     this.logger?.info?.('instruct.direction.released', { actorId: owner.lease.actorId, sessionId: id, endpointId: owner.lease.endpointId });
     owner.cancel();
+    owner.offer?.cancel();
+    delete owner.offer;
     if (owner.handle) this.close(owner.handle);
     if (notify) void this.store.read(id).then(value => this.publish(value)).catch(() => this.snapshotFailed(id));
   }
@@ -425,6 +441,10 @@ export class Sessions {
       await this.publish(session);
       return { ...accepted, revision };
     }
+    if (owner.offer && !this.handoffs.active(session)) {
+      owner.offer.cancel();
+      delete owner.offer;
+    }
     if (owner.presentation || !transition(session, action)) return conflict;
     const index = session.cursor.activity;
     const activity = session.plan.activities[index];
@@ -512,6 +532,10 @@ export class Sessions {
     if (lease && (next.state !== 'active' || next.cursor.activity !== cursor.activity)) {
       lease.contribution = null;
       lease.contributionToken = null;
+    }
+    if (lease?.offer) {
+      lease.offer.cancel();
+      delete lease.offer;
     }
     if (next.state === 'completed') this.release(sessionId);
     else if (next.cursor.activity !== cursor.activity) {

@@ -42,6 +42,7 @@ const api = {
   findClips: (clip, signal) => read('library?' + new URLSearchParams({ clip }), signal),
   libraryAction: (operation, input, signal) => submit('library/' + operation, input, signal),
   enrollments: signal => read('enrollments', signal),
+  hostAssignments: (host, signal) => read('assignments?' + new URLSearchParams({ host }), signal),
   assignments: (participantId, signal) => read('assignments?' + new URLSearchParams({ participantId }), signal),
   enrollmentAction: (operation, input, signal) => submit('enrollments/' + operation, input, signal),
   courses: signal => read('courses', signal),

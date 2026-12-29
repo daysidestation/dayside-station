@@ -742,3 +742,30 @@ it.each(['one score', 'two scores'])('keeps passage editors attached to their ch
   await screen.findByText('Draft saved.');
   expect(saved.activities[0].alternatives).toEqual([choice(first, '1-3')]);
 });
+
+it('opens a pending native assignment once and waits for explicit handoff acceptance and resume', async () => {
+  const frames = [];
+  const ws = { readyState: 1, send: message => frames.push(JSON.parse(message)), close: vi.fn() };
+  const snapshot = { type: 'snapshot', sessionId: 'lesson', title: 'Drawing', mode: 'supervised', participantId: 'sam',
+    assignmentId: 'run:step:1', name: 'Sam', state: 'paused', revision: 3, control: 'busy', canDirect: true };
+  const api = {
+    sessions: async () => ({ sessions: [{ ...snapshot, provider: 'school.lesson', handoff: true }] }),
+    hostAssignments: async host => host === 'school' && { participantId: 'sam', assignments: [
+      { title: 'Drawing', assignmentId: snapshot.assignmentId, position: 1 },
+    ] },
+    lessonSocket: () => ws,
+  };
+  render(<MemoryRouter initialEntries={['/instruct?view=live&host=school']}><InstructApp api={api} /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('link', { name: 'Drawing · Step 1' }));
+  const frame = data => act(() => ws.onmessage({ data: JSON.stringify(data) }));
+  act(() => ws.onopen());
+  frame({ ...snapshot, handoff: { token: 'private' } });
+  expect(frames).toEqual([{ type: 'observe', sessionId: 'lesson' }]);
+  fireEvent.click(screen.getByText('Accept handoff'));
+  expect(frames.at(-1)).toEqual({ type: 'redeem', sessionId: 'lesson', token: 'private' });
+  frame({ ...snapshot, control: 'mine' });
+  frame({ type: 'redeem', status: 'accepted', generation: 'new' });
+  expect(frames).toHaveLength(2);
+  fireEvent.click(screen.getByText('Resume'));
+  expect(frames.at(-1)).toMatchObject({ type: 'direct', action: 'resume', sequence: 1, revision: 3, generation: 'new' });
+});

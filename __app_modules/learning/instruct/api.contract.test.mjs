@@ -492,6 +492,13 @@ it('consumes only server-confirmed native evidence through installed composition
   results.set('next', { ...attempt, runId: weekly, key: repeat, receiptId: 'next', attemptId: 'next', stepKey: successor });
   expect(await install().record('next', 5)).toMatchObject({ credit: true, position: 2 });
   expect(await install().queue()).toEqual([]);
+  const before = (await install().schedule()).find(row => row.runId === weekly).entries;
+  results.set('corrected', { ...results.get('next'), receiptId: 'corrected', supersedes: 'next', status: 'failed' });
+  const corrected = await install().record('corrected', 5);
+  expect(corrected).toMatchObject({ reason: 'regrade', position: 2, credit: false });
+  expect(await install().record('corrected', 5)).toEqual(corrected);
+  expect(await install().queue()).toMatchObject([{ key: repeat, effectiveDate: dates[1], actions: ['acknowledge'] }]);
+  expect((await install().schedule()).find(row => row.runId === weekly).entries).toEqual(before);
 });
 
 it('gates lesson preparation, rejects forged participants and projects only unfinished lesson summaries', async ({ onTestFinished }) => {
@@ -604,6 +611,14 @@ it('installs Piano through publish, enrollment, private direction, restart and n
   const { runId } = await post('enrollments/enroll', { ref, participantId: 'sam',
     term: { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '00:00' }, range: { count: 1 } } });
   const { sessionId } = await post('sessions', { assignmentId: runId + ':step:1', expectedRevision: 1, mode: 'instructor-led' });
+  ctx.identity.membership.storageKey = 'sam';
+  const host = '/api/v1/instruct/assignments?host=';
+  const projected = await request(app).get(host + 'piano').expect(200);
+  expect(projected.body).toMatchObject({ participantId: 'sam', assignments: [{ assignmentId: runId + ':step:1', rows: [] }] });
+  expect(projected.body.assignments).toHaveLength(1);
+  expect((await request(app).get(host + 'school').expect(200)).body.assignments).toEqual([]);
+  await request(app).get(host + 'piano&participantId=sam').expect(403);
+  await request(app).get(host + 'external').expect(403);
   const { generation } = await sessions.acquire(ctx, sessionId);
   const send = (sequence, action, input) => sessions.direct(ctx, { sequence, action, sessionId, generation, revision: sequence,
     id: 'cmd-' + sequence, ...(input && { input }) });
@@ -869,4 +884,43 @@ it('runs an installed Fitness workout once across takeover, expiry of consent an
   expect((await finish()).status).toBe('accepted');
   expect(saved).toHaveBeenCalledOnce();
   expect(JSON.parse(readTextFromPath(dir + '/runs.json'))[0].decisions.filter(x => x.credit)).toHaveLength(1);
+});
+
+it('shows a completed School regrade once, keeps the original date and drops retracted changes', async ({ onTestFinished }) => {
+  const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const { YamlWorkSessionDatastore } = await import('../school/server/adapters/persistence/YamlWorkSessionDatastore.mjs');
+  const { AdjustSessionGrade, RetractSessionGradeAdjustment } = await import('../school/server/application/usecases/AdjustSessionGrade.mjs');
+  const dir = await createTempDir(tmpdir() + '/instruct-regrade-');
+  onTestFinished(() => deleteDir(dir));
+  const sessions = new YamlWorkSessionDatastore({ configService: { getHouseholdPath: suffix => dir + '/' + suffix } });
+  const sessionId = 'ses_1';
+  for (const event of [
+    { type: 'created', learnerId: 'sam', unitId: 'math', studyDay: '2026-07-31' },
+    { type: 'issued', artifactId: 'art_1' }, { type: 'submitted', transport: 'paper' },
+    { type: 'graded', attemptIds: ['att_1'], percent: 100, passingPercent: 80, correctCount: 1, totalCount: 1 },
+    { type: 'outcome_recorded', outcomeId: 'out_1', result: 'passed' },
+  ]) await sessions.appendEvent(sessionId, { at: '2026-08-01T01:00:00.000Z', ...event });
+  const before = await sessions.readEvents(sessionId);
+  const writes = vi.spyOn(sessions, 'appendEvent');
+  const deps = { sessions, teacherGate: { assert: vi.fn() }, logger: {}, clock: () => new Date('2026-12-28T12:00:00Z') };
+  const { adjustmentId } = await new AdjustSessionGrade(deps).execute({ sessionId, reason: 'private', percent: 50, adjustedBy: 'teacher', apply: true });
+  const base = '/api/v1/instruct/reviews';
+  const { as, valid, grant } = await routerFixture({
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    mount(app) {
+      app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => 1,
+        schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }] }, runPath: dir + '/runs.json',
+        schoolReads: { gradeChanges: people => sessions.gradeChanges(people) } }));
+    },
+  });
+  await as('member').get(base).expect(403);
+  grant('instruct.reviews.read', 'admin');
+  const read = async () => valid('get', base, await as('admin').get(base).expect(200));
+  expect(await read()).toEqual({ items: [], corrections: [{ participantId: 'sam', name: 'Sam', unitId: 'math', sessionId, studyDay: '2026-07-31' }] });
+  expect((await read()).corrections).toHaveLength(1);
+  expect(writes).toHaveBeenCalledOnce();
+  expect((await sessions.readEvents(sessionId)).slice(0, before.length)).toEqual(before);
+  await new RetractSessionGradeAdjustment(deps).execute({ sessionId, adjustmentId, reason: 'private', retractedBy: 'teacher', apply: true });
+  expect((await read()).corrections).toEqual([]);
 });

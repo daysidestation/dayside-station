@@ -1,4 +1,4 @@
-import { Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, ConfirmModal, LoadingState, Select, Sheet, useKeyedSubmission } from '@/lib/ui';
@@ -13,9 +13,33 @@ const requestsDirection = action => action === 'acquire' || action === 'takeover
 const labels = { start: 'Start', repeat: 'Repeat', hold: 'Hold', resume: 'Resume', next: 'Next', finish: 'Finish' };
 const open = (location, lesson) => instructLocation(location, { view: 'live', lesson, liveAssignment: null });
 
+const hosts = { school: 'School', piano: 'Piano', fitness: 'Fitness' };
+
+function NativeAssignments({ api, host, sessions, deny }) {
+  const location = useLocation();
+  const load = useCallback(signal => api.hostAssignments(host, signal), [api, host]);
+  return <SchoolRead load={load} label="My assignments" onDenied={deny}>{({ participantId, assignments }) =>
+    <section>
+      <h3>{hosts[host]} assignments</h3>
+      {assignments.length ? <ul>{assignments.map(item => {
+        const live = sessions.find(row => row.assignmentId === item.assignmentId && row.participantId === participantId);
+        const next = live?.provider?.split('.')[0];
+        return <li key={item.assignmentId} className="instruct-line">
+          <Link state={location.state} to={live ? open(location, live.sessionId)
+            : instructLocation(location, { liveAssignment: item.assignmentId, lesson: null })}>
+            {item.title} · {item.effectiveDate || 'Step ' + item.position}
+          </Link>
+          {live && <Status state="incomplete">{live.handoff ? 'Handoff offered' : live.state}
+            {Object.hasOwn(hosts, next) && ' · ' + hosts[next]}</Status>}
+        </li>;
+      })}</ul> : <p>No released assignments for this account.</p>}
+    </section>}</SchoolRead>;
+}
+
 export function Live({ api }) {
   const location = useLocation();
   const query = new URLSearchParams(location.search);
+  const host = query.get('host');
   const lesson = query.get('lesson');
   const assignmentId = query.get('liveAssignment');
   return <ReadingPosition>
@@ -25,21 +49,24 @@ export function Live({ api }) {
         : <Link state={location.state} to={instructLocation(location, { view: 'schedule' })}>Choose a scheduled lesson</Link>}
     </header>
     {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
-      <SchoolRead load={api.sessions} label="Live lessons">{({ sessions }, deny) => <>
-        {assignmentId ? <SchoolRead load={api.enrollments} onDenied={deny} label="Assignment">{({ runs, learners }) => {
+      <SchoolRead load={api.sessions} label="Live lessons">{({ sessions }, deny) =>
+        Object.hasOwn(hosts, host) && !assignmentId
+          ? <NativeAssignments {...{ api, host, sessions, deny }} />
+          : <>
+        {assignmentId && !sessions.some(row => row.assignmentId === assignmentId) ? <SchoolRead load={api.enrollments} onDenied={deny} label="Assignment">{({ runs, learners }) => {
           const run = runs.find(row => row.entries.some(item => item.assignmentId === assignmentId));
           const entry = run?.entries.find(row => row.assignmentId === assignmentId);
           return entry && ['ready', 'launched'].includes(entry.state)
             ? <Prepare {...{ api, deny }} assignment={{ assignmentId, title: entry.title, expectedRevision: run.revision }}
               learner={learners.find(item => item.id === run.participantId)} />
             : <p role="alert">This assignment is unavailable. Check the schedule.</p>;
-        }}</SchoolRead> : <Prepare {...{ api, deny }} />}
+        }}</SchoolRead> : assignmentId ? <p>Continue the existing lesson below.</p> : <Prepare {...{ api, deny }} />}
         <section>
           <h3>Unfinished lessons</h3>
-          {sessions.length ? <ul>{sessions.map(item => <li className="instruct-line" key={item.sessionId}>
+          {sessions.length ? <ul>{sessions.filter(row => !assignmentId || row.assignmentId === assignmentId).map(item => <li className="instruct-line" key={item.sessionId}>
             <Identity id={item.participantId} name={item.name} />
             <Link state={location.state} to={open(location, item.sessionId)}>{item.title}</Link>
-            <Status state="incomplete">{modes[item.mode]} · {item.state}</Status>
+            <Status state="incomplete">{modes[item.mode]} · {item.handoff ? 'Handoff offered' : item.state}</Status>
           </li>)}</ul> : <p>No lessons in progress.</p>}
         </section>
       </>}</SchoolRead>}
@@ -151,11 +178,13 @@ function Room({ api, sessionId }) {
         if ((waiting && !stop) || stopping || !latest || ws.readyState !== 1) return;
         const acquiring = requestsDirection(action);
         const contributing = action === 'contribute';
-        if (!acquiring && !generation && !contributing) return;
+        if (!acquiring && !generation && !contributing && action !== 'redeem') return;
         ++waiting;
         stopping = stop;
         setBusy(true);
         setError('');
+        if (action === 'offer') return write({ type: action, generation, revision: latest.revision });
+        if (action === 'redeem') return write({ type: action, token: latest.handoff.token });
         if (contributing) return write({ type: action, slotId, contributionToken, input });
         if (action === 'refresh') return write({ type: 'refresh', generation });
         write(acquiring ? { type: action } : {
@@ -196,6 +225,12 @@ function Room({ api, sessionId }) {
       {snapshot.cues && directing && <CueControls key={'cues:' + snapshot.slotId} {...{ snapshot, busy, send, cueHost }} findClips={api.findClips} />}
       {snapshot.presentation?.args && <Overlay key={'overlay:' + snapshot.presentation.index} live={snapshot.presentation} cueHost={cueHost}
         dismiss={directing ? () => send.current?.('dismiss') : undefined} />}
+      {snapshot.assignmentId && state === 'paused' && !pending && directing &&
+        (snapshot.handoff ? <p role="status">Waiting for the learner to accept on another screen. Resuming here cancels the offer.</p>
+          : <nav aria-label="Handoff">
+            {button('offer', 'Offer handoff')}
+            <span>The learner has one minute to open this lesson on another screen and accept.</span>
+          </nav>)}
       {state === 'completed' ? <p>Lesson finished. Completion credit is reviewed separately.</p> :
         canDirect && control === 'mine' ? pending ? <nav aria-label="Activity receipt">
           <p role="status">Waiting for the activity receipt.</p>
@@ -206,6 +241,7 @@ function Room({ api, sessionId }) {
             .map(action => button(action, labels[action]))}</nav> :
           <nav aria-label="Direction">
             <p>{control === 'busy' ? 'Another screen is directing.' : 'Observing'}</p>
+            {snapshot.handoff?.token && button('redeem', 'Accept handoff')}
             {canDirect && (control === 'available' ? button('acquire', 'Take control') : local && button('takeover', 'Take over here'))}
           </nav>}
       {error && <p role="alert">{error}</p>}

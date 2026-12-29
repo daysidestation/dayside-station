@@ -46,7 +46,7 @@ export function InstructApp({ api, SchoolWorkspace }) {
   const schedule = !native && query.get('view') === 'schedule';
   const library = !native && query.get('view') === 'library';
   const selected = instructLocation(location, {
-    ...(view === 'live' && { lesson: null, liveAssignment: null }),
+    ...(view === 'live' && { lesson: null, liveAssignment: null, host: null }),
     ...(library && { libraryId: null, libraryNew: null }),
     ...(route?.learnerId && { participantId }), ...(route?.studyDay && { studyDay: day }),
   });
