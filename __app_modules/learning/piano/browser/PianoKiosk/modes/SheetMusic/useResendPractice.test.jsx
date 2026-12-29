@@ -39,6 +39,23 @@ it('sends held results at the start and again when the screen comes back on, and
   expect(request).toHaveBeenCalledTimes(3);
 });
 
+it('the screen coming on during a send does not start a second one', async () => {
+  const storage = await held();
+  let answer;
+  const request = vi.fn(() => new Promise((done) => { answer = () => done({ revision: 1, state: null }); }));
+  renderHook(() => useResendPractice('den', { request, storage }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  show('hidden');
+  show('visible');
+  show('visible');
+  await new Promise((done) => { setTimeout(done, 0); });
+  expect(request).toHaveBeenCalledTimes(1);
+  answer();
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request.mock.calls.map(([path]) => path.split('/').pop())).toEqual(['attempts', 'coach']);
+  answer();
+});
+
 it('sends nothing from a browser that is not the tablet', async () => {
   const request = vi.fn();
   renderHook(() => useResendPractice(null, { request, storage: { getItem: () => null } }));
