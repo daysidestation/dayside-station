@@ -657,9 +657,10 @@ export class PlaySharedMedia {
    * plays the file or the stream itself.
    * `origin`, when given, is who asked for the load (a link played from the household
    * site names its own device); without it the load is a share from a phone.
+   * `startSeconds`: where the page it came from had got to; it wins over a time in the link. A playlist starts as it always does.
    * @returns {{ kind: 'video'|'playlist', provider: string, jobId?: string, target: string }}
    */
-  accept({ url, target, username = null, inputId = null, origin = null, features = [], details = null, page = null }) {
+  accept({ url, target, username = null, inputId = null, origin = null, features = [], startSeconds = null, details = null, page = null }) {
     let found = this.#recognize(url);
     if (!found) throw new Error('not a video link any source recognises');
     // A phone build that does not advertise playlist support takes a video in a playlist as the video.
@@ -671,7 +672,7 @@ export class PlaySharedMedia {
     if (found.playlistId && typeof found.source.playlist === 'function') {
       return this.#acceptPlaylist({ url, found, target, username, inputId, origin });
     }
-    return this.#acceptOne({ url, found, target, username, inputId, origin, load: true, details, page });
+    return this.#acceptOne({ url, found: startSeconds ? { ...found, startSeconds } : found, target, username, inputId, origin, load: true, details, page });
   }
 
   #acceptOne({ url, found, target, username, inputId, origin, load, playlist = null, details = null, page = null }) {

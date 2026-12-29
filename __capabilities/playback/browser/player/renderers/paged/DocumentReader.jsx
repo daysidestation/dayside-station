@@ -8,6 +8,7 @@ import { useReadingActivity } from '../../useReadingActivity.js';
 import { aspectOf, columnsFor, drawnSizes, groupOf, groupPages, nearbyPages } from './pageLayout.js';
 import { initialView, pageView } from './pageView.js';
 import PageBrowser from './PageBrowser.jsx';
+import { PageImage } from './PageImage.jsx';
 import { isFar } from './isFar.js';
 import { readerKey } from './readerKey.js';
 import { useBoxSize } from './useBoxSize.js';
@@ -47,15 +48,10 @@ const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const isField = (node) => node instanceof HTMLElement
   && (node.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName));
 
-/** A page image at the width it is drawn; the server snaps it to the size it keeps. */
-function sizedUrl(url, width) {
-  if (!(width > 0)) return url;
-  return `${url}${url.includes('?') ? '&' : '?'}w=${Math.ceil(width)}`;
-}
-
-function useManifest(manifestUrl) {
+function useManifest(manifestUrl, source) {
   const [state, setState] = useState({ manifest: null, failed: false });
   useEffect(() => {
+    if (source) return undefined;
     if (!manifestUrl) { setState({ manifest: null, failed: true }); return undefined; }
     const request = new AbortController();
     setState({ manifest: null, failed: false });
@@ -71,8 +67,8 @@ function useManifest(manifestUrl) {
       }
     })();
     return () => request.abort();
-  }, [manifestUrl]);
-  return state;
+  }, [manifestUrl, source]);
+  return source ?? state;
 }
 
 function placeText(pages, pageCount, range) {
@@ -91,7 +87,8 @@ function placeText(pages, pageCount, range) {
  *
  * @param {Object} props
  * @param {string} props.contentId
- * @param {string} props.manifestUrl
+ * @param {string} [props.manifestUrl]
+ * @param {{manifest: object|null, failed: boolean|string}} [props.source] - A manifest made here instead (a PDF), and why there is none
  * @param {number} [props.page] - Page to open at
  * @param {[number, number]} [props.range] - The article's first and last page
  * @param {number} [props.savedPage] - Where this document was left
@@ -99,8 +96,8 @@ function placeText(pages, pageCount, range) {
  * @param {{current: Function|null}} [props.controlRef] - Receives the control function
  * @param {Function} [props.onPlace] - Told the place whenever it changes, and whether a page was turned to get there
  */
-export default function DocumentReader({ contentId, manifestUrl, page: openPage, range: openRange, savedPage, clear, controlRef, onPlace }) {
-  const { manifest, failed } = useManifest(manifestUrl);
+export default function DocumentReader({ contentId, manifestUrl, source, page: openPage, range: openRange, savedPage, clear, controlRef, onPlace }) {
+  const { manifest, failed } = useManifest(manifestUrl, source);
   const [stage, box, stageNode] = useBoxSize();
   const far = isFar(box);
   const [view, dispatch] = useReducer(pageView, initialView);
@@ -460,7 +457,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   }, [settled, manifest]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { started.current = null; }, []);
 
-  if (failed) return <div className="paged-reader paged-reader--placeholder paged-reader--document"><p role="status">Document unavailable</p></div>;
+  if (failed) return <div className="paged-reader paged-reader--placeholder paged-reader--document"><p role="status">{typeof failed === 'string' ? failed : 'Document unavailable'}</p></div>;
   if (!manifest || page == null) return <div className="paged-reader paged-reader--placeholder paged-reader--document"><p role="status">Loading…</p></div>;
 
   const widthFit = view.fit === 'width';
@@ -498,8 +495,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
             const shownPage = manifest.pages[index - 1];
             return broken.has(index)
               ? <p key={index} className="document-reader__missing">Page unavailable</p>
-              : <img key={index} draggable={false} style={groupSizes?.[i]} alt={shownPage.description || shownPage.label || `Page ${index}`}
-                  src={sizedUrl(shownPage.url, wanted(groupSizes?.[i]))}
+              : <PageImage key={index} page={shownPage} width={wanted(groupSizes?.[i])} style={groupSizes?.[i]} alt={shownPage.description || shownPage.label || `Page ${index}`}
                   onLoad={({ currentTarget }) => {
                     // Unpacked now, so showing it later costs nothing.
                     currentTarget.decode?.().catch(() => {});

@@ -91,6 +91,9 @@ public class DeviceActivitiesTest {
                 JSONObject row = rows.getJSONObject(k), said = says.optJSONObject(row.getString("id"));
                 if ("media.playback".equals(row.getString("schema"))) session = row.getJSONObject("payload");
                 if (said == null) continue;
+                if ("media.slideshow".equals(row.getString("schema"))) {
+                    assertFalse("its player is not listed beside it",DeviceActivities.read(page).lines(0).contains("\n\n"));
+                }
                 assertEquals(name,said.getString("title"),DeviceActivities.title(row,0));
                 assertEquals(name,said.getString("line"),DeviceActivities.line(row));
                 assertEquals(name,said.optString("next"),DeviceActivities.next(row));
@@ -109,6 +112,13 @@ public class DeviceActivitiesTest {
             assertEquals(name,String.valueOf(offered.optJSONArray("player")),String.valueOf(shown.optJSONArray("actions")));
             assertEquals(name,String.valueOf(offered.optJSONArray("document")),
                     String.valueOf(reading == null ? null : reading.optJSONArray("actions")));
+            JSONArray may = c.optJSONArray("controls"), has = new JSONArray();
+            JSONObject offer = remote.session("device").optJSONObject("controls");
+            JSONArray items = offer == null ? new JSONArray() : offer.getJSONArray("items");
+            for (int k=0; k<items.length(); k++) {
+                has.put(items.getJSONObject(k).getString("label") + (items.getJSONObject(k).optBoolean("confirm") ? " (asks first)" : ""));
+            }
+            assertEquals(name,String.valueOf(may == null ? new JSONArray() : may),has.toString());
             JSONObject top = says.getJSONObject(c.getString("expectedPrimaryId"));
             if (!top.isNull("picture")) assertEquals(name,top.getString("picture"),shown.getJSONObject("currentItem").getString("thumbnail"));
         }

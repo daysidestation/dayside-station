@@ -7,7 +7,7 @@ import { chapterTarget } from '../../../../../__capabilities/playback/browser/ch
 //   centre: prev · back 10 s · play/pause (filled) · forward 10 s · next;
 //   end:    volume (slider on a pointer device, −/+ on touch, never both) ·
 //           (a long press on volume opens a screen's mix: the Sound sheet) ·
-//           subtitles/audio · ⚙ (Speed, then the caller's settings) ·
+//           subtitles/audio · speed, or ⚙ (Speed, then the caller's settings) ·
 //           Play on… (the caller's) · More ⋯ (Stop, then the caller's items).
 // Every command is issued through the selected session controller. The
 // optional command adapter lets Peek retain its pending-state policy without
@@ -375,7 +375,8 @@ export function TransportBar({
   // asked track meanwhile (TrackButtons).
   const trackWords = useTrackIntent(target).words;
   const showSpeed = adjustableNonMusic(snapshot);
-  const showSettings = showSpeed || (settingsItems && session.controller?.quality?.setOverrides && supportsPlaybackQuality(currentItem));
+  // ⚙ holds Speed with the caller's own settings; Speed alone is a button of its own.
+  const hasMoreSettings = Boolean(settingsItems && session.controller?.quality?.setOverrides && supportsPlaybackQuality(currentItem));
   const speedCapability = capabilities?.speed;
   const canSetRate = typeof config.setPlaybackRate === 'function'
     && speedCapability?.available !== false;
@@ -482,6 +483,7 @@ export function TransportBar({
     </div>
   );
   const askStop = (event) => guardStop((opts) => runCommand('stop', () => transport.stop?.(opts)), moreItems ? moreRef.current : event.currentTarget);
+  const stepRate = () => runCommand('setPlaybackRate', () => config.setPlaybackRate?.(nextRate(rate)));
   const speedReasonId = `np-rate-reason-${targetKey}`;
 
   return (
@@ -550,11 +552,30 @@ export function TransportBar({
         </div>
 
         <div className="np-bar-end">
-          {/* Speed is rare: it lives in the ⚙ menu; the bar shows it only when it is not 1×. */}
-          {showSpeed && rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
+          {/* Inside the ⚙ menu speed is out of sight, so the bar shows it when it is not 1×. */}
+          {showSpeed && hasMoreSettings && rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
           {!compact && volumeControl}
           <TrackButtons target={target} snapshot={snapshotOverride} />
-          {showSettings && <ActionMenu
+          {showSpeed && !hasMoreSettings && <ActionIcon
+            data-testid="np-rate"
+            className="np-icon-btn np-rate-alone"
+            variant="subtle"
+            color="gray"
+            size={44}
+            radius="xl"
+            data-intent={rateIntentAttr}
+            aria-label={`Playback speed: ${playbackRateLabel(rate)}`}
+            aria-describedby={controlsAvailable && !canSetRate ? speedReasonId : undefined}
+            title={controlsAvailable && !canSetRate ? speedUnavailableReason : 'Playback speed'}
+            disabled={!controlsAvailable || !canSetRate || isPending('setPlaybackRate')}
+            onClick={stepRate}
+          >
+            {playbackRateLabel(rate)}
+          </ActionIcon>}
+          {showSpeed && !hasMoreSettings && controlsAvailable && !canSetRate && (
+            <span id={speedReasonId} className="media-sr-only np-control-unavailable">{speedUnavailableReason}</span>
+          )}
+          {hasMoreSettings && <ActionMenu
             position="top-end"
             withinPortal={false}
             shadow="md"
@@ -582,7 +603,7 @@ export function TransportBar({
               closeMenuOnClick={false}
               disabled={!controlsAvailable || !canSetRate || isPending('setPlaybackRate')}
               rightSection={<span className="np-menu-aside" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
-              onClick={() => runCommand('setPlaybackRate', () => config.setPlaybackRate?.(nextRate(rate)))}
+              onClick={stepRate}
             >
               <span className="np-more-label">Speed</span>
               {controlsAvailable && !canSetRate && (

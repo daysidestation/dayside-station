@@ -108,7 +108,7 @@ test('Media dismisses first-use and cast settings before Browse Back', async ({ 
   // Pointer dismissal should keep the focus chosen by the new click.
   await cast.click();
   await expect(preferences).toBeVisible();
-  const search = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const search = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   await search.click();
   await expect(preferences).toBeHidden();
   await expect(search).toBeFocused();

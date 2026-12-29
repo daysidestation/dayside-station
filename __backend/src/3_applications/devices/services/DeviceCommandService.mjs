@@ -12,6 +12,8 @@
  *   'in_use'     refused; `reason` says what is on
  *   'offline'    the device is not in touch now
  *   'unsupported' this device does not take that command
+ *
+ * `controls` and `do` are for the app that is on, not the machine: what it offers to have done, and one of those.
  */
 const IN_USE_MS = 5 * 60_000;
 
@@ -31,6 +33,7 @@ export class DeviceCommandService {
   #isRemote;
   #nowPlaying;
   #lastUse;
+  #app;
   #clock;
   #logger;
 
@@ -43,13 +46,16 @@ export class DeviceCommandService {
    *   somebody would lose: `showing` is a document, a game or a picture that is open. Null for an app merely running
    * @param {(deviceId: string, sinceMs: number) => Promise<string|null>} deps.lastUse what somebody last did on it in
    *   that time, in words, or null. Throws when that cannot be read.
+   * @param {{ controls(deviceId): { activityId: string, on: string|null, controls: object[] }|null,
+   *   run(deviceId, { activityId, action, by }): Promise<{ ok: boolean, error?: string, code?: string }> }} [deps.app]
    */
-  constructor({ reports, remote = null, isRemote = () => false, nowPlaying = () => null, lastUse, clock = Date, logger = null }) {
+  constructor({ reports, remote = null, isRemote = () => false, nowPlaying = () => null, lastUse, app = null, clock = Date, logger = null }) {
     this.#reports = reports;
     this.#remote = remote;
     this.#isRemote = isRemote;
     this.#nowPlaying = nowPlaying;
     this.#lastUse = lastUse;
+    this.#app = app;
     this.#clock = clock;
     this.#logger = logger;
   }
@@ -80,6 +86,11 @@ export class DeviceCommandService {
   }
 
   async run({ deviceId, action, params = {}, interrupt = false, by = null }) {
+    if (this.#app && ['controls', 'do'].includes(action)) {
+      const { activityId = null, on = null, controls = [] } = this.#app.controls(deviceId) ?? {};
+      return action === 'controls' ? { state: 'done', result: { on, controls } }
+        : this.#doInApp({ deviceId, activityId, control: controls.find(({ id }) => id === params?.control), confirmed: params?.confirmed === true, by });
+    }
     const command = Object.hasOwn(DEVICE_COMMANDS, action) ? DEVICE_COMMANDS[action] : null;
     if (!command || !this.commands(deviceId).includes(action)) return { state: 'unsupported', commands: this.commands(deviceId) };
     const latest = this.#reports.latest(deviceId);
@@ -98,6 +109,14 @@ export class DeviceCommandService {
     this.#logger?.[answer.state === 'done' ? 'info' : 'warn']?.('device.command.answered', { deviceId, action, by, interrupt,
       state: answer.state, error: answer.error ?? null, tookMs: this.#clock.now() - startedAt });
     return answer;
+  }
+
+  async #doInApp({ deviceId, activityId, control, confirmed, by }) {
+    if (!control || control.available === false) return { state: 'failed', error: 'What is on does not offer that now' };
+    if (control.confirm && !confirmed) return { state: 'failed', error: `"${control.label}" has to be confirmed` };
+    const answer = await this.#app.run(deviceId, { activityId, action: control.id, by });
+    this.#logger?.[answer?.ok ? 'info' : 'warn']?.('device.command.app', { deviceId, control: control.id, by, ok: answer?.ok === true, code: answer?.code ?? null });
+    return answer?.ok ? { state: 'done', result: { done: control.id } } : { state: 'failed', error: answer?.error ?? 'The screen did not do it' };
   }
 
   async #onRemote(deviceId, action, by) {

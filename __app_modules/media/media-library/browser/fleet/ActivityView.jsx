@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useReducer, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { progressOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
-import { isScreenItself, pictureOf } from '../../../../../shared/contracts/device-activity/registry.mjs';
+import { isPlayerOfAnother, isScreenItself, pictureOf } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { currentAt } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
-import { activityLine, activityNext, activityTitle as title, joinParts as join } from '../../../../../frontend/src/lib/deviceActivity/activityTitle.js';
+import { activityTitle as title, joinParts as join } from '../../../../../shared/contracts/device-activity/title.mjs';
+import { activityLine, activityNext } from '../../../../../frontend/src/lib/deviceActivity/activityLine.js';
 
 const measure = (value, unit) => Number.isFinite(value) ? value + ' ' + unit : null;
 
@@ -77,7 +78,7 @@ function Details({ entry, readAt }) {
 export function ActivityView({ snapshot, compact = false }) {
   const { status, lastContactAt } = snapshot;
   const readAt = useMemo(() => Date.now(), [snapshot]);
-  const activities = useFreshActivities(snapshot).filter(entry => !isScreenItself(entry));
+  const activities = useFreshActivities(snapshot).filter(entry => !isScreenItself(entry) && !isPlayerOfAnother(entry));
   const primary = activities.find(e => e.primary);
   const age = lastContactAt == null ? null : Math.max(0, Math.floor((Date.now() - lastContactAt) / 1000));
   const offline = status?.reachable === false;

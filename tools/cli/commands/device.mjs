@@ -5,8 +5,6 @@
  * sign in to a device or know its address. The device list is the same answer as Admin's Devices page.
  * Keys come from the server's own `screen-key` and `device-keys` tools.
  */
-import { randomUUID } from 'node:crypto';
-import { controlsOf } from '../../../shared/contracts/device-activity/contexts.mjs';
 import { progressText } from '../../../frontend/src/lib/deviceActivity/progress.js';
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -174,9 +172,6 @@ const condition = device => ({ id: device.id, name: device.name, connection: dev
 /** The station's own answer about what each device can do, by id. */
 const flagsById = async deps => Object.fromEntries((await read(deps, '/api/v1/device')).devices.map(row => [row.id, row.capabilities]));
 
-/** What a screen is doing, in full. */
-const onNow = async (deps, id) => (await read(deps, `/api/v1/device/${id}/activities?version=1&view=detail`)).activities.find(row => row.primary);
-
 const ACTIONS = {
   async list(_args, deps, { role }) {
     const [{ at, devices }, flags] = await Promise.all([read(deps, '/api/v1/fleet/devices'), flagsById(deps)]);
@@ -227,16 +222,10 @@ const ACTIONS = {
   on: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/on`) }),
   off: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/off`) }),
   async controls([id], deps) {
-    const entry = await onNow(deps, id);
-    return { id, on: entry?.label ?? null, controls: controlsOf(entry) };
+    return { id, ...await command(deps, id, 'controls') };
   },
   async do([id, control], deps, { confirm }) {
-    const entry = await onNow(deps, id);
-    if (!controlsOf(entry).some(row => row.id === control)) throw new Error(`Nothing on it takes "${control}" now. See: dscli device controls ${id}`);
-    const answer = await get(deps, `/api/v1/device/${id}/activity-control`,
-      { body: { commandId: randomUUID(), activityId: entry.id, action: control, ...(confirm === true && { confirmed: true }) } });
-    if (answer.ok !== true) throw Object.assign(new Error(answer.error), { status: answer.status });
-    return { id, done: control };
+    return { id, ...await command(deps, id, 'do', { params: { control, confirmed: confirm === true } }) };
   },
   async keys([id], deps) {
     const { screens, keys, unread } = await trustFacts({ ...deps, queryLogs: async () => [{}] });

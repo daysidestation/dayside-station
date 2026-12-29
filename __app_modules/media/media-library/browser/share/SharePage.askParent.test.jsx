@@ -45,7 +45,7 @@ it('an unsigned visitor asks a parent with one tap and follows the ask to Zoom o
   expect(document.body.textContent).not.toContain('SECRETPASS');
   fireEvent.click(button);
 
-  await screen.findByText('Waiting for Pat to approve on their phone…');
+  await screen.findByText('Waiting for Pat to approve on their phone…', { selector: '[role=status]' });
   const post = calls.find(c => c.method === 'POST');
   expect(post.path).toBe('/api/v1/meeting-approvals/screens/livingroom-tv/asks');
   expect(post.body).toEqual({ approverId: 'pat', url: invitation });   // the invitation travels in the body only

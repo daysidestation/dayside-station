@@ -71,12 +71,16 @@ describe('device registry sources', () => {
     const asked = [];
     const service = activities => ({ summary: (id, reader) => { asked.push([id, reader]); return { activities }; } });
     const pages = { kind: 'pages', unit: 'pages', current: 4, total: 52, to: 5 };
-    expect(nowOn(service([{ schema: 'reading.session', label: 'Reading', payload: { title: 'A magazine' }, progress: [pages] }]), 'den-tv'))
+    expect(nowOn(service([{ schema: 'reading.session', version: 1, label: 'Reading', payload: { title: 'A magazine' }, progress: [pages] }]), 'den-tv'))
       .toEqual({ state: 'showing', title: 'A magazine', image: null, progress: pages });
-    const film = state => service([{ schema: 'media.playback', label: 'A film', payload: { state, currentItem: { title: 'A film', thumbnail: '/a.jpg' } } }]);
+    const film = state => service([{ schema: 'media.playback', version: 1, label: 'A film', payload: { state, currentItem: { title: 'A film', thumbnail: '/a.jpg' } } }]);
     expect(nowOn(film('buffering'), 'den-tv')).toEqual({ state: 'playing', title: 'A film', image: '/a.jpg', progress: null });
     expect(nowOn(film('ended'), 'den-tv')).toBeNull();
     expect(nowOn(service([]), 'den-tv')).toBeNull();
+    expect(asked[0][1].fullQueue).toBe(true); // which photo of a slideshow is up
+    // It names things as every other viewer does.
+    const score = { schema: 'piano.practice', version: 1, label: 'Piano practice', payload: { instrument: 'Piano', performing: false, exercise: 'A small tune' } };
+    expect(nowOn(service([score]), 'den-tv').title).toBe('Piano · A small tune');
     expect(nowOn(service([{ schema: 'scene.display', label: 'den', payload: { sceneId: 'den' } }]), 'den-tv')).toBeNull();
     const app = appId => service([{ schema: 'app.running', label: appId, payload: { appId } }]);
     expect(nowOn(app('screen'), 'den-tv')).toBeNull();

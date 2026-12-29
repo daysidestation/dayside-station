@@ -127,6 +127,10 @@ export const pictureOf = e => e?.payload?.currentItem?.thumbnail || e?.payload?.
 /** A screen always says that its own page is open. That is where it rests, and nothing a person has put on. */
 export const isScreenItself = e => e?.schema === 'app.running' && e.payload?.appId === 'screen';
 
+/** The player that puts up another activity's pictures, such as a slideshow's. It is worked, never listed beside it. */
+export const isPlayerOfAnother = e => e?.schema === 'media.playback'
+  && !!e.contexts?.some(c => c.schema === 'sharedSession' && c.payload.role === 'visual' && c.payload.activityId !== e.id);
+
 function priority(e) {
   if (e.schema === 'app.running') return e.foreground || e.focused ? 1 : 0;
   return e.focused || (e.schema === 'media.playback' && e.foreground) ? 2 : 0;

@@ -138,14 +138,16 @@ final class DeviceActivities {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < activities.length(); i++) {
             JSONObject row = activities.optJSONObject(i);
-            if (row == null) continue;
+            JSONObject shared = context(row,"sharedSession");
+            // The player that puts up a slideshow's pictures is worked, never listed beside it (isPlayerOfAnother, registry.mjs).
+            if (row == null || shared != null && "visual".equals(shared.optString("role"))) continue;
             if (text.length() > 0) text.append("\n\n");
             text.append(render(row,true,now));
         }
         return text.toString();
     }
 
-    /** What an activity is, in a few words, as every other viewer says it (activityTitle.js). A kind from a later version gives its label. */
+    /** What an activity is, in a few words, as every other viewer says it (title.mjs). A kind from a later version gives its label. */
     static String title(JSONObject row, long now) {
         String label = row.optString("label","Activity");
         JSONObject p = row.optJSONObject("payload");
@@ -208,7 +210,7 @@ final class DeviceActivities {
         return at >= 0 && at <= now && now - at < 10000;
     }
 
-    /** What stands below the title: its state, how far it is, and the part of it that is on (activityLine, activityTitle.js). */
+    /** What stands below the title: its state, how far it is, and the part of it that is on (activityLine.js). */
     static String line(JSONObject row) {
         StringBuilder out = new StringBuilder();
         if (playback(row)) append(out,row.optJSONObject("payload").optString("state"));

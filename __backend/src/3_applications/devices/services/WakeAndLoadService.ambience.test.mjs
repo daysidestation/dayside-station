@@ -53,7 +53,7 @@ describe('guarded ambience delivery', () => {
   it('sends a warm display envelope and does not reload the page', async () => {
     const device = { hasCapability: () => false,
       prepareForContent: vi.fn().mockResolvedValue({ok:true,coldRestart:false}), loadContent:vi.fn() };
-    const gateway = { publishProgress() {}, screenSubscriberCount:()=>1, buildCommand: vi.fn(x=>x), publishScreenCommand:vi.fn(),
+    const gateway = { publishProgress: vi.fn(), screenSubscriberCount:()=>1, buildCommand: vi.fn(x=>x), publishScreenCommand:vi.fn(),
       awaitCommandAck:vi.fn().mockResolvedValue({ok:true}) };
     const logger = { debug() {}, info() {}, warn() {}, error() {} };
     const svc = new WakeAndLoadService({ ...testApplicationRuntime(), contentRequiresCamera:()=>false,
@@ -61,6 +61,8 @@ describe('guarded ambience delivery', () => {
     expect(await svc.execute('tv',{display:'art:quiet'},{guardAmbience:()=>true,dispatchId:'scene',deferredRetry:false})).toMatchObject({ok:true,dispatchId:'scene'});
     expect(gateway.publishScreenCommand).toHaveBeenCalledWith('tv',expect.objectContaining({command:'display',commandId:'scene',params:{contentId:'art:quiet'}}));
     expect(device.loadContent).not.toHaveBeenCalled();
+    // A picture never plays, so its arrival is the last word on the start.
+    expect(gateway.publishProgress.mock.calls.at(-1)[0]).toMatchObject({ step: 'load', status: 'done', final: true });
   });
   it('fails a cold display when its mount acknowledgement times out', async () => {
     const device = {hasCapability:()=>false,prepareForContent:async()=>({ok:true,coldRestart:true}),loadContent:vi.fn().mockResolvedValue({ok:true})};

@@ -47,8 +47,8 @@ for (const width of [390, 1440]) {
     await expect(page.getByTestId('media-dock')).toBeVisible();
     const mobile = width === 390;
     const search = mobile
-      ? page.getByRole('searchbox', { name: 'Search media', exact: true })
-      : page.getByRole('textbox', { name: 'Search media…', exact: true });
+      ? page.getByRole('searchbox', { name: 'Search the library', exact: true })
+      : page.getByRole('textbox', { name: 'Search the library…', exact: true });
     await page.keyboard.press('/');
     await expect(search).toBeFocused();
     await page.keyboard.press('/');
@@ -75,7 +75,7 @@ test('Media Start fresh owns Escape before Browse Back and returns focus to Sett
   await expect(page).toHaveURL(/view=browse/);
   await expect(settings).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/\/media$/);
+  await expect(page).toHaveURL(/\/library$/);
 });
 
 
@@ -146,7 +146,7 @@ test('desktop Media closes results before Back when Escape restores input focus'
   await expect(browse).toHaveAttribute('aria-current', 'page');
   await expect(page).toHaveURL(/view=browse/);
 
-  const search = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const search = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   await search.fill(item.title);
   const results = page.getByRole('listbox');
   const more = page.getByRole('button', { name: 'More actions' });
@@ -180,7 +180,7 @@ test('desktop Media closes results before Back when Escape restores input focus'
   await expect(browse).toHaveAttribute('aria-current', 'page');
 
   await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/\/media$/);
+  await expect(page).toHaveURL(/\/library$/);
   await expect(home).toHaveAttribute('aria-current', 'page');
 });
 
@@ -369,7 +369,7 @@ test('phone Media gives More native Tab order and lets the destination picker di
   await expect(browse).toHaveAttribute('aria-current', 'page');
   const launcher = page.getByTestId('app-tab-search');
   await launcher.press('Enter');
-  const search = page.getByRole('searchbox', { name: 'Search media' });
+  const search = page.getByRole('searchbox', { name: 'Search the library' });
   await search.fill(item.title);
   const more = page.getByRole('button', { name: 'More actions' });
   await expect(more).toBeVisible();
@@ -451,7 +451,7 @@ test('phone Media gives focus to Search when the picked row is replaced during s
     await page.goto('/media');
     const launcher = page.getByTestId('app-tab-search');
     await launcher.press('Enter');
-    const search = page.getByRole('searchbox', { name: 'Search media' });
+    const search = page.getByRole('searchbox', { name: 'Search the library' });
     await search.fill(title);
     const initialMore = page.getByTestId('result-more-abs:7');
     const preferredMore = page.getByTestId('result-more-plex:43');

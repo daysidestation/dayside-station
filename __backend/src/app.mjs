@@ -476,7 +476,7 @@ import { createHarvestRouter } from "./4_api/v1/routers/harvest.mjs";
 import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
-import { createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
+import { controlsOn, createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
@@ -5344,6 +5344,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const readNow = (deviceId) => nowOn(deviceLivenessService.activityService, deviceId);
   const deviceCommands = createDeviceCommands({ reports: deviceReports, configService,
     readHeld: (deviceId) => heldOn(deviceLivenessService.activityService, deviceScreens.addressOf(deviceId)),
+    readControls: (deviceId) => controlsOn(deviceLivenessService.activityService, deviceId), sessions: sessionControlService,
     android: () => deviceRemoteAdministrationService, logger: rootLogger.child({ module: 'device-commands' }) });
   const deviceRegistry = createDeviceRegistry({
     eventBus, playbackHubContainer, dataService, configService, checkoutDirectory: __dirname, logger: rootLogger,

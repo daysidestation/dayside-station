@@ -41,7 +41,7 @@ function temperature(root = '/sys/class/hwmon') {
 /** This computer and the package it runs, as the device account sees them. `release` is the installed package's folder. */
 export function machine({ release, health: found = '/run/dayside-health', ports = '/sys/class/drm', run }) {
   run ??= (command, args, options = {}) => new Promise((done, fail) =>
-    execFile(command, args, { timeout: 15_000, maxBuffer: 8e6, ...options }, (error, stdout) => error ? fail(error) : done(stdout)))
+    execFile(command, args, { timeout: 15_000, maxBuffer: 8e6, ...options }, (error, stdout, stderr) => error ? fail(Object.assign(error, { stderr })) : done(stdout)))
   // Read once: the link moves when a newer package is installed, and this program is still the older one.
   const { target, units, userUnits } = JSON.parse(readFileSync(join(release, 'selection.json'), 'utf8'))
   const build = { form: 'linux', target: target.id, id: basename(realpathSync(release)) }
@@ -78,6 +78,7 @@ export function machine({ release, health: found = '/run/dayside-health', ports 
       try {
         const file = join(dir, 'screen.jpg')
         await run('bash', ['-c', '. "$1"; display_capture "$2"', '_', display, file], output ? { env: { ...process.env, KIOSK_OUTPUT: output } } : {})
+          .catch(error => { throw new Error(error.stderr?.trim().split('\n').at(-1) || error.message) })
         return { type: 'image/jpeg', data: readFileSync(file).toString('base64') }
       } finally { rmSync(dir, { recursive: true, force: true }) }
     },

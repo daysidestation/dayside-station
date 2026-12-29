@@ -108,7 +108,7 @@ for (const { entry, accepted, leaveRemote } of [
         if (leaveRemote === 'browse') {
           const primary = page.getByRole('navigation', { name: 'Primary' });
           await primary.getByRole('button', { name: 'Browse', exact: true }).click();
-          replacementUrl = /\/media\?view=browse$/;
+          replacementUrl = /\/library\?view=browse$/;
         } else {
           const switchScreen = async id => {
             await page.getByTestId('peek-switch').click();
@@ -117,7 +117,7 @@ for (const { entry, accepted, leaveRemote } of [
           await switchScreen('spare');
           await expect(page.getByRole('heading', { name: 'Spare screen', exact: true })).toBeVisible();
           await switchScreen('fixture');
-          replacementUrl = /\/media\?view=peek&deviceId=fixture$/;
+          replacementUrl = /\/library\?view=peek&deviceId=fixture$/;
         }
         await expect(page).toHaveURL(replacementUrl);
         if (leaveRemote === 'switch-back') {

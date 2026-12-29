@@ -21,17 +21,17 @@
 //     source, so a pick only changes the preferred destination; the chrome
 //     never says Cast or Play there (2026-08-21 review finding).
 import React from 'react';
-import { ActionIcon, Button, Loader, Switch } from '@mantine/core';
+import { ActionIcon, Button, Switch } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import {
-  IconBrowser, IconCheck, IconDeviceDesktop, IconDeviceLaptop, IconDeviceMobile,
-  IconDeviceTablet, IconDeviceTv, IconSpeakerphone, IconAlertCircle, IconMinus, IconPlus,
+  IconDeviceLaptop, IconDeviceMobile, IconAlertCircle, IconMinus, IconPlus,
   IconChevronDown, IconChevronRight,
 } from '@tabler/icons-react';
 import { useDispatchTargetPicker, HERE_ID } from "./useDispatchTargetPicker.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
-import { deviceName, deviceGlyph, deviceLocation, isMachineDeviceLabel } from "../fleet/deviceDisplay.js";
+import { deviceName, deviceLocation, isMachineDeviceLabel } from "../fleet/deviceDisplay.js";
+import { PickerRow, deviceRowIcon, metaLine } from "./PickerRow.jsx";
 import { pickerRowState, describeBusy } from "./castCopy.js";
 import { DispatchContext } from "./DispatchProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
@@ -46,15 +46,6 @@ import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { SCREEN_TOP_N } from "../fleet/screenRanking.js";
 import "./Cast.scss";
 
-const GLYPHS = {
-  tv: IconDeviceTv,
-  desktop: IconDeviceDesktop,
-  tablet: IconDeviceTablet,
-  speaker: IconSpeakerphone,
-  browser: IconBrowser,
-  phone: IconDeviceMobile,
-};
-
 /** This browser's own icon: a phone on a touch-only screen, else a laptop. */
 function hereGlyph() {
   try {
@@ -63,30 +54,9 @@ function hereGlyph() {
   return IconDeviceLaptop;
 }
 
-/** "Room · status", either half alone when the other is missing. */
-function metaLine(room, status) {
-  return [room, status].filter(Boolean).join(' · ');
-}
-
 /** "Play on" / "Cast to" — the words in front of a screen's name. */
 function verbOn(verb) {
   return verb === 'Cast' || verb === 'Hand off' ? `${verb} to` : `${verb} on`;
-}
-
-function ReplacePrompt({ id, what, confirmLabel, onConfirm }) {
-  return (
-    <div className="cast-row-confirm" role="status" data-testid={`cast-busy-warning-${id}`}>
-      <span className="cast-row-confirm__text">Replace {what}?</span>
-      <Button
-        size="compact-sm"
-        className="cast-row-confirm__go"
-        data-testid={`picker-replace-${id}`}
-        onClick={onConfirm}
-      >
-        {confirmLabel}
-      </Button>
-    </div>
-  );
 }
 
 /** Why a speaker row cannot take a film. */
@@ -153,53 +123,6 @@ export function RowVolume({ deviceId, name, volume }) {
   );
 }
 
-function PickerRow({
-  testId, Icon, name, meta, metaTone, usual = false, pressed, showCheck, pending, replaceWhat, confirmLabel,
-  onPress, onConfirm, autoFocus, statusTestId, busy = false, playingThis = false, disabled = false, trailing = null,
-  soundOnly = false,
-}) {
-  const statusId = React.useId();
-  return (
-    <div className={`cast-row${pending ? ' cast-row--asking' : ''}${pressed && showCheck ? ' cast-row--selected' : ''}${disabled || soundOnly ? ' cast-row--disabled' : ''}`}
-      data-state={busy ? 'busy' : playingThis ? 'playing-this' : metaTone}>
-      <PlainButton
-        data-testid={testId}
-        className="cast-row__button"
-        aria-pressed={showCheck ? pressed : undefined}
-        aria-expanded={replaceWhat ? pending : undefined}
-        aria-describedby={meta ? statusId : undefined}
-        aria-busy={busy || undefined}
-        disabled={disabled}
-        aria-disabled={soundOnly || undefined}
-        data-autofocus={autoFocus || undefined}
-        onClick={soundOnly ? undefined : onPress}
-      >
-        <Icon className="cast-row__icon" size={20} stroke={1.6} aria-hidden />
-        <span className="cast-row__text">
-          <span className="cast-row__name-line">
-            <span className="cast-row__name">{name}</span>
-            {usual && <span className="cast-row__usual" data-testid={`${testId}-usual`}>Usual</span>}
-          </span>
-          {meta && (
-            <span className={`cast-row__meta cast-row__meta--${metaTone}`} data-testid={statusTestId} id={statusId}>
-              {playingThis && <IconCheck size={14} stroke={2.2} aria-hidden className="cast-row__meta-check" />}
-              {meta}
-            </span>
-          )}
-        </span>
-        {busy && <Loader size={16} color="gray" className="cast-row__spinner" data-testid={`${testId}-busy`} aria-hidden />}
-        {showCheck && !busy && (
-          <span className="cast-row__check" aria-hidden>{pressed ? <IconCheck size={18} stroke={2.2} /> : null}</span>
-        )}
-      </PlainButton>
-      {trailing}
-      {pending && replaceWhat && (
-        <ReplacePrompt id={testId.replace(/^picker-(device-)?/, '')} what={replaceWhat} confirmLabel={confirmLabel} onConfirm={onConfirm} />
-      )}
-    </div>
-  );
-}
-
 function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect, onConfirm, autoFocus, sourceContentId, aimed, chooseOnly = false, soundOnly = false }) {
   // One install of a phone (`phone#<installId>`) reads its phone's own status.
   const fleetId = device.fleetId ?? device.id;
@@ -210,7 +133,7 @@ function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect,
   const busy = describeBusy(entry);
   const snap = entry?.offline ? null : entry?.snapshot;
   const showVolume = aimed && !status.busy && !!snap?.currentItem && ACTIVE_STATES.has(snap.state) && Number.isFinite(snap.config?.volume);
-  const Icon = GLYPHS[deviceGlyph(device)] ?? IconDeviceDesktop;
+  const Icon = deviceRowIcon(device);
   return (
     <PickerRow
       testId={`picker-device-${device.id}`}

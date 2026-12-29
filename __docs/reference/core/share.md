@@ -31,6 +31,11 @@ in the extension options. Reload any already-open YouTube tab. The toolbar butto
 for the current page in a popout under the button (Chrome asks once to allow the station's address there), or in a
 separate window when the person prefers that in Settings. Typing `ds`, a space and any text in the address bar opens the same view
 with that text. The context menu shares a link, selected text or the page. Nothing is sent or saved until the person confirms.
+**Play now** takes over from the page: the screen starts where the page's video had got to, and the page's video pauses once the
+screen has taken it. The extension reads this from the browser's own player element, so no site needs rules of its own
+(`page-media.js`). It starts at the beginning instead when the page has hardly begun or is all but over, when its video has
+another length than the one the station found (an advertisement, another clip), or when Chrome does not let it see the
+player, as in a frame from another site. A small separate window does neither: it has no page under it.
 While a screen plays what is being shared, the page shows that screen's controls in place of the send buttons, also when it is opened again later.
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
@@ -69,7 +74,8 @@ If the TV goes on or off while a share runs on that pair, the share ends and the
   **Note**, which says so, and there is no **Screen** tab.
   One tab is already chosen, the person can take another, and the text goes with them. A shared page's address does
   not go to **Food** (`takesLinks: false` in its `capture.js`): that box opens empty.
-  Tapping a screen sends; Enter or **Save** saves.
+  Tapping a screen sends; Enter or **Save** saves. The screens are the rows of the Library's own picker (`cast/PickerRow.jsx`),
+  and **Play now** on one that is busy asks before it replaces what is on.
 - What a media link was found to be is kept in this browser for a day (`linkMemory.js`, the last 20), so a second
   opening is complete at once while it is looked up again. Forgetting a link, or **Clear all**, clears it too. Meetings are never kept.
 - The share page does not know what a link is. It asks
@@ -250,7 +256,7 @@ devices:
 | `POST /api/v1/share/text` | A share for the default target. The body is the shared text (`text/plain`). It is a [quick-input intake](quick-input.md): same headers, answers, allowance and once-only rule |
 | `POST /api/v1/share/to/<target>/text` | The same, for one configured target, or for `phone` (see below) |
 | `GET /api/v1/share/targets` | `{ defaultTarget, targets: [{ id, label, device }], phone: true }`. `device` is the household device (`devices.yml` id) the target plays on, or `null` when no such device is configured (`shareTargetsView`). `phone: true` says this server takes a share for the phone itself (an older server omits it) |
-| `POST /api/v1/share/link` | A link played from the household site (Media's search). JSON only (`415` otherwise): `{ url, target, from?, play?, details? }`. `target` must be a configured screen target (`phone` is refused, `400 unknown target`), `url` http(s) of at most 2048 characters (`400 bad url`). The same handler as a share: `200 { kind, provider, jobId, target, attached? }`, `422 { error: 'unusable_input' }` for a link nothing handles. See "Played from Media's search" |
+| `POST /api/v1/share/link` | A link played from the household site (Media's search). JSON only (`415` otherwise): `{ url, target, from?, play?, startSeconds?, details? }`. `startSeconds` is where to start, and wins over a time in the link; a playlist ignores it. `target` must be a configured screen target (`phone` is refused, `400 unknown target`), `url` http(s) of at most 2048 characters (`400 bad url`). The same handler as a share: `200 { kind, provider, jobId, target, attached? }`, `422 { error: 'unusable_input' }` for a link nothing handles. See "Played from Media's search" |
 | `POST /api/v1/share/jobs/<job>/retry` | Body `{ target? }` (a configured target or `phone`; none means the job's own). Tries a share again, see Retry below |
 | `GET /api/v1/share/preview?url=<url>` | What a link is, before anything is shared: `{ kind: 'video', provider, title, channel, thumbnail, durationSec }`. Any field the source could not find is `null`, except `thumbnail`, which for a YouTube link is always set (see below). A link a handler takes but cannot describe is still `200`; a `200` with `title`, `channel` and `durationSec` all `null` means "no preview" for the client (show the first line of the shared text instead). `404 { error: 'no_handler' }` for a URL nothing handles, `400 { error: 'bad url' }` for a missing, malformed or non-http(s) URL. It never fetches the video and never starts a job |
 | `GET /api/v1/share/jobs/<job>` | `{ id, kind, state: downloading \| ready \| streaming \| failed, progress, title, channel, thumbnail, durationSec, failed, failure, target, stage, provenance: { provider, logo, accent } }`. `404 { state: 'gone' }` for a job nobody holds |

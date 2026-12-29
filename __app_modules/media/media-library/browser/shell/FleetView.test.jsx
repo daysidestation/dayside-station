@@ -101,6 +101,20 @@ describe('FleetView Play… affordance', () => {
     expect(screen.queryByTestId('fleet-takeover-office-tv')).toBeNull();
   });
 
+  it('calls a screen with a picture on it On, and one that only has an app open Idle', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'idle' }];
+    fleet.entries = { 'office-tv': { snapshot: { state: 'idle' } } };
+    const shows = (schema, payload) => new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(),
+      activities: [{ id: 'a', schema, version: 1, label: 'Something', primary: true, payload }] }]]);
+    fleet.activities = shows('art.display', { title: 'A field' });
+    const view = renderFleet();
+    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('On');
+    view.unmount();
+    fleet.activities = shows('app.running', { appId: 'kite' });
+    renderFleet();
+    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('Idle');
+  });
+
   it.each(readerCases.filter(c => c.actions))('offers the buttons the shared case names: $name', ({ snapshot, actions }) => {
     getController.mockReturnValue({ reading: { turn: vi.fn() }, transport: {} });
     fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing' }];

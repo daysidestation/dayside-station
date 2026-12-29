@@ -33,7 +33,9 @@ import { BuildMetadataSource } from '#adapters/runtime/BuildMetadataSource.mjs';
 import { RelayWatchdogFirmwareGateway } from '#adapters/hardware/firmware/EventBusFirmwareRelayGateways.mjs';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createBoardHealthPageReader } from '#adapters/hardware/boardHealthPage.mjs';
+import { activityTitle } from '../../../../shared/contracts/device-activity/title.mjs';
 import { pictureOf } from '../../../../shared/contracts/device-activity/registry.mjs';
+import { controlsOf } from '../../../../shared/contracts/device-activity/contexts.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import { stationLogs } from '#apps/devices/services/stationLogs.mjs';
 import { DeviceRegistryService } from '#apps/devices/services/DeviceRegistryService.mjs';
@@ -86,7 +88,7 @@ function reportRead(deviceId, readReport, readDisplays) {
 }
 
 /** The operator's list shows what a household screen shows; what is personal stays out of it. */
-const OPERATOR = { canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
+const OPERATOR = { fullQueue: true, canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
 
 /**
  * What is on a device, from the same record every other viewer reads (device-snapshot.md), or null when nothing is.
@@ -97,12 +99,11 @@ export function nowOn(activityService, deviceId) {
   // A screen's own page, a menu or the screensaver is what it shows when nothing is on.
   if (!entry || ['scene.display', 'navigation.browse'].includes(entry.schema)
     || (entry.schema === 'app.running' && ['screen', 'screensaver'].includes(entry.payload.appId))) return null;
-  const { payload, label, progress } = entry;
+  const { payload, progress } = entry;
   const playback = entry.schema === 'media.playback';
   if (playback && !['playing', 'paused', 'buffering'].includes(payload.state)) return null;
-  const item = payload.currentItem;
   return { state: !playback ? 'showing' : payload.state === 'paused' ? 'paused' : 'playing',
-    title: item?.title || payload.title || item?.contentId || label || null, image: pictureOf(entry), progress: progress?.[0] ?? null };
+    title: activityTitle(entry) || null, image: pictureOf(entry), progress: progress?.[0] ?? null };
 }
 
 /**
@@ -113,6 +114,13 @@ export function heldOn(activityService, deviceId) {
   const [entry] = activityService?.summary(deviceId, OPERATOR).activities ?? [];
   const lifecycle = entry?.contexts?.find(({ schema }) => schema === 'lifecycle')?.payload.state;
   return entry?.schema === 'app.running' || ['ended', 'failed'].includes(lifecycle) ? null : nowOn(activityService, deviceId);
+}
+
+/** What the app that is on offers to have done to it (its `controls`): only its name and those. Null for nothing on. */
+export function controlsOn(activityService, deviceId) {
+  const { activities = [] } = activityService?.page(deviceId, { ...OPERATOR, canControl: () => true }, 'detail') ?? {};
+  const entry = activities.find(({ primary }) => primary);
+  return entry ? { activityId: entry.id, on: entry.label ?? null, controls: controlsOf(entry) } : null;
 }
 
 /**

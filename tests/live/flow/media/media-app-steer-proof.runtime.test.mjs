@@ -30,7 +30,7 @@ test.setTimeout(420000);
 test.beforeAll(async ({ browser }) => { test.setTimeout(300000); await warmMedia(browser); });
 test.beforeEach(async ({ request, baseURL }) => { await resetHouseholdAt(request, baseURL); });
 
-// Speed sits behind ⚙ and Stop in More ⋯ (Now Playing ruling 2026-11-27).
+// Speed is in the bar, or behind ⚙ when there is a quality too, and Stop in More ⋯ (Now Playing ruling 2026-11-27).
 const TRANSPORT_IDS = ['np-prev', 'np-rew', 'np-toggle', 'np-ffw', 'np-next', 'np-settings', 'np-volume', 'np-more'];
 const queueTitles = (scope) => scope.locator('[data-testid^="queue-item-"] .queue-item-title');
 const queueIds = async (request, id = A) => (await receiverState(request, id))?.queue?.items?.map((i) => i.contentId) ?? [];
@@ -132,7 +132,7 @@ test('[STEER.1b/AC2] controls a screen cannot support are shown as unavailable w
   await expect(panel.getByText('LIVE', { exact: false }).first()).toBeVisible({ timeout: 30000 });
   await expect(panel.getByTestId('np-seek')).toHaveCount(0);
   await expect(panel.locator('.np-control-unavailable').filter({ hasText: /Live playback has no seekable position/ }).first()).toBeVisible();
-  // Speed (in ⚙): present, disabled, and says why.
+  // Speed: present, disabled, and says why.
   await expect(await rateControl(panel)).toBeDisabled();
   await expect(panel.locator('.np-control-unavailable').filter({ hasText: /speed is not supported/i }).first()).toBeVisible();
   await context.close();
