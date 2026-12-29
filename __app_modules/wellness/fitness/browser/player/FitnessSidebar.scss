@@ -459,6 +459,8 @@
         flex: 0 0 var(--rider-avatar);
       }
       .device-info { min-width: 0; }
+      // Keep the ellipsis clear of the corner trust button.
+      &.zone-untrusted .device-name { margin-right: 32px; }
       .device-info .device-name {
         font-size: clamp(14px, calc(var(--rider-card-height, 64px) * .2), 26px);
         overflow: hidden;

@@ -1,43 +1,8 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { buildKiosk, kioskSizes, samplePage } from '../kioskBrowser.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-// The bundle resolves react from the frontend workspace (this file sits six
-// levels under the repo root since the move into __app_modules).
-const frontend = path.resolve(here, '../../../../../../frontend');
 let browser, script, css;
-
-beforeAll(async () => {
-  const { build } = await import('esbuild');
-  const sass = await import('sass-embedded');
-  const sheets = new Set();
-  const built = await build({
-    stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client';
-      import Overlay from ${JSON.stringify(path.join(here, 'FullscreenVitalsOverlay.jsx'))};
-      let root;window.renderOverlay=()=>{root=createRoot(document.getElementById('content'));root.render(React.createElement(React.Fragment,null,React.createElement('div',{className:'fitness-video-shell',style:{position:'relative',width:'100%',height:'100%'}},React.createElement(Overlay,{visible:true})),React.createElement('button',{type:'button',className:'fitness-player__voice-memo-fab','aria-label':'Record voice memo'}))); };window.unmountOverlay=()=>root.unmount();`, resolveDir: frontend, loader: 'jsx' },
-    bundle: true, write: false, platform: 'browser', format: 'iife',
-    alias: { '@': path.join(frontend, 'src'), '@shared-contracts': path.resolve(frontend, '../shared/contracts') },
-    // From a worktree, files under __app_modules/ resolve bare imports upward
-    // to the ROOT node_modules, which has no react; frontend's tree does.
-    nodePaths: [path.join(frontend, 'node_modules')],
-    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"MODE":"test"}' },
-    plugins: [{ name: 'vitals-test-boundaries', setup(b) {
-      b.onResolve({ filter: /FitnessContext\.jsx$/ }, () => ({ path: 'context', namespace: 'mock' }));
-      b.onResolve({ filter: /lib\/api\.mjs$/ }, () => ({ path: 'api', namespace: 'mock' }));
-      b.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path: name }) => ({ contents: name === 'context'
-        ? 'export const useFitnessContext=()=>window.fixture;'
-        : 'export const DaysideMediaPath=()=>"data:image/svg+xml,<svg xmlns=\\"http://www.w3.org/2000/svg\\"/>";' }));
-      b.onLoad({ filter: /\.(scss|css)$/ }, ({ path: file }) => { sheets.add(file); return { contents: '' }; });
-    } }],
-  });
-  script = built.outputFiles[0].text;
-  const ordered = [...sheets].filter(p => !p.endsWith('FullscreenVitalsOverlay.scss'));
-  ordered.push(path.join(here, 'FullscreenVitalsOverlay.scss'),path.join(here,'../FitnessPlayer.scss'));
-  css = (await Promise.all(ordered.map(file => sass.compileAsync(file)))).map(r => r.css).join('\n');
-  const { chromium } = await import('playwright');
-  browser = await chromium.launch();
-}, 60000);
+beforeAll(async () => { ({ browser, script, css } = await buildKiosk()); }, 60000);
 afterAll(async () => { await browser?.close(); });
 
 async function mount(width, height, people = 6, equipment = 2, stacked = false) {
@@ -74,6 +39,13 @@ async function geometry(page) {
       hr:[...overlay.querySelectorAll('.circular-user-avatar')].map(box),
       equipment:[...overlay.querySelectorAll('.vital-rpm,.step-mat-tile')].map(box) };
   });
+}
+function expectNoOverlap(tiles) {
+  for (const [i, a] of tiles.entries()) {
+    for (const b of tiles.slice(i + 1)) {
+      expect(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y).toBe(true);
+    }
+  }
 }
 function expectFits(g) {
   const overlaps=g.fab.x < g.overlay.right && g.fab.right > g.overlay.x && g.fab.y < g.overlay.bottom && g.fab.bottom > g.overlay.y;
@@ -128,13 +100,35 @@ it('fits uneven stacks across rows at both anchors without overlapping portraits
       expect(await page.locator(".equipment-reading").count()).toBe(4);
       expect(await page.getByRole('button', { name: /bike-0 80 RPM Step Mat 50 SPM Punching Ball 1373 punches/ }).count()).toBe(1);
       expect(g.hr[4].y).toBeGreaterThan(g.hr[0].bottom);
-      for (const [i, a] of g.tiles.entries()) {
-        for (const b of g.tiles.slice(i + 1)) {
-          expect(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y).toBe(true);
-        }
-      }
+      expectNoOverlap(g.tiles);
       await overlay.press(anchor === 'right' ? 'Enter' : 'Space');
     }
     await page.waitForSelector('.anchor-right');
+  } finally { await page.close(); }
+});
+
+it.each(kioskSizes)('fits $count riders at $width × $height in both corners', async size => {
+  const page = await samplePage(browser, script, css, size, true);
+  try {
+    for (const anchor of ['right', 'left']) {
+      await page.waitForSelector('.anchor-' + anchor);
+      const g = await geometry(page);
+      expectFits(g);
+      expect(g.hr).toHaveLength(size.count);
+      expect(g.equipment).toHaveLength(1);
+      expect(await page.locator('.circular-user-avatar.inactive').count()).toBe(size.count > 1 ? 1 : 0);
+      expect(await page.locator('.vital-rider:has(.equipment-reading) .hr-value').innerText()).toBe('130');
+      const pills = page.locator('.equipment-reading');
+      expect(await pills.allTextContents()).toEqual(['82 RPM', '112 SPM', '1373 punches']);
+      expect(await page.locator('.vital-rider:has(.equipment-reading)').count()).toBe(1);
+      expect(await pills.evaluateAll(nodes => nodes.every(node => {
+        const box = node.getBoundingClientRect();
+        const value = node.querySelector('strong').getBoundingClientRect();
+        return value.height >= 9 && value.top >= box.top && value.bottom <= box.bottom &&
+          node.scrollWidth <= node.clientWidth && node.innerText.trim().length > 0;
+      }))).toBe(true);
+      expectNoOverlap(g.tiles);
+      await page.locator('.fullscreen-vitals-overlay').tap();
+    }
   } finally { await page.close(); }
 });
