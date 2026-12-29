@@ -87,6 +87,8 @@ const PAYING_DAY_STATE = { 'school-activity': 'served', 'section-day': 'served',
  */
 export function payoutMeta(line, learnerId = null) {
   const meta = { kind: line.kind ?? null, count: Number.isFinite(line.count) ? line.count : null };
+  // Preserve the activity at payment time, even if a later rule reuses this ID.
+  if (line.match?.activity) meta.activity = line.match.activity;
   const state = PAYING_DAY_STATE[line.kind];
   if (state) {
     meta.days = (line.evidence ?? []).filter((e) => e?.state === state && typeof e.day === 'string').map((e) => e.day).sort();
@@ -98,7 +100,10 @@ export function payoutMeta(line, learnerId = null) {
     // Beside `items`, in the same order.
     if (paid.some((e) => e.level != null)) meta.levels = paid.map((e) => e.level ?? null);
   }
-  if (line.kind === 'activity-variety') meta.games = (line.evidence ?? []).filter((e) => e?.game).map((e) => e.game);
+  if (line.kind === 'activity-variety') {
+    if (line.match?.activity === 'piano-certifications') meta.certifications = line.evidence.length;
+    else meta.games = (line.evidence ?? []).filter((e) => e?.game).map((e) => e.game);
+  }
   if (learnerId && CONTEST_KINDS.has(line.kind) && line.winners?.length > 1) {
     meta.share = { of: line.winners.length, with: line.winners.filter((id) => id !== learnerId) };
   }
@@ -185,7 +190,7 @@ export class PayoutService {
       return { minted: [], skipped: 0, held: 0, failed: 0, mode, ...(dryRun ? { wouldMint: [] } : {}) };
     }
     if (!this.#isUser(learnerId)) return { minted: [], skipped: 0, held: 0, failed: 0, mode, reason: 'not-a-user', ...(dryRun ? { wouldMint: [] } : {}) };
-    const result = await this.#preview.preview({ learnerId, week, ...(fresh ? { fresh: true } : {}) });
+    const result = await this.#preview.preview({ learnerId, week, ...(mode === 'live' && !dryRun ? { persistTerms: true } : {}), ...(fresh ? { fresh: true } : {}) });
     if (dryRun) {
       const out = await this.#pay(learnerId, result, 'dry-run', { quiet: true });
       return { ...out, mode };
@@ -194,13 +199,13 @@ export class PayoutService {
   }
 
   /** Every learner on the roster, from one roster read. A learner that fails is logged and skipped. */
-  async settleAll({ week = null } = {}) {
+  async settleAll({ week = null, fresh = false } = {}) {
     const mode = this.#mode();
     if (mode === 'off') {
       this.#logger.debug?.('economy.payout.off', { learnerId: null });
       return { learners: [], mode };
     }
-    const roster = await this.#preview.roster({ week });
+    const roster = await this.#preview.roster({ week, ...(fresh ? { fresh } : {}), ...(mode === 'live' ? { persistTerms: true } : {}) });
     const learners = [];
     for (const result of roster?.learners ?? []) {
       const { learnerId } = result;
@@ -288,7 +293,8 @@ export class PayoutService {
           }
           const award = currency === 'gems' ? line.prize : currency === 'pearls' && line.pearlGold
             ? { name: 'Pearl', gold: line.pearlGold } : null;
-          const meta = award ? { ...step.meta, weeklyAward: { ...award, week: weekId } } : step.meta;
+          const meta = award ? { ...step.meta, weeklyAward: { ...award, week: weekId } }
+            : currency === 'silver' && weekId ? { ...step.meta, earnedWeek: weekId } : step.meta;
           owed.push({ ref, evidenceRef: line.ref, currency, amount, kind, ruleId: line.ruleId, timeliness: line.timeliness ?? null, meta });
         }
       }

@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import base from '../../../_infrastructure/config/vitest.config.mjs';
-export default { ...base, cacheDir: path.join(tmpdir(), 'dayside-school-portal-vite'), optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime'] } };
+import { schoolRewardsFixture } from '../rewards-vite.mjs';
+
+export default schoolRewardsFixture(path.join(tmpdir(), 'dayside-portal-design-system-vite'));

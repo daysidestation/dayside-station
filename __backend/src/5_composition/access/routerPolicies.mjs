@@ -188,6 +188,9 @@ export function policyForHttp(method, path) {
   if (family === 'meeting-approvals') return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
   if (family === 'supervision') return policy(family, kind, { action: 'supervision.parent' });
   if (family === 'admin') {
+    if (method === 'POST' && path === '/api/v1/admin/economy/weekly-draw') {
+      return policy('economy', 'data', { action: 'admin.economy', authority: 'admin' });
+    }
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
     if (group === 'api-explorer') {
       if (read && route === 'catalog' && !detail) return policy('access', 'data', { id: 'explorer.view', delegated: true });
@@ -382,9 +385,13 @@ export function policyForHttp(method, path) {
       && ['adjust', 'deposit', 'earn'].includes(detail) && path.endsWith('/' + detail)) {
     return policy(family, kind, { action: 'economy.issuer.' + detail, authority: 'admin' });
   }
+  if (read && path === '/api/v1/economy/events') {
+    return policy('earnings', kind, { id: 'earnings.roster.rewards.read', authority: 'admin' });
+  }
   if (family === 'earnings' && read) {
     if (group === 'rules' && !route) return policy(family, kind, { action: 'earnings.rules' });
-    if (['preview', 'standings', 'rewards'].includes(group) && !route) {
+    if (group === 'rewards' && !route) return policy(family, kind, { id: 'earnings.roster.rewards.read', authority: 'admin' });
+    if (['preview', 'standings'].includes(group) && !route) {
       return policy(family, kind, { action: 'earnings.roster.' + group, authority: 'admin' });
     }
     if (group === 'workout' && route === ':sessionId' && (!detail || detail === 'paid')) {

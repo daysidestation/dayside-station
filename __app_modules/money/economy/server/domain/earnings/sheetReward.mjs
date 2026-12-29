@@ -126,5 +126,6 @@ export function sheetReward({ week, unit, mode } = {}) {
   const [line] = candidates;
   if (line.kind === 'section-day') return sectionDay(line, week);
   if (line.kind === 'section-week') return sectionWeek(line, week);
+  if (line.evidence?.some(item => item.unitId === unit.unitId)) return null;
   return unitRule(line, week);
 }

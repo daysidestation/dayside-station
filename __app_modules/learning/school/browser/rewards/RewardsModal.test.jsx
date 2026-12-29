@@ -1,99 +1,160 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AccessSessionContext } from '@/modules/Auth/useAccessSession.js';
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import { DaysideAPI } from '@/lib/api.mjs';
+import { wsService } from '@/services/WebSocketService.js';
+import { playCoinCue } from '@/lib/economy/coinCeremonyAudio.js';
 import RewardsModal from './RewardsModal.jsx';
+import RewardsChest from './RewardsChest.jsx';
 import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
-import { useSchoolCommands } from '../portal/useSchoolCommands.js';
-import { schoolApi } from '../schoolApi.js';
 
-vi.mock('../schoolApi.js', () => { const endpoints = { schoolApi: { earningsRoster: vi.fn(), boardCoins: vi.fn(), rewards: vi.fn(), stateGates: vi.fn() } }; return { ...endpoints, createSchoolApi: () => ({ ...endpoints.schoolApi }) }; });
+vi.mock('@/lib/api.mjs', async importOriginal => ({ ...await importOriginal(), DaysideAPI: vi.fn() }));
+vi.mock('@/services/WebSocketService.js', () => ({ wsService: { subscribeTopic: vi.fn(), onStatusChange: vi.fn() } }));
+vi.mock('@/lib/economy/coinCeremonyAudio.js', () => ({ playCoinCue: vi.fn() }));
+
 const learner = { id: 'one', name: 'Learner One' };
-const snapshot = {
-  learnerId: 'one', week: '2026-11-09', mode: 'live', silver: 24, gold: 3, rings: 1260,
-  rewards: { gems: [], pearls: 0, goals: [], contests: [], trophies: [], medallions: { bronze: 0, silver: 0, gold: 0 } },
+const session = { state: 'signed-in', householdId: 'home', accountId: 'user', personId: 'person-1', sessionId: 's' };
+const auth = { data: { householdId: 'home', sessionMode: 'scoped' } };
+const view = {
+  mode: 'live', learnerId: 'one', learners: [{ learnerId: 'one', name: learner.name }],
+  actions: ['earnings.history'], week: '2026-12-28', freshness: { fresh: false, asOf: '2026-12-29T10:00:00Z' },
+  wallet: { available: 24 }, period: { earned: 48 }, contests: [],
+  goals: [{ ruleId: 'music', label: 'Practice piano', contexts: ['piano'], progress: 2, target: 5, unit: 'days', state: 'pending', value: 1 }],
 };
+let page, wake;
+const bank = vi.fn();
+function Host({ kid = learner, account = session, scoped = false, sound }) {
+  const [open, setOpen] = useState(false);
+  const content = <>
+    <RewardsChest coinCeremony={{ sound }} name={kid.name} learnerId={kid.id} onOpen={() => setOpen(true)} />
+    {open && <RewardsModal learner={kid} onClose={() => setOpen(false)} onOpenBank={bank} idleMs={1000} />}
+  </>;
+  return <PublicAuthContext.Provider value={auth}><AccessSessionContext.Provider value={account}>
+    {scoped ? <SchoolSurfaceProvider surfaceId="small">{content}</SchoolSurfaceProvider> : content}
+  </AccessSessionContext.Provider></PublicAuthContext.Provider>;
+}
 beforeEach(() => {
   const proto = Object.getPrototypeOf(document.createElement('dialog'));
   vi.spyOn(proto, 'showModal').mockImplementation(function () { this.setAttribute('open', ''); });
   vi.spyOn(proto, 'close').mockImplementation(function () { this.removeAttribute('open'); });
-  vi.clearAllMocks();
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {} }));
+  vi.useFakeTimers();
+  page = { cursor: 'first', events: [] };
+  wsService.subscribeTopic.mockImplementation((topic, callback) => { if (topic === 'economy-rewards') wake = callback; return () => {}; });
+  DaysideAPI.mockImplementation(async path => path.includes('events') ? page : view);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
-
-describe('prepared personal Rewards Board', () => {
-  it('contains scoped rewards in the host and blocks background commands until close', () => {
-    const action = vi.fn(), close = vi.fn();
-    function Background() { useSchoolCommands({ enter: action }); return null; }
-    const view = render(<SchoolSurfaceProvider surfaceId="small"><Background /><RewardsModal learner={learner} snapshot={snapshot} onClose={close} idleMs={0} /></SchoolSurfaceProvider>);
-    const dialog = screen.getByRole('dialog');
-    expect(dialog.closest('[data-school-overlay="small"]')).toBeInTheDocument();
-    expect(dialog).toHaveAttribute('data-scoped', 'true');
-    fireEvent.keyDown(window, { key: 'Enter' });
-    expect(action).not.toHaveBeenCalled();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(close).toHaveBeenCalledTimes(1);
+afterEach(() => { cleanup(); localStorage.removeItem('dayside.station'); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+async function openChest() {
+  const chest = screen.getByRole('button', { name: /Open Learner/ });
+  fireEvent.pointerDown(chest, { pointerType: 'touch' });
+  await act(async () => fireEvent.click(chest));
+  return chest;
+}
+it.each([true,false])('Restore focus and protect history (scoped %s)', async scoped => {
+  render(<Host scoped={scoped} />);
+  const chest = await openChest();
+  expect(screen.getByText('Practice piano')).toBeVisible();
+  expect(chest).toHaveTextContent('24 Silver');
+  expect(screen.queryByText(/last available|out of date/)).toBeNull();
+  expect(DaysideAPI.mock.calls.filter(([url]) => !url.includes('events')).map(([url]) => url))
+    .toEqual(['api/v1/earnings/rewards?learnerId=one']);
+  expect(bank).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Practice piano'));
+  expect(screen.getByRole('button', { name: /Back/ })).toHaveFocus();
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(chest).toHaveFocus();
+});
+it('restarts idle dismissal on keyboard and touch activity', async () => {
+  render(<Host />);
+  const chest = await openChest();
+  for (const event of [fireEvent.keyDown, fireEvent.pointerDown]) {
+    act(() => vi.advanceTimersByTime(900));
+    event(screen.getByRole('dialog'), { key: 'Tab' });
+  }
+  act(() => vi.advanceTimersByTime(999));
+  expect(screen.getByRole('dialog')).toBeVisible();
+  act(() => vi.advanceTimersByTime(1));
+  expect(chest).toHaveFocus();
+});
+it('drops the prior goal and bank entry on learner swap even with a roster grant', async () => {
+  const root = render(<Host />);
+  await openChest();
+  fireEvent.click(screen.getByRole('button', { name: /Bank log/ }));
+  expect(bank).toHaveBeenCalledWith('one');
+  DaysideAPI.mockImplementation(async path => path.includes('events') ? page : {
+    ...view, learnerId: 'two', learners: [{ learnerId: 'two', name: 'Learner Two' }], goals: [], actions: ['earnings.roster.rewards.read'],
   });
-  it('renders immediately from memory: no requests, loaders, prose list or progress bars', () => {
-    const { container } = render(<RewardsModal learner={learner} snapshot={snapshot} onClose={vi.fn()} />);
-    expect(screen.getByText('24')).toBeTruthy(); expect(screen.getByText('3')).toBeTruthy();
-    expect(screen.getByText('Pearls')).toBeTruthy();
-    for (const method of Object.values(schoolApi)) expect(method).not.toHaveBeenCalled();
-  });
-
-  it('keeps the opening snapshot unchanged when background memory updates', () => {
-    const { rerender } = render(<RewardsModal learner={learner} snapshot={snapshot} onClose={vi.fn()} />);
-    rerender(<RewardsModal learner={learner} snapshot={{ ...snapshot, silver: 999, gems: [] }} onClose={vi.fn()} />);
-    expect(screen.getByText('24')).toBeTruthy(); expect(screen.queryByText('999')).toBeNull();
-  });
-
-  it('owns Escape and passes the selected child to the existing Bank log', () => {
-    const onClose = vi.fn(), onOpenBank = vi.fn(), parent = vi.fn();
-    window.addEventListener('keydown', parent);
-    try {
-      render(<RewardsModal learner={learner} snapshot={snapshot} onClose={onClose} onOpenBank={onOpenBank} />);
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Close rewards' }), { key: 'Escape' });
-      expect(onClose).toHaveBeenCalledTimes(1); expect(parent).not.toHaveBeenCalled();
-      fireEvent.mouseDown(screen.getByRole('button', { name: 'Bank log' }), { button: 0 });
-      expect(onOpenBank).toHaveBeenCalledWith('one');
-    } finally { window.removeEventListener('keydown', parent); }
-  });
-
-  it('has a stable unavailable state without invented zeroes and closes when idle', async () => {
-    vi.useFakeTimers(); const close = vi.fn();
-    render(<RewardsModal learner={learner} snapshot={{ ...snapshot, silver: null, gold: null, rings: null, rewards: null }} onClose={close} idleMs={1000} />);
-    expect(screen.queryByText('0')).toBeNull(); expect(screen.queryByText(/Loading/)).toBeNull();
-    await act(async () => vi.advanceTimersByTimeAsync(1000)); expect(close).toHaveBeenCalledTimes(1);
-  });
+  await act(async () => root.rerender(<Host kid={{ id: 'two', name: 'Learner Two' }} />));
+  expect(screen.queryByText('Practice piano')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Bank log/ })).toBeNull();
+});
+it('offers scoped sign-in without bank access for a face selection', async () => {
+  render(<Host account={{ state: 'signed-out' }} />);
+  await openChest();
+  fireEvent.click(screen.getByRole('button', { name: /Sign in/ }));
+  expect(screen.getByLabelText('Sign-in setup')).toBeVisible();
+  expect(DaysideAPI).not.toHaveBeenCalled();
+  expect(bank).not.toHaveBeenCalled();
+});
+it.each([[undefined, 1], ['none', 0], ['NoNe', 0], ['', 0]])('shows a repeated payment once and respects sound %j', async (sound, cues) => {
+  render(<Host sound={sound} />);
+  await act(async () => {});
+  const paid = { id: 'paid', type: 'silver.earned', transactionRef: 't', ruleId: 'math', occurredAt: new Date().toISOString(),
+    week: view.week, amount: 2, contexts: ['school'], subjects: ['one'] };
+  page = { cursor: 'next', events: [paid, paid] };
+  await act(async () => wake());
+  expect(screen.getByRole('status')).toHaveTextContent('2 Silver');
+  act(() => vi.advanceTimersByTime(8000));
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(playCoinCue).toHaveBeenCalledTimes(cues);
 });
 
-describe('rewards close gesture', () => {
-  it.each(['mouse', 'touch', 'pen'])('keeps the dialog until the %s press completes and accepts a later Log book click', (type) => {
-    function Fixture() {
-      const [open, setOpen] = React.useState(true);
-      const [books, setBooks] = React.useState(0);
-      return <><button onClick={() => setBooks(n => n + 1)}>Log book {books}</button>{open && <RewardsModal learner={learner} snapshot={snapshot} idleMs={0} onClose={() => setOpen(false)} />}</>;
-    }
-    render(<Fixture />);
-    const close = screen.getByRole('button', { name: 'Close rewards' });
-    fireEvent.pointerDown(close, { pointerType: type, isPrimary: true, button: 0 });
-    if (type === 'mouse') fireEvent.mouseDown(close, { button: 0 });
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.pointerUp(close, { pointerType: type, isPrimary: true, button: 0 });
-    fireEvent.mouseUp(close, { button: 0 });
-    fireEvent.click(close, { detail: 1 });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Log book 0' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Log book 0' }));
-    expect(screen.getByRole('button', { name: 'Log book 1' })).toBeTruthy();
-  });
+it('clears detail on an account change for the same learner', async () => {
+  const root = render(<Host />);
+  await openChest();
+  fireEvent.click(screen.getByText('Practice piano'));
+  expect(screen.getByRole('button', { name: /Back/ })).toBeVisible();
+  await act(async () => root.rerender(<Host account={{ ...session, sessionId: 'next' }} />));
+  expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
 });
 
-it('opens the six personal reward groups from memory, retaining the bank action', () => {
-  const rewards = { gems: ['race'], pearls: 0.25, goals: [], contests: [], trophies: [], medallions: { bronze: 4, silver: 2, gold: 0 } };
-  render(<RewardsModal learner={learner} snapshot={{ ...snapshot, rewards }} onClose={vi.fn()} onOpenBank={vi.fn()} />);
-  expect(document.querySelectorAll('.reward-collection__totals > div')).toHaveLength(6);
-  expect(screen.getByText('0.25')).toBeTruthy();
-  expect(screen.getByText('1,260 fitness rings this week')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Bank log' })).toBeTruthy();
-  for (const method of Object.values(schoolApi)) expect(method).not.toHaveBeenCalled();
+it('keeps the paired display on approved Silver without asking for credentials or history', async () => {
+  localStorage.setItem('dayside.station', '1');
+  vi.stubGlobal('__DAYSIDE_DEVICE_ID', 'school');
+  DaysideAPI.mockImplementation(async path => path.includes('events') ? page : {
+    ...view, actions: ['room.view'], wallet: { available: 0 }, goals: [],
+  });
+  render(<Host account={null} />);
+  const chest = await openChest();
+  expect(chest).toHaveTextContent('0 Silver');
+  expect(screen.queryByRole('button', { name: /Bank log|Sign in|Coin history/ })).toBeNull();
+  expect(screen.getByText(/personal device/)).toBeVisible();
+  expect(DaysideAPI.mock.calls.every(([path]) => /earnings\/rewards|economy\/events/.test(path))).toBe(true);
+});
+
+it('returns keyboard focus to the selected period after loading another week', async () => {
+  render(<Host />);
+  await openChest();
+  DaysideAPI.mockImplementation(async path => path.includes('events') ? page :
+    path.includes('week=') ? { ...view, week: '2026-12-21', goals: [] } : view);
+  const previous = screen.getByRole('button', { name: 'Previous' });
+  previous.focus();
+  await act(async () => fireEvent.click(previous));
+  expect(screen.getByRole('button', { name: 'Previous' })).toHaveFocus();
+  expect(screen.queryByText('Practice piano')).toBeNull();
+});
+
+it('keeps Escape inside School when the period selector disappears during a slow read', async () => {
+  render(<Host scoped />);
+  const chest = await openChest();
+  DaysideAPI.mockImplementation(async path => path.includes('week=') ? new Promise(() => {}) : view);
+  const previous = screen.getByRole('button', { name: 'Previous' });
+  previous.focus();
+  await act(async () => fireEvent.click(previous));
+  expect(screen.getByRole('button', { name: 'Close rewards' })).toHaveFocus();
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  expect(chest).toHaveFocus();
 });

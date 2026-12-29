@@ -264,8 +264,8 @@ export function boardColumns(count) {
 }
 
 export function piecePearlOffered(board, userId) {
-  if (board?.mode !== 'live' || !userId || userId === 'guest' || board.rewards?.legacy) return false;
-  return board.rewards?.personal?.[userId]?.goals?.some(goal =>
-    goal.activity === 'piano-whole-piece' && goal.target > goal.amount
+  if (board?.mode !== 'live' || !userId || userId === 'guest' || board.learnerId !== userId) return false;
+  return board.goals?.some(goal =>
+    goal.activity === 'piano-whole-piece' && goal.offeredAmount > goal.awardedAmount
     && ['pending', 'none'].includes(goal.state)) ?? false;
 }

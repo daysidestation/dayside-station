@@ -31,7 +31,7 @@ import { schoolActivities, goals, dailySilver } from '../../../portable/schoolRe
  *                    | space-invaders-score | hero-score | side-scroller-score | flashcards-score
  *   milestone        race-pb | glider-act | glider-bells | board-game-level | piano-rung | piano-piece
  *                    | piano-polish-gem | piano-polish-diamond | piano-whole-piece | perfect-sheet | cards-mastered | book-finished | rings-lifetime
- *   activity-variety game-variety
+ *   activity-variety game-variety | piano-certifications (default 5)
  *   debrief-day     each day's after-school debrief, by criterion  School × Day (completed | substantive | quiz-passed | teachable)
  *   debrief-week    every owed debrief done (late counts) or excused  School × Week
  *
@@ -67,7 +67,7 @@ export const ACTIVITIES = Object.freeze({
     'side-scroller-score', 'flashcards-score',
   ]),
   milestone: Object.freeze(['race-pb', 'glider-act', 'glider-bells', 'board-game-level', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'perfect-sheet', 'cards-mastered', 'book-finished', 'rings-lifetime']),
-  'activity-variety': Object.freeze(['game-variety']),
+  'activity-variety': Object.freeze(['game-variety', 'piano-certifications']),
 });
 const DEBRIEF_CRITERIA = ['completed', 'substantive', 'quiz-passed', 'teachable'];
 const SECTION_KINDS = new Set(['school-activity', 'section-day', 'section-week']);
@@ -311,7 +311,7 @@ function normalizeRule(rule, i) {
     out.days = days;
   }
   if (rule.kind === 'activity-variety') {
-    const count = rule.count ?? 4;
+    const count = rule.count ?? (match.activity === 'piano-certifications' ? 5 : 4);
     if (!Number.isInteger(count) || count < 2 || count > 10) fail(`${field}.count must be a whole number from 2 to 10`, `${field}.count`);
     out.count = count;
   }
@@ -470,6 +470,9 @@ function validateAwards(rules, users, awardsFrom) {
     for (const other of awards) {
       if (!awardsOverlap(other.rule, rule, awardsFrom)) continue;
       const both = `rules "${other.rule.id}" and "${rule.id}"`;
+      if (rule.match.activity === 'piano-certifications' && other.rule.match.activity === rule.match.activity) {
+        fail(`${both} both pay for piano certifications in the same week`, `rules[${i}]`);
+      }
       if (contest && other.contest === contest) fail(`${both} both pay a gem for the same contest (${contest}): end one before the other starts`, `rules[${i}]`);
       if (other.rule.award.category === category) fail(`${both} share the award.category "${category}": give each its own`, `rules[${i}].award.category`);
     }
@@ -493,6 +496,8 @@ export function validateRuleset(doc) {
   const users = normalizeUsers(doc.users, ids);
   const awardsFrom = normalizeAwardsFrom(doc.awardsFrom);
   validateAwards(rules, users, awardsFrom);
+  const effectiveFrom = dayText(doc.effectiveFrom);
+  if (effectiveFrom != null && weekdayOf(effectiveFrom) !== 1) fail('Publication requires a Monday', 'effectiveFrom');
   const weeklyGoldFrom = dayText(doc.weeklyGoldFrom);
   if (weeklyGoldFrom != null && (!awardsFrom || weeklyGoldFrom < awardsFrom || weekdayOf(weeklyGoldFrom) !== 1)) {
     fail('Weekly Gold must start on an award Monday', 'weeklyGoldFrom');
@@ -521,6 +526,7 @@ export function validateRuleset(doc) {
   }
   return {
     revision: Number.isInteger(doc.revision) && doc.revision >= 0 ? doc.revision : 0,
+    ...(effectiveFrom ? { effectiveFrom } : {}),
     revisedAt: doc.revisedAt ?? null,
     revisedBy: doc.revisedBy ?? null,
     currency: 'silver',

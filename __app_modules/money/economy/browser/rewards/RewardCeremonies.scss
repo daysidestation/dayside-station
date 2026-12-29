@@ -1,0 +1,27 @@
+.ec-ceremony {
+  position: fixed; inset: 0; z-index: 1000; pointer-events: none;
+  display: grid; place-items: start center; padding: 4vmin;
+  font-size: clamp(16px, 2.4vmin, 30px);
+  &[data-presentation="micro"] { place-items: end end; font-size: 1rem; }
+  &[data-presentation="spotlight"] { place-items: center; font-size: clamp(18px, 4vmin, 48px); }
+  &[data-presentation="stage"] {
+    place-items: center; background: radial-gradient(#173457bb, #101828ed);
+    font-size: clamp(21px, 5vmin, 64px);
+    .ec-ceremony__card { flex-direction: column; text-align: center; padding: 1em 1.5em; }
+  }
+  &__card {
+    display: flex; align-items: center; gap: .75em; max-width: 86vw;
+    padding: .7em 1em; border-radius: 1em; border: .08em solid #ffdc8d;
+    background: linear-gradient(130deg, #203854, #121b30); color: #ffe3a8;
+    box-shadow: 0 .4em 1.5em #0006; overflow-wrap: anywhere; line-height: 1.25;
+    &[data-provisional="true"] { color: #acebff; border-color: currentColor; }
+    small { display: block; color: #e6efff; font-size: .72em; }
+    > svg { flex-shrink: 0; }
+  }
+  &__people { display: flex; flex-wrap: wrap; gap: .15em; justify-content: center; }
+  .ec-avatar { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; object-fit: cover; background: #304f72; color: white; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ec-ceremony[data-motion="full"] .ec-ceremony__card { animation: ec-arrive .24s ease-out both; }
+}
+@keyframes ec-arrive { from { opacity: 0; transform: translateY(.5em) scale(.95); } }

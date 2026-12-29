@@ -62,13 +62,14 @@ const toMs = (v) => {
 };
 
 export class EconomyAdminReadModel {
-  #ledger; #market; #bank; #jobs; #facts; #calendar; #getMigration;
+  #ledger; #market; #bank; #jobs; #facts; #calendar; #studyDayFor; #getMigration;
   #ledgerStore; #configuredLedgerStore; #gamesConfig; #emulatorSettings; #fitnessNav;
 
-  constructor({ ledger, market, bank, jobs, facts, calendar, getMigration = none, ledgerStore = () => 'per-user', configuredLedgerStore = null, gamesConfig = none, emulatorSettings = none, fitnessNav = () => [] }) {
+  constructor({ ledger, market, bank, jobs, facts, calendar, studyDayFor = ms => calendar.at(ms).date, getMigration = none, ledgerStore = () => 'per-user', configuredLedgerStore = null, gamesConfig = none, emulatorSettings = none, fitnessNav = () => [] }) {
     if (!ledger || !market || !bank || !jobs || !facts || !calendar) {
       throw new Error('EconomyAdminReadModel needs ledger, market, bank, jobs, facts and calendar');
     }
+    this.#studyDayFor = studyDayFor;
     this.#ledger = ledger; this.#market = market; this.#bank = bank; this.#jobs = jobs;
     this.#facts = facts; this.#calendar = calendar; this.#getMigration = getMigration;
     this.#ledgerStore = ledgerStore; this.#configuredLedgerStore = configuredLedgerStore; this.#gamesConfig = gamesConfig;
@@ -94,7 +95,7 @@ export class EconomyAdminReadModel {
     const last = this.#jobs.lastIntegrity ? this.#jobs.lastIntegrity() : { problems: this.#jobs.integrity(), checkedAt: null };
     const overview = await this.#bank.parentOverview();
     if (overview.roster?.length && this.#ledgerStore() === 'journal') {
-      const date = this.#calendar.at(this.#ledger.now()).date;
+      const date = this.#studyDayFor(this.#ledger.now());
       const means = weeklySilverMeans(this.#ledger.transactions(), date);
       overview.roster = overview.roster.map(row => ({ ...row, weeklySilver: means.get(row.person) ?? 0 }));
     }

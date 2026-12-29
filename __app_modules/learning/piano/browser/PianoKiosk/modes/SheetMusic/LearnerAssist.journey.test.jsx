@@ -18,6 +18,7 @@ const ARTIFACTS = path.join(ROOT, '.superpowers/2026-11-24-learner-assist');
 const SCORE_ID = 'files:first-notes-journey.musicxml';
 const xml = `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${[['C','D'],['E','F']].map((pair, index) => `<measure number="${index + 1}">${index === 0 ? '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : ''}${pair.map((step) => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>half</type></note>`).join('')}</measure>`).join('')}</part></score-partwise>`;
 const stubs = [
+ [/lib\/economy\/RewardCollection\.jsx$/, `export const useRewards=()=>({view:null});`],
  // The ceremony curtain reads the game registry only for the game gate; its lazy games are not part of Learn.
  [/browser\/gameRegistry\.js$/, `export const getGameEntry=()=>null;`],
  [/lib\/logging\/Logger\.js$/, `const L={}; for(const level of ['info','warn','error','debug','sampled']) L[level]=(event,data)=>{ (window.__logs??=[]).push({level,event,data,at:Date.now()}); }; L.child=()=>L; export default ()=>L; export const getLogger=()=>L;`],

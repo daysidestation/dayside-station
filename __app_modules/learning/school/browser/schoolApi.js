@@ -58,9 +58,6 @@ function buildSchoolApi(transport, legacy = false) {
   earningsRoster: (week = null) => reqAbsolute(
     `/api/v1/earnings/preview${week ? `?${new URLSearchParams({ week })}` : ''}`,
   ),
-  // A learner's gold, the lasting coin: `{learnerId, gold}`. A shared screen may
-  // read this; the wallet itself needs a person signed in.
-  boardCoins: (learnerId) => req(`/status-board/coins?${new URLSearchParams({ learnerId })}`),
   // The day as the wall board draws it (`GetStatusBoardDay`): `teacherDay`'s
   // shape without scores, holds, reviews or reflections.
   boardDay: (studyDay = null, { learnerId = null } = {}) => {
@@ -68,13 +65,6 @@ function buildSchoolApi(transport, legacy = false) {
     return req(`/status-board/day${query.size ? `?${query}` : ''}`);
   },
   earnRules: () => reqAbsolute('/api/v1/earnings/rules'),
-  // The shared board: the rewards cache re-reads it on every School event, in
-  // the background, and the server drops its kept board on those same events
-  // (coins, School facts, workouts), so `fresh` would only re-read every
-  // achievement source each time. Races, glider runs and board games drop the
-  // kept board from their own writers. The personal rewards view
-  // renders only its learner's cells.
-  rewards: () => reqAbsolute('/api/v1/earnings/rewards', { timeoutMs: 15_000 }),
   putEarnRates: (learnerId, body) => req(`/teacher/economy/earn-rates/${encodeURIComponent(learnerId)}`, body, 'PUT'),
   teacherDebriefs: (learnerId, by) => req(`/debrief/teacher/${encodeURIComponent(learnerId)}/history?by=${encodeURIComponent(by)}`),
   teacherDebriefAction: (learnerId, day, action, body) => req(`/debrief/teacher/${encodeURIComponent(learnerId)}/day/${encodeURIComponent(day)}/${action}`, body, 'POST'),

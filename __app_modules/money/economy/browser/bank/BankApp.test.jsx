@@ -99,6 +99,19 @@ describe('BankApp door and home', () => {
     expect(api.printStatement).toHaveBeenCalledWith('kid1');
   });
 
+  it('filters recent transactions by household week without changing current savings', async () => {
+    api.bank.mockResolvedValue({ ok: true, value: makeBank({ history: [
+      { id: 'recent', at: '2026-12-02T20:00:00Z', weekEnding: '2026-12-06', what: 'Recent award', amounts: { gold: 3 } },
+      { id: 'prior', at: '2026-11-25T20:00:00Z', weekEnding: '2026-11-29', what: 'Prior award', amounts: { gold: 50 } },
+    ] }) });
+    await openByFinger();
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier days' }));
+    fireEvent.change(screen.getByLabelText('Week ending'), { target: { value: '2026-11-29' } });
+    expect(screen.getByText('Prior award')).toBeInTheDocument();
+    expect(screen.queryByText('Recent award')).toBeNull();
+    expect(screen.getByTestId('balance-gold')).toHaveTextContent('262');
+  });
+
   it('this week shows earnings as coin tiles and still says what was spent', async () => {
     api.bank.mockResolvedValue({ ok: true, value: { ...makeBank(), statement: { since: '2026-11-22T00:00:00Z', rows: { earned: { silver: 30 } }, lines: ['Earned: 30 silver', 'Spent: 10 silver'] } } });
     await openByFinger();
@@ -276,9 +289,29 @@ describe('BankApp other actions', () => {
     expect(screen.getByRole('button', { name: /^Give \d+ silver coins? to / })).toBeDisabled();
   });
 
+  it('refreshes an expired price and distinguishes a pending approval from a printed note', async () => {
+    api.bank.mockResolvedValue({ ok: true, value: makeBank({ features: { cashOut: true } }) });
+    const price = usd => ({ ok: true, value: { currency: 'gold', coins: 1, usd, usdPerCoin: usd, eligible: 20, expiresAt: '2026-11-25T20:02:00.000Z' } });
+    api.cashOutQuote.mockResolvedValueOnce(price(1)).mockResolvedValue(price(2));
+    await openByFinger();
+    api.openIntent.mockResolvedValueOnce({ ok: false, code: 'QUOTE_EXPIRED', message: 'Rate changed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Get dollars' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Get \$1.* for / }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, print it' }));
+    await screen.findByText('Rate changed');
+    fireEvent.click(screen.getByRole('dialog').querySelector('button'));
+    await waitFor(() => expect(api.cashOutQuote).toHaveBeenCalledTimes(2), { timeout: 1200 });
+    fireEvent.click(await screen.findByRole('button', { name: /^Get \$2.* for / }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, print it' }));
+    await screen.findByTestId('bank-waiting');
+    await act(async () => finishWait({ state: 'done', intent: { result: { state: 'pending-approval' } } }));
+    expect(screen.getByTestId('bank-done')).toHaveTextContent(/grown-up/);
+    expect(screen.queryByText(/Take it from the printer/)).toBeNull();
+  });
+
   it('cash out previews dollars and prints on confirm', async () => {
     api.bank.mockResolvedValue({ ok: true, value: makeBank({ features: { cashOut: true } }) });
-    api.cashOutQuote.mockImplementation(async (p, coins) => ({ ok: true, value: { currency: 'gold', coins, usd: coins * 0.25, eligible: 40.6 } }));
+    api.cashOutQuote.mockImplementation(async (p, coins) => ({ ok: true, value: { currency: 'gold', coins, usd: coins * 0.25, eligible: 40.6, usdPerCoin: 0.25, expiresAt: '2026-11-25T20:02:00.000Z' } }));
     await openByFinger();
     fireEvent.click(screen.getByRole('button', { name: 'Get dollars' }));
     const said = () => screen.getAllByRole('status').map((e) => e.textContent).join(' ');
@@ -287,7 +320,7 @@ describe('BankApp other actions', () => {
     await waitFor(() => expect(said()).toContain('$0.50'));
     fireEvent.click(screen.getByRole('button', { name: /^Get \$[\d.]+ for \d+ gold coins?$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, print it' }));
-    await waitFor(() => expect(api.openIntent).toHaveBeenCalledWith({ owner: 'kid1', action: 'cash-out', details: { coins: 2 } }));
+    await waitFor(() => expect(api.openIntent).toHaveBeenCalledWith({ owner: 'kid1', action: 'cash-out', details: { coins: 2, cashOutQuote: { currency: 'gold', usd: 0.5, usdPerCoin: 0.25, expiresAt: '2026-11-25T20:02:00.000Z' } } }));
   });
 
   it('save previews the interest and opens a deposit', async () => {

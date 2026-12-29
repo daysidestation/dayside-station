@@ -70,7 +70,7 @@ Each currency is folded on its own (`foldBalances`) and floored at 0 for display
 
 ### Fractional gold
 
-The week close converts silver to gold at **10 silver : 1 gold**
+For example, a week may convert at **10 silver : 1 gold**
 (`rate: 0.1`, which multiplies). Gold keeps the fraction: 56 silver closes to
 exactly **5.6 gold**, and fractions accumulate across weeks (5.6 + 4.7 = 10.3).
 Silver and gems stay whole coins; gold and pearls may be fractional
@@ -84,23 +84,15 @@ Silver and gems stay whole coins; gold and pearls may be fractional
   micro-gold, so a balance never reads 10.299999999999999. Six places is far
   finer than any rate (silver is whole, so silver × 0.1 has one decimal place)
   and integer sums stay exact up to ~9 billion gold.
-- **Display.** Every screen shows `Math.floor` of a gold figure — 5.6 reads
-  **5**, 10.3 reads **10**. A child never sees a decimal. The API
-  (`balances.gold`, history `legs` and `balanceAfter`, a refusal's
-  `details.balance`/`shortfall`) carries the exact stored figure; the server's
-  history sentences (`text`) are already floored ("56 silver → 5 gold ·
-  Sunday", "+5 gold · …"). Browser surfaces floor through
-  `frontend/src/lib/coins/coinFigure.js` (`coinFigure`, `coinMagnitude`; it
-  mirrors `displayCoins`): the bank's balance cards, its ledger amounts and
-  balances, the status board's gold figure. A coin shortfall reads in whole
-  coins rounded **up** (`coinsShort`; the piano lock's "N more gold"): short
-  by 0.4 reads "1 more gold", matching the floored 5 shown against a price of 6.
+- **Display.** Shared reward details can display six decimal places. Bank
+  history may use whole-coin text. Use the exact stored amounts in
+  `balances.gold`, history legs and `balanceAfter` for reconciliation.
+  Whole-coin shortfalls round up in the Piano lock.
 - **Under one coin.** A real amount below one gold never reads "0": the
   history sentence says "6 silver → less than 1 gold · Sunday", a signed
   amount "+<1 gold", and the bank ledger's leg and balance "+<1" / "<1 gold"
   (`displayCoinsText` on the server, `coinMagnitudeText` in the browser).
-  Otherwise the floor: 56 silver reads "→ 5 gold". The big balance cards and
-  the status board stay plain floored figures.
+  Otherwise the floor: 56 silver reads "→ 5 gold". Bank balance cards can show whole coins.
 - **Negatives.** `displayCoins`/`coinFigure` round toward zero, never past a
   figure's size: −0.4 reads 0 (not −1), −5.6 reads −5, never "−0".
 - **Corrections.** `POST /api/v1/economy/users/:id/adjust` takes
@@ -321,7 +313,8 @@ week's silver" and the ledger read one evaluator.
 ### Earn rules
 
 `<household>/economy/earn-rules.yml` is read fresh per request, so a rate edit
-takes effect at once. A missing file means the built-in defaults at revision 0; a
+takes effect at once unless the household uses [weekly terms](#weekly-terms).
+A missing file means the built-in defaults at revision 0. A
 corrupt file is an error (`economy.earn-rules.corrupt`), never a fallback to the
 defaults. Every write archives the replaced revision under
 `economy/earn-rules.history/NNNN.yml` and stamps `revision`, `revisedAt`,
@@ -424,10 +417,10 @@ are made-up days when they carry `timeliness: makeup`. A whole-document save
 
 | Method / Path | Returns |
 |---|---|
-| GET `/api/v1/earnings/preview?week=` | the roster's week: `{windows, contestClosed, rulesRevision, learners[]}`. Display only: served from the Rewards Board's kept priced week (`RewardsBoardService.pricedWeek`), so the Portal's preview and gems reads cost one computation |
+| GET `/api/v1/earnings/preview?week=` | the roster's week: `{windows, contestClosed, rulesRevision, learners[]}`. Display only: served from the Rewards Board's kept priced week (`RewardsBoardService.pricedWeek`), shared with the rewards read |
 | GET `/api/v1/earnings/preview/:learnerId?week=` | one learner: `{totals, pending, lines[], work, evidence, multiplier, rulesRevision}` |
 | GET `/api/v1/earnings/rules` | `{ruleset, kinds}` |
-| GET `/api/v1/earnings/rewards?week=` | [Weekly rewards](rewards.md) for all learners. Add `fresh=1` to bypass the server cache. |
+| GET `/api/v1/earnings/rewards?week=` | [Weekly rewards](rewards.md) for approved subjects. Select with `learnerId` and narrow with `context`. Add `fresh=1` to bypass the server cache. |
 | PUT `/api/v1/school/teacher/economy/earn-rates/:learnerId` | `{actorId, patch}` → the new ruleset (TeacherGate) |
 | PUT `/api/v1/school/teacher/economy/earn-rules` | `{actorId, doc}` → the new ruleset (TeacherGate) |
 
@@ -449,7 +442,7 @@ The optional **Weekly Gem limit per learner** applies independently to each
 learner. It starts unlimited. A positive whole number schedules a cap for
 the Monday shown. Removing it schedules `null`. The `gemLimits` list preserves
 past dates and their `maxPerUser` settings. Recorded wins count first, then
-contests ready to settle in rule order. Each joint holder uses one slot.
+contests ready to settle in draw order (household rule order by default). Each joint holder uses one slot.
 A lead alone uses none. The next eligible positive score can win, including
 a tie. With no eligible score the Gem stays unclaimed. The results store
 checks the limit again before recording a new winner.
@@ -459,6 +452,23 @@ weeks. The switch starts at one week when enabled. **Require two eligible
 competitors** requires two different learners with positive scores after exclusions.
 The default schedule uses one week of cooldown and leaves the two-competitor requirement off. A recorded joint win includes every holder.
 Silver for Most Rings still uses the raw scores.
+
+The optional `gemLimits[].draw.slots` sets a whole number of contests for a
+week. Zero leaves Silver competitions running without any Gem prizes.
+`draw.guaranteed` lists enabled contest IDs to take first, in order. The
+remaining slots are sampled without replacement using `draw.activityWeights`,
+a map from contest ID (such as `activity-contest:chess-level`) to a whole
+weight from 0 to 1,000,000. The default weight is 1 and zero excludes an
+activity. Selection stops when the pool is empty. The existing `draw.weights`
+controls stone odds independently. A higher numeric `tieBreak` wins a Gem
+tie when all tied scores supply one. Remaining ties share one prize.
+
+Previews write nothing. With approved weekly rates or an explicit selection
+policy, the first live settlement publishes the draw once in
+`economy/weekly-draws/<Monday>.json`. Approved terms copy that same draw,
+even when approval arrives during a payout. Until approval, changing
+`weeklyGoldFrom` can add or remove prices without changing the selected
+contests. Keep drawn contests enabled through the end of the week.
 
 From `weeklyGoldFrom`, a dated Monday, the active competitions draw one
 Diamond and a mix of other stones. The draw uses the week and the sorted
@@ -482,7 +492,7 @@ dated rules from a legacy ruleset and refuses to overwrite existing award weeks.
 ### Rewards Board
 
 [Weekly rewards](rewards.md) defines the six reward types, dated settings, draw,
-settlement, and the shared School, Fitness and Piano response.
+settlement, and the shared School, Fitness, Arcade and Piano response.
 
 #### Kept boards and what drops them
 
@@ -613,12 +623,10 @@ after a grown-up's yes: `market.md`, Chores. Payouts never touch them.
     lead contributes to neither total. The standings reuse one priced roster.
 
   All read-only, `no-store`; with the catalog `off` they return no learners.
-- **The fitness coin ceremony** (`useWorkoutCoinCeremony`) reads only `/paid`.
-  It looks when the screen loads (last 2 days, 5 sessions), when a workout closes,
-  and on `coins-changed`; each minted `txnId` plays once per browser. The first
-  load in a browser baselines (stamps what is already minted, shows nothing,
-  `fitness.coin_ceremony.baselined`). A ceremony is stamped seen when it goes on
-  display, and waits (unstamped) while a video or a game is on screen.
+- **Fitness ceremonies.** The player supplies only current participants and
+  confirmed workout receipts to Economy. A shared queue deduplicates the
+  transaction against events and defers presentation during interruptions.
+  The first read sets the baseline. The player never scans bank history.
 - A corrupt shard throws `CORRUPT_LEDGER` inside `mint` and nothing is written;
   the payout logs it at `error`.
 - A learner on the roster who is not a household user (no wallet) logs
@@ -666,8 +674,8 @@ also settles the **previous** week, each week in its own try so one failing does
 not skip the other. "Today" is the preview's own `currentStudyDay()`, the same
 clock, timezone and boundary hour `week: null` resolves with. A grade event
 names its session's study day at any time. Later than Wednesday, with no event, a
-past week is not paid automatically. Silver minted after Sunday's week close
-sits in the wallet and converts at the next close.
+past week is not paid automatically. Late Silver for an approved week uses
+its recorded rate when that week is recovered or a later close catches up.
 
 ### Dry-run and logging
 
@@ -680,6 +688,39 @@ sits in the wallet and converts at the next close.
   never minted) log only when that line's status or amount changed since the
   process last logged it. The per-settle summary `economy.payout.settled` is
   `debug` unless something minted or a count changed.
+
+## Weekly terms
+
+Weekly freezing is optional. Leave `week_terms` absent for the existing behavior.
+After the owner approves the dates and rates, append the following block at
+the top level of the household Economy `config.yml`. The values below illustrate
+a future rate change. Keep each approved entry and append changes in date order.
+
+```yaml
+week_terms:
+  approved_rates:
+    - { from: "2026-12-28", silverToGold: 0.1 }
+    - { from: "2027-01-04", silverToGold: 0.2 }
+```
+
+Each `from` must be a distinct Monday in ascending order, quoted as
+`YYYY-MM-DD`. Each `silverToGold` is a positive number of Gold per Silver.
+The first Monday enables freezing at the household study-day boundary.
+Keep the existing Silver to Gold conversion in `week_close.convert`.
+The approved rate replaces its rate for that week. No other conversion is added.
+
+Before opting in, Admin can inspect `weekTerms.previewMigration()` on the
+Economy runtime. It compares the legacy conversion and fixed market source
+`silver-to-gold`. Resolve a conflict before choosing the approved rate.
+This check writes no balances, overrides or terms.
+
+The first live settlement for a week saves the revision in force at Monday's
+study-day boundary, its eligibility policy, prize prices and conversion rules
+to `economy/week-terms/YYYY-MM-DD.json` in that household. Earn-rule edits
+after the boundary first apply the following week. Previews, Bank and dry runs
+read existing records or calculate a proposal without saving it. Bank exposes
+only `weekTerms.week` and `weekTerms.silverToGold`. Earlier unpriced awards stay
+unpriced. Keep the archived rules and weekly records when making backups.
 
 ## Week close
 
@@ -702,8 +743,10 @@ Per close, `catalog()` is read once (mode and rules):
   call on Monday to Saturday closes the previous week. A week whose Sunday is
   still ahead is refused: `economy.week-close.refused { weekId, today,
   reason: week-not-ended }` and a `ValidationError` with code `WEEK_NOT_ENDED`.
-  The scheduler has no catch-up: a close missed while the backend was down
-  waits for next Sunday, which converts the whole balance anyway.
+  Approved weeks also require Sunday 23:30 in the household time zone.
+  With a configured cron, `economy:week-close-recover` retries the latest
+  due approved week at minute 15 each hour in live mode. A later close
+  accounts for older unpaid Silver first, in journal append order.
 - **Settle first.** `PayoutService.settleAll({ week })` once more, for the
   last-minute contest and day-met lines. One learner's failed settle is logged
   by the payout and does not block that learner's close. A week-wide failure
@@ -719,8 +762,9 @@ Per close, `catalog()` is read once (mode and rules):
   and legacy-deposit silver never converts: arcade metered spend runs on
   silver, and a wallet that never had a payout keeps it. Without a roster only
   the payout earners close.
-- **What converts.** The wallet's whole silver balance at close time (the fold of
-  the whole ledger), not the week's earnings. Gold = silver × rate, exact
+- **What converts.** Legacy conversion uses the wallet's whole available Silver.
+  Approved terms reserve the prior week's spendable remainder and exclude new
+  earnings after the cutoff that belong to a later week. Gold = silver × rate, exact
   (`convertedAmount(amount, rate, 'gold')`, quantized to 6 places): 56 silver
   at 0.1 is 5.6 gold, 3 silver is 0.3. A rule into a whole-coin currency
   (gems) still floors, and a balance too small for one coin there converts
@@ -744,8 +788,10 @@ Per close, `catalog()` is read once (mode and rules):
   | out | `close:<learner>:<week>` | silver | −balance |
   | in | `close:<learner>:<week>:gold` | gold | +balance × rate (exact, 6 places) |
 
-- **Idempotent.** The out half's ref means the week is closed: a second close
-  writes nothing (`already-converted`). The out half is written first, so a
+- **Idempotent.** An unchanged replay adds no credit. An approved week with
+  late evidence converts only the additional Silver. The credit is the change
+  in the cumulative rounded amount at the stored rate. A legacy pair keeps
+  its original reference and credit. The out half is written first, so a
   crash between the appends leaves gold owed, never gold from nothing, and
   `wallet.yml` is rewritten from the ledger even when the in half throws (a
   snapshot failure then logs `economy.convert.snapshot-failed` at error and
@@ -1087,9 +1133,9 @@ built from `economyApi` (`composition/economyApi.mjs`).
   `zero_days_alert` and `mode` are read on every run, and null turns the alert
   off. In `dry-run` the digest shows no silver figure and ends `Coins not live
   yet`; with `off` coins are not mentioned.
-- **School: personal rewards, bank door and bank screen.** Each child's chest
-  opens an individual rewards modal. Its Bank log button opens the checked
-  bank door, and the bank screen reads `GET …/bank`; there is no bank strip.
+- **School: personal rewards, bank door and bank screen.** Each chest shows
+  authorized available Silver and opens an individual modal. Only a verified
+  self projection offers Bank log. The checked door precedes `GET …/bank`.
   See [School rewards and bank details](../school/agenda-and-completion.md#the-coin-window).
   School forwards `economy.coins-changed` to the Portal's `school` topic
   (`EventBusSchoolRealtimeAdapter.relayCoinsChanged`, see

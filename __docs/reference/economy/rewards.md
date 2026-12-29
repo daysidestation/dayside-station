@@ -4,7 +4,7 @@ A learner can win the weekly chess contest, meet a personal piano goal and certi
 
 | Reward | Evidence | Value |
 | --- | --- | --- |
-| Silver | School activities, bonuses, fitness and other earning rules | Whole coins. The board shows this week's earnings. The bank shows available funds. |
+| Silver | School activities, bonuses, fitness and other earning rules | Whole coins. Use the wallet for available Silver. Weekly earnings are separate. |
 | Gold | Award settlement, configured week-close conversion and other bank transactions | The current wallet balance, even when viewing an earlier week. Eligible balances can buy a USD certificate. |
 | Gem | One competition, one prize for the week | A sole winner gets one whole Gem. An unresolved tie records one shared win. A live lead pays nothing. |
 | Pearl | A learner meets an individual goal | A goal may pay a fraction of a Pearl. The default is one white Pearl worth one Gold. |
@@ -120,17 +120,103 @@ exchange rate and USD amount. The thermal note carries a one-time internal
 redemption token. The parent checks it before paying cash. See
 [printer calibration](../school/hardware-troubleshooting.md#2-thermal-receipt-printers).
 
+## Shipped settings and previews
+
+The revision 18 reference configuration has 13 contests, 10 goals, a one-week
+cooldown, unlimited wins and no second-competitor requirement. Nine active
+contests, a cap of two, a Pearl for five certifications and freezing terms on
+Monday are optional proposals. Each requires explicit approval. Existing
+cash prices, printer settings and Silver rates stay in force until changed.
+
+Admin can inspect `GET /api/v1/admin/economy/weekly-draw?week=2026-12-28`
+and `GET /api/v1/admin/economy/settlement/preview?week=2026-12-28`. The draw
+reports maximum Gem and Pearl exposure. Settlement lists individual postings
+with beneficiary, week, source, debit and integer `creditMicros`. A proposed
+draw uses POST with a complete candidate `doc`, its `baseRevision` and
+`effectiveFrom` equal to the returned next Monday. This preview writes nothing.
+Activity weights select contests when slots are limited. Stone weights assign
+prizes among selected contests. Guarantees reserve enabled activities.
+
 ## Shared response
 
-School, Fitness and Piano read `GET /api/v1/earnings/rewards`. Optional `week`
-selects a study date and `fresh=1` requests fresh evidence. The response has
-`mode`, `week`, `learners` and `rewards`. The protected endpoint uses the
-approved shared-screen or household permissions.
+School, Fitness, Piano and Arcade use the public Economy browser exports.
+Use `useRewards({learnerId: 'ari', context: 'fitness'})` for a personal view.
+The hook requests `GET /api/v1/earnings/rewards?context=fitness&learnerId=ari`.
+Omit context for the full authorized view. Pass `period: 'previous'` to read
+the preceding server study week. The API accepts a study day in `week` and
+`fresh=1` to bypass the cache. A self response can include these fields.
 
-- `rewards.gems` contains each contest once with standings, holders, state and assigned prize.
-- `rewards.personal[learnerId]` contains Silver, Gold, won contest IDs, Pearl totals and goals, Medallion counts and Trophies.
-- `rewards.legacy` identifies a week before the award transition. Earlier personal goals have no Pearl payout.
-- School stores only the selected learner's portion in each snapshot. Fitness uses the shared roster for comparison. Piano checks the remaining whole-piece goal and observes newly earned rewards.
+```json
+{
+  "week": "2026-12-28", "learnerId": "ari", "actions": ["earnings.history"],
+  "wallet": {"available": 24},
+  "period": {"earned": 37, "spent": null, "pending": 2},
+  "goals": [], "contests": [], "settlement": null
+}
+```
 
-The board reads priced evidence. Payouts always evaluate independently.
-See [the earnings service](economy.md#rewards-board) for cache behavior.
+For a roster, read each authorized `learners[].available`. A peer may have
+only an ID. Unknown amounts remain null. The wallet is current even when
+the selected period changes. Goals, contest results and achievements belong
+to that period. Only a privileged selected view includes Gold, spending and
+settlement. `projected` and `posted` are Gold amounts. Treat a provisional
+projection as an estimate. There is no nested `rewards` response. See
+[access checks](../iam/api-contracts.md#weekly-rewards) and
+[server cache behavior](economy.md#rewards-board).
+
+In School, open your chest and choose **Bank log** to see the Sunday deposit.
+The bank verifies `economy.history` separately for the signed-in learner.
+`GET /api/v1/economy/users/:userId/bank` includes the same current-week
+settlement estimate when available. Shared displays receive only Silver.
+Filtered standings keep the original tie when a holder is visible. If the
+whole result is hidden, the badge reads **Unavailable**.
+
+Use `RewardCollection` for details and `RewardCeremonies` for presentation.
+Hosts own input, interruption and focus. The notification on `economy-rewards`
+contains only `{"type":"changed"}`. The shared client refreshes the view and
+recovers events with `GET /api/v1/economy/events?context=fitness&learnerId=ari`
+and an opaque `after` cursor. The first read establishes a silent baseline.
+An expired cursor or server restart can also reset the baseline. Deduplicate by
+event ID and transaction reference. Discard the cursor on identity changes
+or denial. A reconnect never grants access.
+
+## Sample close reconciliation
+
+Run `npm run test:file -- __app_modules/money/economy/server/application/rewardJourney.test.mjs`.
+The synthetic household uses UTC and the study week of 2026-12-28. A completed
+820-ring ride pays 82 Silver at one coin per ten rings. It earns one Pearl,
+wins the Diamond and records an 800-ring Trophy. The Trophy has no coin value.
+
+| Source | Debit | Gold credit in millionths |
+| --- | ---: | ---: |
+| Spendable Silver at 0.1 | 82 | 8,200,000 |
+| Diamond | 1 | 6,000,000 |
+| White Pearl | 1 | 1,000,000 |
+| Total | | 15,200,000 |
+
+The preview and journal agree at Sunday 23:30. Restart and retry add no
+transactions. Monday's wallet holds zero Silver and 15.2 Gold. The previous
+week retains the winner, Trophy and posted credit. This is sample evidence.
+Record any authorized release and first real close separately. Before owner
+sign-off, compare each beneficiary's preview against net journal credits by
+week and source, including reversals, late increments and shared remainders.
+Check integrity, opening and closing balances, and investigate every mismatch.
+
+## Device checks and rollback
+
+1. On a sample Portal, open the chest with Enter and touch. Compare available
+   Silver with Fitness, Piano and Arcade. Change periods and open a long goal.
+   Close with Escape and check focus. Repeat with reduced motion.
+2. On a large display, use directional controls, select and Back. Interrupt
+   with video or play, then resume. Verify each confirmed award appears once.
+   Swap learners during a slow read, revoke the display and reconnect. Check
+   that the previous wallet and unauthorized events never appear.
+3. Verify the shared display has no private history. On a personal device,
+   identify the learner and enter Bank. Use a simulated printer to check a
+   failed issue, a failed reprint and single redemption of the original ID.
+4. To undo a scheduled edit, republish the chosen historical rules with the
+   current base revision for next Monday. Cancel a pending weekly rate in
+   Rates. Preserve all posted entries, contest records, draws and week terms.
+   If application rollback is needed, restore a compatible server and clients
+   together, clear old browser bundles and verify the read contracts before
+   resuming writes. Never reset the journal or reprice a closed week.

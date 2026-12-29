@@ -11,15 +11,16 @@ describe('boardCache', () => {
     const store = memory();
     writeBoardCache({ studyDay: '2026-09-25', learners: { a: { summary: { total: 1 }, term: { days: [] } } }, rings: { a: { current: 3 } }, earnings: { a: { silver: 4 } }, gold: { a: 3 } }, store);
     expect(readBoardCache(store)).toEqual({
-      studyDay: '2026-09-25', learners: { a: { summary: { total: 1 }, term: { days: [] } } }, rings: { a: { current: 3 } }, earnings: { a: { silver: 4 } }, gold: { a: 3 },
+      studyDay: '2026-09-25', learners: { a: { summary: { total: 1 }, term: { days: [] } } }, rings: { a: { current: 3 } },
     });
   });
 
-  it('keeps stored gold when a write carries none', () => {
+  it('discards cached wallet data on read and rewrite', () => {
     const store = memory();
-    writeBoardCache({ studyDay: 'd1', learners: {}, gold: { a: 3 } }, store);
-    writeBoardCache({ studyDay: 'd1', learners: {} }, store);
-    expect(readBoardCache(store).gold).toEqual({ a: 3 });
+    store.setItem(BOARD_CACHE_KEY, JSON.stringify({ studyDay: 'd1', learners: {}, earnings: { a: { silver: 4 } }, gold: { a: 3 } }));
+    expect(readBoardCache(store)).toEqual({ studyDay: 'd1', learners: {}, rings: {} });
+    writeBoardCache({ studyDay: 'd1' }, store);
+    expect(store.getItem(BOARD_CACHE_KEY)).not.toMatch(/silver|gold|earnings/);
   });
 
   it('keeps stored values for fields still in flight', () => {
@@ -47,13 +48,6 @@ describe('boardCache', () => {
     expect(() => writeBoardCache({ studyDay: 'd1' }, broken)).not.toThrow();
   });
 
-  it('keeps stored earnings when a write carries none (the read still in flight)', () => {
-    const store = memory();
-    writeBoardCache({ studyDay: 'd1', learners: {}, earnings: { a: { silver: 4 } }, gold: { a: 3 } }, store);
-    writeBoardCache({ studyDay: 'd1', learners: {} }, store);
-    expect(readBoardCache(store).earnings).toEqual({ a: { silver: 4 } });
-  });
-
   // Before 34d4d57f5f the board stored the wallet's SILVER `balance` as gold.
   // A snapshot from then must never paint as gold.
   it('ignores a snapshot written under the old key, whose gold was really silver', () => {
@@ -64,7 +58,7 @@ describe('boardCache', () => {
     expect(BOARD_CACHE_KEY).not.toBe('dayside.school.status-board.v1');
     expect(readBoardCache(store)).toBeNull();
     writeBoardCache({ studyDay: 'd1', learners: {}, earnings: { a: { silver: 4 } } }, store);
-    expect(readBoardCache(store).gold).toEqual({});
+    expect(readBoardCache(store).gold).toBeUndefined();
   });
 });
 

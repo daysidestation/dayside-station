@@ -3,7 +3,9 @@
  * fields follow its kind: fixed value, a schedule of rules, a formula with a
  * clamp, a market feed, or a peg to another source.
  */
-import { Group, Stack } from '@mantine/core';
+import { useState } from 'react';
+import { economyAdminApi } from '../economyAdminApi.js';
+import { Alert, Button, Group, Stack, Text, NumberInput } from '@mantine/core';
 import {
   BoolF, ListRows, MapRows, MultiF, NumF, Row, SelF, TagsF, TextF, binder, useFieldMeta,
 } from './fields.jsx';
@@ -105,12 +107,43 @@ function Source({ source, setSource, path, id, sourceIds }) {
   );
 }
 
-export default function RatesForm({ value, onChange }) {
+function WeeklyRate({ settings, reload, editing }) {
+  const { week, silverToGold, pending, conflict } = settings.weeklyRate;
+  const [rate, setRate] = useState(silverToGold ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const blocked = editing || (settings.draft && !settings.draft.stale);
+  async function publish(value) {
+    setBusy(true);
+    const result = await economyAdminApi.settings.weeklyRate({ week, silverToGold: value, baseRevision: settings.revision });
+    setBusy(false);
+    if (!result.ok) setError(result.message);
+    else if (!result.value.reloaded) setError('Saved. Reload the household configuration before relying on this rate.');
+    else reload();
+  }
+  return <Stack gap="xs">
+    <Text fw={600}>Weekly close</Text>
+    <Text size="sm">Approval freezes weekly rules and the conversion rate starting Monday. Market prices stay unchanged.</Text>
+    {conflict && <Alert>Resolve the Silver conversion conflict in the household configuration first.</Alert>}
+    {blocked && <Text>Finish editing market settings first.</Text>}
+    <Group align="end">
+      <NumberInput label="Gold per Silver at weekly close" value={rate} onChange={setRate} min={0} />
+      <Button disabled={blocked || conflict || !(rate > 0)} loading={busy} onClick={() => publish(rate)}>Approve for {week}</Button>
+      {pending && <Button disabled={blocked || busy} variant="default" onClick={() => publish(null)}>Cancel scheduled rate</Button>}
+    </Group>
+    {error && <Alert color="red">{error}</Alert>}
+  </Stack>;
+}
+
+export default function RatesForm({ value, onChange, settings, reload, editing }) {
   const b = binder(value, onChange);
   const sourceIds = Object.keys(value.price_sources || {});
   return (
-    <MapRows label="Price sources" newId="new-rate" newItem={{ kind: 'fixed', value: 1 }} addLabel="Add source" {...b('price_sources')}>
-      {(source, setSource, path, id) => <Source source={source || {}} setSource={setSource} path={path} id={id} sourceIds={sourceIds} />}
-    </MapRows>
+    <Stack>
+      {settings?.weeklyRate && <WeeklyRate key={settings.revision} settings={settings} reload={reload} editing={editing} />}
+      <MapRows label="Price sources" newId="new-rate" newItem={{ kind: 'fixed', value: 1 }} addLabel="Add source" {...b('price_sources')}>
+        {(source, setSource, path, id) => <Source source={source || {}} setSource={setSource} path={path} id={id} sourceIds={sourceIds} />}
+      </MapRows>
+    </Stack>
   );
 }

@@ -6,7 +6,7 @@ permissions:
 - {"id": "admin.economy.write", "label": "Run the family bank and set its rules in Admin", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "earnings.history", "label": "See what your own week has earned", "serviceId": "earnings", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
 - {"id": "earnings.paid.read", "label": "See what was paid for a workout", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
-- {"id": "earnings.roster.rewards.read", "label": "See everyone's gems", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "earnings.roster.rewards.read", "label": "See the household’s weekly rewards", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "earnings.roster.preview.read", "label": "See what everyone's week has earned", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "earnings.roster.standings.read", "label": "See everyone's silver, week rings and gems", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "earnings.rules.read", "label": "See how rewards are earned", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
@@ -32,30 +32,192 @@ permissions:
 - {"id": "economy.write", "label": "Spend, move and save your own coins", "serviceId": "economy", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
 components:
   schemas:
+    RewardEvent:
+      type: object
+      additionalProperties: false
+      required: [id, type, subjects, contexts, ruleId, week, occurredAt]
+      properties:
+        id: {type: string, minLength: 1}
+        type: {enum: [silver.earned, gold.received, gem.leading, gem.won, gem.shared, pearl.progressed, pearl.earned, medallion.earned, trophy.unlocked, week.settled]}
+        subjects: {type: array, minItems: 1, uniqueItems: true, items: {type: string}}
+        contexts: {type: array, minItems: 1, uniqueItems: true, items: {enum: [earnings, fitness, piano, school, arcade]}}
+        ruleId: {type: string}
+        week: {type: string, format: date}
+        occurredAt: {type: string, format: date-time}
+        amount: {type: number, exclusiveMinimum: 0}
+        delta: {type: number, exclusiveMinimum: 0}
+        resultRef: {type: string}
+        transactionRef: {type: string}
+      allOf:
+      - oneOf: [{required: [amount]}, {required: [delta]}]
+      - oneOf: [{required: [resultRef]}, {required: [transactionRef]}]
+    RewardEvents:
+      type: object
+      additionalProperties: false
+      required: [events, cursor, reset]
+      properties:
+        events: {type: array, items: {"$ref": "#/components/schemas/RewardEvent"}}
+        cursor: {type: string, minLength: 1}
+        reset: {type: boolean}
+    RewardsView:
+      type: object
+      additionalProperties: false
+      required: [mode, week, revision, freshness, learnerId, learners, wallet, period, goals, contests, achievements, actions, settlement]
+      properties:
+        mode: {type: string}
+        week: {type: [string, "null"], format: date}
+        revision: {type: [integer, "null"]}
+        freshness:
+          type: object
+          required: [asOf, fresh]
+          properties:
+            asOf: {type: string, format: date-time}
+            fresh: {type: boolean}
+          additionalProperties: false
+        learnerId: {type: [string, "null"]}
+        learners:
+          type: array
+          items:
+            type: object
+            required: [learnerId]
+            properties:
+              learnerId: {type: string}
+              name: {type: string}
+              available: {type: [number, "null"]}
+            additionalProperties: false
+        wallet:
+          type: object
+          required: [available]
+          additionalProperties: false
+          properties:
+            available: {type: [number, "null"]}
+            gold: {type: [number, "null"]}
+        period:
+          type: object
+          required: [earned, spent, pending]
+          additionalProperties: false
+          properties:
+            earned: {type: [number, "null"]}
+            spent: {type: [number, "null"]}
+            pending: {type: [number, "null"]}
+        goals:
+          type: array
+          items: {"$ref": "#/components/schemas/RewardGoal"}
+        contests:
+          type: array
+          items: {"$ref": "#/components/schemas/RewardContest"}
+        achievements:
+          type: [object, "null"]
+          required: [medallions, trophies, trophyUnavailable]
+          properties:
+            medallions: {type: [object, "null"]}
+            trophies: {type: array, items: {type: object}}
+            trophyUnavailable: {type: boolean}
+        actions: {type: array, items: {type: string}}
+        settlement:
+          $ref: "#/components/schemas/RewardSettlement"
+      if:
+        properties:
+          actions: {contains: {const: room.view}}
+      then:
+        properties:
+          goals: {maxItems: 0}
+          wallet: {not: {required: [gold]}}
+          settlement: {type: "null"}
+          achievements: {type: "null"}
+          period: {properties: {spent: {type: "null"}}}
+    RewardSettlement:
+      type: [object, "null"]
+      required: [projected, posted, provisional]
+      additionalProperties: false
+      properties:
+        projected: {type: [number, "null"]}
+        posted: {type: [number, "null"]}
+        provisional: {type: boolean}
+    RewardGoal:
+      type: object
+      required: [ruleId, activity, contexts, label, state, progress, target, unit, awardedAmount, offeredAmount, stone, color, value]
+      additionalProperties: false
+      properties:
+        ruleId: {type: string}
+        activity: {type: string}
+        contexts: {type: array, items: {type: string}}
+        label: {type: string}
+        state: {type: string}
+        progress: {type: [number, "null"]}
+        target: {type: [number, "null"]}
+        unit: {type: string}
+        awardedAmount: {type: number}
+        offeredAmount: {type: number}
+        stone: {const: Pearl}
+        color: {type: string}
+        value: {type: [number, "null"]}
+    RewardContest:
+      type: object
+      required: [contestId, ruleId, activity, contexts, label, status, stone, color, value, eligibility, standings, unit, tied, leaderIds, holderIds, contenderIds]
+      additionalProperties: false
+      properties:
+        contestId: {type: string}
+        ruleId: {type: string}
+        activity: {type: string}
+        contexts: {type: array, items: {type: string}}
+        label: {type: string}
+        status: {enum: [pending, won, unclaimed, unknown]}
+        redacted: {type: boolean, description: "A result exists outside the permitted audience. It does not affect the selected learner's win count."}
+        stone: {type: [string, "null"]}
+        color: {type: [string, "null"]}
+        value: {type: [number, "null"]}
+        unit: {type: [string, "null"]}
+        eligibility:
+          type: object
+          required: [cooldownWeeks, maxPerUser, requireTwo]
+          additionalProperties: false
+          properties:
+            cooldownWeeks: {type: integer}
+            maxPerUser: {type: [integer, "null"]}
+            requireTwo: {type: boolean}
+        tied: {type: boolean}
+        leaderIds: {type: array, items: {type: string}}
+        holderIds: {type: array, items: {type: string}}
+        contenderIds: {type: array, items: {type: string}}
+        standings:
+          type: array
+          items:
+            type: object
+            required: [learnerId, value, eligible]
+            additionalProperties: false
+            properties:
+              learnerId: {type: string}
+              value: {type: number}
+              eligible: {type: [boolean, "null"]}
     Balances: {"type": "object", "properties": {"silver": {"type": "number"}, "gold": {"type": "number"}, "gems": {"type": "number"}, "pearls": {"type": "number"}}, "required": ["silver", "gold", "gems"]}
     EarnedAmounts: {"type": "object", "properties": {"silver": {"type": "number"}, "gems": {"type": "number"}}, "required": ["silver", "gems"]}
     MeteredSession: {"type": "object", "properties": {"id": {"type": "string"}, "action": {"type": "string"}, "source": {"type": "string"}, "opened_at": {"type": "string"}, "last_settled_at": {"type": "string"}, "settled_coins": {"type": "number"}}, "required": ["id", "action", "opened_at", "last_settled_at", "settled_coins"]}
     PassState: {"type": "object", "properties": {"passId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "learnerId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "studyDay": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "state": {"type": "string"}, "pass": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "privilege": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "coin": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "paid": {"type": "number"}, "refunded": {"type": "number"}, "boughtAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "endedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "playedMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "refundWithinMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "maxActiveMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "capUsed": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}}, "required": ["passId", "learnerId", "studyDay", "state", "pass", "privilege", "coin", "price", "paid", "refunded", "boughtAt", "endedAt", "playedMs", "refundWithinMs", "maxActiveMs"]}
     MarketQuote: {"type": "object", "properties": {"offer": {"type": "string"}, "product": {"type": "string"}, "kind": {"type": "string"}, "currency": {"type": "string"}, "amount": {"type": "number"}, "units": {"type": "number"}, "reading": {"anyOf": [{"type": "object", "properties": {"source": {"type": "string"}, "value": {"type": "number"}, "unit": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "at": {"type": "string"}, "inputs": {"type": "object"}}, "required": ["value"]}, {"type": "null"}]}, "quotedAt": {"type": "string"}, "expiresAt": {"type": "string"}, "outcome": {"type": "string"}, "message": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "trace": {"type": "array", "items": {"type": "object", "properties": {"policy": {"type": "string"}, "result": {"type": "string"}, "why": {"type": "string"}, "limit": {"type": "object"}, "used": {"type": "number"}, "add": {"type": "number"}, "remaining": {"type": "number"}}, "required": ["policy", "result"]}}}, "required": ["offer", "product", "kind", "currency", "amount", "units", "reading", "quotedAt", "expiresAt"]}
-    MarketIntent: {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "action": {"type": "string"}, "details": {"type": "object"}, "quote": {"anyOf": [{"$ref": "#/components/schemas/MarketQuote"}, {"type": "null"}]}, "parties": {"type": "array", "items": {"type": "string"}}, "confirmed": {"type": "array", "items": {"type": "string"}}, "state": {"type": "string"}, "createdAt": {"type": "string"}, "expiresAt": {"type": "string"}, "code": {"type": "string"}, "createdByParent": {"type": "string"}, "confirmations": {"type": "array", "items": {"type": "object", "properties": {"party": {"type": "string"}, "by": {"type": "string"}, "at": {"type": "string"}}, "required": ["party", "by", "at"]}}, "result": {"anyOf": [{"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "number"}, {"type": "boolean"}]}, {"type": "null"}]}, "error": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "object"}]}, {"type": "null"}]}}, "required": ["id", "owner", "action", "details", "quote", "parties", "confirmed", "state", "createdAt", "expiresAt"]}
+    CashOutQuote: {"type": "object", "additionalProperties": false, "properties": {"currency": {"type": "string"}, "usd": {"type": "number"}, "usdPerCoin": {"type": "number"}, "expiresAt": {"type": "string", "format": "date-time"}}, "required": ["currency", "usd", "usdPerCoin", "expiresAt"]}
+    MarketIntent: {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "action": {"type": "string"}, "details": {"type": "object"}, "quote": {"anyOf": [{"$ref": "#/components/schemas/MarketQuote"}, {"$ref": "#/components/schemas/CashOutQuote"}, {"type": "null"}]}, "parties": {"type": "array", "items": {"type": "string"}}, "confirmed": {"type": "array", "items": {"type": "string"}}, "state": {"type": "string"}, "createdAt": {"type": "string"}, "expiresAt": {"type": "string"}, "code": {"type": "string"}, "createdByParent": {"type": "string"}, "confirmations": {"type": "array", "items": {"type": "object", "properties": {"party": {"type": "string"}, "by": {"type": "string"}, "at": {"type": "string"}}, "required": ["party", "by", "at"]}}, "result": {"anyOf": [{"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "number"}, {"type": "boolean"}]}, {"type": "null"}]}, "error": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "object"}]}, {"type": "null"}]}}, "required": ["id", "owner", "action", "details", "quote", "parties", "confirmed", "state", "createdAt", "expiresAt"]}
     GrantStatus: {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}, "product": {"type": "string"}, "device": {"type": "string"}, "unlimited": {"type": "boolean"}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "participants": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "payer": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["person", "remainingMs"]}}, "meter": {"type": "string"}, "warnings": {"type": "array", "items": {"type": "object", "properties": {"remaining_ms": {"type": "number"}, "say": {"type": "string"}}, "required": ["remaining_ms", "say"]}}}, "required": ["id", "state", "product", "device", "unlimited", "remainingMs", "participants"]}
     JournalTransaction: {"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "string"}, "type": {"type": "string"}, "ref": {"type": "string"}, "lines": {"type": "array", "items": {"type": "object", "properties": {"account": {"type": "string"}, "delta": {"type": "number"}, "tranche": {"type": "string"}}, "required": ["account", "delta"]}}, "authorized_by": {"type": "object"}, "links": {"type": "object"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "at", "type", "ref", "lines", "authorized_by"]}
-    MarketHistory: {"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "string"}, "text": {"type": "string"}, "what": {"type": "string"}, "type": {"type": "string"}, "amounts": {"type": "object", "additionalProperties": {"type": "number"}}}, "required": ["id", "at", "text", "what", "type", "amounts"]}
+    MarketHistory: {"type": "object", "properties": {"weekEnding": {"type": "string", "format": "date"}, "id": {"type": "string"}, "at": {"type": "string"}, "text": {"type": "string"}, "what": {"type": "string"}, "type": {"type": "string"}, "amounts": {"type": "object", "additionalProperties": {"type": "number"}}}, "required": ["id", "at", "text", "what", "type", "amounts"]}
     Statement: {"type": "object", "properties": {"since": {"type": "string"}, "rows": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}}}, "lines": {"type": "array", "items": {"type": "string"}}}, "required": ["since", "rows", "lines"]}
     CatalogueOffer: {"type": "object", "properties": {"offer": {"type": "string"}, "product": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "blurb": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "units": {"type": "object"}, "quotes": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "amount": {"type": "number"}}, "required": ["currency", "amount"]}}, "unavailable": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "code": {"type": "string"}, "message": {"type": "string"}}, "required": ["currency", "code", "message"]}}, "outcome": {"type": "string"}, "message": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "affordable": {"type": "object", "additionalProperties": {"type": "boolean"}}}, "required": ["offer", "product", "kind", "label", "blurb", "units", "quotes", "unavailable", "outcome", "message", "affordable"]}
-    MarketBank: {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "mode": {"type": "string"}, "configValid": {"type": "boolean"}, "paused": {"type": "boolean"}, "currencies": {"type": "object", "additionalProperties": {"type": "object", "properties": {"name": {"type": "string"}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name", "icon"]}}, "balances": {"type": "object", "additionalProperties": {"type": "number"}}, "exact": {"type": "object", "additionalProperties": {"type": "number"}}, "tranches": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}}}, "products": {"type": "object", "additionalProperties": {"type": "object", "properties": {"kind": {"type": "string"}, "label": {"type": "string"}, "available": {"type": "number"}}, "required": ["kind", "label", "available"]}}, "catalogue": {"type": "array", "items": {"$ref": "#/components/schemas/CatalogueOffer"}}, "grants": {"type": "array", "items": {"$ref": "#/components/schemas/GrantStatus"}}, "openGames": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "device": {"type": "string"}, "host": {"type": "string"}, "hostName": {"type": "string"}, "participants": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["person", "name", "remainingMs"]}}, "coverAsked": {"anyOf": [{"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "boolean"}]}, {"type": "null"}]}}, "required": ["id", "device", "host", "hostName", "participants", "coverAsked"]}}, "pools": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "currency": {"type": "string"}, "balance": {"type": "number"}, "state": {"type": "string"}}, "required": ["id", "currency", "balance", "state"]}}, "deposits": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "currency": {"type": "string"}, "balance": {"type": "number"}, "state": {"type": "string"}}, "required": ["id", "currency", "balance", "state"]}}, "depositOffers": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "currency": {"type": "string"}, "term": {"anyOf": [{"type": "string"}, {"type": "object"}, {"type": "number"}]}, "min": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "max": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["id", "label", "currency", "term", "min", "max"]}}, "positions": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "asset": {"type": "string"}, "units": {"type": "number"}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["id", "owner", "asset", "units"]}}, "assets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "blurb": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "group": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"type": "string"}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "stale": {"type": "boolean"}}, "required": ["id", "name", "blurb", "group", "currency", "price", "stale"]}}, "instruments": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "owner": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "kind", "owner", "state"]}}, "features": {"type": "object", "properties": {"transfers": {"type": "boolean"}, "transferCurrencies": {"type": "array", "items": {"type": "string"}}, "pools": {"type": "boolean"}, "cashOut": {"type": "boolean"}, "cashIn": {"type": "boolean"}, "investing": {"type": "boolean"}, "savings": {"type": "boolean"}}, "required": ["transfers", "transferCurrencies", "pools", "cashOut", "cashIn", "investing", "savings"]}, "approvalsWaiting": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "state"]}}, "openIntents": {"type": "array", "items": {"$ref": "#/components/schemas/MarketIntent"}}, "history": {"type": "array", "items": {"$ref": "#/components/schemas/MarketHistory"}}, "statement": {"$ref": "#/components/schemas/Statement"}, "chores": {"type": "object", "properties": {"mode": {"enum": ["dry-run", "live"]}, "day": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "coins": {"type": "integer"}, "day": {"type": "string"}, "needsApproval": {"type": "boolean"}, "state": {"enum": ["to-do", "waiting", "approved", "sent-back"]}, "paid": {"anyOf": [{"type": "integer"}, {"type": "null"}]}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "title", "coins", "day", "needsApproval", "state", "paid", "note"]}}}, "required": ["mode", "day", "items"]}}, "required": ["person", "name", "mode", "configValid", "paused", "currencies", "balances", "exact", "tranches", "products", "catalogue", "grants", "openGames", "pools", "deposits", "depositOffers", "positions", "assets", "instruments", "features", "approvalsWaiting", "openIntents", "history", "statement"]}
+    MarketBank: {"type": "object", "properties": {"weekTerms": {"type": "object", "properties": {"week": {"type": "string", "format": "date"}, "silverToGold": {"type": "number", "exclusiveMinimum": 0}}, "required": ["week", "silverToGold"], "additionalProperties": false}, "person": {"type": "string"}, "name": {"type": "string"}, "mode": {"type": "string"}, "configValid": {"type": "boolean"}, "paused": {"type": "boolean"}, "currencies": {"type": "object", "additionalProperties": {"type": "object", "properties": {"name": {"type": "string"}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name", "icon"]}}, "balances": {"type": "object", "additionalProperties": {"type": "number"}}, "exact": {"type": "object", "additionalProperties": {"type": "number"}}, "tranches": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}}}, "products": {"type": "object", "additionalProperties": {"type": "object", "properties": {"kind": {"type": "string"}, "label": {"type": "string"}, "available": {"type": "number"}}, "required": ["kind", "label", "available"]}}, "catalogue": {"type": "array", "items": {"$ref": "#/components/schemas/CatalogueOffer"}}, "grants": {"type": "array", "items": {"$ref": "#/components/schemas/GrantStatus"}}, "openGames": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "device": {"type": "string"}, "host": {"type": "string"}, "hostName": {"type": "string"}, "participants": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["person", "name", "remainingMs"]}}, "coverAsked": {"anyOf": [{"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "boolean"}]}, {"type": "null"}]}}, "required": ["id", "device", "host", "hostName", "participants", "coverAsked"]}}, "pools": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "currency": {"type": "string"}, "balance": {"type": "number"}, "state": {"type": "string"}}, "required": ["id", "currency", "balance", "state"]}}, "deposits": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "currency": {"type": "string"}, "balance": {"type": "number"}, "state": {"type": "string"}}, "required": ["id", "currency", "balance", "state"]}}, "depositOffers": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "currency": {"type": "string"}, "term": {"anyOf": [{"type": "string"}, {"type": "object"}, {"type": "number"}]}, "min": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "max": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["id", "label", "currency", "term", "min", "max"]}}, "positions": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "asset": {"type": "string"}, "units": {"type": "number"}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["id", "owner", "asset", "units"]}}, "assets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "blurb": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "group": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"type": "string"}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "stale": {"type": "boolean"}}, "required": ["id", "name", "blurb", "group", "currency", "price", "stale"]}}, "instruments": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "owner": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "kind", "owner", "state"]}}, "features": {"type": "object", "properties": {"transfers": {"type": "boolean"}, "transferCurrencies": {"type": "array", "items": {"type": "string"}}, "pools": {"type": "boolean"}, "cashOut": {"type": "boolean"}, "cashIn": {"type": "boolean"}, "investing": {"type": "boolean"}, "savings": {"type": "boolean"}}, "required": ["transfers", "transferCurrencies", "pools", "cashOut", "cashIn", "investing", "savings"]}, "approvalsWaiting": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "state"]}}, "openIntents": {"type": "array", "items": {"$ref": "#/components/schemas/MarketIntent"}}, "history": {"type": "array", "items": {"$ref": "#/components/schemas/MarketHistory"}}, "statement": {"$ref": "#/components/schemas/Statement"}, "chores": {"type": "object", "properties": {"mode": {"enum": ["dry-run", "live"]}, "day": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "coins": {"type": "integer"}, "day": {"type": "string"}, "needsApproval": {"type": "boolean"}, "state": {"enum": ["to-do", "waiting", "approved", "sent-back"]}, "paid": {"anyOf": [{"type": "integer"}, {"type": "null"}]}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "title", "coins", "day", "needsApproval", "state", "paid", "note"]}}}, "required": ["mode", "day", "items"]}}, "required": ["person", "name", "mode", "configValid", "paused", "currencies", "balances", "exact", "tranches", "products", "catalogue", "grants", "openGames", "pools", "deposits", "depositOffers", "positions", "assets", "instruments", "features", "approvalsWaiting", "openIntents", "history", "statement"]}
     ParentOverview: {"type": "object", "properties": {"mode": {"type": "string"}, "valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}, "kids": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "exact": {"type": "object", "additionalProperties": {"type": "number"}}}, "required": ["person", "name", "exact"]}}, "roster": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "weeklySilver": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["person", "name"]}}, "approvals": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "state"]}}, "reserveUsd": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "openCertificates": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "owner", "state"]}}, "promisedInterest": {"type": "object", "additionalProperties": {"type": "number"}}, "openGrants": {"type": "array", "items": {"$ref": "#/components/schemas/GrantStatus"}}, "switches": {"type": "object"}, "recent": {"type": "array", "items": {"$ref": "#/components/schemas/JournalTransaction"}}}, "required": ["mode", "valid", "errors", "defaultsUsed", "kids", "roster", "approvals", "reserveUsd", "openCertificates", "promisedInterest", "openGrants", "switches", "recent"]}
     EarningsWindows: {"type": "object", "properties": {"school": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}, "rings": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}}, "required": ["school", "rings"]}
     EarningsLine: {"type": "object", "properties": {"ruleId": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "ref": {"type": "string"}, "status": {"type": "string"}, "count": {"type": "number"}, "amount": {"$ref": "#/components/schemas/EarnedAmounts"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "evidence": {"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "object"}]}, "progress": {"type": "object"}, "sessions": {"type": "array", "items": {"type": "object"}}}, "required": ["ruleId", "kind", "label", "ref", "status", "count", "amount"]}
     LearnerEarnings: {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "currency": {"type": "string"}, "rulesRevision": {"type": "integer"}, "multiplier": {"type": "number"}, "windows": {"$ref": "#/components/schemas/EarningsWindows"}, "totals": {"$ref": "#/components/schemas/EarnedAmounts"}, "pending": {"$ref": "#/components/schemas/EarnedAmounts"}, "lines": {"type": "array", "items": {"$ref": "#/components/schemas/EarningsLine"}}, "contestClosed": {"type": "boolean"}, "today": {"type": "string"}, "evidence": {"type": "object", "properties": {"school": {"type": "string"}, "rings": {"type": "string"}}, "required": ["school", "rings"]}, "work": {"type": "object", "properties": {"days": {"type": "array", "items": {"type": "object"}}, "sectionDays": {"type": "array", "items": {"type": "object"}}, "week": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "units": {"type": "array", "items": {"type": "object"}}, "debriefs": {"type": "array", "items": {"type": "object"}}, "rings": {"type": "number"}}, "required": ["days", "sectionDays", "week", "units", "rings"]}}, "required": ["learnerId", "learnerName", "currency", "rulesRevision", "multiplier", "windows", "totals", "pending", "lines", "contestClosed", "today", "evidence", "work"]}
-    EarnRuleset: {"type": "object", "properties": {"weeklyGoldFrom": {"type": "string"}, "awardsFrom": {"type": "string"}, "gemLimits": {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "string"}, "draw": {"type": "object"}, "cooldownWeeks": {"type": "integer", "minimum": 0, "maximum": 4}, "requireTwo": {"type": "boolean"}, "maxPerUser": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}}, "required": ["from", "maxPerUser"]}}, "revision": {"type": "integer"}, "currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object"}]}, "rate": {"type": "object"}, "match": {"type": "object"}}, "required": ["id", "kind"]}}, "users": {"type": "object", "additionalProperties": {"type": "object"}}, "revisedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "revisedBy": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["revision", "currency", "rules"]}
-    EarnRulesDescription: {"type": "object", "properties": {"ruleset": {"$ref": "#/components/schemas/EarnRuleset"}, "kinds": {"type": "array", "items": {"type": "string"}}}, "required": ["ruleset", "kinds"]}
+    EarnRuleset: {"type": "object", "properties": {"weeklyGoldFrom": {"type": "string"}, "awardsFrom": {"type": "string"}, "gemLimits": {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "string"}, "draw": {"type": "object", "properties": {"slots": {"type": "integer", "minimum": 0}, "guaranteed": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}}, "activityWeights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 1000000}}, "rotate": {"type": "boolean"}, "pearlGold": {"type": "integer", "minimum": 1, "maximum": 1000000}, "gold": {"type": "object", "properties": {"Diamond": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Ruby": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Sapphire": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Emerald": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Amethyst": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Amber": {"type": "integer", "minimum": 1, "maximum": 1000000}}, "required": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"], "additionalProperties": false}, "cycle": {"type": "array", "minItems": 1, "items": {"enum": ["Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}}, "weights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "object", "propertyNames": {"enum": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}, "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 1000000}}}}, "required": ["rotate", "pearlGold", "gold", "cycle", "weights"]}, "cooldownWeeks": {"type": "integer", "minimum": 0, "maximum": 4}, "requireTwo": {"type": "boolean"}, "maxPerUser": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}}, "required": ["from", "maxPerUser"]}}, "revision": {"type": "integer"}, "currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object"}]}, "rate": {"type": "object"}, "match": {"type": "object"}}, "required": ["id", "kind"]}}, "users": {"type": "object", "additionalProperties": {"type": "object"}}, "revisedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "revisedBy": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "effectiveFrom": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}}, "required": ["revision", "currency", "rules"]}
+    EarnRulesDescription: {"type": "object", "properties": {"ruleset": {"$ref": "#/components/schemas/EarnRuleset"}, "kinds": {"type": "array", "items": {"type": "string"}}, "nextMonday": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "learners": {"type": "array", "items": {"type": "string", "minLength": 1}}}, "required": ["ruleset", "kinds"]}
     MigrationReport: {"type": "array", "items": {"type": "object", "properties": {"userId": {"type": "string"}, "posted": {"type": "integer"}, "markers": {"type": "integer"}}, "required": ["userId", "posted", "markers"]}}
     MigrationPlan: {"type": "object", "properties": {"status": {"type": "object", "properties": {"appliedAt": {"type": "string"}, "report": {"$ref": "#/components/schemas/MigrationReport"}}, "required": []}, "plan": {"type": "object", "properties": {"users": {"type": "array", "items": {"type": "object", "properties": {"userId": {"type": "string"}, "entries": {"type": "integer"}, "transactions": {"type": "integer"}, "markers": {"type": "integer"}, "alreadyMigrated": {"type": "integer"}, "legacy": {"type": "object", "additionalProperties": {"type": "number"}}, "journal": {"type": "object", "additionalProperties": {"type": "number"}}, "differences": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "legacy": {"type": "number"}, "journal": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "reason": {"type": "string"}}, "required": ["currency", "legacy", "journal"]}}}, "required": ["userId", "entries", "transactions", "markers", "alreadyMigrated", "legacy", "journal", "differences"]}}}, "required": ["users"]}}, "required": ["status", "plan"]}
     MarketConfiguration: {"type": "object", "properties": {"mode": {"type": "string"}, "currencies": {"type": "object", "additionalProperties": {"type": "object"}}, "products": {"type": "object", "additionalProperties": {"type": "object"}}, "price_sources": {"type": "object", "additionalProperties": {"type": "object"}}, "offers": {"type": "object", "additionalProperties": {"type": "object"}}, "policies": {"type": "array", "items": {"type": "object"}}, "transfers": {"type": "object"}, "parents": {"type": "array", "items": {"type": "string"}}, "metered": {"type": "object"}}, "required": []}
     CorrectionBatch: {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["adjust", "reverse", "backfill", "reprice"]}, "actor": {"type": "string"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "createdAt": {"type": "string"}, "journalCount": {"type": "integer"}, "status": {"type": "string"}, "people": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "lines": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "delta": {"type": "number"}, "person": {"type": "string"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["currency", "delta"]}}, "writtenOff": {"type": "number"}}, "required": ["person", "lines"]}}, "txnId": {"type": "string"}, "weeks": {"type": "array", "items": {"type": "string"}}, "txns": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"$ref": "#/components/schemas/JournalTransaction"}]}}, "dryRun": {"type": "boolean"}}, "required": ["id", "kind", "actor", "reason", "createdAt", "journalCount", "status", "people"]}
-    MarketInstrument: {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}, "owner": {"type": "string"}, "kind": {"type": "string"}, "token": {"type": "string"}}, "required": ["id", "state", "owner", "kind"]}
+    MarketInstrument: {"type": "object", "properties": {"reprints": {"type": "array", "items": {"type": "object", "properties": {"parent": {"type": "string"}, "at": {"type": "string", "format": "date-time"}, "ok": {"type": "boolean"}}, "required": ["parent", "at", "ok"]}}, "id": {"type": "string"}, "state": {"type": "string"}, "owner": {"type": "string"}, "kind": {"type": "string"}, "token": {"type": "string"}}, "required": ["id", "state", "owner", "kind"]}
     FreeEntitlement: {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "product": {"type": "string"}, "state": {"type": "string"}, "units": {"type": "number"}, "remaining": {"type": "number"}}, "required": ["id", "product", "state"]}
+    WeeklyDraft: {"type": "object", "properties": {"doc": {"type": "object", "properties": {"currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["unit", "school-activity", "section-day", "section-week", "day-met", "week-met", "ring-threshold", "ring-contest", "debrief-day", "debrief-week", "ring-days", "activity-days", "activity-contest", "milestone", "activity-variety"]}, "label": {"type": "string"}, "match": {"type": "object"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object", "properties": {"silver": {"type": "integer"}, "gems": {"type": "integer"}}, "required": []}]}, "rate": {"type": "object"}, "thresholds": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "kind"]}}, "baseRevision": {"type": "integer", "minimum": 0}, "effectiveFrom": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "gemLimits": {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "string"}, "draw": {"type": "object", "properties": {"slots": {"type": "integer", "minimum": 0}, "guaranteed": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}}, "activityWeights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 1000000}}, "rotate": {"type": "boolean"}, "pearlGold": {"type": "integer", "minimum": 1, "maximum": 1000000}, "gold": {"type": "object", "properties": {"Diamond": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Ruby": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Sapphire": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Emerald": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Amethyst": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Amber": {"type": "integer", "minimum": 1, "maximum": 1000000}}, "required": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"], "additionalProperties": false}, "cycle": {"type": "array", "minItems": 1, "items": {"enum": ["Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}}, "weights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "object", "propertyNames": {"enum": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}, "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 1000000}}}}, "required": ["rotate", "pearlGold", "gold", "cycle", "weights"]}, "cooldownWeeks": {"type": "integer", "minimum": 0, "maximum": 4}, "requireTwo": {"type": "boolean"}, "maxPerUser": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}}, "required": ["from", "maxPerUser"]}}, "users": {"type": "object", "additionalProperties": {"type": "object"}}}, "required": ["rules", "baseRevision", "effectiveFrom"]}}, "required": ["doc"], "additionalProperties": false}
+    WeeklyDraw: {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "revision": {"type": "integer", "minimum": 0}, "contests": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string", "minLength": 1}, "ruleId": {"type": "string", "minLength": 1}, "prize": {"type": "object", "properties": {"name": {"enum": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}, "color": {"type": "string", "pattern": "^#[0-9a-f]{6}$"}, "gold": {"type": "integer", "minimum": 1, "maximum": 1000000}}, "required": ["name", "color", "gold"], "additionalProperties": false}}, "required": ["id", "ruleId"], "additionalProperties": false}}, "exposure": {"type": "object", "properties": {"gemGold": {"type": "integer", "minimum": 0}, "pearlGold": {"type": "number", "minimum": 0}}, "required": ["gemGold", "pearlGold"], "additionalProperties": false}}, "required": ["week", "revision", "contests", "exposure"], "additionalProperties": false}
+    SettlementPreview: {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "revision": {"type": "integer", "minimum": 0}, "postings": {"type": "array", "items": {"type": "object", "properties": {"ref": {"type": "string", "minLength": 1}, "source": {"type": "string", "minLength": 1}, "beneficiary": {"type": "string", "minLength": 1}, "debit": {"type": "number", "minimum": 0}, "creditMicros": {"type": "integer", "minimum": 1}, "week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "rate": {"type": "number", "exclusiveMinimum": 0}}, "required": ["ref", "source", "beneficiary", "debit", "creditMicros", "week", "rate"], "additionalProperties": false}}}, "required": ["week", "revision", "postings"], "additionalProperties": false}
 operations:
 - surfaceId: "http.economy"
   channel: http
@@ -314,7 +476,7 @@ operations:
     description: "Read live market configuration and optional draft. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "resolved": {"type": "object", "properties": {"valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}, "config": {"$ref": "#/components/schemas/MarketConfiguration"}}, "required": ["valid", "errors", "defaultsUsed", "config"]}, "draft": {"anyOf": [{"type": "object", "properties": {"baseRevision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "areas": {"type": "array", "items": {"type": "string"}}, "actor": {"type": "string"}, "at": {"type": "string"}, "stale": {"type": "boolean"}}, "required": ["baseRevision", "market", "areas", "actor", "at", "stale"]}, {"type": "null"}]}}, "required": ["revision", "market", "resolved", "draft"]}, "examples": {"sample": {"value": {"revision": "fixture-revision", "market": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}, "resolved": {"valid": true, "errors": [], "defaultsUsed": [], "config": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}}, "draft": null}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "resolved": {"type": "object", "properties": {"valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}, "config": {"$ref": "#/components/schemas/MarketConfiguration"}}, "required": ["valid", "errors", "defaultsUsed", "config"]}, "draft": {"anyOf": [{"type": "object", "properties": {"baseRevision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "areas": {"type": "array", "items": {"type": "string"}}, "actor": {"type": "string"}, "at": {"type": "string"}, "stale": {"type": "boolean"}}, "required": ["baseRevision", "market", "areas", "actor", "at", "stale"]}, {"type": "null"}]}, "weeklyRate": {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "pending": {"type": "boolean"}, "conflict": {"type": "boolean"}, "silverToGold": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"type": "null"}]}}, "required": ["week", "pending", "conflict", "silverToGold"], "additionalProperties": false}}, "required": ["revision", "market", "resolved", "draft"]}, "examples": {"sample": {"value": {"revision": "fixture-revision", "market": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}, "resolved": {"valid": true, "errors": [], "defaultsUsed": [], "config": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}}, "draft": null}}}}}}
       "401": *response1
       "403": *response2
       "500": *response3
@@ -366,16 +528,54 @@ operations:
   access: protected
   registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.rewards.read.response"}
   http:
-    description: "Read weekly rewards, including contest results, personal goals, milestone trophies, piano medallions, silver earnings and current gold."
+    description: "Weekly rewards for authorized learners. Context narrows the registered grant. Paired displays see approved identities, Silver and explicitly permitted contextual standings. Signed-in learners with earnings.history may select their own learnerId for personal goals. Private household access requires roster authorization. Unknown or unauthorized contexts and subjects return 403."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"type": "string"}, "week": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "name": {"type": "string"}}, "required": ["learnerId", "name"]}}, "rewards": {"type": "object", "properties": {"legacy": {"type": "boolean"}, "gems": {"type": "array", "items": {"type": "object"}}, "personal": {"type": "object", "additionalProperties": {"type": "object"}}}, "required": ["legacy", "gems", "personal"]}}, "required": ["mode", "week", "learners", "rewards"]}, "examples": {"sample": {"value": {"mode": "off", "week": null, "learners": [], "rewards": {"legacy": false, "gems": [], "personal": {}}}}}}}}
+      "200":
+        description: Authorized weekly rewards
+        content:
+          application/json:
+            schema: {"$ref": "#/components/schemas/RewardsView"}
+            examples:
+              fitness:
+                value:
+                  mode: live
+                  week: "2026-12-28"
+                  revision: 18
+                  freshness: {asOf: "2026-12-29T12:00:00Z", fresh: true}
+                  learnerId: a
+                  learners: [{learnerId: a, name: Alex, available: 0}, {learnerId: b}]
+                  wallet: {available: 0}
+                  period: {earned: 10, spent: null, pending: 2}
+                  goals: []
+                  contests:
+                  - {contestId: ring-contest, ruleId: gem-most-rings, activity: rings, contexts: [fitness], label: Most rings, status: pending, stone: Ruby, color: "#ee183e", value: 5, eligibility: {cooldownWeeks: 1, maxPerUser: null, requireTwo: false}, unit: rings, tied: false, leaderIds: [b], holderIds: [], contenderIds: [b], standings: [{learnerId: b, value: 10, eligible: true}]}
+                  achievements: null
+                  actions: [room.view]
+                  settlement: null
+              private:
+                value:
+                  mode: live
+                  week: "2026-12-28"
+                  revision: 18
+                  freshness: {asOf: "2026-12-29T12:00:00Z", fresh: true}
+                  learnerId: a
+                  learners: [{learnerId: a, name: Alex, available: 0}]
+                  wallet: {available: 0, gold: 4}
+                  period: {earned: 10, spent: 10, pending: 2}
+                  goals: []
+                  contests: []
+                  achievements: {medallions: null, trophies: [], trophyUnavailable: false}
+                  actions: [earnings.roster.rewards.read]
+                  settlement: {projected: 0, posted: 0, provisional: true}
       "401": *response5
       "403": *response2
       "500": *response3
       "503": {"description": "Access surface or dependency unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"const": "access_surface_unavailable"}}, "required": ["code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}]}, "examples": {"surface": {"value": {"code": "access_surface_unavailable"}}, "validation": {"value": {"error": "rewards board unavailable"}}}}}}
       "400": &response15 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_WEEK": {"value": {"error": "week must be a study day (YYYY-MM-DD)", "code": "INVALID_WEEK"}}, "INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
+    - {"name": "context", "in": "query", "schema": {"enum": ["earnings", "fitness", "piano", "school", "arcade"]}, "example": "fitness", "required": false}
+    - {"name": "learnerId", "in": "query", "schema": {"type": "string"}, "example": "a", "required": false}
     - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
     - {"name": "fresh", "in": "query", "schema": {"enum": ["1"]}, "example": "1", "required": false}
 - surfaceId: "http.earnings"
@@ -390,7 +590,7 @@ operations:
     description: "Price roster week using shared priced-week cache."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"windows": {"$ref": "#/components/schemas/EarningsWindows"}, "contestClosed": {"type": "boolean"}, "rulesRevision": {"type": "integer"}, "today": {"type": "string"}, "learners": {"type": "array", "items": {"$ref": "#/components/schemas/LearnerEarnings"}}}, "required": ["windows", "contestClosed", "rulesRevision", "today", "learners"]}, "examples": {"sample": {"value": {"windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "contestClosed": false, "rulesRevision": 0, "today": "2026-11-25", "learners": [{"learnerId": "kid", "learnerName": "Kid", "currency": "silver", "rulesRevision": 0, "multiplier": 1, "windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "totals": {"silver": 1, "gems": 0}, "pending": {"silver": 0, "gems": 0}, "lines": [{"ruleId": "section-week", "kind": "section-week", "label": "Week", "ref": "earn:kid:section-week:2026-11-23", "status": "earned", "count": 1, "amount": {"silver": 1, "gems": 0}}], "contestClosed": false, "today": "2026-11-25", "evidence": {"school": "ok", "rings": "ok"}, "work": {"days": [], "sectionDays": [], "week": {"weekId": "2026-11-23", "state": "met"}, "units": [], "rings": 0}}]}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"windows": {"$ref": "#/components/schemas/EarningsWindows"}, "contestClosed": {"type": "boolean"}, "rulesRevision": {"type": "integer"}, "today": {"type": "string"}, "learners": {"type": "array", "items": {"$ref": "#/components/schemas/LearnerEarnings"}}}, "required": ["windows", "contestClosed", "rulesRevision", "today", "learners"]}, {"title": "Shared display", "type": "object", "properties": {"learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "totals": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"], "additionalProperties": false}}, "required": ["learnerId", "learnerName", "totals"], "additionalProperties": false}}}, "required": ["learners"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "contestClosed": false, "rulesRevision": 0, "today": "2026-11-25", "learners": [{"learnerId": "kid", "learnerName": "Kid", "currency": "silver", "rulesRevision": 0, "multiplier": 1, "windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "totals": {"silver": 1, "gems": 0}, "pending": {"silver": 0, "gems": 0}, "lines": [{"ruleId": "section-week", "kind": "section-week", "label": "Week", "ref": "earn:kid:section-week:2026-11-23", "status": "earned", "count": 1, "amount": {"silver": 1, "gems": 0}}], "contestClosed": false, "today": "2026-11-25", "evidence": {"school": "ok", "rings": "ok"}, "work": {"days": [], "sectionDays": [], "week": {"weekId": "2026-11-23", "state": "met"}, "units": [], "rings": 0}}]}}, "sharedDisplay": {"value": {"learners": [{"learnerId": "kid", "learnerName": "Kid", "totals": {"silver": 4}}]}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -410,7 +610,7 @@ operations:
     description: "Price own learner week."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearnerEarnings"}, "examples": {"sample": {"value": {"learnerId": "kid", "learnerName": "Kid", "currency": "silver", "rulesRevision": 0, "multiplier": 1, "windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "totals": {"silver": 1, "gems": 0}, "pending": {"silver": 0, "gems": 0}, "lines": [{"ruleId": "section-week", "kind": "section-week", "label": "Week", "ref": "earn:kid:section-week:2026-11-23", "status": "earned", "count": 1, "amount": {"silver": 1, "gems": 0}}], "contestClosed": false, "today": "2026-11-25", "evidence": {"school": "ok", "rings": "ok"}, "work": {"days": [], "sectionDays": [], "week": {"weekId": "2026-11-23", "state": "met"}, "units": [], "rings": 0}}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"$ref": "#/components/schemas/LearnerEarnings"}, {"title": "Shared display", "type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "totals": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"], "additionalProperties": false}}, "required": ["learnerId", "learnerName", "totals"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"learnerId": "kid", "learnerName": "Kid", "currency": "silver", "rulesRevision": 0, "multiplier": 1, "windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "totals": {"silver": 1, "gems": 0}, "pending": {"silver": 0, "gems": 0}, "lines": [{"ruleId": "section-week", "kind": "section-week", "label": "Week", "ref": "earn:kid:section-week:2026-11-23", "status": "earned", "count": 1, "amount": {"silver": 1, "gems": 0}}], "contestClosed": false, "today": "2026-11-25", "evidence": {"school": "ok", "rings": "ok"}, "work": {"days": [], "sectionDays": [], "week": {"weekId": "2026-11-23", "state": "met"}, "units": [], "rings": 0}}}, "sharedDisplay": {"value": {"learnerId": "kid", "learnerName": "Kid", "totals": {"silver": 4}}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -450,7 +650,7 @@ operations:
     description: "Read roster silver, week rings and held gems."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"type": "string"}, "contestClosed": {"type": "boolean"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "silver": {"type": "number"}, "weekRings": {"type": "number"}, "gem": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "gems": {"type": "array", "items": {"type": "object", "properties": {"area": {"type": "string"}, "held": {"type": "number"}, "color": {"type": "string"}}, "required": ["area", "held", "color"]}}}, "required": ["learnerId", "learnerName", "silver", "weekRings", "gem", "gems"]}}}, "required": ["mode", "contestClosed", "learners"]}, "examples": {"sample": {"value": {"mode": "live", "contestClosed": false, "learners": [{"learnerId": "kid", "learnerName": "Kid", "silver": 0, "weekRings": 0, "gem": null, "gems": []}]}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"mode": {"type": "string"}, "contestClosed": {"type": "boolean"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "silver": {"type": "number"}, "weekRings": {"type": "number"}, "gem": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "gems": {"type": "array", "items": {"type": "object", "properties": {"area": {"type": "string"}, "held": {"type": "number"}, "color": {"type": "string"}}, "required": ["area", "held", "color"]}}}, "required": ["learnerId", "learnerName", "silver", "weekRings", "gem", "gems"]}}}, "required": ["mode", "contestClosed", "learners"]}, {"title": "Shared display", "type": "object", "properties": {"mode": {"type": "string"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "silver": {"type": "number"}}, "required": ["learnerId", "learnerName", "silver"], "additionalProperties": false}}}, "required": ["mode", "learners"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"mode": "live", "contestClosed": false, "learners": [{"learnerId": "kid", "learnerName": "Kid", "silver": 0, "weekRings": 0, "gem": null, "gems": []}]}}, "sharedDisplay": {"value": {"mode": "live", "learners": [{"learnerId": "kid", "learnerName": "Kid", "silver": 4}]}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -488,7 +688,7 @@ operations:
     description: "Read actual workout payout entries."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": "string"}, "mode": {"type": "string"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "entries": {"type": "array", "items": {"type": "object", "properties": {"txnId": {"type": "string"}, "silver": {"type": "number"}, "gems": {"type": "number"}, "at": {"type": "string"}, "rings": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["txnId", "silver", "gems", "at", "rings"]}}, "wallet": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"]}}, "required": ["learnerId", "learnerName", "entries", "wallet"]}}}, "required": ["sessionId", "mode", "learners"]}, "examples": {"sample": {"value": {"sessionId": "session", "mode": "live", "learners": [{"learnerId": "kid", "learnerName": "Kid", "entries": [], "wallet": {"silver": 0}}]}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"sessionId": {"type": "string"}, "mode": {"type": "string"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "entries": {"type": "array", "items": {"type": "object", "properties": {"txnId": {"type": "string"}, "silver": {"type": "number"}, "gems": {"type": "number"}, "at": {"type": "string"}, "rings": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["txnId", "silver", "gems", "at", "rings"]}}, "wallet": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"]}}, "required": ["learnerId", "learnerName", "entries", "wallet"]}}}, "required": ["sessionId", "mode", "learners"]}, {"title": "Shared display", "type": "object", "properties": {"sessionId": {"type": "string"}, "mode": {"type": "string"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "wallet": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"], "additionalProperties": false}, "entries": {"type": "array", "items": {"type": "object", "properties": {"txnId": {"type": "string"}, "at": {"type": "string"}, "silver": {"type": "number"}}, "required": ["txnId", "at", "silver"], "additionalProperties": false}}}, "required": ["learnerId", "learnerName", "wallet", "entries"], "additionalProperties": false}}}, "required": ["sessionId", "mode", "learners"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"sessionId": "session", "mode": "live", "learners": [{"learnerId": "kid", "learnerName": "Kid", "entries": [], "wallet": {"silver": 0}}]}}, "sharedDisplay": {"value": {"mode": "live", "sessionId": "ride", "learners": [{"learnerId": "kid", "learnerName": "Kid", "wallet": {"silver": 4}, "entries": [{"txnId": "txn", "at": "2026-11-25T20:00:00Z", "silver": 2}]}]}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -508,7 +708,8 @@ operations:
     description: "Quote cash-out for own coin balance."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"currency": {"type": "string"}, "coins": {"type": "number"}, "usd": {"type": "number"}, "eligible": {"type": "number"}, "minCoins": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["currency", "coins", "usd", "eligible", "minCoins"]}, "examples": {"sample": {"value": {"currency": "gold", "coins": 5, "usd": 5, "eligible": 10, "minCoins": 1}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"currency": {"type": "string"}, "coins": {"type": "number"}, "usd": {"type": "number"}, "usdPerCoin": {"type": "number"}, "expiresAt": {"type": "string", "format": "date-time"}, "eligible": {"type": "number"}, "minCoins": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["currency", "coins", "usd", "usdPerCoin", "expiresAt", "eligible", "minCoins"]}, "examples": {"sample": {"value": {"currency": "gold", "coins": 5, "usd": 5, "usdPerCoin": 1, "expiresAt": "2026-11-25T20:02:00.000Z", "eligible": 10, "minCoins": 1}}}}}}
+      "400": {"description": "Invalid amount", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_AMOUNT": {"value": {"error": "Choose a positive number of coins.", "code": "BAD_AMOUNT"}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -683,7 +884,7 @@ operations:
     description: "Read own market bank and statement."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketBank"}, "examples": {"sample": {"value": {"person": "kid", "name": "Kid", "mode": "live", "configValid": true, "paused": false, "currencies": {"silver": {"name": "silver", "icon": null}}, "balances": {"silver": 20}, "exact": {"silver": 20}, "tranches": {"silver": {"earned": 20}}, "products": {"game-time": {"kind": "metered", "label": "game-time", "available": 0}}, "catalogue": [{"offer": "block", "product": "game-time", "kind": "metered", "label": "game-time", "blurb": null, "units": {"minutes": 10}, "quotes": [{"currency": "silver", "amount": 10}], "unavailable": [], "outcome": "allow", "message": null, "affordable": {"silver": true}}], "grants": [], "openGames": [], "pools": [], "deposits": [], "depositOffers": [], "positions": [], "assets": [], "instruments": [], "approvalsWaiting": [], "openIntents": [], "history": [], "features": {"transfers": true, "transferCurrencies": ["silver"], "pools": false, "cashOut": false, "cashIn": false, "investing": false, "savings": false}, "statement": {"since": "2026-11-25T20:00:00.000Z", "rows": {}, "lines": []}}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketBank"}, "examples": {"sample": {"value": {"weekTerms": {"week": "2026-11-23", "silverToGold": 0.1}, "person": "kid", "name": "Kid", "mode": "live", "configValid": true, "paused": false, "currencies": {"silver": {"name": "silver", "icon": null}}, "balances": {"silver": 20}, "exact": {"silver": 20}, "tranches": {"silver": {"earned": 20}}, "products": {"game-time": {"kind": "metered", "label": "game-time", "available": 0}}, "catalogue": [{"offer": "block", "product": "game-time", "kind": "metered", "label": "game-time", "blurb": null, "units": {"minutes": 10}, "quotes": [{"currency": "silver", "amount": 10}], "unavailable": [], "outcome": "allow", "message": null, "affordable": {"silver": true}}], "grants": [], "openGames": [], "pools": [], "deposits": [], "depositOffers": [], "positions": [], "assets": [], "instruments": [], "approvalsWaiting": [], "openIntents": [], "history": [], "features": {"transfers": true, "transferCurrencies": ["silver"], "pools": false, "cashOut": false, "cashIn": false, "investing": false, "savings": false}, "statement": {"since": "2026-11-25T20:00:00.000Z", "rows": {}, "lines": []}}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -738,10 +939,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
   http:
-    description: "Read folded balance, history and pass offers."
+    description: "Read folded balance, history, pass offers and the personal Sunday deposit estimate. Shared displays receive Silver only."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "mode": {"type": "string"}, "studyDay": {"type": "string"}, "balances": {"$ref": "#/components/schemas/Balances"}, "history": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "at": {"type": "string"}, "kind": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}, "source": {"type": "string"}, "label": {"type": "string"}, "detail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "legs": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "delta": {"type": "number"}}, "required": ["currency", "delta"]}}, "balanceAfter": {"$ref": "#/components/schemas/Balances"}}, "required": ["text", "at", "kind", "ids", "source", "label", "detail", "legs", "balanceAfter"]}}, "pass": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/PassState"}}, "offers": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object", "properties": {"coin": {"type": "string"}, "price": {"type": "number"}, "affordable": {"type": "boolean"}}, "required": ["coin", "price", "affordable"]}}}, "weekEndsAt": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "number"}]}, {"type": "null"}]}, "weekEndsOn": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["userId", "mode", "studyDay", "balances", "history", "pass", "offers", "weekEndsAt", "weekEndsOn"]}, "examples": {"sample": {"value": {"userId": "kid", "mode": "live", "studyDay": "2026-11-25", "balances": {"silver": 20, "gold": 0, "gems": 0}, "history": [], "pass": {"piano.games": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "active", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}}, "offers": {"piano.games": [{"coin": "silver", "price": 3, "affordable": true}]}, "weekEndsAt": null, "weekEndsOn": null}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"settlement": {"$ref": "#/components/schemas/RewardSettlement"}, "userId": {"type": "string"}, "mode": {"type": "string"}, "studyDay": {"type": "string"}, "balances": {"$ref": "#/components/schemas/Balances"}, "history": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "at": {"type": "string"}, "kind": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}, "source": {"type": "string"}, "label": {"type": "string"}, "detail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "legs": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "delta": {"type": "number"}}, "required": ["currency", "delta"]}}, "balanceAfter": {"$ref": "#/components/schemas/Balances"}}, "required": ["text", "at", "kind", "ids", "source", "label", "detail", "legs", "balanceAfter"]}}, "pass": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/PassState"}}, "offers": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object", "properties": {"coin": {"type": "string"}, "price": {"type": "number"}, "affordable": {"type": "boolean"}}, "required": ["coin", "price", "affordable"]}}}, "weekEndsAt": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "number"}]}, {"type": "null"}]}, "weekEndsOn": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["userId", "mode", "studyDay", "balances", "history", "pass", "offers", "weekEndsAt", "weekEndsOn"]}, {"title": "Shared display", "type": "object", "properties": {"balances": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"], "additionalProperties": false}}, "required": ["balances"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"settlement": {"projected": 2, "posted": 0, "provisional": true}, "userId": "kid", "mode": "live", "studyDay": "2026-11-25", "balances": {"silver": 20, "gold": 0, "gems": 0}, "history": [], "pass": {"piano.games": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "active", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}}, "offers": {"piano.games": [{"coin": "silver", "price": 3, "affordable": true}]}, "weekEndsAt": null, "weekEndsOn": null}}, "sharedDisplay": {"value": {"balances": {"silver": 4}}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -1041,7 +1242,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.rewards.read.response"}
   http:
-    description: "Read weekly rewards, including contest results, personal goals, milestone trophies, piano medallions, silver earnings and current gold."
+    description: "Weekly rewards for authorized learners. Context narrows the registered grant. Paired displays see approved identities, Silver and explicitly permitted contextual standings. Signed-in learners with earnings.history may select their own learnerId for personal goals. Private household access requires roster authorization. Unknown or unauthorized contexts and subjects return 403."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *response21
@@ -1051,6 +1252,8 @@ operations:
       "503": *response25
       "400": *response26
     parameters:
+    - {"name": "context", "in": "query", "schema": {"enum": ["earnings", "fitness", "piano", "school", "arcade"]}, "example": "fitness", "required": false}
+    - {"name": "learnerId", "in": "query", "schema": {"type": "string"}, "example": "a", "required": false}
     - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
     - {"name": "fresh", "in": "query", "schema": {"enum": ["1"]}, "example": "1", "required": false}
 - surfaceId: "http.earnings"
@@ -1413,7 +1616,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
   http:
-    description: "Read folded balance, history and pass offers."
+    description: "Read folded balance, history, pass offers and the personal Sunday deposit estimate. Shared displays receive Silver only."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *response21
@@ -1820,8 +2023,9 @@ operations:
       "503": *response17
       "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "owner and action are required", "code": "BAD_REQUEST"}}}}}}
       "404": *response36
-      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"NOT_SOLD": {"value": {"error": "no offer missing", "code": "NOT_SOLD"}}, "MARKET_CLOSED-1": {"value": {"error": "missing market is closed", "code": "MARKET_CLOSED"}}, "POLICY_REFUSED-2": {"value": {"error": "Not enough coins.", "code": "POLICY_REFUSED"}}}}}}
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"owner": {"type": "string"}, "action": {"enum": ["identify", "purchase", "top-up", "join", "cover", "transfer", "pool-create", "pool-join", "contribute", "pool-approve", "deposit", "deposit-break", "deposit-rollover", "buy", "sell", "cash-out", "remote-start"]}, "details": {"type": "object"}, "offer": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["owner", "action"]}, "examples": {"sample": {"value": {"owner": "kid", "action": "identify"}}}}}}
+      "402": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"insufficient": {"value": {"code": "UNAFFORDABLE", "error": "Not enough Silver."}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"NOT_SOLD": {"value": {"error": "no offer missing", "code": "NOT_SOLD"}}, "MARKET_CLOSED-1": {"value": {"error": "missing market is closed", "code": "MARKET_CLOSED"}}, "POLICY_REFUSED-2": {"value": {"error": "Not enough coins.", "code": "POLICY_REFUSED"}}, "expired": {"value": {"code": "QUOTE_EXPIRED", "error": "Game time price changed or expired. Check again."}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"owner": {"type": "string"}, "action": {"enum": ["identify", "purchase", "top-up", "join", "cover", "transfer", "pool-create", "pool-join", "contribute", "pool-approve", "deposit", "deposit-break", "deposit-rollover", "buy", "sell", "cash-out", "remote-start"]}, "details": {"type": "object", "properties": {"cashOutQuote": {"$ref": "#/components/schemas/CashOutQuote"}, "arcadeQuote": {"type": "object", "additionalProperties": false, "properties": {"amount": {"type": "integer", "minimum": 1}, "units": {"type": "number", "exclusiveMinimum": 0}, "expiresAt": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$"}}, "required": ["amount", "units", "expiresAt"]}}}, "offer": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["owner", "action"]}, "examples": {"sample": {"value": {"owner": "kid", "action": "identify"}}, "arcade": {"value": {"owner": "kid", "action": "purchase", "offer": "block", "currency": "silver", "details": {"arcadeQuote": {"amount": 10, "units": 10, "expiresAt": "2026-11-25T20:02:00.000Z"}}}}}}}}
 - surfaceId: "http.economy"
   channel: http
   operation: "POST /api/v1/economy/market/parent/approvals/:id"
@@ -2080,7 +2284,7 @@ operations:
       "500": *response3
       "503": *response17
       "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"NOT_SOLD": {"value": {"error": "no offer missing", "code": "NOT_SOLD"}}, "MARKET_CLOSED-1": {"value": {"error": "missing market is closed", "code": "MARKET_CLOSED"}}}}}}
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "offer": {"type": "string"}, "currency": {"type": "string"}}, "required": ["person", "offer", "currency"]}, "examples": {"sample": {"value": {"person": "kid", "offer": "block", "currency": "silver"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"oneOf": [{"type": "object", "properties": {"person": {"type": "string"}, "offer": {"type": "string"}, "currency": {"type": "string"}}, "required": ["person", "offer", "currency"]}, {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"enum": ["silver"]}, "arcade": {"enum": [true]}}, "required": ["person", "currency", "arcade"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"person": "kid", "offer": "block", "currency": "silver"}}, "arcade": {"value": {"person": "kid", "currency": "silver", "arcade": true}}}}}}
 - surfaceId: "http.economy"
   channel: http
   operation: "POST /api/v1/economy/users/:userId/adjust"
@@ -2304,4 +2508,199 @@ operations:
       "500": *response3
       "503": *response11
       "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "doc is required", "code": "BAD_REQUEST"}}, "INVALID_EARN_RULES-1": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"doc": {"type": "object", "properties": {"currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["unit", "school-activity", "section-day", "section-week", "day-met", "week-met", "ring-threshold", "ring-contest", "debrief-day", "debrief-week", "ring-days", "activity-days", "activity-contest", "milestone", "activity-variety"]}, "label": {"type": "string"}, "match": {"type": "object"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object", "properties": {"silver": {"type": "integer"}, "gems": {"type": "integer"}}, "required": []}]}, "rate": {"type": "object"}, "thresholds": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "kind"]}}}, "required": ["rules"]}}, "required": ["doc"]}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}]}}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraft"}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}], "baseRevision": 0, "effectiveFrom": "2027-01-04"}}}}}}}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/economy/events"
+  variant: ""
+  operationId: "economy.events.get"
+  action: "earnings.roster.rewards.read"
+  access: protected
+  registeredDispatch: {owner: earnings, kind: data, projectionId: earnings.roster.rewards.read.response}
+  http:
+    description: >-
+      Recover authorized reward changes after an economy-rewards notification or reconnect.
+      Omit the cursor for the initial empty page. If a supplied cursor is expired
+      (24 hours), unknown, inactive or from an earlier grant revision, reset is true.
+      Discard cached events and pending ceremonies and continue from the new cursor.
+      A different actor, subject or context is forbidden. Use learnerId for verified self access.
+      Displays receive only approved Silver and contextual standings. Progress is the net increase
+      since the cursor. Evidence without a timestamp uses the observation time.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: context, in: query, schema: {enum: [earnings, fitness, piano, school, arcade]}, example: fitness, required: false}
+    - {name: learnerId, in: query, schema: {type: string}, example: kid, required: false}
+    - {name: after, in: query, schema: {type: string, minLength: 1, maxLength: 128}, example: cursor, required: false}
+    responses:
+      "200":
+        description: Authorized events and next watermark
+        content:
+          application/json:
+            schema: {"$ref": "#/components/schemas/RewardEvents"}
+            examples:
+              initial: {value: {events: [], cursor: next, reset: false}}
+              replaced: {value: {events: [], cursor: baseline, reset: true}}
+              replay:
+                value:
+                  events: [{id: payment-2, type: silver.earned, subjects: [kid], contexts: [fitness], ruleId: rings, week: "2026-12-28", occurredAt: "2026-12-29T10:00:00Z", amount: 2, transactionRef: payment-2}]
+                  cursor: later
+                  reset: false
+      "400": {description: Invalid cursor, content: {text/plain: {schema: {type: string}, example: Bad Request}}}
+      "401": *response5
+      "403": *response2
+      "500": *response3
+      "503": *response6
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/economy/events"
+  variant: ""
+  operationId: "economy.events.head"
+  action: "earnings.roster.rewards.read"
+  access: protected
+  registeredDispatch: {owner: earnings, kind: data, projectionId: earnings.roster.rewards.read.response}
+  http:
+    description: >-
+      Recover authorized reward changes after an economy-rewards notification or reconnect.
+      Omit the cursor for the initial empty page. If a supplied cursor is expired
+      (24 hours), unknown, inactive or from an earlier grant revision, reset is true.
+      Discard cached events and pending ceremonies and continue from the new cursor.
+      A different actor, subject or context is forbidden. Use learnerId for verified self access.
+      Displays receive only approved Silver and contextual standings. Progress is the net increase
+      since the cursor. Evidence without a timestamp uses the observation time.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: context, in: query, schema: {enum: [earnings, fitness, piano, school, arcade]}, example: fitness, required: false}
+    - {name: learnerId, in: query, schema: {type: string}, example: kid, required: false}
+    - {name: after, in: query, schema: {type: string, minLength: 1, maxLength: 128}, example: cursor, required: false}
+    responses:
+      "200": *response21
+      "400": {description: Invalid cursor}
+      "401": *response22
+      "403": *response23
+      "500": *response24
+      "503": *response25
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/weekly-draw"
+  variant: ""
+  operationId: "admin.economy.weekly-draw.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read the study week draw and gross prize exposure in Gold. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraw"}, "examples": {"sample": {"value": {"week": "2027-01-04", "revision": 18, "contests": [{"id": "ring-contest", "ruleId": "gem-most-rings", "prize": {"name": "Diamond", "color": "#19dff5", "gold": 6}}], "exposure": {"gemGold": 6, "pearlGold": 10}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "503": *response11
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/settlement/preview"
+  variant: ""
+  operationId: "admin.economy.settlement.preview.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Preview evaluated postings without moving money or freezing terms. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SettlementPreview"}, "examples": {"sample": {"value": {"week": "2027-01-04", "revision": 18, "postings": [{"ref": "close:kid:2027-01-04", "source": "silver", "beneficiary": "kid", "debit": 7, "creditMicros": 700000, "week": "2027-01-04", "rate": 0.1}]}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "503": *response11
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/weekly-draw"
+  variant: ""
+  operationId: "admin.economy.weekly-draw.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read the study week draw and gross prize exposure in Gold. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response21
+      "401": *response22
+      "403": *response23
+      "500": *response24
+      "503": *response25
+      "400": {description: Service refusal}
+      "409": {description: Service refusal}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/settlement/preview"
+  variant: ""
+  operationId: "admin.economy.settlement.preview.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Preview evaluated postings without moving money or freezing terms. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response21
+      "401": *response22
+      "403": *response23
+      "500": *response24
+      "503": *response25
+      "400": {description: Service refusal}
+      "409": {description: Service refusal}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/weekly-draw"
+  variant: ""
+  operationId: "admin.economy.weekly-draw.post"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Validate a proposed Monday draw and calculate exposure without saving. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraw"}, "examples": {"sample": {"value": {"week": "2027-01-04", "revision": 18, "contests": [{"id": "ring-contest", "ruleId": "gem-most-rings", "prize": {"name": "Diamond", "color": "#19dff5", "gold": 6}}], "exposure": {"gemGold": 6, "pearlGold": 10}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "503": *response11
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraft"}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}], "baseRevision": 0, "effectiveFrom": "2027-01-04"}}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "PUT /api/v1/admin/economy/settings/weekly-rate"
+  variant: ""
+  operationId: "admin.economy.settings.weekly-rate.put"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Approve or cancel a rate for the next study Monday. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string", "minLength": 1}, "historyNumber": {"type": "integer", "minimum": 0}, "reloaded": {"type": "boolean"}}, "required": ["revision", "historyNumber", "reloaded"], "additionalProperties": false}, "examples": {"sample": {"value": {"revision": "abc", "historyNumber": 1, "reloaded": true}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "503": *response11
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "baseRevision": {"type": "string", "minLength": 1}, "silverToGold": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"type": "null"}]}}, "required": ["week", "baseRevision", "silverToGold"], "additionalProperties": false}, "examples": {"sample": {"value": {"week": "2027-01-04", "baseRevision": "abc", "silverToGold": 0.1}}}}}}

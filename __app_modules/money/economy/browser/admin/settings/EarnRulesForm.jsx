@@ -10,6 +10,8 @@
  * for that week.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { certificationGoal } from '../../../portable/schoolRewards.mjs';
+import { useExposure } from './WeeklyExposure.jsx';
 import { Link } from 'react-router-dom';
 import {
   ActionIcon, Alert, Anchor, Badge, Button, Group, NumberInput, Select, Stack, Table, Text, TextInput,
@@ -113,6 +115,7 @@ function RuleRow({ rule, setRule, remove, kinds }) {
     set(block, Object.keys(next).length ? next : undefined);
   };
   const setAward = (k, v) => setIn('award', k, v);
+  const certifications = rule.match?.activity === 'piano-certifications';
   const paysAward = reward.gems > 0 || reward.pearls > 0;
   return (
     <Table.Tr data-rule={rule.id}>
@@ -178,7 +181,8 @@ function RuleRow({ rule, setRule, remove, kinds }) {
               value={rule.min ?? ''} onChange={(v) => set('min', v === '' ? undefined : Number(v))} />
           )}
           {rule.kind === 'activity-variety' && (
-            <NumberInput size="xs" w={110} aria-label={`${rule.id} games`} description="different games" min={2} max={10} allowDecimal={false}
+            <NumberInput size="xs" w={110} aria-label={`${rule.id} ${certifications ? 'certifications' : 'games'}`}
+              description={certifications ? 'certifications' : 'different games'} min={2} max={10} allowDecimal={false}
               value={rule.count ?? ''} onChange={(v) => set('count', v === '' ? undefined : Number(v))} />
           )}
           {TIE_KINDS.has(rule.kind) && ['silver', 'gems'].map((c) => (
@@ -197,7 +201,7 @@ function RuleRow({ rule, setRule, remove, kinds }) {
   );
 }
 
-function AddRule({ kinds, taken, awardsFrom, onAdd }) {
+function AddRule({ kinds, taken, awardsFrom, nextMonday, onAdd }) {
   const [id, setId] = useState('');
   const [kind, setKind] = useState('day-met');
   const ok = /^[a-z0-9][a-z0-9-]{0,63}$/.test(id) && !taken.includes(id);
@@ -207,7 +211,7 @@ function AddRule({ kinds, taken, awardsFrom, onAdd }) {
         error={id && !ok ? (taken.includes(id) ? 'That id is taken' : 'Lowercase letters, digits and dashes') : null} />
       <Select size="xs" label="Kind" data={kinds} value={kind} onChange={(k) => setKind(k || 'day-met')} allowDeselect={false} />
       <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} disabled={!ok}
-        onClick={() => { onAdd({ id, label: id, kind, reward: { silver: 1, gems: 0 }, ...(awardsFrom ? { effective: { from: firstMonday(awardsFrom) } } : {}) }); setId(''); }}>Add rule</Button>
+        onClick={() => { onAdd({ id, label: id, kind, reward: { silver: 1, gems: 0 }, ...(awardsFrom ? { effective: { from: nextMonday ?? firstMonday(awardsFrom) } } : {}) }); setId(''); }}>Add rule</Button>
     </Group>
   );
 }
@@ -343,6 +347,8 @@ export default function EarnRulesForm() {
   const [rules, setRules] = useState(null);
   const [makeup, setMakeup] = useState(null);
   const [awardsFrom, setAwardsFrom] = useState(null);
+  const [users, setUsers] = useState(null);
+  const [restored, setRestored] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState(null);
@@ -353,10 +359,18 @@ export default function EarnRulesForm() {
   const ruleset = value?.ruleset;
   useEffect(() => {
     if (!ruleset) return;
+    setUsers(null); setRestored(null);
     setRules(ruleset.rules.map(editable)); setMakeup(ruleset.makeup ?? null); setAwardsFrom(ruleset.awardsFrom ?? null); setDirty(false); setLoadedFrom(null);
   }, [ruleset]);
   const kinds = useMemo(() => value?.kinds || [], [value]);
 
+  const nextMonday = value?.nextMonday;
+  const overrides = users ?? ruleset?.users ?? {};
+  const draft = ruleset && {
+    rules, makeup, ...(awardsFrom || ruleset.awardsFrom ? { awardsFrom } : {}),
+    ...(nextMonday && { baseRevision: ruleset.revision, effectiveFrom: nextMonday, users: overrides, ...restored }),
+  };
+  const exposure = useExposure(draft);
   if (loading && !value) return <LoadingState label="earn rules" />;
   if (error) return <ErrorState label="The earn rules" error={error} onRetry={reload} />;
   if (!rules) return <LoadingState label="earn rules" />;
@@ -366,7 +380,7 @@ export default function EarnRulesForm() {
     setBusy(true); setRefusal(null);
     logger.info('economy.admin.earn-rules.save', { rules: rules.length, from: ruleset.revision, loadedFrom });
     // Named only when there is one, here or in force: left out, the server keeps its own.
-    const r = await economyAdminApi.earnRules.replace({ rules, makeup, ...(awardsFrom || ruleset.awardsFrom ? { awardsFrom } : {}) });
+    const r = await economyAdminApi.earnRules.replace(draft);
     setBusy(false);
     if (!r.ok) { logger.warn('economy.admin.earn-rules.save.refused', { code: r.code }); setRefusal(r.message); return; }
     notifyOk('Earn rules saved', `Revision ${r.value.revision}.`);
@@ -374,6 +388,8 @@ export default function EarnRulesForm() {
   };
   const loadRevision = (h) => {
     logger.info('economy.admin.earn-rules.load-revision', { revision: h.revision });
+    setUsers(h.users ?? {});
+    setRestored({ gemLimits: h.gemLimits ?? [], weeklyGoldFrom: h.weeklyGoldFrom ?? null });
     setRules((h.rules || []).map(editable)); setMakeup(h.makeup ?? null); setAwardsFrom(h.awardsFrom ?? null); setDirty(true); setLoadedFrom(h.revision);
   };
 
@@ -387,6 +403,16 @@ export default function EarnRulesForm() {
         <Text size="sm" fw={500}>Makeup work (household)</Text>
         <MakeupInput label="household makeup" value={makeup} onChange={(v) => { setMakeup(v); setDirty(true); }} />
       </Group>
+      {nextMonday && <Group>
+        {[...new Set([...(value.learners ?? []), ...Object.keys(overrides)])].map(id =>
+          <NumberInput key={id} label={id + ' Silver multiplier'} min={0} max={10} placeholder="Household default"
+            value={overrides[id]?.multiplier ?? ''} onChange={multiplier => {
+              setUsers({ ...overrides, [id]: { ...overrides[id], multiplier: multiplier === '' ? undefined : multiplier } });
+              setDirty(true);
+            }} />)}
+        {awardsFrom && !rules.some(r => r.match?.activity === 'piano-certifications') &&
+          <Button variant="default" onClick={() => edit([...rules, certificationGoal(nextMonday)])}>Add certification goal</Button>}
+      </Group>}
       <Table aria-label="Earn rules" withTableBorder>
         <Table.Thead>
           <Table.Tr><Table.Th>Rule</Table.Th><Table.Th>Kind · match</Table.Th><Table.Th>Pays</Table.Th><Table.Th>Makeup</Table.Th><Table.Th>Caps · days · ties · dates</Table.Th><Table.Th /></Table.Tr>
@@ -399,11 +425,12 @@ export default function EarnRulesForm() {
           ))}
         </Table.Tbody>
       </Table>
-      <AddRule kinds={kinds} taken={rules.map((r) => r.id)} awardsFrom={awardsFrom} onAdd={(r) => edit([...rules, r])} />
+      <AddRule nextMonday={nextMonday} kinds={kinds} taken={rules.map((r) => r.id)} awardsFrom={awardsFrom} onAdd={(r) => edit([...rules, r])} />
+      {exposure.panel}
       {refusal && <Alert color="red" title="Not saved">{refusal}</Alert>}
       <Group>
-        <Button onClick={save} loading={busy} disabled={!dirty}>Save</Button>
-        <Button variant="subtle" onClick={() => { setRules(ruleset.rules.map(editable)); setMakeup(ruleset.makeup ?? null); setAwardsFrom(ruleset.awardsFrom ?? null); setDirty(false); setLoadedFrom(null); setRefusal(null); }} disabled={!dirty}>Revert</Button>
+        <Button onClick={save} loading={busy} disabled={!dirty || !exposure.ready}>Save</Button>
+        <Button variant="subtle" onClick={() => { setUsers(null); setRestored(null); setRules(ruleset.rules.map(editable)); setMakeup(ruleset.makeup ?? null); setAwardsFrom(ruleset.awardsFrom ?? null); setDirty(false); setLoadedFrom(null); setRefusal(null); }} disabled={!dirty}>Revert</Button>
         <Button variant="subtle" onClick={() => setShowHistory((v) => !v)}>{showHistory ? 'Hide history' : 'History'}</Button>
       </Group>
       {showHistory && <SectionCard title="History"><History onLoad={loadRevision} /></SectionCard>}

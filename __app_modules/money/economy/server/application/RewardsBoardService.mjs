@@ -1,3 +1,4 @@
+import { visibleContest } from '../../portable/contestVisibility.mjs';
 /**
  * Read the weekly rewards and current Gold balances.
  *
@@ -22,12 +23,15 @@
  * Payouts, credit and the bank never read it: they price through
  * EarningsPreviewService themselves.
  */
-import { buildRewardsBoard } from '../domain/earnings/rewards.mjs';
+import { scopedRewards } from './rewardScope.mjs';
+import { settlementPlan, weeklySilver } from './settlementPlan.mjs';
+import { fromUnits, sumCoins } from '../domain/coins.mjs';
+import { buildRewardsBoard, rewardDetails, rewardContexts } from '../domain/earnings/rewards.mjs';
 
 const KEEP_MS = 60_000;
 const MAX_KEPT = 8;
 export class RewardsBoardService {
-  #preview; #rules; #economy; #config; #logger; #now; #keepMs;
+  #preview; #weekTerms; #rules; #economy; #config; #logger; #now; #keepMs;
 
   #generation = 0; // bumped by invalidate(): a computation from an older generation is never kept
   #kept = new Map(); // key -> { at, value: {roster, board} } (at = when its evidence was read)
@@ -43,11 +47,12 @@ export class RewardsBoardService {
    * @param {() => number} [deps.now] - ms clock for the backstop age
    * @param {number} [deps.keepMs=60000] - backstop age of a kept board
    */
-  constructor({ preview, rules, economy, config, logger = console, now = () => Date.now(), keepMs = KEEP_MS }) {
+  constructor({ preview, rules, weekTerms = null, economy, config, logger = console, now = () => Date.now(), keepMs = KEEP_MS }) {
     if (!preview?.roster) throw new Error('RewardsBoardService requires preview');
     if (!rules?.get) throw new Error('RewardsBoardService requires rules');
     if (!economy?.peekBalance) throw new Error('RewardsBoardService requires economy');
     if (!config?.catalog) throw new Error('RewardsBoardService requires config');
+    this.#weekTerms = weekTerms;
     this.#preview = preview; this.#rules = rules; this.#economy = economy; this.#config = config; this.#logger = logger;
     this.#now = now; this.#keepMs = keepMs;
   }
@@ -69,7 +74,7 @@ export class RewardsBoardService {
     if (!this.#isUser(learnerId)) return { gold: null };
     try {
       const wallet = await this.#economy.peekBalance(learnerId);
-      return { gold: wallet?.gold ?? null };
+      return { available: wallet?.silver ?? null, gold: wallet?.gold ?? null };
     } catch (err) {
       this.#logger.warn?.('economy.gems.wallets-unavailable', { learnerId, error: err?.message ?? String(err) });
       return { gold: null };
@@ -90,7 +95,7 @@ export class RewardsBoardService {
     if (mode === 'off') return { mode, week: null, learners: [], rewards: { gems: [], personal: {}, legacy: false } };
     if (priced) {
       const t0 = Date.now();
-      const ruleset = await this.#rules.get();
+      const ruleset = this.#weekTerms ? await this.#weekTerms.rulesFor(priced.windows?.school?.from ?? week) : await this.#rules.get();
       const tWallets = Date.now();
       const { board, stages } = await this.#fold({ ruleset, roster: priced, mode });
       this.#log('given', { board, fresh, ms: Date.now() - t0, stages: { rulesMs: tWallets - t0, ...stages } });
@@ -109,9 +114,101 @@ export class RewardsBoardService {
     return structuredClone((await this.#read({ week, fresh: false, mode })).roster);
   }
 
+  // Application-only evidence, including non-enumerable certification keys.
+  async eventEvidence() {
+    const mode = this.#config.catalog().mode;
+    if (mode !== 'live') return null;
+    const { roster, board, details, at } = await this.#read({ week: null, fresh: false, mode });
+    return { week: board.week, learners: roster.learners, details, at };
+  }
+
+  // Keep the shared evidence private. Every response is derived anew using
+  // the subjects and fields admitted for this request.
+  async view({ scope, learnerId = null, week = null, fresh = false }) {
+    const mode = this.#config.catalog().mode;
+    const data = mode === 'off' ? { board: await this.board(), at: this.#now() } : await this.#read({ week, fresh, mode });
+    const { board, roster, ruleset, wallets, at, terms } = data;
+    const allowed = field => scope.fields.includes(field);
+    const full = scope.contexts.includes('earnings');
+    const relevant = row => full || row.contexts.some(c => scope.contexts.includes(c));
+    const peers = new Set(board.learners.map(l => l.learnerId).filter(id => (scope.peers ?? scope.subjects).includes(id)));
+    const visible = id => peers.has(id);
+    const selected = scope.subjects.includes(learnerId) && roster?.learners.find(l => l.learnerId === learnerId);
+    const details = data.details ?? { contests: [], goals: new Map() };
+    const contests = allowed('standings') || allowed('rewards') ? details.contests.filter(relevant).map(row => visibleContest(row, visible)) : [];
+    const result = scopedRewards(board, scope);
+    if (allowed('silver')) {
+      for (const row of result.learners) row.available = wallets[row.learnerId]?.available ?? null;
+    }
+    const participants = new Set(contests.flatMap(c => [...c.leaderIds, ...c.holderIds, ...c.contenderIds,
+      ...c.standings.map(s => s.learnerId)]));
+    for (const { learnerId: id } of board.learners) {
+      if (participants.has(id) && !scope.subjects.includes(id)) result.learners.push({ learnerId: id });
+    }
+    const profile = selected && board.rewards.personal[learnerId];
+    const available = selected && allowed('silver') ? wallets[learnerId]?.available ?? null : null;
+    const privateView = Boolean(selected && allowed('gold'));
+    const goals = selected && !scope.screen && allowed('rewards') ? details.goals.get(learnerId).filter(relevant) : [];
+    const started = privateView && roster.today >= board.week;
+    const closed = started && (Date.parse(roster.today) >= Date.parse(board.week) + 7 * 86400000
+      || (terms && this.#weekTerms.dueWeek?.() >= board.week));
+    const current = started && !closed;
+    const history = privateView ? await this.#history(learnerId, board.week, closed ? terms : null, available) : null;
+    const settlement = privateView ? projectSettlement({ terms, history, learnerId, available, week: board.week,
+      convert: this.#config.catalog().week_close?.convert,
+      contests: details.contests, goals: details.goals.get(learnerId), current }) : null;
+    const achievements = selected && allowed('rewards') ? {
+      medallions: full || scope.contexts.includes('piano') ? profile.medallions : null,
+      trophies: profile.trophies.filter(t => relevant({ contexts: rewardContexts(t.activity) })),
+      trophyUnavailable: profile.trophyUnavailable,
+    } : null;
+    return structuredClone({ ...result, revision: roster?.rulesRevision ?? ruleset?.revision ?? null,
+      freshness: { asOf: new Date(at).toISOString(), fresh }, learnerId: selected ? learnerId : null,
+      wallet: { available, ...(privateView ? { gold: profile.gold } : {}) },
+      period: { earned: selected && allowed('silver') ? profile.silver : null, spent: history?.spent ?? null,
+        pending: selected && allowed('silver') ? selected.pending?.silver ?? null : null },
+      goals, contests, achievements, actions: scope.actions, settlement });
+  }
+
+  async #history(id, week, closedTerms, available) {
+    if (!this.#isUser(id) || !this.#economy.getHistory) return null;
+    try {
+      const { fromMs, untilMs } = this.#preview.studyWeekBounds?.(week)
+        ?? { fromMs: Date.parse(week), untilMs: Date.parse(week) + 7 * 86400000 };
+      // Include carry-in and subsequent spends for an approved prior week.
+      const cutoff = closedTerms ? this.#weekTerms.closeMs?.(week) : null;
+      const entries = await this.#economy.getHistory(id, Number.isFinite(cutoff)
+        ? { appendOrder: true } : { since: new Date(fromMs).toISOString() });
+      const fold = Number.isFinite(cutoff) ? weeklySilver(entries, closedTerms, cutoff, 'close:' + id + ':' + week) : null;
+      // An incomplete read or a wallet change during projection cannot prove
+      // that all of last week's Silver has settled.
+      const projectedSilver = fold && fold.total === available ? fold.projectedSilver : null;
+      let spent = 0;
+      const credits = [];
+      const silverCredits = [];
+      const reversed = new Set(entries.filter(t => t.meta?.market?.type === 'reversal')
+        .map(t => t.meta.market.links?.reverses + ':gold'));
+      for (const t of entries) {
+        const time = Date.parse(t.at);
+        if ((t.currency ?? 'silver') === 'silver' && t.kind === 'spend' && time >= fromMs && time < untilMs
+            && (!t.meta?.market || ['purchase', 'pool-spend', 'settle'].includes(t.meta.market.type))) spent -= t.delta;
+        if (t.currency !== 'gold' || reversed.has(t.id)) continue;
+        if (t.kind === 'convert' && t.ref?.startsWith('close:' + id + ':' + week + ':')) {
+          silverCredits.push(t.delta);
+        } else if (t.meta?.market?.links?.week === week && t.meta.market.links.award) {
+          credits.push(t.delta);
+        }
+      }
+      return { spent, projectedSilver, converted: sumCoins('gold', silverCredits), posted: sumCoins('gold', [...silverCredits, ...credits]) };
+    } catch (error) {
+      this.#logger.warn?.('economy.rewards.history-unavailable', { learnerId: id, error: error.message });
+      return null;
+    }
+  }
+
   async #read({ week, fresh, mode }) {
     const t0 = Date.now();
-    const ruleset = await this.#rules.get();
+    const ruleset = this.#weekTerms ? await this.#weekTerms.rulesFor(week) : await this.#rules.get();
     const today = week ? null : (this.#preview.currentStudyDay?.() ?? null);
     const key = `${week ?? `today:${today}`}|${ruleset?.revision ?? ''}|${mode}`;
     const now = this.#now();
@@ -156,9 +253,10 @@ export class RewardsBoardService {
     const t0 = Date.now();
     const roster = await this.#preview.roster({ week, fresh });
     const rosterMs = Date.now() - t0;
-    const { board, stages } = await this.#fold({ ruleset, roster, mode });
+    const { board, wallets, stages } = await this.#fold({ ruleset, roster, mode });
+    const terms = board.week ? await this.#weekTerms?.forWeek?.(board.week) : null;
     this.#log('computed', { board, fresh, ms: Date.now() - t0 + rulesMs, stages: { rulesMs, rosterMs, ...stages } });
-    return { roster, board };
+    return { roster, board, wallets, terms, ruleset, at: this.#now(), details: rewardDetails(board, roster, ruleset, terms) };
   }
 
   async #fold({ ruleset, roster, mode }) {
@@ -167,7 +265,7 @@ export class RewardsBoardService {
     const wallets = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await this.#wallets(id)])));
     const t1 = Date.now();
     const board = buildRewardsBoard({ ruleset, week: roster, wallets, mode });
-    return { board, stages: { walletsMs: t1 - t0, buildMs: Date.now() - t1 } };
+    return { board, wallets, stages: { walletsMs: t1 - t0, buildMs: Date.now() - t1 } };
   }
 
   #log(served, { board, fresh, ms, stages = null, ageMs = null }) {
@@ -179,3 +277,28 @@ export class RewardsBoardService {
 }
 
 export default RewardsBoardService;
+
+// Price the complete result before removing peers. Hiding a joint holder
+// must never inflate another learner's share.
+function projectSettlement({ terms, history, learnerId, available, contests, goals, current, week, convert }) {
+  // Legacy prices apply only to the open week. Never reprice an older week
+  // using today's conversion configuration.
+  if (!terms && current) {
+    const silverToGold = convert?.find(row => row.from === 'silver' && row.to === 'gold')?.rate;
+    if (Number.isFinite(silverToGold) && silverToGold > 0) {
+      const prices = Object.fromEntries([...contests, ...goals].filter(row => row.stone).map(row => [row.stone, row.value]));
+      terms = { week, silverToGold, prices };
+    }
+  }
+  const posted = history?.posted ?? null;
+  let projected = null;
+  const silver = current ? available : history?.projectedSilver;
+  if (terms && history && Number.isSafeInteger(available) && Number.isSafeInteger(silver)) {
+    const rows = settlementPlan(terms,
+      contests.map(c => ({ ...c, prize: { name: c.stone } })),
+      goals.map(goal => ({ ...goal, learnerId })), { [learnerId]: silver });
+    const micros = rows.filter(p => p.beneficiary === learnerId).reduce((sum, p) => sum + p.creditMicros, 0);
+    projected = sumCoins('gold', [current ? history.converted : 0, fromUnits(micros)]);
+  }
+  return { posted, projected, provisional: current || posted == null || projected == null || projected !== posted };
+}

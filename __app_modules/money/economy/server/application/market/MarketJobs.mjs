@@ -7,12 +7,13 @@
 import { settleWeeklyAwards } from './weeklyAwardSettlement.mjs';
 
 export class MarketJobs {
-  #contestResults;
+  #contestResults; #weekTerms;
   useContestResults(results) { this.#contestResults = results; }
   #ledger; #market; #money; #savings; #intents; #logger; #events; #scheduler; #calendar; #bank; #isParent; #lastIntegrity = null; #cancels = []; #running = false;
 
   /** scheduler: IApplicationScheduler ({ every(ms, task) → cancel, after(ms, task) → cancel }) */
-  constructor({ ledger, market, money, savings, intents, scheduler = null, calendar = null, bank = null, isParent = null, logger = null, events = null }) {
+  constructor({ ledger, market, money, savings, intents, scheduler = null, calendar = null, weekTerms = null, bank = null, isParent = null, logger = null, events = null }) {
+    this.#weekTerms = weekTerms;
     this.#calendar = calendar; this.#bank = bank; this.#isParent = isParent;
     this.#ledger = ledger; this.#market = market; this.#money = money; this.#savings = savings; this.#intents = intents; this.#scheduler = scheduler;
     this.#logger = logger; this.#events = events;
@@ -60,7 +61,7 @@ export class MarketJobs {
     const { config } = this.#cfg();
     const types = config.currencies?.gems?.types || {};
     const rules = Object.entries(types).filter(([, t]) => t?.value?.settle_to);
-    let n = await settleWeeklyAwards({ ledger: this.#ledger, config, calendar: this.#calendar, results: this.#contestResults });
+    let n = await settleWeeklyAwards({ ledger: this.#ledger, config, calendar: this.#calendar, results: this.#contestResults, weekTerms: this.#weekTerms });
     if (!rules.length) return n;
     const lastClose = this.#lastWeekCloseMs();
     if (!lastClose) return n;

@@ -34,6 +34,7 @@ const EMPTY_SCHOOL = Object.freeze({ sectionDays: [], days: [], week: null, unit
 
 export class EarningsPreviewService {
   #rules;
+  #weekTerms;
   #school;
   #rings;
   #achievements;
@@ -57,13 +58,14 @@ export class EarningsPreviewService {
    * @param {string} deps.timezone
    * @param {number} [deps.boundaryHour=4]
    */
-  constructor({ rules, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
+  constructor({ rules, weekTerms = null, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
     if (!rules?.get) throw new Error('EarningsPreviewService requires rules');
     if (!schoolEvidence?.schoolWeek) throw new Error('EarningsPreviewService requires schoolEvidence');
     if (!ringEvidence?.standings) throw new Error('EarningsPreviewService requires ringEvidence');
     if (typeof learners !== 'function') throw new Error('EarningsPreviewService requires learners');
     if (typeof clock !== 'function') throw new Error('EarningsPreviewService requires clock');
     this.#rules = rules;
+    this.#weekTerms = weekTerms;
     this.#school = schoolEvidence;
     this.#rings = ringEvidence;
     this.#achievements = achievementEvidence?.week ? achievementEvidence : null;
@@ -86,11 +88,11 @@ export class EarningsPreviewService {
   }
 
   /** One learner's week. `week` is any study day inside it (default: today's). `fresh` skips the minute-old achievement cache. */
-  async preview({ learnerId, week = null, fresh = false } = {}) {
+  async preview({ learnerId, week = null, fresh = false, persistTerms = false } = {}) {
     const roster = await this.#roster();
     const learner = roster.find((l) => l.id === learnerId);
     if (!learner) throw new EntityNotFoundError('learner', learnerId);
-    const ctx = await this.#context(week, roster, { fresh });
+    const ctx = await this.#context(week, roster, { fresh, persistTerms });
     return this.#price(learner, ctx);
   }
 
@@ -135,19 +137,29 @@ export class EarningsPreviewService {
   }
 
   /** Every learner's week, reading the rules and the ring standings once. */
-  async roster({ week = null, fresh = false } = {}) {
+  async roster({ week = null, fresh = false, persistTerms = false } = {}) {
     const roster = await this.#roster();
-    const ctx = await this.#context(week, roster, { fresh });
+    const ctx = await this.#context(week, roster, { fresh, persistTerms });
     // In parallel: each learner's evidence is an independent read, and a
     // serial roster took seconds per learner on a cold verdict cache.
     const learners = await Promise.all(roster.map((learner) => this.#price(learner, ctx)));
     return { windows: ctx.windows, contestClosed: ctx.contestClosed, rulesRevision: ctx.ruleset.revision, today: ctx.today, learners };
   }
 
+  // A display decision needs the current approved roster, never a cached week.
+  async displayLearners() {
+    return (await this.#roster()).map(learner => learner.id);
+  }
+
   async #roster() {
     const list = await this.#learners();
     return (list ?? []).map((l) => ({ id: l.id ?? l.learnerId, name: l.name ?? l.displayName ?? l.id ?? l.learnerId }))
       .filter((l) => typeof l.id === 'string' && l.id);
+  }
+
+  studyWeekBounds(week) {
+    const { fromMs, schoolEndMs } = this.#windows(week);
+    return { fromMs, untilMs: schoolEndMs };
   }
 
   #windows(week) {
@@ -169,9 +181,11 @@ export class EarningsPreviewService {
     };
   }
 
-  async #context(week, roster, { fresh = false } = {}) {
+  async #context(week, roster, { fresh = false, persistTerms = false } = {}) {
     const w = this.#windows(week);
-    const ruleset = await this.#rules.get();
+    const { rules: ruleset, draw } = this.#weekTerms
+      ? await this.#weekTerms.earningsFor(w.school.from, { persist: persistTerms })
+      : { rules: await this.#rules.get() };
     let standings = null;
     try {
       standings = await this.#rings.standings({ learnerIds: roster.map((l) => l.id), fromMs: w.fromMs, toMs: w.toMs });
@@ -209,7 +223,7 @@ export class EarningsPreviewService {
       }
     }
     return {
-      ruleset, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, previousWins, contestResultsOk,
+      ruleset, draw, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, previousWins, contestResultsOk,
       windows: { school: w.school, rings: w.rings },
     };
   }
@@ -296,7 +310,7 @@ export class EarningsPreviewService {
   #evaluate(learner, ctx, { schoolOk, outsideTerm, rings, ringSessions, ringDays }, school) {
     const achieved = ctx.achievements?.learners?.[learner.id] ?? { days: {}, milestones: {} };
     const result = evaluateEarnings({
-      ruleset: ctx.ruleset,
+      ruleset: ctx.ruleset, draw: ctx.draw,
       learnerId: learner.id,
       facts: {
         ...school, rings, ringSessions, ringDays,
@@ -314,7 +328,7 @@ export class EarningsPreviewService {
       today: ctx.today,
       unavailable: { school: !schoolOk ? true : (outsideTerm ? 'outside-term' : false), contestResults: !ctx.contestResultsOk },
     });
-    return {
+    const priced = {
       ...result,
       learnerName: learner.name,
       // Gems and pearls exist this week, and its contests are paid from their recorded winners.
@@ -328,6 +342,12 @@ export class EarningsPreviewService {
       // The week's work, as School reported it — the view draws it beside the prices.
       work: { days: school.days, sectionDays: school.sectionDays, week: school.week, units: school.units, debriefs: school.debriefs, rings, medallions: weeklyMedallions(ctx.achievements?.contests, learner.id) },
     };
+    // Keep the provider's stable certification keys off every preview response.
+    const activity = 'piano-certifications';
+    if (!ctx.achievements?.unavailable?.includes(activity) && !achieved.unavailable?.includes(activity)) {
+      Object.defineProperty(priced, 'certifications', { value: achieved.milestones?.[activity] });
+    }
+    return priced;
   }
 }
 

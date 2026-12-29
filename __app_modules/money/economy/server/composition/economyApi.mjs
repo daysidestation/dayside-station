@@ -1,3 +1,4 @@
+import { studyDayForInstant } from '../../../../learning/school/server/domain-study-day.mjs';
 // __backend/src/5_composition/modules/economyApi.mjs
 // Composition wiring for the household Economy API router. Follows the gratitudeApi
 // module pattern, but returns { economyService, router } rather than a bare router:
@@ -8,6 +9,8 @@ import { YamlEarnRulesStore } from "../adapters/persistence/YamlEarnRulesStore.m
 import { YamlContestResultsStore } from "../adapters/persistence/YamlContestResultsStore.mjs";
 import { EconomyConfigProjection } from '../adapters/config/EconomyConfigProjection.mjs';
 import { EconomyService } from "../application/EconomyService.mjs";
+import { createWeekTerms } from '../application/weekTerms.mjs';
+import { WeekTermsStore } from '../adapters/persistence/WeekTermsStore.mjs';
 import { EarnRulesService } from "../application/EarnRulesService.mjs";
 import { BankService } from "../application/BankService.mjs";
 import { EventBusEconomyEvents } from "../adapters/eventbus/EventBusEconomyEvents.mjs";
@@ -85,13 +88,24 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   // The household earn rules (weekly earnings preview; the future payout).
   // Built here so every surface that edits or reads them shares one instance.
   const earnRulesService = new EarnRulesService({
+    studyDay: ms => studyDayForInstant(ms, studyCalendar),
     store: new YamlEarnRulesStore({ configService, logger }),
     clock,
     logger,
   });
+  const weekTerms = createWeekTerms({
+    household: configService.getDefaultHouseholdId?.() ?? 'default',
+    drawStore: new WeekTermsStore(configService.getHouseholdPath('economy/weekly-draws')),
+    store: new WeekTermsStore(configService.getHouseholdPath('economy/week-terms')),
+    earnRules: earnRulesService, config: configProjection, calendar: studyCalendar, clock,
+  });
+  market.bind({ weekTerms });
+  market.bindAdmin({ economy: economyService, listUsers: () => configProjection.users() });
   // Each week's contest winners, recorded before anyone is paid. One instance:
   // the preview and the payout must share its write queue.
-  const contestResults = new YamlContestResultsStore({ configService, clock, logger });
+  let rewardEvents, rewardsBoard;
+  const contestResults = new YamlContestResultsStore({ configService, clock, logger,
+    onDecided: () => rewardEvents?.contestDecided() });
   if (ledgerStore === 'journal') market.jobs?.useContestResults?.(contestResults);
   // The bank names payout lines from the current week's preview, which is
   // built later (the earnings runtime); until it binds a source, the ruleset
@@ -113,15 +127,26 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   // receipt's "+2 silver" lines): the uncached preview's `quote` / `ifDone`.
   // Late-bound for the same reason as `rewardFor`: null until the runtime binds it.
   let earningsQuote = null;
+  const displayLearners = () => earningsQuote?.displayLearners?.() ?? [];
+  const router = createEconomyRouter({ economyService, bankService, displayLearners, logger,
+    bankSettlement: async args => (await rewardsBoard?.view(args))?.settlement ?? null,
+    rewardEvents: { read(args) {
+      if (!rewardEvents) throw Object.assign(new Error('Rewards unavailable'), { status: 503 });
+      return rewardEvents.read(args);
+    } },
+  });
+  router.use('/market', market.router);
   return {
-    economyService, earnRulesService, contestResults, bankService, configProjection, studyCalendar, ledgerStore,
+    economyService, earnRulesService, weekTerms, contestResults, bankService, configProjection, studyCalendar, ledgerStore,
+    useRewardsBoard(service) { rewardsBoard = service; },
+    useRewardEvents(service) { rewardEvents = service; },
     useEvidenceLabels(fn) { evidenceLabels = typeof fn === 'function' ? fn : null; },
     useSheetRewards(fn) { sheetRewards = typeof fn === 'function' ? fn : null; },
     rewardFor: async (args) => (sheetRewards ? sheetRewards(args) : null),
     useEarningsQuote(service) { earningsQuote = service && typeof service.quote === 'function' ? service : null; },
     earningsQuote: () => earningsQuote,
     market,
-    router: (() => { const r = createEconomyRouter({ economyService, bankService, logger }); r.use('/market', market.router); return r; })(),
+    router,
   };
 }
 

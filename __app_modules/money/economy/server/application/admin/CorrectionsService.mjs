@@ -46,7 +46,7 @@
  * Deps: ledger (MarketLedger), ledgerStore() (the store chosen at boot),
  * earnings { weekPaid, weekOwed, settleWeek({ person, week, dryRun, correction }) →
  * { mode, lines: [{ ref, currency, amount, kind, ruleId, txnId? }] } }, people { list },
- * closeRate() (gold per silver), newId, logger.
+ * closeRate(week) (gold per silver for that study Monday), newId, logger.
  */
 import { planAdjust, planReprice } from '../../domain/market/corrections.mjs';
 import { walletId, houseId, movementLines, allocateDebit, reversalOf, parseAccountId, TRANCHES } from '../../domain/market/journal.mjs';
@@ -274,14 +274,17 @@ export class CorrectionsService {
       else if (would.held > 0) notCompared.push({ person: r.person, week: r.week, reason: 'held', held: would.held });
       else compared.push(r);
     }
+    const rates = new Map();
+    for (const { week } of compared) {
+      if (!rates.has(week)) rates.set(week, Number(await this.#closeRate?.(week)));
+    }
     const balances = {};
     for (const p of new Set(rows.map((r) => r.person))) {
       // The paying side lands first, so a clawback may take the coins it pays.
       const extra = (paying.get(p) || []).filter((l) => l.currency === 'silver').reduce((a, l) => a + l.delta, 0);
       balances[p] = { silver: this.#ledger.balance(walletId(p, 'silver')) + extra, gold: this.#ledger.balance(walletId(p, 'gold')) };
     }
-    const closeRate = Number(this.#closeRate?.());
-    const claw = planReprice({ rows: compared, balances, closeRate, reason: why, goldPrecision: this.#precision('gold'), silverPrecision: this.#precision('silver') });
+    const claw = planReprice({ rows: compared, balances, rates, reason: why, goldPrecision: this.#precision('gold'), silverPrecision: this.#precision('silver') });
     const byPerson = new Map();
     for (const [person, lines] of paying) byPerson.set(person, { person, lines: [...lines], writtenOff: 0 });
     for (const c of claw.people) {

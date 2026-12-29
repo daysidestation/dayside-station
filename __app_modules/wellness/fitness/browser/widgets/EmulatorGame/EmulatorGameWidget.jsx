@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { DaysideMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
 import { ArcadeShell } from "../../../../../games/emulator/browser/ui/ArcadeShell.jsx";
+import { ArcadeRewards } from '../../../../../money/economy/browser/public.mjs';
 import GamePlayer from "../../../../../games/emulator/browser/player/GamePlayer.jsx";
 import { useBluetoothScreenBluetooth } from "../../lib/remoteButtons/remoteButtonsContext.js";
 import { useFitnessGameHost } from "./fitnessGameHost.js";
@@ -27,8 +28,10 @@ const resolveMediaUrl = (p) => DaysideMediaPath(p);
 export default function EmulatorGameWidget({ fitnessContext, deviceId = null, onClose, config, onMount, registerCloseGuard }) {
   const host = useFitnessGameHost({ fitnessContext, deviceId, config, onClose });
 
-  const renderShell = useCallback(({ library, onSelectGame, inputEnabled, onExit }) => (
+  const renderShell = useCallback(({ library, viewer, onSelectGame, inputEnabled, onExit }) => (
     <ArcadeShellWithBluetooth
+      rewards={<ArcadeRewards learnerId={viewer?.userId}
+        paidPlay={!!host.deviceId && (config?.paidPlay === true || library.settings?.paidPlay === true)} />}
       consoles={library.consoles}
       games={library.games}
       systems={library.systems}
@@ -39,7 +42,7 @@ export default function EmulatorGameWidget({ fitnessContext, deviceId = null, on
       controllers={library.input?.controllers || []}
       keyboardMap={library.input?.keyboard || null}
     />
-  ), []);
+  ), [config?.paidPlay, host.deviceId]);
 
   return (
     <GamePlayer

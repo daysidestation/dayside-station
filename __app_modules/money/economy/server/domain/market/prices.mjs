@@ -165,3 +165,16 @@ export function feedsOf(id, sources, seen = new Set()) {
   if (s.kind === 'formula') return formulaRefs(String(s.expr)).flatMap((r) => feedsOf(r, sources, seen));
   return [];
 }
+
+/** A migration can propose an unambiguous fixed price only. No fallback for missing history. */
+export function previewSilverRate(config) {
+  const close = config.week_close?.convert?.find(r => r?.from === 'silver' && r.to === 'gold');
+  const market = config.market?.price_sources?.['silver-to-gold'];
+  const rates = [];
+  if (close) rates.push(close.rate);
+  if (market) rates.push(market.kind === 'fixed' ? evaluateSource('silver-to-gold', {
+    sources: config.market.price_sources, now: 0,
+  }).value : null);
+  const conflict = rates.some(rate => !Number.isFinite(rate) || rate <= 0 || rate !== rates[0]);
+  return { conflict, silverToGold: conflict ? null : rates[0] ?? null };
+}

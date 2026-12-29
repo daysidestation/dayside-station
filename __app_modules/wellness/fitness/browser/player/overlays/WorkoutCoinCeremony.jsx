@@ -1,83 +1,106 @@
-/**
- * WorkoutCoinCeremony — after a workout, what the ride was worth: one card per
- * kid paid (from the ledger entries minted, never a projection): "+N" with the
- * silver coin, any minted gems, and the new total ("→ 27 silver"), the shape of
- * School's coin ceremony. A kid with nothing minted gets no card at all. Tap,
- * A/Enter, or the clock dismisses it — exactly once.
- */
-import React, { useEffect, useMemo, useRef } from 'react';
-import CoinIcon from '@/lib/icons/CoinIcon.jsx';
-import GemIcon from '@/lib/icons/GemIcon.jsx';
-import { DaysideMediaPath } from '@/lib/api.mjs';
+import React, { createContext, useEffect, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
-// Fitness's own cue element (already unlocked on the garage kiosk); the coin
-// sound itself is School's file on the media mount.
-import { playRingCelebrationCue } from './ringCelebrationAudio.js';
-import './WorkoutCoinCeremony.scss';
+import { DaysideAPI } from '@/lib/api.mjs';
+import { RewardCeremonies, useRewards } from '@/lib/economy/RewardCollection.jsx';
+import { isPublicDisplay } from '@/modules/Station/isPublicDisplay.js';
 
-const COIN_SOUND = { sound: 'school/_ux/coin.mp3', asset: 'coin' };
+export const FitnessRewardsContext = createContext({});
+export const WORKOUT_FINISHED_EVENT = 'fitness-workout-finished';
 
-export function ceremonyDurationMs(cards) {
-  return Math.min(10000, 4000 + 1500 * Math.max(0, (cards || 1) - 1));
+export function isRunOnScreen({ moduleLive, queueLength, pathname }) {
+  return Boolean(moduleLive || queueLength > 0 || /\/fitness\/(play|games|module)\//.test(pathname || ''));
 }
 
-export default function WorkoutCoinCeremony({ sessionId, learners = [], txnIds = [], onDone }) {
-  const log = useMemo(() => getLogger().child({ component: 'workout-coin-ceremony' }), []);
-  const doneRef = useRef(false);
-  const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
-  const finish = (reason) => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    log.info('fitness.coin_ceremony.dismissed', { sessionId, reason });
-    onDoneRef.current?.(reason);
-  };
-
+// The landing save settles while the player unmounts. The host stays mounted,
+// including during a pause. Economy owns the baseline, queue and transaction IDs.
+function WorkoutPayments({ options, sessionId, paused, refresh }) {
+  // This component is keyed by the workout and audience. A new heart-rate
+  // sample can replace the roster array without changing that audience.
+  const [participants] = useState(options.participants);
+  const [workoutPaid, setPaid] = useState(null);
   useEffect(() => {
-    const totalSilver = learners.reduce((s, l) => s + (l.gained?.silver || 0), 0);
-    log.info('fitness.coin_ceremony.shown', { sessionId, txnIds, learners: learners.length, totalSilver });
-    learners.filter((l) => l.gained?.silver > 0 || l.gained?.gems > 0).forEach(() => playRingCelebrationCue(COIN_SOUND));
-    const timer = setTimeout(() => finish('timeout'), ceremonyDurationMs(learners.length));
-    // Capture phase, consumed: the menu underneath also listens on window
-    // (Escape pops it, Enter activates the focused tile).
-    const onKey = (e) => {
-      if (e.repeat || !(e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      finish('key');
+    const controller = new AbortController();
+    const { signal } = controller;
+    const finished = async event => {
+      if (event.detail?.sessionId !== sessionId) return;
+      refresh();
+      // A self-only grant has its own committed event stream, without
+      // permission to read a group workout receipt.
+      if (!participants) return;
+      try {
+        const paid = await DaysideAPI('api/v1/earnings/workout/' + encodeURIComponent(sessionId) + '/paid', {}, 'GET', { signal });
+        if (!signal.aborted && String(paid.sessionId) === sessionId && Array.isArray(paid.learners)) {
+          setPaid({ ...paid, learners: paid.learners.filter(row => participants.includes(row.learnerId)) });
+        }
+      } catch (error) {
+        if (!signal.aborted && error?.name !== 'AbortError') getLogger().warn('fitness.workout.receipt-unavailable');
+        // The event feed also delivers committed payments, including late saves.
+      }
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => { clearTimeout(timer); window.removeEventListener('keydown', onKey, true); };
-    // Once per mount: the ceremony is for one finished session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    window.addEventListener(WORKOUT_FINISHED_EVENT, finished);
+    return () => {
+      controller.abort();
+      window.removeEventListener(WORKOUT_FINISHED_EVENT, finished);
+    };
+  }, [sessionId, refresh, participants]);
+  return <RewardCeremonies surfaceId="fitness-player" presentation="spotlight"
+    options={{ ...options, workoutPaid }} paused={paused} />;
+}
 
-  return (
-    <div className="workout-coin-ceremony" data-testid="workout-coin-ceremony" role="dialog" aria-label="Workout coins"
-      // Dismiss on click, not pointerdown: gone before pointerup, the tap would
-      // land on whatever is underneath.
-      onClick={() => finish('tap')}>
-      <div className="workout-coin-ceremony__cards">
-        {learners.map((l) => (
-          <div key={l.learnerId} className="workout-coin-ceremony__card">
-            <img className="workout-coin-ceremony__avatar" src={DaysideMediaPath(`/static/img/users/${l.learnerId}`)} alt="" />
-            <div className="workout-coin-ceremony__name">{l.learnerName}</div>
-            {l.gained.silver > 0 ? (
-              <div className="workout-coin-ceremony__gain">
-                <CoinIcon metal="silver" size="1em" label="silver" />
-                <span>+{l.gained.silver}</span>
-              </div>
-            ) : null}
-            {l.gained.gems > 0 ? (
-              <div className="workout-coin-ceremony__gems">
-                <GemIcon className="workout-coin-ceremony__gem" size="1.2em" />
-                {`+${l.gained.gems} gem${l.gained.gems > 1 ? 's' : ''}`}
-              </div>
-            ) : null}
-            <div className="workout-coin-ceremony__total">→ {l.total?.silver ?? 0} silver</div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+const fitness = row => row.contexts?.includes('fitness');
+
+function usePersonalFitnessRewards(learnerId) {
+  const read = useRewards({ context: 'fitness', audience: 'personal', learnerId });
+  const { view } = read;
+  if (!learnerId || view?.learnerId !== learnerId || !view.actions?.includes('earnings.history')
+      || view.actions.includes('room.view') || view.mode === 'off') return { ...read, view: null };
+  const own = row => row.learnerId === learnerId;
+  const selected = id => id === learnerId;
+  const contests = view.contests.filter(fitness).map(row => ({
+    ...row, standings: row.standings.filter(own), holderIds: row.holderIds.filter(selected),
+    leaderIds: row.leaderIds.filter(selected), contenderIds: row.contenderIds.filter(selected),
+  }));
+  return { ...read, view: { ...view, learners: view.learners.filter(own), goals: view.goals.filter(fitness), contests } };
+}
+
+export default function WorkoutCoinCeremony({ sessionId, roster, paused, children }) {
+  const participants = React.useMemo(() => sessionId ? [...new Set((roster ?? [])
+    .filter(p => p && !p.isGuest && p.isActive !== false)
+    .map(p => p.profileId || p.id).filter(Boolean).map(String))].sort() : [], [sessionId, roster]);
+  const options = { context: 'fitness', audience: 'participants', participants };
+  const room = isPublicDisplay();
+  const rosterRead = useRewards(options);
+  const scope = JSON.stringify([sessionId, participants, room]);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [selection, setSelection] = useState(null);
+  // Keep the selected rider's verified feed alive when the dialog closes.
+  // A change of workout or membership invalidates it in the same render.
+  const selected = selection?.scope === scope ? selection.learnerId : null;
+  useEffect(() => {
+    if (selection && selection.scope !== scope) setSelection(null);
+  }, [scope, selection]);
+  const single = !room && participants.length === 1;
+  const candidate = single ? participants[0] : selected;
+  const learnerId = !room && participants.includes(candidate) ? candidate : null;
+  const personal = usePersonalFitnessRewards(learnerId);
+  const self = personal.view;
+  const { view, error, loading } = single && self ? personal : rosterRead;
+  // Keep the identity and focus of the entry button stable during verification.
+  const visible = view?.learners.length && view.mode !== 'off' ? {
+    ...view, contests: view.contests.filter(fitness), goals: single && self ? self.goals : [],
+  } : null;
+  const selectable = !room && participants.length > 1 && (visible || error?.status === 403) ? participants : [];
+  // Opening a personal detail must not replace the workout's queued receipts.
+  // Only a refused roster requires switching to the verified rider's stream.
+  const personalFeed = !rosterRead.view && rosterRead.error?.status === 403 && Boolean(self);
+  const { view: feedView, refresh } = personalFeed ? personal : rosterRead;
+  const feed = personalFeed ? { context: 'fitness', audience: 'personal', learnerId } : options;
+  const selectRider = id => setSelection(id ? { scope, learnerId: id } : null);
+  return <FitnessRewardsContext.Provider value={{ view: visible, error, loading, scope, paused, selectable,
+    personal, selectRider, setBoardOpen }}>
+    {children}
+    {feedView?.mode !== 'off' && feedView?.learners.length > 0 && <WorkoutPayments key={JSON.stringify([scope, feed.learnerId])} sessionId={String(sessionId)}
+      paused={paused || boardOpen} refresh={refresh}
+      options={{ ...feed, mode: feedView.mode, learners: feedView.learners, rules: [...feedView.contests, ...feedView.goals].filter(fitness) }} />}
+  </FitnessRewardsContext.Provider>;
 }

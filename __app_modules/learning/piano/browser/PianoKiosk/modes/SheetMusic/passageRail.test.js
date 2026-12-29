@@ -196,15 +196,15 @@ describe('path layout', () => {
 });
 
 describe('whole piece Pearl', () => {
-  const board = { mode: 'live', rewards: { personal: { kid: { goals: [
-    { activity: 'piano-whole-piece', target: 1, amount: 0, state: 'none' },
-  ] } } } };
+  const board = { mode: 'live', learnerId: 'kid', goals: [
+    { activity: 'piano-whole-piece', offeredAmount: 1, awardedAmount: 0, state: 'none' },
+  ] };
   it('only offers a remaining personal goal in live mode', () => {
     expect(piecePearlOffered(board, 'kid')).toBe(true);
     expect(piecePearlOffered({ ...board, mode: 'dry-run' }, 'kid')).toBe(false);
     expect(piecePearlOffered(board, 'guest')).toBe(false);
     expect(piecePearlOffered(board, 'other')).toBe(false);
-    board.rewards.personal.kid.goals[0].amount = 1;
+    board.goals[0].awardedAmount = 1;
     expect(piecePearlOffered(board, 'kid')).toBe(false);
   });
 });

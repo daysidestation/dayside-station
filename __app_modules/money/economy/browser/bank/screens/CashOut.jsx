@@ -13,7 +13,7 @@ import { BillPic, StackPic } from '../pictures.jsx';
 import { IconArrowRight } from '@tabler/icons-react';
 import { amountText, coinWord, currencyName, dayText, usdText, wholeCoins } from '../bankFormat.js';
 
-export default function CashOut({ bank, person, confirm, onBack }) {
+export default function CashOut({ bank, person, confirm, confirming, onBack }) {
   const [want, setCoins] = useState(1);
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState(null);
@@ -24,6 +24,7 @@ export default function CashOut({ bank, person, confirm, onBack }) {
   const coins = Math.max(minCoins, Math.min(want, Math.max(minCoins, max)));
 
   useEffect(() => {
+    if (confirming) return;
     let live = true;
     const t = setTimeout(async () => {
       const r = await marketApi.cashOutQuote(person, coins);
@@ -32,19 +33,23 @@ export default function CashOut({ bank, person, confirm, onBack }) {
     }, quote ? 300 : 0);
     return () => { live = false; clearTimeout(t); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [person, coins]);
+  }, [person, coins, confirming]);
 
   const cur = quote?.currency || 'gold';
   const go = () => confirm({
-    request: { owner: person, action: 'cash-out', details: { coins } },
+    request: { owner: person, action: 'cash-out', details: { coins, cashOutQuote: {
+      currency: cur, usd: quote.usd, usdPerCoin: quote.usdPerCoin, expiresAt: quote.expiresAt,
+    } } },
     title: `Get ${usdText(quote.usd)} for ${amountText(bank, cur, coins)}?`,
     picture: <BillPic usd={quote.usd} />,
     coin: cur,
     coins,
     lines: ['A certificate prints. Give it to a grown-up to get the money.'],
     confirmLabel: 'Yes, print it',
-    doneTitle: `${usdText(quote.usd)} is yours!`,
-    renderResult: (r) => <p className="bank-sheet__line">Your certificate{r?.certificate?.usd != null ? ` for ${usdText(r.certificate.usd)}` : ''} is printing. Take it from the printer.</p>,
+    doneTitle: `Cash out ${usdText(quote.usd)}`,
+    renderResult: (r) => r?.state === 'pending-approval'
+      ? <p className="bank-sheet__line">A grown-up needs to approve this before it prints.</p>
+      : <p className="bank-sheet__line">Your certificate{r?.certificate?.usd != null ? ` for ${usdText(r.certificate.usd)}` : ''} is printing. Take it from the printer.</p>,
   });
 
   const certs = (bank.instruments || []).filter((i) => i.kind === 'certificate');

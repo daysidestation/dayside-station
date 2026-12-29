@@ -132,12 +132,17 @@ export const REWARDS_BOARD_EVIDENCE_TOPICS = Object.freeze([
  */
 const NO_LOG = Object.freeze({ debug() {}, info() {}, warn() {}, error() {} });
 
-export function watchRewardsBoardEvidence({ eventBus, rewardsBoard, preview, logger = NO_LOG }) {
+export function rewardInvalidation(eventBus) {
+  return () => eventBus?.broadcast?.('economy-rewards', { type: 'changed' });
+}
+
+export function watchRewardsBoardEvidence({ eventBus, rewardsBoard, preview, notify, logger = NO_LOG }) {
   if (typeof eventBus?.subscribe !== 'function') return { stop() {} };
   const unsubscribers = REWARDS_BOARD_EVIDENCE_TOPICS.map((topic) => eventBus.subscribe(topic, () => {
     try {
       preview?.invalidateAchievements?.();
       rewardsBoard?.invalidate?.(topic);
+      notify?.();
     } catch (err) {
       logger.warn?.('economy.gems.invalidate-failed', { topic, error: err?.message ?? String(err) });
     }
@@ -190,6 +195,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     };
     const earningsPreview = new EarningsPreviewService({
       rules: economyApi.earnRulesService,
+      weekTerms: economyApi.weekTerms,
       schoolEvidence: termVerdicts && learnerSessions
         ? new SchoolEarningEvidence({
           termVerdicts,
@@ -252,6 +258,8 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     // Started by `startWeekClose`.
     const weekCloseService = new WeekCloseService({
       payout: payoutService,
+      settleAwards: economyApi.ledgerStore === 'journal' ? () => economyApi.market.jobs.settleAwards() : null,
+      weekTerms: economyApi.weekTerms,
       economy: economyApi.economyService,
       config: economyApi.configProjection,
       // Off-roster payout earners close too (a kid who left the roster).
@@ -262,12 +270,18 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const rewardsBoard = new RewardsBoardService({
       preview: earningsPreview,
       rules: economyApi.earnRulesService,
+      weekTerms: economyApi.weekTerms,
       economy: economyApi.economyService,
       config: economyApi.configProjection,
       logger: rootLogger.child({ module: 'economy-rewards-board' }),
     });
     // Kept boards and the shared achievement copy drop on new evidence.
-    const evidenceWatch = watchRewardsBoardEvidence({ eventBus, rewardsBoard, preview: earningsPreview, logger: rootLogger.child({ module: 'economy-rewards-board' }) });
+    const { createRewardEvents } = await import('../application/rewardEvents.mjs');
+    economyApi.useRewardsBoard?.(rewardsBoard);
+    const rewardEvents = createRewardEvents({ economy: economyApi.economyService, board: rewardsBoard,
+      contestResults: economyApi.contestResults, config: economyApi.configProjection, clock, onChanged: rewardInvalidation(eventBus) });
+    economyApi.useRewardEvents?.(rewardEvents);
+    const evidenceWatch = watchRewardsBoardEvidence({ eventBus, notify: rewardEvents.notify, rewardsBoard, preview: earningsPreview, logger: rootLogger.child({ module: 'economy-rewards-board' }) });
     // What one workout was worth (the fitness coin ceremony) and the week's
     // standings (the fitness home cards, with their Move gems off the board).
     // Read-only over the same preview.
@@ -292,6 +306,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const onEvidenceChanged = (source) => {
       earningsPreview.invalidateAchievements();
       rewardsBoard.invalidate(source ?? 'evidence-changed');
+      rewardEvents.notify();
     };
     return { router, earningsPreview, payoutService, weekCloseService, workoutEarnings, rewardsBoard, evidenceWatch, onEvidenceChanged };
 }
@@ -555,6 +570,10 @@ export function startWeekClose({ weekCloseService, config, enabled = true, sched
     return { stop() {} };
   }
   let stopped = false;
+  scheduler?.registerTask?.('economy:week-close-recover', '15 * * * *', async () => {
+    if (stopped) return;
+    try { await weekCloseService.recover(); } catch (err) { fail(err); }
+  });
   scheduler?.registerTask?.('economy:week-close', cron.trim(), async () => {
     if (stopped) return;
     try {

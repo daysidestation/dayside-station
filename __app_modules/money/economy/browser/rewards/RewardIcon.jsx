@@ -1,6 +1,6 @@
-import CoinIcon from '../icons/CoinIcon.jsx';
-import GemIcon from '../icons/GemIcon.jsx';
-import PearlIcon from '../icons/PearlIcon.jsx';
+import CoinIcon from '@/lib/icons/CoinIcon.jsx';
+import GemIcon from '@/lib/icons/GemIcon.jsx';
+import PearlIcon from '@/lib/icons/PearlIcon.jsx';
 
 const METALS = {
   bronze: ['#ffbf86', '#b46837'], silver: ['#f3f7ff', '#91a7bf'], gold: ['#fff09d', '#e29a1d'],

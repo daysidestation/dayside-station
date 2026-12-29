@@ -464,7 +464,19 @@
   }
 
   // The games fill all five columns on the tablet; keep them off its edges.
-  &.piano-mode--games { padding-inline: var(--sp-5); box-sizing: border-box; min-width: 0; }
+  &.piano-mode--games {
+    padding-inline: var(--sp-5);
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow-y: auto;
+    gap: var(--sp-5);
+
+    .piano-menu__tiles { flex: none; width: 100%; margin-block: auto; }
+    .economy-collection { flex: none; width: min(100%, 75rem); }
+  }
 }
 
 // Home screen: centered tiles above a live keyboard pinned to the foot.

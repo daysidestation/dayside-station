@@ -28,20 +28,6 @@
     "authority": "admin"
   },
   {
-    "id": "earnings.roster.rewards.read",
-    "resourceType": "router",
-    "scope": "household",
-    "defaultRoles": [],
-    "operations": [
-      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/rewards","variant":"","operationId":"earnings.rewards.get"},
-      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/rewards","variant":"","operationId":"earnings.rewards.head"}
-    ],
-    "sensitive": true,
-    "effects": ["read"],
-    "serviceId": "earnings",
-    "authority": "admin"
-  },
-  {
     "id": "earnings.roster.preview.read",
     "resourceType": "router",
     "scope": "household",
@@ -49,6 +35,22 @@
     "operations": [
       {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/preview","variant":"","operationId":"earnings.preview.get"},
       {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/preview","variant":"","operationId":"earnings.preview.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "earnings",
+    "authority": "admin"
+  },
+  {
+    "id": "earnings.roster.rewards.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/rewards","variant":"","operationId":"earnings.rewards.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/rewards","variant":"","operationId":"earnings.rewards.head"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/economy/events","variant":"","operationId":"economy.events.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/economy/events","variant":"","operationId":"economy.events.head"}
     ],
     "sensitive": true,
     "effects": ["read"],

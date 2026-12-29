@@ -1,3 +1,21 @@
+import { drawSeed, seededRandom, weightedIndex } from './gemPrizes.mjs';
+
+export function selectContests(week, ids, draw, seed = drawSeed(week, draw)) {
+  const candidates = [...new Set(ids)];
+  // Legacy policies retain household rule order, including cap priority.
+  if (draw.slots === undefined && !draw.activityWeights && !draw.guaranteed) return candidates;
+  const slots = draw.slots ?? candidates.length;
+  const weight = id => draw.activityWeights?.[id] ?? 1;
+  const selected = (draw.guaranteed ?? []).filter(id => candidates.includes(id));
+  const pool = candidates.filter(id => !selected.includes(id) && weight(id) > 0).sort();
+  const random = seededRandom(seed, 0x9e3779b9);
+  while (pool.length && selected.length < slots) {
+    const index = weightedIndex(pool.map(weight), random);
+    selected.push(...pool.splice(index, 1));
+  }
+  return selected;
+}
+
 // Seed the first award week. The household rules remain authoritative thereafter.
 const contests = [
   ['most-rings', 'Most rings', null, 'fitness'],

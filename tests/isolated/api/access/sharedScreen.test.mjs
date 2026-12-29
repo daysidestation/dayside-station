@@ -263,7 +263,10 @@ it('opens a child\'s bank page at school only, for people of this household, and
     at(area);
     await call('get', '/economy/users/patrick/bank').expect(403);
   }
-  expect(sharedScreenOperations().filter(row => row.path.startsWith('/economy/')).map(row => `${row.method} ${row.path}`))
+  const reads = sharedScreenOperations().filter(row => row.path.startsWith('/economy/'));
+  expect(reads.filter(row => row.path === '/economy/events').map(row => `${row.area} ${row.method}`).sort())
+    .toEqual(['emulator', 'fitness', 'piano', 'school'].flatMap(area => [area + ' GET', area + ' HEAD']));
+  expect(reads.filter(row => row.path !== '/economy/events').map(row => `${row.method} ${row.path}`))
     .toEqual(['GET /economy/users/:userId/bank']);
 });
 

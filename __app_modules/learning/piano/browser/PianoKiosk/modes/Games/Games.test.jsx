@@ -1,6 +1,8 @@
 import { StrictMode } from 'react';
+import { AccessSessionContext } from '@/modules/Auth/useAccessSession.js';
+import { playCoinCue } from '@/lib/economy/coinCeremonyAudio.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, resolvePath, useNavigate } from 'react-router-dom';
 
 const schoolAccess = vi.hoisted(() => ({
@@ -41,12 +43,14 @@ vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({
   default: () => log.logger, getLogger: () => log.logger,
 }));
 
-const rewardsBoard = vi.hoisted(() => ({ board: null }));
-const fetchRewardsBoardMock = vi.hoisted(() => vi.fn());
-vi.mock('../../../../../../../frontend/src/lib/economy/RewardsBoard/RewardsBoard.jsx', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchRewardsBoard: fetchRewardsBoardMock,
-}));
+const rewards = vi.hoisted(() => ({ wake: null }));
+vi.mock('@/services/WebSocketService.js', () => ({ wsService: {
+  subscribeTopic(topic, callback) {
+    if (topic === 'economy-rewards') rewards.wake = callback;
+    return () => { if (rewards.wake === callback) rewards.wake = null; };
+  },
+  onStatusChange: () => () => {},
+} }));
 vi.mock('../../../../../../../frontend/src/lib/economy/coinCeremonyAudio.js', () => ({ playCoinCue: vi.fn(() => true), installCoinCueUnlock: vi.fn(() => () => {}) }));
 
 // Keep the games-config fetch hermetic (no real network).
@@ -152,7 +156,7 @@ vi.mock('../../../ask/usePianoChallengeProfile.js', () => ({
 import { PianoMidiProvider } from '../../PianoMidiContext.jsx';
 import { ActivePianoProvider } from '../../PianoConfig.jsx';
 import PianoUserContext from '../../PianoUserContext.jsx';
-import { Games } from './Games.jsx';
+import { Games, PianoRewardCeremonies } from './Games.jsx';
 import { gameSubRouteTarget } from './gameSubRoute.js';
 
 const testConfig = {
@@ -182,15 +186,17 @@ function Navigator({ to }) {
 // Pass an explicit roster to exercise the `schoolLearner` wiring itself.
 function gamesTree(
   initialEntry = '/games', currentUser = 'guest', config = testConfig, navTargets = [],
-  users = [{ id: currentUser, name: currentUser }],
+  users = [{ id: currentUser, name: currentUser }], interrupted = false,
 ) {
   return (
     <MemoryRouter initialEntries={[initialEntry]}>
-      <ActivePianoProvider pianoId="test" config={config}>
+      <ActivePianoProvider pianoId="test" basePath="" config={config}>
         <PianoUserContext.Provider value={{ currentUser, currentProfile: { id: currentUser, name: currentUser }, users }}>
           <PianoMidiProvider>
+            <PianoRewardCeremonies interrupted={interrupted} />
             {navTargets.map((to) => <Navigator key={to} to={to} />)}
             <Routes>
+              <Route path="sheetmusic/*" element={<div>Score</div>} />
               <Route path="games/*" element={<Games />} />
             </Routes>
           </PianoMidiProvider>
@@ -231,8 +237,7 @@ beforeEach(() => {
   // Ended pass ids persist per learner (a reload must not reopen one); each
   // test starts with none.
   localStorage.clear();
-  fetchRewardsBoardMock.mockReset();
-  fetchRewardsBoardMock.mockImplementation(async () => rewardsBoard.board);
+  rewards.wake = null;
   // Which physical kiosk this browser is. Captured from the launch URL and
   // persisted; the host reads it rather than stamping a shared literal.
   localStorage.setItem('piano.kioskDeviceId', 'yellow-room-tablet');
@@ -388,59 +393,119 @@ describe('Games mode', () => {
   });
 });
 
-describe('Games mode — gem ceremony', () => {
-  const boardWith = (state, week) => ({
-    mode: 'live', week: 7, learners: [{ learnerId: 'learner1', name: 'Learner One' }],
-    rewards: { personal: {}, gems: [{ id: 'piano', label: 'Piano', holders: ['learner1'], state: 'won' }] },
+describe('Piano rewards', () => {
+  const session = { state: 'signed-in', householdId: 'home', accountId: 'user', personId: 'a', sessionId: 's' };
+  const tree = (player = 'a', path = '/games', interrupted = false) => (
+    <AccessSessionContext.Provider value={session}>
+      {gamesTree(path, player, testConfig, ['/games', '/games/probe-game', '/sheetmusic/piece'], undefined, interrupted)}
+    </AccessSessionContext.Provider>
+  );
+  const contest = { contestId: 'chess', label: 'Chess', activity: 'chess-level', contexts: ['arcade', 'piano'],
+    status: 'pending', contenderIds: [], standings: [], holderIds: [], eligibility: {}, stone: 'Amber', value: 1 };
+  const goal = { activity: 'piano-practice', ruleId: 'practice', contexts: ['piano'], label: 'Practice days',
+    progress: 2, target: 4, unit: 'days', state: 'pending', value: 1, awardedAmount: 0, offeredAmount: 1 };
+  let page, goals;
+  beforeEach(() => {
+    page = { cursor: 'first', events: [] };
+    goals = [goal, { ...goal, activity: 'piano-whole-piece', ruleId: 'whole', label: 'Whole pieces', unit: 'pieces' }];
+    daysideApi.mockImplementation(async path => {
+      const { pathname, searchParams } = new URL(path, 'http://test/');
+      if (pathname.endsWith('/economy/events')) return page;
+      if (!pathname.endsWith('/earnings/rewards')) return { parsed: { games: {} } };
+      const learnerId = searchParams.get('learnerId');
+      return {
+        mode: 'live', week: '2026-12-28', freshness: { asOf: new Date().toISOString() },
+        learnerId, learners: [{ learnerId, name: learnerId }], actions: ['earnings.history'],
+        wallet: { available: learnerId === 'a' ? 24 : 9 }, period: { earned: 48 },
+        achievements: { medallions: { bronze: 1, silver: 2, gold: 0 } },
+        goals, contests: [contest, { ...contest, contestId: 'race', activity: 'race', label: 'Cycle race', contexts: ['fitness'] }],
+      };
+    });
   });
 
-  it('picker shows the gem ceremony for a gem earned since the last look', async () => {
-    localStorage.setItem('dayside.rewardCeremony.v3.piano', JSON.stringify({ week: 7, v: 3, counts: { [JSON.stringify(['gems', null, 'piano'])]: 0 } }));
-    rewardsBoard.board = boardWith('earned', 1);
-    renderGames();
-    expect(await screen.findByTestId('reward-ceremony')).toBeTruthy();
+  async function earnMedallion() {
+    const event = { id: 'medallion-1', type: 'medallion.earned', subjects: ['a'], contexts: ['piano'],
+      ruleId: 'medallions-bronze', resultRef: 'piece-1', amount: 1, week: '2026-12-28', occurredAt: new Date().toISOString() };
+    page = { cursor: 'second', events: [
+      { ...event, id: 'peer', subjects: ['b'] }, { ...event, id: 'other', contexts: ['fitness'] }, event, event,
+    ] };
+    await act(async () => rewards.wake());
+    page = { cursor: 'third', events: [] };
+  }
+
+  const visibleEvents = () => Array.from(document.querySelectorAll('[data-event-id]'), node => node.dataset.eventId);
+
+  it('waits for an interrupted menu and requests one fresh collection on entry', async () => {
+    const root = render(tree('a', '/games', true));
+    await screen.findByText('Practice days');
+    const reads = daysideApi.mock.calls.filter(([url]) => url.includes('earnings/rewards'));
+    expect(reads).toHaveLength(1);
+    expect(reads[0][0]).toContain('fresh=1');
+    await earnMedallion();
+    expect(visibleEvents()).toEqual([]);
+    root.rerender(tree());
+    expect(visibleEvents()).toEqual(['medallion-1']);
   });
 
-  it('a game route renders no ceremony and never looks at the board', async () => {
-    localStorage.setItem('dayside.rewardCeremony.v3.piano', JSON.stringify({ week: 7, v: 3, counts: { [JSON.stringify(['gems', null, 'piano'])]: 0 } }));
-    rewardsBoard.board = boardWith('earned', 1);
-    renderGames('/games/probe-game');
-    await waitFor(() => expect(screen.getByTestId('probe-game')).toBeTruthy());
-    expect(fetchRewardsBoardMock).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('reward-ceremony')).toBeNull();
-  });
-
-  it('a ceremony interrupted by opening a game shows again on return to the picker', async () => {
-    localStorage.setItem('dayside.rewardCeremony.v3.piano', JSON.stringify({ week: 7, v: 3, counts: { [JSON.stringify(['gems', null, 'piano'])]: 0 } }));
-    rewardsBoard.board = boardWith('earned', 1);
-    renderGames('/games', 'guest', testConfig, ['/games/probe-game', '/games']);
-    const first = await screen.findByTestId('reward-ceremony');
-    expect(first).toBeTruthy();
-    fireEvent.click(screen.getByText('go:/games/probe-game'));
-    await waitFor(() => expect(screen.getByTestId('probe-game')).toBeTruthy());
-    expect(screen.queryByTestId('reward-ceremony')).toBeNull();
+  it('Respect the performance boundary', async () => {
+    render(tree('a', '/sheetmusic/piece'));
+    await act(async () => {});
+    expect(rewards.wake).toBeTypeOf('function');
+    await earnMedallion();
+    expect(visibleEvents()).toEqual([]);
+    expect(playCoinCue).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('go:/games'));
-    expect(await screen.findByTestId('reward-ceremony')).toBeTruthy();
+    const panel = within(await screen.findByRole('region', { name: 'Piano contests' }));
+    expect(panel.getByText('Chess')).toBeTruthy();
+    expect(screen.queryByText('Cycle race')).toBeNull();
+    const afterPiece = visibleEvents();
+    expect(afterPiece).toEqual(['medallion-1']);
+    expect(screen.getByText('Bronze Medallion')).toBeTruthy();
+    fireEvent.click(screen.getByText('go:/games/probe-game'));
+    expect(screen.getByTestId('probe-game')).toBeTruthy();
+    expect(visibleEvents()).toEqual([]);
+    fireEvent.click(screen.getByText('probe-exit'));
+    expect(visibleEvents()).toEqual(afterPiece);
+    expect(playCoinCue).toHaveBeenCalledTimes(1);
+    for (const endpoint of ['economy/events', 'earnings/rewards']) {
+      expect(daysideApi.mock.calls.some(([url]) => url.startsWith('api/v1/' + endpoint + '?context=piano&learnerId=a'))).toBe(true);
+    }
   });
 
-  it('the picker looks with a fresh rewards board read', async () => {
-    renderGames();
-    await waitFor(() => expect(fetchRewardsBoardMock).toHaveBeenCalled());
-    expect(fetchRewardsBoardMock.mock.calls.every(([, opts]) => opts?.fresh === true)).toBe(true);
+  it('drops pending awards when the player switches during a game', async () => {
+    const root = render(tree('a', '/games/probe-game'));
+    await act(async () => {});
+    expect(rewards.wake).toBeTypeOf('function');
+    await earnMedallion();
+    root.rerender(tree('b'));
+    fireEvent.click(screen.getByText('probe-exit'));
+    expect((await screen.findByLabelText('Available balance')).textContent).toContain('9 Silver');
+    expect(visibleEvents()).toEqual([]);
+    expect(playCoinCue).not.toHaveBeenCalled();
   });
 
-  it('a dismissed ceremony does not repeat when the picker remounts', async () => {
-    localStorage.setItem('dayside.rewardCeremony.v3.piano', JSON.stringify({ week: 7, v: 3, counts: { [JSON.stringify(['gems', null, 'piano'])]: 0 } }));
-    rewardsBoard.board = boardWith('earned', 1);
-    const first = renderGames();
-    fireEvent.pointerDown(await screen.findByTestId('reward-ceremony'));
-    await waitFor(() => expect(screen.queryByTestId('reward-ceremony')).toBeNull());
-    first.unmount();
-    fetchRewardsBoardMock.mockClear();
-    renderGames();
-    await waitFor(() => expect(fetchRewardsBoardMock).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByText('Tetris')).toBeTruthy());
-    expect(screen.queryByTestId('reward-ceremony')).toBeNull();
+  it('shows registry-scoped games, available Silver, authorized goals and certification tiers', async () => {
+    render(tree());
+    const panel = within(await screen.findByRole('region', { name: 'Piano contests' }));
+    expect(panel.getByText('Chess')).toBeTruthy();
+    expect(screen.queryByText('Cycle race')).toBeNull();
+    expect(screen.getByLabelText('Available balance').textContent).toContain('24 Silver');
+    expect(screen.getByText('Practice days')).toBeTruthy();
+    expect(screen.getByText('Whole pieces')).toBeTruthy();
+    for (const tier of ['1 bronze', '2 silver', '0 gold']) expect(screen.getByText(tier)).toBeTruthy();
+  });
+
+  it('only shows certification Pearl progress when offered', async () => {
+    const root = render(tree());
+    await screen.findByText('Practice days');
+    expect(screen.queryByText('Certifications')).toBeNull();
+    goals = [...goals, { ...goal, activity: 'piano-certifications', ruleId: 'cert', label: 'Certifications',
+      progress: 1, target: 5, unit: 'certifications' }];
+    await act(async () => rewards.wake());
+    expect(screen.getByRole('progressbar', { name: 'Certifications' }).getAttribute('aria-valuetext')).toBe('1/5');
+    root.rerender(tree('guest'));
+    expect(screen.queryByLabelText('Available balance')).toBeNull();
+    expect(rewards.wake).toBeNull();
   });
 });
 

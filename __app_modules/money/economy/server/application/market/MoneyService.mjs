@@ -294,7 +294,8 @@ export class MoneyService {
   instruments() { return this.#store().readState(INSTRUMENTS); }
 
   /** Quote a cash-out: coins → dollars at the current reading. */
-  cashOutQuote({ person, coins }) {
+  cashOutQuote({ person, coins, shown }) {
+    if (!Number.isFinite(coins) || coins <= 0) throw new MarketError('BAD_AMOUNT', 'Choose a positive number of coins.');
     const co = this.#cfg().cash_out;
     if (!co.enabled) throw new MarketError('CASH_OUT_OFF', 'Cash-out is turned off.');
     const currency = co.currency;
@@ -302,7 +303,13 @@ export class MoneyService {
     const usd = Math.floor(coins * reading.value * 100 + 1e-9) / 100;
     const eligible = eligibleBalance(this.#ledger.tranches(walletId(person, currency)), { eligible: co.tranches || [], precision: this.#prec(currency) });
     const minCoins = reading.value > 0 ? Math.ceil((co.min_usd ?? 0) / reading.value - 1e-9) : null;
-    return { currency, coins, usd, reading, eligible, minCoins };
+    const expires = this.#now() + this.#cfg().quote_ttl_ms;
+    if (shown !== undefined && (shown?.currency !== currency || shown.usd !== usd || shown.usdPerCoin !== reading.value
+        || typeof shown.expiresAt !== 'string' || !(Date.parse(shown.expiresAt) > this.#now()))) {
+      throw new MarketError('QUOTE_EXPIRED', 'The cash-out rate changed or expired. Check the dollars again.');
+    }
+    const expiresAt = new Date(shown ? Math.min(expires, Date.parse(shown.expiresAt)) : expires).toISOString();
+    return { currency, coins, usd, usdPerCoin: reading.value, expiresAt, reading, eligible, minCoins };
   }
 
   #cashOutUsedThisWeek(person) {
@@ -312,10 +319,10 @@ export class MoneyService {
   }
 
   /** Execute a confirmed cash-out: hold → print → issued (spec §9.4). */
-  async cashOut({ person, coins, intentId, authorizedBy }) {
+  async cashOut({ person, coins, intentId, authorizedBy, quote }) {
     const cfg = this.#cfg();
     const co = cfg.cash_out;
-    const q = this.cashOutQuote({ person, coins });
+    const q = this.cashOutQuote({ person, coins, shown: quote });
     if (q.usd < (co.min_usd ?? 0)) throw new MarketError('BAD_AMOUNT', `The smallest cash-out is $${co.min_usd}.`);
     if (q.eligible < coins) throw new MarketError('UNAFFORDABLE', 'Only earned coins can be cashed out.', { shortfall: coins - q.eligible });
     if (co.max_per_week_usd != null && this.#cashOutUsedThisWeek(person) + q.usd > co.max_per_week_usd + 1e-9) throw new MarketError('CAP_REACHED', `You can cash out up to $${co.max_per_week_usd} a week.`);
@@ -333,6 +340,7 @@ export class MoneyService {
       get lines() { return lines; },
     }, {
       check: (ledger) => {
+        this.cashOutQuote({ person, coins, shown: q });
         lines = movementLines({ from: wallet, to: escrowId(`cert:${id}`, q.currency), amount: coins, trancheBalances: ledger.tranches(wallet), order: co.tranches || ['earned', 'returns'], eligible: co.tranches || [], precision });
       },
     });
@@ -363,16 +371,9 @@ export class MoneyService {
   }
 
   async #printCertificate(id, { approvedBy = null }) {
-    const cfg = this.#cfg();
     const inst = this.instruments()[id];
     if (!inst || inst.state !== 'pending-print') throw new MarketError('NOT_PRINTABLE', 'That certificate cannot be printed now.');
-    const personName = (await this.#people?.displayName?.(inst.owner)) || inst.owner;
-    const coinName = cfg.currencies[inst.amount.currency]?.display?.name || inst.amount.currency;
-    const lines = certificateLines(inst, { personName, coinName });
-    let res;
-    try { res = await this.#printer?.print?.(lines, { printer: cfg.cash_out.certificate?.printer, kind: 'certificate', id,
-      note: { amount: inst.amount, issuedAt: inst.issuedAt, expiresAt: inst.expiresAt, personName, coinName },
-    }); } catch (e) { res = { ok: false, error: e.message }; }
+    const res = await this.#dispatchInstrument(inst);
     if (!res?.ok) {
       this.#logger?.warn?.('economy.certificate.print-failed', { id, error: res?.error || 'no printer' });
       this.#events?.publish?.('economy.certificate.print-failed', { id, person: inst.owner });
@@ -431,22 +432,38 @@ export class MoneyService {
     return { state: 'redeemed', instrument: this.instruments()[inst.id] };
   }
 
-  /** Reprint voids the old id and prints a new one for the same escrow value. */
-  async reprint(id, { parent }) {
-    const inst = this.instruments()[id];
-    if (!inst || inst.state !== 'issued') throw new MarketError('NOT_REPRINTABLE', 'Only an issued certificate can be reprinted.');
-    const newId = this.#newId(inst.kind === 'certificate' ? 'cert' : 'vch');
-    const bal = this.#ledger.balance(inst.escrow);
-    const newEscrow = inst.kind === 'certificate' ? escrowId(`cert:${newId}`, inst.amount.currency) : inst.escrow;
-    if (inst.kind === 'certificate' && bal > 0) {
-      await this.#ledger.post({ type: 'cash-out-hold', ref: `reprint:${id}:${newId}`, authorizedBy: { kind: 'parent', person: parent }, links: { certificate: newId, supersedes: id }, lines: [{ account: inst.escrow, delta: -bal }, { account: newEscrow, delta: bal }] });
+  async #dispatchInstrument(inst) {
+    const cfg = this.#cfg();
+    const { id } = inst;
+    const personName = (await this.#people?.displayName?.(inst.owner)) || inst.owner;
+    if (inst.kind === 'voucher') {
+      const printer = cfg.products[inst.product]?.voucher?.printer || cfg.cash_out.certificate?.printer;
+      return this.#printer?.print?.(certificateLines(inst, { personName }), { printer, kind: 'voucher', id })
+        .catch(e => ({ ok: false, error: e.message }));
     }
-    await this.#store().updateState(INSTRUMENTS, (s) => {
-      s[id] = { ...inst, state: 'voided', voidReason: 'reprinted', supersededBy: newId };
-      s[newId] = { ...inst, id: newId, state: 'pending-print', supersedes: id, escrow: newEscrow, createdAt: new Date(this.#now()).toISOString() };
+    const coinName = cfg.currencies[inst.amount.currency]?.display?.name || inst.amount.currency;
+    const lines = certificateLines(inst, { personName, coinName });
+    try { return await this.#printer?.print?.(lines, { printer: cfg.cash_out.certificate?.printer, kind: 'certificate', id,
+      note: { amount: inst.amount, issuedAt: inst.issuedAt, expiresAt: inst.expiresAt, personName, coinName },
+    }); } catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  /** A copy has the original QR and escrow. Never reopen a concurrently redeemed instrument. */
+  async reprint(id, { parent }) {
+    this.#ledger.assertWritable();
+    const inst = this.instruments()[id];
+    if (inst?.state !== 'issued' || !redeemable(inst, this.#now()).ok || this.#ledger.dryRun) {
+      throw new MarketError('NOT_REPRINTABLE', 'Only an issued certificate can be reprinted.');
+    }
+    const res = await this.#dispatchInstrument(inst);
+    const audit = { parent, at: new Date(this.#now()).toISOString(), ok: !!res?.ok };
+    await this.#store().updateState(INSTRUMENTS, s => {
+      s[id].reprints = [...(s[id].reprints || []), audit];
       return s;
     });
-    return this.#printCertificate(newId, { approvedBy: parent });
+    if (!res?.ok) throw new MarketError('PRINT_FAILED', 'The original is still valid.', { error: res?.error });
+    const certificate = this.instruments()[id];
+    return { state: certificate.state, certificate };
   }
 
   /** Expired certificates refund (or forfeit) per config. */
@@ -478,8 +495,7 @@ export class MoneyService {
     const expiresMs = durationMs(prod.voucher?.expires?.after, null);
     const inst = { id, kind: 'voucher', owner: entitlement.owner, product: entitlement.product, title: prod.voucher?.title || prod.label || entitlement.product, entitlement: entitlement.id, state: 'pending-print', createdAt: new Date(this.#now()).toISOString(), issuedAt: new Date(this.#now()).toISOString(), expiresAt: expiresMs ? new Date(this.#now() + expiresMs).toISOString() : null, escrow: escrowId(entitlement.id, entitlement.price.currency) };
     await this.#store().updateState(INSTRUMENTS, (s) => ({ ...s, [id]: inst }));
-    const personName = (await this.#people?.displayName?.(inst.owner)) || inst.owner;
-    const res = await this.#printer?.print?.(certificateLines(inst, { personName }), { printer: prod.voucher?.printer || cfg.cash_out.certificate?.printer, kind: 'voucher', id }).catch((e) => ({ ok: false, error: e.message }));
+    const res = await this.#dispatchInstrument(inst);
     if (!res?.ok) {
       await this.#market.refundEntitlement(entitlement.id, { authorizedBy: { kind: 'system', job: 'print-failed' } });
       await this.#store().updateState(INSTRUMENTS, (s) => { s[id].state = 'voided'; s[id].voidReason = 'print-failed'; return s; });

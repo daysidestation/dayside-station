@@ -29,15 +29,17 @@ const isMap = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 
 export class YamlContestResultsStore extends IContestResults {
   #configService;
+  #onDecided;
   #clock;
   #logger;
   #writeChain = Promise.resolve();
   #corrupt = new Map(); // file → the reason last logged; a good read clears it
 
-  constructor({ configService, clock = () => new Date(), logger = console } = {}) {
+  constructor({ configService, clock = () => new Date(), logger = console, onDecided = null } = {}) {
     super();
     if (!configService?.getHouseholdPath) throw new Error('YamlContestResultsStore requires configService');
     this.#configService = configService;
+    this.#onDecided = onDecided;
     this.#clock = clock;
     this.#logger = logger;
   }
@@ -104,6 +106,10 @@ export class YamlContestResultsStore extends IContestResults {
         ...(silverWinners ? { silverWinners: [...new Set(silverWinners)] } : {}),
         ...(prize ? { prize } : {}), winners: [...new Set(winners)], at: this.#clock().toISOString(), ...(contest ? { contest } : {}) };
       saveYamlToPathAtomic(file, { ...doc, [ruleId]: record }, { durable: true });
+      // A joint award can be final without a single wallet transaction.
+      try { this.#onDecided?.(); } catch (error) {
+        this.#logger.warn?.('economy.contest-results.notify-failed', { error: error.message });
+      }
       this.#logger.info?.('economy.contest-results.decided', { week, ruleId, contest, winners: record.winners });
       return { ruleId, ...record };
     });

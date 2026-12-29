@@ -25,6 +25,7 @@ const q = (step, octave, staff) => `<note><pitch><step>${step}</step><octave>${o
 const STEPS = ['C', 'D', 'E', 'F'];
 const xml = `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${[1, 2].map((m) => `<measure number="${m}">${m === 1 ? ATTR2 : ''}${STEPS.map((s) => q(s, 4, 1)).join('')}<backup><duration>8</duration></backup>${STEPS.map((s) => q(s, 3, 2)).join('')}</measure>`).join('')}</part></score-partwise>`;
 const stubs = [
+ [/lib\/economy\/RewardCollection\.jsx$/, `export const useRewards=()=>({view:null});`],
  // The ceremony curtain reads the game registry only for the game gate; its lazy games are not part of Learn.
  [/browser\/gameRegistry\.js$/, `export const getGameEntry=()=>null;`],
  [/lib\/logging\/Logger\.js$/, `const L={}; for(const level of ['info','warn','error','debug','sampled']) L[level]=(event,data)=>{ (window.__logs??=[]).push({level,event,data,at:Date.now()}); }; L.child=()=>L; export default ()=>L; export const getLogger=()=>L;`],

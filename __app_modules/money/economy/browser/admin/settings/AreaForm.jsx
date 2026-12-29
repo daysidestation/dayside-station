@@ -249,7 +249,7 @@ export default function AreaForm({ area, title, keys, Form }) {
           </Alert>
         )}
 
-        <Form value={local} onChange={onChange} ctx={ctx} />
+        <Form value={local} onChange={onChange} ctx={ctx} settings={s} reload={reload} editing={dirty || Boolean(busy)} />
 
         {refusal && (
           <Alert color={refusal.kind === 'stale' ? 'orange' : 'red'} title={refusal.kind === 'stale' ? 'Not saved' : 'Not done'}>

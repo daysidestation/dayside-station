@@ -67,7 +67,7 @@
  * it is written only when one saved take finishes the piece, so legacy credit
  * and re-derived certification are never milestones.
  */
-export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
+export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
 
 /** The medallion contests, by the metal each counts. */
 const MEDALLION_CONTESTS = Object.freeze({ bronze: 'medallions-bronze', silver: 'medallions-silver', gold: 'medallions-gold' });
@@ -179,7 +179,7 @@ export function createPianoAchievementProvider({
           const atMs = Date.parse(entry.at);
           const candidate = { day: studyDay(atMs), atMs, metal: entry.metal };
           const key = JSON.stringify([entry.scoreId, entry.unitId, entry.metal, entry.start, entry.end]);
-          if (earlier(candidate, first.get(key))) first.set(key, candidate);
+          if (earlier(candidate, first.get(key))) first.set(key, { ...candidate, key });
         }
         medallions.set(id, [...first.values()].filter((medallion) => inWeek(medallion.day, week)));
       }
@@ -197,6 +197,17 @@ export function createPianoAchievementProvider({
     });
     return { standings, closed: today != null && today > week.to, settled };
   };
+
+  // Share the contest reader so all tiers use the same study days and IDs.
+  function certificates({ learnerIds, readMedallions, unknownFor }) {
+    const { medallions } = readMedallions();
+    const out = {};
+    for (const id of learnerIds) {
+      if (!medallions.has(id)) unknownFor(id);
+      else out[id] = medallions.get(id).map(({ key, day, metal }) => ({ key, day, level: metal }));
+    }
+    return out;
+  }
 
   /** One game's files, read once per call however many sources ask. */
   function gameReader({ learnerIds, schoolMs }) {
@@ -388,6 +399,7 @@ export function createPianoAchievementProvider({
     { activity: 'piano-polish-diamond', part: 'milestones', read: fromPieceLogs((id) => pieceLog.list(id), polishAwards('polish-diamond', 'diamond')) },
     { activity: 'piano-whole-piece', part: 'milestones', read: fromPieceLogs(wholeLog, wholePieces) },
     ...Object.entries(MEDALLION_CONTESTS).map(([metal, activity]) => ({ activity, part: 'contest', read: medallionsOf(metal) })),
+    { activity: 'piano-certifications', part: 'milestones', read: certificates },
     ...Object.entries(LEVEL_CONTESTS).map(([game, { activity, lift }]) => ({
       activity, part: 'contest', read: weeklyBest({ game, unit: 'level', counts: (g) => isRankedLevelWin(game, g), valueOf: (g) => g.level, lift }),
     })),
