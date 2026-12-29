@@ -14,3 +14,4 @@ export { PearlGoals, GoalDetail, AchievementCollection } from './rewards/PearlGo
 export { RewardChest, TreasureChest, CHEST_OPEN_MS, WalletSummary, WeeklySummary,
   SettlementPreview, TransactionHistory, TransactionDetail } from './rewards/WalletSummary.jsx';
 export { RewardCeremonies } from './rewards/RewardCeremonies.jsx';
+export { ArcadeRewards } from './market/ArcadeRewards.jsx';

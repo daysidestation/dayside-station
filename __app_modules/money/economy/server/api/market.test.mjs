@@ -60,3 +60,47 @@ describe('market API', () => {
     expect(q.status).toBe(409);
   });
 });
+
+describe('Arcade Silver confirmation', () => {
+  const ask = { person: 'k1', arcade: true, currency: 'silver' };
+  const buy = ({ amount, units, expiresAt }) => ({ owner: 'k1', action: 'purchase', offer: 'block',
+    currency: 'silver', details: { arcadeQuote: { amount, units, expiresAt } } });
+  it('selects a real package, honors personal prices and rejects changed prices on scan', async () => {
+    const t = app({ metered: { silver_per_15_minutes: { k1: 6 } } });
+    await t.fund('k1', 'silver', 30);
+    const q = (await t.http.post('/m/quotes').send(ask).expect(200)).body;
+    expect(q).toMatchObject({ offer: 'block', units: 10, amount: 4 });
+    expect((await t.http.post('/m/quotes').send({ ...ask, person: 'k2' })).body.amount).toBe(10);
+    expect(t.market.openGrants({})).toHaveLength(0);
+    const intent = (await t.http.post('/m/intents').send(buy(q)).expect(200)).body;
+    t.setConfig({ metered: { silver_per_15_minutes: { k1: 9 } } });
+    t.intents.onMatched({ userId: 'k1' });
+    await expect.poll(() => t.intents.get(intent.id).state).toBe('failed');
+    expect(t.intents.get(intent.id).error.code).toBe('QUOTE_EXPIRED');
+    expect(t.market.spendable('k1', 'silver')).toBe(30);
+    await t.http.post('/m/intents').send(buy(q)).expect(409);
+  });
+  it('rejects a short balance before opening or after a competing confirmed purchase', async () => {
+    const t = app();
+    const q = await t.market.arcadeQuote('k1');
+    await t.http.post('/m/intents').send(buy(q)).expect(402);
+    await t.fund('k1', 'silver', 10);
+    const intent = (await t.http.post('/m/intents').send(buy(q)).expect(200)).body;
+    await t.market.purchase({ person: 'k1', quote: q, intentId: 'other', authorizedBy: { kind: 'fingerprint', person: 'k1' } });
+    t.intents.onMatched({ userId: 'k1' });
+    await expect.poll(() => t.intents.get(intent.id).error?.code).toBe('UNAFFORDABLE');
+    expect(t.market.available('k1', 'game-time')).toBe(10);
+  });
+  it('refuses stale quotes before opening and preserves the original expiry through confirmation', async () => {
+    const t = app({ quote_ttl_ms: 1000 });
+    await t.fund('k1', 'silver', 30);
+    const q = await t.market.quote('k1', 'block', 'silver');
+    t.clock.now += 900;
+    const intent = (await t.http.post('/m/intents').send(buy(q)).expect(200)).body;
+    expect(intent.quote.expiresAt).toBe(q.expiresAt);
+    t.clock.now += 100;
+    await t.http.post('/m/intents').send(buy(q)).expect(409);
+    t.intents.onMatched({ userId: 'k1' });
+    await expect.poll(() => t.intents.get(intent.id).error?.code).toBe('QUOTE_EXPIRED');
+  });
+});

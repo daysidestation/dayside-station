@@ -151,3 +151,18 @@ it('honors a personal price in both the catalogue and purchase quote and retains
   expect((await m.market.quote('k2', 'block', 'silver')).amount).toBe(10);
   expect((await m.market.quote('k1', 'block', 'gold')).amount).toBe((await m.market.quote('k2', 'block', 'gold')).amount);
 });
+
+it('keeps Bank price locks outside Arcade and never reprices a running grant', async () => {
+  const m = makeMarket();
+  await m.fund('k1', 'silver', 30);
+  const quote = await m.market.quote('k1', 'block', 'silver');
+  m.setConfig({ metered: { silver_per_15_minutes: { k1: 6 } } });
+  await m.market.purchase({ person: 'k1', quote, intentId: 'bank', authorizedBy: auth });
+  expect(m.market.spendable('k1', 'silver')).toBe(20);
+  const { grant } = await m.market.openGrant({ product: 'game-time', device: 'tv', consumer: 'arcade', participants: ['k1'] });
+  m.setConfig({ metered: { silver_per_15_minutes: { k1: 12 } } });
+  await m.market.reportUsage(grant.id, { observedPlayingMs: 4 * 60000 });
+  await m.market.closeGrant(grant.id, { reason: 'exit', observedPlayingMs: 4 * 60000 });
+  expect(m.market.available('k1', 'game-time')).toBe(6);
+  expect(m.market.spendable('k1', 'silver')).toBe(20);
+});

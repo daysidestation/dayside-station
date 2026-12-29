@@ -7,7 +7,7 @@
  * actual launch flow (fingerprint, save/resume) lives in the host widget.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameGrid } from "./GameGrid.jsx";
 import { ConsoleTabs } from "./ConsoleTabs.jsx";
 import { useArcadeInput } from "./useArcadeInput.js";
@@ -25,6 +25,7 @@ import "./ArcadeShell.scss";
 const EMPTY_CONTROLLERS = [];
 
 export function ArcadeShell({
+  rewards = null,
   consoles = [],
   games = [],
   systems = {},
@@ -61,6 +62,18 @@ export function ArcadeShell({
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [columns, setColumns] = useState(1);
   const [chipFocused, setChipFocused] = useState(false);
+  const [rewardFocus, setRewardFocus] = useState(false);
+  const [rewardsOpen, setRewardsOpen] = useState(false);
+  const panel = useRef(null);
+  const trigger = useRef(null);
+  const dismiss = useCallback(() => {
+    setRewardsOpen(false);
+    trigger.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (!inputEnabled) setRewardsOpen(false);
+    else if (rewardsOpen) panel.current?.focus();
+  }, [inputEnabled, rewardsOpen]);
   const [ctrlPanelOpen, setCtrlPanelOpen] = useState(false);
 
   const selectConsole = useCallback((system) => {
@@ -70,7 +83,24 @@ export function ArcadeShell({
   }, [onSelectConsole]);
 
   const handleIntent = useCallback((intent) => {
+    if (rewardsOpen) {
+      if (intent === 'back') dismiss();
+      if (intent === 'select') {
+        const focused = document.activeElement;
+        if (panel.current?.contains(focused) && focused.tagName === 'BUTTON') focused.click();
+        else panel.current?.querySelector('[data-arcade-action]')?.click();
+      }
+      if (intent === 'down' || intent === 'up') panel.current.scrollTop += intent === 'down' ? 100 : -100;
+      return;
+    }
+    if (rewardFocus) {
+      if (intent === 'select') setRewardsOpen(true);
+      if (intent === 'right') { setRewardFocus(false); setChipFocused(true); }
+      if (intent === 'back' || intent === 'down') { trigger.current?.blur(); setRewardFocus(false); }
+      return;
+    }
     if (chipFocused) {
+      if (intent === 'left' && rewards) { setChipFocused(false); setRewardFocus(true); return; }
       if (intent === 'select') { setCtrlPanelOpen(true); logger.info('arcade.bluetooth-open', { via: 'chip-focus' }); return; }
       if (intent === 'down' || intent === 'back') setChipFocused(false);
       return;
@@ -84,7 +114,7 @@ export function ArcadeShell({
     // Up from the top row reaches the Bluetooth chip, so a pad can open it.
     if (intent === 'up' && focusedIndex < columns) { setChipFocused(true); return; }
     setFocusedIndex((i) => nextGridIndex({ index: i, count: visibleGames.length, columns, dir: intent }));
-  }, [chipFocused, visibleGames, focusedIndex, columns, onSelectGame, onExit, logger]);
+  }, [rewards, rewardsOpen, rewardFocus, dismiss, chipFocused, visibleGames, focusedIndex, columns, onSelectGame, onExit, logger]);
 
   // The Bluetooth screen owns the keys and the pad while it is open.
   useArcadeInput({ onIntent: handleIntent, enabled: inputEnabled && !ctrlPanelOpen, getGamepads });
@@ -111,9 +141,13 @@ export function ArcadeShell({
   return (
     <div className="emu-arcade-shell">
       <div className="emu-controller-indicator" data-connected={anyConnected ? '1' : '0'}>
+        {rewards && <button ref={trigger} tabIndex={rewardsOpen ? -1 : 0} type="button" aria-expanded={rewardsOpen}
+          className={`emu-controller-chip emu-rewards-trigger${rewardFocus ? ' is-focused' : ''}`}
+          onClick={() => { setChipFocused(false); setRewardFocus(true); setRewardsOpen(true); }}>Rewards &amp; game time</button>}
         <button
           type="button"
           className={`emu-controller-chip${chipFocused ? ' is-focused' : ''}`}
+          tabIndex={rewardsOpen ? -1 : 0}
           aria-expanded={ctrlPanelOpen}
           onClick={() => {
             setCtrlPanelOpen((v) => !v);
@@ -135,7 +169,12 @@ export function ArcadeShell({
           </div>
         )}
       </div>
-      <div className="emu-arcade-shell__body">
+      {rewardsOpen && inputEnabled && <div ref={panel} className="emu-arcade-rewards" tabIndex={-1}
+        role="dialog" aria-modal="true" aria-label="Arcade rewards">
+        {rewards}
+        <button type="button" onClick={dismiss}>Back to games</button>
+      </div>}
+      <div inert={rewardsOpen ? '' : undefined} className="emu-arcade-shell__body">
         <GameGrid
           games={visibleGames}
           focusedIndex={focusedIndex}
@@ -145,7 +184,7 @@ export function ArcadeShell({
           coverAspect={coverAspect}
         />
       </div>
-      <ConsoleTabs consoles={consoles} activeSystem={activeSystem} onSelect={selectConsole} />
+      {!rewardsOpen && <ConsoleTabs consoles={consoles} activeSystem={activeSystem} onSelect={selectConsole} />}
     </div>
   );
 }

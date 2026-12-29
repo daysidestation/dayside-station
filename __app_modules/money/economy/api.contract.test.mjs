@@ -336,6 +336,11 @@ it('validates real numerical quotes, purchase intents and route-specific service
   const beforeQuote = ledger();
   const quote = await f.invoke('post', market + '/quotes', market + '/quotes', { person: 'kid', offer: 'block', currency: 'silver' });
   expect(quote).toMatchObject({ units: 10, amount: 10, outcome: 'allow' });
+  const arcade = await f.invoke('post', market + '/quotes', market + '/quotes', { person: 'kid', arcade: true, currency: 'silver' });
+  expect(arcade).toMatchObject({ offer: 'block', units: 10, amount: 10, currency: 'silver' });
+  await f.call.post(market + '/quotes').send({ person: 'other', arcade: true, currency: 'silver' }).expect(403);
+  await f.call.post(market + '/intents').send({ owner: 'other', action: 'purchase', offer: 'block', currency: 'silver',
+    details: { arcadeQuote: { amount: 10, units: 10, expiresAt: arcade.expiresAt } } }).expect(403);
   const schema = f.compiled.openApi.paths[market + '/quotes'].post.responses['200'].content['application/json'].schema;
   expect(validateApiPayload(schema, { ...quote, units: { minutes: 10 } }, f.compiled.openApi)).not.toEqual([]);
   const purchase = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'kid', action: 'purchase', offer: 'block', currency: 'silver' });

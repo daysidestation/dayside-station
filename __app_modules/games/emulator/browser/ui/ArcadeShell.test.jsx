@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
-import { render, fireEvent, screen } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { ArcadeShell } from "./ArcadeShell.jsx";
 import { ConsoleTabs } from "./ConsoleTabs.jsx";
 import { GameCover } from "./GameCover.jsx";
@@ -149,5 +149,69 @@ describe('ArcadeShell controller indicator', () => {
     fireEvent.keyDown(document.body, { key: 'ArrowDown' });
     fireEvent.keyDown(document.body, { key: 'Enter' });
     expect(onSelectGame).not.toHaveBeenCalled();
+  });
+});
+
+import * as economy from '../../../../money/economy/browser/public.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
+import { useRewards } from '../../../../money/economy/browser/rewards/useRewards.js';
+vi.mock('@/lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: vi.fn() }));
+vi.mock('../../../../money/economy/browser/rewards/useRewards.js', () => ({ useRewards: vi.fn() }));
+
+describe('Arcade rewards', () => {
+  const key = key => fireEvent.keyDown(window, { key });
+  function show(available, { shared = false, expired = false } = {}) {
+    const view = { learnerId: shared ? null : 'kid', wallet: { available }, period: { earned: 444 },
+      learners: [{ learnerId: 'kid', available }], actions: shared ? ['room.view'] : ['earnings.history'],
+      goals: [], contests: [], freshness: { fresh: true } };
+    useRewards.mockReturnValue({ view, refresh: vi.fn() });
+    DaysideAPI.mockReset().mockImplementation(async path => {
+      if (path.endsWith('/quotes')) return { offer: 'block', product: 'game-time', currency: 'silver',
+        amount: 10, units: 15, outcome: 'allow', expiresAt: new Date(Date.now() + (expired ? -100 : 60000)).toISOString() };
+      if (path.endsWith('/intents')) return { id: 'i', state: 'open' };
+      if (path.endsWith('/intents/i')) return { id: 'i', state: 'done' };
+      throw Error('Unexpected call');
+    });
+    const select = vi.fn();
+    render(<ArcadeShell games={games} consoles={consoles} onSelectGame={select}
+      rewards={<economy.ArcadeRewards learnerId={view.learnerId} />} />);
+    key('ArrowUp'); key('ArrowLeft'); key('Enter');
+    return select;
+  }
+  it.each([[60, 90], [80, 120]])('Honor per-learner quotes without spending on view (%i Silver)', async (available, minutes) => {
+    const select = show(available);
+    expect(await screen.findByText(new RegExp('about ' + minutes + ' minutes'))).toBeTruthy();
+    expect(screen.getByLabelText('Available balance').textContent).toContain(String(available));
+    expect(useRewards.mock.calls.at(-1)[0]).toMatchObject({ context: 'arcade', learnerId: 'kid' });
+    expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual(['api/v1/economy/market/quotes']);
+    key('Enter');
+    expect(await screen.findByText(/time added/i)).toBeTruthy();
+    expect(DaysideAPI.mock.calls[1][1]).toMatchObject({ owner: 'kid', action: 'purchase', offer: 'block',
+      currency: 'silver', details: { arcadeQuote: { amount: 10, units: 15 } } });
+    expect(select).not.toHaveBeenCalled();
+    key('Escape'); key('ArrowDown'); key('Enter');
+    expect(select).toHaveBeenCalledOnce();
+  });
+  it.each([[5, false, /not enough silver/i], [60, true, /price expired/i]])('blocks unavailable prices (%i)', async (balance, expired, reason) => {
+    show(balance, { expired });
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /buy/i })).toBeNull();
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+  });
+  it('cancels an opening purchase on Back and restores the rewards trigger', async () => {
+    show(60);
+    await screen.findByRole('button', { name: /Buy/ });
+    let opened;
+    DaysideAPI.mockImplementationOnce(() => new Promise(resolve => { opened = resolve; }));
+    key('Enter');
+    key('Escape');
+    expect(document.activeElement.textContent).toBe('Rewards & game time');
+    opened({ id: 'pending', state: 'open' });
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/economy/market/intents/pending', {}, 'DELETE'), { timeout: 500 });
+  });
+  it('keeps shared Arcade standings and balances read only', () => {
+    show(37, { shared: true });
+    expect(screen.getByText('37 Silver')).toBeTruthy();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 });

@@ -209,3 +209,30 @@
     pointer-events: none;
   }
 }
+
+.emu-controller-indicator .emu-rewards-trigger {
+  margin-right: 1rem;
+  color: #e8e8ee;
+}
+
+.emu-arcade-rewards {
+  position: absolute;
+  inset: 0;
+  z-index: 21;
+  background: #0d0f15;
+  padding: 4vh 5vw;
+  overflow: auto;
+  font: 500 clamp(1rem, 2.5vh, 2rem) 'Roboto Condensed', system-ui, sans-serif;
+  outline: none;
+
+  > button, > div > button {
+    color: inherit;
+    font: inherit;
+    background: #202538;
+    border-radius: 1rem;
+    padding: .6em 1em;
+    border: 2px solid #7c83ff;
+    margin-block: .6em;
+    cursor: pointer;
+  }
+}

@@ -247,7 +247,7 @@ function createAdmin({ configService, termsFor, store, baseDir, ledger, market, 
     ledgerStore: () => late.ledgerStore(),
     logger: adminLog,
   });
-  const read = new EconomyAdminReadModel({ ledger, market, bank, jobs, facts, calendar, getMigration, ledgerStore: () => late.ledgerStore() });
+  const read = new EconomyAdminReadModel({ ledger, market, bank, jobs, facts, calendar, studyDayFor, getMigration, ledgerStore: () => late.ledgerStore() });
   const unbound = (what) => Object.assign(new Error(`${what} is not available yet`), { code: 'NO_EARN_RULES' });
   const earnRules = {
     describe: () => { if (!late.earnRules) throw unbound('earn rules'); return late.earnRules.describe(); },

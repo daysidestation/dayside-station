@@ -118,6 +118,11 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
 
   router.post('/quotes', route(async (req) => {
     const { person, offer, currency } = req.body || {};
+    if (!owns(req, person)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+    if (req.body?.arcade === true) {
+      if (!person || currency !== 'silver' || offer != null) throw new HttpRefusal('NOT_SOLD', 'Choose Arcade Silver.');
+      return market.arcadeQuote(person);
+    }
     return market.quote(person, offer, currency);
   }));
 
@@ -127,7 +132,19 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     if (!CHILD_ACTIONS.has(action)) throw new HttpRefusal('BAD_REQUEST', `${action} cannot be opened here`);
     let quote = null;
     if (action === 'purchase' || action === 'top-up') {
-      quote = await market.quote(owner, offer, currency);
+      if (!owns(req, owner)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+      const shown = details?.arcadeQuote;
+      if (shown && action !== 'purchase') throw new HttpRefusal('BAD_REQUEST', 'Choose a game time purchase.');
+      quote = shown ? await market.arcadeQuote(owner) : await market.quote(owner, offer, currency);
+      if (shown) {
+        const expires = Date.parse(shown.expiresAt);
+        if (!(expires > ledger.now()) || quote.offer !== offer || quote.currency !== currency
+            || quote.amount !== shown.amount || quote.units !== shown.units) {
+          throw new HttpRefusal('QUOTE_EXPIRED', 'Game time price changed or expired. Check again.');
+        }
+        quote.expiresAt = new Date(Math.min(expires, Date.parse(quote.expiresAt))).toISOString();
+        if (market.spendable(owner, currency) < quote.amount) throw new HttpRefusal('UNAFFORDABLE', 'Not enough Silver.');
+      }
       if (quote.outcome === 'refuse' || quote.outcome === 'quote-only') throw new HttpRefusal('POLICY_REFUSED', quote.message || 'Not right now.');
     }
     if (action === 'transfer') {

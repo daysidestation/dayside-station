@@ -134,7 +134,8 @@ export class IntentService {
     try {
       switch (intent.action) {
         case 'purchase': {
-          out = await this.#market.purchase({ person: intent.owner, quote: intent.quote, intentId: intent.id, authorizedBy });
+          out = await this.#market.purchase({ person: intent.owner, quote: intent.quote, intentId: intent.id,
+            authorizedBy, arcade: !!d.arcadeQuote });
           if (out.entitlement?.kind === 'voucher' && this.#money && !out.duplicate) out.voucher = (await this.#money.printVoucher({ entitlement: out.entitlement })).voucher;
           break;
         }
