@@ -4,7 +4,7 @@ Everything that starts or stops a speaker's player goes through here. A start ta
 seconds, and a stop, a newer play or a lost connection may overtake it at any moment: each
 of those begins a new turn, and a start belonging to an earlier turn gives up.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 import json
 from pathlib import Path
@@ -49,6 +49,7 @@ class Plan:
     arm: dict | None = None
     cast: str | None = None
     session: dict | None = None     # a wind-down speaker's session
+    began: float = field(default_factory=time.monotonic, compare=False)
 
 
 def _seconds_long(path):
@@ -77,6 +78,7 @@ class Speaker:
         self._starting = threading.RLock()  # one start at a time
         self._gate = threading.RLock()      # held only for moments: a turn cannot end while its player is launched
         self._turn, self._linked, self._pause_until, self._buttons = 0, False, 0, None
+        self._playing_queue = None
         self._playing = None  # the play in the player, by its id
         self._player_light_since = None
         self._pending_light = None
@@ -151,6 +153,8 @@ class Speaker:
 
     def _place(self, plan, tracks):
         fresh = plan.arm and plan.arm.get('played') is not True
+        if fresh and plan.arm.get('dispatch_id') and not plan.arm.get('start'):
+            return 0, '0'
         if fresh and plan.arm.get('start'):
             return self._named_start(plan.arm['start'], tracks), '0'
         saved = self._saved()
@@ -223,7 +227,14 @@ class Speaker:
                 return False
             self.player.spawn(output, self._volume(plan.arm), track, position, **options)
             self._player_light_since = light_epoch(plan.arm)
-        status = self.player.settle()
+        def entry_ready(pid, first):
+            if wanted():
+                hub.arms.progress(self.slot, plan.cast, 'checking', pid, first)
+                self._log('dispatch.ready', dispatch_id=plan.arm['dispatch_id'],
+                          ms=round((time.monotonic() - plan.began) * 1000))
+
+        early = fresh and plan.arm.get('start_seconds') is None
+        status = self.player.settle(entry_ready if early else None)
         if not wanted():
             return False
         if status:
@@ -238,16 +249,27 @@ class Speaker:
         return True
 
     def _prepare(self, plan, fresh, wanted):
-        return self._hub.lists.prepare(
-            self.slot, self.who, plan.queue, shuffle=plan.shuffle, bumper=plan.bumper, start=(plan.arm or {}).get('start', ''),
-            fresh=fresh, wind_down=plan.session['phase'] if plan.session else None, wanted=wanted)
+        began = time.monotonic()
+        errors = []
+        ready = self._hub.lists.prepare(
+            self.slot, self.who, plan.queue, shuffle=plan.shuffle,
+            bumper='' if fresh and plan.arm else plan.bumper, start=(plan.arm or {}).get('start', ''),
+            fresh=fresh, wind_down=plan.session['phase'] if plan.session else None, wanted=wanted,
+            on_error=errors.append)
+        if fresh and (plan.arm or {}).get('dispatch_id'):
+            self._log('dispatch.verified' if ready else 'dispatch.failed', dispatch_id=plan.arm['dispatch_id'],
+                      ms=round((time.monotonic() - began) * 1000), reason=errors[0] if errors else '')
+        return ready
 
     def _reached(self, plan):
         """The play is in the player: say so, and go to the second it asked for."""
         arm, self._playing = plan.arm, plan.cast
+        self._playing_queue = arm.get('queue') if arm else self.device.get('queue')
         if not arm:
             return
         if arm.get('dispatch_id'):
+            self._log('dispatch.loaded', dispatch_id=arm['dispatch_id'],
+                      ms=round((time.monotonic() - plan.began) * 1000))
             first = self.player.remote.get('playlist/0/id')
             if isinstance(first, int):
                 self._hub.arms.progress(self.slot, plan.cast, 'loaded', self.player.pid, first)
@@ -281,7 +303,8 @@ class Speaker:
     def cast(self, queue, *, repeat='', **details):
         """Something was asked for. Returns its id at once; `deliver` does the slow part."""
         with self._gate:
-            arm = self._hub.arms.arm(self.slot, queue, **details)
+            previous = self._playing_queue if self.player.pid else None
+            arm = self._hub.arms.arm(self.slot, queue, previous_queue=previous, **details)
             self._pending_light = arm['cast_id'] if self._power_switch() else None
             self.player.set_repeat(repeat if repeat in resume.REPEAT else 'all')
         self._log('cast.armed', cast_id=arm['cast_id'], queue=queue, source=arm['source'])
@@ -398,7 +421,9 @@ class Speaker:
             return
         try:
             turn, plan = self._turn, self.plan()
-            queue = self._hub.lists.changed(self.slot, self.who, plan.queue) if plan else None
+            if not plan or self._playing != plan.cast:
+                return  # The latest request may have failed while the previous playlist kept playing.
+            queue = self._hub.lists.changed(self.slot, self.who, plan.queue)
             if not queue:
                 return
             track = self.player.remote.track()
@@ -473,7 +498,7 @@ class Speaker:
         """Stop the sound. What was asked for stands, so it can go on later."""
         with self._gate:
             self._turn += 1
-            self._playing = None
+            self._playing = self._playing_queue = None
             self._player_light_since = None
             if at_once:
                 self.player.stop(at_once=True)  # before anything else: see Player.stop

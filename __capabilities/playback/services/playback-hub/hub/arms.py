@@ -62,7 +62,7 @@ class Arms:
 
     def arm(self, slot, queue, *, volume=None, minutes=None, source='', lit_by_play=False,
             wake_seconds=PLAY_WAKE_SECONDS, shuffle=None, start='', start_seconds=None,
-            volume_explicit=False, dispatch_id=''):
+            volume_explicit=False, dispatch_id='', previous_queue=None):
         now = int(self._clock())
         minutes = minutes if isinstance(minutes, int) and minutes > 0 else None
         arm = {
@@ -80,6 +80,9 @@ class Arms:
             arm['start_seconds'] = seek
         if dispatch_id:
             arm['dispatch_id'] = dispatch_id
+            arm['dispatch_began'] = time.monotonic()
+            if previous_queue:
+                arm['previous_queue'] = previous_queue
         with self._locked(slot) as path:
             # A new play wants the speaker back, so an earlier hand-back no longer stands.
             (path.parent / '.released').unlink(missing_ok=True)
@@ -131,8 +134,8 @@ class Arms:
         def change(arm):
             if not arm.get('dispatch_id') or phase == 'connecting' and arm.get('dispatch_progress'):
                 return arm
-            loaded = {'pid': pid, 'first_entry': first_entry} if phase == 'loaded' else {}
-            return {**arm, 'dispatch_progress': {'phase': phase, **loaded}, **({'played': True} if loaded else {})}
+            loaded = {'pid': pid, 'first_entry': first_entry} if phase in ('checking', 'loaded') else {}
+            return {**arm, 'dispatch_progress': {'phase': phase, **loaded}, **({'played': True} if phase == 'loaded' else {})}
         if cast_id:
             self.update_cast(slot, cast_id, change)
 

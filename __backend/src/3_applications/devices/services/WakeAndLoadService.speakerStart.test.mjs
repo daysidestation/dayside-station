@@ -106,6 +106,30 @@ const playing = (trackId, title, container = '617243') => ({
 });
 
 describe('a speaker cast narrates its stages and lands on started', () => {
+  it('requires the exact dispatch, track and advancing hub output for a phone start', async () => {
+    const w = makeWorld();
+    await w.svc.execute(DEVICE_ID, { queue: 'plex:617243', startItem: '617794' },
+      { dispatchId: 'mine', requirePlaybackConfirmation: true });
+    const live = { ...playing('617794', 'Selected'), dispatchId: 'mine', dispatchPhase: 'started' };
+    for (const change of [{ dispatchId: null }, { dispatchId: 'old' }, { dispatchPhase: 'connecting' },
+      { trackId: '617795' }, { paused: true }, { bt_connected: false }]) {
+      w.advance(100);
+      w.lane({ ...live, ...change });
+      expect(w.startStatus.get(DEVICE_ID).phase).toBe('delivered');
+    }
+    w.lane(live);
+    expect(w.startStatus.get(DEVICE_ID)).toMatchObject({ phase: 'started', dispatchId: 'mine', contentId: 'plex:617794',
+      speaker: { advancing: true, outputLive: true, paused: false } });
+  });
+
+  it('reports a failed dispatch even while a previous item continues', async () => {
+    const w = makeWorld();
+    await w.svc.execute(DEVICE_ID, { queue: 'plex:617243' }, { dispatchId: 'mine', requirePlaybackConfirmation: true });
+    w.lane({ ...playing('617795', 'Old'), dispatchId: 'mine', dispatchPhase: 'failed' });
+    expect(w.startStatus.get(DEVICE_ID)).toMatchObject({ phase: 'failed', dispatchId: 'mine' });
+    expect(w.live()).toBe(0);
+  });
+
   it('reconnecting → loading → playing the requested item: starting → delivered → started, with the hub\'s link words', async () => {
     const w = makeWorld();
     const result = await w.svc.execute(DEVICE_ID, { queue: 'plex:617243', startItem: '617794' }, { dispatchId: 'd-1' });

@@ -174,7 +174,7 @@ public class NowPlayingActivity extends Activity {
     private final PayloadMedia media = new PayloadMedia();
     private final List<Screen> screens = new ArrayList<>();
     private String screensProblem = "";
-    private String target = LOCAL;
+    private volatile String target = LOCAL;
     private String targetName = "This phone";
     private ListenableFuture<MediaController> pending;
     private MediaController controller;
@@ -189,7 +189,7 @@ public class NowPlayingActivity extends Activity {
     /** The remote service's line, reach and lock state, and a refused start. */
     private void applyExtras(Bundle extras) {
         long refusedAt = extras.getLong(Starting.EXTRA_REFUSED_AT, -1);
-        if (starting != null && refusedAt >= starting.askedAt) {
+        if (starting != null && starting.speaker == null && refusedAt >= starting.askedAt) {
             starting.fail(refusedAt, extras.getString(Starting.EXTRA_REFUSED_WHY, ""),
                     dev.daysidestation.dayside.shellkit.FailureWords.networkValidated(this));
         }
@@ -341,7 +341,7 @@ public class NowPlayingActivity extends Activity {
     private LinearLayout startList;
     private String startShownFor = "";
     /** What was just tapped, shown until the player has it (Starting); null when nothing is starting. */
-    private Starting starting;
+    private volatile Starting starting;
     /** A start that failed: its line stays under the real state, tappable to retry, until it is old. */
     private Starting failedStart;
     /** How long a failed start's line stays under the real state. */
@@ -666,7 +666,7 @@ public class NowPlayingActivity extends Activity {
         boolean fromHistory = getIntent() != null
                 && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
         if (saved == null && !fromHistory) { if (!takeShare(getIntent())) takeStarting(getIntent()); }
-        else if (saved != null) { starting = Starting.restore(saved); restoreShare(saved); }
+        else if (saved != null) { starting = Starting.restore(saved); restoredSpeaker = starting; restoreShare(saved); }
         else stripShare(getIntent());
         // The first frame: what the mini player (or a screen's last answer, openingFrame) already showed.
         if (starting == null) starting = fromNote(target);
@@ -935,6 +935,7 @@ public class NowPlayingActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        cancelSpeakerTimers();
         main.removeCallbacks(sharePoll);
         main.removeCallbacks(hideOverlay);
         if (guardOff != null) { guardOff.run(); guardOff = null; }
@@ -3514,6 +3515,12 @@ public class NowPlayingActivity extends Activity {
     private boolean startedNow(MediaController c, MediaMetadata meta) {
         MediaItem current = c.getCurrentMediaItem();
         String currentId = current == null ? "" : current.mediaId;
+        if (starting.speaker != null) {
+            String item = starting.speaker.confirmedItem;
+            return starting.phase(SystemClock.elapsedRealtime()) != Starting.Phase.FAILED
+                    && !item.isEmpty() && item.equals(BrowseActivity.contentIdOf(currentId)) && c.isPlaying()
+                    && ScreenPlayer.isOn(current.mediaMetadata.station, starting.target);
+        }
         boolean request = current != null && isRequest(current.mediaId);
         boolean nameMatches = false;
         if (!starting.title.isEmpty()) {
@@ -3930,9 +3937,16 @@ public class NowPlayingActivity extends Activity {
         if (starting != null && !starting.target.equals(target)) starting = null;
         notePrevious(c);
         moveCheck(c, hasItem);
+        if (speakerTimer != starting) {
+            cancelSpeakerTimers();
+            if (starting != null && starting.speaker != null) watchSpeaker(starting);
+        }
         // A Move in progress lands by its own rule (MoveState: the same item, playing, near the handed-off start).
         if (starting != null && !moveHolds() && hasItem && !starting.shareFailed() && startedNow(c, meta) && screenShareMayLand(c, nowMs)) {
-            note("player.started", "ms", nowMs - starting.askedAt);
+            if (starting.speaker != null) {
+                note("player.started", "dispatchId", starting.speaker.dispatch, "ms", nowMs - starting.askedAt);
+                cancelSpeakerTimers();
+            } else note("player.started", "ms", nowMs - starting.askedAt);
             // Where the tapped item starts (home's resume position): a text item far enough in opens with the resume line.
             landedId = c.getCurrentMediaItem() == null ? null : c.getCurrentMediaItem().mediaId;
             // Found only by "playing a while": the position is time played, not the start (no resume line).
@@ -3942,15 +3956,16 @@ public class NowPlayingActivity extends Activity {
             starting = null;
         }
         // A player error fails the start only once it has stood a while (Starting.ERROR_GRACE_MS): the service repairs most.
-        if (starting != null && !moveHolds() && !starting.isShare() && c != null
+        if (starting != null && !moveHolds() && !starting.isShare() && starting.speaker == null && c != null
                 && starting.playerError(c.getPlayerError() != null, nowMs)) main.postDelayed(this::render, Starting.ERROR_GRACE_MS + 50);
         if (starting != null && !moveHolds() && starting.phase(nowMs) == Starting.Phase.FAILED) {
             // Back to what is really there (the old item, a screen's start panel), with the failure said under it.
             note("player.start-failed", "ms", nowMs - starting.askedAt);
+            cancelSpeakerTimers();
             failedStart = starting;
             starting = null;
             final Starting gone = failedStart;
-            main.postDelayed(() -> { if (failedStart == gone) { failedStart = null; render(); } }, FAILED_LINE_MS);
+            if (gone.speaker == null) main.postDelayed(() -> { if (failedStart == gone) { failedStart = null; render(); } }, FAILED_LINE_MS);
         }
         if (failedStart != null && !failedStart.target.equals(target)) failedStart = null;
         final Starting begun = starting;
@@ -4088,7 +4103,8 @@ public class NowPlayingActivity extends Activity {
         reportTargetArrived(c, hasItem, nowMs);
         String gap = !remote() ? localSeek.line("This phone") : "";
         if (gap.isEmpty()) gap = targetIntent.line(targetName);
-        if (!gap.isEmpty() && c != null && volumeLine.isEmpty()) line = gap;
+        if (!gap.isEmpty() && c != null && volumeLine.isEmpty() && failedStart == null) line = gap;
+        if (failedStart != null && failedStart.speaker != null) line += " · Retry";
         seekCue(remote() ? remoteStatus : gap);
         statusIsSleep = false;
         if (line.isEmpty() && !remote()) { line = SleepTimer.describeNow(); statusIsSleep = !line.isEmpty(); }
@@ -6163,6 +6179,61 @@ public class NowPlayingActivity extends Activity {
      * {@code load} is {how, content id, start item} (Starting.screenLoad). One Plex item is first asked of home
      * for its show (EpisodeContext): an episode goes as its show's queue started at itself, never alone.
      */
+    private Starting speakerTimer, restoredSpeaker;
+
+    private void cancelSpeakerTimers() {
+        if (speakerTimer != null) main.removeCallbacksAndMessages(speakerTimer);
+        speakerTimer = null;
+    }
+
+    private boolean currentSpeaker(Starting mine) {
+        return !isDestroyed() && !isFinishing() && mine == starting && target.equals(mine.target)
+                && mine.phase(SystemClock.elapsedRealtime()) != Starting.Phase.FAILED;
+    }
+
+    private void watchSpeaker(Starting mine) {
+        speakerTimer = mine;
+        long elapsed = SystemClock.elapsedRealtime() - mine.askedAt;
+        long now = SystemClock.uptimeMillis();
+        if (elapsed < Starting.SLOW_MS) main.postAtTime(this::render, mine, now + Starting.SLOW_MS - elapsed);
+        main.postAtTime(this::render, mine, now + Math.max(0, mine.giveUpMs - elapsed));
+        // On creation the command response starts polling. A restored tap already owns its id.
+        if (mine == restoredSpeaker) {
+            restoredSpeaker = null;
+            pollSpeaker(mine);
+        }
+    }
+
+    private long loadBudget(Starting mine) {
+        if (mine.speaker == null) return PlayBudget.SCREEN_MS;
+        Starting owner = starting;
+        if (isDestroyed() || isFinishing() || owner != mine || !mine.target.equals(target)) return 0;
+        return mine.speaker.remaining(owner.speaker, mine.askedAt, SystemClock.elapsedRealtime());
+    }
+
+    private void pollSpeaker(Starting mine) {
+        if (!currentSpeaker(mine)) return;
+        startIo.execute(() -> {
+            JSONObject answer = null;
+            long remaining = loadBudget(mine);
+            if (remaining == 0) return;
+            try { answer = media.screenStartStatus(mine.target, Math.min(2000, remaining)); }
+            catch (Exception unavailable) { /* The original tap's deadline still applies. */ }
+            JSONObject status = answer;
+            main.post(() -> {
+                if (!currentSpeaker(mine)) return;
+                StartEvidence.Result result = mine.speaker.observe(status);
+                if (result == StartEvidence.Result.WAIT) {
+                    main.postAtTime(() -> pollSpeaker(mine), mine, SystemClock.uptimeMillis() + StartEvidence.POLL_MS);
+                    return;
+                }
+                if (result == StartEvidence.Result.FAILED) mine.fail();
+                else note("player.progress-received", "dispatchId", mine.speaker.dispatch, "ms", SystemClock.elapsedRealtime() - mine.askedAt);
+                render();
+            });
+        });
+    }
+
     /** The place a start on a screen asked for, in ms (-1: none); consumed by the next startOnScreen. */
     private long screenStartAtMs = -1;
 
@@ -6198,20 +6269,26 @@ public class NowPlayingActivity extends Activity {
         mine.longForm = longForm;
         // One budget: the command's wait and the Starting give-up are the same number, so
         // the answer (or its absence) is in before the screen says it failed.
-        mine.giveUpMs = PlayBudget.SCREEN_MS + 1_000;
+        if (moveId.isEmpty() && !asks) mine.speaker = new StartEvidence(load, shuffle, startAt);
+        mine.giveUpMs = mine.speaker == null ? PlayBudget.SCREEN_MS + 1_000 : PlayBudget.SCREEN_MS;
+        failedStart = null;
         starting = mine;
         frame = null;
-        main.postDelayed(this::render, Starting.SLOW_MS + 50);
-        main.postDelayed(this::render, mine.giveUpMs + 50);
+        if (mine.speaker == null) {
+            main.postDelayed(this::render, Starting.SLOW_MS + 50);
+            main.postDelayed(this::render, mine.giveUpMs + 50);
+        }
         render();
         note("player.start", "how", load[0], "start", !EpisodeContext.item(load).isEmpty(), "shuffle", shuffle);
         startIo.execute(() -> {
             String line;
             try {
+                long remaining = loadBudget(mine);
+                if (remaining == 0) return;
                 String[] sent = load;
                 if (EpisodeContext.asks(load)) {
                     try {
-                        JSONObject parents = new JSONObject(media.parents(EpisodeContext.item(load), CONTEXT_WAIT_MS)).optJSONObject("parents");
+                        JSONObject parents = new JSONObject(media.parents(EpisodeContext.item(load), Math.min(CONTEXT_WAIT_MS, remaining))).optJSONObject("parents");
                         sent = EpisodeContext.inShow(load, parents);
                     } catch (Exception unanswered) {
                         Log.w(TAG, "start on screen: no show context (" + unanswered.getClass().getSimpleName() + "), sent as asked");
@@ -6233,12 +6310,24 @@ public class NowPlayingActivity extends Activity {
                     final JSONObject built = request;
                     main.post(() -> { if (move != null && move.moveId.equals(moveId)) moveRequest = built; });
                 }
-                JSONObject reply = new JSONObject(media.screenCommand(request, PlayBudget.SCREEN_MS));
+                if (mine.speaker != null) request.put("speakerDispatchId", mine.speaker.dispatch);
+                remaining = loadBudget(mine);
+                if (remaining == 0) return;
+                JSONObject reply = new JSONObject(media.screenCommand(request, remaining));
                 if (!moveId.isEmpty()) {
                     main.post(() -> moveAnswered(moveId, 1, device, name, reply));
                     return;
                 }
                 boolean ok = reply.optBoolean("accepted", false);
+                if (mine.speaker != null && ok) {
+                    main.post(() -> {
+                        if (!currentSpeaker(mine)) return;
+                        if (!mine.speaker.dispatch.equals(reply.optString("commandId"))) { mine.fail(); render(); return; }
+                        note("player.accepted", "dispatchId", mine.speaker.dispatch, "ms", SystemClock.elapsedRealtime() - mine.askedAt);
+                        pollSpeaker(mine);
+                    });
+                    return;
+                }
                 line = startLine(reply, name);
                 if (isBusy(reply)) {
                     // Home did not replace it: say what is showing and let the person decide.
@@ -6262,8 +6351,11 @@ public class NowPlayingActivity extends Activity {
             String said = line;
             main.post(() -> {
                 if (!device.equals(target)) return;
-                // A late accept: the failure already shown for this start was wrong; take it back.
-                if (said.isEmpty() && failedStart != null && failedStart.title.equals(mine.title)) failedStart = null;
+                if (mine.speaker != null) {
+                    if (currentSpeaker(mine)) { mine.fail(); render(); }
+                    return;
+                }
+                if (starting != mine) return;
                 if (!said.isEmpty() && starting == mine) starting = null;   // refused: say why instead of "Starting…"
                 volumeLine = said;
                 render();
@@ -9189,7 +9281,11 @@ public class NowPlayingActivity extends Activity {
         // A failed start's line is its retry (this phone only).
         status.setOnClickListener(v -> {
             if (jumpUndoUntil > SystemClock.elapsedRealtime()) undoJump();
-            else if (failedStart != null && !remote()) retryStarting();
+            else if (failedStart != null && failedStart.speaker != null && target.equals(failedStart.target)) {
+                StartEvidence retry = failedStart.speaker;
+                screenStartAtMs = retry.atMs;
+                startOnScreen(retry.load, retry.shuffle, failedStart.title, failedStart.art, failedStart.longForm);
+            } else if (failedStart != null && !remote()) retryStarting();
         });
         status.setMaxLines(1);
         status.setEllipsize(TextUtils.TruncateAt.END);

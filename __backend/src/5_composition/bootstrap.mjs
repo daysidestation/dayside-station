@@ -1114,7 +1114,7 @@ export function createWakeAndLoadService(config) {
   const {
     deviceService, haGateway, devicesConfig, broadcast, eventBus, deviceScreens,
     prewarmService, sessionControlService, commandHandlerLivenessService, deviceLivenessService,
-    sendHubCommand = null,
+    sendHubCommand = null, refreshHubStatus = null,
     playLedger = null,
     contentCatalog = null,
     logger = console,
@@ -1146,7 +1146,7 @@ export function createWakeAndLoadService(config) {
   const readinessPolicy = new DisplayReadinessPolicy({ powerCheck, logger });
   // A load for a playback-hub speaker is the hub's play command, never a
   // screen load: built without a hub too, when it refuses every speaker load.
-  const hubSpeakerLoad = new HubSpeakerLoad({ sendHubCommand, clock: { now: () => Date.now() }, logger });
+  const hubSpeakerLoad = new HubSpeakerLoad({ sendHubCommand, refreshHubStatus, clock: { now: () => Date.now() }, logger });
   // Application service
   const wakeAndLoadService = new WakeAndLoadService({ contentRequiresCamera,
     isPagedDocument: createPagedDocumentPolicy(contentCatalog),

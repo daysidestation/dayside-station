@@ -189,13 +189,22 @@ class Player:
         self._pid_file.write_text(f'{self._process.pid}\n')
         self._log(self.who, 'mpv.start', pid=self._process.pid, resume_track=track, resume_pos=position)
 
-    def settle(self):
-        """Returns 0 when it stays up, else how it ended."""
+    def settle(self, entry_ready=None):
+        """Keep the exit guard while exposing the candidate entry to the live-output check."""
         process = self._process
-        try:
-            status = process.wait(self.SETTLE)
-        except subprocess.TimeoutExpired:
-            return self._under_way()
+        deadline = time.monotonic() + self.SETTLE
+        while True:
+            left = deadline - time.monotonic()
+            try:
+                status = process.wait(min(0.05, left) if entry_ready else left)
+                break
+            except subprocess.TimeoutExpired:
+                if not entry_ready or time.monotonic() >= deadline:
+                    return self._under_way()
+                first = self.remote.get('playlist/0/id')
+                if type(first) is int and self._process is process and process.poll() is None:
+                    entry_ready(process.pid, first)
+                    entry_ready = None
         if self._process is process:
             self._forget()
         return status or -1  # ending at once is a failure even when it says all was well

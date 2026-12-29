@@ -254,6 +254,41 @@ class Running(unittest.TestCase):
         self.assertIsNone(self.arm(5))
         self.until(lambda: Station.light == 'off' and not self.hub.speakers[5].player.pid, 'the light goes off again')
 
+    def test_requested_item_first(self):
+        blocked, release = threading.Event(), threading.Event()
+        get = self.hub.cache.get
+
+        def hold(key, *args, **kwargs):
+            if key == '4':
+                blocked.set()
+                release.wait(40)
+            return get(key, *args, **kwargs)
+
+        self.hub.cache.get = hold
+        try:
+            self.say('cmd', 'play', 'grey', '200', '--start', 'plex:5', '--dispatch-id', 'selected')
+            self.assertTrue(blocked.wait(20))
+            self.playing(5, '5', 1)
+        finally:
+            release.set()
+        self.playing(5, '5', 2)
+        self.say('cmd', 'play', 'grey', '100', '--start', 'plex:9', '--dispatch-id', 'missing')
+        self.until(lambda: self.arm(5).get('dispatch_progress', {}).get('phase') == 'failed', 'missing item failed')
+        self.assertEqual('5', self.hub.speakers[5].player.remote.track())
+        self.assertEqual('200', self.arm(5)['previous_queue'])
+        self.hub.speakers[5].refresh()
+        self.assertEqual('5', self.hub.speakers[5].player.remote.track())
+        self.assertEqual(['4', '5'], self.held(5))
+
+    def test_failed_replacement(self):
+        self.say('cmd', 'play', 'grey', '200', '--dispatch-id', 'old')
+        self.playing(5, '4', 2)
+        grey = self.hub.speakers[5]
+        Station.changed = datetime.now(timezone.utc).isoformat()
+        self.say('cmd', 'play', 'grey', '100', '--start', 'plex:9', '--dispatch-id', 'new')
+        self.until(lambda: (self.arm(5) or {}).get('dispatch_progress', {}).get('phase') == 'failed', 'failed replacement')
+        self.assertFalse(grey.player.pid)
+
     def test_light_off_requires_new_play(self):
         self.say('cmd', 'play', 'grey', '200')
         self.playing(5, '4', 2)

@@ -752,6 +752,12 @@ final class ScreenRemote {
         String device = request.optString("device", "");
         String kind = request.optString("command", "");
         String commandId = commandIds.get();
+        if (kind.equals("load") && request.has("speakerDispatchId")) {
+            // The shell remembers this attempt before sending it, including across rotation.
+            commandId = request.optString("speakerDispatchId", "");
+            if (!device.startsWith("speaker-") || !MOVE_ID.matcher(commandId).matches())
+                throw new IllegalArgumentException("speakerDispatchId");
+        }
         JSONObject body = new JSONObject().put("commandId", commandId);
         String path;
         boolean put = false;

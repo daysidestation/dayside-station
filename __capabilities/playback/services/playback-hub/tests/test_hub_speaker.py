@@ -48,7 +48,9 @@ class Player:
         self.pid, self.plan, self.options = 4242, (output, volume, track, position), options
         self.did.append('spawn')
 
-    def settle(self):
+    def settle(self, entry_ready=None):
+        if entry_ready:
+            entry_ready(self.pid, self.remote.get('playlist/0/id'))
         self.during_settle()
         if self.status:
             self.pid = None
@@ -397,6 +399,15 @@ class Starting(Case):
         self.assertEqual({'phase': 'loaded', 'pid': 4242, 'first_entry': 1}, arm['dispatch_progress'])
         self.assertTrue(arm['played'])
 
+    def test_progress_can_be_observed_before_exit_guard_finishes(self):
+        self.arms.arm(1, '200', dispatch_id='B')
+        def while_settling():
+            arm = self.arms.read(1)
+            self.assertFalse(arm['played'])
+            self.assertEqual({'phase': 'checking', 'pid': 4242, 'first_entry': 1}, arm['dispatch_progress'])
+        self.player.during_settle = while_settling
+        self.assertTrue(self.speaker.start())
+
     def test_a_play_sets_queue_volume_and_first_track(self):
         self.save(track=1, position=42.5)
         self.arms.arm(1, '200', volume=95, start='plex:3', start_seconds=12)
@@ -518,6 +529,13 @@ class Playing(Case):
         self.assertEqual('load 1', self.player.did[0])
         self.assertCountEqual(['load 1', 'seek 2 5.0', 'update yes'], self.player.did)
         self.assertIn(('volume', 30), self.player.remote.sent)
+
+    def test_refresh_skips_the_failed_replacement(self):
+        self.arms.arm(1, '200', dispatch_id='B')
+        self.lists.works = False
+        self.assertFalse(self.speaker.play())
+        self.lists.changed = lambda *_: self.fail('reconciling an unplayed queue')
+        self.speaker.refresh()
 
     def test_no_volume_asked_leaves_it_alone(self):
         self.arms.arm(1, '200')

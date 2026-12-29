@@ -293,6 +293,21 @@ class Lists(Case):
             self.lists.finish(1, 'test')
             self.assertEqual(['1', '2', '3', '4'], self.ids())
 
+    def test_selected_entry_overrides_bad_index_and_shuffle_and_must_exist(self):
+        self.lists._random = type('Reverse', (), {'shuffle': staticmethod(list.reverse)})
+        for path, start in (('/queue?start=2', ''), ('/queue', 'plex:2')):
+            url = self.serve('1', '2', '3', path=path, startIndex=0)
+            self.assertTrue(self.lists.prepare(1, 'test', url, start=start, shuffle=True))
+            self.assertEqual(['2'], self.ids())
+            self.lists.finish(1, 'test')
+            self.assertEqual(['3', '2', '1'], self.ids())
+            for items in ([{'contentId': 'plex:2'}], [{'mediaUrl': '/media/2'}], []):
+                self.server.answers[path] = queue('1', '3')
+                self.server.answers[path]['items'].extend(items)
+                errors = []
+                self.assertFalse(self.lists.prepare(1, 'test', url, start=start, on_error=errors.append))
+                self.assertEqual(['missing-media'], errors)
+
     def test_a_queue_that_did_not_ask_for_a_start_begins_at_the_top(self):
         self.lists.prepare(1, 'test', self.serve('1', '2', startIndex=1))
         self.assertEqual(['1'], self.ids())
@@ -325,6 +340,23 @@ class Lists(Case):
         self.assertFalse(self.lists.prepare(1, 'test', url, wind_down='primary'))
         self.assertTrue(self.lists.prepare(1, 'test', url, wind_down='fallback'))
         self.assertEqual(['1', '3'], self.ids())
+
+    def test_url_start_fails_instead_of_substituting_neighbor(self):
+        url = self.serve('1', '2', '3', path='/queue?start=3', startIndex=2)
+        self.server.answers['/media/3'] = MANIFEST
+        errors = []
+        self.assertFalse(self.lists.prepare(1, 'test', url, on_error=errors.append))
+        self.assertEqual(['unsupported-media'], errors)
+        self.assertEqual([], self.ids())
+        self.assertFalse(any(path == '/media/1' for _, path, _ in self.server.asked))
+
+    def test_expired_playlist_does_not_probe_audio(self):
+        url = self.serve('1')
+        self.lists.prepare(1, 'test', url)
+        self.lists.finish(1, 'test')
+        (self.folder / '.last_teardown').write_text('1000\n')
+        self.cache.is_valid = lambda _: self.fail('expired playlist read cache')
+        self.assertFalse(self.lists.is_warm(1, url, 1001 + playlists_module.WARM_SECONDS))
 
     def test_explicit_start_reports_unsupported_media_without_skipping(self):
         url = self.serve('7', '8')

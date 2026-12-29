@@ -11,6 +11,7 @@ from pathlib import Path
 import random
 import re
 import threading
+from urllib.parse import parse_qs, urlsplit
 
 from cache_keys import cache_key_for_content, queue_rows
 from . import resume
@@ -78,21 +79,23 @@ class Playlists:
         folder = self.folder(slot)
         folder.mkdir(parents=True, exist_ok=True)
         self.cancel(slot)
+        selection = start or parse_qs(urlsplit(url).query).get('start', [''])[0]
         try:
             queue = self._station.queue(url)
         except Unavailable as problem:
-            usable = not fresh and self._usable(folder) and (wind_down is None or self._source(slot) == url)
+            usable = not fresh and not selection and self._usable(folder) and (wind_down is None or self._source(slot) == url)
             self._log(who, 'queue.unavailable', slot=slot, reason=str(problem), using='cached' if usable else 'nothing')
             return usable
-        rows, order = list(queue_rows(queue)), None
-        if re.search(r'[?&]start=', url) and 0 < (place := start_index(queue, start)) < len(queue['items']):
-            order = [row[0] for row in rows]
-            items = queue['items']
-            rows = list(queue_rows({'items': items[place:] + items[:place]}))
-            self._log(who, 'playlist.start_rotated', index=place)
-        required = fresh or bool(start and rows and rows[0][0] == cache_key_for_content(start))
-        if not self._build(slot, who, rows, order=order, shuffle=shuffle, bumper=bumper, wind_down=wind_down, wanted=wanted,
-                           required=required, on_error=on_error, baseline=membership(queue, is_shuffled(url))):
+        rows = list(queue_rows(queue))
+        requested = cache_key_for_content(selection) or cache_key_for_content(_bare(selection))
+        if (selection and not any(row[0] == requested for row in rows)) or (fresh and not rows):
+            if on_error:
+                on_error('missing-media')
+            return False
+        # Rotate after shuffle. A start names an item, never a hint to skip to its neighbour.
+        if not self._build(slot, who, rows, lead=requested, shuffle=shuffle, bumper=bumper, wind_down=wind_down,
+                           wanted=wanted, required=fresh or bool(selection), on_error=on_error,
+                           baseline=membership(queue, is_shuffled(url))):
             return False
         (folder / '.playlist_queue').write_text(url)
         return True
@@ -125,18 +128,19 @@ class Playlists:
         self._log(who, 'playlist.drift', membership_hash=f'{before}-{now}')
         return queue
 
-    def _build(self, slot, who, rows, *, baseline, order=None, shuffle=False, bumper='', lead='', wind_down=None,
+    def _build(self, slot, who, rows, *, baseline, shuffle=False, bumper='', lead='', wind_down=None,
                wanted=lambda: True, required=False, on_error=None):
         folder = self.folder(slot)
         if not rows:
             return False
+        order = None
         if shuffle:
             self._random.shuffle(rows)
         place = next((i for i, row in enumerate(rows) if row[0] == lead), 0) if lead else 0
         if place:
             order = [row[0] for row in rows]
             rows = rows[place:] + rows[:place]
-            self._log(who, 'playlist.lead', plex_id=lead, index=place)
+            self._log(who, 'playlist.lead', index=place)
         selected = rows[0][0] if required else None
         way_in = self._bumper(slot, who, bumper)
         if way_in:
@@ -280,13 +284,13 @@ class Playlists:
     def is_warm(self, slot, url, now):
         """A speaker back within two minutes, for the same queue, plays on from the list it had."""
         folder = self.folder(slot)
-        if not (folder / '.bg_done').exists() or self._source(slot) != url or not self._usable(folder):
+        if not (folder / '.bg_done').exists() or self._source(slot) != url:
             return False
         try:
             left = int((folder / '.last_teardown').read_text())
         except (OSError, ValueError):
             return False
-        return int(now) - left <= WARM_SECONDS
+        return int(now) - left <= WARM_SECONDS and self._usable(folder)
 
     def warm_first(self, who, url):
         """Cache the one track a play would start with. Changes no playlist."""
@@ -295,8 +299,13 @@ class Playlists:
         except Unavailable:
             self._log(who, 'prewarm.cache', result='failed', why='queue')
             return
-        items, place = queue['items'], start_index(queue, '')
-        row = next(queue_rows({'items': items[place:place + 1] or items[:1]}), None)
+        start = parse_qs(urlsplit(url).query).get('start', [''])[0]
+        if start:
+            key = cache_key_for_content(start) or cache_key_for_content(_bare(start))
+            row = next((row for row in queue_rows(queue) if row[0] == key), None)
+        else:
+            items, place = queue['items'], start_index(queue, '')
+            row = next(queue_rows({'items': items[place:place + 1] or items[:1]}), None)
         if row is None:
             self._log(who, 'prewarm.cache', result='skipped', why='empty_queue')
         elif self._cache.get(row[0], self._station.address(row[1]), who):

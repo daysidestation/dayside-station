@@ -484,6 +484,23 @@ def _iso_to_epoch(ts):
         return None
 
 
+_progress_by_socket = {}
+_progress_guard = threading.Lock()
+
+
+def note_first_progress(sock_path, dispatch_id, cast, began, observed):
+    """Once per cast, after the live PID and armed selection have been checked again."""
+    if not cast or not isinstance(began, (int, float)) or observed < began:
+        return
+    with _progress_guard:
+        if _progress_by_socket.get(sock_path) == cast:
+            return
+        _progress_by_socket[sock_path] = cast
+    spool_event("dispatch.first_progress", data={
+        "dispatch_id": dispatch_id, "ms": round((observed - began) * 1000), "monotonic_ms": round(observed * 1000),
+    })
+
+
 def dispatch_observation(armed, pid, connected, sock_path):
     """Report actual playback for the new playlist in the armed MPV instance.
 
@@ -500,7 +517,7 @@ def dispatch_observation(armed, pid, connected, sock_path):
         return dispatch_id, phase
 
     first_entry = progress.get("first_entry")
-    if phase != "loaded" or not connected or not pid or pid != progress.get("pid") or type(first_entry) is not int:
+    if phase not in ("checking", "loaded") or not connected or not pid or pid != progress.get("pid") or type(first_entry) is not int:
         return None, None
 
     def property_value(name):
@@ -511,7 +528,7 @@ def dispatch_observation(armed, pid, connected, sock_path):
         return None, None
     entry_property = f"playlist/{pos}/id"
     entry = property_value(entry_property)
-    if type(entry) is not int or entry < first_entry:
+    if type(entry) is not int or entry != first_entry:
         return None, None
     if property_value("pause") is not False or property_value("core-idle") is not False:
         return None, None
@@ -519,6 +536,14 @@ def dispatch_observation(armed, pid, connected, sock_path):
     if type(playback_time) not in (int, float) or not math.isfinite(playback_time) or playback_time <= 0:
         return None, None
     if not property_value("audio-out-params") or property_value(entry_property) != entry:
+        return None, None
+    # A resume or seek can leave a positive but stationary playback time.
+    time.sleep(0.05)
+    later = property_value("playback-time")
+    if (type(later) not in (int, float) or not math.isfinite(later) or later <= playback_time
+            or property_value("playlist-playing-pos") != pos or property_value(entry_property) != entry
+            or property_value("pause") is not False or property_value("core-idle") is not False
+            or not property_value("audio-out-params")):
         return None, None
     return dispatch_id, "started"
 
@@ -596,6 +621,7 @@ def slot_status(device, bt_records=None, bt_ok=False):
     armed_source = armed.get("source")
     armed_queue_id = armed.get("queue")
     dispatch_id, dispatch_phase = dispatch_observation(armed, player_pid, connected, sock_path)
+    observed = time.monotonic()
     if dispatch_id:
         # Any polls overlapping a newer cast or a player replacement can
         # report on the next tick, after all observations refer to one owner.
@@ -603,14 +629,20 @@ def slot_status(device, bt_records=None, bt_ok=False):
         if (not isinstance(latest, dict) or latest.get("cast_id") != armed.get("cast_id")
                 or latest.get("dispatch_id") != dispatch_id
                 or latest.get("dispatch_progress") != armed.get("dispatch_progress")
-                or (dispatch_phase == "started" and live_pid(pid_file) != player_pid)):
+                or (dispatch_phase == "started" and (live_pid(pid_file) != player_pid
+                    or track_id != plex_id_from_path((mpv_command(sock_path, ["get_property", "path"]) or {}).get("data"))))):
             dispatch_id, dispatch_phase = None, None
+        elif dispatch_phase == "started":
+            note_first_progress(sock_path, dispatch_id, armed.get("cast_id"), armed.get("dispatch_began"), observed)
 
     # now_playing follows the domain's QueueRef shape. The queue id comes
     # from the armed sentinel (set by /api/play or scheduled fire) when
     # available; otherwise from the device's static `queue` field. Null
     # when nothing is playing.
     session = profile_session(device)
+    if armed.get("dispatch_id") and armed.get("played") is not True and dispatch_phase != "started":
+        # A failed or pending replacement can leave the previous playlist sounding.
+        armed_queue_id = armed.get("previous_queue")
     current_queue_id = armed_queue_id or device.get("queue") or None
     if session is not None:
         current_queue_id = (device["wind_down"]["fallback_queue"] if session.get("phase") == "fallback"

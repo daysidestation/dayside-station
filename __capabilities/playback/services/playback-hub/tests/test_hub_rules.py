@@ -111,6 +111,8 @@ class Rules(unittest.TestCase):
         written = [arms.arm(1, '55', volume=40, minutes=90, source='cli', lit_by_play=True, wake_seconds=60, shuffle=True, start='7',
                             volume_explicit=True, start_seconds='12.5', dispatch_id='d1'),
                    arms.arm(2, '55', source='cli', start_seconds='soon')]
+        self.assertGreater(written[0].pop('dispatch_began'), 0)
+        self.assertNotIn('dispatch_began', written[1])
         for arm in written:
             self.assertTrue(arm.pop('cast_id'))
         self.same('override_files', written, ['every option', 'few options'])

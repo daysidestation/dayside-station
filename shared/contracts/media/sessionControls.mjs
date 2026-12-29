@@ -182,9 +182,10 @@ export function createDefaultSessionControls() {
  */
 export function buildDeviceStartStatus({
   deviceId, dispatchId = null, phase, step = null, stepStatus = null, error = null,
-  contentId = null, lastFailure = null, updatedAt, stale = false, moveId = null, detail = null,
+  contentId = null, lastFailure = null, updatedAt, stale = false, moveId = null, detail = null, speaker = null,
 } = {}) {
   return {
+    ...(speaker && { speaker }),
     // Present only for a move (shared/contracts/media/move.mjs).
     ...(moveId ? { moveId } : {}),
     // The current step's own words (a speaker's "reconnecting — 1 try failed"), only when it has any.
