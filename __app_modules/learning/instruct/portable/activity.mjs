@@ -10,5 +10,5 @@ export const controls = {
 
 export function cueText(activity, index) {
   const cue = activity?.cues?.[index];
-  return cue?.args?.text || cue?.operation || activity?.config.instructions || activity?.section || null;
+  return cue?.args?.text || cue?.operation || activity?.config.instructions || activity?.section || activity?.config.material?.id || null;
 }

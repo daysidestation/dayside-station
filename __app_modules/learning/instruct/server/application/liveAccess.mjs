@@ -12,6 +12,7 @@ export function liveAccess({ iam, clock, householdId, school }) {
     let name = session?.participantId === ctx.identity?.membership?.personId ? 'You' : 'Household member';
     if (session?.assignmentId) {
       actions.push('instruct.enrollments.read', 'instruct.library.read', 'instruct.courses.read');
+      if (write && ctx.endpointId) actions.push('instruct.reviews.read', 'instruct.resolve.write');
       if (!await mayAccess(iam, ctx.identity, actions, { householdId, now: clock() })) return false;
       const participant = (await school.learners(householdId)).find(row => row.id === session.participantId);
       if (!participant) return false;

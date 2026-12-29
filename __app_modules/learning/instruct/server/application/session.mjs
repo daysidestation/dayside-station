@@ -13,6 +13,15 @@ const current = ctx => !ctx.current || ctx.current();
 const description = ({ sessionId, mode, state, plan, participantId, assignmentId }) =>
   ({ sessionId, mode, state, title: plan.title, participantId, assignmentId });
 
+// The same frozen source identifies a provider on first direction, observation
+// and receipt recovery. Neither the native handle nor command arguments persist.
+function source(session, ctx) {
+  const { cursor, plan, sessionId, assignmentId, mode, participantId } = session;
+  return [{ ...structuredClone(plan.activities[cursor.activity]), ...session.runs[cursor.activity],
+    activityRevision: plan.revision, sessionId, assignmentId, mode, cursor: { ...cursor } },
+  { participantId, actorId: ctx.identity.actor.id, endpointId: ctx.endpointId }];
+}
+
 export class Sessions {
   leases = new Map();
   observers = new Set();
@@ -43,7 +52,7 @@ export class Sessions {
     if (!await this.authorize(ctx, null, true)) refuse();
     const { mode, instructions, assignmentId, expectedRevision } = source;
     if (typeof mode !== 'string' || !Object.hasOwn(modes, mode)) invalid();
-    let plan, participantId = ctx.identity.membership.personId, launchRevision, enrolled;
+    let plan, participantId = ctx.identity.membership.personId, launchRevision, enrolled, steps;
     if (assignmentId !== undefined) {
       fields(source, ['mode', 'assignmentId', 'expectedRevision']);
       if (typeof assignmentId !== 'string' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) invalid();
@@ -59,8 +68,13 @@ export class Sessions {
       validateDefinition(plan);
     }
     if (!participantId || (mode === 'independent' && participantId !== ctx.identity.membership.personId)) refuse();
+    const versions = new Map();
     for (const activity of plan.activities) {
-      if (await this.providers.get(activity.provider)?.validate(activity.config, mode) !== true) {
+      const provider = this.providers.get(activity.provider);
+      const valid = await provider?.validate(activity.config, mode) === true;
+      const check = valid && (provider.preflight ? await provider.preflight(activity.config, participantId) : true);
+      if (typeof check?.nativeRevision === 'string') versions.set(activity.slotId, check.nativeRevision);
+      if (!check) {
         throw new ApplicationError('This activity cannot run here. Try a local prompt instead.', { code: 'material_unavailable' });
       }
     }
@@ -70,6 +84,7 @@ export class Sessions {
       // launch() is deliberately idempotent. An adjustment racing preflight
       // must not silently bind a stale selection to that frozen occurrence.
       const latest = await enrolled.prepare(assignmentId, launchRevision);
+      steps = latest.steps;
       if (latest.participantId !== participantId || canonical(resolvePlan(latest.plan, { mode })) !== canonical(plan)) {
         throw new ApplicationError('Lesson changed. Refresh the schedule.', { code: 'enrollment_conflict' });
       }
@@ -77,7 +92,10 @@ export class Sessions {
     const session = {
       sessionId: this.newId(), householdId: ctx.householdId, ownerId: ctx.identity.actor.id, participantId,
       ...(assignmentId && { assignmentId, launchRevision }), mode, plan, state: 'ready', revision: 1,
-      cursor: { activity: 0, cue: 0 }, runs: plan.activities.map(({ slotId }) => ({ slotId })),
+      cursor: { activity: 0, cue: 0 }, runs: plan.activities.map(({ slotId }) => ({
+        ...(steps?.find(step => step.slotId === slotId) ?? { slotId }),
+        ...(versions.has(slotId) && { nativeRevision: versions.get(slotId) }),
+      })),
       attempts: [], evidence: [], decisions: [], pending: null,
     };
     if (!await this.authorize(ctx, session, true)) refuse();
@@ -100,7 +118,11 @@ export class Sessions {
     // independently, even when this endpoint previously held direction.
     const direction = canDirect(session, ctx.identity) && await this.authorize(ctx, session, true);
     const access = direction || await this.authorize(ctx, session);
-    if (!access || !current(ctx)) {
+    const provider = this.providers.get(session.plan.activities[session.cursor.activity].provider);
+    const resume = session.runs[session.cursor.activity].resumeRef;
+    const native = access && current(ctx) && resume && !session.pending && session.state !== 'completed'
+      ? await provider?.project?.(...source(session, ctx)) : undefined;
+    if (!access || !current(ctx) || (native && (!await this.authorize(ctx, session, Boolean(direction)) || !current(ctx)))) {
       this.observers.delete(observer);
       this.disconnect(ctx.endpointId);
       ctx.deny?.();
@@ -119,6 +141,7 @@ export class Sessions {
     const mine = holds(lease, ctx, lease?.generation, this.clock());
     await stream({ ...description(session), name: access.name, revision, cursor, instructions: activity.config.instructions,
       cue: cueText(activity, cursor.cue), next: next && cueText(plan.activities[next.activity], next.cue),
+      ...(provider?.project && { provider: activity.provider, activity: native, started: Boolean(resume) }),
       slotId: activity.slotId, pending: Boolean(session.pending),
       control: mine ? 'mine' : lease ? 'busy' : 'available',
       canDirect: Boolean(direction), local: local(session, ctx.identity) });
@@ -237,7 +260,7 @@ export class Sessions {
     const hash = fingerprint(command);
     const prior = session.decisions.find(row => row.id === id);
     if (prior) return prior.fingerprint === hash ? { ...accepted, revision: prior.revision } : conflict;
-    fields(command, ['sessionId', 'generation', 'id', 'sequence', 'revision', 'action']);
+    fields(command, ['sessionId', 'generation', 'id', 'sequence', 'revision', 'action', ...(action === 'activity' ? ['input'] : [])]);
     const owner = this.leases.get(sessionId);
     if (session.pending || revision !== session.revision || sequence !== owner.lease.sequence + 1
         || !transition(session, action)) return conflict;
@@ -245,11 +268,9 @@ export class Sessions {
     const activity = session.plan.activities[index];
     const run = session.runs[index];
     const provider = this.providers.get(activity.provider);
-    if (!provider) return denied;
+    if (!provider || (action === 'activity' && (!run.resumeRef || !provider.accepts?.(command.input)))) return denied;
     if (!owner.handle) {
-      const handle = await provider.open({ ...structuredClone(activity), ...run, sessionId,
-        mode: session.mode, cursor: session.cursor, assignmentId: session.assignmentId },
-      { participantId: session.participantId, actorId: ctx.identity.actor.id, endpointId: ctx.endpointId });
+      const handle = await provider.open(...source(session, ctx));
       if (!await allowed() || !valid()) { this.close({ provider, handle }); return denied; }
       const opened = { provider, handle };
       this.leases.get(sessionId).handle = opened;
@@ -269,7 +290,8 @@ export class Sessions {
     }
     const live = this.leases.get(sessionId);
     const receipt = await provider.dispatch(live.handle.handle, {
-      action, idempotencyKey: pending.key, expectedRevision: run.providerRevision, cursor: session.cursor,
+      action, input: command.input, idempotencyKey: pending.key, expectedRevision: run.providerRevision, cursor: session.cursor,
+      leaving: transition(session, action).cursor.activity !== index || action === 'finish', current: valid,
     });
     if (receipt?.status === 'conflict' || receipt?.status === 'denied') {
       await this.store.save(session, staged);
@@ -291,7 +313,10 @@ export class Sessions {
       const valid = () => current(ctx) && holds(this.leases.get(id)?.lease, ctx, generation, this.clock());
       if (!session?.pending || !await this.authorize(ctx, session, true) || !valid()) return;
       const activity = session.plan.activities[session.cursor.activity];
-      const receipt = await this.providers.get(activity.provider)?.lookup?.(session.pending.key);
+      const provider = this.providers.get(activity.provider);
+      const receipt = provider?.reconcile
+        ? await provider.reconcile(session.pending.key, ...source(session, ctx), valid)
+        : await provider?.lookup?.(session.pending.key);
       if (!receipt || !await this.authorize(ctx, session, true) || !valid()) return;
       if (receipt.cancelled) {
         const restored = { ...session, pending: null };

@@ -1,3 +1,4 @@
+import { createSchoolInstruction } from '../../../__app_modules/learning/school/server/composition/instruction.mjs';
 import { createInstruct as compose } from '../../../__app_modules/learning/instruct/server/composition.mjs';
 import { studyDayForInstant } from '../../../__app_modules/learning/school/server/domain-study-day.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
@@ -15,13 +16,25 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, ...deps
       scopedAuth.catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, permission.authority));
     }
   }
+  const activities = new Map(deps.activities);
+  let schoolReads = deps.schoolReads;
+  if (deps.learning && deps.schoolLearningEvidence) {
+    const school = createSchoolInstruction(deps);
+    activities.set('school.lesson', school);
+    schoolReads = { ...schoolReads, materials: school.materials };
+  }
   return compose({
-    schedule: (task, delay) => {
+    ...deps, activities, schoolReads,
+    lookupOutcome: (reference, ctx) => {
+      const provider = activities.get(reference.provider);
+      return provider?.lookupOutcome ? provider.lookupOutcome(reference, ctx) : deps.lookupOutcome?.(reference, ctx);
+    },
+    schedule: deps.schedule ?? ((task, delay) => {
       const timer = setTimeout(task, delay);
       timer.unref();
       return () => clearTimeout(timer);
-    },
-    newId: () => crypto.randomUUID(), ...deps, clock, studyDay: now => studyDayForInstant(now, { timezone }),
+    }),
+    newId: deps.newId ?? (() => crypto.randomUUID()), clock, studyDay: now => studyDayForInstant(now, { timezone }),
     iam: scopedAuth && {
       accessService: scopedAuth.accessService,
       current: identity => scopedAuth.routes.isCurrent(identity) && Boolean(scopedAuth.sessionStore.resolve({

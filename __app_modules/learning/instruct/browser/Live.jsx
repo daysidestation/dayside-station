@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, LoadingState, Select, useKeyedSubmission } from '@/lib/ui';
 import { controls, modes } from '../portable/activity.mjs';
@@ -136,7 +136,7 @@ function Room({ api, sessionId }) {
         if (generation) write({ type: 'renew', generation });
         else if (latest) write({ type: 'refresh' });
       }, 10000);
-      send.current = action => {
+      send.current = (action, input) => {
         if (waiting || !latest || ws.readyState !== 1) return;
         const acquiring = action === 'acquire' || action === 'takeover';
         if (!acquiring && !generation) return;
@@ -145,7 +145,7 @@ function Room({ api, sessionId }) {
         setError('');
         if (action === 'refresh') return write({ type: 'refresh', generation });
         write(acquiring ? { type: action } : {
-          type: 'direct', action, generation, sequence: ++sequence, id: crypto.randomUUID(), revision: latest.revision,
+          type: 'direct', action, ...(input && { input }), generation, sequence: ++sequence, id: crypto.randomUUID(), revision: latest.revision,
         });
       };
     }
@@ -160,8 +160,11 @@ function Room({ api, sessionId }) {
   }, [api, sessionId]);
   if (!snapshot) return status.endsWith('.') ? <p role="alert">{status}</p> : <LoadingState label="Lesson" text={status + '…'} />;
   const { title, participantId, mode, state, instructions, cue, next, control, local, canDirect, pending } = snapshot;
+  const provider = api.activities?.get(snapshot.provider);
+  const directing = canDirect && control === 'mine';
   const button = (action, text) => <Button key={action} density="compact" variant={action === 'finish' ? 'secondary' : 'primary'}
-    disabled={busy} onClick={() => send.current?.(action)}>{text}</Button>;
+    disabled={busy || (snapshot.activity?.blocksNavigation && ['finish', 'next'].includes(action))}
+    onClick={() => send.current?.(action)}>{text}</Button>;
   return <section className="instruct-library">
     <div className="instruct-line">
       <Identity id={participantId} name={snapshot.name} />
@@ -172,12 +175,16 @@ function Room({ api, sessionId }) {
       <strong>{cue}</strong>
       {instructions && cue !== instructions && <p>{instructions}</p>}
       {next && <p>Next · {next}</p>}
+      {provider && state !== 'completed' && state !== 'ready' && (snapshot.started
+        ? <Activity key={snapshot.slotId} {...{ snapshot, provider, busy, send, directing }} />
+        : directing && !pending && state === 'active' && button('repeat', 'Begin activity'))}
       {state === 'completed' ? <p>Lesson finished. Completion credit is reviewed separately.</p> :
         canDirect && control === 'mine' ? pending ? <nav aria-label="Activity receipt">
           <p role="status">Waiting for the activity receipt.</p>
           {button('refresh', 'Check receipt')}
         </nav> :
-          <nav aria-label="Lesson controls">{controls[state].filter(action => action !== 'next' || next)
+          <nav aria-label="Lesson controls">{controls[state].filter(action => (action !== 'next' || next)
+            && (action !== 'repeat' || !provider || snapshot.started))
             .map(action => button(action, labels[action]))}</nav> :
           <nav aria-label="Direction">
             <p>{control === 'busy' ? 'Another screen is directing.' : 'Observing'}</p>
@@ -186,4 +193,22 @@ function Room({ api, sessionId }) {
       {error && <p role="alert">{error}</p>}
     </section>
   </section>;
+}
+
+function Activity({ snapshot, provider, send, busy, directing }) {
+  const handle = useRef();
+  const { sessionId, slotId, name, activity, state, pending } = snapshot;
+  const active = directing && state === 'active' && !pending;
+  useLayoutEffect(() => {
+    if (!active) return;
+    const opened = provider.open({ sessionId, slotId }, { direct: send.current });
+    handle.current = opened;
+    return () => { provider.close(opened); handle.current = null; };
+  }, [active, provider, send, sessionId, slotId]);
+  if (!activity) return null;
+  return <Suspense fallback={<LoadingState label="Activity" text="Loading activity…" />}>
+    <provider.Lesson view={activity} name={name} busy={busy}
+      direct={active ? input => handle.current && provider.dispatch(handle.current, input) : undefined}
+      finish={() => send.current?.('finish')} />
+  </Suspense>;
 }

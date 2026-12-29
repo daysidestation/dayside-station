@@ -43,6 +43,7 @@ export class SchoolCurriculumQueryService {
   async getProgramPoster(programId, instanceId = null) {
     return this.curriculum?.getProgramPoster?.(programId, instanceId) ?? null;
   }
+  async instructionUnit(unitId) { return this.curriculum?.getUnit?.(unitId) ?? null; }
   async getUnit(unitId) { return this.curriculum?.getUnitSummary?.(unitId) ?? null; }
 
   // CurriculumAccess serves only approved units. Pin the entire normalized

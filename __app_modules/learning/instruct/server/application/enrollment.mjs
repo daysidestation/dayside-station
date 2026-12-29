@@ -131,7 +131,8 @@ export class Enrollment {
         const entry = entryFor(run, assignmentId, this.clock());
         invariant(['ready', 'launched'].includes(entry.state), 'Assignment unavailable.');
         await checkMaterials(run.program, entry);
-        return { participantId: run.participantId, plan: selectedPlan(run, entry) };
+        return { participantId: run.participantId, plan: selectedPlan(run, entry),
+          steps: entry.rows.map(({ slotId, stepKey }) => ({ slotId, stepKey })) };
       },
       launch: async (assignmentId, actor, expectedRevision) => {
         if (typeof assignmentId !== 'string' || actor?.id !== identity?.actor?.id || actor?.kind !== 'account') denied();

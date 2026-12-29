@@ -246,24 +246,33 @@ function FlashcardRunnerContent({ bank, learning = null, onExit }) {
           That one didn&rsquo;t save. Keep going — tell a grown-up if this keeps happening.
         </div>
       )}
-      <div className="school-card">
+      <FlashcardPrompt {...{ card, revealed, grading, grade, showAgain }} onReveal={() => setRevealed(true)} />
+    </div>
+  );
+}
+
+// The host retains its native session and rating semantics.
+export function FlashcardPrompt({ card, revealed, grading, grade, showAgain, onReveal, renderFace }) {
+  return (
+    <>
+      {renderFace ? renderFace(revealed) : <div className="school-card">
         <p className="school-card__prompt">{card.prompt}</p>
         {revealed && <p className="school-card__answer" style={{ whiteSpace: 'pre-line' }}>{answerText(card)}</p>}
-      </div>
+      </div>}
       {!revealed
-        ? <SchoolButton variant="primary" type="button" onClick={() => setRevealed(true)}>Show answer</SchoolButton>
+        ? <SchoolButton variant="primary" type="button" onClick={onReveal}>Show answer</SchoolButton>
         : (
           <>
             <div className="school-runner__grades" role="group" aria-label="Grade your answer">
               <SchoolButton variant="secondary" type="button" disabled={grading} onClick={() => grade(false)}>Not yet</SchoolButton>
               <SchoolButton variant="secondary" type="button" disabled={grading} onClick={() => grade(true)}>Got it</SchoolButton>
             </div>
-            <SchoolButton variant="plain" type="button" className="school-runner__text-action" disabled={grading} onClick={showAgain}>
+            {showAgain && <SchoolButton variant="plain" type="button" className="school-runner__text-action" disabled={grading} onClick={showAgain}>
               <span className="school-runner__text-action-label">Show me again</span>
               <span className="school-runner__text-action-note">(doesn&rsquo;t count)</span>
-            </SchoolButton>
+            </SchoolButton>}
           </>
         )}
-    </div>
+    </>
   );
 }

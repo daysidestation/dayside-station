@@ -1135,6 +1135,7 @@ try {
   v1Routers.school = createSchoolRouter(schoolApi);
   const schoolReads = createSchoolReads({
     householdId, configService, schoolLearnerDirectory, getTeacherToday, getTeachers,
+    guidedLessonService: guidedLesson.guidedLessonService, exchange: guidedLesson.exchange,
     schoolRecordsQuery: schoolApi.schoolRecordsQuery, schoolCurriculumQuery: schoolApi.schoolCurriculumQuery,
   });
 

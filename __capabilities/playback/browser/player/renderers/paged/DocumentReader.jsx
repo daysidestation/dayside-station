@@ -112,7 +112,7 @@ function placeText(pages, pageCount, range) {
  * @param {{current: Function|null}} [props.controlRef] - Receives the control function
  * @param {Function} [props.onPlace] - Told the place whenever it changes, and whether a page was turned to get there
  */
-export default function DocumentReader({ contentId, manifestUrl, page: openPage, range: openRange, savedPage, clear, controlRef, onPlace }) {
+export default function DocumentReader({ contentId, manifestUrl, page: openPage, range: openRange, savedPage, clear, controlRef, onPlace, referenceOnly = false }) {
   const { manifest, failed } = useManifest(manifestUrl);
   const [stage, box, stageNode] = useBoxSize();
   const far = isFar(box);
@@ -273,7 +273,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const articles = manifest?.contents ?? [];
   const article = articles.filter((entry) => entry.page <= lastShown).pop() ?? null;
   useReadingActivity({
-    workId: contentId, page: firstShown ?? undefined, pageCount,
+    workId: referenceOnly ? null : contentId, page: firstShown ?? undefined, pageCount,
     open: place && {
       title: manifest.title, cover: manifest.cover, to: lastShown, label: article?.title,
       next: articles.find((entry) => entry.page > lastShown)?.title,

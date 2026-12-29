@@ -38,6 +38,7 @@ export class GuidedLessonService {
   constructor({
     store,
     readCourse,
+    listCourseIds = () => [],
     assignment,
     today,
     now = Date.now,
@@ -45,7 +46,7 @@ export class GuidedLessonService {
     track,
     ...providers
   }) {
-    Object.assign(this, { store, readCourse, assignment, today, now, media, track, providers });
+    Object.assign(this, { store, readCourse, listCourseIds, assignment, today, now, media, track, providers });
     this.logger = providers.logger;
   }
   async scope({ learnerId, courseId }) {
@@ -59,9 +60,22 @@ export class GuidedLessonService {
   view(record, course) {
     return project(record, course, this.context(record)).view;
   }
-  async open(input, get = false) {
+  // Inspect the same native sitting without starting a day, re-planning, or
+  // exposing an answer, grant or restriction history to the observer.
+  async instructionSitting(input, revision, key) {
+    const { scope } = await this.scope(input);
+    const course = this.readCourse(scope.courseId);
+    const record = this.store.read(scope);
+    const { status } = record;
+    if (course.revision !== revision || status.progress?.contentRevision !== revision ||
+        status.progress.day !== scope.day) return null;
+    const view = this.view(record, course);
+    return { view, applied: key && status.receipt?.id === digest([scope, key]) };
+  }
+  async open(input, get = false, authorize = () => true) {
     const { scope, policy } = await this.scope(input);
     const course = this.readCourse(scope.courseId);
+    requireValid(authorize(course), 403);
     const record = this.store.read(scope);
     const { status } = record;
     const media = this.media(course);

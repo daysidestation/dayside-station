@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { ILearningEvidenceRepository } from "../../application/ports/ILearningEvidenceRepository.mjs";
 import { validateLearningEvidence } from "../../domain/progress/index.mjs";
-import { ensureDir, fileExists, loadYamlSafe, readDirectory, saveYaml } from '#system/utils/FileIO.mjs';
+import { ensureDir, resolveYamlPath, loadYaml, readDirectory, saveYaml } from '#system/utils/FileIO.mjs';
 import { schoolYamlParseCache } from '../persistence/yamlParseCache.mjs';
 
 const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.yml$/;
@@ -36,7 +36,7 @@ export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository 
     ensureDir(directory);
     const day = evidence.occurredAt.slice(0, 10);
     const file = path.join(directory, day);
-    const list = loadYamlSafe(file) || [];
+    const list = resolveYamlPath(file) ? loadYaml(file) : [];
     if (!Array.isArray(list)) throw new Error(`School learning evidence day '${day}' is corrupt`);
     list.push(evidence);
     saveYaml(file, list, { noRefs: true });
@@ -60,8 +60,10 @@ export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository 
   }
 
   #readAll(directory, { first = null, last = null } = {}) {
-    if (!fileExists(directory)) return [];
-    return readDirectory(directory)
+    let files;
+    try { files = readDirectory(directory); }
+    catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    return files
       .filter((file) => DAY_FILE.test(file))
       .filter((file) => {
         const day = file.slice(0, 10);
@@ -70,7 +72,7 @@ export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository 
       .sort()
       .flatMap((file) => {
         // Shared (frozen) parses: every caller copies or only reads the rows.
-        const rows = schoolYamlParseCache.loadSafeSync(path.join(directory, file.replace(/\.yml$/, '')), { shared: true }) || [];
+        const rows = schoolYamlParseCache.readSync(path.join(directory, file), { shared: true });
         if (!Array.isArray(rows)) throw new Error(`School learning evidence file '${file}' is corrupt`);
         return rows;
       });

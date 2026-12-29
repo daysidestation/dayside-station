@@ -1,7 +1,7 @@
 import { ReadInstructionalAppointments } from '../application/usecases/ReadInstructionalAppointments.mjs';
 import { isSchoolConfigured } from './schoolConfigured.mjs';
 
-export function createSchoolReads({ householdId, configService, schoolLearnerDirectory, getTeacherToday, getTeachers, schoolCurriculumQuery, schoolRecordsQuery }) {
+export function createSchoolReads({ guidedLessonService, exchange, householdId, configService, schoolLearnerDirectory, getTeacherToday, getTeachers, schoolCurriculumQuery, schoolRecordsQuery }) {
   const schedule = new ReadInstructionalAppointments({
     householdId, directory: schoolLearnerDirectory, getTeachers,
     appointments: () => {
@@ -11,6 +11,8 @@ export function createSchoolReads({ householdId, configService, schoolLearnerDir
   });
   return {
     getTeacherToday, getTeachers,
+    guidedLessonService, exchange,
+    instructionUnit: id => schoolCurriculumQuery.instructionUnit(id),
     materials: () => schoolCurriculumQuery.publishedMaterials(),
     courses: learners => schoolCurriculumQuery.courseOverview(learners),
     learnerOversight: learnerId => schoolRecordsQuery.learnerOversight(learnerId),

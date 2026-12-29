@@ -29,6 +29,7 @@ export function nextCursor(session) {
 }
 
 export function transition(session, action) {
+  if (action === 'activity' && session.state === 'active') return { state: 'active', cursor: session.cursor };
   if (typeof action !== 'string' || !controls[session.state]?.includes(action)) return null;
   const cursor = action === 'next' ? nextCursor(session) : session.cursor;
   const state = action === 'hold' ? 'paused' : action === 'finish' ? 'completed' : 'active';

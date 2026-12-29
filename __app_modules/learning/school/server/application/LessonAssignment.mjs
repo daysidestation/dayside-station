@@ -5,7 +5,7 @@ function requireValid(ok, status = 409) {
 }
 const questions = (lesson) => lesson?.beats.filter((b) => b.use === 'choice@1') ?? [];
 const eligible = (b) =>
-  b.attributed !== false && ['one', 'each'].includes(b.response) && Number.isInteger(b.answerKey);
+  b.use === 'choice@1' && b.attributed !== false && ['one', 'each'].includes(b.response) && Number.isInteger(b.answerKey);
 
 export function lessonAssignment({ learning, assignment, store, evidence, readCourse }) {
   const rooms = learning.assignedRooms(evidence);
@@ -71,9 +71,8 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
     store.write(input, saved);
     return { ...result, saved };
   }
-  async function start(input, revision, bindings, mappingVersion) {
-    await verify(input);
-    const policy = store.read(input);
+  function mapped(input, published, policy, mappingVersion) {
+    const { revision } = published;
     requireValid(
       policy &&
         policy.revision === revision &&
@@ -84,6 +83,25 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
         policy.lessonId === input.lessonId,
     );
 
+    const ids = new Set(policy.rules.map(rule => rule.beatId));
+    const beats = published.beats.map(beat => ({ ...beat, graded: ids.has(beat.id) }));
+    requireValid(beats.filter(b => b.graded && eligible(b)).length === ids.size);
+    return { ...published, beats };
+  }
+  // A family publication's author cannot declare a School grade. Only an
+  // adopted mapping for this learner, course and revision enables evidence.
+  async function instructionLesson(input, published) {
+    const policy = store.read(input);
+    if (!policy) return null;
+    await verify(input);
+    const lesson = mapped(input, published, policy, policy.mappingVersion);
+    requireValid(store.read(input)?.mappingVersion === policy.mappingVersion);
+    return { lesson, rules: policy.rules, mappingVersion: policy.mappingVersion };
+  }
+  async function start(input, revision, bindings, mappingVersion) {
+    await verify(input);
+    const policy = store.read(input);
+    requireValid(policy && policy.revision === revision && policy.mappingVersion === mappingVersion);
     if (bindings !== undefined) {
       requireValid(
         bindings &&
@@ -102,9 +120,7 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
       if (learnerId !== input.learnerId) await verify({ learnerId, courseId: input.courseId });
     }
     const published = await learning.lessons.getPublished(input.lessonId, revision);
-    const mapped = new Set(policy.rules.map((rule) => rule.beatId));
-    const beats = published.beats.map((beat) => ({ ...beat, graded: mapped.has(beat.id) }));
-    requireValid(beats.filter((b) => b.graded && eligible(b)).length === mapped.size);
+    const lesson = mapped(input, published, policy, mappingVersion);
     const participants = learners.map((id) => ({
       participant_id: id,
       identity: { kind: 'user', id },
@@ -113,7 +129,7 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
     // Enrollment and publication reads may have overlapped another adoption.
     requireValid(store.read(input)?.mappingVersion === mappingVersion);
     return rooms.start({
-      lesson: { ...published, beats },
+      lesson,
       policy: { ...policy, learners },
       mode: 'named',
       roster: { participants, bindings: devices },
@@ -121,7 +137,7 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
   }
   function authorize(scope) {
     return async (policy, roster) => {
-      requireValid(policy?.learnerId === scope.learnerId && policy.courseId === scope.courseId, 403);
+      requireValid(!policy?.instruction && policy?.learnerId === scope.learnerId && policy.courseId === scope.courseId, 403);
       for (const learnerId of policy.learners) await verify({ learnerId, courseId: scope.courseId });
     };
   }
@@ -161,5 +177,5 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
     const doc = provider.select(input.lessonId, sequence, revision);
     return learning.lessons.saveDraft({ ...doc, author: 'teacher', authorId: teacher }, 0);
   }
-  return { review, adopt, start, read, command, workbook, draft };
+  return { review, adopt, start, read, command, workbook, draft, instructionLesson, verify };
 }
