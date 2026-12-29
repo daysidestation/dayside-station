@@ -40,7 +40,7 @@ export class ReflexBallRunService {
     this.onEvidenceChanged = onEvidenceChanged;
   }
 
-  /** Tell the economy's Gem Board the week's streaks may have changed. */
+  /** Tell the economy's Rewards Board the week's streaks may have changed. */
   #evidenceChanged() {
     try { this.onEvidenceChanged?.('fitness.reflex-ball-run'); } catch { /* never fails the save */ }
   }

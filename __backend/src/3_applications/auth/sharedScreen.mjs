@@ -61,7 +61,7 @@ const fitness = {
     'GET /fitness/resumable', 'GET /fitness/playback-budgets', 'GET /fitness/session_lock/:sessionId',
     'GET /fitness/cycle-races', 'GET /fitness/cycle-races/:raceId', 'GET /fitness/cycle-races/ladder',
     'GET /fitness/cycle-races/rival-pool', 'GET /fitness/cycle-races/personal-bests',
-    'GET /earnings/standings', 'GET /earnings/gems', 'GET /earnings/workout/:sessionId/paid',
+    'GET /earnings/standings', 'GET /earnings/rewards', 'GET /earnings/workout/:sessionId/paid',
   ],
   act: [
     'POST /fitness/ambience/:id/effect/:effectId', 'POST /fitness/ambience/:id/start', 'POST /fitness/ambience/:id/stop',
@@ -105,7 +105,7 @@ const piano = {
     'GET /piano/users/:userId/preset', 'GET /piano/users/:userId/program-assignments', 'GET /piano/users/:userId/progress',
     'GET /piano/users/:userId/studio', 'GET /piano/users/:userId/studio/:id',
     'GET /school/lifecycle/learners/:learnerId/completion', 'GET /school/lifecycle/learners/:learnerId/piano-lesson-gate',
-    'GET /school/self-service/learners/:learnerId/next', 'GET /earnings/gems', 'GET /approvals/requests/:requestId',
+    'GET /school/self-service/learners/:learnerId/next', 'GET /earnings/rewards', 'GET /approvals/requests/:requestId',
     'GET /state-gates/parent-unlock', 'GET /state-gates/parent-unlock/phone/:requestId', 'GET /starter-library/items',
     'GET /starter-library/items/*splat', 'GET /starter-library/assets/:assetId{/:digest}', 'GET /presentation/catalogs/:packId',
     'GET /presentation/catalogs/:packId/assets/:assetId/image', 'GET /entitlements',
@@ -183,7 +183,7 @@ const school = {
     'GET /school/word-ladder/test/intro', 'GET /school/word-ladder/test/sittings/:sittingId',
     'GET /school/word-ladder/test/words', 'GET /school/word-ladder/words',
     'GET /school/lifecycle/learners/:learnerId/completion', 'GET /school/lifecycle/learners/:learnerId/piano-lesson-gate',
-    'GET /earnings/gems', 'GET /earnings/preview', 'GET /earnings/preview/:learnerId', 'GET /earnings/rules',
+    'GET /earnings/rewards', 'GET /earnings/preview', 'GET /earnings/preview/:learnerId', 'GET /earnings/rules',
     // The child's own bank page. Owner's decision, 2026-12-25. Reading only: nothing here spends.
     'GET /economy/users/:userId/bank',
     'GET /state-gates', 'GET /books/resolve', 'GET /books/:isbn13/cover', 'GET /learning/images/:id',

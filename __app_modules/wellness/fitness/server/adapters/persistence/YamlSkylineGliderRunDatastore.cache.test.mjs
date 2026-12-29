@@ -1,4 +1,4 @@
-// A run file is parsed once per change: the Gem Board's glider achievements
+// A run file is parsed once per change: the Rewards Board's glider achievements
 // list every run on each fresh read (~330 files).
 import fs from 'fs';
 import os from 'os';

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { LoadingState } from '../../../lib/ui/states.jsx';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
+import { StationMonitor } from './StationMonitor.jsx';
 import { DeviceScreens } from './DeviceScreens.jsx';
 import { facts, when } from './devicesModel.js';
 import { progressText } from '../../../lib/deviceActivity/progress.js';
@@ -16,7 +17,8 @@ export function DevicePanel({ device, names, now, hasConsole, inHousehold, onClo
   const [events, setEvents] = useState(null);
   const heading = useRef(null);
   const { id } = device;
-  const sources = device.sources.join(' ');
+  const station = device.sources.find(source => source === id + ':screen');
+  const sources = device.sources.filter(source => source !== station).join(' ');
 
   const read = useCallback(async (isCurrent, signal) => {
     setEvents(null);
@@ -46,6 +48,7 @@ export function DevicePanel({ device, names, now, hasConsole, inHousehold, onClo
       )}
       {device.screens?.length > 0 && <DeviceScreens key={id} screens={device.screens} onChanged={onChanged} />}
       <dl>{facts(device, names, now).map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {station && <StationMonitor key={id} deviceId={id} source={station} />}
       {sources && (events === null || events.length > 0) && (
         <section aria-label="Latest events">
           <h3>Latest events</h3>

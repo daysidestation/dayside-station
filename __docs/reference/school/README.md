@@ -1915,14 +1915,9 @@ polling, relevant events and visibility. Opening a modal performs no fetch:
 no loaders, late number insertion or layout change. Its prepared snapshot
 stays fixed until closed; failed background reads retain good memory.
 
-The header includes the child's avatar. Empty gem slots and labels are hidden;
-only earned/held gems and visible partial progress remain.
-The one-view overview reuses the existing Gem Board's large whole stones and
-circumferential progress segments, with compact labels, silver, gold and weekly
-fitness rings. Coin, ring and gem illustrations share a responsive square size;
-the grid may shrink them further to fit. The close button completes on click so
-a touch cannot fall through to a control behind the dialog. Every category and
-control fits without scrolling. **Bank log**
+The header includes the child's avatar. The personal view shows Silver, Gold,
+Gems, Pearls, Medallions and Trophies, with the learner's goals, contests and
+fitness rings. **Bank log**
 opens the existing checked bank History view for itemization. Close, Escape,
 backdrop, idle or navigation returns to the board. There is no family Gems
 entry or automatic public reward-total ceremony. See
@@ -1930,7 +1925,7 @@ entry or automatic public reward-total ceremony. See
 
 - **Two silvers, two names.** Overview silver is what the week earned; the
   bank's silver is its ledger balance after spending. Gold is the
-  ledger's gold, read from `/school/status-board/coins`, and rings use the active weekly fitness gate. Unknown is never
+  current wallet Gold from `/earnings/rewards`, and rings use the active weekly fitness gate. Unknown is never
   manufactured as zero.
 - **Memory freshness.** `coins-changed` and other relevant School events,
   weekly-ring/day-completion gate changes and visibility refresh the roster

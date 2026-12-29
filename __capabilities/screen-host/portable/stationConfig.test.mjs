@@ -98,3 +98,14 @@ it('accepts only select for opt-in background taps', () => {
   expect(values.input.gestures.tap).toBe('select');
   expect(issues).toEqual([{ layer: 'instance', path: 'input.gestures.tap' }]);
 });
+
+it('treats type and types as alternative declarations at each layer', () => {
+  const fleet = { input: { type: 'keyboard', gestures: { tap: 'select' } } };
+  const device = { input: { types: ['mouse', 'pointer', 'gamepad', 'remote'] } };
+  const many = resolveStationConfig({ fleet, device });
+  expect(many.values.input).toEqual({ ...device.input, gestures: fleet.input.gestures });
+  expect(many.sources['input.type']).toBeUndefined();
+  const one = resolveStationConfig({ fleet, device, instance: { input: { type: 'touch' } } });
+  expect(one.values.input).toEqual({ type: 'touch', gestures: fleet.input.gestures });
+  expect(one.sources['input.types']).toBeUndefined();
+});

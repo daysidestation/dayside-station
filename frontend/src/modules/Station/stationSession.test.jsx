@@ -4,7 +4,7 @@ import { createPublicKey, verify, webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getDeviceId } from '../../lib/deviceIdentity.js';
 import PairPage, { pageAfterPairing } from './PairPage.jsx';
-import { askToPair, isPairedScreen, openStationSession, pairingKey, startStation } from './stationSession.js';
+import { stationUnavailable, askToPair, isPairedScreen, openStationSession, pairingKey, startStation } from './stationSession.js';
 
 let saved, server, posts;
 const paired = { householdId: 'home', credentialId: 'screen.den', id: 'den', version: 1 };
@@ -76,24 +76,16 @@ it('shows one code across reloads, then moves on once approved', async () => {
   expect(isPairedScreen()).toBe(true);
 });
 
-it('keeps a working pairing when the page is opened again, and asks anew only after removal', async () => {
+it('never offers re-pairing or replaces a paired screen key from the public page', async () => {
   await pair();
   const before = saved;
   posts = [];
-  const open = show(vi.fn());
-  await screen.findByText('This screen is paired');
-  expect(saved).toBe(before);
-  open.unmount();
-  server.challenge = () => answer(503);
-  const offline = show(vi.fn());
-  await screen.findByText(/Cannot reach/);
-  expect(saved).toBe(before);
-  offline.unmount();
   server.challenge = () => answer(401);
-  server.pair = () => answer(200, { code: 'WXYZWXYZ' });
   show(vi.fn());
-  await screen.findByText('WXYZ-WXYZ');
-  expect(isPairedScreen()).toBe(false);
+  expect(document.querySelector('.ds-boot__mark')).toBeTruthy();
+  expect(posts).toEqual([]);
+  expect(saved).toBe(before);
+  expect(isPairedScreen()).toBe(true);
 });
 
 it('renews every minute, and reloads a page that started before the station was up', async () => {
@@ -102,6 +94,7 @@ it('renews every minute, and reloads a page that started before the station was 
   const reload = vi.fn();
   server.challenge = () => answer(503);
   const stop = await startStation({ reload });
+  expect(stationUnavailable()).toBe(true);
   server.challenge = () => answer(200, { challenge });
   vi.advanceTimersByTime(5000);
   await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
@@ -110,10 +103,14 @@ it('renews every minute, and reloads a page that started before the station was 
   const count = sessions();
   const stopAgain = await startStation({ reload });
   expect(getDeviceId()).toBe('fleet:den');
+  expect(stationUnavailable()).toBe(false);
   expect(sessions()).toBe(count + 1);
   vi.advanceTimersByTime(60000);
   await vi.waitFor(() => expect(sessions()).toBe(count + 2));
   expect(reload).toHaveBeenCalledTimes(1);
+  server.challenge = () => answer(401);
+  vi.advanceTimersByTime(60000);
+  await vi.waitFor(() => expect(stationUnavailable()).toBe(true));
   stopAgain();
   delete window.__DAYSIDE_DEVICE_ID;
 });

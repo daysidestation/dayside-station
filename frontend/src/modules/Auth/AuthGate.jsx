@@ -1,3 +1,5 @@
+import { isPublicDisplay } from '../Station/isPublicDisplay.js';
+import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { Button } from '@mantine/core';
 import { Fragment, useCallback, useContext, useState } from 'react';
 import { getUser } from '../../lib/auth.js';
@@ -72,7 +74,11 @@ function useHeldView({ data, pending } = {}, app, legacyApp) {
   return next !== null;
 }
 
-export default function AuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
+export default function AuthGate(props) {
+  return isPublicDisplay() ? <BootSurface /> : <BrowserAuthGate {...props} />;
+}
+
+function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
   const context = useContext(PublicAuthContext);
   const admitted = useContext(AccessSessionContext);
   const legacyApp = app === 'auto' ? 'admin' : app;

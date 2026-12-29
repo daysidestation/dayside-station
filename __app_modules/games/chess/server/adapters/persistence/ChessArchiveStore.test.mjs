@@ -1,5 +1,5 @@
 // @vitest-environment node
-// A chess game archived tells the economy's Gem Board (a win can be a gem).
+// A chess game archived tells the economy's Rewards Board (a win can be a gem).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

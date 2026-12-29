@@ -66,8 +66,8 @@ import EmergencyPlaybackController from "./player/EmergencyPlaybackController.js
 import { FitnessFeedback, FeedbackCornerButton } from "./feedback/index.js";
 import { installRingCelebrationAudioUnlock, playRingCelebrationCue } from "./player/overlays/ringCelebrationAudio.js";
 import WorkoutCoinCeremony from "./player/overlays/WorkoutCoinCeremony.jsx";
-import GemCeremony from '@/lib/economy/GemBoard/GemCeremony.jsx';
-import { useGemCeremony } from '@/lib/economy/GemBoard/useGemCeremony.js';
+import RewardCeremony from '@/lib/economy/RewardsBoard/RewardCeremony.jsx';
+import { useRewardCeremony } from '@/lib/economy/RewardsBoard/useRewardCeremony.js';
 import { GAME_ACHIEVEMENT_RECORDED_EVENT } from "../../../../__capabilities/gaming/browser/platform/realtime/index.js";
 import { useWorkoutCoinCeremony, isRunOnScreen, WORKOUT_FINISHED_EVENT } from "./player/overlays/useWorkoutCoinCeremony.js";
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
@@ -1099,7 +1099,7 @@ const FitnessApp = () => {
     navigate('/fitness', { replace: true });
   }, [logger, navigate, modules]);
   // The home view (nav rail + screen widgets) by pad and arrow keys. Off while the
-  // player is up or another view shows; a modal (reward flow, Gem Board, unlock
+  // player is up or another view shows; a modal (reward flow, Rewards Board, unlock
   // prompt) suspends it from inside (lib/homePadNav/useHomePadNav.js).
   useHomePadNav({ rootRef: viewportRef, active: currentView === 'screen' && fitnessPlayQueue.length === 0 && !loading });
 
@@ -2060,11 +2060,8 @@ const PressureMatEventBridge = ({ logger }) => {
   return null;
 };
 
-const GEM_EVENTS = [GAME_ACHIEVEMENT_RECORDED_EVENT, WORKOUT_FINISHED_EVENT];
-// Gem rows earned in front of the garage display. School, piano, reading and
-// flashcard gems are earned elsewhere and belong to the Portal / piano kiosk.
-export const FITNESS_GEM_CATEGORIES = new Set(['green-week', 'ring-contests', 'rings-100-5-days', 'racing', 'skyline-glider']);
-const GEM_SOUND = { sound: 'school/_ux/coin.mp3', asset: 'coin' };
+const REWARD_EVENTS = [GAME_ACHIEVEMENT_RECORDED_EVENT, WORKOUT_FINISHED_EVENT];
+const REWARD_SOUND = { sound: 'school/_ux/coin.mp3', asset: 'coin' };
 
 const GlobalOverlays = ({ moduleLive = false }) => {
   const fitnessCtx = useFitnessContext();
@@ -2075,21 +2072,16 @@ const GlobalOverlays = ({ moduleLive = false }) => {
   const location = useLocation();
   const runOnScreen = isRunOnScreen({ moduleLive, queueLength: fitnessCtx?.fitnessPlayQueue?.length || 0, pathname: location?.pathname });
   const { ceremony, dismiss: dismissCeremony } = useWorkoutCoinCeremony({ hold: runOnScreen });
-  // A gem that just landed (a race of the week taken, an act completed, a ring
-  // mark): looked for right after a race/flight saves or a workout ends, and
-  // shown after any coin ceremony. The garage celebrates what happens in front
-  // of it, so it learns the board silently on load.
-  // Only fitness gems of people who were in this workout: the roster is
-  // remembered across the workout's end (it empties the moment the session closes).
-  const gemRoster = useRef({ sessionId: null, ids: new Set() });
+  // Remember participants after the workout closes so delayed rewards reach this screen.
+  const rewardRoster = useRef({ sessionId: null, ids: new Set() });
   const liveSessionId = fitnessCtx?.fitnessSession?.sessionId || fitnessCtx?.fitnessSessionInstance?.sessionId || null;
-  if (liveSessionId && gemRoster.current.sessionId !== liveSessionId) gemRoster.current = { sessionId: liveSessionId, ids: new Set() };
+  if (liveSessionId && rewardRoster.current.sessionId !== liveSessionId) rewardRoster.current = { sessionId: liveSessionId, ids: new Set() };
   for (const p of fitnessCtx?.participantRoster || []) {
     const id = p?.profileId || p?.id;
-    if (id) gemRoster.current.ids.add(String(id));
+    if (id) rewardRoster.current.ids.add(String(id));
   }
-  const acceptGem = useCallback((a) => FITNESS_GEM_CATEGORIES.has(a.categoryId) && (a.holders ?? [a.learnerId]).some(id => gemRoster.current.ids.has(String(id))), []);
-  const gems = useGemCeremony({ surface: 'fitness', events: GEM_EVENTS, learnOnMount: true, accept: acceptGem });
+  const acceptReward = useCallback((a) => (a.area === 'move' || ['glider-score', 'invaders-score', 'reflex-streak', 'glider-act', 'glider-bells', 'race-pb'].includes(a.activity)) && (a.holders ?? [a.learnerId]).some(id => rewardRoster.current.ids.has(String(id))), []);
+  const rewards = useRewardCeremony({ surface: 'fitness', events: REWARD_EVENTS, learnOnMount: true, accept: acceptReward });
   if (!fitnessCtx) return null;
 
   return (
@@ -2117,13 +2109,13 @@ const GlobalOverlays = ({ moduleLive = false }) => {
           onDone={dismissCeremony}
         />
       )}
-      {!ceremony && gems.ceremony && (
-        <GemCeremony
-          key={gems.ceremony.id}
+      {!ceremony && rewards.ceremony && (
+        <RewardCeremony
+          key={rewards.ceremony.id}
           surface="fitness"
-          awards={gems.ceremony.awards}
-          onShow={() => playRingCelebrationCue(GEM_SOUND)}
-          onDone={gems.done}
+          awards={rewards.ceremony.awards}
+          onShow={() => playRingCelebrationCue(REWARD_SOUND)}
+          onDone={rewards.done}
         />
       )}
     </>

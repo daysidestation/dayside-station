@@ -7,7 +7,7 @@ const milestone = { kind: 'milestone', ruleId: 'best', match: { activity: 'race-
   evidence: [{ key: 'best-1', state: 'paid', label: 'First ride', day: '2026-12-28' }, { key: 'best-2', state: 'over-cap' }] };
 function project(lines, awardWeek = true) {
   const learners = ['a', 'b'].map(learnerId => ({ learnerId, awardWeek, lines, totals: { silver: 7 }, work: { medallions: { bronze: 2, silver: 1, gold: 0 } } }));
-  return weeklyRewards({ roster: { learners }, board: { categories: [], cells: {} }, lifetime: { a: { gold: 3.7 } } });
+  return weeklyRewards({ roster: { learners }, ruleset: { rules: [] }, wallets: { a: { gold: 3.7 } } });
 }
 
 describe('weekly rewards', () => {

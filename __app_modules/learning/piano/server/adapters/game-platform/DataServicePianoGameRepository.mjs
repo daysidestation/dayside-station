@@ -84,7 +84,7 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
 
   #onEvidenceChanged;
 
-  /** `onEvidenceChanged(source)` is told after a game is saved (a win can be a gem: the economy's Gem Board). */
+  /** `onEvidenceChanged(source)` is told after a game is saved (a win can be a gem: the economy's Rewards Board). */
   constructor({ dataService, configService, onEvidenceChanged = null, now }) {
     super();
     this.#recent = createRecentFiles({ now });

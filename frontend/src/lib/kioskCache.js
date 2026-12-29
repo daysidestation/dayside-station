@@ -1,6 +1,6 @@
 /**
  * kioskCache — last-known payloads in localStorage, for stale-while-revalidate
- * paints on kiosk screens (the Gem Board, the fitness family card).
+ * paints on kiosk screens (the Rewards Board, the fitness family card).
  *
  * A screen paints FROM the cache the moment it opens, then replaces it in place
  * when its fresh read lands (a fresh payload always wins). An entry is

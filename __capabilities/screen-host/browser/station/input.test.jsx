@@ -156,3 +156,41 @@ it('keeps one live gamepad host through a second connection', () => {
   }
   expect(pads.gamepadPresence().slots).toEqual([]);
 });
+
+it('shares one keymap and pad lease while routing pointer, navigation and numpad once', async () => {
+  DaysideAPI.mockClear().mockResolvedValueOnce({ Enter: { function: 'escape' }, 4: { function: 'escape' } });
+  const h = inputFixture({ types: ['touch', 'keyboard', 'remote', 'numpad', 'gamepad', 'keyboard', 'mouse'],
+    gestures: { tap: 'select' }, keyboard_id: 'demo' });
+  try {
+    await h.ready;
+    expect(DaysideAPI).toHaveBeenCalledExactlyOnceWith('/api/v1/home/keyboard/demo');
+    expect(h.activeLeases()).toBe(1);
+    const navigate = vi.fn(), escape = vi.fn();
+    h.bus.subscribe('navigate', navigate);
+    h.bus.subscribe('escape', escape);
+    press(h.root, 'Enter');
+    press(h.root, 'ArrowLeft');
+    press(h.root, 'Unidentified', { code: 'Numpad4' });
+    h.tapThenClick(h.root, 'mouse');
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(escape).toHaveBeenCalledTimes(2);
+    expect(h.select).toHaveBeenCalledTimes(1);
+  } finally {
+    h.destroy();
+  }
+  expect(h.activeLeases()).toBe(0);
+});
+
+it('lets a custom button handle Enter or fall through to station selection', async () => {
+  const h = inputFixture({ type: 'keyboard' });
+  const custom = h.root.appendChild(document.createElement('div'));
+  custom.setAttribute('role', 'button');
+  try {
+    press(custom, 'Enter');
+    custom.addEventListener('keydown', event => event.preventDefault());
+    press(custom, 'Enter');
+    expect(h.select).toHaveBeenCalledTimes(1);
+  } finally {
+    h.destroy();
+  }
+});

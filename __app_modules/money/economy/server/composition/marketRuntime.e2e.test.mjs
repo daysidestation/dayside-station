@@ -172,10 +172,14 @@ describe('market composition end to end', () => {
     await rt.money.fundReserve({ periodRef: '2026-11' });
     const co = (await http.post('/m/intents').send({ owner: 'k1', action: 'cash-out', details: { coins: 20 } }).expect(200)).body;
     await touch('k1');
-    const done = (await http.get(`/m/intents/${co.id}`)).body;
+    const done = await vi.waitFor(async () => {
+      const result = (await http.get(`/m/intents/${co.id}`)).body;
+      expect(result.state).toBe('done');
+      return result;
+    });
     expect(done.result.certificate).toMatchObject({ state: 'issued', usd: 2 });
     expect(printed).toHaveLength(1);
-    expect(printed[0].items.find((i) => i.type === 'qrcode').content).toBe(`dsx:certificate:${done.result.certificate.id}`);
+    expect(printed[0].items).toMatchObject([{ type: 'image', feedMarginDots: 30 }]);
     await http.post('/m/parent/redeem').send({ parentIntentId: p, token: `dsx:certificate:${done.result.certificate.id}` }).expect(200);
     const again = await http.post('/m/parent/redeem').send({ parentIntentId: p, token: `dsx:certificate:${done.result.certificate.id}` });
     expect(again.body.code).toBe('ALREADY_REDEEMED');

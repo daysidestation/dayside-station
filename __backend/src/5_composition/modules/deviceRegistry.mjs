@@ -35,6 +35,7 @@ import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/
 import { createBoardHealthPageReader } from '#adapters/hardware/boardHealthPage.mjs';
 import { pictureOf } from '../../../../shared/contracts/device-activity/registry.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
+import { stationLogs } from '#apps/devices/services/stationLogs.mjs';
 import { DeviceRegistryService } from '#apps/devices/services/DeviceRegistryService.mjs';
 import { createFirmwareLastSeen, firmwareRead, wakeRead, duration, intervalMs } from '#apps/devices/services/deviceReaders.mjs';
 import { YamlDeviceHeardStore } from '#adapters/persistence/yaml/YamlDeviceHeardStore.mjs';
@@ -367,6 +368,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
     }
     if (device?.screen_path || device?.content_control || device?.fleet) {
       sources.push({ id: `${id}:screen`, device: id, name: device.name || id, kind: device.type, listed: false, keepalive: false,
+        ...stationLogs(id),
         read: () => {
           const last = readScreen(id);
           return last ? { state: last.online ? 'online' : 'quiet', lastSeenAt: last.lastSeenAt, now: last.online ? readNow(id) : null } : { state: 'unknown' };

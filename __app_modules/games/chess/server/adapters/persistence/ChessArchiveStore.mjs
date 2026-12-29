@@ -6,7 +6,7 @@ import { buildChessArchiveFilename } from "./ChessRecordNames.mjs";
 /**
  * The household chess archive: one file per game, under the day it was
  * played, named for the player. `onEvidenceChanged(source)` is told after a
- * game lands (a win can be a board-game gem: the economy's Gem Board).
+ * game lands (a win can be a board-game gem: the economy's Rewards Board).
  *
  * A finished game is sent again when its answer was lost (`closedGames.js`), so
  * one that is already on file under its day is not written a second time.

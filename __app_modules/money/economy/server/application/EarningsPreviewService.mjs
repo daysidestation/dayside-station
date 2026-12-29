@@ -188,17 +188,28 @@ export class EarningsPreviewService {
     }
     const awardWeek = isAwardWeek(ruleset, w.school.from);
     let decided = null;
+    const previousWins = new Map();
     let contestResultsOk = true;
     if (awardWeek && this.#contestResults) {
       try {
         decided = await this.#contestResults.week(w.school.from);
+        const policy = ruleset.gemLimits?.filter(x => x.from <= w.school.from).at(-1);
+        for (let i = 1; i <= (policy?.cooldownWeeks ?? 0); i++) {
+          const monday = new Date(Date.parse(w.school.from) - i * 7 * 86400000).toISOString().slice(0, 10);
+          if (!isAwardWeek(ruleset, monday)) break;
+          for (const record of Object.values(await this.#contestResults.week(monday))) {
+            if (!record.contest) continue;
+            if (!previousWins.has(record.contest)) previousWins.set(record.contest, new Set());
+            for (const id of record.winners) previousWins.get(record.contest).add(id);
+          }
+        }
       } catch (err) {
         contestResultsOk = false;
         this.#logger.warn?.('economy.earnings.contest-results-unavailable', { week: w.school.from, error: err?.message ?? String(err) });
       }
     }
     return {
-      ruleset, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, contestResultsOk,
+      ruleset, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, previousWins, contestResultsOk,
       windows: { school: w.school, rings: w.rings },
     };
   }
@@ -206,7 +217,7 @@ export class EarningsPreviewService {
   /**
    * Drop the minute-shared achievement copy, so the next read (shared or not)
    * reads the evidence again. Called on each evidence fact on the bus
-   * (`watchGemBoardEvidence`); a read already running is not kept.
+   * (`watchRewardsBoardEvidence`); a read already running is not kept.
    */
   invalidateAchievements() {
     this.#achievementCache.clear();
@@ -215,7 +226,7 @@ export class EarningsPreviewService {
   /**
    * The week's achievement evidence, shared for a minute so polled surfaces
    * (fitness standings, the school board) cost one read a minute. `fresh`
-   * skips the shared copy and replaces it: a person just opened the Gem Board,
+   * skips the shared copy and replaces it: a person just opened the Rewards Board,
    * or a race just landed, and a minute-old read would miss it (2026-11-04: a
    * race-of-the-week lead did not show until the page was reloaded).
    */
@@ -296,7 +307,7 @@ export class EarningsPreviewService {
       },
       standings: ctx.standings,
       contests: ctx.achievements?.contests ?? null,
-      decided: ctx.decided,
+      decided: ctx.decided, previousWins: ctx.previousWins,
       contestClosed: ctx.contestClosed,
       graceOver: ctx.graceOver,
       windows: ctx.windows,

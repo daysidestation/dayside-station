@@ -33,7 +33,7 @@ export class PianoPieceLog {
   #held = new Set(); // players with a level that could not be written yet
   #lookForOwed = null;
 
-  /** `onEvidenceChanged(source)` is told after an entry lands (Bronze, Silver, Gold, Polish: the economy's Gem Board). */
+  /** `onEvidenceChanged(source)` is told after an entry lands (Bronze, Silver, Gold, Polish: the economy's Rewards Board). */
   constructor({ store, logger = null, clock = () => new Date(), onEvidenceChanged = null }) {
     this.#onEvidenceChanged = onEvidenceChanged;
     if (!store) throw new Error('PianoPieceLog requires a store');

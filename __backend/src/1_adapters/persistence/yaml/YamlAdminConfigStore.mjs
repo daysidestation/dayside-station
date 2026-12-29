@@ -224,7 +224,9 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
   writeDevices(devices) {
     const current = this.#readYaml('household/hardware/devices.yml', {});
     const rest = current && typeof current === 'object' && !Array.isArray(current) ? current : {};
-    return this.#writeYaml('household/hardware/devices.yml', { ...rest, devices });
+    const result = this.#writeYaml('household/hardware/devices.yml', { ...rest, devices });
+    this.#configService?.noteStationOverrides?.(devices);
+    return result;
   }
 
   readIntegrations() { return this.#readYaml('household/integrations.yml', {}); }

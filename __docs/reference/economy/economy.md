@@ -29,7 +29,7 @@ pass), and metered arcade play. The pieces:
    append-only **ledger**, on school and piano events, `fitness.session.ended`
    (a workout ending) and an hourly failsafe reconcile.
 3. **WeekCloseService** converts each earner's unspent silver to gold on Sunday
-   night. Gold, gems and pearls are kept for good.
+   night. Gold stays in the bank. Weekly awards convert at close when enabled.
 4. **Passes** spend silver or gold on one unit of a privilege. Economy owns the
    purchase, cap, price and refund; the privilege (the piano kiosk) owns
    consumption.
@@ -54,8 +54,8 @@ a later phase), so the ledger is append-only and auditable.
 |---|---|---|---|
 | `silver` | payouts (every earn rule), parent deposits, legacy earns, pass refunds | early passes, arcade metered spend | the week: unspent silver of a payout earner becomes gold at the Sunday close |
 | `gold` | the week close (`silver → gold` at the catalog's rate, 10:1) | early passes | kept for good; **fractional** (see below) |
-| `gems` | weekly competition | recognition | one whole gem per winning category |
-| `pearls` | individual weekly standards | recognition | each child can earn up to one per category, including fractions |
+| `gems` | weekly competition | weekly Gold conversion | one whole gem per winning category |
+| `pearls` | individual weekly standards | weekly Gold conversion | each child can earn up to one per category, including fractions |
 
 From `awardsFrom`, a sole winner gets one gem. A tie records one gem jointly held by all
 winners in the weekly contest result. The evaluator marks their lines `sharedGem` and
@@ -314,7 +314,7 @@ a non-empty map is a `ValidationError`.
 
 ## Earn rules and the weekly preview
 
-The preview prices a week of evidence in silver (and gems) and writes nothing to
+The preview prices a week of evidence in Silver, Gems and Pearls and writes nothing to
 any ledger. PayoutService mints what it prices, so the School board's "this
 week's silver" and the ledger read one evaluator.
 
@@ -330,6 +330,7 @@ defaults. Every write archives the replaced revision under
 | kind | pays for |
 |---|---|
 | `unit` | each graded work session matching `match: {subject, courseId, unitId (prefix)}` |
+| `school-activity` | Each completed program instance in the subject per day, with separate worksheet and debrief evidence. |
 | `section-day` | each day the subject was served ("a subject pays every day it's done") |
 | `section-week` | the week, once every day the subject was obligated reads served (or `excused: weekly_satisfied`). All seven days count: where the subject meets on the weekend (weekend scripture), a missed Saturday or Sunday loses the coin, and on Saturday payday the line waits for Sunday ("Still to do: Sunday"); a subject excused on the weekend pays Saturday as before |
 | `day-met` | each green day (term grid `met`) |
@@ -354,16 +355,11 @@ per week per minute and only when a rule of those kinds exists; every evidence
 fact on the bus drops that shared copy early (see
 [Kept boards](#kept-boards-and-what-drops-them)).
 
-Any rule may also carry `gem: {category, label, group}` — how its gems
-read on the [Gem Board](#gem-board): `category` is the board row (a lowercase
-slug; rules that share one share a row), `label` the row's name, `group` the
-section the row sits under (`move`, `games`, `school`, or any slug). All three
-are optional. The first rule of a row decides the row's label and group; on a
-later rule in the same row `label` / `group` have no effect. A `gem.color` is
-rejected: a gem's colour comes from its area (below). Display only; it
-never changes what a rule pays.
+Rules use `award: {category, label, group}` for presentation. Every concurrent
+Gem or Pearl award has a unique category. The weekly draw determines Gem color
+and value. Individual goals use Pearls.
 
-Rewards are a currency map (`{silver, gems}`; a bare number is silver). A rule that
+Rewards are a currency map (`{silver, gems, pearls}`; a bare number is silver). A rule that
 pays twice is two rules. Per-learner overrides live under `users.<id>`:
 `multiplier` (scales silver, not gems) and per-rule `reward` / `rate` /
 `thresholds` / `disabled`. Optional `effective: {from, to}` scopes a rule to dates.
@@ -371,7 +367,7 @@ A line's silver is `round(count × silver × multiplier)` for the whole line.
 
 **Makeup penalty.** School work made up later in the week (School
 [makeup work](../school/makeup-work.md), taxonomy D14) still counts: the day
-reads served or met, and Green Week is kept, gem included. Silver can be
+reads served or met, and Green Week is kept, Pearl included. Silver can be
 charged for each made-up day an earned line relies on:
 
 ```yaml
@@ -380,7 +376,7 @@ makeup:            # top level, household-wide
 rules:
   - id: green-week
     kind: week-met
-    reward: { silver: 5, gems: 1 }
+    reward: { silver: 10, pearls: 1 }
     makeup: { percent: 0 }   # a rule's own block replaces the household one; percent 0 exempts it
 ```
 
@@ -428,10 +424,10 @@ are made-up days when they carry `timeliness: makeup`. A whole-document save
 
 | Method / Path | Returns |
 |---|---|
-| GET `/api/v1/earnings/preview?week=` | the roster's week: `{windows, contestClosed, rulesRevision, learners[]}`. Display only: served from the Gem Board's kept priced week (`GemBoardService.pricedWeek`), so the Portal's preview and gems reads cost one computation |
+| GET `/api/v1/earnings/preview?week=` | the roster's week: `{windows, contestClosed, rulesRevision, learners[]}`. Display only: served from the Rewards Board's kept priced week (`RewardsBoardService.pricedWeek`), so the Portal's preview and gems reads cost one computation |
 | GET `/api/v1/earnings/preview/:learnerId?week=` | one learner: `{totals, pending, lines[], work, evidence, multiplier, rulesRevision}` |
 | GET `/api/v1/earnings/rules` | `{ruleset, kinds}` |
-| GET `/api/v1/earnings/gems?week=` | the [Gem Board](#gem-board): `{mode, week, windows, today, contestClosed, rulesRevision, learners[], groups[], categories[], cells, totals}` |
+| GET `/api/v1/earnings/rewards?week=` | [Weekly rewards](rewards.md) for all learners. Add `fresh=1` to bypass the server cache. |
 | PUT `/api/v1/school/teacher/economy/earn-rates/:learnerId` | `{actorId, patch}` → the new ruleset (TeacherGate) |
 | PUT `/api/v1/school/teacher/economy/earn-rules` | `{actorId, doc}` → the new ruleset (TeacherGate) |
 
@@ -458,6 +454,22 @@ A lead alone uses none. The next eligible positive score can win, including
 a tie. With no eligible score the Gem stays unclaimed. The results store
 checks the limit again before recording a new winner.
 
+**Cooldown** excludes previous winners of that same competition for 1 to 4
+weeks. The switch starts at one week when enabled. **Require two eligible
+competitors** requires two different learners with positive scores after exclusions.
+The default schedule uses one week of cooldown and leaves the two-competitor requirement off. A recorded joint win includes every holder.
+Silver for Most Rings still uses the raw scores.
+
+From `weeklyGoldFrom`, a dated Monday, the active competitions draw one
+Diamond and a mix of other stones. The draw uses the week and the sorted
+competition identities. A rule rename keeps its identity. At 13 contests
+the draw has one Diamond (6 Gold), one Ruby (5), two Sapphires (4 each),
+two Emeralds (3 each), three Amethysts (2 each) and four Ambers (1 each).
+By default each Pearl converts to 1 Gold including fractional amounts. The market sweep
+converts only awards carrying the weekly value at issue. Older balances stay
+intact. A shared win divides a single prize across its recorded holders.
+Any remaining millionths go in learner ID order to preserve the exact total.
+
 The version-controlled list is `__app_modules/money/economy/portable/gemRegistry.mjs`.
 Fitness supplies rings, improvement, cycle racing, Skyline Glider, Skyline
 Invaders and Reflex Ball. Piano supplies Chess, Checkers, Connect Four, 2048
@@ -467,474 +479,18 @@ ruleset. Then add its default rule and the measure shown in Admin.
 The one-time migration helper `cli/awards-cutover.mjs` builds the initial
 dated rules from a legacy ruleset and refuses to overwrite existing award weeks.
 
-### Gem Board
+### Rewards Board
 
-The Rewards board uses a shared weekly read. Fitness shows the competition winners
-together on one card, with a learner selector for personal progress. School opens
-a prepared snapshot of the selected child without standings or sibling names.
-See [School rewards](../school/agenda-and-completion.md#the-status-board-card).
-
-| Reward | Source and counting rule |
-|---|---|
-| Silver | Earned in the selected week, before spending |
-| Gold | Current bank balance, including fractions, even when viewing a past week |
-| Gems | One whole gem per decided contest. A joint win appears for each winner under one contest ID. A lead is provisional. |
-| Pearls | Individual weekly standards, including fractional amounts. Progress is separate from the amount earned. |
-| Medallions | Bronze, silver and gold sheet music certifications dated within the study week |
-| Trophies | Dated milestone evidence with a distinct activity and achievement key, subject to the rule's cap |
-
-Medallions and trophies are records of achievement. They have no ledger delta or
-spending value. A milestone rule that pays a pearl counts toward that personal
-goal instead of a second trophy. In weeks before `awardsFrom`, the board marks
-legacy pricing and shows the number of goals met without issuing pearls.
-The board never rewrites a historical payout.
-
-**Response** (`GET /api/v1/earnings/gems`):
-
-| Field | Holds |
-|---|---|
-| `mode` | the catalog mode; `off` → an empty board |
-| `rewards` | The active board's `gems` contest list, `personal` summaries by learner ID, and `legacy` pricing flag. Older clients can still read the category grid. |
-| `week` | the school week's Monday |
-| `windows` | the week's windows, as the preview gives them (`windows.school.{from, to}`) |
-| `today` | the current study day |
-| `contestClosed` | whether the ring award week has closed |
-| `rulesRevision` | the ruleset revision the week was priced with |
-| `learners[]` | `{learnerId, name}`, in roster order, never ranked |
-| `groups[]` | `{id, label}`: the sections that have rows, in display order |
-| `categories[]` | the rows, in rule order |
-| `cells` | `cells[categoryId][learnerId]` |
-| `totals` | `totals[learnerId]` = `{week, earned, lifetime}` |
-
-**Sections.** `groups` lists Move (`move`), Games (`games`) and School
-(`school`), in that order, leaving out any with no rows. A rule's `gem.group`
-may name another slug; it follows those three, labelled by the slug with its
-first letter capitalised and hyphens as spaces.
-
-**Rows.** Every rule that pays gems, or carries a `gem` block, is on the board.
-Its row is `gem.category`, else the default row for its activity or kind, else
-the rule's own id. Rows keep the rules' order.
-
-| Default row | Label | Section | Rules folded in |
-|---|---|---|---|
-| `ring-contests` | Most Rings | move | kind `ring-contest`; activity `ring-improved` |
-| `racing` | Cycle Race | games | `race`, `race-pb` |
-| `skyline-glider` | Skyline Glider | games | `glider-act`, `glider-bells` |
-| `reflex-ball` | Reflex Ball | games | `reflex-streak` |
-| `piano` | Piano | school | `piano-practice`, `piano-rung`, `piano-piece`, `piano-polish-gem`, `piano-polish-diamond`, `piano-whole-piece` |
-| `flashcards` | Flashcards | school | `card-goal`, `cards-mastered` |
-| `reading` | Reading | school | `story-read`, `book-finished` |
-
-Some rules keep a row of their own and take only a default section:
-
-| Rule | Section |
-|---|---|
-| kind `ring-days` | move |
-| activity `rings-lifetime` | move |
-| activity `board-game-level` | games |
-| anything else | school |
-
-**Labels.** A row's label is the gem's name and is written in Title Case
-("Green Week", "Most Rings", "Cycle Race"); a rule's own label is the line that
-says how it is earned and is written in sentence case, one pattern per kind:
-day-counts "<thing> on <N> days" (or "every school day" for green week and
-debrief week), contests "Most <thing>" / "Best race", milestones the
-achievement ("Book finished", "New personal best"). No ids, no parentheticals
-("(whole week)"). The detail box prints a rule's label under the row's name
-only when the two differ (ignoring case).
-
-The first rule of a row decides the row's label, section, cadence and area.
-The label is `gem.label`, else the default row's label (not when the rule named
-its own `gem.category`), else the rule's label. The section is `gem.group`,
-else the default above.
-
-**Area and colour.** A row's `area` is its section when that is `move`,
-`school` or `games` (a custom section slug falls to `school`). A gem's colour
-comes ONLY from its area, `GEM_AREAS` in `earnings/gemBoard.mjs` (order
-`AREA_ORDER`: Move, School, Games): `move` sapphire `#1e88e5`, `school`
-citrine `#f2c94c`, `games` emerald `#2e9e5b`, each with an `icon` key of the
-same name (`AreaIcon.jsx`: a running figure, an open book, a chess knight).
-Text or an icon drawn ON an area colour takes `inkOn(color)` (`AreaIcon.jsx`):
-dark or white, whichever has the higher WCAG contrast. All three area colours
-take dark ink (white on citrine is 1.6:1). Every row and every part carries that area and colour, so the look
-of a gem always means the same thing on an unlabeled overview.
-
-A rule whose own id equals a default row id (a rule called `reading` that sits
-in no default row) keeps that id for its own row, and the default merged row
-takes `<id>-all` (`reading-all`), wherever the two sit in the rules. An
-explicit `gem.category` is a literal row id and joins whichever row has it.
-
-| Category field | Holds |
-|---|---|
-| `id` | the row id |
-| `label` | the row's name |
-| `cadence` | `contest` (`ring-contest`, `activity-contest`), `milestone`, else `weekly`; the first rule's |
-| `group` | the section id |
-| `area` | `move`, `school` or `games` |
-| `color` | the area's gem colour |
-| `parts[]` | one per rule in the row: `{ruleId, label, cadence, area, color, activity}`, the row's area and colour. `activity` is the rule's `match.activity`, else null, so a surface can tell whether its own gem is on offer (the piano passage board reads it for `piano-piece`) |
-
-**A cell** is one learner in one row:
-
-| Cell field | Holds |
-|---|---|
-| `state` | the best of the row's lines: `won`, `earned`, `leading`, `pending`, `unknown`, `none`, `disabled` |
-| `progress` | `{have, need}` of the row's first pending line that has one, else null |
-| `week` | gems earned in the row this week |
-| `held` | `week`, plus a contest gem while they lead it |
-| `lifetime` | payout gem entries for the row's rules, less grown-up reversals (`lifetimeGemsByRule`); never under `week` |
-| `note` | the note of the line that set `state` |
-| `streak` | `{have, need, left, reach, ruleId}`: the pending day-count nearest done (highest `have / need`), else null |
-| `parts[]` | one per rule in the row, below |
-
-A cell can be `earned` and still carry a `streak` when its row folds two rules
-(a book finished, the reading days still running).
-
-| Part field | Holds |
-|---|---|
-| `ruleId`, `label`, `cadence`, `color` | the rule, as in the category's `parts` |
-| `state` | this rule's own state |
-| `week`, `lifetime` | this rule's gems this week and in all |
-| `progress` | `{have, need}` or null |
-| `left`, `reach` | set only while the part is `pending` with a `progress`; see below |
-| `lastDay` | the last day a day-count rule can be worked on (the end `left` is counted to); null for other kinds and for a rule with no line this week |
-| `days[]` | `{day, state}` with `done` or `short`; day-count kinds only (`ring-days`, `activity-days`, `week-met`, `debrief-week`). For `ring-days` / `activity-days` `short` is a day with some, under the mark. For green week a day is `done` when its verdict is `met` and `short` only once it is settled (before today) and not met; for debrief week `done` is completed (late counts) and `short` is missed or rejected. Open and excused / exempt days are not listed |
-| `items[]` | `{day, label}`: the milestone achievements paid this week |
-| `score` | a contest's standing, else null: `mine` / `best` (raw scores; `best` only when someone leads), and for display `value` + `unit` (`rings`; `rings-vs-usual` — rings over (+) or under (−) the four-week average, whole rings; `seconds` — a race time on a distance course; `metres` — a distance on a timed course; else `points`), `course` (the race's course label, else null) and `standings[]` `{learnerId, name, value, leader}` for the whole roster, best first. A leader holds the top score and only a score above 0 leads. Race values come from the fitness achievement provider (`race` standings carry `value`/`unit` and the contest its `course`), passed through the evaluator's evidence; nothing on screen ever shows the raw score |
-| `note` | the line's note |
-
-**Green week and debrief week are day-counts.** `week-met` and `debrief-week`
-lines carry `progress` like the other day-counts, so the board draws them as a
-segmented gem in a ring. Green week: one segment per weekday (Monday to
-Friday) inside the rule's dates, less every weekday a day-off tier excuses
-(`week.excusedDays` from the school evidence, future days included, so a
-Thanksgiving Thursday drops out on Monday) and every day the grid marks
-`exempt`; weekend days (`greenWeek: false` on the day facts) never count. A
-segment fills when the day is `met`. Debrief week: one segment per owed day, less `excused` days; a
-segment fills when that day's debrief is `completed` (late counts). Both earn
-only as before (green week also needs the term grid's week row `met` or
-`exempt`), and both go `none` — a blank cell — as soon as a settled day is not
-green or a debrief is missed or rejected. While pending, `left` is the days
-still needed (`need − have`, all of them) and `reach` is `on-track`; these
-kinds' `lastDay` is Friday.
-
-**Reach.** `left` is the study days the rule can still be worked on. The count
-starts at today or the week's first day, whichever is later, and runs through
-the rule's last day: Saturday (Monday + 5, when the ring award week closes) for
-`ring-days`, the school week's last day for `activity-days`. Both ends are
-clamped to the rule's `effective` dates; the clamped end is the part's
-`lastDay`. Today is included unless it already counted. With `short = need − have`:
-
-| `reach` | When |
-|---|---|
-| `on-track` | `short < left` |
-| `tight` | `short = left`: every day left is needed |
-| `out` | `short > left` |
-
-**Totals** per learner: `week` is the gems they hold this week — earned, plus
-the contest gem while they lead it, the same figure as the agenda card's gem
-count — `earned` only the earned ones, and `lifetime` the wallet's gem balance.
-
-**Building it.** `GemBoardService` (`application/GemBoardService.mjs`) reads the
-same preview the payouts use, plus the ledger per learner; the pure fold is
-`domain/earnings/gemBoard.mjs`. Logged `economy.gems.board.read` (debug),
-`economy.gems.lifetime-unavailable` (warn). Catalog `off` → an empty board with
-`mode: 'off'`. The preview shares one achievement read a minute across polled
-surfaces; `?fresh=1` (the overlay always passes it) reads now and replaces the
-shared copy, so a race that just landed shows at once.
+[Weekly rewards](rewards.md) defines the six reward types, dated settings, draw,
+settlement, and the shared School, Fitness and Piano response.
 
 #### Kept boards and what drops them
 
-The finished board, with the priced week it folded, is kept and handed to the
-next readers (as copies) until something changes it. It is a **display**
-answer: payouts, the week close, the bank's labels, School's printed prices and
-the admin's what-if all price through `EarningsPreviewService` themselves and
-never read it.
-
-- **Key:** the week asked for (none = today's study day, so the study-day
-  boundary starts a new board), the earn-rules revision (a rules or rates edit
-  is seen at once) and the catalog mode. At most 8 boards are kept. The key
-  does **not** include the roster: a learner added to or removed from the
-  School roster shows at the next drop or within the 60 s backstop.
-- **Dropped by evidence:** `watchGemBoardEvidence`
-  (`composition/earnings.mjs`, `GEM_BOARD_EVIDENCE_TOPICS`) drops every kept
-  board, and the preview's minute-shared achievement copy, on
-  `economy.coins-changed`, `school`, `omr`, `school.session.outcome-recorded`,
-  `school.completion.state-observed`, `school.card-ladder.day-complete`,
-  `school.language.day-complete`, `school.assignments.changed`,
-  `piano.lesson.completed`, `piano.school-challenge.completed`,
-  `fitness.session.ended`, `fitness.school-attempt.accepted`, `.assessed`
-  and `state-gates` (a ring earned mid-workout moves the week's ring silver,
-  and the Portal re-reads on it; computing a board never observes a gate, and
-  a drop never starts a computation, so this cannot loop). Internal
-  subscribers run before the WebSocket broadcast, so a screen that re-reads on
-  the event never gets the old board.
-- **Dropped by writers that announce nothing:** `createEvidenceChangedHook`
-  (`composition/earnings.mjs`) is built in `app.mjs` before the writers and
-  bound to the runtime's `onEvidenceChanged` once it exists (which also drops
-  the shared achievement copy). Each writer gets the callback through its
-  composition and calls it after a successful write, never failing the write:
-  a cycle race saved (`CycleRaceService`), a new Skyline Glider
-  or Invaders run (`SkylineGliderRunService`, `SkylineInvadersRunService`), a
-  Reflex Ball run saved, verified or voided (`ReflexBallRunService`), a workout saved or deleted
-  (`FitnessSessionOperations` → `createSessionsChangedFanout`), a board game
-  saved per player or archived (`DataServicePianoGameRepository`, the chess
-  archive `createChessArchiveStore`), a rung reached (`PianoRungLog`), a piece,
-  Silver, Gold or Polish entry (`PianoPieceLog`), and a piano challenge attempt
-  saved or voided (`YamlPianoAttemptStore`; practice attempts tell nothing).
-- **Backstop:** a board older than 60 s is computed again. It is a backstop,
-  not the main path: it covers hand edits, synced files and a writer not
-  listed above, and is the same minute the shared achievement copy already
-  allowed.
-- **Never overtaken:** a computation still running when evidence arrives
-  answers the readers that joined it but is not kept, and no later reader joins
-  it. An older computation that finishes after a newer one never replaces it.
-- **Joining:** readers arriving while a board is being computed wait for it
-  instead of starting their own.
-- **`?fresh=1` keeps its meaning:** it is never answered from a kept board and
-  never joins a computation another reader started (the piano picker looks
-  fresh the moment a game ends, with no settle). It reads the evidence now,
-  and what it read becomes the kept board for the shared readers after it.
-- A caller that passes its own priced `roster` (the fitness standings) folds it
-  on the spot; nothing is kept.
-
-Who asks fresh: the overlay when a person opens it, the fitness ceremony after
-a race, flight or workout, and the piano picker. The Portal's rewards cache
-(`schoolApi.gems`) re-reads in the background on every `school` and
-`state-gates` event and asks for the **shared** board: those same topics drop
-the kept board on the server first, and before 2026-12-01 its `fresh=1` re-read
-every achievement source on every School event.
-
-`economy.gems.board.read` (debug) says how each read was served (`served`:
-`computed`, `kept`, `joined`, or `given` for a caller's roster), with
-`fresh`, `ms`, `ageMs` for a kept board and, for a computation, `stages`:
-`rulesMs`, `rosterMs` (pricing every learner's week, achievements included),
-`lifetimeMs` (ledger history and wallet per learner) and `buildMs` (the fold).
-`economy.gems.board.invalidated` (debug) names the topic that dropped it.
-`GemBoardService.stats()` returns `{computed, kept, joined, invalidations, size}`.
-
-**Measured** on a copy of the household's data, one process, 4 learners, a
-loaded host (load average 12–16), through the earnings router on a local port
-(before → after, 2026-12-01):
-
-| Read | Before | After |
-|---|---|---|
-| First Portal pair (`/preview` + `/gems`) after a start | 4.7 s | 1.6 s |
-| Portal pair, repeated | 548 ms p50, 825 ms worst | 11 ms p50, 17 ms worst |
-| Portal pair after a coins-changed fact | 480 ms p50 | 304 ms p50 |
-| `/gems` shared, repeated | 195 ms | 5 ms |
-| `/gems?fresh=1`, repeated | 390 ms | 311 ms |
-| Burst: two Portal pairs and a fresh overlay together | 847 ms p50, 895 ms worst | 599 ms p50, 669 ms worst |
-
-The first read after a start no longer parses a learner's whole piano attempt
-history a second time: the piano achievements share the piano module's attempt
-store, piece log and medallion log (`createPianoModule` returns them), already warm
-from the kiosk. Skyline Glider runs are parsed once per file change
-(`YamlSkylineGliderRunDatastore`, ~50 ms → ~12 ms per fresh read). What a
-fresh read still costs is mostly the School term grid's live days (~30 ms) and
-the fitness achievements' session listings (the lifetime ring walk lists every
-session, ~45 ms), owned by those modules. In production the same reads took
-5–12 s at p50 because they queued behind other work on a stalled event loop
-(`system.event-loop.lag` max 2–23 s in those minutes); a kept board takes them
-off that queue.
-
-**The overlay** is `frontend/src/lib/economy/GemBoard/GemBoard.jsx`, shared by
-the fitness ring chart (`FitnessMomentum`: each card's purse, and the
-headline's **Gems** chip; the garage pads drive it through `useGamepadKeys`)
-and the school agenda (the board header's **Gems** door and each card's gem
-door), with a This week / Last week switch in the header. It draws one line
-per child in roster order and one column per gem row. The columns are gathered
-into their sections, each a tinted block under its name, and every column's
-name leans over it at -40°, bold and a step larger than body text, on one
-line, never wrapped or broken mid-word; the name row's height and the room
-past the last column are measured, so no name is cropped. The
-child's gem count closes the line: `totals.week`, the gems held (earned plus a
-lead), which is exactly the whole gems drawn on that line. Its heading names
-the week whose cells are on screen ("This week" / "Last week"), taken from the
-board in hand, so it does not change until the other week's read lands. The
-header carries a legend in the same two looks: a gem "Got it", a gem inside a
-ring of days "On the way".
-Everything on the board is about the week shown: the response's lifetime
-counts are not drawn anywhere.
-
-Everything inside the panel is sized in `em` from one font size. `useBoardFit`
-(`useBoardFit.js`) measures the board once it is drawn: the grid's resolved
-column tracks, how far the last slanted name leans past them (given back as
-the grid's right padding, `--gem-lean`), the tallest slanted name (the name
-row's height, `--gem-head`), the header and the panel's padding, all in `em`.
-Because everything is in `em`, that size does not depend on the font size, so
-one measurement gives the font size that fills 95% of the tighter screen
-dimension (clamped 12–40px). It re-measures when the fonts load, on resize, and
-when the board's columns or week change. The board never scrolls on the garage
-TV or a 1280×800 tablet. Until the first measurement the stylesheet's
-`clamp(12px, min(1.25vw, 2.3vh), 28px)` applies.
-
-**The highlighted child** (the child the board was opened for, or the one ↑/↓
-moved to) has one bar behind the whole line (`.gem-board__lane`), drawn the
-same in the outline and on the loaded board. The bar reaches `--gem-lane-out`
-(0.5em) past the grid on both sides, the same clearance it has above and below
-the avatar. The grid sits in a scroll box (`.gem-board__body`), and a scroll
-box cuts its contents at its padding edge, so the body is widened by the same
-amount on each side (a negative margin with equal padding, into the panel's
-own side padding). The grid does not move and the bar's rounded ends are drawn
-whole. `--gem-lane-out` has to stay below the panel's side padding (1em), or
-the panel's own `overflow: hidden` cuts the bar instead.
-
-Each cell is one glyph (`GemGlyph.jsx`) and is exactly one of three things:
-a blank cell, a whole gem, or a whole gem inside a ring of days. A gem is
-blank or full — never cut, sliced, greyed or see-through (the owner's rule);
-the ring alone shows how far a day-count has got. A gem is a
-plain stone in its area's colour: no icon on its face (the area is its colour;
-the section headers carry the area icons, and the family card's Gems chip is
-the colour legend). The first matching look wins:
-
-| Look | When | Draws |
-|---|---|---|
-| `lit` | `week > 0`, or `earned` / `won` | the whole gem, filling the cell; inside the ring too if a day-count is still in reach |
-| `holding` | `leading` | the whole gem, the same as earned: a lead is a gem while it lasts, and moves when the lead does. It outranks a running day-count in the same row (the ring is still drawn around it) |
-| `streak` | a day-count with at least one day done whose `reach` is not `out` | a ring of `need` segments (done days in the rule's colour, days to go a neutral outline) around the **whole, solid gem in the area's colour** (the same stone as an earned one, a step smaller). No words and no hue for status |
-| `unknown` | the evidence could not be read | a blank cell (the `aria-label` and the detail box still say `can’t tell yet`) |
-| `off` | `disabled` | a muted `–` |
-| `none` | anything else, including a day-count not begun, one out of reach, and a gem still open | a blank cell |
-
-A `lit` or `holding` gem carries a `×n` badge when the cell holds more than one
-gem: `max(week, held)`, so a row that folds a won personal best with a held
-contest lead reads `×2`. A gem with a ring around it is drawn smaller, inside
-it; a gem without one fills the cell. Nothing on the board is see-through or
-clipped (the stylesheet test pins it: no `opacity`, no `clip-path`); nothing is
-animated or amber, and status is never a hue. A cell carries no numerals but
-the `×n` badge; day counts and scores live in the detail box. Nothing marks
-failure: a gem not earned is a blank cell, never a cross. Each cell's
-`aria-label` says the same in words ("3 of 5 days, on track"; a lead held in a
-row that also counts days reads "leading, and 2 of 4 days, on track").
-
-**Opening without a jump.** Each read of this week's board leaves its outline
-in the browser (`localStorage` `dayside.gemBoard.shape.v1`: the learners, the
-sections and the gem columns, no cells or totals; `boardShape`). The next
-opening on that screen draws the outline at once, at the board's full size,
-with every cell blank and empty totals (`aria-busy`, nothing to press), and the
-gems fill in when the read lands. A screen's first opening has no outline and
-says "Loading…". If the read brings more children or columns than the outline
-had, the board grows to fit and the new outline is kept. An outline that
-cannot be read is ignored.
-
-Better than the outline: each read of this week's board is also kept whole
-(`kioskCache.js`, `localStorage` `dayside.cache.gemBoard.board:<surface>`,
-schema version 1, keyed by the board's week, capped at 256 KB). An opening in
-the same week paints that last good board at once — real gems, real totals —
-and the fresh read replaces it in place when it lands (stale-while-revalidate;
-a fresh payload always wins). A kept board from another week, or another
-schema version, is dropped and never drawn: a new week opens on the outline,
-so a gem from last week never shows as held this week. Cache hits, misses and
-stale drops log `kiosk-cache.*` at debug. Every storage read and write is
-guarded; blocked storage is a miss.
-
-**The panel never moves once shown.** The fit (`useBoardFit.js`) is locked
-for an opening per board shape (who, which columns, their names) and screen
-size: the first fit applied stays until the board closes, its shape changes or
-the screen is resized, so the outline, the cached board and the fresh board
-are one size, and late font loads or a slightly different measurement do not
-snap the panel. Each measurement is kept (`dayside.gemBoard.fit.v1`, by shape
-and screen size) and the next opening applies it before its first paint
-(`gem-board.fit-cached`; a measurement that differs from the held fit logs
-`gem-board.fit-held` and is used from the next opening). The detail box opens
-over the panel at its final size; it has no loading state.
-
-The ring takes the colour of the rule whose days it counts: the part named by
-`streak.ruleId`, else the row's colour. The detail box's day strip uses the
-same part colour, so the two always match.
-
-**The detail box** (`GemDetail.jsx`). A cell is a button when its detail would
-have something to say, however it looks at a glance: at least one part that is
-not `disabled` and is either in a state other than `none` or has days, items
-or a score (`detailParts`, the one rule the board and the box share). So a
-blank-looking cell still opens for a contest score that is not the lead or a
-day-count that fell short; a cell whose rules are all off, or with nothing
-this week, does not.
-
-It is read across a garage by children, so every number goes out with its
-unit and every status is words: never a raw score, never a bare weekday, no
-translucency (the board behind is covered by a solid shade), no status hues.
-The head is the area's badge (a disc in the area colour with its icon in
-`inkOn` ink), the row's name large, then the child and what the cell holds
-("Ann · 2 gems this week", "Holding 1 gem while leading", "1 gem this week,
-and 1 more while leading", "No gem yet this week" — no `×n` here), and a large
-close button. Below, one band per part: the rule's label (left out when the
-card shows a single part named like the row), a status line, and its body.
-Two tall bodies (two contests with standings, two day strips) sit side by
-side on a wider card instead of stacking past the screen.
-
-| Part | Shows |
-|---|---|
-| day-count | `2 of 5 days · 3 more to go` (`· 3 more to go, every day left` when tight, `· can’t make it this week` when out, `Earned!`), the week Monday → Sunday as seven named days (`Mon` … `Sun`): counted days filled in the part's colour with `inkOn` text, short days outlined, today ringed, days ahead dimmed, days after the part's `lastDay` closed (no outline), and a line in words: `Done on Monday and today` / `No days done yet` |
-| contest | one sentence saying who leads and with what: `Ann leads with 5:14 on Sprint 1500`, `Ann won with 410 rings`, `Ann and Ben are tied for first with 410 rings`, `Nobody is above their usual rings yet`; then the whole roster best first (rank, name, value — `5:14`, `1,260 rings`, `36 more` / `120 fewer` for most improved), the child's own row outlined in the area colour and each leader's rank filled. A child with no score this week reads `<name>: no score yet this week` |
-| milestone | this week's items, each with when in words (`New best on Sprint 1500` … `on Tuesday` / `yesterday` / `today`), or `None yet this week` |
-| other | `Earned!`, `Won!`, `Not finished yet`, `Not this week` |
-| `unknown` | `Can’t tell yet` |
-
-Formatting helpers (`formatMeasure`, `clockTime`, `contestHeadline`,
-`streakLine`, `doneLine`, `gemsLine`) are exported from `GemDetail.jsx` and
-tested there.
-
-| Input | Does |
-|---|---|
-| tap a cell | opens its detail |
-| ↑/↓ | moves the highlighted child |
-| ←/→ | moves a cursor along that child's gems in the order drawn; unset until first pressed (right lands on the first gem, left on the last). Left from the first or right from the last puts it away again, which gives Enter back to the week switch |
-| Enter | with the cursor on an openable cell, opens the detail; otherwise toggles this week / last week. Closes an open detail |
-| Escape | closes an open detail, else the board |
-| tap outside, × | closes the detail when open, else the board |
-
-Arrows do nothing while the detail is open. Switching week closes the detail
-and clears the cursor. Last week is asked for by this week's Monday, so
-its button is disabled, and Enter does nothing, until the first read lands.
-Closing the board drops the loaded board, the detail and the cursor.
-
-While the detail is open, focus sits on its close button and the grid behind
-it is `inert`; closing it returns focus to the cell it was opened from. The
-board is the one `aria-modal` dialog; the detail is a named dialog inside it. A gamepad surface hands its presses in as the same
-keys (D-pad, A = Enter, B = Escape). The board closes itself when idle.
-Browser events: `gem-board.open`, `gem-board.close` (`reason`, `dwellMs`),
-`gem-board.week-step`, `gem-board.load-failed`, `gem-board.detail-open`
-(`rowId`, `learnerId`, `via`: `tap` | `key`), `gem-board.detail-close`
-(`reason`: `tap` | `back` | `key` | `week`).
-
-**The gem ceremony** (`GemCeremony.jsx`, `useGemCeremony.js`,
-`gemCeremonyModel.js` beside the board) follows rules, not rows: it reads each
-cell's `parts`, so two rules folded into one row celebrate separately. A
-surface keeps a snapshot in localStorage under
-`dayside.gemCeremony.v2.<surface>`, per week:
-`{week, v: 2, parts: {learnerId: {ruleId: [state, week]}}}`. Each write also
-removes the earlier key `dayside.gemCeremony.<surface>`. It celebrates each
-part that now holds a gem it did not — `earned`, `won`, or a contest lead just
-taken (`leading`); a lead that becomes a win celebrates again, a lost lead
-never does. An award is
-`{learnerId, name, categoryId, ruleId, label, color, cadence, kind, count}`,
-with the rule's own label, cadence and colour. A surface with no snapshot for
-this week learns the board without celebrating, and a reload never replays an
-award. A part the board cannot read on one look (`unknown`) keeps the entry
-the snapshot already had for it, so a gem that reads again on the next look is
-not celebrated a second time.
-
-- Ordering rule for every surface (never during a live run; the piano is stricter): see [the ceremony ordering rule](../gaming/realtime-kit.md#the-ceremony-ordering-rule).
-- **Fitness** (`FitnessApp` global overlays): learns on load, then looks
-  (fresh) 1.5 s after `game-achievement-recorded` (a cycle race or a Skyline
-  Glider flight saved, `announceGameAchievement` in the [gaming real-time kit](../gaming/realtime-kit.md)) and after a workout ends;
-  shown after any coin ceremony, with the coin sound.
-- **Piano kiosk** (Games mode): the ceremony queue lives above the routes
-  and looks with a fresh read (`?fresh=1`) each time the picker is shown, so
-  arriving back from a game counts as "a game just ended". Its
-  `game-achievement-recorded` listener is attached only while the picker is
-  showing, and no piano game fires that event today.
-  The card renders only on the picker, never over a live game, and a ceremony
-  interrupted by opening a game shows again on return. Coin cue from
-  `frontend/src/lib/economy/coinCeremonyAudio.js`, primed on the first gesture.
-- **School Portal**: no ceremony since the personal reward chests replaced it
-  (2026-11). The chest reads the shared board through the rewards cache. (The
-  status board's `school:gems-look` window event, which nothing listened to,
-  was removed 2026-12-01.)
-- Events: `gem-ceremony.found`, `.none` (debug: a look that found nothing
-  new), `.shown`, `.dismissed` (`reason`), `.look-failed`.
+`RewardsBoardService` caches the priced roster and its projection together for
+up to 60 seconds per week, rules revision and mode. Evidence changes invalidate
+the cache. Concurrent reads can share a computation. A fresh request bypasses
+both cached and in-flight answers. The payout service always prices evidence
+independently.
 
 ## Payouts
 
@@ -1052,17 +608,10 @@ after a grown-up's yes: `market.md`, Chores. Payouts never touch them.
     Logged `economy.workout-earnings.query`.
   - `GET /api/v1/earnings/standings` (per learner: wallet silver, week rings,
     `gem: 'leading' | 'won' | null` from the `ring-contest` line, and `gems`:
-    the gems that learner HOLDS this week, rolled up by area from every
-    Gem Board row as `[{area, held, color}]` — `held` is the sum of the
-    area's cells' `held` (earned, plus a contest gem while leading: the gems
-    the board draws whole), `color` the area's own (`GEM_AREAS`), in
-    Move · School · Games order, only areas with `held > 0`; a running
-    day-count or a zero is never in it. `pearls` is a list of the same shape for
-    the week's earned pearls. Both empty,
-    with `economy.standings.gems-unavailable` logged, when the board cannot be
-    read). The standings price the roster once and hand it to the board
-    (`GemBoardService.board({roster})`), so one request reads each learner's
-    school week once.
+    decided contest wins grouped by area. Each joint holder counts once.
+    `pearls` groups the learner's earned Pearl amounts by area. A provisional
+    lead contributes to neither total. The standings reuse one priced roster.
+
   All read-only, `no-store`; with the catalog `off` they return no learners.
 - **The fitness coin ceremony** (`useWorkoutCoinCeremony`) reads only `/paid`.
   It looks when the screen loads (last 2 days, 5 sessions), when a workout closes,
@@ -1452,14 +1001,14 @@ built from `economyApi` (`composition/economyApi.mjs`).
   dry run (`GET /api/v1/school/self-service/learners/:id/next`, behind the
   Portal bank screen's ways to earn, the agenda tape's `Next: Math +2`
   and the piano lock's button) asks `rewardFor({learnerId, unit})` for
-  `{silver, gems}` or null. `createEconomyApi` hands School a late-bound thunk
+  `{silver, gems, pearls}` or null. `createEconomyApi` hands School a late-bound thunk
   (`economyApi.rewardFor`, passed by `lifecycle-runtime.mjs`); the earnings
   runtime binds it with `useSheetRewards(cachedSheetRewards(...))` once the
   preview exists. Until then, and whenever the answer is unclear, it is null and
   no surface shows an amount. The answer is `sheetReward`
   (`domain/earnings/sheetReward.mjs`) over the learner's current-week preview,
   from the same 60 s cache as the bank's labels. Reward labels on every surface
-  read `+N silver` / `+N gem(s)` from it.
+  use the applicable amounts. A worksheet completion cannot win a contest.
   - An amount only when the catalog is `live` (off and dry-run are null, without
     running a preview: dry-run coins are not real, and the digest says so), the
     school evidence is `ok`, and exactly one sheet-kind rule matches the unit.

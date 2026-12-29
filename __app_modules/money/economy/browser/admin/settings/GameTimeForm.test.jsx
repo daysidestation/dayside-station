@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 
-const api = vi.hoisted(() => ({ settings: { get: vi.fn(), draft: vi.fn(), discard: vi.fn(), save: vi.fn(), history: vi.fn(), rollback: vi.fn() } }));
+const api = vi.hoisted(() => ({ overview: vi.fn(), settings: { get: vi.fn(), draft: vi.fn(), discard: vi.fn(), save: vi.fn(), history: vi.fn(), rollback: vi.fn() } }));
 vi.mock('../economyAdminApi.js', () => ({ economyAdminApi: api }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ info() {}, debug() {}, warn() {}, error() {} }) }) }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
@@ -26,11 +26,18 @@ const previewPatch = async () => {
 };
 
 beforeEach(() => {
+  api.overview.mockResolvedValue({ ok: true, value: { roster: [{ person: 'kid', name: 'Kid', weeklySilver: 49 }] } });
   cleanup(); Object.values(api.settings).forEach((f) => f.mockReset());
   api.settings.get.mockResolvedValue(settingsValue(MARKET, { defaultsUsed: ['metered.blind_grace_ms'], config: { ...MARKET, metered: { ...MARKET.metered, blind_grace_ms: 90000 } } }));
 });
 
 describe('GameTimeForm', () => {
+  it('previews a personal rate against recent earnings and saves it in the metered area', async () => {
+    page();
+    fireEvent.change(await screen.findByLabelText('Kid'), { target: { value: '7' } });
+    expect(screen.getByText(/about 105 minutes/)).toBeTruthy();
+    expect((await previewPatch()).metered.silver_per_15_minutes).toEqual({ kid: 7 });
+  });
   it('edits warnings in minutes, co-op billing and the arcade, stored in ms', async () => {
     page();
     expect(await screen.findByText('On default: 90000 ms')).toBeInTheDocument();

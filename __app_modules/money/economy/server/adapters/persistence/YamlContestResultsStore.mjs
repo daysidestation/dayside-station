@@ -15,7 +15,7 @@
 import path from 'path';
 import yaml from 'js-yaml';
 import { ValidationError } from '#domains/core/errors/index.mjs';
-import { readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { listEntries, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { IContestResults } from "../../application/ports/IContestResults.mjs";
 
 const DIR = 'economy/contest-results';
@@ -23,6 +23,8 @@ const DIR = 'economy/contest-results';
 const isMonday = (day) => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day)
   && new Date(`${day}T00:00:00.000Z`).getUTCDay() === 1;
 const isWinners = (list) => Array.isArray(list) && list.length > 0 && list.every((id) => typeof id === 'string' && id);
+const validResult = (winners, silver) => (isWinners(winners) || (Array.isArray(winners) && !winners.length && isWinners(silver)))
+  && (silver == null || isWinners(silver));
 const isMap = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 
 export class YamlContestResultsStore extends IContestResults {
@@ -61,7 +63,7 @@ export class YamlContestResultsStore extends IContestResults {
     }
     if (!isMap(doc)) throw this.#unreadable(file, 'not a map of rules');
     for (const [ruleId, record] of Object.entries(doc)) {
-      if (!isWinners(record?.winners)) throw this.#unreadable(file, `"${ruleId}" names no winners`);
+      if (!validResult(record?.winners, record?.silverWinners)) throw this.#unreadable(file, `"${ruleId}" names no winners`);
     }
     this.#corrupt.delete(file);
     return doc;
@@ -79,10 +81,15 @@ export class YamlContestResultsStore extends IContestResults {
     return this.#load(this.#file(monday));
   }
 
-  async decide({ week, ruleId, contest = null, winners, gemLimit = null }) {
+  async weeks() {
+    return (listEntries(this.#configService.getHouseholdPath(DIR)) ?? [])
+      .filter(name => /^\d{4}-\d{2}-\d{2}\.yml$/.test(name)).map(name => name.slice(0, 10)).filter(isMonday);
+  }
+
+  async decide({ week, ruleId, contest = null, winners, gemLimit = null, silverWinners, prize }) {
     const file = this.#file(week);
     if (typeof ruleId !== 'string' || !ruleId) throw new ValidationError('a contest result needs a ruleId', { field: 'ruleId' });
-    if (!isWinners(winners)) throw new ValidationError(`contest ${ruleId} has no winners to record`, { field: 'winners' });
+    if (!validResult(winners, silverWinners)) throw new ValidationError(`contest ${ruleId} has no winners to record`, { field: 'winners' });
     const run = this.#writeChain.then(() => {
       const doc = this.#load(file);
       const held = Object.hasOwn(doc, ruleId) ? ruleId : contest && Object.keys(doc).find((id) => doc[id].contest === contest);
@@ -93,7 +100,9 @@ export class YamlContestResultsStore extends IContestResults {
         .filter(result => result.contest && result.winners.includes(id)).length >= gemLimit)) {
         throw new ValidationError('Weekly Gem limit reached. Reprice the contest.', { code: 'GEM_LIMIT_REACHED' });
       }
-      const record = { winners: [...new Set(winners)], at: this.#clock().toISOString(), ...(contest ? { contest } : {}) };
+      const record = {
+        ...(silverWinners ? { silverWinners: [...new Set(silverWinners)] } : {}),
+        ...(prize ? { prize } : {}), winners: [...new Set(winners)], at: this.#clock().toISOString(), ...(contest ? { contest } : {}) };
       saveYamlToPathAtomic(file, { ...doc, [ruleId]: record }, { durable: true });
       this.#logger.info?.('economy.contest-results.decided', { week, ruleId, contest, winners: record.winners });
       return { ruleId, ...record };

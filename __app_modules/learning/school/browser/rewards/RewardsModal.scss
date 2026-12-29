@@ -29,63 +29,9 @@
   &__week { margin: 0.2rem 0 0; color: var(--ds-text-mid); font-size: 0.9rem; }
   &__close { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; }
   &__close svg { width: 1.25rem; height: 1.25rem; }
-  &__totals {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.4rem;
-  }
-  &__totals > div {
-    display: grid;
-    grid-template-columns: auto minmax(0, auto);
-    justify-content: center;
-    align-items: center;
-    gap: 0.15rem 0.35rem;
-    padding: 0.5rem 0.25rem;
-    border: 1px solid var(--ds-border);
-    border-radius: 0.75rem;
-    background: var(--ds-surface);
-    text-align: center;
-  }
-  &__totals .coin-icon, &__totals .ring-icon { width: 1.5rem; height: 1.5rem; }
-  &__totals strong {
-    max-width: 100%;
-    font-size: clamp(1rem, 3vw, 1.8rem);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-  &__totals strong[data-unavailable='true'] { color: var(--ds-text-mid); font-size: 0.8rem; font-weight: 600; }
-  &__totals span { grid-column: 1 / -1; }
-  &__totals span, &__empty { color: var(--ds-text-mid); }
-  &__section-title { margin: 0.7rem 0 0.3rem; font-size: 1.1rem; }
-  &__section-title span { margin-inline-start: 0.5rem; color: var(--ds-text-mid); font-size: 0.85em; }
-  &__legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0 0 0.65rem; color: var(--ds-text-mid); }
-  &__legend:empty { display: none; }
-  &__legend > span { display: inline-flex; align-items: center; gap: 0.35rem; }
-  .area-icon { width: 1em; height: 1em; }
-  &__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(7rem, 13vw, 11rem)), 1fr));
-    gap: 0.5rem;
-  }
-  &__gem {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.5rem;
-    border-radius: 0.65rem;
-    background: var(--ds-surface);
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
-  &__gem-label { font-size: 0.875rem; }
-
   @media (max-width: 26rem) {
     &__header .piano-avatar { width: 2.25rem; height: 2.25rem; }
     h2 { font-size: 1.05rem; line-height: 1.15; }
-    &__totals > div { grid-template-columns: minmax(0, 1fr); justify-items: center; line-height: 1.2; }
-    &__totals .coin-icon, &__totals .ring-icon { width: 1.25rem; height: 1.25rem; }
-    &__legend { margin-bottom: 0.4rem; }
   }
 }
 

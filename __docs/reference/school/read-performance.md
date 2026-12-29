@@ -371,7 +371,7 @@ attempt listing above.
   the cost still grows with history.
 - **The first reads after a deploy are cold**: the Portal reconnects within
   seconds and the warm-up starts a minute after boot (measured 2–3.8 s for the
-  first board reads, 10.7 s for `/earnings/gems`; up to 7 s on 2026-12-01,
+  first board reads, 10.7 s for `/earnings/rewards`; up to 7 s on 2026-12-01,
   before the piano attempt parse got ten times cheaper). With a deploy every
   hour or so, this is where most slow board reads come from.
 - **Every session listing outside a cold read scope stats every session

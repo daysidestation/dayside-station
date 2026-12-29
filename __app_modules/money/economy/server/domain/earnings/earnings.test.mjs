@@ -22,7 +22,7 @@ const line = (out, id) => out.lines.find((l) => l.ruleId === id);
 
 describe('validateRuleset', () => {
   it('knows fourteen kinds, one per earning trigger', () => {
-    expect(RULE_KINDS).toEqual(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'debrief-day', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'milestone', 'activity-variety']);
+    expect(RULE_KINDS).toEqual(['unit', 'school-activity', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'debrief-day', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'milestone', 'activity-variety']);
   });
 
   it('normalizes a bare number reward to silver and fills defaults', () => {
@@ -59,7 +59,7 @@ describe('validateRuleset', () => {
 
   it('ships a default ruleset that validates', () => {
     const rs = validateRuleset(DEFAULT_RULESET);
-    expect(rs.rules.map((r) => r.kind)).toEqual(expect.arrayContaining(['section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest']));
+    expect(rs.rules.map((r) => r.kind)).toEqual(expect.arrayContaining(['school-activity', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest']));
   });
 });
 
@@ -69,8 +69,8 @@ describe('gems and pearls (awardsFrom)', () => {
   // Starts each rule at FROM unless it says otherwise or ended before it.
   const starting = (r) => (r.effective?.to < FROM ? r : { ...r, effective: { from: FROM, ...r.effective } });
   const award = (rules, users) => doc([].concat(rules).map(starting), { awardsFrom: FROM, users });
-  const contest = (over = {}) => ({ id: 'race', kind: 'activity-contest', match: { activity: 'race' }, tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, gem: { category: 'racing' }, ...over });
-  const standard = (over = {}) => ({ id: 'move', kind: 'ring-days', reward: { pearls: 1 }, gem: { category: 'moving' }, ...over });
+  const contest = (over = {}) => ({ id: 'race', kind: 'activity-contest', match: { activity: 'race' }, tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, award: { category: 'racing' }, ...over });
+  const standard = (over = {}) => ({ id: 'move', kind: 'ring-days', reward: { pearls: 1 }, award: { category: 'moving' }, ...over });
 
   it('keeps a fractional pearl reward, and still refuses gold', () => {
     expect(doc([standard()]).rules[0].reward).toEqual({ silver: 0, gems: 0, pearls: 1 });
@@ -139,7 +139,7 @@ describe('gems and pearls (awardsFrom)', () => {
   });
 
   it('a ring threshold pays neither, in the rule or a learner\'s own', () => {
-    const rings = { id: 'rings', kind: 'ring-threshold', gem: { category: 'rings' }, thresholds: [{ at: 100, reward: { silver: 1 } }] };
+    const rings = { id: 'rings', kind: 'ring-threshold', award: { category: 'rings' }, thresholds: [{ at: 100, reward: { silver: 1 } }] };
     for (const reward of [{ gems: 1 }, { pearls: 1 }]) {
       expect(() => award({ ...rings, thresholds: [{ at: 100, reward }] })).toThrow(/thresholds.*silver only/);
       expect(() => award(rings, { 'kid-a': { rules: { rings: { thresholds: [{ at: 100, reward }] } } } })).toThrow(/users\.kid-a.*silver only/);
@@ -147,18 +147,18 @@ describe('gems and pearls (awardsFrom)', () => {
   });
 
   it('every award has its own category', () => {
-    expect(() => award(standard({ gem: { label: 'Moving' } }))).toThrow(/gem\.category/);
-    expect(() => award([standard(), contest({ gem: { category: 'moving' } })])).toThrow(/"move" and "race".*"moving"/);
-    expect(() => award([standard(), contest({ reward: 1, gem: { category: 'moving' } })])).not.toThrow();
+    expect(() => award(standard({ award: { label: 'Moving' } }))).toThrow(/award\.category/);
+    expect(() => award([standard(), contest({ award: { category: 'moving' } })])).toThrow(/"move" and "race".*"moving"/);
+    expect(() => award([standard(), contest({ reward: 1, award: { category: 'moving' } })])).not.toThrow();
   });
 
   it('a contest has one gem, whatever its rules are called', () => {
-    const other = { id: 'other', gem: { category: 'other' } };
+    const other = { id: 'other', award: { category: 'other' } };
     expect(() => award([contest(), contest(other)])).toThrow(/"race" and "other" both pay a gem for the same contest \(activity-contest:race\)/);
     expect(() => award([contest({ kind: 'ring-contest' }), contest({ kind: 'ring-contest', ...other })])).toThrow(/same contest \(ring-contest\)/);
     expect(() => award([contest(), contest({ ...other, reward: 1 })], { 'kid-a': { rules: { other: { reward: { gems: 1 } } } } })).toThrow(/same contest/);
     expect(() => award([contest(), contest({ ...other, reward: 1 })])).not.toThrow();
-    expect(() => award([contest(), contest({ ...other, match: { activity: 'glider-score' } }), contest({ kind: 'ring-contest', id: 'rings', gem: { category: 'rings' } })])).not.toThrow();
+    expect(() => award([contest(), contest({ ...other, match: { activity: 'glider-score' } }), contest({ kind: 'ring-contest', id: 'rings', award: { category: 'rings' } })])).not.toThrow();
   });
 
   it('an award may be handed on at a week boundary, never within a week', () => {
@@ -170,7 +170,7 @@ describe('gems and pearls (awardsFrom)', () => {
       expect(() => award([make(until('2027-01-06'))])).toThrow(/effective\.to must be a Sunday/);
       expect(() => award([make(since('2027-01-07'))])).toThrow(/effective\.from must be a Monday/);
     }
-    expect(() => award([contest(until('2027-01-10')), contest({ ...since('2027-01-04'), gem: { category: 'other' } })])).toThrow(/same contest/);
+    expect(() => award([contest(until('2027-01-10')), contest({ ...since('2027-01-04'), award: { category: 'other' } })])).toThrow(/same contest/);
     // A rule that pays silver alone may start and end on any day.
     expect(() => award(standard({ reward: 1, effective: { from: '2026-12-30', to: '2027-01-07' } }))).not.toThrow();
   });
@@ -216,8 +216,8 @@ describe('gems and pearls (awardsFrom)', () => {
     expect(() => award(standard(), own('move', { gems: 1 }))).toThrow(/users\.kid-a.*cannot pay a gem/);
     expect(() => award(standard(), own('move', { pearls: 2 }))).toThrow(/users\.kid-a.*at most 1/);
     expect(() => award(contest({ reward: 1, tie: 'all' }), own('race', { gems: 1 }))).toThrow(/users\.kid-a.*split/);
-    expect(() => award(standard({ reward: 1, gem: undefined }), own('move', { pearls: 1 }))).toThrow(/gem\.category/);
-    expect(() => award([standard({ reward: 1 }), contest({ gem: { category: 'moving' } })], own('move', { pearls: 1 }))).toThrow(/"moving"/);
+    expect(() => award(standard({ reward: 1, award: undefined }), own('move', { pearls: 1 }))).toThrow(/award\.category/);
+    expect(() => award([standard({ reward: 1 }), contest({ award: { category: 'moving' } })], own('move', { pearls: 1 }))).toThrow(/"moving"/);
     expect(() => award(standard(), { 'kid-a': own('move', { pearls: 1 })['kid-a'], 'kid-b': own('move', { silver: 1 })['kid-a'] })).not.toThrow();
     expect(() => withUserOverride(award(standard()), 'kid-a', { rules: { move: { reward: { gems: 1 } } } })).toThrow(/cannot pay a gem/);
   });
@@ -794,7 +794,7 @@ describe('green week and debrief week count their days (a segmented gem)', () =>
 });
 
 describe('evaluateEarnings — pearls and shared gems', () => {
-  const contest = (id, over = {}) => ({ id, kind: 'ring-contest', tie: { silver: 'split', gems: 'split' }, reward: { silver: 5, gems: 1 }, gem: { category: id }, ...over });
+  const contest = (id, over = {}) => ({ id, kind: 'ring-contest', tie: { silver: 'split', gems: 'split' }, reward: { silver: 5, gems: 1 }, award: { category: id }, ...over });
   const rings = (n) => Array.from({ length: n }, (_, i) => ({ learnerId: ['kid', 'kid-b', 'kid-c'][i], rings: 20 }));
   const from = (day) => ({ effective: { from: day } });
   // `awardsFrom` is set past validation, so a week before it can be priced under a rule already in force then.
@@ -872,5 +872,25 @@ describe('evaluateEarnings — pearls and shared gems', () => {
     expect(line(out, 'rings')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0, pearls: 1 } });
     expect(out.totals).toEqual({ silver: 2, gems: 0, pearls: 3 });
     expect(out.pending).toEqual({ silver: 0, gems: 0, pearls: 0 });
+  });
+});
+
+describe('school activity Silver', () => {
+  const day = WEEK.from;
+  const run = (subject, programsDone, extra = {}, state = 'served') => evaluate(ruleset([
+    { id: 'each', kind: 'school-activity', match: { subject }, reward: 2 },
+  ]), { sectionDays: [{ day, state, subject, programsDone }], ...extra }).lines[0];
+
+  it('counts instances even before the section closes and ignores duplicate evidence', () => {
+    expect(run('english', ['book-log', 'book-log', 'story-time::a', 'story-time::b'], {}, 'obligated'))
+      .toMatchObject({ count: 3, amount: { silver: 6 } });
+  });
+  it('pays single scripture, leaves worksheets and debrief to their dedicated rules', () => {
+    expect(run('scripture', ['gratitude']).count).toBe(1);
+    expect(run('scripture', []).count).toBe(1);
+    expect(run('math', [], { units: [{ day, subject: 'math', unitId: '1' }] }).count).toBe(0);
+    expect(run('writing', ['school-debrief']).count).toBe(0);
+    expect(run('writing', ['school-debrief::a', 'printed-activity']).count).toBe(1);
+    expect(run('math', [], {}, 'excused').count).toBe(0);
   });
 });

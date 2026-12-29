@@ -16,7 +16,7 @@
  *   GET /workout/:sessionId                   → one workout's ring silver per learner in it
  *   GET /workout/:sessionId/paid              → what the bank actually minted for one workout, per learner (ledger entries; no projection)
  *   GET /standings                            → per learner: bank silver, week rings, gem
- *   GET /gems?week=YYYY-MM-DD[&fresh=1]       → the Gem Board: learners × gem categories
+ *   GET /rewards?week=YYYY-MM-DD[&fresh=1]       → the Rewards Board: learners × gem categories
  *                                               (kept until new evidence or 60 s; fresh: re-read
  *                                               the evidence now, never the kept board)
  *
@@ -26,16 +26,16 @@
 import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
-export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnings = null, gemBoard = null, logger = console } = {}) {
+export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnings = null, rewardsBoard = null, logger = console } = {}) {
   if (!earningsPreview?.preview || !earningsPreview?.roster) throw new Error('createEarningsRouter requires earningsPreview');
   if (!earnRules?.describe) throw new Error('createEarningsRouter requires earnRules');
   const router = express.Router();
   const weekOf = (req) => (typeof req.query.week === 'string' && req.query.week ? req.query.week : null);
 
   router.get('/preview', asyncHandler(async (req, res) => {
-    // A display read: the Portal asks for it beside /gems, so both share one priced week.
+    // A display read: the Portal asks for it beside /rewards, so both share one priced week.
     const week = weekOf(req);
-    res.set('Cache-Control', 'no-store').json(await (gemBoard?.pricedWeek ? gemBoard.pricedWeek({ week }) : earningsPreview.roster({ week })));
+    res.set('Cache-Control', 'no-store').json(await (rewardsBoard?.pricedWeek ? rewardsBoard.pricedWeek({ week }) : earningsPreview.roster({ week })));
   }));
 
   router.get('/preview/:learnerId', asyncHandler(async (req, res) => {
@@ -67,9 +67,9 @@ export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnin
     res.set('Cache-Control', 'no-store').json(await workoutEarnings.standings());
   }));
 
-  router.get('/gems', asyncHandler(async (req, res) => {
-    if (!gemBoard?.board) { res.status(503).json({ error: 'gem board unavailable' }); return; }
-    res.set('Cache-Control', 'no-store').json(await gemBoard.board({ week: weekOf(req), fresh: req.query.fresh === '1' }));
+  router.get('/rewards', asyncHandler(async (req, res) => {
+    if (!rewardsBoard?.board) { res.status(503).json({ error: 'rewards board unavailable' }); return; }
+    res.set('Cache-Control', 'no-store').json(await rewardsBoard.board({ week: weekOf(req), fresh: req.query.fresh === '1' }));
   }));
 
   router.use(errorHandlerMiddleware({ shape: 'string', logger }));

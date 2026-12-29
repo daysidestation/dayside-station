@@ -41,11 +41,11 @@ vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({
   default: () => log.logger, getLogger: () => log.logger,
 }));
 
-const gemBoard = vi.hoisted(() => ({ board: null }));
-const fetchGemBoardMock = vi.hoisted(() => vi.fn());
-vi.mock('../../../../../../../frontend/src/lib/economy/GemBoard/GemBoard.jsx', async (importOriginal) => ({
+const rewardsBoard = vi.hoisted(() => ({ board: null }));
+const fetchRewardsBoardMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../../../../../frontend/src/lib/economy/RewardsBoard/RewardsBoard.jsx', async (importOriginal) => ({
   ...(await importOriginal()),
-  fetchGemBoard: fetchGemBoardMock,
+  fetchRewardsBoard: fetchRewardsBoardMock,
 }));
 vi.mock('../../../../../../../frontend/src/lib/economy/coinCeremonyAudio.js', () => ({ playCoinCue: vi.fn(() => true), installCoinCueUnlock: vi.fn(() => () => {}) }));
 
@@ -231,8 +231,8 @@ beforeEach(() => {
   // Ended pass ids persist per learner (a reload must not reopen one); each
   // test starts with none.
   localStorage.clear();
-  fetchGemBoardMock.mockReset();
-  fetchGemBoardMock.mockImplementation(async () => gemBoard.board);
+  fetchRewardsBoardMock.mockReset();
+  fetchRewardsBoardMock.mockImplementation(async () => rewardsBoard.board);
   // Which physical kiosk this browser is. Captured from the launch URL and
   // persisted; the host reads it rather than stamping a shared literal.
   localStorage.setItem('piano.kioskDeviceId', 'yellow-room-tablet');
@@ -390,59 +390,57 @@ describe('Games mode', () => {
 
 describe('Games mode — gem ceremony', () => {
   const boardWith = (state, week) => ({
-    mode: 'on', week: 7,
-    categories: [{ id: 'piano', label: 'Piano', color: '#4488ff', cadence: 'weekly' }],
-    learners: [{ learnerId: 'learner1', name: 'Learner One' }],
-    cells: { piano: { learner1: { state, week } } },
+    mode: 'live', week: 7, learners: [{ learnerId: 'learner1', name: 'Learner One' }],
+    rewards: { personal: {}, gems: [{ id: 'piano', label: 'Piano', holders: ['learner1'], state: 'won' }] },
   });
 
   it('picker shows the gem ceremony for a gem earned since the last look', async () => {
-    localStorage.setItem('dayside.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
-    gemBoard.board = boardWith('earned', 1);
+    localStorage.setItem('dayside.rewardCeremony.v3.piano', JSON.stringify({ week: 7, v: 3, counts: { [JSON.stringify(['gems', null, 'piano'])]: 0 } }));
+    rewardsBoard.board = boardWith('earned', 1);
     renderGames();
-    expect(await screen.findByTestId('gem-ceremony')).toBeTruthy();
+    expect(await screen.findByTestId('reward-ceremony')).toBeTruthy();
   });
 
   it('a game route renders no ceremony and never looks at the board', async () => {
-    localStorage.setItem('dayside.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
-    gemBoard.board = boardWith('earned', 1);
+    localStorage.setItem('dayside.rewardCeremony.v3.piano', JSON.stringify({ week: 7, v: 3, counts: { [JSON.stringify(['gems', null, 'piano'])]: 0 } }));
+    rewardsBoard.board = boardWith('earned', 1);
     renderGames('/games/probe-game');
     await waitFor(() => expect(screen.getByTestId('probe-game')).toBeTruthy());
-    expect(fetchGemBoardMock).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('gem-ceremony')).toBeNull();
+    expect(fetchRewardsBoardMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('reward-ceremony')).toBeNull();
   });
 
   it('a ceremony interrupted by opening a game shows again on return to the picker', async () => {
-    localStorage.setItem('dayside.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
-    gemBoard.board = boardWith('earned', 1);
+    localStorage.setItem('dayside.rewardCeremony.v3.piano', JSON.stringify({ week: 7, v: 3, counts: { [JSON.stringify(['gems', null, 'piano'])]: 0 } }));
+    rewardsBoard.board = boardWith('earned', 1);
     renderGames('/games', 'guest', testConfig, ['/games/probe-game', '/games']);
-    const first = await screen.findByTestId('gem-ceremony');
+    const first = await screen.findByTestId('reward-ceremony');
     expect(first).toBeTruthy();
     fireEvent.click(screen.getByText('go:/games/probe-game'));
     await waitFor(() => expect(screen.getByTestId('probe-game')).toBeTruthy());
-    expect(screen.queryByTestId('gem-ceremony')).toBeNull();
+    expect(screen.queryByTestId('reward-ceremony')).toBeNull();
     fireEvent.click(screen.getByText('go:/games'));
-    expect(await screen.findByTestId('gem-ceremony')).toBeTruthy();
+    expect(await screen.findByTestId('reward-ceremony')).toBeTruthy();
   });
 
-  it('the picker looks with a fresh gem board read', async () => {
+  it('the picker looks with a fresh rewards board read', async () => {
     renderGames();
-    await waitFor(() => expect(fetchGemBoardMock).toHaveBeenCalled());
-    expect(fetchGemBoardMock.mock.calls.every(([, opts]) => opts?.fresh === true)).toBe(true);
+    await waitFor(() => expect(fetchRewardsBoardMock).toHaveBeenCalled());
+    expect(fetchRewardsBoardMock.mock.calls.every(([, opts]) => opts?.fresh === true)).toBe(true);
   });
 
   it('a dismissed ceremony does not repeat when the picker remounts', async () => {
-    localStorage.setItem('dayside.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
-    gemBoard.board = boardWith('earned', 1);
+    localStorage.setItem('dayside.rewardCeremony.v3.piano', JSON.stringify({ week: 7, v: 3, counts: { [JSON.stringify(['gems', null, 'piano'])]: 0 } }));
+    rewardsBoard.board = boardWith('earned', 1);
     const first = renderGames();
-    fireEvent.pointerDown(await screen.findByTestId('gem-ceremony'));
-    await waitFor(() => expect(screen.queryByTestId('gem-ceremony')).toBeNull());
+    fireEvent.pointerDown(await screen.findByTestId('reward-ceremony'));
+    await waitFor(() => expect(screen.queryByTestId('reward-ceremony')).toBeNull());
     first.unmount();
-    fetchGemBoardMock.mockClear();
+    fetchRewardsBoardMock.mockClear();
     renderGames();
-    await waitFor(() => expect(fetchGemBoardMock).toHaveBeenCalled());
+    await waitFor(() => expect(fetchRewardsBoardMock).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText('Tetris')).toBeTruthy());
-    expect(screen.queryByTestId('gem-ceremony')).toBeNull();
+    expect(screen.queryByTestId('reward-ceremony')).toBeNull();
   });
 });
 

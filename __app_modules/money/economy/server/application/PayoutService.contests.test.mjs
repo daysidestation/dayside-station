@@ -24,7 +24,7 @@ const KIDS = ['kid-a', 'kid-b', 'kid-c'];
 const WEEK = '2027-01-04';
 const TZ = 'America/Los_Angeles';
 const NOON = '2027-01-09T20:00:00.000Z'; // Saturday 12:00 local: the ring contest closes
-const award = (id, over) => ({ id, effective: { from: '2026-12-28' }, gem: { category: id }, ...over });
+const award = (id, over) => ({ id, effective: { from: '2026-12-28' }, award: { category: id }, ...over });
 const RULES = {
   awardsFrom: '2026-12-28',
   rules: [

@@ -1,3 +1,5 @@
+import { isPublicDisplay } from './isPublicDisplay.js';
+import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { useEffect, useState } from 'react';
 import { Center, Stack, Text, Title } from '@mantine/core';
 import { askToPair, isPairedScreen, openStationSession, pairingKey } from './stationSession.js';
@@ -13,7 +15,11 @@ export function pageAfterPairing(search) {
 }
 
 /** Shown on a screen being set up: a code for the owner to enter in Admin. */
-export default function PairPage({ go = path => window.location.assign(path) }) {
+export default function PairPage(props) {
+  return isPublicDisplay() ? <BootSurface /> : <PairBrowser {...props} />;
+}
+
+function PairBrowser({ go = path => window.location.assign(path) }) {
   const [state, setState] = useState({});
   useEffect(() => {
     let stopped = false;

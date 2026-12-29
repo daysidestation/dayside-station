@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Piano and board-game writers tell the economy's Gem Board their evidence
+// Piano and board-game writers tell the economy's Rewards Board their evidence
 // changed (`onEvidenceChanged`), and the piano achievement provider reads the
 // same week whether it shares the piano module's stores or builds its own.
 import { describe, it, expect, vi, afterEach } from 'vitest';

@@ -414,13 +414,9 @@ export function earningsByLearner(payload) {
     const week = learner.windows?.school ?? payload?.windows?.school ?? {};
     out[learner.learnerId] = {
       silver: totals.silver,
-      // GEMS ARE THE PROVISIONAL CURRENCY: the gems a child HOLDS this week,
-      // including the ring contest's gem while they lead it (the preview files
-      // that one under `pending` until Saturday noon). One number — it used to
-      // read "0 +1", the held gem drawn as a faded afterthought to a zero.
-      // Pending SILVER is not shown: silver is what was earned (2026-10-21).
+      // A lead is provisional. A shared contest counts once for each holder.
       gems: (Number.isFinite(totals.gems) ? totals.gems : 0)
-        + (Number.isFinite(learner.pending?.gems) ? learner.pending.gems : 0),
+        + (learner.lines ?? []).filter(line => line.status === 'earned' && line.sharedGem).length,
       from: week.from ?? null,
       to: week.to ?? null,
       // What the week has earned so far, line by line, for the bank screen's unpaid-week list.

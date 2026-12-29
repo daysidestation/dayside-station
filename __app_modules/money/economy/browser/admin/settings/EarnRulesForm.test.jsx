@@ -85,7 +85,7 @@ describe('EarnRulesForm', () => {
   it('keeps a tie map, a pearl reward and awardsFrom through an edit and save', async () => {
     const tie = { silver: 'all', gems: 'split' };
     const rules = [
-      { id: 'race', label: 'Race', kind: 'activity-contest', match: { activity: 'race' }, reward: { silver: 2, gems: 1 }, tie, gem: { category: 'racing', group: 'games' } },
+      { id: 'race', label: 'Race', kind: 'activity-contest', match: { activity: 'race' }, reward: { silver: 2, gems: 1 }, tie, award: { category: 'racing', group: 'games' } },
       { id: 'variety', label: 'Variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 4, reward: { silver: 0, gems: 0, pearls: 1 } },
     ];
     api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, awardsFrom: '2026-12-28', rules }, kinds: [...KINDS, 'activity-contest', 'activity-variety'] } });
@@ -107,7 +107,7 @@ describe('EarnRulesForm', () => {
     expect(doc.rules[1]).toMatchObject({ count: 5, reward: { silver: 3, pearls: 1 } });
   });
 
-  it('fixes what the server refuses: pearls, the gem row and a tie per currency', async () => {
+  it('fixes what the server refuses: pearls, award metadata and a tie per currency', async () => {
     const race = { id: 'race', label: 'Race', kind: 'activity-contest', match: { activity: 'race' }, reward: { silver: 2, gems: 0 }, tie: 'all' };
     const rules = [
       { ...race }, { ...race, id: 'maze', label: 'Maze', tie: { silver: 'split', gems: 'all', pearls: 'none' } },
@@ -124,7 +124,7 @@ describe('EarnRulesForm', () => {
     expect(field('move', 'silver tie')).toBeNull();
     type('move', 'pearls', '1');
     type('move', 'category', 'moving');
-    type('move', 'gem label', 'Moving');
+    type('move', 'award label', 'Moving');
     type('race', 'gems', '1');
     type('race', 'category', 'racing');
     pickTie('race', 'gems', 'split');
@@ -133,10 +133,10 @@ describe('EarnRulesForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
     const [r, maze, hill, move] = api.earnRules.replace.mock.calls[0][0].rules;
-    expect(r).toMatchObject({ tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, gem: { category: 'racing' } });
+    expect(r).toMatchObject({ tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, award: { category: 'racing' } });
     expect(maze.tie).toEqual({ silver: 'split', gems: 'split', pearls: 'none' });
     expect(hill.tie).toBe('all');
-    expect(move).toMatchObject({ reward: { pearls: 1 }, gem: { category: 'moving', label: 'Moving' } });
+    expect(move).toMatchObject({ reward: { pearls: 1 }, award: { category: 'moving', label: 'Moving' } });
   });
 
   it('sets and clears when a rule starts and ends, and says which days an award needs', async () => {

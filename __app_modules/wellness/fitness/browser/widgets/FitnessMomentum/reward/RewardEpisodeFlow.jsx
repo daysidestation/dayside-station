@@ -14,7 +14,7 @@
 // Drawn as one solid full-screen sheet over the home view, the way the Gem
 // Board opens from the same card: no translucency, every episode on screen at
 // once, each a picture-button with a small play disc. Touch, keyboard and the
-// garage pads (through `keyRef`, as the Gem Board) all drive it.
+// garage pads (through `keyRef`, as the Rewards Board) all drive it.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconDeviceTv, IconHeartbeat, IconLock, IconPlayerPlayFilled, IconX } from '@tabler/icons-react';

@@ -427,6 +427,21 @@ export class ConfigService {
     return this.#config.households?.[hid]?.devices ?? {};
   }
 
+  // The household editor writes the default household's device file. Only
+  // presentation overrides are hot-reloadable. Hardware, credentials and
+  // grants still follow their own boot and enrollment lifetimes.
+  noteStationOverrides(saved) {
+    const household = this.#config.households?.[this.getDefaultHouseholdId()];
+    const current = household?.devices?.devices;
+    if (!current) return;
+    const devices = { ...current };
+    for (const [id, record] of Object.entries(saved)) {
+      if (!Object.hasOwn(current, id) || !current[id] || !record || !Object.hasOwn(record, 'station')) continue;
+      devices[id] = { ...current[id], station: structuredClone(record.station) };
+    }
+    household.devices = { ...household.devices, devices };
+  }
+
   /**
    * Get a specific device config, or the settings of a device's further screen by its page id
    * @param {string} deviceId - Device ID (e.g., 'office-tv', 'piano')

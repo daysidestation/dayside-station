@@ -4,6 +4,8 @@ import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { ScreenVolumeProvider } from '../providers/ScreenVolumeProvider.jsx';
 import { getActionBus } from '../input/ActionBus.js';
+import { useStationConnection } from './useStationConnection.js';
+import { useStationHealth } from './useStationHealth.js';
 import { useStationConfig } from './useStationConfig.js';
 import { observeGeometry } from './geometry.js';
 import { attachStationInput } from './input.js';
@@ -22,22 +24,38 @@ export function StationApp(props) {
   return <Owner {...props} />;
 }
 
-function Owner({ config = empty, rootProps = empty, rootRef, inputHealthyRef, children }) {
-  const { kind = 'station', deviceId = null, screen, volume, audio } = config;
+function Owner({
+  config = empty, kind = config.kind ?? 'station', deviceId = config.deviceId ?? null,
+  rootProps = empty, rootRef, inputHealthyRef, children,
+}) {
+  const { screen, volume, audio } = config;
   const settings = useStationConfig(kind, deviceId, config);
   const { values } = settings;
   const localRoot = useRef(null);
   const root = rootRef ?? localRoot;
-  const [geometry, setGeometry] = useState(null);
+  const [bounds, setGeometry] = useState(null);
   useLayoutEffect(() => observeGeometry(root.current, setGeometry), [root]);
+
+  const { width, height } = values.resolution ?? empty;
+  const geometry = useMemo(() => {
+    if (!bounds) return null;
+    const scale = width && height && bounds.layout.width && bounds.layout.height
+      ? Math.min(bounds.layout.width / width, bounds.layout.height / height) : 1;
+    return { ...bounds, scale };
+  }, [bounds, width, height]);
 
   // Hardware selectors come only from the host's original input declaration.
   const { keyboard_id, gamepad_index } = config.input ?? empty;
-  const type = values.input?.type ?? values.input?.types?.[0] ?? (config.input === null ? null : 'keyboard');
+  // Stable across equivalent config refreshes, including diagnostics changes.
+  const typeList = values.input?.types?.join(',') ?? values.input?.type ?? (config.input === null ? '' : 'keyboard');
   const tap = values.input?.gestures?.tap;
-  const input = useMemo(() => type && ({
-    type, keyboard_id, gamepad_index, gestures: tap ? { tap } : undefined,
-  }), [type, keyboard_id, gamepad_index, tap]);
+  const input = useMemo(() => {
+    if (!typeList) return null;
+    const types = [...new Set(typeList.split(','))];
+    return { type: types[0], types, keyboard_id, gamepad_index, gestures: tap ? { tap } : undefined };
+  }, [typeList, keyboard_id, gamepad_index, tap]);
+  const [attachment, setAttachment] = useState(null);
+  const inputHealth = !input ? 'disabled' : attachment?.input === input ? attachment.status : 'pending';
 
   // Keep a running adapter (and its held keys) when diagnostics alone change.
   const trace = useRef(null);
@@ -47,29 +65,38 @@ function Owner({ config = empty, rootProps = empty, rootRef, inputHealthyRef, ch
     repeat: (...args) => trace.current?.repeat(...args),
   }), []);
   useEffect(() => {
-    trace.current = createInputTrace({ stationId: kind, appId: kind, enabled: values.diagnostics });
+    trace.current = createInputTrace({ stationId: kind, appId: kind, deviceId, enabled: values.diagnostics });
     return () => { trace.current.dispose(); trace.current = null; };
   }, [kind, deviceId, values.diagnostics]);
   useEffect(() => {
     if (inputHealthyRef) inputHealthyRef.current = false;
+    setAttachment(null);
     if (!input) return;
     let manager;
     try {
       manager = attachStationInput(root.current, getActionBus(), input, forwarding);
     } catch {
       // Screen's independent rescue listener stays armed even on attachment failure.
+      setAttachment({ input, status: 'failed' });
       return;
     }
     let live = true;
     manager.ready.then(() => {
-      if (live && inputHealthyRef) inputHealthyRef.current = manager.adapter?.isHealthy?.() ?? true;
-    }).catch(() => { if (live && inputHealthyRef) inputHealthyRef.current = false; });
+      if (!live) return;
+      const healthy = manager.isHealthy?.() ?? manager.adapter?.isHealthy?.() ?? true;
+      if (inputHealthyRef) inputHealthyRef.current = healthy;
+      setAttachment({ input, status: healthy ? 'ready' : 'failed' });
+    }).catch(() => {
+      if (live) setAttachment({ input, status: 'failed' });
+    });
     return () => {
       live = false;
       if (inputHealthyRef) inputHealthyRef.current = false;
       manager.destroy();
     };
   }, [root, input, forwarding, inputHealthyRef]);
+
+  useStationHealth({ kind, deviceId, geometry, input, inputHealth, enabled: values.diagnostics });
 
   const masterPolicy = useMemo(() => ({
     defaultLevel: values.audio?.level,
@@ -78,7 +105,8 @@ function Owner({ config = empty, rootProps = empty, rootRef, inputHealthyRef, ch
     volume: values.controls?.volume,
     mute: values.controls?.mute,
   }), [values.audio, values.controls]);
-  const content = <Services config={config} geometry={geometry} settings={settings} input={input}>{children}</Services>;
+  const content = <Services kind={kind} config={config} deviceId={deviceId} geometry={geometry}
+    settings={settings} input={input} inputHealth={inputHealth}>{children}</Services>;
   const props = typeof rootProps === 'function' ? rootProps(values) : rootProps;
   return <div {...props} ref={root} data-station={kind} data-orientation={geometry?.orientation} style={{
     width: '100%', height: '100%', ...props.style,
@@ -86,6 +114,7 @@ function Owner({ config = empty, rootProps = empty, rootRef, inputHealthyRef, ch
     '--station-height': geometry && geometry.layout.height + 'px',
     '--station-visible-width': geometry && geometry.visible.width + 'px',
     '--station-visible-height': geometry && geometry.visible.height + 'px',
+    '--station-scale': geometry?.scale,
     '--station-dpr': geometry?.dpr,
     '--station-safe-top': 'env(safe-area-inset-top, 0px)',
     '--station-safe-bottom': 'env(safe-area-inset-bottom, 0px)',
@@ -105,8 +134,8 @@ function Owner({ config = empty, rootProps = empty, rootRef, inputHealthyRef, ch
   </div>;
 }
 
-function Services({ config, geometry, settings, input, children }) {
-  const { deviceId, canControl, ports } = config;
+function Services({ kind, config, deviceId, geometry, settings, input, inputHealth, children }) {
+  const { canControl, ports } = config;
   const { apply, deviceId: mixDeviceId } = useMix();
   const domain = Boolean(config.deviceMix);
   const [owner, setOwner] = useState(null);
@@ -133,7 +162,16 @@ function Services({ config, geometry, settings, input, children }) {
     }
     return result;
   }, [binding, ports, policy, audio]);
-  const value = { geometry, settings, controls, input };
+  const connection = useStationConnection();
+  useEffect(() => getActionBus().subscribe('display:volume', payload => {
+    const command = payload?.command;
+    if (command === 'mute_toggle' && policy?.mute !== false) {
+      void apply({ channel: 'master', toggleMute: true }, 'local-key');
+    } else if ((command === '+1' || command === '-1') && policy?.volume !== false) {
+      void apply({ channel: 'master', step: Number(command) }, 'local-key');
+    }
+  }), [apply, policy?.volume, policy?.mute]);
+  const value = { kind, deviceId, connection, geometry, settings, controls, input, inputHealth };
   // The pending-cast shutdown port is private to the host, never part of useStation().
   return <Station.Provider value={value}>
     <StationActivity ownerId={deviceId ?? (config.browserActivity ? getDeviceId() : null)}

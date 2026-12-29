@@ -74,8 +74,9 @@ export class EarnRulesService {
       }
       const makeup = doc && Object.hasOwn(doc, 'makeup') ? doc.makeup : current.makeup;
       const awardsFrom = doc && Object.hasOwn(doc, 'awardsFrom') ? doc.awardsFrom : current.awardsFrom;
-      const gemLimits = doc?.gemLimits ?? current.gemLimits;
-      const next = validateRuleset({ ...doc, gemLimits, users: doc?.users ?? current.users, makeup, awardsFrom });
+      const gemLimits = awardsFrom ? doc?.gemLimits ?? current.gemLimits : [];
+      const weeklyGoldFrom = awardsFrom ? current.weeklyGoldFrom : null;
+      const next = validateRuleset({ weeklyGoldFrom, ...doc, gemLimits, users: doc?.users ?? current.users, makeup, awardsFrom });
       return this.#commit(current, next, actorId, { rules: next.rules.length });
     });
   }

@@ -37,7 +37,15 @@ export class YamlEarnRulesStore extends IEarnRulesStore {
     const text = readFile(file);
     if (typeof text !== 'string' || !text.trim()) return null;
     try {
-      return yaml.load(text) ?? null;
+      const doc = yaml.load(text) ?? null;
+      // Convert archived pre-cutover rule metadata at the storage boundary.
+      for (const rule of Array.isArray(doc?.rules) ? doc.rules : []) {
+        if (rule?.gem && !rule.award) {
+          rule.award = rule.gem;
+          delete rule.gem;
+        }
+      }
+      return doc;
     } catch (err) {
       this.#logger.error?.('economy.earn-rules.corrupt', { file, error: err.message });
       throw new Error(`earn-rules file is unreadable (${file}): ${err.message}`);

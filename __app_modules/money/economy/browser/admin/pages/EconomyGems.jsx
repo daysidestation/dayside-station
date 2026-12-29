@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert, Button, Checkbox, Group, NumberInput, Stack, Text, Title } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, Select, NumberInput, Stack, Text, Title } from '@mantine/core';
 import { LoadingState, ErrorState } from '@/lib/ui/states.jsx';
 import { gemRegistry, gemSection, scheduleGems } from '../../../portable/gemRegistry.mjs';
+import { gemPrizes, defaultDraw, validDraw } from '../../../portable/gemPrizes.mjs';
 import { firstMonday } from '../settings/EarnRulesForm.jsx';
 import { economyAdminApi } from '../economyAdminApi.js';
 import { formatDay, notifyOk, useLoad } from '../components.jsx';
@@ -17,16 +18,41 @@ function Editor({ doc, reload }) {
   const [error, setError] = useState('');
   const [busy, saving] = useState(false);
   const [date] = useState(() => firstMonday(doc.awardsFrom));
-  const initialLimit = doc.gemLimits?.filter(x => x.from <= date).at(-1)?.maxPerUser ?? '';
+  const initial = doc.gemLimits?.filter(x => x.from <= date).at(-1);
+  const initialLimit = initial?.maxPerUser ?? '';
   const [limit, setLimit] = useState(initialLimit);
+  const [cooldown, setCooldown] = useState(Boolean(initial?.cooldownWeeks));
+  const [weeks, setWeeks] = useState(initial?.cooldownWeeks || 1);
+  const [requireTwo, setRequireTwo] = useState(Boolean(initial?.requireTwo));
+  const originalDraw = initial?.draw ?? defaultDraw;
+  const [draw, setDraw] = useState(originalDraw);
+  const [editingDraw, setEditingDraw] = useState(false);
+  const [stone, setStone] = useState('Diamond');
+  const policyChanged = JSON.stringify(draw) !== JSON.stringify(originalDraw) || limit !== initialLimit || (cooldown ? weeks : 0) !== (initial?.cooldownWeeks ?? 0)
+    || requireTwo !== Boolean(initial?.requireTwo);
+  function undo() {
+    edit({});
+    setDraw(originalDraw);
+    setLimit(initialLimit);
+    setCooldown(Boolean(initial?.cooldownWeeks));
+    setWeeks(initial?.cooldownWeeks || 1);
+    setRequireTwo(Boolean(initial?.requireTwo));
+    setError('');
+  }
   const rows = gemRegistry(doc, date);
   const selected = row => changes[row.key] ?? row.enabled;
-  const changed = limit !== initialLimit || rows.filter(row => selected(row) !== row.enabled).length;
+  const contestKey = row => row.key === 'rings' ? 'ring-contest' : 'activity-contest:' + row.key;
+  const prizes = doc.weeklyGoldFrom && date >= doc.weeklyGoldFrom
+    && validDraw(draw) ? gemPrizes(date, rows.filter(selected).map(contestKey), draw) : null;
+  const changed = policyChanged || rows.filter(row => selected(row) !== row.enabled).length;
   async function save() {
     saving(true);
     try {
       if (date !== firstMonday(doc.awardsFrom)) throw Error('The week changed. Reload before saving.');
-      const result = await economyAdminApi.earnRules.replace(scheduleGems(doc, date, changes, limit === initialLimit ? undefined : limit === '' ? null : limit));
+      const policy = policyChanged ? {
+        draw, maxPerUser: limit === '' ? null : limit, cooldownWeeks: cooldown ? weeks : 0, requireTwo,
+      } : null;
+      const result = await economyAdminApi.earnRules.replace(scheduleGems(doc, date, changes, policy));
       if (!result.ok) throw Error(result.message);
       notifyOk('Gem competitions saved');
       reload();
@@ -36,6 +62,7 @@ function Editor({ doc, reload }) {
   return <Stack>
     <Title order={2}>Gem competitions</Title>
     <Text>Each competition awards one whole Gem. Tied winners share it. Silver prizes stay the same.</Text>
+    {prizes && <Text size="sm">The weekly draw changes with the selected competitions. Each Pearl pays {draw.pearlGold} Gold at close. Joint winners divide one prize.</Text>}
     <Group align="end">
       <NumberInput label="Weekly Gem limit per learner" placeholder="Unlimited" min={1}
         allowDecimal={false} allowNegative={false} value={limit} disabled={busy || !doc.awardsFrom}
@@ -44,12 +71,54 @@ function Editor({ doc, reload }) {
     </Group>
     <Text size="sm" c="dimmed">A shared win counts once for each holder. After the limit, the next eligible score wins.
       Recorded wins count first. Competitions settling together follow rule order.</Text>
+    <Group align="center">
+      <Checkbox label="Cooldown after winning the same Gem" checked={cooldown}
+        disabled={busy || !doc.awardsFrom} onChange={e => setCooldown(e.currentTarget.checked)}
+        description="Last week's winners, including joint holders, sit out this Gem for the selected number of weeks." />
+      {cooldown && <NumberInput label="Weeks" w={94} value={weeks} min={1} max={4} allowDecimal={false}
+        disabled={busy} onChange={setWeeks} />}
+    </Group>
+    <Checkbox label="Require two eligible competitors" checked={requireTwo} disabled={busy || !doc.awardsFrom}
+      onChange={e => setRequireTwo(e.currentTarget.checked)} description="A solo score leaves the Gem unclaimed." />
+    <details onToggle={event => setEditingDraw(event.currentTarget.open)}>
+      <summary>Gold values and weekly draw</summary>
+      {editingDraw && <Stack mt="sm">
+        <Group>
+          {Object.entries(draw.gold).map(([name, value]) => <NumberInput key={name} w={110} label={name}
+            min={1} allowDecimal={false} value={value} onChange={v => setDraw({ ...draw, gold: { ...draw.gold, [name]: v } })} />)}
+          <NumberInput w={110} label="Pearl" min={1} allowDecimal={false} value={draw.pearlGold}
+            onChange={pearlGold => setDraw({ ...draw, pearlGold })} />
+        </Group>
+        <Checkbox label="Rotate prizes every Monday" checked={draw.rotate}
+          onChange={e => setDraw({ ...draw, rotate: e.currentTarget.checked })} />
+        <Text size="sm">Diamond is drawn first. Remaining prizes follow this repeating order.</Text>
+        <Group gap="xs">
+          {draw.cycle.map((name, i) => <Select key={i} aria-label={'Prize ' + (i + 2)} w={135} value={name}
+            data={Object.keys(draw.gold).filter(n => n !== 'Diamond')} allowDeselect={false}
+            onChange={v => setDraw({ ...draw, cycle: draw.cycle.map((n, j) => i === j ? v : n) })} />)}
+          <Button variant="subtle" onClick={() => setDraw({ ...draw, cycle: [...draw.cycle, 'Amber'] })}>Add prize</Button>
+          <Button variant="subtle" disabled={draw.cycle.length === 1} onClick={() => setDraw({ ...draw, cycle: draw.cycle.slice(0, -1) })}>Remove last</Button>
+        </Group>
+        <Select label="Edit contest weights for" data={Object.keys(draw.gold)} value={stone} allowDeselect={false} onChange={setStone} />
+        <Text size="sm">Weight 3 gives a contest three times the chance of weight 1 when this color is drawn. Each contest can receive one prize.</Text>
+        <Group>
+          {rows.filter(selected).map(row => {
+            const id = contestKey(row);
+            const weights = draw.weights[id] ?? {};
+            return <NumberInput key={id} label={row.template.label + ' weight'} value={weights[stone] ?? 1}
+              min={1} allowDecimal={false} onChange={v => setDraw({ ...draw,
+                weights: { ...draw.weights, [id]: { ...weights, [stone]: v } } })} />;
+          })}
+        </Group>
+        <Button variant="subtle" onClick={() => setDraw(defaultDraw)}>Reset draw defaults</Button>
+      </Stack>}
+    </details>
     <Group justify="space-between">
       <Text fw={600}>{rows.filter(selected).length} of {rows.length} enabled for {formatDay(date)}</Text>
       <Group>
         <Button variant="subtle" disabled={busy} onClick={() => edit(Object.fromEntries(rows.filter(r => !r.locked).map(r => [r.key, true])))}>Use defaults</Button>
-        <Button variant="default" disabled={!changed || busy} onClick={() => { edit({}); setLimit(initialLimit); setError(''); }}>Undo changes</Button>
-        <Button disabled={!doc.awardsFrom || !changed} loading={busy} onClick={save}>Save changes</Button>
+        <Button variant="default" disabled={!changed || busy} onClick={undo}>Undo changes</Button>
+        <Button disabled={!doc.awardsFrom || !changed || !validDraw(draw) || (cooldown && !weeks)} loading={busy} onClick={save}>Save changes</Button>
       </Group>
     </Group>
     {!doc.awardsFrom && <Alert>Activate weekly awards before scheduling competitions.</Alert>}
@@ -58,7 +127,10 @@ function Editor({ doc, reload }) {
       <Stack key={title} gap="sm">
         <Title order={3}>{title}</Title>
         {rows.filter(row => gemSection(row.key) === title).map(row => <Checkbox key={row.key} checked={selected(row)} disabled={row.locked || busy || !doc.awardsFrom}
-          label={row.rule?.label || row.template.label}
+          label={<Group gap="xs"><span>{row.rule?.label || row.template.label}</span>
+            {prizes?.has(contestKey(row)) && <Text component="span" size="sm">
+              {prizes.get(contestKey(row)).name} · {prizes.get(contestKey(row)).gold} Gold
+            </Text>}</Group>}
           description={row.locked ? 'Review scheduled rules or overrides in Earning' : measures[row.key] ||
             (row.key.startsWith('medallions-') ? 'Certifications this week' : 'Highest level won')}
           onChange={e => edit({ ...changes, [row.key]: e.currentTarget.checked })} />)}

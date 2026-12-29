@@ -1,6 +1,6 @@
 /**
- * useGemCeremony — watches the Gem Board for gems that are new since this
- * surface last looked (`gemCeremonyModel.js`) and holds them for the ceremony.
+ * useRewardCeremony — watches the Rewards Board for gems that are new since this
+ * surface last looked (`rewardCeremonyModel.js`) and holds them for the ceremony.
  *
  * When it looks:
  *   - on mount (and each time it is re-enabled). With `learnOnMount` it only
@@ -25,13 +25,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
-import { fetchGemBoard } from './GemBoard.jsx';
-import { gemAwards, gemSnapshot } from './gemCeremonyModel.js';
+import { fetchRewardsBoard } from './RewardsBoard.jsx';
+import { rewardAwards, rewardSnapshot } from './rewardCeremonyModel.js';
 
 // The per-rule snapshot has its own key, so it never meets a per-row one that
 // a bundle from before it left behind. That older key is removed on each write.
-const keyFor = (surface) => `dayside.gemCeremony.v2.${surface}`;
-const oldKeyFor = (surface) => `dayside.gemCeremony.${surface}`;
+const keyFor = (surface) => `dayside.rewardCeremony.v3.${surface}`;
+const oldKeyFor = (surface) => `dayside.rewardCeremony.${surface}`;
 
 function readSnapshot(surface) {
   try { return JSON.parse(localStorage.getItem(keyFor(surface)) || 'null'); } catch { return null; }
@@ -43,10 +43,10 @@ function writeSnapshot(surface, snapshot) {
   } catch { /* storage off: a repeat is the worst case */ }
 }
 
-export function useGemCeremony({
-  surface, enabled = true, events = [], settleMs = 1500, pollMs = 0, learnOnMount = false, load = fetchGemBoard, accept = null,
+export function useRewardCeremony({
+  surface, enabled = true, events = [], settleMs = 1500, pollMs = 0, learnOnMount = false, load = fetchRewardsBoard, accept = null,
 } = {}) {
-  const log = useMemo(() => getLogger().child({ component: 'gem-ceremony' }), []);
+  const log = useMemo(() => getLogger().child({ component: 'reward-ceremony' }), []);
   const [queue, setQueue] = useState([]);
   const busy = useRef(false);
   const loadRef = useRef(load);
@@ -64,22 +64,22 @@ export function useGemCeremony({
         // Learn without celebrating: the board as it stands becomes the last
         // look, so nothing on it replays. What it cannot read this time keeps
         // what the stored look knew.
-        writeSnapshot(surface, gemSnapshot(board, readSnapshot(surface)));
+        writeSnapshot(surface, rewardSnapshot(board, readSnapshot(surface)));
         return;
       }
-      const { awards: all, snapshot } = gemAwards(readSnapshot(surface), board);
+      const { awards: all, snapshot } = rewardAwards(readSnapshot(surface), board);
       // The snapshot advances over EVERY award, shown or not: a gem this surface
       // declines (`accept`) is not deferred, it is simply not this screen's news.
       writeSnapshot(surface, snapshot);
       const awards = typeof acceptRef.current === 'function' ? all.filter((a) => acceptRef.current(a)) : all;
       if (awards.length) {
-        log.info('gem-ceremony.found', { surface, reason, awards: awards.map((a) => `${a.learnerId}:${a.ruleId}:${a.kind}`) });
+        log.info('reward-ceremony.found', { surface, reason, awards: awards.map((a) => `${a.learnerId}:${a.ruleId}:${a.kind}`) });
         setQueue((q) => [...q, { id: `${Date.now()}-${q.length}`, awards }]);
       } else {
-        log.debug('gem-ceremony.none', { surface, reason });
+        log.debug('reward-ceremony.none', { surface, reason });
       }
     } catch (err) {
-      log.warn('gem-ceremony.look-failed', { surface, reason, error: err?.message ?? String(err) });
+      log.warn('reward-ceremony.look-failed', { surface, reason, error: err?.message ?? String(err) });
     } finally {
       busy.current = false;
     }
@@ -107,4 +107,4 @@ export function useGemCeremony({
   return { ceremony: queue[0] ?? null, done };
 }
 
-export default useGemCeremony;
+export default useRewardCeremony;

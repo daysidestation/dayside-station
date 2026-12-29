@@ -4,8 +4,8 @@ export function personalRewards(rewards, id) {
   if (!profile) return null;
   return {
     ...profile, legacy: rewards.legacy,
-    contests: rewards.gems.map(({ id: rule, label, state, holders, color }) => ({
-      id: rule, label, state, color, mine: holders.includes(id), shared: holders.length > 1,
+    contests: rewards.gems.map(({ id: rule, label, state, holders, color, prize }) => ({
+      id: rule, label, state, color, prize, mine: holders.includes(id), shared: holders.length > 1,
     })),
   };
 }

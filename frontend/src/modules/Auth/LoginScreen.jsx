@@ -1,3 +1,5 @@
+import { isPublicDisplay } from '../Station/isPublicDisplay.js';
+import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 // frontend/src/modules/Auth/LoginScreen.jsx
 import { useContext, useState } from 'react';
 import { Stack, TextInput, Button, Text, Alert, Code } from '@mantine/core';
@@ -11,7 +13,11 @@ import AccountFactorInput from './methods/AccountFactorInput.jsx';
 import AuthFrame, { AuthLead, AuthTitle } from './AuthFrame.jsx';
 
 /** `page`: nothing else is on the screen. Leave it out inside an app's own page or dialog. */
-export default function LoginScreen({ onLogin, onCancel, onSubmittingChange, preferFactors = false, page = false }) {
+export default function LoginScreen(props) {
+  return isPublicDisplay() ? <BootSurface /> : <BrowserLoginScreen {...props} />;
+}
+
+function BrowserLoginScreen({ onLogin, onCancel, onSubmittingChange, preferFactors = false, page = false }) {
   const { data, error, pending, reload } = useContext(PublicAuthContext);
   const [formContext, setFormContext] = useState(data);
   // Keep the last accepted mode available while the next route check runs.
