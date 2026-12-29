@@ -129,10 +129,10 @@ function present(e,principal,detail,ids,deviceId,visible) {
     }
     if (detail && (media(e) || c.payload?.activityId === e.id) && d && c.schema === 'controlTarget' && (c.payload.deviceId ?? deviceId) === deviceId
       && ids.has(c.payload.activityId) && principal.canControl?.(e.payload.sessionId ?? e.id) === true) {
+      // What is left may be empty: the page named only words from a later version, or none. Either way it said what it
+      // offers, and nothing is worked out in its place below.
       const actions = c.payload.actions.filter(a => targetActions.includes(a));
-      // An empty list says that nothing may be done to it. One with only words from a newer page says nothing.
-      if (actions.length || !c.payload.actions.length) contexts.push({schema:c.schema,version:c.version,
-        payload:{deviceId,activityId:c.payload.activityId,actions}});
+      contexts.push({schema:c.schema,version:c.version,payload:{deviceId,activityId:c.payload.activityId,actions}});
       continue;
     }
     if (detail && d && c.schema === 'outputs' && c.payload.deviceId === deviceId) {

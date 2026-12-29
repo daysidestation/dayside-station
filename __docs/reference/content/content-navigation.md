@@ -37,7 +37,44 @@ GET /api/v1/list/hymn-library/         # root listing
 }
 ```
 
+#### A playlist or a season is one card
+
+Without a modifier, a container whose `info.type` is `playlist` or `season` answers one item, itself, and not what it holds:
+
+```json
+{
+  "info": { "type": "playlist" },
+  "total": 1,
+  "items": [
+    {
+      "id": "plex:450234",
+      "title": "Sample Playlist",
+      "label": "Sample Playlist",
+      "itemType": "container",
+      "type": "show",
+      "sourceType": "playlist",
+      "childCount": 3,
+      "thumbnail": "/p.jpg",
+      "image": "/p.jpg",
+      "list": { "contentId": "plex:450234", "plex": 450234 },
+      "queue": { "contentId": "plex:450234", "plex": 450234 }
+    }
+  ]
+}
+```
+
+- `type` is `show` so that a grid of shows can draw it. `sourceType` (`playlist` or `season`) says what it is. The item's `id` is the container's own, so choosing the card opens the container.
+- A playlist has no `rating`. A season has its own.
+- The card says nothing about who may open it. Each app checks that where the item is opened.
+- `/expand` answers the items themselves, in the container's order, without `sourceType`. `take` and `skip` page them. Ask for it wherever a person picks one item: the content picker and the Library's queue both do.
+- A queue (`/api/v1/queue/<id>`) never sees the card. It starts from the same order and puts videos that were already watched last. Songs keep their place.
+
+`FitnessMenu` puts a card with `sourceType: "playlist"` before every show. It reads `/api/v1/fitness/menu/:id`, which has its own [scope rules](../fitness/content-scope.md) and does not make cards.
+
+**Proposal, not built.** `type: "show"` on something that is no show is only for drawing. A later version can say that in a field of its own, `"presentation": { "version": 1, "as": "card", "of": "playlist" }`, sent beside `type` and `sourceType`. Readers would move to it one at a time, and `type` would become the container's own kind only when none reads the old pair. A menu that loses its tile is the sign to go back.
+
 **Modifiers** (appended to path):
+- `/expand` — the items of a playlist or season instead of its card
 - `/playable` — flatten to playable leaves only (calls `resolvePlayables()`)
 - `/shuffle` — randomize item order
 - `/recent_on_top` — sort by menu interaction history

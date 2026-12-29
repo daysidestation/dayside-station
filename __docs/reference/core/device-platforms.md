@@ -35,6 +35,22 @@ owner profiles ──────────┘
 5. **Publish.** `current.json` moves to the new build only after inspection passes. Older builds stay for recovery.
 6. **Install.** Always a separate, explicit step. No build deploys.
 
+### Older builds that are still installed
+
+**Open decision for the owner:** no oldest supported build is set for any platform. The [device registry](../devices/registry.md) compares a Linux host with its newest build, which says nothing about the oldest one that still works, and no test runs an old build against a new Station. Until a minimum is chosen, keep every reader of an older form.
+
+| Platform | Oldest supported build |
+| --- | --- |
+| Android, Chromium, ESP32, Linux, macOS | Not decided |
+
+What to decide for each platform: the oldest build, how long a build stays supported after the next one, and what Station does with an older one.
+
+Until then these rules keep mixed versions working:
+
+- The [device snapshot](../devices/device-snapshot.md) is version 1. A reader keeps the label, progress and controls of an activity it does not know, drops its payload, and drops a progress of an unknown kind. An unknown value in a context it does know drops that row alone. The rows beside it stay.
+- A page that stops reporting loses its rows after its lease, whatever its version. The others keep theirs.
+- A receiver that lists no capabilities is an older one: nothing is refused on that account. The same goes for an activity that lists no actions. An empty list of actions is an answer, and means none.
+
 ### Worked example
 
 This makes a browser extension with YouTube sharing, notes and the journal. Keep `$WORK` in a private folder outside Git.

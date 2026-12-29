@@ -24,15 +24,22 @@
  * `session_end` self-heals via that TTL, silence beyond it reads idle, not
  * unknown — no MIDI ever seen just means nobody has played).
  *
- * `validateAction` requires `isSheetMusicContentId(raw.contentId)` (Task 9's
- * discovery + verdict, mirrored server-side in
- * `#domains/donow/pianoContentShape.mjs`): today the kiosk can only actually
- * OPEN an explicit `source:localId` content id (SheetMusic's `view/*` route);
- * every other shape reaches the tablet, gets logged, and silently no-ops —
- * `dispatched: true` for a payload that provably does nothing is exactly the
- * "honesty" failure the plan calls out, so it is rejected at validation time
- * instead (both curriculum catalog-load AND live dispatch call this same
- * method).
+ * `validateAction` accepts the two actions the kiosk can open
+ * (`domain/pianoContentShape.mjs`) and refuses the rest, both when a
+ * curriculum catalog loads and at dispatch:
+ *
+ *   - sheet music: a `contentId` of the form `source:localId`, with an
+ *     optional `play` mode. Opens SheetMusic's `view/*` route.
+ *   - a course lesson: `kind: 'course-lesson'` with a Plex course, a Plex
+ *     lesson and a learner. Opens that lesson as that learner.
+ *
+ * The browser can also open a course and lesson that are both `files:` ids
+ * (`pianoCourseLessonPath`), from its own menu. School issues only Plex
+ * courses, so a launch with files is refused here. Neither side opens a pair
+ * from two sources.
+ *
+ * `dispatched: true` says that the launch was sent. It does not say that a
+ * tablet was on, that the lesson opened, or that anyone finished it.
  */
 import { isSheetMusicContentId, isPianoCourseLessonAction } from "../../domain/pianoContentShape.mjs";
 
@@ -75,9 +82,8 @@ export class PianoKioskSurface {
     if (!isSheetMusicContentId(raw.contentId)) {
       return [`action.contentId "${raw.contentId}" is not a reachable piano-kiosk content shape (expected source:localId, e.g. hymn:12)`];
     }
-    // Optional remote-play mode. Rejected here rather than forwarded, for the
-    // same honesty rule as contentId: a payload the kiosk will silently ignore
-    // must not report dispatched:true.
+    // Optional remote-play mode. Refused here for the same reason as a bad
+    // contentId: the kiosk would ignore it, and dispatched:true would be wrong.
     if (raw.play != null && !PLAY_MODES.includes(raw.play)) {
       return [`action.play "${raw.play}" is not a piano play mode (expected one of ${PLAY_MODES.join(', ')})`];
     }
