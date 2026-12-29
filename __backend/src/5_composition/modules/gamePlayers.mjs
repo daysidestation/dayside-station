@@ -1,20 +1,39 @@
+import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { profileRoles } from '#shared/contracts/rolePermissions.mjs';
 import { createStartForMember } from '../../../../__app_modules/games/emulator/server/application/startForMember.mjs';
-import { createJudgeRuntime } from '../access/accessWarningMode.mjs';
+import { cached } from '../access/accessWarningMode.mjs';
+import { createMembershipRuntime } from '../access/memberships.mjs';
+
+const KEPT_MS = 5000;
+
+/**
+ * The member list of a household without scoped sign-in: the saved one, or the one an import would propose.
+ * A member whose records cannot be read stays on it, with their age unknown.
+ */
+function unscopedMembers({ configService, dataService, clock, logger }) {
+  const { memberships, importer, accounts } = createMembershipRuntime({ configService, dataService, clock, logger });
+  const onUnreadable = (memberId, error) => logger?.warn?.('games.member_record_unreadable', {
+    memberId, error: error.cause?.message ?? error.message,
+  });
+  const read = cached(clock, KEPT_MS, id => memberships.read(id) ?? importer.proposedRoster(id, { onUnreadable }));
+  return {
+    accounts,
+    directory: new MembershipDirectory({ memberships: { read }, householdExists: id => configService.householdExists(id) }),
+  };
+}
 
 /**
  * Who may start whose game in one household.
  *
  *   scoped sign-in     the member list says who is whose guardian; no role stands in for that
- *   without it         the profile's roles, and the age class of the member list the access rules
- *                      judge by: the saved one, or the one an import would propose
+ *   without it         the profile's roles, and the age class on the member list
  *
  * Ids are member (person) ids. __docs/reference/iam/README.md
  */
 export function createGamePlayers({ householdId, configService, dataService, scopedAuth = null, clock = Date.now, logger = null }) {
   const scoped = Boolean(scopedAuth?.routes.enabledFor({ householdId }));
-  let judge;
-  const unscoped = () => (judge ??= createJudgeRuntime({ configService, dataService, clock }));
+  let kept;
+  const unscoped = () => (kept ??= unscopedMembers({ configService, dataService, clock, logger }));
   const directory = () => (scoped ? scopedAuth : unscoped()).directory;
   const member = id => directory().member(householdId, id);
 

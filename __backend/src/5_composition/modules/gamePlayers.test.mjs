@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { Membership } from '#domains/access/value-objects/Membership.mjs';
 import { unscopedHousehold } from '../../../../tests/isolated/api/access/_unscopedHousehold.mjs';
@@ -35,6 +36,20 @@ describe('a household without scoped sign-in', () => {
     expect(players.mayStartFor('adult-b', 'someone')).toBe(false);
     expect(players.mayStartFor('visitor', 'visitor')).toBe(false);
     expect(players.mayStartFor(null, 'child-a')).toBe(false);
+  });
+
+  it.each([['blank', ''], ['broken', '{ not: [yaml']])('a %s profile refuses only what depends on it', (_case, text) => {
+    writeFileSync(house.dataService.user.resolvePath('profile', 'child-b'), text);
+    const logger = { warn: vi.fn() };
+    const start = createGamePlayers({ householdId: 'home', configService: house.configService, dataService: house.dataService, logger });
+    expect(start.startableBy('adult-b')).toEqual(['adult-b', 'teen-a', 'child-a']);
+    expect(start.startableBy('child-b')).toEqual(['child-b']);
+    expect(logger.warn.mock.calls).toEqual([['games.member_record_unreadable', expect.objectContaining({ memberId: 'child-b' })]]);
+  });
+
+  it('gives a parent whose own profile is broken their own game only', () => {
+    writeFileSync(house.dataService.user.resolvePath('profile', 'adult-b'), '');
+    expect(players.startableBy('adult-b')).toEqual(['adult-b']);
   });
 
   it('answers no when the profiles cannot be read', () => {

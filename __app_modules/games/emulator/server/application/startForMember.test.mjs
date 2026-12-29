@@ -47,6 +47,18 @@ describe('who may start whose game', () => {
     expect(createStartForMember(guardians).mayStartFor(sender, player)).toBe(answer);
   });
 
+  it.each(['child', 'teen'])('a %s starts only their own, whatever their roles or guardianship', (age) => {
+    const start = createStartForMember({ ...known, ageClassOf: id => (id === 'adult-b' ? age : people[id].age), isGuardian: () => true });
+    expect(start.mayStartFor('adult-b', 'child-a')).toBe(false);
+    expect(start.startableBy('adult-b')).toEqual(['adult-b']);
+  });
+
+  it.each(['owner', 'parent'])('takes the role %s of someone whose age is unknown', (role) => {
+    const start = createStartForMember({ ...known, rolesOf: id => (id === 'someone' ? [role] : people[id].roles) });
+    expect(start.mayStartFor('someone', 'child-a')).toBe(true);
+    expect(start.mayStartFor('someone', 'adult-c')).toBe(false);
+  });
+
   it('lists the sender and everyone they may start for', () => {
     expect(createStartForMember(known).startableBy('adult-b')).toEqual(['adult-b', 'teen-a', 'child-a', 'child-b']);
     expect(createStartForMember(guardians).startableBy('adult-c')).toEqual(['adult-c', 'child-a']);

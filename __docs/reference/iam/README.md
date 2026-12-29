@@ -49,10 +49,12 @@ A game keeps its progress under the person who plays it, so starting one for ano
 | Who asks | Whose game they may start |
 | --- | --- |
 | Any member | Their own |
-| Scoped sign-in: a guardian | Their own child's or teen's, by the member list. The owner role alone gives no one else's |
+| Scoped sign-in: a guardian | Their own child's or teen's, by the member list. No role stands in for it |
 | Without scoped sign-in: `owner` or `parent` on the profile | Any child's or teen's, by the age class of the member list |
 
-Another adult's game, a sibling's, and the game of a person whose age is unknown are refused. So is every request when nobody is signed in, when either person is no active member, or when the member list or a profile cannot be read. The roles are the `games.start-for-member` row of the [role table](permission-matrix.md#checks-that-ask-a-role-directly).
+With scoped sign-in a parent therefore needs guardianship of each child, stored on the member list as the role `guardian.<child id>`. Household setup and the import of an older household do not create it today, so until it is assigned a parent can start only their own game.
+
+A child or teen starts only their own game, whatever roles they were given. Another adult's game, a sibling's, and the game of a person whose age is unknown are refused. So is every request when nobody is signed in, when either person is no active member, or when the member list cannot be read. Without scoped sign-in, one member's unreadable profile leaves that member with their own game and changes nothing for the others; the log names them (`games.member_record_unreadable`). The roles are the `games.start-for-member` row of the [role table](permission-matrix.md#checks-that-ask-a-role-directly).
 
 ## Find the right reference
 

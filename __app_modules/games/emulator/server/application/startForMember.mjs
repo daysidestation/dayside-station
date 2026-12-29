@@ -4,8 +4,8 @@ const CHILDREN = ['child', 'teen'];
 
 /**
  * May this person start that person's game? A member may start their own; a guardian their child's; and a
- * holder of `games.start-for-member` any child's or teen's. Another adult's game is always refused. Whatever
- * is missing or cannot be read, the answer is no.
+ * holder of `games.start-for-member` any child's or teen's. A child or teen starts only their own, whatever
+ * roles they were given, and another adult's game is always refused. Whatever cannot be read, the answer is no.
  *
  * Every id is a member id of one household, and everything asked answers at once.
  * @param {object} deps
@@ -26,7 +26,10 @@ export function createStartForMember({ members, isMember, ageClassOf, rolesOf, i
 
   const mayStartFor = (senderId, playerId) => orElse(false, () => {
     if (!senderId || !playerId || isMember(senderId) !== true || isMember(playerId) !== true) return false;
-    if (senderId === playerId || isGuardian(senderId, playerId) === true) return true;
+    if (senderId === playerId) return true;
+    // A sender of unknown age may pass: an administrator gave them the role, and ages are often not filled in.
+    if (CHILDREN.includes(ageClassOf(senderId))) return false;
+    if (isGuardian(senderId, playerId) === true) return true;
     return CHILDREN.includes(ageClassOf(playerId)) && rolesAllow(rolesOf(senderId), 'games.start-for-member');
   });
 
