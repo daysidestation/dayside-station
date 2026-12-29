@@ -10,7 +10,6 @@
   --media-muted: var(--mantine-color-dark-1);
   --media-accent: var(--mantine-color-blue-4);
   overflow-wrap: anywhere;
-  // Dispatch draws this same frame while the page loads: its shell.css repeats these sizes.
   &__fit {
     box-sizing: border-box;
     width: min(100%, 39rem);

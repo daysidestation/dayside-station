@@ -8,7 +8,7 @@ const NOTE_FIELDS = `${SUMMARY_FIELDS},body`
 // stop here. Everything this class answers is in the shapes of domain/Note.mjs.
 const toOurNote = ({ id, parent_id, title, body, created_time, updated_time, source_url }) =>
   toNote({ id, notebookId: parent_id, title, body, createdAt: created_time, updatedAt: updated_time, sourceUrl: source_url })
-const toTheirs = ({ title, body, notebookId, sourceUrl }) => ({ title, body, parent_id: notebookId, ...(sourceUrl && { source_url: sourceUrl }) })
+const toTheirs = ({ id, title, body, notebookId, sourceUrl }) => ({ ...(id && { id }), title, body, parent_id: notebookId, ...(sourceUrl && { source_url: sourceUrl }) })
 
 export class JoplinNoteRepository extends INoteRepository {
   #baseUrl
@@ -106,8 +106,19 @@ export class JoplinNoteRepository extends INoteRepository {
     return `notes/${encodeURIComponent(id)}`
   }
 
+  /** Joplin answers a note in its trash too, and says when it was thrown away. */
+  async #row(id) {
+    return this.#request(this.#notePath(id), { query: { fields: `${NOTE_FIELDS},source_url,deleted_time` } })
+  }
+
   async getNote(id) {
-    return toOurNote(await this.#request(this.#notePath(id), { query: { fields: `${NOTE_FIELDS},source_url` } }))
+    const row = await this.#row(id)
+    if (row.deleted_time) throw new NoteNotFound()
+    return toOurNote(row)
+  }
+
+  async findNote(id) {
+    return this.#row(id).then(toOurNote).catch(error => { if (error instanceof NoteNotFound) return null; throw error })
   }
 
   async updateNote(id, draft) {

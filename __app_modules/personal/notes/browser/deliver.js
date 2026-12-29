@@ -1,0 +1,32 @@
+import { daysideApiResponse } from '@/lib/api.mjs';
+
+const post = (path, data) => daysideApiResponse('/api/v1/notes' + path, { method: 'POST', data });
+const failed = response => Object.assign(new Error('Note not saved'), { status: response.status });
+
+/** The Inbox, made on first use. Null where the notes service files nothing in notebooks (409). */
+async function inbox() {
+  const response = await post('/notebooks', { title: 'Inbox' });
+  if (response.status === 409) return { id: null };
+  const body = await response.json().catch(() => ({}));
+  // The service's own words: not set up, or another person's notes.
+  if (response.status === 403 && body.error) return { refusal: body.error };
+  if (response.status === 503 && body.missing) return { refusal: body.error };
+  if (!response.ok) throw failed(response);
+  return { id: body.notebook.id };
+}
+
+const firstLine = text => Array.from(text.split(/[\r\n]+/).map(line => line.trim()).find(Boolean)).slice(0, 120).join('');
+
+/**
+ * Files one note in the Inbox: words, with the page they came from, or an article that already has its title.
+ * The same `id` is one note, so it can be sent again whenever the answer was not heard. Answers why it was
+ * refused, or null. It draws nothing, so it also runs where there is no page.
+ */
+export async function deliverNote({ text, source, title = firstLine(text), body = text, sourceUrl = source }, id) {
+  const { id: notebookId, refusal } = await inbox();
+  if (refusal) return refusal;
+  const response = await post('', { id: id.replaceAll('-', '').toLowerCase(), title, body, notebookId, ...(sourceUrl && { sourceUrl }) });
+  // 409: it arrived before, and the person has changed it since.
+  if (!response.ok && response.status !== 409) throw failed(response);
+  return null;
+}

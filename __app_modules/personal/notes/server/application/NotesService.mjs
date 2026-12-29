@@ -1,4 +1,4 @@
-import { InvalidNote, PageUnreadable, isNoteId, webAddress } from '../domain/Note.mjs';
+import { InvalidNote, NoteIdTaken, PageUnreadable, isNewNoteId, isNoteId, webAddress } from '../domain/Note.mjs';
 
 /**
  * What a person may do with their notes. Checks our own rules, then asks the
@@ -7,6 +7,7 @@ import { InvalidNote, PageUnreadable, isNoteId, webAddress } from '../domain/Not
 export class NotesService {
   #notes;
   #openPage;
+  #making = new Map();
 
   /** `openPage(url)` answers a public page as `{ html }`. */
   constructor({ repository, openPage = async () => { throw new PageUnreadable(); } }) {
@@ -41,12 +42,24 @@ export class NotesService {
     return this.#notes.getNote(this.#id(id));
   }
 
-  /** A new note may name the web address it came from. It keeps that when it is edited. */
+  /**
+   * A new note may name the web address it came from. It keeps that when it is edited.
+   * It may also bring its own ID, so that a sender which never heard the answer can send it again:
+   * the first note is answered, from the trash too, and no second one is made. The same ID with
+   * other words is a NoteIdTaken.
+   */
   async create(draft) {
-    const { sourceUrl } = draft ?? {};
+    const { id, sourceUrl } = draft ?? {};
+    if (id !== undefined && !isNewNoteId(id)) throw new InvalidNote('A new note\'s ID is 32 lower-case hexadecimal digits');
     const source = webAddress(sourceUrl);
     if (sourceUrl != null && !source) throw new InvalidNote('The source must be a web address');
-    return this.#notes.createNote({ ...this.#draft(draft), ...(source && { sourceUrl: source }) });
+    const note = { ...this.#draft(draft), ...(source && { sourceUrl: source }) };
+    if (!id) return this.#notes.createNote(note);
+    // Two copies of one request can arrive together, so the second waits for the first.
+    const before = this.#making.get(id)?.catch(() => null);
+    const making = (async () => { await before; return this.#createOnce(id, note); })();
+    this.#making.set(id, making);
+    try { return await making; } finally { if (this.#making.get(id) === making) this.#making.delete(id); }
   }
 
   /** A public web page, for the person's browser to find the article in. Nothing is kept. */
@@ -62,6 +75,13 @@ export class NotesService {
 
   async trash(id) {
     await this.#notes.trashNote(this.#id(id));
+  }
+
+  async #createOnce(id, note) {
+    const there = await this.#notes.findNote(id);
+    if (!there) return this.#notes.createNote({ ...note, id });
+    if (there.title !== note.title || there.body !== note.body || there.sourceUrl !== (note.sourceUrl ?? null)) throw new NoteIdTaken();
+    return there;
   }
 
   #id(id) {

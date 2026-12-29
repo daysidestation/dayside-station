@@ -19,14 +19,13 @@ it('sends typed text whole to the share view, in the fragment, and says when it 
   expect(opened).toHaveLength(1)
 })
 
-it('opens a page as an article to save, and drafts for text and quotes', async () => {
+it('opens a page as an article to save, and words as a note, with their page when that was asked', async () => {
   const pages = recorder(), context = recorder()
   await notes.menus.find(menu => menu.id === 'page').run({ title: 'Page', url: 'https://example.org/?a=1' }, pages)
   expect(pages.opened).toEqual(['/share#url=https%3A%2F%2Fexample.org%2F%3Fa%3D1&title=Page&to=note'])
   const item = { title: 'Page', url: 'https://example.org/', selection: 'one\ntwo' }
   for (const id of ['quote', 'text']) await notes.menus.find(menu => menu.id === id).run(item, context)
-  expect(context.opened.map(path => new URL(path, 'https://station.test').searchParams.get('new'))).toEqual([
-    'Page\n\n> one\n> two\n\nhttps://example.org/', 'one\ntwo'])
+  expect(context.opened).toEqual(['/share#text=one%0Atwo&source=https%3A%2F%2Fexample.org%2F&to=note', '/share#text=one%0Atwo&to=note'])
 })
 
 it('shares selection, link or page through the fragment, and only web addresses', async () => {
@@ -81,15 +80,15 @@ it('opens the popout under the button, and a window where there is nothing to ha
   const browser = {
     storage: { local: { get: async () => ({ station: 'https://station.test' }) }, session: {
       get: async () => ({ ...session }), set: async value => Object.assign(session, value), remove: async key => { delete session[key] } } },
-    action: { openPopup: vi.fn(async () => {}) }, windows: { getLastFocused: async () => null, create: vi.fn(async () => ({ id: 7 })) },
+    runtime: { getURL: path => 'chrome-extension://us/' + path }, action: { openPopup: vi.fn(async () => {}) }, windows: { getLastFocused: async () => null, create: vi.fn(async () => ({ id: 7 })) },
   }
   expect(await stationContext(browser).open('/share#text=a', { panel: true })).toBe(true)
   expect(session.popout).toBe('https://station.test/share#text=a')
   expect(browser.windows.create).not.toHaveBeenCalled()
   browser.action.openPopup.mockRejectedValueOnce(new Error('Could not find an active browser window.'))
   await stationContext(browser).open('/share', { panel: true })
-  expect(browser.windows.create).toHaveBeenCalledOnce()
-  expect(session.popout).toBeUndefined()
+  expect(browser.windows.create).toHaveBeenCalledWith(expect.objectContaining({ url: 'chrome-extension://us/popup.html#window' }))
+  expect(session.popout).toBe('https://station.test/share')
   expect(stationAccess('https://station.test:8443')).toEqual({ origins: ['https://station.test/*'] })
 })
 
@@ -98,16 +97,17 @@ it('opens a window at the right of the browser window and replaces the last one,
   const browser = {
     storage: { local: { get: async () => ({ station: 'https://station.test', surface: 'window' }) },
       session: { get: async () => ({ ...session }), set: async value => Object.assign(session, value) } },
+    runtime: { getURL: path => 'chrome-extension://us/' + path },
     windows: { getLastFocused: async () => ({ left: 100, top: 50, width: 1400 }), create: vi.fn(async () => ({ id: 7 })), remove: vi.fn(async () => {}) },
   }
   await stationContext(browser).open('/share', { panel: true })
-  expect(browser.windows.create).toHaveBeenCalledWith({ url: 'https://station.test/share', type: 'popup', width: 440, height: 680, left: 1044, top: 122 })
+  expect(browser.windows.create).toHaveBeenCalledWith({ url: 'chrome-extension://us/popup.html#window', type: 'popup', width: 440, height: 680, left: 1044, top: 122 })
   expect(browser.windows.remove).not.toHaveBeenCalled()
   await stationContext(browser).open('/share', { panel: true })
   expect(browser.windows.remove).toHaveBeenCalledWith(7)
   browser.windows.create.mockClear().mockRejectedValueOnce(new Error('Invalid value for bounds'))
   await stationContext(browser).open('/share', { panel: true })
-  expect(browser.windows.create).toHaveBeenLastCalledWith({ url: 'https://station.test/share', type: 'popup', width: 440, height: 680 })
+  expect(browser.windows.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://us/popup.html#window', type: 'popup', width: 440, height: 680 })
 })
 
 it('opens only station paths, and asks for a station when there is none', async () => {

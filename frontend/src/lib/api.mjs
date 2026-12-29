@@ -1,4 +1,5 @@
 import { getToken } from './auth.js';
+import { ownSignIn, stationOrigin } from './stationAddress.js';
 import {readRequestContextHeaders} from './requestContextHeaders.mjs';
 import getLogger from './logging/Logger.js';
 import { getDeviceId } from './deviceIdentity.js';
@@ -30,9 +31,11 @@ export const buildHeaders = (token, withContentType = true) => ({
 
 // In dev mode, Vite proxy handles forwarding to backend (see vite.config.js)
 // In production, frontend and backend are served from same origin
-const getBaseUrl = () => globalThis.window?.location?.origin || '';
+const getBaseUrl = stationOrigin;
 
 function requestToken() {
+    const own = ownSignIn();
+    if (own) return own.token;
     try { return getToken(); }
     catch { return null; } // Same-origin requests can still authenticate with cookies.
 }

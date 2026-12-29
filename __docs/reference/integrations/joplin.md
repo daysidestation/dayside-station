@@ -35,13 +35,16 @@ repository, so an adapter whose service uses other characters encodes them
 both ways. The contract suite lists a note and then opens, changes and trashes
 it by the listed ID.
 
+A client may choose the ID of a new note: 32 hex characters, `id` in `POST /api/v1/notes`. It can then send the same note again
+when it never heard the answer, and gets the first one back. An ID with other content answers 409 and says nothing about whose it is.
+
 | Status | When |
 |---|---|
 | 400 | The request is invalid: an ID outside the alphabet, an empty title, a missing text or notebook, or a search that is not text (`invalid_note`) |
 | 401 | Not signed in |
 | 403 | The connected notes belong to another person |
 | 404 | There is no such note (`note_not_found`) |
-| 409 | A notebook was asked for and the service has none (`notebooks_unavailable`) |
+| 409 | A notebook was asked for and the service has none (`notebooks_unavailable`), or a new note's `id` is taken by one with other content (`note_id_taken`) |
 | 502 | Any other failure of the service, with no service named |
 | 503 | Notes are not set up for this person |
 

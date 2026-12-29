@@ -108,11 +108,14 @@ it('runs the public matrix with both graphs and falls back when the base is unav
 
 it('skips pushes confined to browser source and retains mixed, PR and manual device checks', () => {
   const { push, pull_request, workflow_dispatch } = parse(readFileSync('.github/workflows/device-builds.yml', 'utf8')).on
-  expect(push['paths-ignore']).toEqual(['frontend/src/**'])
-  const skipped = paths => paths.every(path => push['paths-ignore'].some(glob => matchesGlob(path, glob)))
+  // As GitHub reads `paths`: the last pattern that matches a path decides.
+  const wanted = path => push.paths.reduce((yes, glob) => (glob === '**' || matchesGlob(path, glob.replace(/^!/, '')) ? !glob.startsWith('!') : yes), false)
+  const skipped = paths => !paths.some(wanted)
   const views = ['frontend/src/modules/Admin/Access/AccessList.jsx', 'frontend/src/modules/Admin/Access/AccessLayout.scss']
   expect(skipped(views)).toBe(true)
   expect(skipped(['frontend/src/Apps/AdminApp.jsx'])).toBe(true)
+  // The browser extension carries these.
+  for (const path of ['frontend/src/dispatch/app.jsx', 'frontend/src/composition/shareDeliveries.js']) expect(skipped([path]), path).toBe(false)
   for (const path of ['frontend/api.contract.yml', 'frontend/package.json', 'package-lock.json', 'tools/device/build.mjs',
     '.github/workflows/device-builds.yml', '__platforms/android/build.gradle', '__capabilities/notifications/android/changed.kt',
     '__capabilities/playback/services/playback-hub/web.py']) {

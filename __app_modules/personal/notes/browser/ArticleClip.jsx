@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Button, Group, Skeleton, Stack, Text } from '@mantine/core';
 import { daysideApiResponse } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
-import { keep } from './inbox.js';
 import './ArticleClip.scss';
 
 let _logger;
@@ -13,7 +12,7 @@ async function pageAt(url, readPage) {
   const html = await readPage(url);
   if (html) return { html, from: 'tab' };
   const response = await daysideApiResponse('/api/v1/notes/page', { method: 'POST', data: { url } });
-  if (response.status === 401) return { signIn: true };
+  if (response.status === 401) return { signIn: true, html: '', from: 'station', status: 401 };
   const body = await response.json().catch(() => ({}));
   return response.ok ? { html: body.html ?? '', from: 'station' } : { html: '', from: 'station', status: response.status };
 }
@@ -30,7 +29,7 @@ export default function ArticleClip({ url, title, readPage, saving, problem, onS
     (async () => {
       const page = await pageAt(url, readPage);
       if (left) return;
-      if (page.signIn) return onSignIn();
+      if (page.signIn && onSignIn) return onSignIn();
       const [{ readArticle }, { ArticleText }] = await Promise.all([import('./readArticle.js'), import('./ArticleText.jsx')]);
       const article = page.html ? readArticle(page.html, url) : null;
       logger().info('clip.read', { host, from: page.from, status: page.status ?? null, size: page.html.length, found: Boolean(article), length: article?.body.length ?? 0 });
@@ -45,11 +44,11 @@ export default function ArticleClip({ url, title, readPage, saving, problem, onS
   const article = found?.article;
   const name = article?.title || title || host;
   const byline = article && [article.author && `By ${article.author}`, article.published].filter(Boolean).join(', ');
-  const save = () => onSave(() => keep({
+  const save = () => onSave({
     title: Array.from(name).slice(0, 200).join(''),
     body: article ? [byline && `*${byline}*`, article.body].filter(Boolean).join('\n\n') : `<${url}>`,
     sourceUrl: url,
-  }), name);
+  }, name);
   return <Stack gap="sm" className="article-clip">
     <div className="article-clip__head">
       <Text fw={600} c="dark.0" lineClamp={2} className="article-clip__title">{name}</Text>

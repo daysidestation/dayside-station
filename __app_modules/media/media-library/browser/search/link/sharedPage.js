@@ -1,31 +1,37 @@
-// The page a link was shared from, when Dayside Dispatch shows this one over it (popup.js in the extension).
-// Anywhere else, or with a Dispatch that does not answer, there is no such page and nothing waits for it.
+// What Dayside Dispatch can do for the share page when the page is built into it (frontend/src/dispatch/app.jsx): read
+// the browser tab a link came from, and keep what cannot be sent yet. On the station's own page there is no host, every
+// question is answered with null, and nothing waits.
+//   position(url) -> { seconds, length } | null    html(url) -> string | null    playing(url)    settings(url)
+//   keepPlay({ url, target, name, options }) -> what to tell the person, or null when it could not be kept
+let host = null;
+export const hostPage = given => { host = given; };
+export const inDispatch = () => Boolean(host);
+
 // A busy computer can take a good part of a second to answer; the tap already shows "Sending…" meanwhile.
 const ANSWER_MS = 2000;
 // A whole page takes longer to hand over than one number.
 const READ_MS = 8000;
-const framed = () => window.parent !== window;
-
-/** Asks that page one thing. The answer to `question` comes as `answer`, about the same address; null when none does. */
-function askPage(url, question, answer, patience = ANSWER_MS) {
-  if (!framed()) return Promise.resolve(null);
-  return new Promise(done => {
-    const finish = data => { clearTimeout(timer); window.removeEventListener('message', hear); done(data); };
-    const hear = ({ source, data }) => { if (source === window.parent && data?.dayside === answer && data.about === url) finish(data); };
-    const timer = setTimeout(finish, patience, null);
-    window.addEventListener('message', hear);
-    window.parent.postMessage({ dayside: question, about: url }, '*');
-  });
-}
+const ask = async (name, url, patience) => {
+  if (!host) return null;
+  let timer;
+  const late = new Promise(done => { timer = setTimeout(done, patience, null); });
+  return Promise.race([Promise.resolve(host[name](url)).catch(() => null), late]).finally(() => clearTimeout(timer));
+};
 
 /** How far that page has played `url`: `{ seconds, length }`, or null. */
-export const pagePosition = async url => (await askPage(url, 'where', 'at'))?.position ?? null;
+export const pagePosition = url => ask('position', url, ANSWER_MS);
 
 /** The page at `url` as the person sees it, in HTML, or null. */
-export const pageHtml = async url => (await askPage(url, 'read', 'page', READ_MS))?.html || null;
+export const pageHtml = async url => (await ask('html', url, READ_MS)) || null;
 
 /** A screen has it, so that page can stop playing it. */
-export const pagePlaysOn = url => { if (framed()) window.parent.postMessage({ dayside: 'playing', about: url }, '*'); };
+export const pagePlaysOn = url => { host?.playing(url); };
+
+/** Opens Dispatch's Settings about this address. */
+export const pageSettings = url => { host?.settings(url); };
+
+/** Keeps a play the station did not answer. What to tell the person, or null. */
+export const keepPlay = async play => (host ? host.keepPlay(play) : null);
 
 const HARDLY_BEGUN = 5, ALL_BUT_OVER = 10;
 

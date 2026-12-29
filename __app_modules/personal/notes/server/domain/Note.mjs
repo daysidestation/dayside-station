@@ -14,6 +14,10 @@ export class InvalidNote extends Error {
   constructor(message) { super(message); this.name = 'InvalidNote'; this.code = 'invalid_note'; }
 }
 
+export class NoteIdTaken extends Error {
+  constructor() { super('Another of your notes has this ID'); this.name = 'NoteIdTaken'; this.code = 'note_id_taken'; }
+}
+
 export class NotebooksUnavailable extends Error {
   constructor() { super('These notes have no notebooks'); this.name = 'NotebooksUnavailable'; this.code = 'notebooks_unavailable'; }
 }
@@ -31,6 +35,9 @@ export function webAddress(value) {
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 export const isNoteId = (value) => typeof value === 'string' && ID.test(value);
+
+/** An ID a sender may choose for a new note. Every store takes this form. */
+export const isNewNoteId = (value) => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
 
 const text = (value) => (typeof value === 'string' ? value : '');
 const idOrNull = (value) => (value === undefined || value === null || value === '' ? null : String(value));

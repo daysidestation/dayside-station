@@ -11,13 +11,14 @@ export const stationAccess = station => ({ origins: [`https://${new URL(station)
 
 const WINDOW = { width: 440, height: 680 };
 
-/** For a person who does not want the popout, or has not allowed it: one small window at a time. */
-export async function openWindow(browser, url) {
+/** For a person who does not want the popout: the same screens in one small window at a time. popup.js takes `entry` up from here. */
+export async function openWindow(browser, entry) {
+  await browser.storage.session.set({ popout: entry });
   const { panel } = await browser.storage.session.get('panel');
   if (panel) await browser.windows.remove(panel).catch(() => {}); // already closed by hand
   const over = await browser.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
   const place = over?.width ? { left: Math.max(0, over.left + over.width - WINDOW.width - 16), top: Math.max(0, over.top + 72) } : {};
-  const create = at => browser.windows.create({ url, type: 'popup', ...WINDOW, ...at });
+  const create = at => browser.windows.create({ url: browser.runtime.getURL('popup.html') + '#window', type: 'popup', ...WINDOW, ...at });
   // Chromium refuses a place that is mostly off the screen, as when the browser hangs over an edge.
   const { id } = await create(place).catch(() => create());
   await browser.storage.session.set({ panel: id });
@@ -29,7 +30,6 @@ async function openPopout(browser, url) {
   await browser.storage.session.set({ popout: url });
   try { await browser.action.openPopup(); } catch {
     // No focused browser window to hang it from.
-    await browser.storage.session.remove('popout');
     await openWindow(browser, url);
   }
 }

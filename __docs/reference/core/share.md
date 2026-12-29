@@ -16,7 +16,8 @@ Omitting the variant also selects the extension. Sharing is one feature of the
 and context menus only, or `share/youtube` to include those and the YouTube panel on
 www.youtube.com and music.youtube.com. Add other features to the same `profiles` list.
 
-Run from the repository root with Node, zip and unzip installed. Set ID to the device ID,
+Run from the repository root with Node, zip and unzip installed, and the web app's packages (`npm ci --prefix frontend`), which
+Dispatch's screens are built from. Set ID to the device ID,
 DEVICES to the private inventory directory and OUT to a private output directory outside Git.
 
 ```sh
@@ -27,8 +28,8 @@ Use the target's `current.json` under OUT to locate the verified `extension.zip`
 Compare its SHA-256 with the printed digest. Extract it to an empty folder.
 Open `chrome://extensions`, enable Developer mode, choose
 **Load unpacked**, and select that folder. Enter the HTTPS origin of your station
-in the extension options. Reload any already-open YouTube tab. The toolbar button opens the share view
-for the current page in a popout under the button (Chrome asks once to allow the station's address there), or in a
+in the extension options, where Chrome asks once to allow that address. Reload any already-open YouTube tab. The toolbar button opens the share view
+for the current page in a popout under the button, or in a
 separate window when the person prefers that in Settings. Typing `ds`, a space and any text in the address bar opens the same view
 with that text. The context menu shares a link, selected text or the page. With words selected in the page, the toolbar button shares those words
 instead of the page, and the note keeps the page as its source. Nothing is sent or saved until the person confirms.
@@ -36,11 +37,27 @@ instead of the page, and the note keeps the page as its source. Nothing is sent 
 screen has taken it. The extension reads this from the browser's own player element, so no site needs rules of its own
 (`page-media.js`). It starts at the beginning instead when the page has hardly begun or is all but over, when its video has
 another length than the one the station found (an advertisement, another clip), or when Chrome does not let it see the
-player, as in a frame from another site. A small separate window does neither: it has no page under it.
+player, as in a frame from another site.
 While a screen plays what is being shared, the page shows that screen's controls in place of the send buttons, also when it is opened again later.
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
 menu instead. The extension stores the station's address, your menu choices and any [sites you taught it](../../guides/teach-dispatch-a-site.md).
+
+### Dispatch without a connection
+
+Dispatch's screens are part of the extension (`frontend/src/dispatch`). They open without the station and only exchange data
+with it, through its API.
+
+- **Everything saved goes into the outbox first**, on the computer, and from there to the station. When the station answers, that
+  takes no longer than saving did. When it does not, the entry stays and is sent every minute until it arrives, also with the
+  popout closed. The number on the button says how many are waiting; the outbox button in the popout lists them.
+- **Nothing arrives twice.** Each entry keeps one ID, and the station takes an ID once. A journal entry and a meal keep the time they were written.
+- **A screen is not started late.** A video waits two minutes for the station. After that it stays in the outbox until someone presses **Play**.
+- **An entry belongs to the person it was written as.** It is never sent as somebody else. **Unpair** empties the outbox, and says first when something in it was not sent.
+- It holds 200 entries or 20 MB, for four weeks. What the station refuses stays there with the reason.
+- With no station, the screens of the last lookup are offered, and an article is still read from its tab.
+
+It signs in by its own [pairing](prepared-builds.md), or as whoever is signed in to the station in that browser.
 
 ### Share your screen
 
@@ -74,8 +91,7 @@ If the TV goes on or off while a share runs on that pair, the share ends and the
 - Opening the page only proposes. It shows a tab for each place the share can go:
   **Screen** for a link that can play on one, then **Note**, **Journal** and **Food**. Which links those are is a list
   of address patterns, `household/share/chromium/share/known-sites.js`, plus whatever the household's own site mapping read
-  and meeting invitations. Any other link opens on **Note** at once, as an article (below): no **Screen** tab, and no screen is asked about. The popout draws its
-  loading picture by the same list. When a link on the list turns out to have nothing that plays, **Note** says so.
+  and meeting invitations. Any other link opens on **Note** at once, as an article (below): no **Screen** tab, and no screen is asked about. When a link on the list turns out to have nothing that plays, **Note** says so.
   One tab is already chosen, the person can take another, and the text goes with them. A shared page's address does
   not go to **Food** (`takesLinks: false` in its `capture.js`): that box opens empty.
   Enter or **Save** saves.

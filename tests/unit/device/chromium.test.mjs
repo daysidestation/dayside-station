@@ -41,6 +41,11 @@ it('removes optional files and registration on rebuild and detects a changed wor
   const full = await build(select('youtube'), adapter, out)
   expect(full.modules).toHaveLength(2)
   expect(worker(full.path)).toMatch(/type === ["']youtube["']/)
+  // Dispatch's own screens are in the package, and nothing in them names a station.
+  const names = execFileSync('unzip', ['-Z1', full.path]).toString().trim().split('\n')
+  expect(names).toEqual(expect.arrayContaining(['app.js', 'app.css', 'pairing.js']))
+  expect(names).not.toContain('background.js')
+  expect(execFileSync('unzip', ['-p', full.path, 'popup.html']).toString()).not.toMatch(/https?:|iframe/)
   const reduced = await build(select('share'), adapter, out)
   expect(reduced.modules).toEqual(['app/household/share/share'])
   // Its files, its registration and its code are gone. The share feature still names YouTube as a site it plays.
@@ -82,7 +87,7 @@ const compose = profiles => extensionManifest(resolve({ id: 'browser', platform:
 it.each(every)('gives %s alone the same extension, plus only the access it names', profile => {
   const { optional_permissions, content_scripts, ...shell } = compose([profile])
   expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', version: '0.0.2',
-    description: expect.any(String), permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', ...(profile.startsWith('share/') ? ['scripting'] : []), 'storage', 'webRequest'],
+    description: expect.any(String), permissions: ['activeTab', 'alarms', 'contextMenus', ...(profile.startsWith('share/') ? ['scripting'] : []), 'storage'],
     optional_host_permissions: ['https://*/*', 'http://*/*'], incognito: 'not_allowed',
     icons, action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
     background: { service_worker: 'shell-worker.js' }, options_page: 'options.html' })
@@ -107,6 +112,6 @@ it('refuses a feature that sets the identity or a file the shell owns', () => {
     path => Buffer.from(path === 'a/index.json' ? JSON.stringify(part) : ''))
   expect(() => pack({ entry: 'a.js', manifest: { name: 'Mine' } })).toThrow(/cannot set name/)
   expect(() => pack({ entry: 'a.js', manifest: { host_permissions: ['<all_urls>'] } })).toThrow(/cannot set/)
-  expect(() => pack({ entry: 'unsent.js' })).toThrow(/duplicate/)
+  for (const entry of ['unsent.js', 'app.js', 'part-1.js']) expect(() => pack({ entry })).toThrow(/duplicate/)
   expect(pack({ entry: 'a.js' }).has('features.js')).toBe(true)
 })

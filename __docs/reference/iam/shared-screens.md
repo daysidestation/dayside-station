@@ -35,7 +35,7 @@ only those. A screen that already works is skipped, so run it again after any in
 - Restart or reload the screen's page afterwards, so it loads as a paired screen.
 
 This needs our Android app with an HTTPS start page, or the [Linux terminal](../../../__platforms/linux/terminal/README.md).
-Install a version that has it first. For any other browser, use the code below.
+Install a version that has it first. A Mac app and Dayside Dispatch are [paired the same way](../core/prepared-builds.md#how-to-prepare-one). For any other browser, use the code below.
 
 **An Android screen with ADB closed.** Install the app through its control API (`update`), then pair it the same way:
 

@@ -24,7 +24,7 @@ export function shareProposal({ url = '', text = '', title = '', source = '', to
   if (!words) return { kind: 'empty' };
   if (words.length > 16384) return tooLong;
   const found = findLink({ url, text, words, source });
-  if (!found) return { kind: 'text', text: words, ...(from(source) && { source: from(source) }) };
+  if (!found) return { kind: 'text', text: words, ...(from(source) && { source: from(source) }), ...(to === 'note' && { to }) };
   if (found.problem) return { kind: 'unsupported', problem: found.problem };
   try {
     const parsed = new URL(found.url);

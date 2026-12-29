@@ -5,6 +5,8 @@
  * The session is a cookie the page cannot read. It lasts five minutes, so the
  * page renews it every minute.
  */
+import { stationOrigin } from '../../lib/stationAddress.js';
+
 const DATABASE = 'dayside-station';
 const FLAG = 'dayside.station';
 const RENEW_MS = 60_000;
@@ -30,7 +32,7 @@ export const readStation = () => store('readonly', rows => rows.get('current'));
 const writeStation = value => store('readwrite', rows => rows.put(value, 'current'));
 
 async function post(action, body) {
-  const response = await fetch(base + action, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  const response = await fetch(stationOrigin() + base + action, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw Object.assign(new Error('The screen sign-in was refused.'), { status: response.status });
   return response.json();
@@ -50,6 +52,13 @@ export function derSignature(raw) {
   return new Uint8Array([48, body.length, ...body]);
 }
 
+/** A background worker has no localStorage, and asks the database. */
+function flag(paired) {
+  if (typeof window === 'undefined') return;
+  if (paired) window.localStorage.setItem(FLAG, '1');
+  else window.localStorage.removeItem(FLAG);
+}
+
 /** Whether this browser was paired. Read before anything else, so it cannot wait on a database. */
 export function isPairedScreen() {
   try { return window.localStorage.getItem(FLAG) === '1'; } catch { return false; }
@@ -62,20 +71,31 @@ export async function pairingKey() {
   const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const next = { privateKey, publicKey: base64(await crypto.subtle.exportKey('spki', publicKey)) };
   await writeStation(next);
-  window.localStorage.removeItem(FLAG);
+  flag(false);
   return next;
 }
 
 /** A code to show, or the screen's name once an administrator approved it. */
 export async function askToPair(key) {
   const answer = await post('pair', { publicKey: key.publicKey });
-  if (!answer.paired) return answer;
-  await writeStation({ ...key, ...answer.paired });
-  window.localStorage.setItem(FLAG, '1');
+  if (answer.paired) await keepPairing(key, answer.paired);
   return answer;
 }
 
-export async function openStationSession() {
+/** `paired`: `{ householdId, credentialId, id }`, from the station or from the program that set this browser up. */
+export async function keepPairing(key, paired) {
+  await writeStation({ ...key, ...paired });
+  flag(true);
+}
+
+/** Forgets the key. The station keeps its row until somebody removes it there. */
+export async function forgetPairing() {
+  await store('readwrite', rows => rows.delete('current'));
+  flag(false);
+}
+
+/** For a page the session is a cookie it cannot read. A client of its own (`browser: false`) gets it in the answer. */
+export async function openStationSession({ browser = true } = {}) {
   const station = await readStation();
   if (!station?.credentialId) throw Object.assign(new Error('This screen is not paired.'), { status: 401 });
   const { challenge } = await post('challenge', { credentialId: station.credentialId });
@@ -84,7 +104,7 @@ export async function openStationSession() {
     throw new Error('Unexpected sign-in challenge.');
   }
   const raw = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, station.privateKey, new TextEncoder().encode(challenge));
-  return post('session', { challenge, signature: base64(derSignature(raw)), browser: true });
+  return post('session', { challenge, signature: base64(derSignature(raw)), ...(browser && { browser }) });
 }
 
 // A successful retry reloads the document. Until then the display stays closed.

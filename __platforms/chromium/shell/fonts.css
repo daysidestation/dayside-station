@@ -1,0 +1,3 @@
+/* The brand fonts, in Settings and in the popout. */
+@font-face { font-family: Gabarito; font-weight: 400 900; font-display: block; src: url(gabarito.woff2) format("woff2") }
+@font-face { font-family: "Roboto Condensed"; font-weight: 100 900; font-display: block; src: url(roboto-condensed.woff2) format("woff2") }

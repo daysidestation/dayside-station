@@ -3,15 +3,16 @@ import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import ArticleClip from './ArticleClip.jsx';
-import capture from './capture.js';
+import { deliverNote } from './deliver.js';
 
 const url = 'https://www.example.org/bees';
 const html = `<html><head><title>How bees dance</title><meta name="author" content="Jane Doe"></head><body><nav>Shop</nav><article><h1>How bees dance</h1>${
   Array.from({ length: 5 }, (_, n) => `<p>Part ${n}. A forager that has found flowers comes home and shows the others where they are, by the angle and the length of her run across the comb.</p>`).join('')}</article></body></html>`;
+const ID = 'A1b2c3d4-e5f6-4718-a93a-4b5c6d7e8f90', noteId = 'a1b2c3d4e5f64718a93a4b5c6d7e8f90';
 let calls, page;
 const answers = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 const mount = props => {
-  const onSave = vi.fn(send => send()), onSignIn = vi.fn();
+  const onSave = vi.fn(entry => deliverNote(entry, ID)), onSignIn = vi.fn();
   render(<MantineProvider><ArticleClip url={url} title="Bees" readPage={async () => null} onSave={onSave} onSignIn={onSignIn} {...props} /></MantineProvider>);
   return { onSave, onSignIn };
 };
@@ -35,7 +36,7 @@ it('shows the article from the open tab and saves it with its source', async () 
   expect(calls).toEqual([]);                                  // the tab had it, and nothing is saved before the tap
   fireEvent.click(screen.getByRole('button', { name: 'Save article' }));
   await waitFor(() => expect(calls).toHaveLength(2));
-  expect(calls[1]).toEqual(['/api/v1/notes', { title: 'How bees dance', notebookId: 'inbox', sourceUrl: url, body: expect.stringMatching(/^\*By Jane Doe\*\n\nPart 0\./) }]);
+  expect(calls[1]).toEqual(['/api/v1/notes', { id: noteId, title: 'How bees dance', notebookId: 'inbox', sourceUrl: url, body: expect.stringMatching(/^\*By Jane Doe\*\n\nPart 0\./) }]);
 });
 
 it('asks the station for a page that no tab holds', async () => {
@@ -48,7 +49,7 @@ it.each([['an unreadable page', () => answers(422, { error: 'x' })], ['a page wi
   page = answer;
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Save link' }));
-  await waitFor(() => expect(calls.at(-1)).toEqual(['/api/v1/notes', { title: 'Bees', notebookId: 'inbox', sourceUrl: url, body: `<${url}>` }]));
+  await waitFor(() => expect(calls.at(-1)).toEqual(['/api/v1/notes', { id: noteId, title: 'Bees', notebookId: 'inbox', sourceUrl: url, body: `<${url}>` }]));
 });
 
 it('asks for a sign-in when the station does', async () => {
@@ -58,6 +59,6 @@ it('asks for a sign-in when the station does', async () => {
 });
 
 it('saves words with the page they came from', async () => {
-  expect(await capture.save('Bees dance\nin the dark', 'id', { source: url })).toBeNull();
-  expect(calls.at(-1)).toEqual(['/api/v1/notes', { title: 'Bees dance', body: 'Bees dance\nin the dark', notebookId: 'inbox', sourceUrl: url }]);
+  expect(await deliverNote({ text: 'Bees dance\nin the dark', source: url }, ID)).toBeNull();
+  expect(calls.at(-1)).toEqual(['/api/v1/notes', { id: noteId, title: 'Bees dance', body: 'Bees dance\nin the dark', notebookId: 'inbox', sourceUrl: url }]);
 });
