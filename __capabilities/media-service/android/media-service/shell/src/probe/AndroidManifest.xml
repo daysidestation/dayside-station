@@ -8,5 +8,13 @@
             android:exported="true"
             android:taskAffinity="dev.daysidestation.dayside.probe"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- The page view of a magazine with a pretend screen behind it. -->
+        <activity
+            android:name="dev.daysidestation.dayside.cap.mediaservice.shell.PageProbeActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:taskAffinity="dev.daysidestation.dayside.probe"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>
