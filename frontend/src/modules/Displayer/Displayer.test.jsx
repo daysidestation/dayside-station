@@ -53,19 +53,48 @@ describe('Displayer image source resolution', () => {
     expect(screen.getByText(/Artist and edition/)).toBeVisible();
   });
 
-  it('removes decoded starter artwork when its recheck stalls indefinitely', async () => {
+  it('keeps shown artwork when its recheck stalls, and removes it on a later refusal', async () => {
     vi.useFakeTimers();
     apiMock.mockResolvedValueOnce(art).mockReturnValue(new Promise(() => {}));
     render(<Displayer display={display} />);
     await act(async () => {});
     expect(screen.getByRole('img', { name: 'Work' })).toBeInTheDocument();
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    expect(apiMock.mock.calls[1][3].signal.aborted).toBe(true);
+    expect(screen.getByRole('img', { name: 'Work' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
 
+    apiMock.mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
     expect(screen.queryByRole('img', { name: 'Work' })).toBeNull();
     expect(screen.queryByText('Credits')).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('Artwork unavailable');
-    expect(apiMock.mock.calls[1][3].signal.aborted).toBe(true);
+  });
+
+  it.each([
+    ['no network', () => { throw new TypeError('Failed to fetch'); }, true],
+    ['a restarting server', () => { throw Object.assign(new Error('HTTP 503'), { status: 503 }); }, true],
+    ['a refusal', () => { throw Object.assign(new Error('HTTP 403'), { status: 403 }); }, false],
+    ['an edition without this picture', () => ({ ...art, assets: [] }), false],
+  ])('after a recheck that meets %s', async (_, answer, kept) => {
+    vi.useFakeTimers();
+    apiMock.mockResolvedValueOnce(art).mockImplementation(async () => answer());
+    render(<Displayer display={display} />);
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(Boolean(screen.queryByRole('img', { name: 'Work' }))).toBe(kept);
+    expect(Boolean(screen.queryByRole('alert'))).toBe(!kept);
+  });
+
+  it('does not accept artwork whose first check gets no answer, and shows it once one passes', async () => {
+    vi.useFakeTimers();
+    apiMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(art);
+    render(<Displayer display={display} />);
+    await act(async () => {});
+    expect(screen.queryByRole('img', { name: 'Work' })).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(screen.getByRole('img', { name: 'Work' })).toBeInTheDocument();
   });
 
   it('uses a caller-hydrated payload without reading item metadata again', () => {

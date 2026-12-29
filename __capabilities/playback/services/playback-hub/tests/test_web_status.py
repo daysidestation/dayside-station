@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as td:
 # unset (between files, while one loads), so the backend showed it idle.
 with tempfile.TemporaryDirectory() as td:
     tdp = Path(td)
-    saved = (web.SLOTS_DIR, web.live_pid, web.mpv_command)
+    saved = (web.SLOTS_DIR, web.live_pid, web.mpv_command, web.is_connected)
     try:
         web.SLOTS_DIR = tdp
         sd = tdp / "5"
@@ -180,6 +180,8 @@ with tempfile.TemporaryDirectory() as td:
 
         def fake_mpv(_sock, cmd):
             name = cmd[1] if len(cmd) > 1 else None
+            if name == "playback-time" and name in props:
+                return {"data": next(props[name]), "error": "success"}
             if name in props and props[name] is not None:
                 return {"data": props[name], "error": "success"}
             return {"error": "property unavailable"}
@@ -207,8 +209,25 @@ with tempfile.TemporaryDirectory() as td:
         props["playlist-pos"] = -1
         st = web.slot_status(dev)
         check(st["now_playing"] is None, "mpv alive with nothing loaded -> now_playing None")
+
+        # The two-second exit guard has not marked this cast played yet.
+        web.is_connected = lambda _mac: True
+        (sd / ".armed.json").write_text(json.dumps({
+            "queue": "200", "previous_queue": "100", "played": False, "dispatch_id": "new",
+            "dispatch_progress": {"phase": "checking", "pid": 4242, "first_entry": 12},
+        }))
+        props.update({"playlist-pos": 0, "playlist-playing-pos": 0, "playlist/0/id": 12,
+                      "path": "/cache/5.mp3", "pause": False, "core-idle": False,
+                      "audio-out-params": {"samplerate": 48000}, "playback-time": iter([1, 1, 1.1])})
+        st = web.slot_status(dev)
+        check(st["dispatch_phase"] == "started" and st["track_id"] == "5", "new track advances during settle")
+        check(st["now_playing"]["queue"]["id"] == "200", "advancing during settle reports the new queue")
+        props.update({"playlist/0/id": 11, "path": "/cache/3.mp3", "playback-time": iter([1])})
+        st = web.slot_status(dev)
+        check(st["dispatch_phase"] is None and st["now_playing"]["queue"]["id"] == "100",
+              "old entry during settle keeps the previous queue")
     finally:
-        web.SLOTS_DIR, web.live_pid, web.mpv_command = saved
+        web.SLOTS_DIR, web.live_pid, web.mpv_command, web.is_connected = saved
 
 
 # --- mpv_command skips event lines ahead of the reply ------------------------

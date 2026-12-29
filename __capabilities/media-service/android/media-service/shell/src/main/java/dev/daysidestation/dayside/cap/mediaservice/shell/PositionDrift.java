@@ -8,6 +8,22 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
  * started again. Pure: the caller passes the time.
  */
 final class PositionDrift {
+    static boolean acceptSample(long activeGeneration, long sampleGeneration, long lastAcceptedMs, long sampleMs) {
+        return activeGeneration == sampleGeneration && sampleMs > lastAcceptedMs;
+    }
+
+    /** Main-thread gate. Capture generation before queuing work and time before reading, never on delivery. */
+    static final class Samples {
+        private long generation, lastAcceptedMs = -1;
+        long generation() { return generation; }
+        void advance() { generation++; lastAcceptedMs = -1; }
+        boolean accept(long captured, long observedMs) {
+            if (!acceptSample(generation, captured, lastAcceptedMs, observedMs)) return false;
+            lastAcceptedMs = observedMs;
+            return true;
+        }
+    }
+
     static final long WINDOW_MS = 30_000, LANDING_MS = 100;
 
     private long windowStart = -1, lastShown = -1;

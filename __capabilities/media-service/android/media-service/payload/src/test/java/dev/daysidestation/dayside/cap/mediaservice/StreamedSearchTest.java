@@ -48,6 +48,31 @@ public class StreamedSearchTest {
                 .put("metadata", new JSONObject().put("textKind", "hymn"));
     }
 
+    @Test public void clipSurvives() throws Exception {
+        String id = "files:video/clips/boats.mp4";
+        JSONObject clip = new JSONObject().put("id", id).put("title", "boats.mp4").put("source", "files")
+                .put("itemType", "leaf").put("mediaType", "video").put("mediaUrl", "/media")
+                .put("subtitle", "Suggestion · video/clips/boats.mp4")
+                .put("metadata", new JSONObject().put("type", "clip"));
+        StreamedSearch previous = new StreamedSearch(() -> now);
+        previous.cancel();
+        StreamedSearch current = new StreamedSearch(() -> now);
+        current.accept(results("local-content", "", clip));
+        assertFalse(previous.accept(results("local-content", "")));
+        JSONObject plain = new JSONObject().put("items", new JSONArray().put(clip));
+        for (JSONObject answer : Arrays.asList(current.found(), plain)) {
+            JSONObject body = Lookup.groups(answer, null, 5, LookupTest.KINDS, "phone");
+            JSONArray groups = body.getJSONArray("groups");
+            assertEquals(1, groups.length());
+            JSONObject row = groups.getJSONObject(0).getJSONArray("items").getJSONObject(0);
+            assertEquals(id, row.getString("contentId"));
+            assertEquals("video", row.getString("mediaType"));
+            assertTrue(row.getBoolean("playable"));
+            assertFalse(row.getBoolean("browsable"));
+            assertEquals(clip.getString("subtitle"), row.getString("subtitle"));
+        }
+    }
+
     // ── SSE lines ──
 
     @Test public void dataLinesAreOneEventEndedByABlankLine() throws Exception {

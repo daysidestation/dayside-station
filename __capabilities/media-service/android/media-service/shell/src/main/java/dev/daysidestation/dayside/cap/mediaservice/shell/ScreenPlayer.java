@@ -87,6 +87,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private String name = "";
     /** Where the screen is, as a sentence says it ("in office"; ScreenSnapshot.place), "" until the screens list says. */
     private String place = "";
+    private String sessionId = "", dispatchId = "";
     private ScreenSnapshot snap = ScreenSnapshot.unreachable();
     /** The document open on the screen, read with {@link #snap}; null when none is. */
     private DeviceSurface.Reading document;
@@ -96,9 +97,9 @@ final class ScreenPlayer extends SimpleBasePlayer {
     /** The screen says it plays but its position has not moved between two answers. */
     private boolean stalled;
     /** A screen that reports position 0 for what it plays is carried forward, not frozen (RemoteProgress). */
-    private final RemoteProgress progress = new RemoteProgress();
+    private RemoteProgress progress = new RemoteProgress();
     /** A seek sent to the screen that it has not finished: the bar stays at the target meanwhile (PendingSeek). */
-    private final PendingSeek pendingSeek = new PendingSeek();
+    private PendingSeek pendingSeek = new PendingSeek();
     /** The other controls' intents against what the screen reports (Intent; the UI shows the intent, the screen owns the outcome). */
     private final Intent<Boolean> playIntent = PlayerIntents.playPause(SystemClock::elapsedRealtime);
     private final Intent<Float> speedIntent = PlayerIntents.speed(SystemClock::elapsedRealtime);
@@ -132,6 +133,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         tickIntents();
     }
     private long generation;
+    private final PositionDrift.Samples samples = new PositionDrift.Samples();
     private boolean reading;
     private String commandLine = "";
     private long commandLineAt;
@@ -173,10 +175,15 @@ final class ScreenPlayer extends SimpleBasePlayer {
             return;
         }
         generation++;
+        samples.advance();
+        pendingSeek = new PendingSeek();
+        progress = new RemoteProgress();
+        stalled = false;
         askedSong = null;
         this.device = device;
         this.name = name == null || name.isEmpty() ? String.valueOf(device) : name;
         boolean seeded = seed != null && !seed.failed();
+        sessionId = dispatchId = "";
         snap = seeded ? seed : ScreenSnapshot.unreachable();
         document = null;
         screens = "";
@@ -223,14 +230,16 @@ final class ScreenPlayer extends SimpleBasePlayer {
     void refresh() {
         if (device == null || reading) return;
         reading = true;
+        final long sampleGeneration = samples.generation();
         final long gen = generation;
         final String target = device;
         reads.execute(() -> {
+            long observedMs = SystemClock.elapsedRealtime();
             Answer answer = read(target);
             main.post(() -> {
                 if (gen != generation) return;
                 reading = false;
-                apply(answer);
+                if (samples.accept(sampleGeneration, observedMs)) apply(answer);
             });
         });
     }
@@ -239,8 +248,10 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private static final class Answer {
         final ScreenSnapshot snapshot;
         final DeviceSurface.Reading document;
-        final String screens;
-        Answer(ScreenSnapshot snapshot, DeviceSurface.Reading document, String screens) {
+        final String screens, session, dispatch;
+        Answer(ScreenSnapshot snapshot, DeviceSurface.Reading document, String screens, JSONObject raw) {
+            this.dispatch = MoveSource.dispatchOf(raw);
+            this.session = raw == null ? "" : raw.optString("sessionId");
             this.snapshot = snapshot;
             this.document = document;
             this.screens = screens;
@@ -250,11 +261,11 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private Answer read(String target) {
         try {
             JSONObject reply = link.session(target);
-            return new Answer(ScreenSnapshot.parse(reply), readingOf(reply), reply.optString("screens", ""));
+            return new Answer(ScreenSnapshot.parse(reply), readingOf(reply), reply.optString("screens", ""), reply.optJSONObject("snapshot"));
         } catch (dev.daysidestation.dayside.api.PayloadPort.NotReadyException starting) {
-            return new Answer(ScreenSnapshot.unreachable("Starting up…"), null, "");
+            return new Answer(ScreenSnapshot.unreachable("Starting up…"), null, "", null);
         } catch (Exception unreachable) {
-            return new Answer(ScreenSnapshot.unreachable(), null, "");
+            return new Answer(ScreenSnapshot.unreachable(), null, "", null);
         }
     }
 
@@ -278,6 +289,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
             boolean keep = misses < MISS_LIMIT || SystemClock.elapsedRealtime() - firstMissAt < MISS_KEEP_MS;
             if (keep && !snap.failed() && snap.reach != ScreenSnapshot.Reach.NOT_ON && device != null) {
                 // Keep showing what the screen last said; commands wait until it answers again.
+                pendingSeek.onSnapshot(snap.positionMs, snap.state, SystemClock.elapsedRealtime(), false);
                 Log.w(TAG, "remote read failed " + misses + "/" + MISS_LIMIT + ", keeping the last answer");
                 invalidateState();
                 publishStatus();
@@ -291,17 +303,26 @@ final class ScreenPlayer extends SimpleBasePlayer {
         // The same snapshot read again (a speaker's, between its heartbeats) is no news of the position: re-based on
         // it, the bar went back to the old position and stood there as "stalled" until the next heartbeat jumped it on.
         boolean repeat = ScreenSnapshot.sameReport(snap, answer);
+        if (!sessionId.equals(read.session) || !dispatchId.equals(read.dispatch) || (before == null ? now != null : now == null
+                || !before.queueItemId.equals(now.queueItemId) || !before.contentId.equals(now.contentId))) {
+            sessionId = read.session;
+            dispatchId = read.dispatch;
+            samples.advance();
+            pendingSeek = new PendingSeek();
+            progress = new RemoteProgress();
+            repeat = false;
+        }
         long nowMs = SystemClock.elapsedRealtime();
         snap = answer;
         document = read.document;
         screens = read.screens;
         if (!repeat) snapAt = nowMs;
-        pendingSeek.onSnapshot(answer.positionMs, answer.state, nowMs);
         reportIntents(answer, nowMs, false);
         if (!repeat) {
             progress.onAnswer(now == null ? "" : now.queueItemId, "playing".equals(answer.state) && answer.online(), answer.positionMs, snapAt);
             stalled = "playing".equals(answer.state) && !progress.moving();
         }
+        pendingSeek.onSnapshot(answer.positionMs, answer.state, nowMs, moving());
         invalidateState();
         publishStatus();
     }
@@ -371,7 +392,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
     }
 
     /** What the screen is doing now (idle, off, …): the player shows a different stage for each. */
-    ScreenSnapshot.Reach reach() { return snap.reach; }
+    // A held snapshot preserves the item, but its reach (including IDLE) is stale.
+    ScreenSnapshot.Reach reach() { return misses > 0 ? ScreenSnapshot.Reach.UNREACHABLE : snap.reach; }
 
     /** The controls the target refuses (config.locked), as a comma list for the session extras; "" for none. */
     String lockedWords() { return lockedWords(snap.locked); }
@@ -504,6 +526,9 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 .setTitle(e.title).setArtist(by).setDisplayTitle(e.title);
         if (!e.album.isEmpty()) meta.setAlbumTitle(e.album);
         java.util.Map<String, Object> said = itemExtras(e);
+        said.put(MoveSource.SESSION, sessionId);
+        said.put(MoveSource.DISPATCH, dispatchId);
+        said.put(MoveSource.OCCURRENCE, e.queueItemId);
         if (e == askedSong) said.put(NodeItems.EXTRA_COMING_SONG, true);
         if (!said.isEmpty()) {
             android.os.Bundle extras = new android.os.Bundle();
@@ -603,16 +628,20 @@ final class ScreenPlayer extends SimpleBasePlayer {
     }
 
     /** The screen's position carried forward while it plays; capped at the item's length. */
+    private boolean moving() {
+        return misses == 0 && "playing".equals(snap.state) && snap.online() && !stalled;
+    }
+
     private PositionSupplier position() {
         // Carried forward only while the screen's own reports move (or it says 0 while playing); a screen
         // stuck at one position is shown stuck, not ticking up and snapping back at every answer.
-        boolean moving = "playing".equals(snap.state) && snap.online() && !stalled;
+        boolean moving = moving();
         ScreenSnapshot.Entry current = snap.currentEntry();
         long nowMs = SystemClock.elapsedRealtime();
         if (pendingSeek.held(nowMs)) {
             long at = pendingSeek.shown(snap.positionMs, nowMs);
             // Arrived without proof (the screen's clock is not trusted): the target, then on from it while it plays.
-            return pendingSeek.unconfirmed(nowMs) && "playing".equals(snap.state)
+            return pendingSeek.unconfirmed(nowMs) && moving
                     ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
         }
         long at = progress.positionAt(nowMs, snap.positionMs, snapAt, current == null ? 0 : current.durationMs);
@@ -795,11 +824,13 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     @Override protected ListenableFuture<?> handleRelease() {
         generation++;
+        samples.advance();
         device = null;
         return Futures.immediateVoidFuture();
     }
 
     @Override protected ListenableFuture<?> handleSeek(int mediaItemIndex, long positionMs, int seekCommand) {
+        samples.advance();
         // Next and previous: the new item is shown at once ("Starting <title>…") until the screen reports it.
         int cur = snap.current;
         int asked = -1;
@@ -907,6 +938,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         SettableFuture<Void> done = SettableFuture.create();
         final long gen = generation;
         final String target = device;
+        final long sampleGeneration = samples.generation();
         final String what = request.optString("command") + " " + request.optString("action", request.optString("queueOp", ""));
         final long mine = sequence.incrementAndGet();
         final long queuedAt = SystemClock.elapsedRealtime();
@@ -934,9 +966,9 @@ final class ScreenPlayer extends SimpleBasePlayer {
             }
             JSONObject answered = reply;
             long answeredAt = SystemClock.elapsedRealtime();
-            main.post(() -> { if (gen == generation) { noteCommand(what, answered); acknowledge(request, answered); } });
+            main.post(() -> { if (gen == generation && sampleGeneration == samples.generation()) { noteCommand(what, answered); acknowledge(request, answered); } });
             // The read is the reads' work: the next tap's command goes out meanwhile.
-            settle(CommandSettle.of(request), gen, target, answeredAt, done);
+            settle(CommandSettle.of(request), gen, sampleGeneration, target, answeredAt, done);
         });
         return done;
     }
@@ -945,18 +977,19 @@ final class ScreenPlayer extends SimpleBasePlayer {
      * Reads the screen until it shows the command done or CommandSettle's deadline passes;
      * the button keeps its new state (Media3's placeholder) until then.
      */
-    private void settle(CommandSettle want, long gen, String target, long answeredAt, SettableFuture<Void> done) {
+    private void settle(CommandSettle want, long gen, long sampleGeneration, String target, long answeredAt, SettableFuture<Void> done) {
         reads.execute(() -> {
+            long observedMs = SystemClock.elapsedRealtime();
             Answer after = read(target);
             main.post(() -> {
-                if (gen != generation) { done.set(null); return; }
+                if (gen != generation || sampleGeneration != samples.generation()) { done.set(null); return; }
                 if (want.again(after.snapshot, SystemClock.elapsedRealtime() - answeredAt)) {
-                    main.postDelayed(() -> settle(want, gen, target, answeredAt, done), CommandSettle.READ_EVERY_MS);
+                    main.postDelayed(() -> settle(want, gen, sampleGeneration, target, answeredAt, done), CommandSettle.READ_EVERY_MS);
                     return;
                 }
                 // Settled (or out of time). The answer is taken first (invalidateState waits while
                 // the command is pending); ending the future then shows it in place of the placeholder.
-                apply(after);
+                if (samples.accept(sampleGeneration, observedMs)) apply(after);
                 done.set(null);
             });
         });

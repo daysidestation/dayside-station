@@ -159,7 +159,7 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
   });
   const reconnecting = (detail) => idle({ code: 'absent', detail, linked: false });
 
-  function watchSetup({ supports = { start: true } } = {}) {
+  function watchSetup({ supports = { start: true }, refreshHubStatus = null } = {}) {
     let t = 1_000_000;
     const clock = { now: () => t };
     const timers = [];
@@ -187,7 +187,7 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     };
     const sendHubCommand = { execute: vi.fn().mockResolvedValue({ applied: ['test'], skipped: [] }), supports };
     const logger = { info: vi.fn(), warn: vi.fn() };
-    const load = new HubSpeakerLoad({ sendHubCommand, clock, logger });
+    const load = new HubSpeakerLoad({ sendHubCommand, refreshHubStatus, clock, logger });
     const events = [];
     // What the speaker last published before the cast (the liveness snapshot).
     let baseline = null;
@@ -258,12 +258,25 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     expect(failed.hubStatus).toEqual({ code: 'absent', detail: 'reconnecting — 3 tries failed, next in 4 s' });
   });
 
+  it('refreshes only during confirmation and cancels the earlier poll on replacement', async () => {
+    const refreshHubStatus = vi.fn();
+    const w = watchSetup({ refreshHubStatus });
+    await w.cast(QUERY, { requirePlaybackConfirmation: true });
+    w.advance(600);
+    expect(refreshHubStatus).toHaveBeenCalledTimes(1);
+    await w.cast(QUERY, { dispatchId: 'd2', requirePlaybackConfirmation: true });
+    w.advance(600);
+    expect(refreshHubStatus).toHaveBeenCalledTimes(2);
+    w.publish(sounding('plex:617794', { lane: { dispatchId: 'd2', dispatchPhase: 'started', trackId: '617794' } }));
+    expect(w.live()).toBe(0);
+  });
+
   it('a lane that names another dispatch never confirms this one', async () => {
     const w = watchSetup();
     await w.cast(QUERY, { dispatchId: 'd1', requirePlaybackConfirmation: true });
     w.publish(sounding('plex:617794', { lane: { dispatchId: 'd-other' } }));
     expect(steps(w.after('d1'))).not.toContain('playback:confirmed');
-    w.publish(sounding('plex:617794', { lane: { dispatchId: 'd1' } }));
+    w.publish(sounding('plex:617794', { lane: { dispatchId: 'd1', dispatchPhase: 'started', trackId: '617794' } }));
     expect(steps(w.after('d1'))).toContain('playback:confirmed');
   });
 

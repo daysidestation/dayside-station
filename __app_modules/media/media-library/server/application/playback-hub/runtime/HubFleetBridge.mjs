@@ -224,6 +224,8 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
     linked,
     sinkLive: code !== null ? code === 'playing' : linked && state === 'playing',
     dispatchId: nonEmpty(lane.dispatchId) ? lane.dispatchId : null,
+    // The queue snapshot can lag a replacement. Only a live track id can identify the selected item.
+    ...(lane.dispatchPhase && { dispatchPhase: lane.dispatchPhase, trackId: lane.trackId ?? null }),
   };
 
   return {

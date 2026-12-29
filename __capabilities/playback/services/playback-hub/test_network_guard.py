@@ -81,6 +81,14 @@ class NetworkGuardTests(unittest.TestCase):
         self.net.ping = False
         self.assertFalse(self.guard.health()[0])
 
+    def test_isolated_probe_loss(self):
+        self.net.ping = False  # route intact, no independent gateway to confirm loss
+        self.fail_three()
+        self.net.ipv4 = False
+        self.guard.tick()  # isolated losses must not count towards a confirmed failure
+        resets = self.mutations()
+        self.assertEqual([], resets)
+
     def test_gateway_healthy_while_probe_down_prevents_disruption(self):
         self.net.ping = False
         self.net.gateway = self.net.gateway_ping = True
@@ -103,6 +111,7 @@ class NetworkGuardTests(unittest.TestCase):
         self.assertEqual(path.stat().st_mtime_ns, 1)
 
     def test_cooldown_prevents_churn(self):
+        self.net.gateway = True
         self.net.ping = False
         self.fail_three()
         actions = len(self.mutations())
@@ -149,6 +158,7 @@ class NetworkGuardTests(unittest.TestCase):
         self.assertTrue(all(0 < timeout <= 30 for _, timeout in self.net.commands))
 
     def test_check_only_does_not_touch_existing_or_missing_state(self):
+        self.net.gateway = True
         self.net.ping = False
         self.assertEqual(self.guard.tick(check_only=True), 1)
         self.assertEqual(list(self.path.iterdir()), [])

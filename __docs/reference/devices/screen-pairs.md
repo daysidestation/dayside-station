@@ -67,8 +67,9 @@ The rules are in [screenPair.mjs](../../../__backend/src/2_domains/devices/scree
 ## What is playing goes along
 
 The old screen pauses, the charge changes, the new screen takes the session at the same place, and the old one stops, lets go of its queue and closes its player.
-Something paused stays paused. Hymns and read-alongs move like music and video. If the TV does not take it, the monitor
-stays in charge and goes on playing; the TV takes charge once that item is gone from the monitor, or after it has been
+Something paused stays paused. Whatever a player shows moves the same way: music and video, hymns and
+read-alongs, a magazine at its open page, a picture. If the TV does not take it, the TV closes the empty player it opened,
+and the monitor stays in charge and goes on as it was; the TV takes charge once that item is gone from the monitor, or after it has been
 switched off and on. All of it carries one `moveId`, and the log lines start with `screen-pair.`.
 
 ## How a screen hears about it
@@ -76,13 +77,13 @@ switched off and on. All of it carries one `moveId`, and the log lines start wit
 | Who | How |
 |---|---|
 | The terminal | `lead` and `displays` in the answer to its [report](registry.md#the-report-format). It sends back what it last heard as `seen`, so a change is never missed |
-| The page | `GET /api/v1/device/:id/pair`, then `screen-pair:<id>` on the socket |
+| The page | `GET /api/v1/device/:id/screens`, then `device-screens:<id>` on the socket, both in the same form: the list below, plus `ready`, `epoch`, `revision` and the companion settings |
 
-`lead` is null while the station does not know yet, just after it starts. A screen then stays as it was.
+`lead` is null, and each `role` too, while the station does not know yet, just after it starts. A screen then stays as it was.
 What the page not in charge shows is the household's choice: see
 [companion views](../content/content-configuration.md#companion-views).
 `dscli device status <device>` names both screens with their power, role and version, and the TV's state under `displays`.
-The device's [snapshot](device-snapshot.md) has the same under `status.screens`.
+The device's [snapshot](device-snapshot.md) has the same list under `status.screens`: `id`, `name`, `power` and `role` of each, the TV first.
 
 ## Saved places and play history
 
@@ -91,6 +92,6 @@ still treat the older per-page rows as the same device.
 
 ## Who may write piano practice
 
-The page of the main screen holds a permission for 12 seconds and renews it every 2. A renewal that is answered late still counts,
+The page of the main screen holds a permission (`POST /api/v1/device/:id/piano/grant`) for 12 seconds and renews it every 2. A renewal that is answered late still counts,
 from when it was sent, so a busy station does not take the piano away in the middle of an exercise. After a restart, or when a
 page vanishes without letting go, the next page waits those 12 seconds.

@@ -97,3 +97,24 @@ describe('GET /query/search/stream cancels the search it started', () => {
     expect(seen.signal.aborted).toBe(false);
   });
 });
+
+it('keeps search inputs, addresses, media identifiers and thrown messages out of diagnostics', async () => {
+  const logs = [];
+  const record = (...args) => logs.push(args);
+  const logger = { info: record, warn: record, error: record };
+  const contentQueryService = {
+    async search(query) {
+      if (query.text === 'synthetic-fail') throw new Error('synthetic-error');
+      return { items: [{ id: 'synthetic-id', title: 'synthetic-title' }] };
+    },
+    async *searchStream() { throw new Error('synthetic-stream'); },
+  };
+  const app = express();
+  app.use(createContentRouter({ contentQueryService, logger }));
+  const port = await listen(app);
+  for (const path of ['search?text=synthetic-query', 'search?text=synthetic-fail', 'search/stream?text=synthetic-query']) {
+    await (await fetch(`http://127.0.0.1:${port}/query/${path}`)).text();
+  }
+  expect(logs.some(([event]) => event === 'content.query.search.stream.error')).toBe(true);
+  expect(JSON.stringify(logs)).not.toMatch(/synthetic-|127\.0\.0\.1/);
+});

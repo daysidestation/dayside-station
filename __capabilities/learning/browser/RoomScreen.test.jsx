@@ -384,3 +384,26 @@ it('blocks a future slide that lacks a renderer or needs more width', async () =
   );
   screen.getByText(/Slide 2 .*Unsupported slide/);
 });
+
+it.each([
+  ['a restarting server', { status: 503 }, 'Reconnecting…', true],
+  ['no network', new TypeError('Failed to fetch'), 'Reconnecting…', true],
+  ['a room that is gone', { status: 404 }, 'This lesson is no longer open', false],
+  ['lost access', { status: 403 }, 'Room access denied', false],
+])('after a read that meets %s, says so and keeps only a lesson it may still show', async (_, failure, words, kept) => {
+  const { props, client, pad } = setup();
+  const read = client.read;
+  client.read = vi.fn(read);
+  render(<RoomScreen {...props} />);
+  await screen.findByText('First');
+  client.read.mockRejectedValue(failure);
+  await act(async () => fireEvent.focus(window));
+  expect(screen.getByText(words)).toBeTruthy();
+  expect(Boolean(screen.queryByText('First'))).toBe(kept);
+  await pad('rb');
+  expect(client.command).not.toHaveBeenCalled();
+  client.read.mockImplementation(read);
+  await act(async () => fireEvent.focus(window));
+  screen.getByText('First');
+  expect(screen.queryByText(words)).toBeNull();
+});

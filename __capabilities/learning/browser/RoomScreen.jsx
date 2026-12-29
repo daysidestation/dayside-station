@@ -146,14 +146,17 @@ function Room({
     if (action === 'button.start') onExit?.();
   };
   if (ended) return <main className="lr-room">Lesson ended</main>;
-  if (!view || blocked)
+  // Without an answer the open lesson stays up, controls off, until a read succeeds.
+  if (!view || blocked === 'denied' || blocked === 'gone')
     return (
       <main className="lr-room">
         {blocked === 'denied'
           ? waiting || 'Room access denied'
-          : blocked
-            ? 'Reconnecting…'
-            : 'Opening lesson…'}
+          : blocked === 'gone'
+            ? 'This lesson is no longer open'
+            : blocked
+              ? 'Reconnecting…'
+              : 'Opening lesson…'}
         {exit}
       </main>
     );
@@ -370,6 +373,7 @@ function Room({
           </footer>
         </>
       )}
+      {blocked && <div role="status">Reconnecting…</div>}
       {notice && <div role="alert">{notice}</div>}
     </main>
   );

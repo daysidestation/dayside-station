@@ -4,7 +4,7 @@
  */
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import { ScreenPairService } from '#apps/devices/services/ScreenPairService.mjs';
-import { SCREEN_PAIR_TOPIC } from '#shared-contracts/media/topics.mjs';
+import { DEVICE_SCREENS_TOPIC } from '#shared-contracts/media/topics.mjs';
 
 /** The pairs among the devices with several screens. Which of more than two is the main one is not decided anywhere yet. */
 export function screenPairs(devices = []) {
@@ -15,17 +15,17 @@ export function screenPairs(devices = []) {
 /** @param {object} deps.screens DeviceScreens, which is told here which screen is the main one */
 export function createScreenPairs({ grants, configService, deviceService, activityService, sessions, reports, eventBus, screens, livenessService, gateway, logger }) {
   const at = page => screens.addressOf(page);
-  const nameOf = page => screens.list().flatMap(device => device.screens).find(screen => screen.page === page)?.name ?? page;
+  const screenOf = page => screens.list().flatMap(device => device.screens).find(screen => screen.page === page) ?? { id: page, name: page };
   const service = new ScreenPairService({
-    grants, nameOf,
+    grants, screenOf,
     pairs: () => screenPairs(screens.list()),
     readPower: async id => (await deviceService.get(id)?.getState())?.power?.displays,
     readReport: id => reports.latest(id),
     activitiesOf: page => activityService.current(at(page)).activities,
     companion: () => configService.getHouseholdAppConfig(null, 'media')?.companion ?? null,
-    onLead(id, { tv, lead, other, epoch, revision, ready }) {
+    onLead(id, view) {
       reports.nudge(id);
-      eventBus.broadcast(SCREEN_PAIR_TOPIC(id), { tv, lead, other, epoch, revision, ready });
+      eventBus.broadcast(DEVICE_SCREENS_TOPIC(id), view);
     },
     isLoading: ({ deviceId }) => screens.isLoading(deviceId),
     onHold({ deviceId }) { screens.hold(deviceId); activityService.freeze(deviceId); },

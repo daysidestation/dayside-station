@@ -93,6 +93,11 @@ credential limits. A role must fit those limits on a single target. Revoking
 the assignment leaves the credential itself in place. See the
 [workload operations](#policy-operations) for credential management.
 
+An account of another household can appear under **Subject** while a share
+with it is current. It cannot use a role from this household, and publishing
+the assignment does not change that. The page says so before you choose the
+role and on a saved assignment. You can still revoke such an assignment.
+
 Under **Policy groups**, enter a new group name and choose its members, or
 edit an existing group's membership. Preview and publish the change. The
 group id stays fixed. Saving a new id creates a separate group and does

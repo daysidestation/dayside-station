@@ -6,6 +6,40 @@ import org.junit.Test;
 
 /** player.position.drift: the estimate against each report, summed per 30 s window. */
 public class PositionDriftTest {
+    @Test public void lateReport() {
+        assertFalse(PositionDrift.acceptSample(2,1,500,600));
+        assertFalse(PositionDrift.acceptSample(2,2,500,400));
+        PositionDrift.Samples samples = new PositionDrift.Samples();
+        PositionClock clock = new PositionClock();
+        long old = samples.generation();
+        assertTrue(samples.accept(old, 500));
+        clock.report(10000, true, 500);
+        samples.advance();
+        assertFalse(samples.accept(old, 700));
+        assertTrue(samples.accept(samples.generation(), 600));
+        clock.reset();
+        clock.report(1500, false, 600);
+        assertEquals(1500, clock.at(1500));
+    }
+
+    @Test public void delayedProgress() {
+        PositionClock clock = new PositionClock();
+        PositionDrift.Samples samples = new PositionDrift.Samples();
+        long[] errors = new long[300];
+        for (int i = 0; i < errors.length; i++) {
+            long now = 1000 + i * 100;
+            if (i % 10 == 0 && samples.accept(0, now - 200))
+                clock.report(now - 200, true, now);
+            if (i % 10 == 5 && samples.accept(0, now - 900))
+                clock.report(now - 900, true, now);
+            errors[i] = Math.abs(now - clock.at(now));
+        }
+        java.util.Arrays.sort(errors);
+        long p95 = errors[284];
+        System.out.println("Stable playback p95 ms = " + p95);
+        assertTrue(p95 < 1000);
+    }
+
     @Test public void nothingBeforeTheWindowHasPassed() {
         PositionDrift d = new PositionDrift();
         assertNull(d.take(0));

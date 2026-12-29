@@ -887,22 +887,19 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     return res.json({ ok: true, ...result.state });
   }));
 
-  // Whether this screen shares a room with another, and which of the two is in charge.
-  // Changes ride `screen-pair:<deviceId>`.
-  router.get('/:deviceId/pair', (req, res) => {
-    const pair = screenPairs?.answer(req.params.deviceId);
+  // The screens of the device this page belongs to, and which is the main one. None for a device with one screen.
+  // Changes ride `device-screens:<deviceId>`, in the same form.
+  router.get('/:deviceId/screens', (req, res) => {
+    const view = screenPairs?.view(req.params.deviceId);
     res.set('Cache-Control', 'private, no-store');
-    if (pair === undefined) return res.sendStatus(503);
-    if (!pair) return res.json({ paired: false, ready: true });
-    const { tv, lead, other, companion, ready, epoch, revision } = pair;
-    return res.json({ paired: true, tv, lead, other, companion, ready, epoch, revision });
+    return view ? res.json(view) : res.sendStatus(503);
   });
 
-  router.post('/:deviceId/pair/grant', asyncHandler(async (req, res) => {
+  router.post('/:deviceId/piano/grant', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const { deviceId } = req.params;
     const station = pagesScreen ? await pagesScreen(req)
-      : await currentSharedScreen(req, ['POST /api/v1/device/:deviceId/pair/grant']) && req.screen;
+      : await currentSharedScreen(req, ['POST /api/v1/device/:deviceId/piano/grant']) && req.screen;
     if (!station || station.id !== deviceId || station.householdId !== req.householdId
         || (req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + deviceId)
         || (req.body?.deviceId != null && req.body.deviceId !== deviceId)

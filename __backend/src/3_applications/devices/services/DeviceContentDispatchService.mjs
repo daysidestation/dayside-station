@@ -1,3 +1,5 @@
+import { HUB_SPEAKER_ID_PREFIX } from '#shared-contracts/media/hubSpeaker.mjs';
+
 export class DeviceContentDispatchService {
   #wake; #idempotency; #configuration; #keyboards; #logger;
   #itemActions = new Map();
@@ -30,6 +32,7 @@ export class DeviceContentDispatchService {
     if (key && !this.#itemActions.has(key)) this.#itemActions.set(key, { status: 'pending', tappedAt: action.tappedAt });
     const result = await this.#wake.execute(deviceId, contentQuery, {
       dispatchId,
+      ...(dispatchId && deviceId.startsWith(HUB_SPEAKER_ID_PREFIX) ? { requirePlaybackConfirmation: true } : {}),
       ...(manualRetryOnly ? { deferredRetry: false } : {}),
       ...(origin ? { origin } : {}),
       ...(key ? { isCancelled: () => this.#itemActions.get(key)?.cancelled === true } : {}),

@@ -14,8 +14,8 @@ import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const prefix = '/api/v1/device/:deviceId/';
 
-it('binds both reads of the pair to the device on the route', () => {
-  const path = prefix + 'pair';
+it('binds both reads of its screens to the device on the route', () => {
+  const path = prefix + 'screens';
   for (const method of ['GET', 'HEAD']) {
     const policy = policyForHttp(method, path);
     expect(policy.id).toBe('device.read');

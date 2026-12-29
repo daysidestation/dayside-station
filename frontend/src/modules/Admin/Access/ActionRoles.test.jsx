@@ -1498,6 +1498,21 @@ it('copies an inherited role and its own limits without changing its source or c
     role: { name: 'Another reader', id: 'another-reader', parents: ['reader'], direct: [], patterns: [], content: { maxRating: 'PG-13' } } });
 });
 
+it('opens the copy on the first Duplicate right after a save, and still opens the copy once it is published', async () => {
+  const publish = async () => {
+    fireEvent.click(within(await review()).getByRole('button', { name: 'Publish' }));
+  };
+  open('/role/tutor?edit=1');
+  await changeName('Reading tutor');
+  await publish();
+  expect(await screen.findByText(/Published as revision 5/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Duplicate' }));
+  expect((await name()).value).toBe('Reading tutor copy');
+  await changeName('Second tutor');
+  await publish();
+  expect(await screen.findByRole('heading', { name: 'Second tutor' })).toBeTruthy();
+});
+
 it('reviews retirement only for a role without holders', async () => {
   open('/role/helper?edit=1');
   await name();

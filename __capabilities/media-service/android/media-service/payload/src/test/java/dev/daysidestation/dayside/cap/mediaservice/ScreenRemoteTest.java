@@ -414,6 +414,18 @@ public class ScreenRemoteTest {
     }
 
     /** An idle screen can be started from the phone: the web's load route, play or queue. */
+    @Test public void speakerDispatchSurvivesRotationAndValidatesTheId() throws Exception {
+        String id = "00000000-1111-2222-3333-444444444444";
+        JSONObject request = new JSONObject().put("device", "speaker-test").put("command", "load")
+                .put("queue", "plex:1").put("speakerDispatchId", id);
+        assertEquals(id, remote.command(request).getString("commandId"));
+        assertTrue(calls.get(0).contains("&dispatchId=" + id + "&"));
+        try {
+            remote.command(request.put("speakerDispatchId", "invalid"));
+            fail("invalid dispatch");
+        } catch (IllegalArgumentException expected) { assertEquals(1, calls.size()); }
+    }
+
     @Test public void loadStartsAListOrAnItemOnAScreen() throws Exception {
         JSONObject reply = remote.command(new JSONObject().put("device", "office-tv").put("command", "load")
                 .put("queue", "plex:440630").put("shuffle", true));

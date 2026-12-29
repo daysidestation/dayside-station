@@ -90,7 +90,7 @@ class Guard:
                 if route.get('dev') == interface and gateway and str(ipaddress.IPv4Address(gateway)) != self.config.probe:
                     if self.ping(gateway):
                         return True, 'gateway_healthy'
-                    break  # One gateway probe keeps the invocation budget bounded.
+                    return False, 'gateway_unreachable'
             return False, 'lan_probe_failed' if routed else 'missing_lan_route'
         except (ValueError, TypeError, KeyError, AttributeError):
             return False, 'invalid_network_response'
@@ -154,6 +154,13 @@ class Guard:
             elif not (self.state_dir / 'state.json').exists():
                 self.save(state)
             return 0
+        if reason == 'lan_probe_failed':
+            # A routed host may be down or filter ICMP. No independent gateway
+            # was available to corroborate the outage.
+            state['failures'] = 0
+            self.save(state)
+            self.log('unconfirmed', reason=reason)
+            return 1
         state['failures'] += 1
         now = self.clock()
         elapsed = now - state['last_recovery']

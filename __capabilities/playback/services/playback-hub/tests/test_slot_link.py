@@ -288,9 +288,109 @@ class KeeperLoop(unittest.TestCase):
         self.assertEqual(set(bz.kinds()) - {"power"}, {"connect"})
         self.assertTrue(all(c[1].startswith("/org/bluez/hci1/") for c in bz.calls if c[0] == "connect"))
 
+    def test_idle_drop(self):
+        bz = FakeBlueZ([rec(YOTO), rec(RED, "hci0"), rec(BLUE, "hci0", connected=True)])
+        keeper = self.keeper(bz)
+        for _ in range(120):
+            self.assertEqual("idle:nothing_to_play", keeper.tick()[6])
+            self.clock.sleep(sl.TICK_SEC)
+        resets = [call for call in bz.calls if call[0] == "power"]
+        self.assertEqual([], resets)
+        self.assertEqual([], self.alerts)
+
+    def test_release_during_connect_cancels_escalation(self):
+        class Released(FakeBlueZ):
+            def connect(peer, path, timeout=0):
+                (self.base / "slots/1/.released").touch()
+                return super().connect(path, timeout)
+        bz = Released([rec(RED)])
+        keeper = self.keeper(bz)
+        keeper.pscan = lambda adapter: False
+        keeper._save(1, {"misses": 5, "outage_start": self.clock() - 200})
+        keeper.tick()
+        self.assertNotIn("power", bz.kinds())
+
+    def test_release_during_probe_cancels_reset_and_alert(self):
+        def probe(adapter):
+            (self.base / "slots/1/.released").touch()
+            return False
+
+        self.devices[0]["schedules"] = [{"start": "00:00", "end": "00:00", "queue": "plex:1"}]
+        (self.base / ".devices.runtime.json").write_text(json.dumps({"devices": self.devices}))
+        bz = FakeBlueZ([rec(RED)])
+        keeper = self.keeper(bz)
+        keeper.pscan = probe
+        keeper._save(1, {"misses": 5, "outage_start": self.clock() - 200})
+        keeper.tick()
+        self.assertTrue((self.base / "slots/1/.released").exists())
+        self.assertNotIn("power", bz.kinds())
+        self.assertEqual([], self.alerts)
+
+    def test_config_change_during_connect_cancels_reset_and_alert(self):
+        active = dict(self.devices[0], queue="", schedules=[{"start": "00:00", "end": "00:00", "queue": "plex:1"}])
+        config = self.base / ".devices.runtime.json"
+
+        class Edited(FakeBlueZ):
+            def connect(peer, path, timeout=0):
+                config.write_text(json.dumps({"devices": replacement}))
+                return super().connect(path, timeout)
+
+        for replacement in ([], [dict(active, schedules=[])], [dict(active, mac=BLUE)]):
+            with self.subTest(replacement=replacement):
+                config.write_text(json.dumps({"devices": [active]}))
+                bz = Edited([rec(RED)])
+                keeper = self.keeper(bz)
+                keeper.pscan = lambda adapter: False
+                keeper._save(1, {"misses": 5, "outage_start": self.clock() - 200})
+                keeper.tick()
+                self.assertEqual(["connect"], bz.kinds())
+                self.assertEqual([], self.alerts)
+
+    def test_rescue_hold_during_cycle_preserves_reset_budget(self):
+        path = self.base / "slots/1/.link.json"
+        hold = self.clock() + 90
+
+        class Rescue(FakeBlueZ):
+            def set_powered(peer, hci, on):
+                if not on:
+                    sl.write_json(path, dict(sl.read_json(path), hold_until=hold))
+                return super().set_powered(hci, on)
+
+        bz = Rescue([rec(RED)])
+        keeper = self.keeper(bz)
+        keeper.pscan = lambda adapter: False
+        keeper._save(1, {"misses": 20, "outage_start": self.clock() - 1200, "resets": 3})
+        keeper.tick()
+        held = sl.read_json(path)
+        self.assertEqual(hold, held["hold_until"])
+        self.assertEqual(4, held["resets"])
+        self.assertEqual(self.clock(), held["last_reset_at"])
+        sl.write_json(path, dict(held, hold_until=0, next_at=0))
+        self.assertEqual("attempt", keeper.tick()[1])
+        self.clock.sleep(200)
+        self.assertEqual("attempt", keeper.tick()[1])
+        self.assertEqual(1, bz.calls.count(("power", "hci1", False)))
+
+    def test_cycle_does_not_charge_a_new_outage(self):
+        path = self.base / "slots/1/.link.json"
+        fresh = {"misses": 1, "outage_start": self.clock()}
+
+        class NewOutage(FakeBlueZ):
+            def set_powered(peer, hci, on):
+                if on:
+                    sl.write_json(path, fresh)
+                return super().set_powered(hci, on)
+
+        keeper = self.keeper(NewOutage([rec(RED)]))
+        keeper.pscan = lambda adapter: False
+        keeper._save(1, {"misses": 6, "outage_start": self.clock() - 250})
+        keeper.tick()
+        self.assertEqual(fresh, sl.read_json(path))
+
     def test_adapter_reset_only_when_no_other_speaker_is_on_it(self):
         bz = FakeBlueZ([rec(RED, "hci0"), rec(BLUE, "hci0", connected=True)])
         k = self.keeper(bz)
+        k.pscan = lambda adapter: False
         for _ in range(120):
             k.tick()
             self.clock.sleep(sl.TICK_SEC)
@@ -298,6 +398,7 @@ class KeeperLoop(unittest.TestCase):
         bz2 = FakeBlueZ([rec(RED, "hci1"), rec(BLUE, "hci0", connected=True)])
         self.base = make_base(self.devices)
         k2 = self.keeper(bz2)
+        k2.pscan = lambda adapter: False
         for _ in range(30):                      # 2 min: no reset for a speaker merely off
             k2.tick()
             self.clock.sleep(sl.TICK_SEC)
@@ -306,6 +407,11 @@ class KeeperLoop(unittest.TestCase):
             k2.tick()
             self.clock.sleep(sl.TICK_SEC)
         self.assertEqual(bz2.calls.count(("power", "hci1", False)), 1)
+
+        for _ in range(400):
+            k2.tick()
+            self.clock.sleep(sl.TICK_SEC)
+        self.assertEqual(4, bz2.calls.count(("power", "hci1", False)))
 
     def test_speaker_switched_on_is_connected_and_recovery_logged(self):
         bz = FakeBlueZ([rec(RED, "hci1")])
@@ -371,6 +477,9 @@ class KeeperLoop(unittest.TestCase):
             k.tick()
             self.clock.sleep(sl.TICK_SEC)
         self.assertEqual(len(self.alerts), 1)
+        self.assertGreater(bz.kinds().count("connect"), 5)
+        resets = [call for call in bz.calls if call[0] == "power"]
+        self.assertEqual([], resets)
 
 
 class AutoRepair(unittest.TestCase):
@@ -431,7 +540,8 @@ class Fix(unittest.TestCase):
         self.base = make_base([self.dev])
 
     def fix(self, bz, player, **kw):
-        return sl.fix_slot(self.base, self.dev, bz, player, clock=self.clock, sleep=self.clock.sleep, **kw)
+        return sl.fix_slot(self.base, self.dev, bz, player, clock=self.clock, sleep=self.clock.sleep,
+                           pscan=kw.pop("pscan", lambda _: True), **kw)
 
     def test_busy_connect_is_polled_not_called_a_failure(self):
         bz = FakeBlueZ([rec(RED, "hci1")], err="org.bluez.Error.InProgress: In Progress")
@@ -466,12 +576,18 @@ class Fix(unittest.TestCase):
         self.assertFalse(out["ok"])
         self.assertEqual(out["code"], "absent")
         self.assertIn("Couldn't reach the speaker (speaker didn't answer)", out["result"])
-        self.assertEqual(bz.kinds().count("connect"), 2)        # once, reset, once more
-        self.assertIn(("power", "hci1", False), bz.calls)
+        self.assertEqual(bz.kinds().count("connect"), 1)
+        self.assertNotIn("power", bz.kinds())
         self.assertNotIn("pair", bz.kinds())
         evts = [e["evt"] for e in events(self.base, 1)]
         self.assertEqual(evts[0], "fix.start")
         self.assertEqual(evts[-1], "fix.result")
+
+    def test_fix_with_confirmed_fault_retries_once(self):
+        bz = FakeBlueZ([rec(RED)])
+        self.fix(bz, FakePlayer([{"alive": False}]), pscan=lambda _: False)
+        self.assertEqual(bz.kinds().count("connect"), 2)
+        self.assertEqual(1, bz.calls.count(("power", "hci1", False)))
 
     def test_fix_clears_a_hand_back_and_resets_backoff(self):
         (self.base / "slots/1/.released").write_text("")

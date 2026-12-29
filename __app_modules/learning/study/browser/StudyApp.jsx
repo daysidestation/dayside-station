@@ -18,7 +18,7 @@ import { StudyDashboard } from './dashboard/StudyDashboard.jsx';
 import { useStudyLayout } from './dashboard/useStudyLayout.js';
 import { StudyPlayback } from './playback/StudyPlayback.jsx';
 import { defaultLayout } from './dashboard/defaultLayout.js';
-import { refreshStudySource } from './dashboard/useStudySource.js';
+import { accessDenied, refreshStudySource } from './dashboard/useStudySource.js';
 import config from './chrome.yml?raw';
 import './study.scss';
 
@@ -26,7 +26,7 @@ const chrome = parseChrome(config, 'study', []);
 
 function Dashboard({ scope }) {
   const preferences = useStudyLayout(scope);
-  const catalog = useApiResource('/api/v1/content/study/catalog', { dedupe: false, clearDataOnError: true });
+  const catalog = useApiResource('/api/v1/content/study/catalog', { dedupe: false, clearDataOnError: accessDenied });
   const { poll } = catalog;
   useVisibleRefresh({ reload: poll, refreshOnFocus: true, intervalMs: 60000 });
   useEffect(() => {
@@ -35,7 +35,7 @@ function Dashboard({ scope }) {
     return () => window.removeEventListener('study:access-changed', refresh);
   }, [poll]);
   return <StudyShell scope={scope} {...preferences} sources={catalog.data?.sources}
-    catalogError={catalog.error} refreshCatalog={catalog.reload} />;
+    catalogError={catalog.data ? null : catalog.error} refreshCatalog={catalog.reload} />;
 }
 
 export default function StudyApp() {

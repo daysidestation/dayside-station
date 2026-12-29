@@ -22,8 +22,14 @@ import java.util.function.LongSupplier;
  */
 final class StreamedSearch {
     /** The sources the phone asks, the household's own first. */
-    static final List<String> SOURCES = Arrays.asList("list", "query", "readalong", "singalong", "local", "text", "plex");
-    static final Set<String> TEXT_SOURCES = new HashSet<>(Arrays.asList("readalong", "singalong", "local", "text"));
+    static final List<String> TEXT_SOURCES = Arrays.asList("readalong", "singalong", "local", "text");
+    static final List<String> SOURCES = new ArrayList<>();
+    static {
+        SOURCES.add("list");
+        SOURCES.add("query");
+        SOURCES.addAll(TEXT_SOURCES);
+        SOURCES.add("plex");
+    }
     static final String PLEX = "plex";
 
     private final LongSupplier clock;

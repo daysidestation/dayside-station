@@ -35,6 +35,7 @@ def tone(seconds):
 
 class Station(BaseHTTPRequestHandler):
     changed = datetime.now(timezone.utc).isoformat()
+    restarting = False
     queues, light, media, alerts = {}, 'off', b'', []
 
     def log_message(self, *_words):
@@ -49,7 +50,9 @@ class Station(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.partition('?')[0]
-        if path.startswith('/media/'):
+        if self.restarting and '/ha/state/' not in path:
+            self._send(b'', 502)
+        elif path.startswith('/media/'):
             self._send(self.media)
         elif '/ha/state/' in path:
             self._send(json.dumps({'state': Station.light, 'lastChanged': Station.changed}).encode())
@@ -253,6 +256,69 @@ class Running(unittest.TestCase):
         self.say('cmd', 'stop', 'grey')
         self.assertIsNone(self.arm(5))
         self.until(lambda: Station.light == 'off' and not self.hub.speakers[5].player.pid, 'the light goes off again')
+
+    def test_restart_during_playback(self):
+        self.say('cmd', 'play', 'grey', '200')
+        self.playing(5, '4', 2)
+        grey = self.hub.speakers[5]
+        self.bluetooth.grey_link = True  # power checks must stand on their own
+        self.until(lambda: (self.arm(5) or {}).get('played'), 'playlist settled')
+        original_pid = grey.player.pid
+        before = grey.player.remote.position()
+        Station.restarting = True
+        self.addCleanup(setattr, Station, 'restarting', False)
+        grey.refresh()
+        self.assertIn('api_down', (grey.folder / 'events.jsonl').read_text())
+        grey.watch_light()
+        self.until(lambda: (grey.player.remote.position() or 0) > before, 'cached playback advances')
+        self.assertEqual(original_pid, grey.player.pid)
+        Station.restarting = False
+        grey.refresh()
+        self.assertEqual(original_pid, grey.player.pid)
+        self.assertEqual(['4', '5'], self.held(5))
+        Station.light = 'unknown'
+        grey.watch_light()
+        self.until(lambda: not grey.player.pid and not self.arm(5), 'unknown power stops playback')
+        Station.light = 'on'
+        grey.refresh()
+        grey.look()
+        self.assertFalse(grey.player.pid)
+        self.assertIsNone(self.arm(5))
+
+    def test_requested_item_first(self):
+        blocked, release = threading.Event(), threading.Event()
+        get = self.hub.cache.get
+
+        def hold(key, *args, **kwargs):
+            if key == '4':
+                blocked.set()
+                release.wait(40)
+            return get(key, *args, **kwargs)
+
+        self.hub.cache.get = hold
+        try:
+            self.say('cmd', 'play', 'grey', '200', '--start', 'plex:5', '--dispatch-id', 'selected')
+            self.assertTrue(blocked.wait(20))
+            self.playing(5, '5', 1)
+        finally:
+            release.set()
+        self.playing(5, '5', 2)
+        self.say('cmd', 'play', 'grey', '100', '--start', 'plex:9', '--dispatch-id', 'missing')
+        self.until(lambda: self.arm(5).get('dispatch_progress', {}).get('phase') == 'failed', 'missing item failed')
+        self.assertEqual('5', self.hub.speakers[5].player.remote.track())
+        self.assertEqual('200', self.arm(5)['previous_queue'])
+        self.hub.speakers[5].refresh()
+        self.assertEqual('5', self.hub.speakers[5].player.remote.track())
+        self.assertEqual(['4', '5'], self.held(5))
+
+    def test_failed_replacement(self):
+        self.say('cmd', 'play', 'grey', '200', '--dispatch-id', 'old')
+        self.playing(5, '4', 2)
+        grey = self.hub.speakers[5]
+        Station.changed = datetime.now(timezone.utc).isoformat()
+        self.say('cmd', 'play', 'grey', '100', '--start', 'plex:9', '--dispatch-id', 'new')
+        self.until(lambda: (self.arm(5) or {}).get('dispatch_progress', {}).get('phase') == 'failed', 'failed replacement')
+        self.assertFalse(grey.player.pid)
 
     def test_light_off_requires_new_play(self):
         self.say('cmd', 'play', 'grey', '200')
