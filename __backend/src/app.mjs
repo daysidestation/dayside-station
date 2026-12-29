@@ -33,7 +33,7 @@ import { createCanvasImageUseCase } from '../../__app_modules/media/art/server/c
 import { createArtScreenPresets } from '../../__app_modules/media/art/server/composition/screen-presets.mjs';
 import { createSchoolLearnerDirectory } from '../../__app_modules/learning/school/server/composition/learner-directory.mjs';
 import { restrictedInstructionSession } from '#api/middleware/restrictedInstructionSession.mjs';
-import { createInstructRouter, designatedInstallation } from './5_composition/instruct.mjs';
+import { wireInstructRouter, designatedInstallation } from './5_composition/instruct.mjs';
 import { isSchoolLifecycleEnabled, isSchoolConfigured } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
 import { createSchoolLearnerWork } from '../../__app_modules/learning/school/server/composition/learner-work.mjs';
 import { getScreenOverrideService } from '#composition/modules/screenOverride.mjs';
@@ -3965,7 +3965,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const books = createBooksModule({ configService, logger: rootLogger });
 
   const { schoolReads, schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, virtualReceiptPrinter: virtualHardware?.receiptPrinter ?? null, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
-  v1Routers.instruct = createInstructRouter({
+  // Like Showrunner above: a failure to wire Instruct is logged and the station
+  // starts without it. School, Piano and Fitness must not wait on it.
+  const instructRouter = wireInstructRouter(() => ({
     displayName: learnerDisplayName, fitness: fitnessInstruction,
     ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
     presentation, screens: () => deviceServices.deviceService.listDevices(),
@@ -3983,7 +3985,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     schoolLearnerDirectory: isSchoolConfigured(schoolFullConfig) ? schoolLearnerDirectory : null,
     completion: schoolLifecycle?.useCases?.getLearnerDayCompletion,
     logger: rootLogger.child({ module: 'instruct' }),
-  });
+  }), rootLogger);
+  if (instructRouter) v1Routers.instruct = instructRouter;
   // A week of each learner's school work (books, lessons, printed pages, card
   // ladder, piano lessons, sentence ladder) for weekly review's TV cards. Null
   // when School is not wired.

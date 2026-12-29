@@ -80,3 +80,18 @@ export function createInstruct({ timezone, displayName, clock = Date.now, scoped
 }
 
 export const createInstructRouter = deps => createInstruct(deps).router;
+
+/**
+ * Instruct's router for the station's boot. A failure to wire Instruct is
+ * logged and answers null, so the station starts without Instruct instead of
+ * not starting. `deps` is a function so a failure while gathering what
+ * Instruct needs is caught as well.
+ */
+export function wireInstructRouter(deps, logger) {
+  try {
+    return createInstruct(deps()).router;
+  } catch (err) {
+    logger.error('instruct.wiring-failed', { error: err.message });
+    return null;
+  }
+}
