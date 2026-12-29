@@ -79,20 +79,21 @@ function Directory() {
   const launcher = useAppLauncher('Station');
   const { sessionState, preferenceOwner } = launcher;
   const guest = sessionState === 'signed-out';
+  const storageKey = preferenceOwner || (guest ? 'guest' : null);
+  const settings = useLauncherPreferences(storageKey);
   if (login && (guest || sessionState === 'loading')) {
     return <AppThemeProvider pack="front"><StationLogin onClose={() => setLogin(false)} /></AppThemeProvider>;
   }
   if (login) setLogin(false);
 
-  const storageKey = preferenceOwner || (guest ? 'guest' : null);
-  return <Dashboard key={storageKey} storageKey={storageKey} launcher={launcher} onLogin={() => setLogin(true)} />;
+  return <Dashboard key={storageKey} storageKey={storageKey} launcher={launcher}
+    settings={settings} onLogin={() => setLogin(true)} />;
 }
 
-function Dashboard({ storageKey, launcher, onLogin }) {
+function Dashboard({ storageKey, launcher, settings: { preferences, update, saved }, onLogin }) {
   const { data, error, reload, featuresOff } = useContext(PublicAuthContext);
   const { apps, sessionState, adminScope } = launcher;
   const guest = sessionState === 'signed-out';
-  const { preferences, update, saved } = useLauncherPreferences(storageKey);
   const location = useLocation();
   const navigate = useNavigate();
   const [start] = useState(preferences.start);
@@ -109,20 +110,23 @@ function Dashboard({ storageKey, launcher, onLogin }) {
   const navigation = performance.getEntriesByType('navigation')[0];
   const reloaded = navigation?.type === 'reload' && new URL(navigation.name).pathname === location.pathname
     && state?.launcherDocument !== performance.timeOrigin;
-  const active = reloaded ? null : state?.launcherTab;
+  const active = !reloaded && state?.launcherOwner === storageKey ? state?.launcherTab : null;
   const current = tabs.find(tab => tab.id === active) ?? tabs.find(tab => tab.id === start);
   function setActive(launcherTab, fleetStatus) {
     navigate(location, {
       replace: true,
-      state: { ...state, launcherTab, fleetStatus, launcherDocument: performance.timeOrigin },
+      state: { ...state, launcherTab, fleetStatus, launcherOwner: storageKey, launcherDocument: performance.timeOrigin },
     });
   }
   useLayoutEffect(() => {
-    if (state?.launcherTab && (reloaded || (active === 'fleet' && !canViewFleet && sessionState !== 'loading'))) {
-      const { launcherTab, launcherDocument, fleetStatus, ...rest } = state;
+    // Back should restore even a tab opened by preference, after Open first changes.
+    if (storageKey && active !== current.id) {
+      setActive(current.id);
+    } else if (!storageKey && sessionState !== 'loading' && state?.launcherTab === 'fleet') {
+      const { launcherTab, launcherDocument, launcherOwner, fleetStatus, ...rest } = state;
       navigate(location, { replace: true, state: rest });
     }
-  }, [location, navigate, state, active, reloaded, canViewFleet, sessionState]);
+  }, [location, navigate, state, active, current.id, storageKey, sessionState]);
   const links = current.id === 'web' ? apps : stations;
   const action = <Button ref={settingsButton} variant="subtle" className="launcher-settings-button"
     aria-label="Launcher settings" title="Launcher settings" onClick={() => setSettings(true)}>

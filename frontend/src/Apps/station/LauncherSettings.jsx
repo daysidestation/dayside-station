@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { SegmentedControl, Switch, UnstyledButton } from '@mantine/core';
 import { IconApps, IconDeviceDesktop, IconDevices, IconStar, IconStarFilled } from '@tabler/icons-react';
 import { Sheet } from '../../lib/ui/Sheet.jsx';
@@ -26,18 +26,22 @@ function readPreferences(key) {
 
 export function useLauncherPreferences(owner) {
   const key = owner && 'dayside.launcher.v1:' + owner;
-  const [preferences, setPreferences] = useState(() => readPreferences(key));
-  const [saved, setSaved] = useState(Boolean(key));
+  // Session rechecks can temporarily remove the owner. Never share edits across owners.
+  const [edits, setEdits] = useState({});
+  const stored = useMemo(() => readPreferences(key), [key]);
+  const { preferences = stored, saved = Boolean(key) } = edits[key] ?? {};
   function update(patch) {
     const next = { ...preferences, ...patch };
-    setPreferences(next);
-    if (!key) return;
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-      setSaved(true);
-    } catch {
-      setSaved(false);
+    let persisted = false;
+    if (key) {
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+        persisted = true;
+      } catch {
+        // Keep the edit for the rest of this launcher visit.
+      }
     }
+    setEdits(previous => ({ ...previous, [key]: { preferences: next, saved: persisted } }));
   }
   return { preferences, update, saved };
 }

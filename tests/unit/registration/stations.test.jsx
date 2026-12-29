@@ -22,6 +22,12 @@ it('keeps configured screens and menu sources out of compiled registrations', ()
 
 it('lists only standalone station destinations with browser metadata', () => {
   expect(screenLinks().map(row => row.id)).toEqual(['screen','fitness','piano','school']);
+  expect(screenLinks().map(({href, description}) => [href, description])).toEqual([
+    ['/screen', 'Open a screen in this browser'],
+    ['/fitness', 'Start a workout.'],
+    ['/piano', 'Practice with a MIDI keyboard.'],
+    ['/school', 'Start a school session.'],
+  ]);
   expect(stationRows.map(row => row.href).sort()).toEqual(['/fitness','/piano','/school','/screen']);
   for (const {id, label, href, description, icon} of stationRows) {
     expect(stationTypes[id]).toMatchObject({label, home: href, description});
