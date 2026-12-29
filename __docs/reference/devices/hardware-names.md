@@ -22,8 +22,11 @@ Name it in Admin, Devices, **Station equipment**. What has no name comes first. 
 
 Two connected devices with the same key, even with the same serial number, each get `@<port chain>` at the end (a
 display `@<card>-<connector>`), `keyShared: true` and the basis `place`. Neither can be told from the other, so their
-names then belong to the ports. The server drops a key in any other form, so a raw serial number is neither kept nor shown. An
-older station sends no keys, and its equipment keeps its labels.
+names then belong to the ports. When one of the two
+is unplugged, the other goes back to the key without `@`, and the names of the ports return with the second device.
+
+The server drops a key in any other form, so a raw serial number is neither kept nor shown. Equipment without a key
+keeps its label and cannot be named: on an older station package, that is a hub or everything.
 
 ## Which name is shown
 
@@ -32,7 +35,8 @@ in the same port has another key, so it never shows the missing one's name.
 
 ## What a name belongs to
 
-The station says what each key stands on, in `keyBasis`. The server decides from it where a name is saved and read.
+The key shows what it stands on, which is `keyBasis`. The server works it out from the key and decides from it where a
+name is saved and read, so a station that sends no `keyBasis` is treated the same.
 
 | `keyBasis` | The name belongs to | Where it is saved |
 | --- | --- | --- |
@@ -40,7 +44,7 @@ The station says what each key stands on, in `keyBasis`. The server decides from
 | `model` | Any device of this model on this station, because it has no serial number of its own | `hosts`, under the station |
 | `place` | The port or connector of this station | `hosts`, under the station |
 
-A row without `keyBasis` counts as `place`. The page says so while you name a `model` or `place` row.
+The page says what a name belongs to while you name a `model` or `place` row.
 
 Admin lists an `id` device once: on the station that has it now, else on the one that last had it. A named one that no
 station reports is under **Not seen on any station**, where it can be renamed or lose its name.

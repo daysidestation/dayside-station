@@ -60,5 +60,5 @@ it('keeps a key that says what something is, and drops the old forms and anythin
     expect(parse({ key, keyBasis: 'id' })).not.toHaveProperty('key')
     expect(parse({ key, keyBasis: 'id' })).not.toHaveProperty('keyBasis')
   }
-  expect(parse({ key: 'usb:2109:2813', keyBasis: 'guess' })).not.toHaveProperty('keyBasis')
+  for (const keyBasis of [undefined, 'guess', 'id']) expect(parse({ key: 'usb:2109:2813', keyBasis })).toMatchObject({ keyBasis: 'model' })
 })

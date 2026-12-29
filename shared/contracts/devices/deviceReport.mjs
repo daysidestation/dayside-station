@@ -6,6 +6,8 @@
  * `bootedAt` is the machine and `startedAt` our program on it. `use` says when somebody last touched it and whether it
  * is making sound now, so nobody's screen is restarted under them.
  */
+import { basisOf, hardwareKey } from './hardwareKey.mjs';
+
 export const DEVICE_REPORT_PROTOCOL = 'device-report.v1';
 
 const FORMS = Object.freeze(['android', 'linux', 'esp32', 'macos', 'container']);
@@ -87,14 +89,9 @@ export function parseDeviceReport(raw) {
 // arbitrary nested values, biometric samples or selectors from the build.
 export const hardwareId = value => typeof value === 'string' && /^[a-z0-9_.:-]{1,100}$/i.test(value);
 export const hardwareRevision = value => hardwareId(value) && /^[-a-z0-9_:]+\.\d{1,15}$/i.test(value);
-// What a piece of equipment is, wherever it is plugged in. Only a short hash of a serial fits, never the serial.
-export const hardwareKey = value => typeof value === 'string'
-  && /^(?:usb:[0-9a-f]{4}:[0-9a-f]{4}(?::[0-9a-f]{12})?|display:(?:[A-Z]{3}-[0-9a-f]{4}(?::[0-9a-f]{12})?|[\w.-]{1,64}))(?:@[\w.:-]{1,64})?$/.test(value);
-// How well the key identifies: by a serial, only by model, or only by where it is plugged in.
-export const HARDWARE_KEY_BASES = ['id', 'model', 'place'];
-// Older boxes send none of these.
-const identity = row => (hardwareKey(row.key) ? { key: row.key, ...(row.keyShared === true && { keyShared: true }),
-  ...(HARDWARE_KEY_BASES.includes(row.keyBasis) && { keyBasis: row.keyBasis }) } : {});
+// The basis comes from the key, so a station that leaves it out, or says something else, changes nothing.
+const identity = row => (hardwareKey(row.key)
+  ? { key: row.key, ...(row.keyShared === true && { keyShared: true }), keyBasis: basisOf(row.key) } : {});
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const title = value => typeof value === 'string' && value.length <= 160 && !/[\x00-\x1f]/.test(value) ? value : null;
 const signal = value => Number.isFinite(value) && value >= -130 && value < 0 ? value : null;

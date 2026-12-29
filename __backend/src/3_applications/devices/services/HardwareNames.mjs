@@ -1,8 +1,8 @@
 /**
  * What the household calls the equipment attached to its stations.
  *
- * A station reports what a piece of equipment is (its `key`) and what that key stands on (`keyBasis`). The name is kept
- * here, so a rename needs no new build.
+ * A station reports what a piece of equipment is (its `key`), and the key shows what it stands on. The name is kept here,
+ * so a rename needs no new build.
  *
  * - `id`: the device has a serial of its own. Its name is the household's and goes with it to any station.
  * - `model` or `place`: another station can report the same key for another device. Its name is that station's.
@@ -10,7 +10,8 @@
  * Names are only decoration on the hardware answer: without a usable names file it falls back to the labels.
  */
 import { InvalidInputError, MissingResourceError, StateConflictError } from '#apps/common/errors/SemanticErrors.mjs';
-import { hardwareId, hardwareKey } from '#shared-contracts/devices/deviceReport.mjs';
+import { hardwareId } from '#shared-contracts/devices/deviceReport.mjs';
+import { basisOf, hardwareKey } from '#shared-contracts/devices/hardwareKey.mjs';
 
 const MAX_NAME = 64;
 const NEW = 'New device';
@@ -30,11 +31,6 @@ function entryOf(saved, key) {
 const fallback = row => row.label || row.model || NEW;
 const CONNECTED = { present: true, connected: true, missing: false, disconnected: false };
 const connected = state => (Object.hasOwn(CONNECTED, state ?? '') ? CONNECTED[state] : null);
-
-/** What a reported key stands on. A station that does not say so gets the narrowest answer. */
-const basisOf = row => (['id', 'model'].includes(row.keyBasis) ? row.keyBasis : 'place');
-/** The same for a key that is only in the file, under a station. */
-const savedBasis = key => (/@|^display:(?![A-Z]{3}-[0-9a-f]{4}$)/.test(key) ? 'place' : 'model');
 
 /** The file with one entry changed, without the maps that this leaves empty. */
 const filled = map => Object.fromEntries(Object.entries(map).filter(([, value]) => !isMap(value) || Object.keys(value).length));
@@ -87,7 +83,7 @@ export class HardwareNames {
     const saved = this.#saved(householdId);
     const named = row => {
       if (!row.key) return row;
-      const { name, icon, note } = entryOf(basisOf(row) === 'id' ? saved.names : own(saved.hosts, host), row.key);
+      const { name, icon, note } = entryOf(basisOf(row.key) === 'id' ? saved.names : own(saved.hosts, host), row.key);
       return { ...row, label: name ?? fallback(row), ...(name && { named: true }), ...(icon && { icon }), ...(note && { note }) };
     };
     return { ...hardware, slots: hardware.slots.map(named), topology: hardware.topology.map(named) };
@@ -100,8 +96,17 @@ export class HardwareNames {
     const online = !hardware.offline;
     const rows = new Map();
     const add = (row, kind, state) => {
-      if (!row.key || rows.has(row.key)) return;
-      const keyBasis = basisOf(row);
+      if (!row.key) return;
+      const before = rows.get(row.key);
+      if (before) {
+        // A slot can be waiting for a device that is in another port. It is here, with the slot's label.
+        if (before.state === false && connected(state)) {
+          before.state = true;
+          Object.assign(before.row, { location: row.location || null, connected: online ? true : null });
+        }
+        return;
+      }
+      const keyBasis = basisOf(row.key);
       const name = entryOf(keyBasis === 'id' ? names : own(hosts, host), row.key).name ?? null;
       // An empty socket is not equipment, unless somebody named what belongs there.
       if (kind.socket && connected(state) === false && !name) return;
@@ -131,7 +136,7 @@ export class HardwareNames {
       const mine = own(saved.hosts, host);
       for (const key of Object.keys(mine)) {
         const { name } = entryOf(mine, key);
-        if (hardwareKey(key) && name && !rows.has(key) && !everywhere.has(key)) rows.set(key, missing(key, savedBasis(key), name, online ? false : null));
+        if (hardwareKey(key) && name && !rows.has(key) && !everywhere.has(key)) rows.set(key, missing(key, basisOf(key), name, online ? false : null));
       }
     }
     return { saved, everywhere, stations };

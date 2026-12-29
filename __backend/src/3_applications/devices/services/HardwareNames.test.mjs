@@ -7,7 +7,7 @@ const RECEIVER = 'usb:0fcf:1009:0a1b2c3d4e5f';
 const SPARE = 'usb:0fcf:1008:aaaabbbbcccc';
 const TV = 'display:HDMI-A-1';
 const CAMERA = 'usb:1a2b:3c4d';
-let saved, basis, broken, names, reports, station, logger, now;
+let saved, broken, names, reports, station, logger, now;
 
 const slot = extra => ({ id: 'ant-a', role: 'ant', label: 'Receiver A', model: 'ANT USB-m', presence: 'present',
   function: 'scanning', binding: 'open', actions: ['check'], key: RECEIVER, ...extra });
@@ -22,7 +22,6 @@ const rename = (name, extra) => names.rename('home', { host: 'den-tv', key: RECE
 
 beforeEach(() => {
   saved = null;
-  basis = { [RECEIVER]: 'id', [SPARE]: 'id', [CAMERA]: 'model' };
   broken = null;
   now = 1_800_000_000_000;
   logger = { info: vi.fn(), warn: vi.fn() };
@@ -31,13 +30,6 @@ beforeEach(() => {
   const store = {
     read: () => { if (broken) throw broken; return structuredClone(saved); },
     update: (_home, change) => { if (broken) throw broken; saved = change(structuredClone(saved) ?? {}); },
-  };
-  // What the station says its key stands on. Set here, after the report is parsed.
-  const read = reports.hardware.bind(reports);
-  const based = row => (row.key && basis[row.key] ? { ...row, keyBasis: basis[row.key] } : row);
-  reports.hardware = (...args) => {
-    const hardware = read(...args);
-    return hardware && { ...hardware, slots: hardware.slots.map(based), topology: hardware.topology.map(based) };
   };
   names = new HardwareNames({ store, reports, logger });
   station = new StationHardwareService({ reports, names, clock });
@@ -125,12 +117,21 @@ it('names the same model without a serial apart on two stations', () => {
   expect(list()[0].equipment[0].keyBasis).toBe('model');
 });
 
-it('keeps a name on its port when the station does not say what the key stands on', () => {
-  basis = {};
+it('keeps a name when a newer package on the station starts to say what the key stands on', () => {
   send();
   rename('North receiver');
-  expect(saved).toEqual({ hosts: { 'den-tv': { [RECEIVER]: { name: 'North receiver' } } } });
-  expect(list()[0].equipment[0]).toMatchObject({ keyBasis: 'place', name: 'North receiver' });
+  expect(saved).toEqual({ names: { [RECEIVER]: { name: 'North receiver' } } });
+  for (const keyBasis of ['id', 'place', 'guess']) {
+    send({ revision: 'boot.' + keyBasis.length, slots: [slot({ keyBasis })] });
+    expect(snapshot().slots[0]).toMatchObject({ label: 'North receiver', keyBasis: 'id' });
+  }
+});
+
+it('lists a device as connected when a slot is still waiting for it in another port', () => {
+  const key = 'display:ABC-0001';
+  send({ slots: [slot({ key, label: 'Wall screen', presence: 'missing' })],
+    topology: [{ id: 'drm-card0-DP-1', kind: 'display-output', label: 'DP-1', state: 'connected', location: 'DP-1', key }] });
+  expect(list()[0].equipment).toMatchObject([{ key, label: 'Wall screen', connected: true, location: 'DP-1' }]);
 });
 
 it('changes the name of what is not connected now where it was saved', () => {
@@ -196,7 +197,6 @@ it('falls back to labels when the names cannot be read or are the wrong shape, a
 
 it('takes nothing from words that every object answers to', () => {
   const keys = ['display:constructor', 'display:__proto__', 'display:toString'];
-  basis = { [keys[0]]: 'id' };
   const slots = keys.map((key, i) => slot({ id: 's' + i, key }));
   const labels = () => snapshot('constructor').slots.map(row => row.label);
   saved = {};
@@ -205,7 +205,7 @@ it('takes nothing from words that every object answers to', () => {
   expect(() => names.rename('home', { host: '__proto__', key: keys[1], name: 'Mine' })).toThrow('no longer listed');
   for (const key of keys) names.rename('home', { host: 'constructor', key, name: 'Mine' });
   expect(labels()).toEqual(['Mine', 'Mine', 'Mine']);
-  expect(Object.keys(saved.names)).toEqual([keys[0]]);
+  expect(saved.names).toBeUndefined();
   expect(Object.keys(saved.hosts)).toEqual(['constructor']);
   saved = { hosts: JSON.parse(`{"__proto__":{"${keys[1]}":{"name":"Odd"}}}`) };
   names.rename('home', { host: '__proto__', key: keys[1], name: '' });
