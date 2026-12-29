@@ -24,7 +24,7 @@ export class IContestResults {
    * the same contest that week. Answers the stored record either way, with the
    * rule it stands under, so the caller must compare both with its own.
    * An empty winners list is refused.
-   * @param {{week: string, ruleId: string, contest?: string|null, winners: string[]}} args
+   * @param {{week: string, ruleId: string, contest?: string|null, gemLimit?: number, winners: string[]}} args
    * @returns {Promise<{ruleId: string, winners: string[], at: string, contest?: string}>}
    */
   // eslint-disable-next-line no-unused-vars

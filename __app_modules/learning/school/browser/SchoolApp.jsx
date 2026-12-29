@@ -1394,7 +1394,6 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
               <SchoolActivityFrame layout="board" className="school-lock-split__board" header={
                 <BoardHeader>
                   <div className="school-board-header__doors">
-                    <MyLessons />
                     <BookShelfDoor screenId={screenId} roster={roster}
                       onLaunch={(target, learnerId) => { claim(learnerId); return onPortalLaunch(target, learnerId); }} />
                   </div>

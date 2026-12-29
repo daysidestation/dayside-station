@@ -489,6 +489,19 @@ export function validateRuleset(doc) {
   const users = normalizeUsers(doc.users, ids);
   const awardsFrom = normalizeAwardsFrom(doc.awardsFrom);
   validateAwards(rules, users, awardsFrom);
+  const limits = doc.gemLimits ?? [];
+  if (!Array.isArray(limits)) fail('gemLimits must be a list', 'gemLimits');
+  const gemLimits = limits.map(entry => ({ from: dayText(entry?.from), maxPerUser: entry?.maxPerUser }));
+  let last = '';
+  for (const entry of gemLimits) {
+    if (!awardsFrom || typeof entry?.from !== 'string' || weekdayOf(entry.from) !== 1 || entry.from < awardsFrom || entry.from <= last) {
+      fail('Gem limits must start on successive dated Mondays within award weeks', 'gemLimits');
+    }
+    if (entry.maxPerUser !== null && (!Number.isSafeInteger(entry.maxPerUser) || entry.maxPerUser < 1)) {
+      fail('Weekly Gem limit must be a positive whole number or null for unlimited', 'gemLimits');
+    }
+    last = entry.from;
+  }
   return {
     revision: Number.isInteger(doc.revision) && doc.revision >= 0 ? doc.revision : 0,
     revisedAt: doc.revisedAt ?? null,
@@ -498,6 +511,7 @@ export function validateRuleset(doc) {
     ...(doc.makeup != null ? { makeup: normalizeMakeupPenalty(doc.makeup, 'makeup') } : {}),
     // The Monday gems and pearls start; see the header.
     ...(awardsFrom ? { awardsFrom } : {}),
+    ...(gemLimits.length ? { gemLimits } : {}),
     rules,
     users,
   };

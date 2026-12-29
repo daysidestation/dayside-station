@@ -17,8 +17,8 @@
  *
  * Every amount is `{silver, gems, pearls}`. A multiplier and a makeup penalty
  * change silver only. Weeks from the ruleset's `awardsFrom` on are AWARD WEEKS:
- * only there does a tied contest share its gem (1/2, 1/3; an older week floors
- * it, as it was paid), a pearl exist, and a recorded winner count.
+ * only there do tied leaders jointly hold one intact Gem, personal goals earn
+ * Pearls, and recorded winners take precedence over standings.
  */
 import { resolveRules, tieOf, isAwardWeek, CONTEST_KINDS, gemContestOf } from "./ruleset.mjs";
 import { shareOf, sumCoins } from "../coins.mjs";
@@ -342,8 +342,9 @@ function ringContest(rule, facts, ctx) {
   const decided = recorded != null;
   const standings = Array.isArray(ctx.standings) ? ctx.standings : null;
   if (!standings && !decided) return { status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Rings unavailable', leader: false, winners: [], decided };
-  const best = Math.max(0, ...(standings ?? []).map((s) => (Number.isFinite(s.rings) ? s.rings : 0)));
-  const leaders = recorded ?? (best > 0 ? standings.filter((s) => s.rings === best).map((s) => s.learnerId) : []);
+  const eligible = (standings ?? []).filter(ctx.eligible);
+  const best = Math.max(0, ...eligible.map((s) => (Number.isFinite(s.rings) ? s.rings : 0)));
+  const leaders = recorded ?? (best > 0 ? eligible.filter((s) => s.rings === best).map((s) => s.learnerId) : []);
   const leader = leaders.includes(ctx.learnerId);
   const closed = readyToSettle(ctx.contestClosed, decided, ctx.graceOver.rings, !standings?.some((s) => s.settled === false), ctx);
   const waiting = graceNote(ctx.contestClosed, decided, ctx.graceOver.rings, ctx);
@@ -474,7 +475,7 @@ function activityContest(rule, facts, ctx) {
   const waiting = graceNote(over, decided, graceOver, ctx);
   if (!readable && !decided) return { ...UNREADABLE('Could not check this contest'), leader: false, winners: [], decided };
   const standings = readable ? contest.standings : [];
-  const scores = standings.filter((s) => Number.isFinite(s.score) && s.score > 0);
+  const scores = standings.filter(ctx.eligible).filter((s) => Number.isFinite(s.score) && s.score > 0);
   const best = scores.length ? Math.max(...scores.map((s) => s.score)) : null;
   const leaders = recorded ?? (best == null ? [] : scores.filter((s) => s.score === best).map((s) => s.learnerId));
   const mine = standings.find((s) => s.learnerId === ctx.learnerId)?.score ?? null;
@@ -613,6 +614,16 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
   const unknownDays = (rule) => f.days.filter((d) => d.state === 'unknown' && inEffect(rule.effective, d.day));
   const awardWeek = isAwardWeek(ruleset, schoolDates?.from);
   const lines = [];
+  // Count recorded contests first, including every joint holder. Unrecorded
+  // contests ready together use household rule order. Open leads cost nothing.
+  const limit = awardWeek ? ruleset.gemLimits?.filter(x => x.from <= schoolDates.from).at(-1)?.maxPerUser : null;
+  const wins = new Map();
+  const countWin = ids => {
+    for (const id of new Set(ids)) wins.set(id, (wins.get(id) ?? 0) + 1);
+  };
+  if (limit) for (const result of Object.values(decided ?? {})) {
+    if (result.contest) countWin(result.winners);
+  }
   for (const resolved of resolveRules(ruleset, learnerId)) {
     const rule = awardWeek ? resolved : withoutPearls(resolved);
     const school = SCHOOL_KINDS.has(rule.kind);
@@ -647,19 +658,29 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
     }
     const contest = awardWeek ? gemContestOf(ruleset, rule) : null;
     if (contest) base.contest = contest;
+    const capped = contest && limit;
+    if (capped) base.gemLimit = limit;
     const decidedUnder = recordedUnder(rule.id, contest, decided);
     if (decidedUnder) {
       lines.push({ ...base, status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Already decided this week under another rule', leader: false, winners: [], decided: false, decidedUnder });
       continue;
     }
     const ctx = {
+      eligible: ({ learnerId: id }) => {
+        if (!capped) return true;
+        const override = ruleset.users?.[id]?.rules?.[rule.id];
+        const original = ruleset.rules.find(r => r.id === rule.id);
+        return !override?.disabled && (override?.reward ?? original.reward).gems > 0 && (wins.get(id) ?? 0) < limit;
+      },
       learnerId, today, standings, contestClosed, graceOver, contests, decided, weekdaysCovered, isOpen, unknownDays, schoolDates,
       awardWeek,
       weekOver: today != null && schoolDates != null && schoolDates.to < today,
       ref: (occurrence) => earningRef({ learnerId, ruleId: rule.id, period: occurrence }),
     };
     const penalty = rule.makeup !== undefined ? rule.makeup : (ruleset.makeup ?? null);
-    lines.push(withMakeupPenalty({ ...base, ...(EVALUATORS[rule.kind] ?? unhandled)(rule, f, ctx) }, rule, penalty, f));
+    const line = withMakeupPenalty({ ...base, ...(EVALUATORS[rule.kind] ?? unhandled)(rule, f, ctx) }, rule, penalty, f);
+    if (capped && !line.decided && ['earned', 'none'].includes(line.status)) countWin(line.winners);
+    lines.push(line);
   }
   const sum = (status) => {
     const amounts = lines.filter((l) => l.status === status).map((l) => l.amount);

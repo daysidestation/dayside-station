@@ -79,7 +79,7 @@ export class YamlContestResultsStore extends IContestResults {
     return this.#load(this.#file(monday));
   }
 
-  async decide({ week, ruleId, contest = null, winners }) {
+  async decide({ week, ruleId, contest = null, winners, gemLimit = null }) {
     const file = this.#file(week);
     if (typeof ruleId !== 'string' || !ruleId) throw new ValidationError('a contest result needs a ruleId', { field: 'ruleId' });
     if (!isWinners(winners)) throw new ValidationError(`contest ${ruleId} has no winners to record`, { field: 'winners' });
@@ -87,6 +87,12 @@ export class YamlContestResultsStore extends IContestResults {
       const doc = this.#load(file);
       const held = Object.hasOwn(doc, ruleId) ? ruleId : contest && Object.keys(doc).find((id) => doc[id].contest === contest);
       if (held) return { ruleId: held, ...doc[held] };
+      // Another settlement may have used the last slot since preview.
+      // Refuse that stale choice so a fresh price can select the next scorer.
+      if (contest && gemLimit && winners.some(id => Object.values(doc)
+        .filter(result => result.contest && result.winners.includes(id)).length >= gemLimit)) {
+        throw new ValidationError('Weekly Gem limit reached. Reprice the contest.', { code: 'GEM_LIMIT_REACHED' });
+      }
       const record = { winners: [...new Set(winners)], at: this.#clock().toISOString(), ...(contest ? { contest } : {}) };
       saveYamlToPathAtomic(file, { ...doc, [ruleId]: record }, { durable: true });
       this.#logger.info?.('economy.contest-results.decided', { week, ruleId, contest, winners: record.winners });

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { agendaClient } from '../../../__app_modules/household/agenda/browser/admin.mjs';
 import { LessonEditor, Capture } from '../../../__capabilities/learning/browser/public.mjs';
 import { daysideApiResponse } from '../lib/api.mjs';
@@ -146,7 +146,7 @@ export function MyLessons({ learnerId }) {
       student: true,
       asset,
       setBusy,
-      list: async () => (await request(school)).filter((r) => !learnerId || r.student === learnerId),
+      list: async () => (await request(school)).filter((r) => r.student === learnerId),
       history: async () => [],
       read: (id) => request(school + '/' + id),
       save: (draft, expectedRevision) => request(school + '/' + draft.id, 'PUT', { draft, expectedRevision }),
@@ -161,10 +161,20 @@ export function MyLessons({ learnerId }) {
     }),
     [learnerId],
   );
+  const [assigned, setAssigned] = useState(null);
+  useEffect(() => {
+    if (!learnerId || open) return;
+    let active = true;
+    client.list().then(rows => {
+      if (active) setAssigned(rows.length ? learnerId : null);
+    }).catch(() => { if (active) setAssigned(null); });
+    return () => { active = false; };
+  }, [client, learnerId, open]);
+  if (!learnerId || assigned !== learnerId) return null;
   if (!open)
     return (
       <button className="my-lessons" onClick={() => setOpen(true)}>
-        My lessons · Continue preparing
+        My lessons
       </button>
     );
   return (

@@ -440,6 +440,33 @@ are reusable by any surface; writes live with each surface's own gate (the two
 PUTs above pass the School teacher gate on `actorId`). The teacher console
 edits rules in the **Coins** tab (`CoinsPanel`) and section (`CoinsRosterPanel`).
 
+### Gem competitions
+
+Open **Admin → Economy → Gems** (`/admin/economy/gems`) to select the next
+week’s competitions. **Use defaults** enables the registered sources. Save
+to write the numbered household revision in `data/household/economy/earn-rules.yml`.
+The editor ends the prior rule on Sunday and starts its replacement on Monday.
+Turning a Gem off retains its Silver prize. Check scheduled conflicts and
+per-learner overrides in **Settings → Earning**.
+
+The optional **Weekly Gem limit per learner** applies independently to each
+learner. It starts unlimited. A positive whole number schedules a cap for
+the Monday shown. Removing it schedules `null`. The `gemLimits` list preserves
+past dates and their `maxPerUser` settings. Recorded wins count first, then
+contests ready to settle in rule order. Each joint holder uses one slot.
+A lead alone uses none. The next eligible positive score can win, including
+a tie. With no eligible score the Gem stays unclaimed. The results store
+checks the limit again before recording a new winner.
+
+The version-controlled list is `__app_modules/money/economy/portable/gemRegistry.mjs`.
+Fitness supplies rings, improvement, cycle racing, Skyline Glider, Skyline
+Invaders and Reflex Ball. Piano supplies Chess, Checkers, Connect Four, 2048
+and the three medallion counts. To add a source, first connect its saved weekly
+scores to the activity provider and register its activity in the earnings
+ruleset. Then add its default rule and the measure shown in Admin.
+The one-time migration helper `cli/awards-cutover.mjs` builds the initial
+dated rules from a legacy ruleset and refuses to overwrite existing award weeks.
+
 ### Gem Board
 
 The Rewards board uses a shared weekly read. Fitness shows the competition winners

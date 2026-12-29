@@ -69,9 +69,13 @@ export class EarnRulesService {
     this.#requireActor(actorId);
     return this.#serialize(async () => {
       const current = await this.get();
+      if (doc?.baseRevision != null && doc.baseRevision !== current.revision) {
+        throw new ValidationError('Earn rules changed. Reload before saving.', { code: 'STALE_RULES', field: 'baseRevision' });
+      }
       const makeup = doc && Object.hasOwn(doc, 'makeup') ? doc.makeup : current.makeup;
       const awardsFrom = doc && Object.hasOwn(doc, 'awardsFrom') ? doc.awardsFrom : current.awardsFrom;
-      const next = validateRuleset({ ...doc, users: doc?.users ?? current.users, makeup, awardsFrom });
+      const gemLimits = doc?.gemLimits ?? current.gemLimits;
+      const next = validateRuleset({ ...doc, gemLimits, users: doc?.users ?? current.users, makeup, awardsFrom });
       return this.#commit(current, next, actorId, { rules: next.rules.length });
     });
   }

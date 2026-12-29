@@ -28,7 +28,8 @@ function Contest({ contest, names, cursor, onToggle, expanded }) {
 }
 
 export default function RewardCollection({ profile, contests, names, cursor, expanded, onToggle, rings }) {
-  if (!profile) return <p role="status">Rewards are unavailable.</p>;
+  if (!profile) return <p role="status">Rewards are unavailable. Close and reopen the chest to try again.</p>;
+  if (!names) return <PersonalCollection profile={profile} rings={rings} />;
   return <div className="reward-collection">
     <div className="reward-collection__totals">
       {rewardCounts(profile).map(([type, label, value, hint]) => <div key={type} data-type={type}>
@@ -52,7 +53,7 @@ export default function RewardCollection({ profile, contests, names, cursor, exp
             <div><b>{goal.label}</b>
               <small>{goal.state === 'indeterminate' ? 'Unavailable' : goal.state === 'earned' && goal.amount > 0
                 ? `${rewardNumber(goal.amount)} ${goal.amount <= 1 ? 'pearl' : 'pearls'}`
-                : goal.progress ? `${goal.progress.have} of ${goal.progress.need} · ${goalText[goal.state]}` : goal.note || goalText[goal.state]}</small>
+                : goal.progress?.need === 0 ? "No school days" : goal.progress ? `${goal.progress.have} of ${goal.progress.need} · ${goalText[goal.state]}` : goal.note || goalText[goal.state]}</small>
               {goal.progress?.need > 0 && goal.state !== 'indeterminate' && <progress aria-label={goal.label} max={goal.progress.need} value={goal.progress.have} />}
             </div>
           </div>)}
@@ -70,6 +71,63 @@ export default function RewardCollection({ profile, contests, names, cursor, exp
         </div>)}
         {profile.trophyUnavailable ? <small>Some milestones are unavailable.</small> : !profile.trophies.length && <small>No new trophies this week</small>}
         {Number.isFinite(rings) && <p className="reward-collection__rings">{rewardNumber(rings)} fitness rings this week</p>}
+      </section>
+    </div>
+  </div>;
+}
+
+function goalStatus(goal) {
+  if (goal.state === 'indeterminate') return 'Unavailable';
+  if (goal.state === 'earned') return goal.amount > 0
+    ? `${rewardNumber(goal.amount)} ${goal.amount <= 1 ? 'pearl' : 'pearls'}` : 'Complete';
+  if (goal.progress?.need === 0) return goal.state === 'pending' ? 'Waiting for school' : 'No school days';
+  if (goal.progress?.need > 0) return `${goal.progress.have} of ${goal.progress.need}`;
+  return goal.state === 'none' ? 'Not yet' : goalText[goal.state];
+}
+
+function PersonalCollection({ profile, rings }) {
+  const priority = g => g.state === 'earned' ? 1 : g.progress?.need === 0 ? 3 : g.progress?.have ? 0 : 2;
+  const goals = [...profile.goals].sort((a, b) => priority(a) - priority(b));
+  const open = profile.contests.filter(g => g.state === 'open');
+  const results = profile.contests.filter(g => g.state !== 'open');
+  return <div className="reward-collection reward-personal">
+    <div className="reward-collection__totals">
+      {rewardCounts(profile).map(([type, label, value, hint]) => <div key={type} data-type={type} title={hint}>
+        <RewardIcon type={type} size="1.8em" />
+        <div><strong>{rewardNumber(value)}</strong>
+        <span>{type === 'gold' ? 'Gold in bank' : label}</span></div>
+      </div>)}
+    </div>
+    {profile.legacy && <small>Earlier rules applied. {profile.goals.filter(g => g.state === 'earned').length} goals met before Pearls started.</small>}
+    <div className="reward-personal__spread">
+      <section>
+        <h3><RewardIcon type="pearls" size="1.2em" />Personal goals</h3>
+        {goals.map(g => <div className="reward-personal__line" key={g.id} data-earned={g.state === 'earned'}>
+          <span>{g.label}</span>
+          <small>{goalStatus(g)}</small>
+        </div>)}
+        {!goals.length && <small>No goals this week</small>}
+        {rings > 0 && <small className="reward-personal__rings">{rewardNumber(rings)} fitness rings this week</small>}
+      </section>
+      <section>
+        <h3><RewardIcon type="gems" size="1.2em" />Weekly competitions</h3>
+        {results.map(g => <div className="reward-personal__line" key={g.id} data-earned={g.mine}>
+          <span>{g.label}</span>
+          <small>{g.state === 'won' ? !g.mine ? 'Closed' : g.shared ? 'Shared win' : 'Won'
+            : g.state === 'leading' && !g.mine ? 'In play' : stateText[g.state]}</small>
+        </div>)}
+        {open.length > 0 && <div className="reward-personal__open">
+          <b>{open.length} {open.length === 1 ? 'Gem' : 'Gems'} up for grabs</b>
+          <ul>{open.map(g => <li key={g.id}>{g.label}</li>)}</ul>
+        </div>}
+        {!profile.contests.length && <small>No competitions this week</small>}
+        <h3>Sheet music</h3>
+        <div className="reward-personal__metals">{['bronze', 'silver', 'gold'].map(metal =>
+          <span key={metal}><RewardIcon type="medallions" metal={metal} size="1.5em" />
+            {metal} <b>{rewardNumber(profile.medallions?.[metal])}</b></span>)}</div>
+        {profile.trophies.length > 0 && <h3>Milestones</h3>}
+        {profile.trophies.map((t, i) => <div key={i} className="reward-personal__line"><span>{t.label}</span><small>{t.day}</small></div>)}
+        {profile.trophyUnavailable && <small>Some milestones are unavailable.</small>}
       </section>
     </div>
   </div>;

@@ -2,7 +2,7 @@
 import React from 'react';
 import { it, expect, vi, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { LearningAdmin, lessonClient } from './learning.jsx';
+import { LearningAdmin, MyLessons, lessonClient } from './learning.jsx';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -37,4 +37,15 @@ it('opens an installed draft and maps catalog results into native media paths', 
   const [path, options] = fetch.mock.calls.at(-1);
   expect(path.endsWith('/api/v1/admin/content/lessons/work/draft')).toBe(true);
   expect(JSON.parse(options.body)).toEqual({ draft, expectedRevision: 3 });
+});
+
+it('shows preparation only to the learner with a lesson', async () => {
+  const fetch = vi.fn(async () => Response.json([{ id: 'work', student: 'a', objective: 'Plan' }]));
+  vi.stubGlobal('fetch', fetch);
+  const { rerender } = render(<MyLessons />);
+  expect(fetch).not.toHaveBeenCalled();
+  rerender(<MyLessons learnerId="a" />);
+  expect(await screen.findByText('My lessons')).toBeTruthy();
+  rerender(<MyLessons learnerId="b" />);
+  expect(screen.queryByText('My lessons')).toBeNull();
 });
