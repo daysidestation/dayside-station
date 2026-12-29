@@ -117,7 +117,8 @@ it('feeds cash notes short edge first and removes the private print file', async
     expect(items.map(item => item.type)).toEqual(['image']);
     file = items[0].path;
     const image = await loadImage(file);
-    expect([image.width, image.height]).toEqual([576, 1212]);
+    expect([image.width, image.height]).toEqual([576, 1152]);
+    expect(items[0].feedMarginDots).toBe(30);
     return true;
   } };
   const printer = new MarketPrinter({ printerRegistry: { resolve: () => device } });

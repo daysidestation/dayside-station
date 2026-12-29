@@ -2850,6 +2850,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         encoding: cfg.encoding ?? printerDefaults.encoding ?? 'utf8',
         codepage: cfg.codepage ?? printerDefaults.codepage ?? 'cp858',
         upsideDown: cfg.upsideDown ?? printerDefaults.upsideDown ?? true,
+        feedOffsetDots: cfg.feed_offset_dots,
       },
       { logger: hardwareLogger }
     );

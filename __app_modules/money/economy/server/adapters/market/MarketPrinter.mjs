@@ -42,8 +42,8 @@ export class MarketPrinter {
         const token = lines.find(l => l.style === 'qr').text;
         writeBinaryExclusive(path, cashNote({ ...note, id, token, timezone: this.#timezone }), { mode: 0o600 });
         res = await device.print({ jobName: 'economy-' + id, items: [
-          // The raster includes its own feed margins. The printer auto-cuts.
-          { type: 'image', path, width: 576, align: 'center' },
+          // The physical printer balances the margins after fallback routing.
+          { type: 'image', path, width: 576, align: 'center', feedMarginDots: 30 },
         ] });
       } finally {
         // Cleanup must never turn a dispatched certificate into a refund.
