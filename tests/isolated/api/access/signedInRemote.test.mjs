@@ -8,7 +8,7 @@ import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 
 const routes = ['GET /device', 'GET /device/config', 'GET /device/playing', 'GET /device/activities', 'GET /device/self/input', 'GET /device/:deviceId',
-  'GET /device/:deviceId/activities', 'GET /device/:deviceId/session', 'GET /device/:deviceId/pair', 'POST /device/:deviceId/input', 'POST /device/:deviceId/reading', 'POST /device/:deviceId/session/transport', 'POST /device/:deviceId/session/queue/:op', 'POST /device/:deviceId/session/handoff',
+  'GET /device/:deviceId/activities', 'GET /device/:deviceId/session', 'GET /device/:deviceId/screens', 'POST /device/:deviceId/input', 'POST /device/:deviceId/reading', 'POST /device/:deviceId/session/transport', 'POST /device/:deviceId/session/queue/:op', 'POST /device/:deviceId/session/handoff',
   'GET /device/:deviceId/load', 'POST /device/:deviceId/load', 'GET /device/:deviceId/off', 'GET /device/:deviceId/volume/:level', 'GET /device/:deviceId/mix',
   'PUT /device/:deviceId/mix', 'GET /device/:deviceId/keeps', 'POST /device/:deviceId/keeps', 'POST /device/:deviceId/keep', 'POST /device/:deviceId/presence',
   'POST /device/:deviceId/activities', 'POST /device/:deviceId/excursion', 'POST /device/:deviceId/commands', 'POST /device/:deviceId/unreviewed'];
@@ -54,11 +54,11 @@ beforeEach(async () => {
 });
 const call = (method, path) => request(app)[method]('/api/v1/device' + path);
 
-it('requires only device.read for a person to see the pair', async () => {
+it('requires only device.read for a person to see a device\'s screens', async () => {
   allowed = ['device.read'];
-  for (const method of ['get', 'head']) await call(method, '/tv/pair').expect(200);
+  for (const method of ['get', 'head']) await call(method, '/tv/screens').expect(200);
   allowed = ['device.write'];
-  for (const method of ['get', 'head']) await call(method, '/tv/pair').expect(403);
+  for (const method of ['get', 'head']) await call(method, '/tv/screens').expect(403);
   expect(ran).toHaveBeenCalledTimes(2);
 });
 

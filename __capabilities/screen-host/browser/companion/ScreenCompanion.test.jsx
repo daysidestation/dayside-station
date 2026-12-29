@@ -7,7 +7,7 @@ const other = vi.hoisted(() => ({ frame: null, asked: [], pair: null }));
 vi.mock('./useOtherScreen.js', async original => ({ ...(await original()), useOtherScreen: (id, on) => { other.asked.push([id, on]); return on ? other.frame : null; } }));
 vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({ ...(await original()), DaysideAPI: async () => other.pair }));
 import { buildCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
-import { SCREEN_COMMAND_TOPIC, SCREEN_PAIR_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { SCREEN_COMMAND_TOPIC, DEVICE_SCREENS_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
 import { getMixStore } from '../../../audio-mix/browser/public.js';
 import { useScreenCommands } from '../commands/useScreenCommands.js';
@@ -131,14 +131,17 @@ describe('when the charge changes with something playing', () => {
     useScreenCommands(wsConfig, bus, 'desk', null);
     return <ScreenCompanion pair={useScreenPair('desk')} />;
   }
-  const lead = value => act(() => { wsService._dispatch({ topic: SCREEN_PAIR_TOPIC('desk'), lead: value, other: 'tv' }); });
+  let revision = 0;
+  const say = lead => ({ screens: [{ page: 'tv', role: lead ? 'sidecar' : 'main' }, { page: 'desk', role: lead ? 'main' : 'sidecar' }],
+    ready: true, epoch: 'e', revision: ++revision, companion: config });
+  const lead = value => act(() => { wsService._dispatch({ topic: DEVICE_SCREENS_TOPIC('desk'), ...say(value) }); });
   const command = body => act(() => { wsService._dispatch({ timestamp: Date.now(), ...buildCommandEnvelope({ targetDevice: 'desk', ...body }), topic: SCREEN_COMMAND_TOPIC('desk') }); });
   const adopt = () => command({ command: 'adopt-snapshot', commandId: 'c-adopt', params: { autoplay: true, snapshot: {
     sessionId: 's', state: 'playing', position: 9, currentItem: { contentId: 'x:1', format: 'audio' }, queue: { items: [], currentIndex: -1, upNextCount: 0 },
     config: { shuffle: false, repeat: 'off', shader: null, volume: 50, playbackRate: 1 }, meta: { ownerId: 'tv', updatedAt: '2026-01-01T00:00:00Z' } } } });
   const events = name => heard.filter(([event]) => event === name);
   const mount = async first => {
-    other.pair = { paired: true, lead: first, other: 'tv', companion: config };
+    other.pair = say(first);
     const mounted = render(<Desk />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     return mounted;

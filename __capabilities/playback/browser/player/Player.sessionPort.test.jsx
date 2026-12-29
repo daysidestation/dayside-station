@@ -447,6 +447,19 @@ describe('Player session port', () => {
     expect(Boolean(ref.current.getQueueSnapshot().items[0].loadPaused)).toBe(!autoplay);
   });
 
+  it.each(['readable_paged', 'readable_flow', 'image', 'composite', 'app'])('adopts what no stream renderer plays: %s', async (format) => {
+    const ref = createRef();
+    render(<Player ref={ref} play={[]} />);
+    await waitFor(() => expect(ref.current).toBeTruthy());
+    const adopted = adoptionSnapshot({
+      items: [{ queueItemId: 'a', contentId: 'shelf:1', title: 'One', format, page: 104, priority: 'queue' }],
+      executionOrder: ['a'],
+    });
+    expect(ref.current.adoptSessionSnapshot(adopted, { autoplay: false, requiredObserverIds: ['bridge'] })).toEqual({ ok: true });
+    await waitFor(() => expect(latestSinglePlayerProps?.contentId).toBe('shelf:1'));
+    expect(latestSinglePlayerProps.page).toBe(104);
+  });
+
   it('refuses a text to a handoff, which waits for a proof it cannot give', async () => {
     const ref = createRef();
     render(<Player ref={ref} play={[]} />);

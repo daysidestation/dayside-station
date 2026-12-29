@@ -12,12 +12,12 @@ import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 const screen = (id, ...areas) => ({ screen: { id, areas } });
 const member = (...roles) => ({ member: { roles } });
 
-it('lets each paired screen hear only its own lead updates and never send them', () => {
+it('lets each paired screen hear only about its own screens and never send them', () => {
   const tv = screen('tv', 'media');
-  expect(liveTopicRefusal('screen-pair:tv', tv)).toBeNull();
-  expect(liveTopicRefusal('screen-pair:monitor', tv)).toBe('not_open_to_this_screen');
-  expect(liveTopicRefusal('screen-pair:tv')).toBe('sign_in_or_enrolled_device_required');
-  expect(liveSendRefusal({ topic: 'screen-pair:tv' }, tv)).toBe('no_permission_for_topic');
+  expect(liveTopicRefusal('device-screens:tv', tv)).toBeNull();
+  expect(liveTopicRefusal('device-screens:monitor', tv)).toBe('not_open_to_this_screen');
+  expect(liveTopicRefusal('device-screens:tv')).toBe('sign_in_or_enrolled_device_required');
+  expect(liveSendRefusal({ topic: 'device-screens:tv' }, tv)).toBe('no_permission_for_topic');
 });
 
 it('gives a paired screen its areas, itself and what every screen hears', () => {

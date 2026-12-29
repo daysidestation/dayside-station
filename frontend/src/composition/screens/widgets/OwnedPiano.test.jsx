@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SCREEN_PAIR_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { DEVICE_SCREENS_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { wsService } from '../../../services/WebSocketService.js';
 import { ScreenCompanion, useScreenPair, usePianoGrant } from '../../../../../__capabilities/screen-host/browser/companion.mjs';
 import { PianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
@@ -28,7 +28,8 @@ vi.mock('../../../../../__app_modules/learning/piano/browser/widget.mjs', async 
   },
 }));
 
-const lead = { paired: true, ready: true, lead: true, epoch: 'e', revision: 1, other: 'tv', companion: { activities: { piano: 'show' } } };
+const lead = { screens: [{ page: 'tv', role: 'sidecar' }, { page: 'desk', role: 'main' }], ready: true, epoch: 'e', revision: 1, companion: { activities: { piano: 'show' } } };
+const passive = { ...lead, screens: [{ page: 'tv', role: 'main' }, { page: 'desk', role: 'sidecar' }] };
 const reply = body => ({ instanceId: body.instanceId, generation: 'g', sessionId: 's', ttlMs: 12000, epoch: 'e', revision: 1 });
 let mounts, menus, order, owner, status;
 function Host({ duplicate = false }) {
@@ -43,7 +44,7 @@ function Host({ duplicate = false }) {
   </PianoOwnership.Provider>;
 }
 const tick = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-const tell = data => act(() => wsService._dispatch({ topic: SCREEN_PAIR_TOPIC('desk'), data }));
+const tell = data => act(() => wsService._dispatch({ topic: DEVICE_SCREENS_TOPIC('desk'), data }));
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(wsService, 'connect').mockImplementation(() => {});
@@ -68,14 +69,14 @@ it('coldStart', async () => {
   expect(mounts).toBe(0);
 });
 it('standalone', async () => {
-  api.mockResolvedValueOnce({ paired: false, ready: true });
+  api.mockResolvedValueOnce({ screens: [], ready: true });
   render(<Host />);
   await tick(0);
   expect(mounts).toBe(1);
   expect(order).toEqual([]);
 });
 it('companion', async () => {
-  api.mockResolvedValueOnce({ ...lead, lead: false });
+  api.mockResolvedValueOnce(passive);
   render(<Host />);
   await tick(0);
   await tick(2000);
@@ -107,7 +108,7 @@ it('keeps the same subtree on renewal and releases after teardown', async () => 
   expect(order).toEqual(['claim', 'renew', 'renew', 'renew']);
   expect(owner).toBe(original);
   expect(mounts).toBe(1);
-  tell({ ...lead, revision: 2, lead: false });
+  tell({ ...passive, revision: 2 });
   tell(lead);
   await tick(0);
   expect(owner.mode).toBe('passive');
@@ -124,7 +125,7 @@ it('revalidates after reconnect and ignores replies from before a restart', asyn
   let resolve;
   api.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
   render(<Host />);
-  api.mockResolvedValueOnce({ ...lead, lead: false, epoch: 'new', revision: 0 });
+  api.mockResolvedValueOnce({ ...passive, epoch: 'new', revision: 0 });
   act(() => { status({ connected: true }); status({ connected: false }); status({ connected: true }); });
   await tick(0);
   resolve(lead);
@@ -150,7 +151,7 @@ it('ignores a claim superseded by a newer election', async () => {
   api.mockResolvedValueOnce(lead).mockImplementationOnce((_, body) => new Promise(done => { finish = () => done(reply(body)); }));
   render(<Host />);
   await tick(0);
-  tell({ ...lead, revision: 2, lead: false });
+  tell({ ...passive, revision: 2 });
   await act(async () => finish());
   expect(mounts).toBe(0);
   expect(owner.mode).toBe('passive');
@@ -190,7 +191,7 @@ it('hands back a claim it cannot use, so that it is not its own rival', async ()
   api.mockResolvedValueOnce(lead).mockImplementationOnce((_, body) => new Promise(done => { finish = () => done(reply(body)); }));
   render(<Host />);
   await tick(0);
-  tell({ ...lead, revision: 2, lead: false });
+  tell({ ...passive, revision: 2 });
   await act(async () => finish());
   expect(order.filter(op => op === 'release')).toHaveLength(1);
 });
@@ -204,7 +205,7 @@ it('mounts just one visualizer when two surfaces share a grant', async () => {
 });
 
 it('keeps an explicitly unpaired exercise mounted through revalidation', async () => {
-  const alone = { paired: false, ready: true };
+  const alone = { screens: [], ready: true };
   api.mockResolvedValueOnce(alone);
   render(<Host />);
   await tick(0);

@@ -7,17 +7,17 @@ import { DeviceActivityService } from '#apps/devices/services/DeviceActivityServ
 
 const screensOf = [{ deviceId: 'den', screens: [
   { id: 'tv', name: 'TV', page: 'den', display: 'tv' }, { id: 'desk', name: 'Desk', page: 'den-desk', display: null }] }];
-let power, last, sent, shown, screens, service, activityService, take;
+let heard, power, last, sent, shown, screens, service, activityService, take;
 
 beforeEach(async () => {
-  power = 'off'; sent = []; shown = [];
+  heard = {}; power = 'off'; sent = []; shown = [];
   last = { 'den~desk': { online: true, lastSeenAt: 't', snapshot: { state: 'playing', currentItem: { contentId: 'song:1', title: 'Song' } } } };
   take = { ok: true };
   screens = new DeviceScreens({ list: () => screensOf });
   activityService = new DeviceActivityService({ screens });
   const command = (name, answer = () => ({ ok: true })) => async (id, ...args) => { sent.push([name, id, args[0]?.action ?? args[1]?.op]); shown.push(screens.heardAs('den-desk').includes('den')); return answer(); };
   service = createScreenPairs({ screens, activityService, grants: null, logger: null,
-    configService: { getHouseholdAppConfig: () => null }, eventBus: { broadcast() {} },
+    configService: { getHouseholdAppConfig: () => null }, eventBus: { broadcast: (topic, view) => { heard[topic] = view; } },
     deviceService: { get: () => ({ getState: async () => ({ power: { displays: { tv: power } } }) }) },
     reports: { latest: () => ({ online: true, report: { displays: [{ id: 'tv', connected: true }] } }), nudge() {} },
     sessions: { getSnapshot: id => last[id] ?? null, transport: command('transport'), queue: command('queue'), adoptSnapshot: command('adopt', () => take) },
@@ -55,6 +55,12 @@ it('says what its screens are doing', async () => {
   await service.tick();
   expect(said()).toEqual([['den', 'on', 'main'], ['den-desk', 'on', 'sidecar']]);
   expect(service.screens('hall')).toEqual([]);
+  // The page of each screen is told the same list, by its own name.
+  for (const page of ['den', 'den-desk']) {
+    expect(heard['device-screens:' + page]).toEqual(service.view(page));
+    expect(heard['device-screens:' + page].screens).toEqual(service.screens('den'));
+  }
+  expect(service.screens('den').every(screen => screen.id && screen.name)).toBe(true);
 });
 
 it('does not change places while something is loading, and does right after', async () => {

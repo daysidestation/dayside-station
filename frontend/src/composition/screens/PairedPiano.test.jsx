@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SCREEN_PAIR_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { DEVICE_SCREENS_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { ScreenPairService } from '../../../../__backend/src/3_applications/devices/services/ScreenPairService.mjs';
 import { ScreenGrantService } from '../../../../__backend/src/3_applications/devices/services/ScreenGrantService.mjs';
 import { PairedPractice } from '../../../../__app_modules/learning/piano/server/application/PairedPractice.mjs';
@@ -72,7 +72,7 @@ function boot() {
     activitiesOf: id => state?.checkpoint && pages[id]?.container.querySelector('.piano-visualizer')
       ? [{ id: 'app', schema: 'app.running', payload: { appId: 'piano', mode: 'office-learn' } }] : [],
     sessions: { getSnapshot: () => null }, scheduler: {}, clock: Date,
-    onLead: (id, data) => wsService._dispatch({ topic: SCREEN_PAIR_TOPIC(id), data }) });
+    onLead: (id, data) => wsService._dispatch({ topic: DEVICE_SCREENS_TOPIC(id), data }) });
   practice = new PairedPractice({ current: a => grants.current(a), contactFor: id => grants.contactFor(id),
     studyDay: () => studyDay, isLearner: id => id === 'kid',
     // Hold the coach write after acceptance. Recovery replays it without
@@ -88,9 +88,9 @@ function boot() {
 
 // In-process transport, with the station of each claimed generation standing in for its cookie.
 async function api(url, body, method = 'GET', options) {
-  const id = url.match(/device\/(\w+)\/pair/)?.[1];
+  const id = url.match(/device\/(\w+)\/(?:screens|piano)/)?.[1];
   if (id) {
-    if (!body) return pair.answer(id);
+    if (!body) return pair.view(id);
     grants.observe(id);
     if (body.op === 'release') return grants.release({ householdId: 'home', deviceId: id, ...body });
     if (body.op === 'observe') return {};
@@ -340,12 +340,12 @@ it('rejects a delayed picker save after the generation changes', async () => {
 
 it('waits for a new epoch to clear the twelve-second startup barrier', async () => {
   await setup();
-  const old = pair.answer('desk');
+  const old = pair.view('desk');
   boot();
   await poll();
   await tick(11999);
   expect(run()).toBeNull();
-  act(() => wsService._dispatch({ topic: SCREEN_PAIR_TOPIC('desk'), data: old }));
+  act(() => wsService._dispatch({ topic: DEVICE_SCREENS_TOPIC('desk'), data: old }));
   await tick(1);
   expect(events('screen-grant.issued')).toHaveLength(2);
   expect(events('piano.resume.loaded').at(-1).confirm).toBe(false);
@@ -426,11 +426,11 @@ it('suspends a take through a MIDI outage even while HTTP stays healthy', async 
   let resolve;
   const blocked = new Promise(done => { resolve = done; });
   h.api.mockImplementation(async (path, ...args) => {
-    if (path.endsWith('/pair') && !args[0]) await blocked;
+    if (path.endsWith('/screens') && !args[0]) await blocked;
     return api(path, ...args);
   });
   status(true);
-  act(() => wsService._dispatch({ topic: SCREEN_PAIR_TOPIC('desk'), data: pair.answer('desk') }));
+  act(() => wsService._dispatch({ topic: DEVICE_SCREENS_TOPIC('desk'), data: pair.view('desk') }));
   await tick(1000);
   expect(run()).toBeNull();
   resolve();

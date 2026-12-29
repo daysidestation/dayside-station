@@ -83,14 +83,26 @@ function api(screenPairs = pairs) {
   return request(app);
 }
 const headers = { Host: 'station.example', Origin: 'https://station.example', 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=synthetic' };
-it('distinguishes startup, standalone, and paired', async () => {
-  await api(null).get('/api/v1/device/desk/pair').set(headers).expect(503);
-  await api({ answer: () => null }).get('/api/v1/device/desk/pair').set(headers).expect(200, { paired: false, ready: true });
-  const result = await api().get('/api/v1/device/desk/pair').set(headers).expect(200);
-  expect(result.body).toMatchObject({ ready: true, paired: true, tv: false, epoch: expect.any(String), revision: expect.any(Number) });
+it('tells a page the screens of its own device, and nothing about another', async () => {
+  const path = '/api/v1/device/desk/screens';
+  await api(null).get(path).set(headers).expect(503);
+  await api({ view: () => ({ screens: [], ready: true }) }).get(path).set(headers).expect(200, { screens: [], ready: true });
+  const { body } = await api().get(path).set(headers).expect(200);
+  expect(body).toMatchObject({ ready: true, epoch: expect.any(String), revision: expect.any(Number) });
+  expect(body.screens.map(({ page, role }) => [page, role])).toEqual([['tv', 'sidecar'], ['desk', 'main']]);
+  await api().get('/api/v1/device/tv/screens').set(headers).expect(403);
+  await api().get('/api/v1/device/kitchen/screens').set(headers).expect(403);
+});
+it('has no piano to give to a device with one screen, and no old address', async () => {
+  const claim = { op: 'claim', instanceId: 'a' };
+  await api({ answer: () => null }).post('/api/v1/device/desk/piano/grant').set(headers).send(claim).expect(409);
+  for (const [method, path] of [['get', '/pair'], ['post', '/pair/grant']]) {
+    const { status } = await api()[method]('/api/v1/device/desk' + path).set(headers).send(method === 'post' ? claim : undefined);
+    expect([403, 404]).toContain(status);
+  }
 });
 it('accepts only the verified station and rejects a stale renewal', async () => {
-  const path = '/api/v1/device/desk/pair/grant';
+  const path = '/api/v1/device/desk/piano/grant';
   const client = api();
   const claim = { op: 'claim', instanceId: 'a' };
   await client.post(path).set('X-Device-Id', 'fleet:desk').send(claim).expect(403);

@@ -202,11 +202,11 @@ it('binds the piano grant to a current station cookie before enforcement', async
     clock: { epoch: () => now, elapsed: () => now } });
   screenGrants.changeOwner('den', 'den');
   app.use('/device', createDeviceRouter({ screenPairs, screenGrants, pagesScreen: ahead.pagesScreen }));
-  now += 6000;
+  now += 12000;
   user = null;
   const headers = { Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: origin,
     Cookie: '__Host-dayside_station=' + session.credential };
-  const post = (id, more = {}) => request(app).post('/device/' + id + '/pair/grant')
+  const post = (id, more = {}) => request(app).post('/device/' + id + '/piano/grant')
     .set({ ...headers, ...more }).send({ op: 'claim', instanceId: 'page' });
   await post('desk').expect(403);
   await post('den', { Origin: 'https://elsewhere.example' }).expect(403);
@@ -223,6 +223,6 @@ it('binds the piano grant to a current station cookie before enforcement', async
   expect((await get().expect(200)).body).toMatchObject({ checkpoint: null, sequence: 0 });
   await get({ Cookie: '', 'X-Dayside-Device': 'fleet:den' }).expect(403);
   await get({ Origin: 'https://elsewhere.example' }).expect(403);
-  now += 6000;
+  now += 12000;
   await get().expect(409);
 });

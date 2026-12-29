@@ -1,20 +1,19 @@
 import { test, expect } from '@playwright/test';
-import { installStationFixtures } from './fixtures.mjs';
+import { installDirectoryFixtures, installStationFixtures } from './fixtures.mjs';
 
 test('starts without hardware', async ({page,context}) => {
   await installStationFixtures(context)
   await page.goto('/')
-  await expect(page.getByRole('heading',{name:'Web Apps'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Web Apps'})).toBeAttached()
   await expect(page.getByRole('button',{name:'Station Apps'})).toBeVisible()
   await expect(page.getByRole('link',{name:'Open a screen in this browser'})).toHaveAttribute('href','/screen')
-  await expect(page.getByRole('link',{name:'Set up a screen'})).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
 })
 test('separates station routes, persists launcher settings and opens devices only on demand', async ({ page, context }) => {
   await installStationFixtures(context);
   const fleet = [];
   page.on('request', request => {
-    if (request.url().includes('/api/v1/fleet/')) fleet.push(request.url());
+    if (/\/api\/v1\/(fleet\/|screens$)/.test(request.url())) fleet.push(request.url());
   });
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Study' })).toBeVisible();
@@ -27,7 +26,7 @@ test('separates station routes, persists launcher settings and opens devices onl
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Station Apps' })).toBeVisible();
   await expect(page.locator('.station-launch').first()).toHaveAttribute('href', '/school');
   await expect(page.locator('.station-launch')).toHaveCount(4);
   await expect(page.getByRole('main').locator('a[href^="/app/"], a[href="/study"]')).toHaveCount(0);
@@ -35,6 +34,50 @@ test('separates station routes, persists launcher settings and opens devices onl
   expect(fleet).toEqual([]);
   await page.getByRole('button', { name: 'Device Fleet' }).click();
   await expect(page.getByRole('link', { name: /Kitchen panel/ })).toHaveAttribute('href', '/admin/household/devices?device=panel');
+  await expect(page.getByText('No saved screen layouts')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Pair screens' })).toHaveAttribute('href', '/admin/household/screens');
+});
+
+test('layout and device may share an id', async ({ page, context }) => {
+  const item = { id:'hall', name:'Hall' }
+  await installStationFixtures(context, {
+    devices:[{...item, type:'display', connection:{state:'connected'}}],
+    screens:[{...item, resolution:{width:1080, height:1920}}]
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name:'Device Fleet' }).click()
+  await expect(page.locator('a.station-device')).toHaveCount(1)
+  await expect(page.locator('a.station-device')).toContainText('Connected')
+  const panel = page.getByRole('region', { name:'Screen layouts' })
+  await expect(panel).toContainText('Hall')
+  await expect(panel).toContainText('1080 × 1920')
+  await expect(panel.locator('a[href*="?device="]')).toHaveCount(0)
+})
+
+test('layout failure retries', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.route('**/api/v1/screens', route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  await expect(page.getByText('Screen layouts unavailable')).toBeVisible();
+  await expect(page.getByText('No saved screen layouts')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Pair screens' })).toHaveCount(0);
+  await page.getByRole('button', {name:'Retry screen layouts'}).click();
+  await expect(page.getByText('No saved screen layouts')).toBeVisible();
+});
+
+test('excluded layouts make no request', async ({ page, context }) => {
+  await installStationFixtures(context, { featuresOff:[{admin:['/admin/household/screens']}] });
+  const screenRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/v1/screens') screenRequests.push(request.url());
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  await expect(page.getByText('Kitchen panel')).toBeVisible();
+  expect(screenRequests).toHaveLength(0);
+  await expect(page.getByRole('link', {name:'Pair screens'})).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Screen layouts' })).toHaveCount(0);
 });
 
 test('continues first admin password setup', async ({page,context}) => {
@@ -45,12 +88,62 @@ test('continues first admin password setup', async ({page,context}) => {
 })
 
 test('household actions reflect known counts', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await installStationFixtures(context);
   await page.goto('/');
   await expect(page.getByRole('link', { name: '1 member' })).toHaveAttribute('href', '/admin/household/members');
-  await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Set up a screen' })).toHaveAttribute('href', '/admin/household/screens');
+  await expect(page.getByRole('complementary', { name: 'Household' })).toBeVisible();
+  await expect(page.getByText('Maple House')).toHaveCount(1);
+  await expect(page.getByText('App setup complete')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Pair screens' })).toHaveCount(0);
   await expect(page.getByText('Getting Started')).toHaveCount(0);
+});
+
+async function connectedHousehold(page) {
+  await page.route('**/api/v1/admin/household', route => route.fulfill({ json: {
+    members: [{ username: 'sam', display_name: 'Sam' }],
+  } }));
+  await page.route('**/api/v1/admin/integrations', route => route.fulfill({ json: {
+    integrations: [{ provider: 'plex', hasAuth: true }],
+  } }));
+}
+
+test('household disclosure follows keyboard order and reuses the reader across breakpoints', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installStationFixtures(context);
+  const reads = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/api\/v1\/admin\/(household|integrations|setup)$/.test(path)) reads.push(path);
+  });
+  await connectedHousehold(page);
+  await page.goto('/');
+  const toggle = page.getByRole('button', { name: 'Maple House', exact: true });
+  const panel = page.getByRole('complementary', { name: 'Household' });
+  const first = page.locator('.station-launch').first();
+  const trial = page.getByRole('link', { name: 'Open a screen in this browser' });
+  const members = panel.getByRole('link', { name: '1 member' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.focus();
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+  await toggle.press('Enter');
+  await expect(panel.getByRole('link', { name: 'Sam' })).toHaveAttribute('href', '/admin/household/members/sam');
+  await expect(panel.getByRole('link', { name: 'Plex' })).toHaveAttribute('href', '/admin/system/integrations/plex');
+  await page.keyboard.press('Tab');
+  await expect(members).toBeFocused();
+
+  await page.setViewportSize({ width: 1100, height: 844 });
+  await expect(toggle).toHaveCount(0);
+  await expect(members).toBeVisible();
+  expect((await panel.boundingBox()).x).toBeGreaterThan((await first.boundingBox()).x);
+  await trial.focus();
+  await page.keyboard.press('Tab');
+  await expect(members).toBeFocused();
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(members).toBeVisible();
+  expect(reads.sort()).toEqual(['/api/v1/admin/household', '/api/v1/admin/integrations', '/api/v1/admin/setup']);
 });
 
 test('starts setup for a new household', async ({page, context}) => {
@@ -76,6 +169,7 @@ test('signed-out discovery respects disabled apps and avoids private reads', asy
 })
 
 test('shares a single scoped session with the wordmark', async ({page, context}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const requests = []
   page.on('request', request => {
     if (new URL(request.url()).pathname === '/api/v1/auth/me') requests.push(request.url())
@@ -87,12 +181,13 @@ test('shares a single scoped session with the wordmark', async ({page, context})
 })
 
 test('offers a retry after a failed public check', async ({page, context}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await installStationFixtures(context)
   await page.route('**/auth/context', route => route.fulfill({status:503}), {times:1})
   await page.goto('/')
   await expect(page.getByText('Station reachable')).toHaveCount(0)
   await page.getByRole('button', {name:'Retry'}).click()
-  await expect(page.getByText('Station reachable')).toBeVisible()
+  await expect(page.getByText('Station reachable')).toBeAttached()
   await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible()
 })
 
@@ -101,33 +196,48 @@ test('keeps a single heading and comfortable mobile targets', async ({page, cont
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-  await expect(page.getByRole('link', { name: 'Set up a screen' })).toBeVisible()
+  await expect(page.getByText('Station reachable')).toBeAttached()
   expect(await page.locator('a:visible, button:visible').evaluateAll(elements => elements
     .filter(el => el.getBoundingClientRect().height < 44 || el.getBoundingClientRect().right > innerWidth)
     .map(el => el.outerHTML.slice(0,120)))).toEqual([])
 })
 
-test('conceals stale household data throughout a recheck', async ({ page, context }) => {
-  await installStationFixtures(context)
-  await page.goto('/')
-  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible()
-  let release
-  const pending = new Promise(resolve => { release = resolve })
-  await page.route('**/auth/context', async route => {
-    await pending
-    await route.fulfill({ json: {
-      needsSetup: false, browserAccess: { signedIn: false }, featuresOff: [{ pages: ['/admin'] }],
-    } })
-  })
-  await page.evaluate(() => window.dispatchEvent(new Event('dayside:feature-off')))
-  await expect(page.getByText('Checking station…')).toBeVisible()
-  await expect(page.getByRole('link', { name: '1 member', exact: true })).toHaveCount(0)
-  await expect(page.getByText('Station reachable')).toHaveCount(0)
-  release()
-  await expect(page.getByText('Station reachable')).toBeVisible()
-  await expect(page.locator('a[href="/admin"]')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Household', exact: true })).toHaveCount(0)
-})
+test('conceals stale household data throughout a recheck while portraits load', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installStationFixtures(context);
+  await connectedHousehold(page);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const portrait = page.locator('img[src*="/users/sam"]');
+  await page.route('**/api/v1/static/img/users/sam?*', async route => {
+    await pending;
+    await route.fulfill({ status: 404 });
+  });
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const members = page.getByRole('link', { name: '1 member', exact: true });
+    await expect(members).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Plex' })).toBeVisible();
+    await expect(portrait).toBeAttached();
+    await page.route('**/auth/context', async route => {
+      await pending;
+      await route.fulfill({ json: {
+        needsSetup: false, browserAccess: { signedIn: false }, featuresOff: [{ pages: ['/admin'] }],
+      } });
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('dayside:feature-off')));
+    await expect(page.getByText('Checking station…')).toBeVisible();
+    await expect(members).toHaveCount(0);
+    await expect(page.getByText(/Sam|Plex/)).toHaveCount(0);
+    await expect(portrait).toHaveCount(0);
+    await expect(page.getByText('Station reachable')).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByText('Station reachable')).toBeAttached();
+  await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Household' })).toHaveCount(0);
+});
 
 test('puts the screen trial in reach before the app list on phones', async ({page, context}) => {
   await installStationFixtures(context, { browserAccess: { signedIn: false } })
@@ -165,7 +275,7 @@ for (const width of [1440, 390]) {
       await link('Open a screen in this browser').click();
       await expect(page.getByText('This browser is a screen')).toBeVisible();
       await page.goBack();
-      await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Web Apps' })).toBeVisible();
     });
   });
 }
@@ -199,7 +309,7 @@ test('shows a private snapshot and refreshes only on request', async ({ page, co
 });
 
 async function expectPublicDirectory(page) {
-  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Web Apps' })).toBeVisible();
   await expect(page.getByRole('link', { name: '1 member' })).toHaveCount(0);
   await expect(page.getByText(/Maple House|Sam\b|^Household$|Getting Started|^Server$|192\.0\.2\.10/)).toHaveCount(0);
   await expect(page.locator('a[href^="/admin"], a[href="/auto"], a[href="/finances"]')).toHaveCount(0);
@@ -266,13 +376,16 @@ for (const sessionMode of ['legacy', 'scoped']) {
     } else {
       await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     }
-    await expect(page.getByText(/Explore the apps/)).toBeVisible();
-    await expectPublicDirectory(page);
     await expect(signIn).toBeVisible();
+    await expectPublicDirectory(page);
+    await signIn.focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Open a screen in this browser' })).toBeFocused();
   });
 }
 
 test('rechecks a scoped account changed in another tab before showing private data', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
   await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
@@ -302,11 +415,12 @@ test('rechecks a scoped account changed in another tab before showing private da
   await page.unroute('**/auth/me');
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
   await expect(page.getByRole('button', { name: 'Device Fleet' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Web Apps' })).toBeVisible();
   await expect(page.getByText('Kitchen panel')).toHaveCount(0);
 });
 
 test('rechecks a scoped administrator without retaining identity on denial, failure or revocation', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
   await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
@@ -334,6 +448,7 @@ for (const sessionMode of ['legacy', 'scoped']) {
 }
 
 test('hides legacy admin details while rechecking a restored page', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await installStationFixtures(context);
   const reads = [];
   page.on('request', request => {
@@ -524,6 +639,14 @@ for (const width of [1920, 390]) {
 for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
   test('keeps the same visible wordmark while loading ' + app, async ({ page, context }) => {
     await installStationFixtures(context);
+    const asset = '**/assets/' + chunk + '-*.js';
+    const intercepted = Promise.withResolvers();
+    const pending = Promise.withResolvers();
+    await context.route(asset, async route => {
+      intercepted.resolve();
+      await pending.promise;
+      await route.continue();
+    });
     await page.goto('/');
     const trigger = name => page.getByRole('button', { name: 'Dayside ' + name });
     const logo = await trigger('Station').locator('img').elementHandle();
@@ -537,11 +660,6 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
     };
     await trigger('Station').click();
     const menu = page.getByRole('dialog', { name: 'Dayside Station' });
-    const asset = '**/assets/' + chunk + '-*.js';
-    let release;
-    const pending = new Promise(resolve => { release = resolve; });
-    await page.route(asset, async route => { await pending; await route.continue(); });
-    const requested = page.waitForRequest(asset);
     const firstFrame = await label.evaluateHandle(node => {
       const text = new Promise(resolve => document.addEventListener('click', () => {
         requestAnimationFrame(() => resolve(node.textContent));
@@ -551,7 +669,7 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
     await menu.getByRole('link', { name: app, exact: true }).click();
     try {
       expect(await firstFrame.evaluate(frame => frame.text)).toBe(app);
-      await requested;
+      await intercepted.promise;
       await expect(page.getByRole('status', { name: 'Starting' })).toBeVisible();
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await checkLogo();
@@ -561,7 +679,7 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
       await expect(trigger('Station')).toBeHidden();
       await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeHidden();
     } finally {
-      release();
+      pending.resolve();
     }
     await expect(trigger(app)).toBeVisible();
     await checkLogo();
@@ -576,6 +694,7 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
 }
 
 test('retires the loading wordmark when a scoped app denies access', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
   await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
@@ -640,7 +759,7 @@ test('temporary preferences survive scoped rechecks only for their owner', async
     await expect(study).not.toHaveAccessibleDescription(/Starred/);
     await expect(admin).toHaveCount(0);
     release();
-    await expect(page.getByText('Station reachable')).toBeVisible();
+    await expect(page.getByText('Station reachable')).toBeAttached();
   }
   await recheck('local');
   await expect(study).toHaveAccessibleDescription(/Starred/);
@@ -659,7 +778,7 @@ test('temporary preferences remain reversible', async ({ page, context }) => {
   await installStationFixtures(context);
   await blockPreferenceWrites(context);
   await page.goto('/');
-  await expect(page.getByText('Station reachable')).toBeVisible();
+  await expect(page.getByText('Station reachable')).toBeAttached();
   const opener = page.getByRole('button', { name: 'Launcher settings' });
   await opener.click();
   const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
@@ -671,6 +790,106 @@ test('temporary preferences remain reversible', async ({ page, context }) => {
   await expect(star).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Escape');
   await expect(opener).toBeFocused();
+});
+
+test('active tab without eyebrow', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.goto('/');
+  const tab = page.getByRole('button', { name: 'Web Apps', exact: true });
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await expect(tab).toHaveCSS('box-shadow', 'none');
+  await expect(tab).toHaveCSS('font-weight', '600');
+  const directory = page.getByRole('region', { name: 'Web Apps' });
+  await expect(directory).toBeVisible();
+  await expect(directory.getByRole('heading', { name: 'Web Apps' })).toHaveCSS('position', 'absolute');
+  const healthy = directory.getByText('Station reachable');
+  await expect(healthy).toBeAttached();
+  await expect(healthy).toHaveCSS('position', 'absolute');
+  await expect(page.locator('.station-status')).toHaveCount(0);
+  await expect(directory.getByRole('heading', { name: /Starred|All apps/ })).toHaveCount(0);
+});
+
+function expectPhoneDensity(bounds, top, bottom, description) {
+  const visible = bounds.filter(rect => rect.top >= top && rect.bottom <= bottom).length;
+  test.info().annotations.push({ type: '390×844', description: `${description}: ${visible} complete app links` });
+  expect(visible).toBeGreaterThanOrEqual(8);
+}
+
+test('names-only directory fits at least eight apps above the phone tabs', async ({ page, context }) => {
+  await installDirectoryFixtures(context);
+  await context.addInitScript(() => localStorage.setItem('ds-color-scheme', 'auto'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const main = page.getByRole('main');
+  const cards = main.locator('a.station-launch:visible');
+  const descriptions = cards.locator('[id^="task-"]');
+  await expect(descriptions.first()).toBeVisible();
+  await page.getByRole('button', { name: 'Launcher settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  await dialog.getByText('Show tile descriptions').click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(descriptions).toHaveCount(0);
+  await expect(cards).toHaveCount(12);
+  const nav = page.getByRole('button', { name: 'Web Apps', exact: true });
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', colorScheme);
+    await page.evaluate(() => document.fonts.ready);
+    const bounds = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+    expect(bounds.filter(rect => rect.width < 44 || rect.height < 44)).toEqual([]);
+    const top = await main.evaluate(el => el.getBoundingClientRect().top);
+    const bottom = await nav.evaluate(el => el.parentElement.getBoundingClientRect().top);
+    expectPhoneDensity(bounds, top, bottom, `${colorScheme} names only`);
+  }
+});
+
+test('directory clears bottom tabs', async ({ page, context }) => {
+  await installDirectoryFixtures(context);
+  await context.addInitScript(() => localStorage.setItem('ds-color-scheme', 'auto'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Study', exact: true })).toBeVisible();
+  const household = page.getByRole('button', { name: 'Maple House', exact: true });
+  await expect(household).toHaveAttribute('aria-expanded', 'false');
+  const main = page.getByRole('main');
+  const cards = main.locator('a.station-launch:visible');
+  const nav = page.getByRole('button', { name: 'Web Apps', exact: true });
+
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', colorScheme);
+    for (const width of [390, 320, 360, 768, 1024, 1100, 1440, 1920]) {
+      await test.step(`${colorScheme} at ${width}×844`, async () => {
+        await page.setViewportSize({ width, height: 844 });
+        if (width < 1100) await expect(household).toBeVisible();
+        else await expect(page.getByRole('link', { name: '6 members' })).toBeVisible();
+        await expect(cards).toHaveCount(12);
+        await main.evaluate(async node => {
+          node.scrollTop = 0;
+          await document.fonts.ready;
+        });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        expect(await main.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+        const bounds = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+        expect(bounds.filter(rect => rect.width < 44 || rect.height < 44)).toEqual([]);
+        const bottom = width < 768
+          ? await nav.evaluate(el => el.parentElement.getBoundingClientRect().top)
+          : await main.evaluate(el => el.getBoundingClientRect().bottom);
+        if (width === 390) {
+          const top = await main.evaluate(el => el.getBoundingClientRect().top);
+          expectPhoneDensity(bounds, top, bottom, `${colorScheme} with descriptions`);
+        }
+        await cards.last().scrollIntoViewIfNeeded();
+        await expect(cards.last()).toBeInViewport({ ratio: 1 });
+        expect(await cards.last().evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(bottom);
+      });
+    }
+  }
+  const panel = page.getByRole('complementary', { name: 'Household' });
+  await expect(panel.getByRole('list', { name: 'Integrations' }).getByRole('link')).toHaveCount(9);
+  await expect(panel.locator('img[data-loaded="true"]')).toHaveCount(5);
+  await expect(panel.getByRole('link', { name: 'Casey' }).getByText('C', { exact: true })).toBeVisible();
 });
 
 test('desktop launcher tabs and settings are easy to target', async ({ page, context }) => {
@@ -699,12 +918,14 @@ test('launcher settings controls fit a narrow phone', async ({ page, context }) 
   await page.setViewportSize({ width: 320, height: 740 });
   await installStationFixtures(context);
   await page.goto('/');
-  await expect(page.getByText('Station reachable')).toBeVisible();
+  await expect(page.getByText('Station reachable')).toBeAttached();
   const opener = page.getByRole('button', { name: 'Launcher settings' });
   await expect(opener).toHaveCSS('width', '44px');
   await expect(opener).toHaveCSS('height', '44px');
   await opener.click();
   const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  await dialog.locator('.ds-sheet__panel').evaluate(panel =>
+    Promise.all(panel.getAnimations().map(animation => animation.finished)));
   const close = dialog.getByRole('button', { name: 'Close' });
   const choices = dialog.getByRole('group', { name: 'Open first' }).locator('label');
   for (const target of [close, choices.filter({ hasText: 'Web Apps' }), choices.filter({ hasText: 'Station Apps' })]) {
@@ -717,22 +938,44 @@ test('launcher settings controls fit a narrow phone', async ({ page, context }) 
 });
 
 test('visible favorite respects access', async ({page, context}) => {
-  await installStationFixtures(context, { featuresOff: [{ pages: ['/feed'] }] });
+  await installStationFixtures(context, { browserAccess: { signedIn: false }, featuresOff: [{ pages: ['/feed'] }] });
+  await context.addInitScript(() => {
+    localStorage.setItem('dayside.launcher.v1:guest', JSON.stringify({ favorites: ['/feed'] }));
+  });
   await page.goto('/');
-  await expect(page.getByText('Station reachable')).toBeVisible();
+  await expect(page.getByText('Station reachable')).toBeAttached();
+  const grid = page.getByRole('region', { name: 'Web Apps' });
+  await expect(grid.getByRole('heading', { name: /Starred|All apps/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Launcher settings' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: 'Feed' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Study' }).click();
   await dialog.getByText('Show tile descriptions').click();
   await page.keyboard.press('Escape');
-  const grid = page.getByRole('region', { name: 'Web Apps' });
   const first = grid.locator('a.station-launch').first();
   await expect(first).toHaveAccessibleName('Study');
   await expect(first).toHaveAccessibleDescription('Starred');
+  await expect(grid.getByRole('heading', { name: 'Starred' })).toBeVisible();
+  await expect(grid.getByRole('heading', { name: 'All apps' })).toBeVisible();
+  await expect(grid.locator('a[href="/study"]')).toHaveCount(1);
   await expect(grid.locator('a[href="/feed"]')).toHaveCount(0);
   await grid.getByRole('link', { name: 'Study' }).click();
   await expect(page).toHaveURL(/\/study$/);
+});
+
+test('visible favorites keep saved order and omit the empty app group', async ({ page, context }) => {
+  await installStationFixtures(context, { browserAccess: { signedIn: false } });
+  await context.addInitScript(() => {
+    localStorage.setItem('dayside.launcher.v1:guest', JSON.stringify({
+      start: 'station', favorites: ['/school', '/screen', '/fitness', '/piano'],
+    }));
+  });
+  await page.goto('/');
+  const directory = page.getByRole('region', { name: 'Station Apps' });
+  await expect(directory.getByRole('heading', { name: 'Starred' })).toBeVisible();
+  await expect(directory.getByRole('heading', { name: 'All apps' })).toHaveCount(0);
+  await expect(directory.getByRole('link').locator('strong')).toHaveText(['School', 'Screen', 'Fitness', 'Piano']);
+  await expect(directory.getByRole('link', { name: 'School' })).toHaveAccessibleDescription('Starred Start a school session.');
 });
 
 test('local station returns to its tab and reload uses the configured start', async ({ page, context }) => {
@@ -753,16 +996,16 @@ test('local station returns to its tab and reload uses the configured start', as
   await page.getByRole('link', { name: 'Screen', exact: true }).click();
   await expect(page.getByText('This browser is a screen')).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Station Apps' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Web Apps' })).toBeVisible();
 });
 
 test('Back restores the initial Station tab after changing Open first', async ({ page, context }) => {
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
   async function startWith(name) {
-    await expect(page.getByText('Station reachable')).toBeVisible();
+    await expect(page.getByText('Station reachable')).toBeAttached();
     await page.getByRole('button', { name: 'Launcher settings' }).click();
     const options = page.getByRole('group', { name: 'Open first' });
     await options.getByText(name, { exact: true }).click();
@@ -771,17 +1014,17 @@ test('Back restores the initial Station tab after changing Open first', async ({
   }
   await startWith('Station Apps');
   await page.reload();
-  const station = page.getByRole('heading', { name: 'Station Apps' });
+  const station = page.getByRole('region', { name: 'Station Apps' });
   await expect(station).toBeVisible();
   await startWith('Web Apps');
   await page.getByRole('link', { name: 'Screen', exact: true }).click();
   await expect(page.getByText('This browser is a screen')).toBeVisible();
   await page.goBack();
-  await expect(page.getByText('Station reachable')).toBeVisible();
+  await expect(page.getByText('Station reachable')).toBeAttached();
   await expect(station).toBeVisible();
   await page.reload();
-  await expect(page.getByText('Station reachable')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+  await expect(page.getByText('Station reachable')).toBeAttached();
+  await expect(page.getByRole('region', { name: 'Web Apps' })).toBeVisible();
 });
 
 test('reload Screen then Back restores Station Apps', async ({ page, context }) => {
@@ -793,22 +1036,16 @@ test('reload Screen then Back restores Station Apps', async ({ page, context }) 
   await page.reload();
   await expect(page.getByText('This browser is a screen')).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Station Apps' })).toBeVisible();
 });
 
 test('fleet filter survives details', async ({ page, context }) => {
-  const devices = [
-    { id: 'a', name: 'Den', type: 'shield-tv', connection: { state: 'connected' }, now: { title: 'Fitness' } },
-    { id: 'b', name: 'Desk', type: 'linux-pc', connection: { state: 'not-heard', lastSeenAt: '2026-12-01T00:00:00Z' } },
-    { id: 'c/d', name: 'Camera' },
-    { id: 'e', name: 'Tablet', type: 'android-tablet', connection: { state: 'asleep' } },
-    ...Array.from({ length: 24 }, (_, i) => ({ id: String(i), name: 'Speaker ' + i, type: 'speaker' })),
-  ];
-  await installStationFixtures(context, { devices });
+  await installDirectoryFixtures(context);
   await page.goto('/');
   await page.getByRole('button', { name: 'Device Fleet' }).click();
   const rows = page.locator('a[href*="?device="]');
   await expect(rows).toHaveCount(28);
+  await expect(page.getByRole('region', { name: 'Screen layouts' }).getByRole('listitem')).toHaveCount(8);
   await expect(page.getByRole('link', { name: /Den.*Connected.*Fitness/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Tablet.*Asleep/ })).toBeVisible();
   await page.getByRole('button', { name: 'Not answering' }).click();
@@ -842,7 +1079,126 @@ test('fleet refresh drops private data on denial and retries once on request', a
   await expect(inventory.getByRole('alert')).toBeVisible();
   await expect(page.getByText('Kitchen panel')).toHaveCount(0);
   await expect(page.getByText('18 d 4 h')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Screen layouts' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Pair screens' })).toHaveCount(0);
   await inventory.getByRole('button', { name: 'Retry' }).click();
   await expect(inventory.getByRole('searchbox')).toHaveValue('');
   await expect(page.getByText('Kitchen panel')).toBeVisible();
+});
+
+for (const status of [401, 403]) {
+  test('denied layouts hide pairing on ' + status, async ({ page, context }) => {
+    await installStationFixtures(context);
+    await page.route('**/api/v1/screens', route => route.fulfill({ status, json: {} }));
+    await page.goto('/');
+    const failedRead = page.waitForResponse('**/api/v1/screens');
+    await page.getByRole('button', { name: 'Device Fleet' }).click();
+    await failedRead;
+    await expect(page.getByRole('region', { name: 'Screen layouts' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Pair screens' })).toHaveCount(0);
+    await expect(page.getByText('No saved screen layouts')).toHaveCount(0);
+  });
+}
+
+test('stacked layouts jump focuses the panel without changing history', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installStationFixtures(context, {
+    devices: Array.from({ length: 20 }, (_, index) => ({
+      id: String(index), type: 'display', name: 'Office ' + index, screens: [{ name: 'Side panel' }],
+    })),
+    screens: [
+      { id: 'entry', name: 'Entry', resolution: null },
+      { id: 'unknown', name: 'Unknown', resolution: {} },
+    ],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  await page.getByRole('searchbox').fill('side');
+  await expect(page.locator('a.station-device')).toHaveCount(20);
+  await expect(page.locator('a.station-device').first()).toContainText('Side panel');
+  const length = await page.evaluate(() => history.length);
+  const jump = page.getByRole('button', { name: 'Screen layouts' });
+  await jump.click();
+  const panel = page.getByRole('region', { name: 'Screen layouts' });
+  await expect(panel.getByRole('heading')).toBeFocused();
+  await expect(panel.getByRole('heading')).toBeInViewport();
+  await expect(panel).toContainText('Entry');
+  await expect(panel).not.toContainText('×');
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(jump).toBeHidden();
+  const first = await page.locator('a.station-device').first().boundingBox();
+  expect((await panel.boundingBox()).x).toBeGreaterThan(first.x + first.width);
+});
+
+test('Web Apps starts at the top after jumping to layouts on a narrow phone', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await installDirectoryFixtures(context);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  await expect(page.locator('a.station-device')).toHaveCount(28);
+  await page.getByRole('button', { name: 'Screen layouts' }).click();
+  const heading = page.getByRole('region', { name: 'Screen layouts' }).getByRole('heading');
+  await expect(heading).toBeInViewport();
+  const main = page.getByRole('main');
+  expect(await main.evaluate(node => node.scrollTop)).toBeGreaterThan(740);
+  await page.getByRole('button', { name: 'Web Apps', exact: true }).click();
+  await expect(main.locator('a.station-launch')).toHaveCount(12);
+  await expect(main).toHaveJSProperty('scrollTop', 0);
+  await expect(main.locator('a.station-launch').first()).toBeInViewport({ ratio: 1 });
+});
+
+test('layouts precede server even with no devices', async ({ page, context }) => {
+  await installStationFixtures(context, { devices: [] });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  await expect(page.getByText('No devices registered.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Pair screens' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Screen layouts|Server/ })).toHaveText([/Screen layouts/, 'Server']);
+});
+
+test('fleet retry keeps layouts and server disabled until access is confirmed', async ({ page, context }) => {
+  await installStationFixtures(context, { devices: [] });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  const layouts = page.getByRole('region', { name: 'Screen layouts' });
+  const server = page.getByRole('heading', { name: 'Server' });
+  await expect(layouts.getByRole('link', { name: 'Pair screens' })).toBeVisible();
+  await expect(page.getByText('18 d 4 h')).toBeVisible();
+
+  const reads = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/v1/screens' || path === '/api/v1/fleet/server') reads.push(path);
+  });
+  const devicesPath = '**/api/v1/fleet/devices';
+  const deny = route => route.fulfill({ status: 403, json: {} });
+  await page.route(devicesPath, deny, { times: 1 });
+  await page.getByRole('button', { name: 'Refresh devices' }).click();
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route(devicesPath, async route => {
+    await pending;
+    await deny(route);
+  }, { times: 1 });
+  try {
+    const retryStarted = page.waitForRequest(devicesPath);
+    await retry.click();
+    await retryStarted;
+    await expect(page.getByText('Loading devices…')).toBeVisible();
+    expect(await layouts.count()).toBe(0);
+    expect(await server.count()).toBe(0);
+    expect(reads).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(retry).toBeVisible();
+  expect(reads).toEqual([]);
+  await retry.click();
+  await expect(layouts.getByRole('link', { name: 'Pair screens' })).toBeVisible();
+  await expect(page.getByText('18 d 4 h')).toBeVisible();
+  expect(reads.sort()).toEqual(['/api/v1/fleet/server', '/api/v1/screens']);
 });
