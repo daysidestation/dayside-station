@@ -1,5 +1,17 @@
 import { targetFor } from './ReadAssigned.mjs';
 
+function channels(scope, participantVideo, overlay) {
+  const directions = [scope.listen ? 'sendrecv' : 'sendonly'];
+  const receive = participantVideo && scope.watch;
+  if (overlay && (receive || scope.present)) {
+    const video = receive && scope.present ? 'sendrecv' : receive ? 'recvonly' : 'sendonly';
+    directions.push(video, video);
+  }
+  return directions;
+}
+
+const opposite = { sendrecv: 'sendrecv', sendonly: 'recvonly', recvonly: 'sendonly' };
+
 // A ticket exists only while its parent assignment/lesson connection is
 // authorized. It locates an endpoint, never authorizes a call by itself.
 export class InstructionCalls {
@@ -49,8 +61,20 @@ export class InstructionCalls {
     const ticket = endpoint.ticket;
     if (!ticket || ticket.endpoint !== endpoint || !endpoint.current() || !ticket.ctx.current()) return false;
     const session = await this.sessions.store.read(ticket.sessionId);
-    return session?.assignmentId === ticket.assignmentId && session.participantId === ticket.participantId
-      && await this.eligible(ticket.ctx, session, ticket.role) && this.bound(endpoint);
+    if (session?.assignmentId !== ticket.assignmentId || session.participantId !== ticket.participantId) return false;
+    const scope = await this.eligible(ticket.ctx, session, ticket.role);
+    if (!scope || !this.bound(endpoint)) return false;
+    if (ticket.role === 'instructor') {
+      const { call } = endpoint;
+      if (call) {
+        const current = channels(scope, call.participant.ticket.participantVideo, call.overlay);
+        // A changed authorization must never expand or silently keep an
+        // existing peer connection. Renegotiation requires fresh consent.
+        if (current.join() !== endpoint.directions.join()) return false;
+      }
+      endpoint.scope = scope;
+    }
+    return true;
   }
 
   bound(endpoint) {
@@ -95,7 +119,9 @@ export class InstructionCalls {
     if (busy || members().length !== 1 || participant.identity.actor.id === endpoint.identity.actor.id) return endpoint.send({ type: 'unavailable' });
     const callId = this.newId();
     const call = { callId, instructor: endpoint, participant, phase: 'ringing',
-      overlay: endpoint.overlay && participant.overlay, participantVideo: participant.ticket.participantVideo };
+      overlay: endpoint.overlay && participant.overlay };
+    endpoint.directions = channels(endpoint.scope, participant.ticket.participantVideo, call.overlay);
+    participant.directions = endpoint.directions.map(direction => opposite[direction]);
     endpoint.call = participant.call = call;
     call.cancel = this.schedule(() => this.end(call), 30000);
     endpoint.send({ type: 'ringing', callId });
@@ -116,8 +142,8 @@ export class InstructionCalls {
       call.phase = 'accepted';
       call.cancel();
       const response = { type: 'accepted', callId, overlay: call.overlay };
-      endpoint.send({ ...response, video: call.participantVideo });
-      peer.send({ ...response, receiveVideo: call.participantVideo });
+      endpoint.send({ ...response, directions: endpoint.directions });
+      peer.send({ ...response, directions: peer.directions });
       return this.audit(call, 'accept');
     }
     if (type === 'offer' && instructor && call.phase === 'accepted') call.phase = 'offered';
@@ -125,7 +151,8 @@ export class InstructionCalls {
     else if (type === 'ice' && (call.phase === 'answered' || instructor && call.phase === 'offered')) {
       // Candidates follow the sender's description.
     } else if (type !== 'tracks' || call.phase !== 'answered'
-        || ((!call.overlay || (!instructor && !call.participantVideo)) && (message.camera || message.screen))) {
+        || [message.voice, message.camera, message.screen].some((on, i) =>
+          on && !['sendrecv', 'sendonly'].includes(endpoint.directions[i]))) {
       return this.reject(endpoint);
     }
     peer.send(message);
@@ -143,6 +170,7 @@ export class InstructionCalls {
     this.audit(call, reason);
     for (const endpoint of [call.instructor, call.participant]) {
       endpoint.call = null;
+      endpoint.directions = null;
       if (this.bound(endpoint)) endpoint.send({ type: 'ended', callId: call.callId, reason });
     }
   }

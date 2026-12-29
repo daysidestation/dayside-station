@@ -70,7 +70,8 @@ export function useInstructionMedia({ session: { open, token, subscribe }, grant
     async function capture(slot) {
       if (captures.has(slot)) return stop(slot);
       if (!call?.signal || !control.connected() || closed || socket.readyState !== 1) return;
-      if (slot !== 'voice' && (display.current !== 'overlay' || !call.overlay || !call.video)) return;
+      if (!['sendonly', 'sendrecv'].includes(call.directions[slots.indexOf(slot)])) return;
+      if (slot !== 'voice' && (display.current !== 'overlay' || !call.overlay)) return;
       if (slot === 'screen' && !screenAllowed.current) return;
       const sender = control.channel(slots.indexOf(slot))?.sender;
       if (!sender) return;
@@ -114,18 +115,22 @@ export function useInstructionMedia({ session: { open, token, subscribe }, grant
       if (type === 'tracks') {
         const remote = {};
         slots.forEach((slot, index) => {
-          if (frame[slot]) remote[slot] = control.channel(index)?.receiver.track;
+          if (frame[slot] && ['recvonly', 'sendrecv'].includes(active.directions[index])) {
+            remote[slot] = control.channel(index)?.receiver.track;
+          }
         });
         return update(previous => ({ ...previous, remote }));
       }
       if (type === 'accepted') {
         active.overlay = frame.overlay === true && display.current === 'overlay';
-        active.video = frame.video !== false;
+        active.directions = frame.directions;
+        const sends = index => ['sendonly', 'sendrecv'].includes(active.directions[index]);
         active.signal = control.start(signal => {
           if (active === call) send({ ...signal, callId });
-        }, active.overlay, frame.receiveVideo !== false);
+        }, active.directions);
         timer = setTimeout(() => { if (call === active && !control.connected()) leave(); }, 20000);
-        update(previous => ({ ...previous, overlay: active.overlay, video: active.video, phase: 'connecting' }));
+        update(previous => ({ ...previous, overlay: active.overlay, video: sends(1), microphone: sends(0),
+          voiceOnly: active.directions.length === 1, phase: 'connecting' }));
         if (role !== 'instructor') return;
       }
       if (active.signal) return active.signal(frame).catch(() => { if (call === active) leave(); });

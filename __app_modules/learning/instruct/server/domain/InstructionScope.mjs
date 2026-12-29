@@ -98,3 +98,12 @@ export function instructionScope(identity, grants, required, target, now, approv
   }
   return allowed;
 }
+
+// Permission to place a call covers the instructor's voice. Receiving a
+// learner's voice or images and presenting images each have their own grant.
+// Each action is decided against this same target, including explicit denies.
+export function conversationScope(identity, grants, target, now) {
+  const permits = action => instructionScope(identity, grants, [action], target, now);
+  if (!permits('invite') || !permits('call')) return null;
+  return { listen: permits('listen'), watch: permits('watch'), present: permits('present') };
+}

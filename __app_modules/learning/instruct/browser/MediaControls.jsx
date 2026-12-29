@@ -28,7 +28,7 @@ export function MediaControls({ api, token, host, onVoice, coach, canShare = tru
   const call = api.useInstructionMedia({
     session: { token, open: api.mediaSocket, subscribe: subscribeToken }, grants: Boolean(token), target, canShare,
   });
-  const { phase, role, name, message, pending, remote, voice, camera, screen, overlay, video: visual } = call.state;
+  const { phase, role, name, message, pending, remote, voice, camera, screen, overlay, video: visual, voiceOnly, microphone } = call.state;
   const live = phase === 'connected';
   const guest = role === 'participant';
   useLayoutEffect(() => {
@@ -55,8 +55,8 @@ export function MediaControls({ api, token, host, onVoice, coach, canShare = tru
         {remote.camera && <Remote track={remote.camera} label={coach ? 'coach camera' : 'call camera'} />}
       </div>}
       {live && <nav aria-label="My call devices">
-        <Button variant={voice ? 'primary' : 'secondary'} onClick={call.voice}>
-          {voice ? 'Turn off microphone' : pending.voice ? 'Cancel microphone' : 'Turn on microphone'}</Button>
+        {microphone ? <Button variant={voice ? 'primary' : 'secondary'} onClick={call.voice}>
+          {voice ? 'Turn off microphone' : pending.voice ? 'Cancel microphone' : 'Turn on microphone'}</Button> : <span>Microphone off for this call.</span>}
         {overlay && visual && <>
           <Button variant={camera ? 'primary' : 'secondary'} onClick={call.camera}>
             {camera ? 'Turn off camera' : pending.camera ? 'Cancel camera' : 'Turn on camera'}</Button>
@@ -65,7 +65,8 @@ export function MediaControls({ api, token, host, onVoice, coach, canShare = tru
             : <span>Screen sharing is off for this clip.</span>}
         </>}
         {!overlay && <span>Voice only. Open this lesson on a second display for video.</span>}
-        {overlay && !visual && <span>Camera and screen sharing are off for this activity.</span>}
+        {overlay && voiceOnly && <span>Voice only for this call.</span>}
+        {overlay && !voiceOnly && !visual && <span>Camera and screen sharing are off for this activity.</span>}
       </nav>}
     </>}
     {message && <p role="status">{message}</p>}

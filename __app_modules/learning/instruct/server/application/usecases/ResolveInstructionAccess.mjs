@@ -1,4 +1,4 @@
-import { boundAdministrator, boundInstructor, boundParticipant, instructionScope } from '../../domain/InstructionScope.mjs';
+import { boundAdministrator, boundInstructor, boundParticipant, conversationScope, instructionScope } from '../../domain/InstructionScope.mjs';
 
 const deny = Object.freeze({ effect: 'deny' });
 // No standing authority for person records, controls, media or native writes.
@@ -41,12 +41,15 @@ export class ResolveInstructionAccess {
   }
 
   async mediaScope(identity, target, session) {
-    const required = ['identify', 'enrollment', 'activity', ...mediaActions];
+    const read = ['identify', 'enrollment', 'activity'];
     if (identity.membership.roles.includes('instruct-only')) {
-      return (await this.resolveInstructionAccess(identity, required, target, session)).effect === 'allow';
+      const decision = await this.resolveInstructionAccess(identity, [...read, 'invite', 'call'], target, session);
+      return decision.conversation;
     }
     // Administrative entry never implies permission to call.
-    return instructionScope(identity, (await this.relationships.read()).grants, required, target, this.clock());
+    const { grants } = await this.relationships.read();
+    const now = this.clock();
+    return instructionScope(identity, grants, read, target, now) && conversationScope(identity, grants, target, now);
   }
 
   participantCurrent(identity, write = false) {
@@ -216,11 +219,15 @@ export class ResolveInstructionAccess {
   async resolveInstructionAccess(identity, action, target, session) {
     const required = Array.isArray(action) ? [...action] : [action];
     if (!required.length || !required.every(name => operations.has(name)) || target?.householdId !== this.householdId) return deny;
-    if (required.some(name => mediaActions.includes(name))
-        && (!['identify', 'enrollment', 'activity', ...mediaActions].every(action => required.includes(action))
-          || !await this.mediaEndpoint(identity))) return deny;
+    const media = required.filter(name => mediaActions.includes(name));
+    if (media.length && (!['identify', 'enrollment', 'activity', 'invite', 'call'].every(name => required.includes(name))
+        || !await this.mediaEndpoint(identity))) return deny;
     const snapshot = await this.#snapshot(identity, required.map(name => operations.get(name)));
-    if (!snapshot || !this.#permits(identity, snapshot.grants, required, target, session)) return deny;
-    return { effect: 'allow', policyRevision: snapshot.policyRevision, revision: snapshot.revision };
+    const read = required.filter(name => !mediaActions.includes(name));
+    if (!snapshot || !this.#permits(identity, snapshot.grants, read, target, session)) return deny;
+    const conversation = media.length && conversationScope(identity, snapshot.grants, target, this.clock());
+    if (media.length && (!conversation || media.some(name => conversation[name] === false))) return deny;
+    return { effect: 'allow', policyRevision: snapshot.policyRevision, revision: snapshot.revision,
+      ...(conversation && { conversation }) };
   }
 }

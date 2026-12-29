@@ -91,7 +91,7 @@ export const useWebRTCPeer = (localStream) => {
     return offer;
   }, [createPC]);
 
-  const handleOffer = useCallback(async (offer, { revision = revisionRef.current } = {}) => {
+  const handleOffer = useCallback(async (offer, { revision = revisionRef.current, channels } = {}) => {
     revisionRef.current = revision;
     pendingCandidatesRef.current = pendingCandidatesRef.current.filter(item => item.revision === revision);
     const pc = createPC();
@@ -103,8 +103,10 @@ export const useWebRTCPeer = (localStream) => {
     // advertises bidirectional media. replaceTrack() will swap in real
     // tracks once the stream arrives — no renegotiation needed.
     const upgraded = [];
-    pc.getTransceivers().forEach(t => {
-      if (!t.sender.track && t.direction === 'recvonly') {
+    pc.getTransceivers().forEach((t, index) => {
+      if (channels) {
+        t.direction = channels[index].direction;
+      } else if (!t.sender.track && t.direction === 'recvonly') {
         t.direction = 'sendrecv';
         upgraded.push(t.receiver.track?.kind ?? 'unknown');
       }

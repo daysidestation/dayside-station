@@ -53,7 +53,10 @@ export class GuardianOversight {
       const now = this.clock();
       const startsAt = row.window?.startsAt ?? row.startsAt;
       const expiresAt = row.window?.expiresAt ?? row.expiresAt;
-      const session = sessions.find(item => matches(row, item));
+      const candidates = sessions.filter(item => matches(row, item));
+      const inCall = canObserve && effect === 'allow' && actions.includes('call')
+        && candidates.find(item => this.sessions.calls?.present(row, item.sessionId));
+      const session = inCall || candidates[0];
       const member = this.iam.members?.(this.householdId)?.find(item => item.active && item.personId === personId
         && item.accountId === row.accountId);
       const name = member && (await this.instructorName?.(member.storageKey) || undefined);
@@ -65,8 +68,7 @@ export class GuardianOversight {
       const directionApproved = Boolean(sessionId && actions.includes('direct') && this.proof(row, sessionId, true, session));
       const approved = observationApproved || directionApproved;
       const directorPresent = directionApproved && effective.includes('direct') && this.present(row, sessionId);
-      const calling = Boolean(sessionId && active && effect === 'allow' && actions.includes('call')
-        && this.sessions.calls?.present(row, sessionId));
+      const calling = Boolean(active && inCall && this.sessions.calls?.present(row, sessionId));
       const unsupportedObservation = unsupported(row);
       const canAccept = Boolean(!unsupportedObservation && local && active && sessionId && effect === 'allow' && row.accountId !== ctx.identity.actor.id
         && actions.includes('activity') && (actions.includes('direct')

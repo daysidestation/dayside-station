@@ -339,19 +339,17 @@ export function useConversationPeer() {
   const current = useRef(peer);
   current.current = peer;
   const control = useMemo(() => ({
-    start(send, overlay, receiveVideo) {
+    start(send, directions) {
       const early = [];
       let ready = false;
-      const channels = ['audio', 'video', 'video'].map(kind => ({
-        kind, direction: kind === 'audio' ? 'sendrecv' : !overlay ? 'inactive' : receiveVideo ? 'sendrecv' : 'sendonly',
-      }));
+      const channels = directions.map((direction, index) => ({ kind: index === 0 ? 'audio' : 'video', direction }));
       const ice = ({ candidate, sdpMid, sdpMLineIndex }) => send({ type: 'ice', candidate, sdpMid, sdpMLineIndex });
       current.current.onIceCandidate(candidate => ready ? ice(candidate) : early.push(candidate));
       return async ({ type, sdp, candidate, sdpMid, sdpMLineIndex }) => {
         const rtc = current.current;
         if (type === 'answer') return rtc.handleAnswer({ type, sdp });
         if (type === 'ice') return rtc.addIceCandidate({ candidate, sdpMid, sdpMLineIndex });
-        const description = type === 'offer' ? await rtc.handleOffer({ type, sdp }) : await rtc.createOffer({ channels });
+        const description = type === 'offer' ? await rtc.handleOffer({ type, sdp }, { channels }) : await rtc.createOffer({ channels });
         if (!description) return;
         send({ type: description.type, sdp: description.sdp });
         ready = true;

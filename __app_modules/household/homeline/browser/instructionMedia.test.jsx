@@ -37,7 +37,7 @@ async function call(accepted = {}) {
   await frame({ type: 'ready', role: 'instructor' });
   act(() => hook.result.current.invite());
   await frame({ type: 'ringing', callId: 'one' });
-  await frame({ type: 'accepted', callId: 'one', overlay: true, ...accepted });
+  await frame({ type: 'accepted', callId: 'one', overlay: true, directions: ['sendrecv', 'sendrecv', 'sendrecv'], ...accepted });
   act(() => { pc.connectionState = 'connected'; pc.onconnectionstatechange(); });
   return { ...hook, mic, screen, devices, socket, frame, transceivers };
 }
@@ -94,7 +94,7 @@ it.each(['revoke', 'leave', 'cancel', 'pagehide', 'unmount', 'disconnect'])('rel
   expect(transceivers[2].sender.replaceTrack).not.toHaveBeenCalled();
 });
 
-it.each([{ overlay: false }, { video: false }])('retains narration when overlay or local video is unavailable %j', async acceptance => {
+it.each([{ overlay: false, directions: ['sendrecv'] }, { directions: ['sendrecv', 'recvonly', 'recvonly'] }])('retains narration when overlay or local video is unavailable %j', async acceptance => {
   const { result, devices } = await call(acceptance);
   await act(() => result.current.voice());
   await act(() => result.current.camera());
@@ -137,4 +137,22 @@ it('withdraws only the affected devices when a protected clip or incompatible di
   expect(result.current.state).toMatchObject({ phase: 'connected', voice: true, camera: false, screen: false });
   expect(camera.getTracks()[0].readyState).toBe('ended');
   expect(mic.getTracks()[0].readyState).toBe('live');
+});
+
+it('offers only the authorized audio channel and never requests a forbidden source', async () => {
+  const { result, transceivers, devices } = await call({ directions: ['sendrecv'] });
+  expect(transceivers).toHaveLength(1);
+  await act(() => result.current.camera());
+  await act(() => result.current.share());
+  expect(devices.getUserMedia).not.toHaveBeenCalled();
+  expect(devices.getDisplayMedia).not.toHaveBeenCalled();
+  await act(() => result.current.voice());
+  expect(result.current.state.voice).toBe(true);
+});
+
+it('cannot enable a microphone when only receiving voice is authorized', async () => {
+  const { devices, result } = await call({ directions: ['recvonly'] });
+  expect(result.current.state.microphone).toBe(false);
+  await act(() => result.current.voice());
+  expect(devices.getUserMedia).not.toHaveBeenCalled();
 });

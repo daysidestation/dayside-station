@@ -17,9 +17,22 @@ function signal(message) {
     return { type, callId, candidate, sdpMid, sdpMLineIndex };
   }
   if (['offer', 'answer'].includes(type) && count === 3 && typeof sdp === 'string' && sdp.startsWith('v=0\r\n')
-      && [...sdp.matchAll(/^m=(\S+)/gm)].map(match => match[1]).join() === 'audio,video,video'
       && !/^a=candidate:(?!.* typ host(?: |$))/m.test(sdp)) return { type, callId, sdp };
   return null;
+}
+
+// A sender may negotiate exactly the admitted source slots. Check SDP
+// itself, even if a modified browser never reports a tracks frame.
+function matchesChannels(sdp, directions) {
+  if (!directions || /[\r](?!\n)|(?<!\r)\n/.test(sdp)) return false;
+  const [header, ...sections] = sdp.split(/^m=/m);
+  const mode = /^a=(sendrecv|sendonly|recvonly|inactive)$/gm;
+  if (sections.length !== directions.length || header.match(mode)) return false;
+  return sections.every((section, index) => {
+    const declared = section.match(mode) ?? [];
+    return section.startsWith(index === 0 ? 'audio ' : 'video ') && declared.length <= 1
+      && (declared[0] ?? 'a=sendrecv') === 'a=' + directions[index];
+  });
 }
 
 export function mediaConnection(calls) {
@@ -38,6 +51,8 @@ export function mediaConnection(calls) {
         return endpoint.send({ type: 'pong' });
       }
       if (type === 'invite') return calls.invite(endpoint);
+      if (message.sdp && !matchesChannels(message.sdp, endpoint.directions)) return refuse();
+      if (type === 'ice' && !(message.sdpMLineIndex < endpoint.directions?.length)) return refuse();
       return calls.exchange(endpoint, message);
     }
     return {

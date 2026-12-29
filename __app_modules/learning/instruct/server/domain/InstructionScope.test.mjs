@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { boundAdministrator, boundParticipant, instructionFamilies, instructionScope, validRelationships } from './InstructionScope.mjs';
+import { conversationScope, boundAdministrator, boundParticipant, instructionFamilies, instructionScope, validRelationships } from './InstructionScope.mjs';
 
 const actor = { householdId: 'home', actor: { id: 'teacher' }, membership: { personId: 't' } };
 const scope = { householdId: 'home', participantId: 'learner', resourceId: 'run', discipline: 'piano' };
@@ -71,4 +71,14 @@ it('admits only a uniquely bound signed adult administrator to the administrativ
   for (const patch of [{ ageClass: 'child' }, { revision: 2 }, { roles: ['instruct-only', 'admin'] }, { roles: ['member'] }]) {
     expect(boundAdministrator(identity, 'home', [{ ...member, ...patch }], 1)).toBe(false);
   }
+});
+
+it('resolves each media direction against the exact target with denial precedence', () => {
+  const allow = action => ({ ...row, id: action, actions: [action] });
+  const grants = ['invite', 'call', 'listen'].map(allow);
+  grants.push({ ...allow('watch'), resourceId: 'other' }, { ...allow('present'), participantId: 'other' });
+  expect(conversationScope(actor, grants, scope, 1)).toEqual({ listen: true, watch: false, present: false });
+  grants.push({ ...allow('watch'), id: 'here' }, { ...allow('listen'), id: 'mute', effect: 'deny' });
+  expect(conversationScope(actor, grants, scope, 1)).toEqual({ listen: false, watch: true, present: false });
+  expect(conversationScope(actor, grants, scope, 10)).toBeNull();
 });

@@ -910,7 +910,7 @@ async function callFixture(mode) {
     expect(JSON.parse((await incoming)[0])).toEqual({ type: 'incoming', callId, name: 'person' });
     return { tutor, member, callId };
   };
-  return { ...setup, media, authorize, observe, learner, pair };
+  return { ...setup, media, authorize, observe, learner, pair, join };
 }
 
 it.each(['off', 'warn', 'enforce'])('requires two signed endpoints, explicit media grants and acceptance in %s', async mode => {
@@ -940,7 +940,7 @@ it.each(['off', 'warn', 'enforce'])('requires two signed endpoints, explicit med
 it('refuses pre-consent signaling, spoofed endpoints and media without complete scope', async () => {
   const { change, grant, media, connect, authorize, pair, learner, observe } = await callFixture('warn');
   authorize();
-  change([grant, { ...media, actions: media.actions.filter(action => action !== 'watch') }]);
+  change([grant, { ...media, actions: media.actions.filter(action => action !== 'call') }]);
   expect((await observe()).media).toBeUndefined();
   change([grant, media]);
   const socket = await connect(callProtocol);
@@ -987,6 +987,85 @@ it.each(['expiry', 'participant', 'isolation'])('ends both call paths on %s befo
   if (reason === 'isolation') state.isolated = false;
   send(tutor, { type: 'offer', callId, sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' });
   if (reason === 'isolation') send(member, { type: 'ping' });
+  for (const event of closed) expect((await event)[0]).toBe(1008);
+  expect(frames).toEqual([]);
+});
+
+it('negotiates two-way voice alone when watch and present are denied, and refuses injected video', async () => {
+  const { authorize, pair, change, grant, media, observe } = await callFixture('warn');
+  authorize();
+  change([grant, { ...media, actions: ['invite', 'call', 'listen'] },
+    { ...media, id: 'no-video', effect: 'deny', actions: ['watch', 'present'] }]);
+  expect((await observe()).media).toBeTruthy();
+  const { tutor, member, callId } = await pair();
+  const accepted = once(tutor, 'message');
+  expect(await ask(member, { type: 'accept', callId })).toMatchObject({ directions: ['sendrecv'] });
+  expect(JSON.parse((await accepted)[0])).toMatchObject({ directions: ['sendrecv'] });
+  const audio = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n';
+  for (const [type, from, to] of [['offer', tutor, member], ['answer', member, tutor]]) {
+    const received = once(to, 'message');
+    send(from, { type, callId, sdp: audio });
+    expect(JSON.parse((await received)[0])).toEqual({ type, callId, sdp: audio });
+  }
+  const heard = once(tutor, 'message');
+  send(member, { type: 'tracks', callId, voice: true, camera: false, screen: false });
+  expect(JSON.parse((await heard)[0]).voice).toBe(true);
+  const closed = once(tutor, 'close');
+  send(tutor, { type: 'tracks', callId, voice: true, camera: true, screen: false });
+  expect((await closed)[0]).toBe(1008);
+});
+
+it('selects and stops the call on the second open assignment of one run', async () => {
+  const { authorize, connect, sessions, app, runPath, local, join, headers, participant, parent } = await callFixture('enforce');
+  authorize();
+  const old = await sessions.store.read(sessionId);
+  const now = Date.now();
+  const term = { calendar: { kind: 'weekly', timezone: 'UTC', rollover: '00:00', meeting_day: 'sunday' },
+    range: { count: 2, from: '2024-02-04' } };
+  let run = createRun({ runId: 'run-a', participantId: 'a', program: old.plan, term, now });
+  const keys = schedule(run, now).map(item => item.key);
+  for (const key of keys) run = { ...freeze(run, key, 'parent', now), revision: run.revision + 1 };
+  writeFileAtomic(runPath, JSON.stringify([run]));
+  const second = 'session-next';
+  await sessions.store.save({ ...old, assignmentId: keys[0] }, old);
+  await sessions.store.save({ ...old, assignmentId: keys[1], sessionId: second, launchRevision: 3 });
+  const view = await ask(await connect(protocol), { type: 'observe', sessionId: second });
+  const native = (await ask(await local(), own)).assignments.find(item => item.assignmentId === keys[1]);
+  const tutor = await join(headers, view.media);
+  const member = await join(participant, native.media);
+  const incoming = once(member, 'message');
+  const { callId } = await ask(tutor, { type: 'invite' });
+  await incoming;
+  await ask(member, { type: 'accept', callId });
+  const oversight = await request(app).get(endpoint + '?participantId=a').set(parent).expect(200);
+  const row = oversight.body.relationships.find(item => item.id === 'conversation');
+  expect(row).toMatchObject({ sessionId: second, calling: true, canStop: true });
+  const closed = [once(member, 'close'), once(tutor, 'close')];
+  await request(app).post(endpoint + '/consent').set(parent)
+    .send({ grantId: row.id, sessionId: row.sessionId, decision: 'stop' }).expect(200);
+  for (const event of closed) expect((await event)[0]).toBe(1008);
+  expect((await sessions.store.read(sessionId)).state).toBe('ready');
+});
+
+it.each(['sendrecv upgrade', 'video upgrade', 'revoked present'])('rejects %s before delivering an unauthorized direction', async changeType => {
+  const { authorize, pair, change, grant, media } = await callFixture('enforce');
+  authorize();
+  const place = { ...media, actions: ['invite', 'call'] };
+  const present = { ...media, actions: ['present'], id: 'show' };
+  const visual = changeType !== 'video upgrade';
+  change([grant, place, ...(visual ? [present] : [])]);
+  const { member, tutor, callId } = await pair();
+  const accepted = once(tutor, 'message');
+  const response = await ask(member, { type: 'accept', callId });
+  expect(response.directions).toEqual(visual ? ['recvonly', 'recvonly', 'recvonly'] : ['recvonly']);
+  expect(JSON.parse((await accepted)[0]).directions).toEqual(visual ? ['sendonly', 'sendonly', 'sendonly'] : ['sendonly']);
+  const frames = [];
+  member.on('message', data => frames.push(JSON.parse(data)));
+  const closed = [once(member, 'close'), once(tutor, 'close')];
+  const video = 'm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=sendonly\r\n';
+  if (changeType === 'revoked present') change([grant, place]);
+  const voice = changeType === 'sendrecv upgrade' ? 'sendrecv' : 'sendonly';
+  send(tutor, { type: 'offer', callId, sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=' + voice + '\r\n' + video + video });
   for (const event of closed) expect((await event)[0]).toBe(1008);
   expect(frames).toEqual([]);
 });
