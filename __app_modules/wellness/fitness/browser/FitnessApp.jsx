@@ -1121,57 +1121,39 @@ const FitnessApp = () => {
 
     try {
       const workSessionId = schoolActivity.workSessionId;
-      const plan = await DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/plan`);
-      if (!await modules.leave()) return;
-      setCurrentView('menu');
-      await DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/accept`, { learnerId }, 'POST');
-      setActiveSchoolAttempt({ ...plan, learnerId });
-      // An explicit School launch is already sequence-authorized by School.
-      // It must not bounce back to the Plex show browser's ordinary sequential
-      // gate, so load it with the same bypass used by vetted resume traffic.
-      const playableSegments = (plan.segments ?? []).filter((segment) => segment.kind === 'plex-video');
-      const workoutSegments = (plan.segments ?? []).filter((segment) => segment.kind === 'saved-workout');
-      if (!playableSegments.length && workoutSegments.length === 1) {
-        let instruction;
-        const outcome = await modules.open({
-          id: 'fitness_instruction',
-          config: {
-            initialWorkoutId: workoutSegments[0].workoutId,
-            onSchoolWorkoutComplete: async ({ fitnessSessionId }) => {
-              const reconciled = await handleSchoolAttemptClosed({
-                fitnessSessionId,
-                observations: { segments: { completed: 1, in_order: true } },
-              });
-              if (reconciled) await instruction.close();
-            },
-          },
-        }, scope => {
-          instruction = scope;
+      const outcome = await modules.launchSchool({
+        loadPlan: () => DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/plan`),
+        accept: () => DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/accept`, { learnerId }, 'POST'),
+        complete: ({ fitnessSessionId }) => handleSchoolAttemptClosed({
+          fitnessSessionId,
+          observations: { segments: { completed: 1, in_order: true } },
+        }),
+        enter(plan, workoutId) {
+          setActiveSchoolAttempt({ ...plan, learnerId });
           setModuleReturnTo(null);
           setFitnessPlayQueue([]);
           setCurrentView('module');
           navigate('/fitness/module/fitness_instruction', { replace: true });
-        });
-        if (outcome !== 'ready') return;
-        logger.info('school-fitness-workout-started', {
-          workSessionId, learnerId, workoutId: workoutSegments[0].workoutId,
-        });
-        return;
-      }
-      if (!playableSegments.length) throw new Error('School Fitness plan has no playable video or saved workout segment');
-      for (const [index, segment] of playableSegments.entries()) {
-        // Preserve authored warmup/main/cooldown order in one Fitness queue.
-         
-        const loaded = await handlePlayFromUrl(segment.sourceId, {
-          nogovern: true, append: index > 0, schoolSegment: segment,
-        });
-        if (!loaded) throw new Error(`School Fitness segment ${segment.id} could not be loaded`);
-        if (index === 0) navigate(`/fitness/play/${segment.sourceId}`, { replace: true });
-      }
-      logger.info('school-fitness-attempt-started', {
-        workSessionId, learnerId, episodeId: playableSegments[0].sourceId,
-        playableSegments: playableSegments.length,
+          logger.info('school-fitness-workout-started', { workSessionId, learnerId, workoutId });
+        },
+        async play(plan, playableSegments) {
+          setActiveSchoolAttempt({ ...plan, learnerId });
+          setCurrentView('menu');
+          // School has already authorized the sequence. Preserve its authored order.
+          for (const [index, segment] of playableSegments.entries()) {
+            const loaded = await handlePlayFromUrl(segment.sourceId, {
+              nogovern: true, append: index > 0, schoolSegment: segment,
+            });
+            if (!loaded) throw new Error(`School Fitness segment ${segment.id} could not be loaded`);
+            if (index === 0) navigate(`/fitness/play/${segment.sourceId}`, { replace: true });
+          }
+          logger.info('school-fitness-attempt-started', {
+            workSessionId, learnerId, episodeId: playableSegments[0].sourceId,
+            playableSegments: playableSegments.length,
+          });
+        },
       });
+      if (outcome !== 'ready') logger.warn('school-fitness-launch-skipped', { workSessionId, outcome });
     } catch (error) {
       logger.error('school-fitness-attempt-start-failed', {
         workSessionId: schoolActivity.workSessionId, learnerId, error: error?.message,

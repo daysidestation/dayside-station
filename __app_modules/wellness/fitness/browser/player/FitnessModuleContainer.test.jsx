@@ -209,3 +209,82 @@ it('cancels remote replacement on host teardown', async () => {
   expect(enter).not.toHaveBeenCalled();
   expect(setActiveModule).toHaveBeenCalledTimes(1);
 });
+
+async function schoolFixture(segments = [{kind:'saved-workout', workoutId:'demo'}]) {
+  const setActiveModule = vi.fn();
+  const modules = createFitnessTransitions({bindings:{workout:{}}, setActiveModule, onExit:vi.fn()});
+  await modules.open({id:'emulator'});
+  const {scope} = setActiveModule.mock.calls[0][0];
+  const save = vi.fn(async () => ({allow:true}));
+  scope.guard(save);
+  const request = {
+    loadPlan: async () => ({segments}),
+    accept: vi.fn(async () => ({status:'accepted'})),
+    enter: vi.fn(),
+    play: vi.fn(),
+  };
+  return { modules, request, scope, save, setActiveModule };
+}
+
+it.each([
+  {segments:[]}, {segments:[{kind:'saved-workout'}]}, {segments:[{kind:'plex-video',sourceId:' '}]},
+])('keeps the module for invalid School segments $segments', async ({segments}) => {
+  const {modules, request, scope, save} = await schoolFixture(segments);
+  expect(await modules.launchSchool(request)).toBe('invalid');
+  expect(request.accept).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  expect(scope.signal.aborted).toBe(false);
+});
+
+it('keeps the current module on School acceptance failure', async () => {
+  const {modules, request, scope, save} = await schoolFixture([{kind:'plex-video',sourceId:'10'}]);
+  request.accept.mockRejectedValueOnce(new Error('offline'));
+  await expect(modules.launchSchool(request)).rejects.toThrow('offline');
+  request.accept.mockResolvedValueOnce({status:'assessed'});
+  expect(await modules.launchSchool(request)).toBe('denied');
+  expect(save).not.toHaveBeenCalled();
+  expect(scope.signal.aborted).toBe(false);
+  expect(request.play).not.toHaveBeenCalled();
+  expect(await modules.launchSchool(request)).toBe('ready');
+  expect(request.play).toHaveBeenCalledTimes(1);
+});
+
+it('reserves the slot during School acceptance and replaces once after confirmation', async () => {
+  const {modules, request, scope, save, setActiveModule} = await schoolFixture();
+  let finish;
+  request.accept.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const result = modules.launchSchool(request);
+  await waitFor(() => expect(finish).toBeDefined());
+  expect(await modules.open({id:'bank'})).toBe('busy');
+  expect(await modules.launchSchool(request)).toBe('busy');
+  expect(await modules.leave()).toBe(false);
+  expect(scope.signal.aborted).toBe(false);
+  expect(save).not.toHaveBeenCalled();
+  finish({status:'accepted'});
+  expect(await result).toBe('ready');
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(setActiveModule).toHaveBeenCalledTimes(2);
+  expect(setActiveModule.mock.calls[1][0]).toMatchObject({id:'fitness_instruction', config:{initialWorkoutId:'demo'}});
+  expect(request.enter).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the active module when a save vetoes an accepted School launch', async () => {
+  const { modules, request, scope, save } = await schoolFixture();
+  save.mockResolvedValueOnce({ allow: false });
+  expect(await modules.launchSchool(request)).toBe('blocked');
+  expect(scope.signal.aborted).toBe(false);
+  expect(request.enter).not.toHaveBeenCalled();
+});
+
+it('ignores a late School acceptance after host teardown', async () => {
+  const { modules, request, save } = await schoolFixture();
+  let finish;
+  request.accept.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const result = modules.launchSchool(request);
+  await waitFor(() => expect(finish).toBeDefined());
+  modules.revoke();
+  finish({status: 'accepted'});
+  expect(await result).toBe('stale');
+  expect(request.enter).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+});

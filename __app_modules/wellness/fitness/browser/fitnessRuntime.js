@@ -47,32 +47,71 @@ export function createFitnessTransitions({ bindings, setActiveModule, onExit }) 
       else onExit();
     },
   });
+  async function serialize(run, busy = 'busy') {
+    if (pending) return busy;
+    const attempt = { accepted: false };
+    pending = attempt;
+    try {
+      return await run(attempt);
+    } finally {
+      if (pending === attempt) pending = null;
+    }
+  }
+
+  function replace(module, enter) {
+    return slot.replace({ id: module.id, mode: 'fitness', params: { module, enter } });
+  }
+
+  async function leave(attempt) {
+    const scope = slot.current();
+    if (!scope) return true;
+    // Only the first caller owns navigation when a child close is already saving.
+    await scope.close(attempt);
+    return attempt.accepted && pending === attempt;
+  }
+
   return {
-    async open(module, enter) {
-      if (pending) return 'busy';
-      const attempt = {};
-      pending = attempt;
-      try {
-        return await slot.replace({ id: module.id, mode: 'fitness', params: { module, enter } });
-      } finally {
-        if (pending === attempt) pending = null;
+    open: (module, enter) => serialize(() => replace(module, enter)),
+    leave: () => serialize(leave, false),
+    launchSchool: ({ loadPlan, accept, enter, complete, play }) => serialize(async attempt => {
+      const previous = slot.current();
+      const stale = () => pending !== attempt || slot.current() !== previous;
+      const plan = await loadPlan();
+      if (stale()) return 'stale';
+      if (!Array.isArray(plan?.segments)) return 'invalid';
+      const videos = plan.segments.filter(segment => segment?.kind === 'plex-video');
+      const workouts = plan.segments.filter(segment => segment?.kind === 'saved-workout');
+      const hasId = id => typeof id === 'string' && Boolean(id.trim());
+      const id = 'fitness_instruction';
+      if (videos.length) {
+        if (!videos.every(segment => hasId(segment.sourceId))) return 'invalid';
+      } else {
+        if (workouts.length !== 1 || !hasId(workouts[0].workoutId)) return 'invalid';
+        const decision = fitnessDecision(id, bindings);
+        if (decision !== 'ready') return decision;
       }
-    },
-    async leave() {
-      if (pending) return false;
-      const scope = slot.current();
-      if (!scope) return true;
-      // A child close may already be saving. Only the first caller owns the
-      // resulting navigation, even when both callers see a successful close.
-      const attempt = { accepted: false };
-      pending = attempt;
-      try {
-        await scope.close(attempt);
-        return attempt.accepted && pending === attempt;
-      } finally {
-        if (pending === attempt) pending = null;
+
+      const response = await accept();
+      if (stale()) return 'stale';
+      if (response?.status !== 'accepted') return 'denied';
+      if (videos.length) {
+        if (!await leave(attempt) || pending !== attempt) return 'blocked';
+        await play(plan, videos);
+        return 'ready';
       }
-    },
+
+      let instruction;
+      const config = {
+        initialWorkoutId: workouts[0].workoutId,
+        onSchoolWorkoutComplete: async result => {
+          if (!instruction.signal.aborted && await complete(result)) await instruction.close();
+        },
+      };
+      return replace({ id, config }, scope => {
+        instruction = scope;
+        enter(plan, config.initialWorkoutId);
+      });
+    }),
     revoke() {
       pending = null;
       slot.revoke();
