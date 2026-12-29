@@ -123,10 +123,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
   http:
-    description: "Read one HA entity state, null if unknown."
+    description: "Read an HA entity’s state and last change time. Both are null for an unknown entity."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": &homeResponse14 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "entityId": {"type": "string"}, "state": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["ok", "entityId", "state"]}, "examples": {"sample": {"value": {"ok": true, "entityId": "light.den", "state": "on"}}}}}}
+      "200": &homeResponse14 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "entityId": {"type": "string"}, "state": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastChanged": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["ok", "entityId", "state", "lastChanged"]}, "examples": {"sample": {"value": {"ok": true, "entityId": "light.den", "state": "on", "lastChanged": "2026-12-29T03:32:14.123456+00:00"}}}}}}
       "401": *homeResponse2
       "403": *homeResponse3
       "503": *homeResponse13
@@ -522,7 +522,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
   http:
-    description: "Read one HA entity state, null if unknown."
+    description: "Read an HA entity’s state and last change time. Both are null for an unknown entity."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *homeResponse14
