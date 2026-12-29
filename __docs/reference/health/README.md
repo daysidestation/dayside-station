@@ -1357,7 +1357,7 @@ web, Telegram, and the coach's `log_food` alike.
 
 **Recovering from failures (Telegram).**
 
-- **Undo is reversible.** An undone receipt reads "↩️ Removed from food log" and carries a **↩️ Restore** button (callback `rs`). `RestoreFoodLog` restores the log's tombstoned rows (`restoreByLogId`), marks the log `accepted`, refreshes the receipt and re-arms post-meal coaching. A second tap is harmless.
+- **Undo is reversible.** An undone receipt reads "↩️ Removed from food log" and carries a **↩️ Restore** button (callback `rs`). `RestoreFoodLog` restores the log's tombstoned rows (`restoreByLogId`), marks the log `accepted`, refreshes the receipt and re-arms post-meal coaching. The ledger is written first and decides what is shown: a receipt reads "saved" as soon as the rows are back. If the capture status could not be written, a second tap or the next nutrition sweep (`FoodLogReview.recover`) sets it from the ledger. A second tap adds nothing.
 - **A failed transcription offers 🔄 Retry** (callback `vr`). Telegram voice files stay fetchable by id, so the retry re-runs the same recording.
 - **Transient failures retry automatically first.** HTTP 429/5xx and network cuts are retried with backoff inside `retryTransient`, including raw axios errors, which carry the status on `error.response`.
 - **Retry state never replaces the conversation's root flow.** A photo retry (`ir`) and a voice retry (`vr`) are each stored in a *session keyed to their own failure message* (`conversationStateStore.set(id, state, messageId)`). A failure during an open revision leaves that revision open.

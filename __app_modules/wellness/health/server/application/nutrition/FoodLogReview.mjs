@@ -1,5 +1,6 @@
 import { sha256Text } from '#system/utils/sha256.mjs';
 import { serializeFoodItem } from '../../../portable/contracts/nutrition/foodItemRecord.mjs';
+import { isCountedRow } from '../../../portable/contracts/nutrition/countedRows.mjs';
 import { isISODate } from '../../../portable/contracts/health/isoDate.mjs';
 import { MealTimes } from "../../domain/nutrition/entities/schemas.mjs";
 import { scaleFoodPortion } from '../../../portable/contracts/health/foodQuantity.mjs';
@@ -14,6 +15,9 @@ const editable = ['label', 'grams', 'amount', 'unit', ...nutrients];
 export const nutritionLogVersion = log => sha256Text(JSON.stringify({
   status: log.status, meal: log.meal, items: log.items.map(serializeFoodItem), updatedAt: log.updatedAt, nutritionLookup: nutritionLookupFor(log),
 }));
+// The same test the receipt applies: a counted food row of this log is in the ledger.
+const inLedger = (log, rows) => rows.some(row => (row.logId || row.log_uuid || row.logUuid) === log.id
+  && row.kind !== 'group' && isCountedRow(row));
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 
 /** One serialized, resumable command for pending food, independent of transport.
@@ -60,7 +64,26 @@ export class FoodLogReview {
           await this.#execute({ userId, logUuid: log.id, action: 'capture', operationId: `capture:${log.id}` });
         }
       }
+      // A restore writes the ledger first. Finish any that stopped before the capture status.
+      const removed = await this.#foodLogs.findAll(userId, { status: 'deleted' });
+      const rows = removed.length ? await this.#items.findAll(userId) : [];
+      for (const log of removed) await this.#acceptRestored(log, rows);
     });
+  }
+  /** Bring a deleted capture back in line with the ledger, which decides whether
+   * its food is logged. Safe to repeat; finds archived captures too.
+   * @returns {Promise<{ corrected: boolean }>} */
+  reconcileRestored({ userId, logUuid }) {
+    return this.runExclusive(userId, async () => {
+      const log = await this.#foodLogs.findById(userId, logUuid);
+      return { corrected: log ? await this.#acceptRestored(log, await this.#items.findAll(userId)) : false };
+    });
+  }
+  async #acceptRestored(log, rows) {
+    if (log.status !== 'deleted' || !inLedger(log, rows)) return false;
+    await this.#foodLogs.save(log.with({ status: 'accepted' }, new Date(this.#clock.now())));
+    this.#logger?.info?.('nutrition.review.status_reconciled', { userId: log.userId, logUuid: log.id });
+    return true;
   }
   completeCapture({ userId, logUuid, expectedVersion, operationId, evidence, fence, dryRun = false }) {
     return this.runExclusive(userId, async () => {

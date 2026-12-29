@@ -471,7 +471,7 @@ export class NutribotContainer {
     if (!this.#restoreFoodLog) {
       this.#restoreFoodLog = new RestoreFoodLog({
         nutriListStore: this.#nutriListStore,
-        foodLogStore: this.#foodLogStore,
+        reviewService: this.getFoodLogReview(),
         receipts: () => this.#receiptPublisher,
         logger: this.#logger,
       });
