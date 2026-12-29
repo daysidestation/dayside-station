@@ -20,7 +20,8 @@ raw hex colors.
 
 ## Controls
 
-Exactly two button treatments, provided as mixins in
+An opened article's actions are the shared `ActionRow` (see the frontend design system), with nothing styled here.
+Everywhere else there are exactly two button treatments, provided as mixins in
 `__app_modules/media/feed/browser/feedMixins.scss`:
 
 - **Chip** (`feed-chip` / `feed-chip-active`): bordered pill on `surface-2`; the active

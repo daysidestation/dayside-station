@@ -36,7 +36,8 @@ for (const width of [390, 1440]) {
     await expect(detail.getByText('Article body')).toBeVisible();
     await expect(detail.getByRole('textbox')).toHaveCount(0);
     await expect(detail.getByText(/Offline check|Notes & highlights|Download/i)).toHaveCount(0);
-    const href = await detail.getByRole('link', { name: 'Create note' }).getAttribute('href');
+    await detail.getByRole('button', { name: 'More', exact: true }).click();
+    const href = await page.getByRole('menuitem', { name: 'Create note' }).getAttribute('href');
     const draft = new URL(href, page.url());
     expect(draft.pathname).toBe('/notes');
     expect(draft.searchParams.get('new')).toContain('Sky & sea\nSpace\nhttps://example.org/sky');

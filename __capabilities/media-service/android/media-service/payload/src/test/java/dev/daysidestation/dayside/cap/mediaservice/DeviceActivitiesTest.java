@@ -138,6 +138,7 @@ public class DeviceActivitiesTest {
         JSONObject open = doc.document();
         assertEquals(90,open.getInt("page"));
         assertEquals(128,open.getInt("pageCount"));
+        assertEquals(91,open.getInt("to"));
         assertEquals(1.5,open.getDouble("zoom"),0.001);
         assertEquals("page",open.getString("fit"));
         assertEquals("double",open.getString("layout"));

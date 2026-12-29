@@ -2,14 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { showFeedToast } from '../feedToasts.jsx';
 import { getOfflineEdition, removeOfflineEdition, saveOfflineEdition } from "./feedOfflineStore.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-import { Button } from '@/lib/ui/Button.jsx';
 
 const log = getLogger().child({ app: 'feed', module: 'offline-edition' });
 
-// `variant`, `density` and `tone` let the host draw this toggle like the shared Buttons beside it
-// (`variant="plain" density="compact"`). Without a variant it is bare and the host's own row
-// styles carry the look.
-export default function OfflineEditionButton({ item, detail = null, canDownload = true, onRemoved, announce = false, variant, density = 'compact', tone, className }) {
+// Keeping one item on this device to read offline: `{ label, disabled, toggle, said }` for the host's own menu or button.
+// `available` is false when this browser can't look. `said` is the result for a screen reader, when the host asks for it.
+export function useOfflineEdition({ item, detail = null, announce = false }) {
   const [edition, setEdition] = useState({ itemId: null, status: 'loading', downloaded: false });
   const [busy, setBusy] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -48,7 +46,6 @@ export default function OfflineEditionButton({ item, detail = null, canDownload 
         setEdition(current => current.itemId === item.id
           ? { itemId: item.id, status: 'ready', downloaded: false }
           : current);
-        onRemoved?.(item.id);
         if (announce && activeVisit.current === visit) setAnnouncement('Download removed');
         showFeedToast({ title: 'Download removed', message: 'The article remains available while online.' });
       } else {
@@ -72,11 +69,11 @@ export default function OfflineEditionButton({ item, detail = null, canDownload 
     }
   };
 
-  if (lookupFailed || (!canDownload && !downloaded)) return null;
-  return <>
-    <Button {...(variant ? { variant, density, tone } : { bare: true })} className={className} aria-pressed={downloaded} aria-busy={busy || checking} disabled={busy || checking} onClick={toggle}>
-      {busy ? 'Working…' : checking ? 'Checking…' : downloaded ? 'Downloaded' : 'Download'}
-    </Button>
-    {detail && announce && <span className="feed-visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>}
-  </>;
+  return {
+    available: !lookupFailed,
+    label: busy ? 'Working…' : downloaded ? 'Remove download' : 'Download',
+    disabled: busy || checking,
+    toggle,
+    said: announcement,
+  };
 }

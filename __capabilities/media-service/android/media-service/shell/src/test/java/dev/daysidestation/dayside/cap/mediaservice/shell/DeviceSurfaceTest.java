@@ -535,6 +535,9 @@ public class DeviceSurfaceTest {
         assertNull(DeviceSurface.Reading.decode(null));
         assertNull(DeviceSurface.Reading.decode("junk"));
         assertEquals("", DeviceSurface.Reading.encode(null));
+        DeviceSurface.Reading pair = DeviceSurface.Reading.decode(reading("{\"reading\":{\"page\":28,\"to\":29,\"pageCount\":100}}").encode());
+        assertEquals("28\u201329 / 100", pair.pageLine());
+        assertEquals("Pages 28\u201329 of 100", pair.pageSaid());
         assertEquals("a count the screen did not say is left out", "7", reading("{\"reading\":{\"page\":7}}").pageLine());
     }
 }

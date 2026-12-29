@@ -81,6 +81,13 @@ public class ScreenSnapshotTest {
         assertEquals("Paused by Phone", s.statusLine("Office"));
     }
 
+    @Test public void aStopIsHistoryOnceSomethingElseIsOn() throws Exception {
+        ScreenSnapshot s = ScreenSnapshot.parse(new JSONObject("{\"ok\":true,\"status\":200,\"snapshot\":{\"state\":\"paused\","
+                + "\"currentItem\":{\"contentId\":\"komga:1\",\"title\":\"A magazine\"},\"position\":0,"
+                + "\"controls\":{\"notes\":[{\"kind\":\"stopped\",\"label\":\"Stopped by another device\",\"at\":\"2026-11-26T06:37:00Z\"}]}}}"));
+        assertEquals("", s.statusLine("Office"));
+    }
+
     /**
      * Phone 369: "Paused from this phone" sat over the play button of the office TV's view. A remote view
      * never says "this phone": a pause from here says nothing (the play button already shows it), any other
