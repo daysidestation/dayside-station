@@ -21,8 +21,13 @@ display_wait() {
 }
 display_on() { swaymsg -t get_outputs -r | jq -e --arg o "$1" 'any(.[]; .name == $o and .active)' >/dev/null 2>&1; }
 display_prepare() { :; }
-# Ubuntu builds grim without JPEG.
-display_capture() ( set -o pipefail; grim -o "${KIOSK_OUTPUT:?}" -t ppm - | cjpeg -quality 85 > "$1" )
+# A dark output has no picture to take. Ubuntu builds grim without JPEG.
+display_capture() (
+  if swaymsg -t get_outputs -r | jq -e --arg o "${KIOSK_OUTPUT:?}" 'any(.[]; .name == $o and .power == false)' >/dev/null 2>&1; then
+    echo "The screen is dark now" >&2; exit 1
+  fi
+  set -o pipefail; grim -o "${KIOSK_OUTPUT:?}" -t ppm - | cjpeg -quality 85 > "$1"
+)
 # For a terminal with two windows, told apart by their titles.
 # Puts a window on an output, full screen. Once, when the window opens.
 # A television that is off has no output. Its window then waits as it is: full screen would cover the other window,

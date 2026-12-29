@@ -1055,7 +1055,7 @@
       "observedAt": 0,
       "activities": [
         {"id":"show","schema":"media.slideshow","version":1,"label":"Slideshow","primary":true,"focused":true,"payload":{"queryId":"files:/summer","title":"Summer"},"progress":[{"key":"p","kind":"sequence","unit":"items","direction":"up","current":3,"rate":0,"advancing":false,"total":40,"noun":"photo"}]},
-        {"id":"visual","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"session","state":"playing","currentItem":{"contentId":"files:/photo.jpg","format":"image","title":"Photo","thumbnail":"/api/v1/photo.jpg"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":40},"meta":{"ownerId":"device","updatedAt":"2026-01-01T00:00:00Z"}},"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"visual","actions":["pause","skipNext","move"]}}]}
+        {"id":"visual","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"session","state":"playing","currentItem":{"contentId":"files:/photo.jpg","format":"image","title":"Photo","thumbnail":"/api/v1/photo.jpg"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":40},"meta":{"ownerId":"device","updatedAt":"2026-01-01T00:00:00Z"}},"contexts":[{"schema":"sharedSession","version":1,"payload":{"activityId":"show","sessionId":"show","role":"visual"}},{"schema":"controlTarget","version":1,"payload":{"activityId":"visual","actions":["pause","skipNext","move"]}}]}
       ]
     },
     "expectedIds": ["show","visual"],

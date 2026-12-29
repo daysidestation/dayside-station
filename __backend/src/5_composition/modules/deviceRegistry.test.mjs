@@ -77,6 +77,7 @@ describe('device registry sources', () => {
     expect(nowOn(film('buffering'), 'den-tv')).toEqual({ state: 'playing', title: 'A film', image: '/a.jpg', progress: null });
     expect(nowOn(film('ended'), 'den-tv')).toBeNull();
     expect(nowOn(service([]), 'den-tv')).toBeNull();
+    expect(asked[0][1].fullQueue).toBe(true); // which photo of a slideshow is up
     // It names things as every other viewer does.
     const score = { schema: 'piano.practice', version: 1, label: 'Piano practice', payload: { instrument: 'Piano', performing: false, exercise: 'A small tune' } };
     expect(nowOn(service([score]), 'den-tv').title).toBe('Piano · A small tune');

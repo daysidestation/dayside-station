@@ -4,6 +4,7 @@ import { it, expect, vi, afterEach } from 'vitest';
 import { act, render, fireEvent, cleanup } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { readSnapshot } from '../../../shared/contracts/device-activity/registry.mjs';
+import cases from '../../../shared/contracts/device-activity/reader-cases.json';
 import fixtures from '../../../shared/contracts/device-activity/fixtures.json';
 import { project, legacySession } from '../../../__backend/src/3_applications/devices/services/DeviceActivityProjection.mjs';
 import { exercise } from './roundTrip.jsx';
@@ -286,4 +287,10 @@ it('routes Pause and Play to the selected alias from the canonical card', async 
   } finally {
     alias.destroy();
   }
+});
+
+it('lists a slideshow by its name and photo, not also the file its player has up',()=>{
+  const show = cases.find(c=>c.name.startsWith('a slideshow is worked by')).snapshot;
+  const view = render(<ActivityView snapshot={{...readSnapshot(show),status:{},lastContactAt:Date.now()}}/>);
+  expect(view.container.textContent).toBe('Summer · Photo 3 of 40');
 });

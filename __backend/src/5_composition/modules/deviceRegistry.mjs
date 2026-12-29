@@ -88,7 +88,7 @@ function reportRead(deviceId, readReport, readDisplays) {
 }
 
 /** The operator's list shows what a household screen shows; what is personal stays out of it. */
-const OPERATOR = { canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
+const OPERATOR = { fullQueue: true, canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
 
 /**
  * What is on a device, from the same record every other viewer reads (device-snapshot.md), or null when nothing is.
