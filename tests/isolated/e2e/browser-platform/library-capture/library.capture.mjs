@@ -5,13 +5,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { judgeCollection, judgeOverflow, layoutShiftScore } from './judgements.mjs';
+import { judgeCollection, judgeOverflow, layoutShiftScore, overflowGrew } from './judgements.mjs';
 import {
   collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, measureTopBar, observeConditions, picturesSettled,
   recordBrokenPictures, recordLayoutShifts, watchConditions,
 } from './pageProbes.mjs';
-import { CONDITION_SETS, SCREENSHOT_MARKS_MS, SWEEP, VIEWPORTS } from './plan.mjs';
-import { PAGES, serveHousehold } from './worstCaseHousehold.fixture.mjs';
+import { CONDITION_SETS, SCREENSHOT_MARKS_MS, SWEEP, VIEWPORTS, pagesFor } from './plan.mjs';
+import { serveHousehold } from './worstCaseHousehold.fixture.mjs';
 
 const OUT = process.env.LIBRARY_CAPTURE_OUT;
 const COMMIT = process.env.LIBRARY_CAPTURE_COMMIT ?? 'unknown';
@@ -36,7 +36,7 @@ const detail = (failure, images) => {
 };
 
 for (const conditions of CONDITION_SETS) {
-  for (const target of PAGES) {
+  for (const target of pagesFor(conditions)) {
     for (const viewport of VIEWPORTS) {
       test(`${conditions.id} · ${target.name} · ${viewport.width}`, async ({ page, baseURL }) => {
         test.setTimeout(60_000);
@@ -85,7 +85,7 @@ for (const conditions of CONDITION_SETS) {
         expect(pictures.covers, `${target.name} must load at least ${target.covers} cover pictures`).toBeGreaterThanOrEqual(target.covers);
 
         write('rows', `${conditions.id}--${target.id}--${viewport.width}.json`, {
-          commit: COMMIT, dirty: DIRTY, set: conditions.id, page: target.id, pageName: target.name, url: target.url,
+          commit: COMMIT, dirty: DIRTY, set: conditions.id, answerOrder: conditions.answerOrder ?? 'planned', page: target.id, pageName: target.name, url: target.url,
           width: viewport.width, height: viewport.height,
           // What the run asked for, then what the page was given and drew. They must agree.
           planned: { signedIn: conditions.signedIn, firstUseCard: conditions.firstUseCard, playing: conditions.playing },
@@ -145,14 +145,18 @@ test('control · socket-closed · the warning is seen when the house goes away',
   await expect.poll(() => delivered.socketClosed, { timeout: 20_000 }).toBe(true);
   // Not an assertion: a control that stays quiet is recorded, and judged with the rest.
   const deadline = Date.now() + 10_000;
+  // Only a warning that came up after the close counts: one drawn earlier says nothing about the close.
+  const sinceClose = (lostTouch) => (lostTouch.showing && lostTouch.showingSince >= delivered.socketClosedAt ? Math.round(lostTouch.showingSince - delivered.socketClosedAt) : null);
   let seen = await page.evaluate(observeConditions);
-  while (!seen.lostTouch.showing && Date.now() < deadline) {
+  while (sinceClose(seen.lostTouch) === null && Date.now() < deadline) {
     await page.waitForTimeout(250);
     seen = await page.evaluate(observeConditions);
   }
+  const after = sinceClose(seen.lostTouch);
   write('controls', 'socket-closed.json', {
-    id: 'socket-closed', tripped: delivered.socketClosed && seen.lostTouch.showing,
-    detail: seen.lostTouch.showing ? `warning showing ${seen.lostTouch.shownMs} ms after the house went away` : 'the house went away and no warning was seen',
+    id: 'socket-closed', tripped: after !== null,
+    detail: after !== null ? `warning came up ${after} ms after the house went away`
+      : seen.lostTouch.showing ? 'a warning was showing from before the house went away, so the close itself was not seen' : 'the house went away and no warning was seen',
   });
 });
 
@@ -168,9 +172,10 @@ test('control · bar-overflow · a child pushed past the bar is measured as past
   const pushed = await page.evaluate(forceTopBarOverflow);
   await settled(page);
   const after = overflowing(await page.evaluate(measureTopBar));
-  const caught = after.find((failure) => failure.name === pushed && failure.parent === 'media-dock');
+  // Judged on what the push added, so a bar that already overflows somewhere does not break the control.
+  const grew = overflowGrew(before, after, pushed, 'media-dock');
   write('controls', 'bar-overflow.json', {
-    id: 'bar-overflow', tripped: before.length === 0 && !!caught,
-    detail: caught ? `${pushed} measured ${caught.by} px past the bar` : `pushed ${pushed}; ${before.length} failures before, ${after.length} after, none naming it`,
+    id: 'bar-overflow', tripped: grew > 0,
+    detail: grew > 0 ? `${pushed} measured ${grew} px further past the bar after the push` : `pushed ${pushed}; ${before.length} failures before, ${after.length} after, and it reached no further`,
   });
 });

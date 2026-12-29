@@ -4672,6 +4672,11 @@ row's verdict says `lost touch`, and the summary and the done rule count it.
 | `signed-in` | yes | answered | no |
 | `as-audited` | no | showing | no |
 | `screen-playing` | yes | answered | one screen plays a film |
+| `signed-out-reversed` | no | answered | no |
+
+`signed-out-reversed` loads Devices, Home and Browse root only, with the data
+answers arriving in the opposite order (13.5). Its rows say `reversed` under
+"Answer order" and count in the done rule.
 
 ### 13.2 The ragged-art rules
 
@@ -4737,7 +4742,7 @@ build was not made by the run and may not match the commit. A run that breaks le
 | 2 | The harness could not measure (build failed, a probe is broken, a page never drew its content, rows missing, a page did not meet its planned conditions, a request had no answer, a control did not trip). Trust nothing in the table. |
 
 The summary also gives the done rule apart from the rest: layout shift on
-Devices, Home and Browse, signed in and signed out.
+Devices, Home and Browse, signed in and signed out, under both answer orders.
 
 ### 13.5 Controls, and why two runs agree
 
@@ -4746,8 +4751,8 @@ loads that must fail (`CONTROLS` in `plan.mjs`):
 
 | Control | What it breaks | What must happen |
 |---|---|---|
-| `socket-closed` | The sample household closes the live socket and refuses a new one | The "lost touch" warning is seen |
-| `bar-overflow` | The top bar's last child is pushed past the bar | The top-bar measurement names that child |
+| `socket-closed` | The sample household closes the live socket and refuses a new one | The "lost touch" warning comes up after the close (one drawn earlier does not count) |
+| `bar-overflow` | The top bar's last child is pushed past the bar | That child measures further past the bar than before the push |
 
 A control that does not trip, or does not run, is exit 2.
 
@@ -4762,6 +4767,18 @@ rules:
 - The browser's own figure is the worst burst of shifts; a slow machine spreads
   the same shifts into more bursts, and the figure drops. The capture judges
   the sum of every shift in the load, which does not depend on timing.
+
+**Arrival order.** The fixed delays give one order of answers. The
+`signed-out-reversed` set mirrors the data reads (`latencyFor`): the search
+scopes and the screens, first in the planned order, arrive last, and recently
+added and Occasions arrive first. The page's start, its pictures and its socket
+keep their time. So each done-rule page is measured with a given answer early
+and with it late.
+
+What this still cannot see: two orders are not every order, and because each
+answer waits for a paint, the capture never measures two answers landing in
+the same frame. A page that jumps only when two answers arrive together, or
+only under some third order, passes here.
 
 Screenshots are asked for at fixed times and can be late on a busy machine;
 the summary prints how late the latest one was, and each shot records when it

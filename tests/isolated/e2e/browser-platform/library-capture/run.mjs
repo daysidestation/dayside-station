@@ -78,7 +78,7 @@ if (summary.harness === 'broke') {
 } else {
   console.log(`  Layout shift under ${summary.layoutShift.limit}: ${summary.layoutShift.ok ? 'pass' : `FAIL, ${summary.layoutShift.over.length} of ${rows.length} loads over`}`);
   for (const over of summary.layoutShift.over) console.log(`    ${over.score.toFixed(3)}  ${over.page} at ${over.width} px, ${over.set}`);
-  console.log(`  Done rule (Devices, Home, Browse; signed in and out): ${summary.doneRule.layoutShift ? 'pass' : 'FAIL'}`);
+  console.log(`  Done rule (Devices, Home, Browse; signed in and out, both answer orders): ${summary.doneRule.layoutShift ? 'pass' : 'FAIL'}`);
   console.log(`  Ragged art: ${summary.raggedArt.ok ? 'pass' : `FAIL, ${summary.raggedArt.failures} failures on ${summary.raggedArt.rows.length} loads`}`);
   console.log(`  False "lost touch" warning: ${summary.lostTouch.ok ? 'pass' : `FAIL, drawn on ${summary.lostTouch.rows.length} loads whose connection was never lost`}`);
   console.log(`  Top bar ${EXPECTED.sweeps} sweeps: ${summary.topBar.ok ? 'pass' : `FAIL at ${summary.topBar.widths.length} widths`}`);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CASES, LONG_TITLE, PAGES, answerFor, artBody } from './worstCaseHousehold.fixture.mjs';
-import { CONTROLS, EXPECTED } from './plan.mjs';
+import { CASES, LATENCY_MS, LONG_TITLE, PAGES, answerFor, artBody, latencyFor } from './worstCaseHousehold.fixture.mjs';
+import { CONDITION_SETS, CONTROLS, EXPECTED, VIEWPORTS, pagesFor } from './plan.mjs';
 
 describe('the sample household', () => {
   it('holds a title of exactly 90 characters', () => {
@@ -43,5 +43,24 @@ describe('the sample household', () => {
   it('counts its controls in what a whole run leaves behind', () => {
     expect(CONTROLS.map((entry) => entry.id)).toEqual(['socket-closed', 'bar-overflow']);
     expect(EXPECTED.controls).toEqual(['socket-closed', 'bar-overflow']);
+  });
+
+  it('answers in the planned order, or with the slow reads fast and the fast reads slow', () => {
+    expect(latencyFor('screens', 'planned')).toBe(LATENCY_MS.screens);
+    expect(latencyFor('occasions')).toBe(LATENCY_MS.occasions);
+    // Reversed: what came first comes last.
+    expect(latencyFor('screens', 'reversed')).toBeGreaterThan(latencyFor('occasions', 'reversed'));
+    expect(latencyFor('config', 'reversed')).toBe(LATENCY_MS.recent);
+    expect(latencyFor('recent', 'reversed')).toBe(LATENCY_MS.config);
+    // The page's own start, its pictures and its socket keep their time.
+    for (const pace of ['shell', 'art', 'socket', 'screenReport']) expect(latencyFor(pace, 'reversed')).toBe(LATENCY_MS[pace]);
+  });
+
+  it('measures the done-rule pages signed out under the reversed order as well', () => {
+    const reversed = CONDITION_SETS.find((set) => set.id === 'signed-out-reversed');
+    expect(reversed).toMatchObject({ signedIn: false, firstUseCard: false, playing: false, answerOrder: 'reversed', sweep: false });
+    expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'home', 'browse-root']);
+    expect(pagesFor(CONDITION_SETS[0])).toHaveLength(PAGES.length);
+    expect(EXPECTED.rows).toBe((4 * PAGES.length + 3) * VIEWPORTS.length);
   });
 });

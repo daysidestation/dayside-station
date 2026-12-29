@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ART_TOLERANCE, LAYOUT_SHIFT_LIMIT, artMix, distortion, judgeCollection, judgeOverflow, layoutShiftScore, sameShape,
+  ART_TOLERANCE, LAYOUT_SHIFT_LIMIT, artMix, overflowGrew, distortion, judgeCollection, judgeOverflow, layoutShiftScore, sameShape,
 } from './judgements.mjs';
 
 const poster = { naturalWidth: 400, naturalHeight: 600 };
@@ -198,5 +198,21 @@ describe('layoutShiftScore', () => {
 
   it('judges against 0.1', () => {
     expect(LAYOUT_SHIFT_LIMIT).toBe(0.1);
+  });
+});
+
+describe('overflowGrew', () => {
+  const past = (name, by, parent = 'media-dock') => ({ parent, name, by });
+  it('is the growth of the named child past the named parent', () => {
+    expect(overflowGrew([], [past('menu', 600)], 'menu', 'media-dock')).toBe(600);
+  });
+  it('still shows growth when the bar already overflowed before the push', () => {
+    const before = [past('search', 80, 'controls'), past('menu', 12)];
+    expect(overflowGrew(before, [past('search', 80, 'controls'), past('menu', 630)], 'menu', 'media-dock')).toBe(618);
+  });
+  it('is zero when the push changed nothing for that child', () => {
+    expect(overflowGrew([past('menu', 12)], [past('menu', 12)], 'menu', 'media-dock')).toBe(0);
+    expect(overflowGrew([past('search', 80)], [past('search', 80)], 'menu', 'media-dock')).toBe(0);
+    expect(overflowGrew([], [past('menu', 600, 'elsewhere')], 'menu', 'media-dock')).toBe(0);
   });
 });

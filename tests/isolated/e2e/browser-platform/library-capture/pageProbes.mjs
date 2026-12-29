@@ -224,8 +224,8 @@ export function observeConditions() {
   const seen = window.__libraryCaptureSeen ?? {};
   const read = (name) => {
     const entry = seen[name];
-    if (!entry || entry.firstAt === null) return { seen: false, firstAt: null, shownMs: 0, showing: false };
-    return { seen: true, firstAt: entry.firstAt, shownMs: entry.shownMs + (entry.since === null ? 0 : now - entry.since), showing: entry.since !== null };
+    if (!entry || entry.firstAt === null) return { seen: false, firstAt: null, shownMs: 0, showing: false, showingSince: null };
+    return { seen: true, firstAt: entry.firstAt, shownMs: entry.shownMs + (entry.since === null ? 0 : now - entry.since), showing: entry.since !== null, showingSince: entry.since };
   };
   const card = read('firstUseCard');
   const lost = read('lostTouch');
@@ -233,6 +233,6 @@ export function observeConditions() {
     firstUseCard: card.showing,
     playing: read('playingIndicator').showing || read('playingRow').showing,
     // The "lost touch with the house" warning: whether it was drawn at all, when, and for how long.
-    lostTouch: { seen: lost.seen, firstAt: lost.firstAt, shownMs: lost.shownMs, showing: lost.showing },
+    lostTouch: { seen: lost.seen, firstAt: lost.firstAt, shownMs: lost.shownMs, showing: lost.showing, showingSince: lost.showingSince },
   };
 }

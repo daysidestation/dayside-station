@@ -123,3 +123,15 @@ export function layoutShiftScore(entries) {
   }
   return { score, total, shifts: shifts.length };
 }
+
+/**
+ * How much further one child reaches past one parent after a push than it did
+ * before, in px. For the control that pushes a bar child out: it must show
+ * growth whether or not the bar already overflowed somewhere.
+ * @param {Array<{parent: string, name: string, by: number}>} before
+ * @param {Array<{parent: string, name: string, by: number}>} after
+ */
+export function overflowGrew(before, after, name, parent) {
+  const by = (failures) => failures.find((failure) => failure.name === name && failure.parent === parent)?.by ?? 0;
+  return Math.max(0, Math.round((by(after) - by(before)) * 10) / 10);
+}

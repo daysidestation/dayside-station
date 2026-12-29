@@ -17,14 +17,21 @@ export const SWEEP = Object.freeze({ from: 1500, to: 340, step: 10 });
 /**
  * The conditions a page is loaded under. The first two are the ones the done
  * rule names. `as-audited` repeats how the 2026-12-29 audit happened to be
- * taken; `screen-playing` has one screen playing a film.
+ * taken; `screen-playing` has one screen playing a film. `signed-out-reversed`
+ * loads the done-rule pages with the answers arriving in the opposite order
+ * (`latencyFor` in the fixture), so a layout that only holds still under one
+ * order is caught.
  */
 export const CONDITION_SETS = Object.freeze([
   { id: 'signed-out', signedIn: false, firstUseCard: false, playing: false, sweep: true },
   { id: 'signed-in', signedIn: true, firstUseCard: false, playing: false, sweep: true },
   { id: 'as-audited', signedIn: false, firstUseCard: true, playing: false, sweep: false },
   { id: 'screen-playing', signedIn: true, firstUseCard: false, playing: true, sweep: false },
+  { id: 'signed-out-reversed', signedIn: false, firstUseCard: false, playing: false, sweep: false, answerOrder: 'reversed', pages: ['devices', 'home', 'browse-root'] },
 ]);
+
+/** The pages one condition set loads: all of them unless it names its own. */
+export const pagesFor = (set) => PAGES.filter((page) => !set.pages || set.pages.includes(page.id));
 
 /**
  * Loads that must fail. Each breaks one thing on purpose and checks that the
@@ -36,7 +43,7 @@ export const CONTROLS = Object.freeze([
 ]);
 
 export const EXPECTED = Object.freeze({
-  rows: CONDITION_SETS.length * PAGES.length * VIEWPORTS.length,
+  rows: CONDITION_SETS.reduce((count, set) => count + pagesFor(set).length, 0) * VIEWPORTS.length,
   sweeps: CONDITION_SETS.filter((set) => set.sweep).length,
   controls: CONTROLS.map((control) => control.id),
 });

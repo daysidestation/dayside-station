@@ -104,13 +104,28 @@ export function playingFrame(deviceId = 'den-tv') {
 /**
  * How long each answer takes. A station does not answer at once, and a page
  * that only holds still when it does has not been measured. The order is
- * fixed so two runs meet the same sequence.
+ * fixed so two runs meet the same sequence; `latencyFor` gives the same reads
+ * in the opposite order.
  */
 export const LATENCY_MS = Object.freeze({
   shell: 40, config: 120, screens: 180, devices: 220, carryOn: 300, list: 300, info: 260,
   suggestions: 360, history: 400, picks: 450, occasions: 500, recent: 650, other: 150, 'known-empty': 150, art: 600,
   socket: 300, screenReport: 400, houseGoesAway: 1500,
 });
+
+// The reads whose order can differ from one house, or one evening, to the next.
+const DATA_PACES = ['config', 'screens', 'devices', 'carryOn', 'list', 'info', 'suggestions', 'history', 'picks', 'occasions', 'recent', 'other', 'known-empty'];
+const DATA_SPAN = Math.min(...DATA_PACES.map((pace) => LATENCY_MS[pace])) + Math.max(...DATA_PACES.map((pace) => LATENCY_MS[pace]));
+
+/**
+ * How long one answer takes under an arrival order. `reversed` mirrors the
+ * data reads: the first to arrive becomes the last. The page's own start, its
+ * pictures and its socket keep their time.
+ * @param {string} pace @param {'planned'|'reversed'} [order]
+ */
+export function latencyFor(pace, order = 'planned') {
+  return order === 'reversed' && DATA_PACES.includes(pace) ? DATA_SPAN - LATENCY_MS[pace] : LATENCY_MS[pace];
+}
 
 /**
  * The household's answer to one read, as [how long it takes, the body], or
@@ -199,7 +214,8 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/activities$/, /^POST media\/scree
  *
  * Returns what the page was actually given, for a row to record beside what
  * was planned: `unanswered` (requests with no case here; each got a 404),
- * `delivered.signedIn`, `delivered.answered` (the reads answered so far) and
+ * `delivered.signedIn`, `delivered.answered` (the reads answered so far),
+ * `delivered.socketClosedAt` (the page's clock at that moment) and
  * `delivered.socketClosed` (true once THIS household dropped the live link;
  * it does so only when `conditions.dropSocket` asks, so otherwise the house
  * never goes away and any "lost touch" warning is false).
@@ -208,11 +224,11 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/activities$/, /^POST media\/scree
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, dropSocket?: boolean}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
-  const delivered = { signedIn: null, answered: new Set(), socketClosed: false };
+  const delivered = { signedIn: null, answered: new Set(), socketClosed: false, socketClosedAt: null };
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const painted = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     .catch(() => { /* between documents, or the page has gone */ });
@@ -229,9 +245,7 @@ export async function serveHousehold(page, origin, conditions) {
   if (!conditions.firstUseCard) await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   // The live link opens a moment after the page first draws, as it does over
   // a network: a page is drawn before its socket has finished connecting.
-  let sockets = 0;
   await page.routeWebSocket('**/*', async (socket) => {
-    sockets += 1;
     // Once this household has gone away it stays away: a second socket never opens.
     if (delivered.socketClosed) { await page.waitForEvent('close', { timeout: 0 }).catch(() => {}); return; }
     await page.waitForSelector('[data-testid$="-view"]', { state: 'attached', timeout: 30_000 }).catch(() => {});
@@ -241,7 +255,11 @@ export async function serveHousehold(page, origin, conditions) {
       wait(LATENCY_MS.screenReport).then(() => inTurn(() => socket.send(JSON.stringify(playingFrame())))).catch(() => { /* the page has gone */ });
     }
     if (conditions.dropSocket) {
-      wait(LATENCY_MS.houseGoesAway).then(() => inTurn(() => { delivered.socketClosed = true; return socket.close({ code: 1011, reason: 'gone' }); })).catch(() => {});
+      wait(LATENCY_MS.houseGoesAway).then(() => inTurn(async () => {
+        delivered.socketClosedAt = await page.evaluate(() => performance.now());
+        delivered.socketClosed = true;
+        return socket.close({ code: 1011, reason: 'gone' });
+      })).catch(() => {});
     }
   });
   await page.route('**/fixture-art/*.svg', async (route) => {
@@ -264,7 +282,7 @@ export async function serveHousehold(page, origin, conditions) {
     const answer = answerFor(pathname, search, conditions);
     if (!answer) return refuse();
     const [pace, json] = answer;
-    await wait(LATENCY_MS[pace]);
+    await wait(latencyFor(pace, conditions.answerOrder));
     const sent = await inTurn(() => route.fulfill({ json })).then(() => true, () => false /* the page moved on before the answer */);
     if (sent) delivered.answered.add(path);
     if (sent && path === 'auth/context') delivered.signedIn = json.browserAccess?.signedIn === true;

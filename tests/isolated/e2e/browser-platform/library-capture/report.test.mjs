@@ -91,6 +91,16 @@ describe('conditions and the lost-touch warning', () => {
   });
 });
 
+describe('the other arrival order', () => {
+  it('counts in the done rule, and its rows say which order they met', () => {
+    const reversed = row({ set: 'signed-out-reversed', answerOrder: 'reversed', page: 'home', pageName: 'Home', layoutShift: { score: 0.2, total: 0.2, shifts: 1, worst: [] } });
+    const result = summarise({ rows: [reversed], sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
+    expect(result.doneRule.layoutShift).toBe(false);
+    const text = renderMarkdown({ commit: 'abc1234', dirty: false, build: 'fresh', takenAt: 'now', summary: result, rows: [reversed], sweeps: [sweep()] });
+    expect(text).toMatch(/\| Home \| 1440 \| no \| not showing \| no \| reversed \|/);
+  });
+});
+
 describe('which layout shift figure is judged', () => {
   it('judges every shift added up, so the same shifts spread out by a slow machine still fail', () => {
     const fast = one({ layoutShift: { score: 0.12, total: 0.12, shifts: 2, worst: [] } });
@@ -154,8 +164,8 @@ describe('renderMarkdown', () => {
   it('carries the conditions with every measurement', () => {
     const results = { commit: 'abc1234', dirty: false, build: 'fresh', takenAt: '2026-01-01T00:00:00.000Z', rows: [row({ planned: { signedIn: false, firstUseCard: true, playing: false }, firstUseCard: true, lostTouch: { seen: true, firstAt: 400, shownMs: 310, showing: false } })], sweeps: [sweep()], summary: summarise({ rows: [row()], sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false }) };
     const text = renderMarkdown(results);
-    expect(text).toMatch(/\| Commit \| Page \| Width \| Signed in \| First-use card \| Something playing \| Lost-touch warning \| Layout shift \|/);
-    expect(text).toMatch(/\| abc1234 \| Devices \| 1440 \| no \| showing \| no \| shown 310 ms, connection never lost \| 0\.020 \|/);
+    expect(text).toMatch(/\| Commit \| Page \| Width \| Signed in \| First-use card \| Something playing \| Answer order \| Lost-touch warning \| Layout shift \|/);
+    expect(text).toMatch(/\| abc1234 \| Devices \| 1440 \| no \| showing \| no \| planned \| shown 310 ms, connection never lost \| 0\.020 \|/);
   });
 
   it('leads with whether the harness ran, apart from what it measured', () => {

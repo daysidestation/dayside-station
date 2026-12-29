@@ -10,7 +10,7 @@ export const EXIT = Object.freeze({ pass: 0, overLimit: 1, harnessBroke: 2 });
 
 /** The pages and condition sets the done rule names. */
 const DONE_RULE_PAGES = new Set(['devices', 'home', 'browse-root', 'browse-library']);
-const DONE_RULE_SETS = new Set(['signed-out', 'signed-in']);
+const DONE_RULE_SETS = new Set(['signed-out', 'signed-in', 'signed-out-reversed']);
 /** The "lost touch with the house" warning drawn on a load whose connection was never lost. */
 export const falseLostTouch = (row) => row.lostTouch?.seen === true && row.connectionLost !== true;
 const inDoneRule = (row) => DONE_RULE_PAGES.has(row.page) && DONE_RULE_SETS.has(row.set);
@@ -108,7 +108,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
     return out.join('\n');
   }
   out.push(`- Layout shift under ${summary.layoutShift.limit} on every page measured: ${passFail(summary.layoutShift.ok)} (${summary.layoutShift.over.length} of ${rows.length} loads over)`);
-  out.push(`- Layout shift, done rule (Devices, Home and Browse; signed in and signed out): ${passFail(summary.doneRule.layoutShift)}`);
+  out.push(`- Layout shift, done rule (Devices, Home and Browse; signed in and signed out, both answer orders): ${passFail(summary.doneRule.layoutShift)}`);
   out.push(`- Ragged art: ${passFail(summary.raggedArt.ok)} (${summary.raggedArt.failures} failures)`);
   out.push(`- False "lost touch" warning: ${passFail(summary.lostTouch.ok)} (${summary.lostTouch.rows.length} of ${rows.length} loads)`);
   out.push(`- Top bar, 1500 down to 340 px: ${passFail(summary.topBar.ok)}${summary.topBar.widths.length ? ` (past its edge at ${ranges(summary.topBar.widths)} px)` : ''}`);
@@ -119,8 +119,8 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
   out.push('');
   out.push('## Layout shift and art, by page');
   out.push('');
-  out.push(line(['Commit', 'Page', 'Width', 'Signed in', 'First-use card', 'Something playing', 'Lost-touch warning', 'Layout shift', 'Worst burst', 'Shifts', 'Collections', 'Backdrops', 'Art failures', 'Verdict']));
-  out.push(line(Array(14).fill('---')));
+  out.push(line(['Commit', 'Page', 'Width', 'Signed in', 'First-use card', 'Something playing', 'Answer order', 'Lost-touch warning', 'Layout shift', 'Worst burst', 'Shifts', 'Collections', 'Backdrops', 'Art failures', 'Verdict']));
+  out.push(line(Array(15).fill('---')));
   for (const row of rows) {
     const faults = [
       row.layoutShift.total < LAYOUT_SHIFT_LIMIT ? null : 'shift',
@@ -131,6 +131,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
       row.commit, row.pageName, row.width, yesNo(row.signedIn),
       row.firstUseCard ? 'showing' : 'not showing',
       yesNo(row.playing),
+      row.answerOrder ?? 'planned',
       row.lostTouch?.seen ? `shown ${row.lostTouch.shownMs} ms${row.lostTouch.showing ? ' (still showing)' : ''}${row.connectionLost ? '' : ', connection never lost'}` : 'no',
       row.layoutShift.total.toFixed(3), row.layoutShift.score.toFixed(3), row.layoutShift.shifts, row.art.collections.length,
       row.art.collections.reduce((count, collection) => count + (collection.backdrops ?? 0), 0), row.art.failures.length,
