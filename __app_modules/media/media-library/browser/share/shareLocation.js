@@ -5,7 +5,7 @@ export function shareHref(proposal) {
   if (proposal?.kind !== 'link' || !(proposal.url?.length <= 2048)) return '/share';
   const { play = [], details = {}, missed } = proposal.sent ?? {};
   const { title: name, ...others } = details;
-  const fields = [['url', proposal.url], ['title', proposal.title], ...play.map(id => ['play', id]), ['name', name], ...Object.entries(others), ['missed', missed?.join()]];
+  const fields = [['url', proposal.url], ['title', proposal.title], ...play.map(id => ['play', id]), ['name', name], ...Object.entries(others), ['missed', missed?.join()], ['to', proposal.to]];
   return '/share#' + fields.filter(([, value]) => value).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
 }
 

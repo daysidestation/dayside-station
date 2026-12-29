@@ -13,16 +13,20 @@ const video = 'https://youtu.be/amlOe66kYTw?t=62&x=a%2Bb#part'
 
 // Each step opens a real extension tab, which can pass 5 s on a busy machine.
 const expect = assert.configure({ timeout: 15000 })
-let server, origin, sent = []
+let server, origin, sent = [], kept = []
 // Set while the station is made to answer nothing.
 let hold = null, release
 const answers = {
   '/api/v1/device/config': { devices: { tv: { name: 'Library', fleet: true } } },
   '/api/v1/share/preview': { kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' },
+  '/api/v1/notes/notebooks': { notebook: { id: 'inbox', title: 'Inbox' }, created: false },
+  '/api/v1/notes': { id: 'n' },
   '/api/v1/share/targets': { targets: [{ id: 'reading', device: 'tv' }] },
 }
 const note = page => page.getByRole('textbox', { name: 'Note', exact: true })
 test.use({ ignoreHTTPSErrors: true })
+// Each test builds an extension and starts a browser or two; the usual 30 s is not enough on a busy computer.
+test.describe.configure({ timeout: 120_000 })
 
 
 test.beforeAll(async () => {
@@ -34,7 +38,7 @@ test.beforeAll(async () => {
       import { createRoot } from 'react-dom/client'
       import { BrowserRouter } from 'react-router-dom'
       import Share from './src/composition/share.jsx'
-      localStorage.setItem('auth_token', 'synthetic')
+      localStorage.setItem('ds_token', 'synthetic')
       if (location.pathname === '/share') createRoot(document.getElementById('app')).render(<BrowserRouter><Share takeEntry={takeShareEntry} /></BrowserRouter>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
@@ -64,6 +68,7 @@ test.beforeAll(async () => {
       req.on('data', part => { body += part })
       return req.on('end', () => {
         if (req.url === '/api/v1/share/link') sent.push(JSON.parse(body))
+        if (req.url === '/api/v1/notes') kept.push(JSON.parse(body))
         const nothing = req.url.endsWith('/preview') && body.includes('example.org')
         res.writeHead(nothing ? 404 : 200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify(nothing ? { error: 'no_handler' } : answers[req.url] ?? { ok: true, destination: body.includes('eggs') ? 'food' : 'note' }))
@@ -163,7 +168,8 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
       return panel
     }
     await expect((await press({ title: 'Overture', url: video })).getByRole('button', { name: 'Play now on Library' })).toBeVisible()
-    await expect(note(await press({ title: 'A story', url: 'https://example.org/story' }))).toHaveValue('https://example.org/story')
+    // No tab holds this one, and the station finds no article in it: its link can be kept.
+    await expect((await press({ title: 'A story', url: 'https://example.org/story' })).getByRole('button', { name: 'Save link' })).toBeVisible()
     expect(sent).toHaveLength(1)
     for (const host of ['www', 'music']) {
       const site = await context.newPage()
@@ -299,9 +305,12 @@ test('the popout frames the station, signed in, and no other page can', async ({
     await expect(early.locator('#from')).toHaveText('youtu.be')
     await expect(early.locator('.pill').first()).toBeVisible()
     await early.screenshot({ path: info.outputPath('popout-early.png') })
-    // An address no screen is known to play is drawn as words: no picture, no send button.
+    // An address no screen is known to play is drawn as an article: no picture, no send button.
     const plain = await open('#url=https%3A%2F%2Fexample.org%2Fa&title=A+page')
-    await expect(plain.locator('#waiting .well')).toHaveText(/A page\s+https:\/\/example\.org\/a/)
+    await expect(plain.locator('#page')).toHaveText('A page')
+    await expect(plain.locator('#page-from')).toHaveText('example.org')
+    await expect(plain.locator('.sheet')).toBeVisible()
+    await expect(plain.locator('#waiting .well')).toBeHidden()
     await expect(plain.locator('.pill').first()).toBeHidden()
     await plain.screenshot({ path: info.outputPath('popout-early-page.png') })
     release(); hold = null
@@ -382,6 +391,64 @@ test('the popout frames the station, signed in, and no other page can', async ({
     other.close()
   } finally {
     await context.close()
+  }
+})
+
+test('the button keeps the page as its article, and selected words as a note from it', async ({}, info) => {
+  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
+    profiles: ['share/share'], include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
+  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
+  const folder = info.outputPath('unpacked')
+  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
+  const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
+  writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*'] }))
+  // Its words are only there once its script has run, as on many sites: the station could not have fetched them.
+  const paper = createServer({ key: server.key, cert: server.cert }, (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end(`<!doctype html><title>How bees dance</title><nav>Shop</nav><article></article><script>document.querySelector('article').innerHTML = '<h1>How bees dance</h1>' +
+      Array.from({ length: 6 }, (_, n) => '<p id="p' + n + '">Part ' + n + '. A forager that has found flowers comes home and shows the others where they are, by the angle and the length of her run across the comb.</p>').join('')</script>`)
+  })
+  await new Promise(done => paper.listen(0, '127.0.0.1', done))
+  const address = 'https://127.0.0.1:' + paper.address().port + '/bees'
+  const context = await chromium.launchPersistentContext('', { channel: 'chromium', ignoreHTTPSErrors: true,
+    args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder] })
+  try {
+    kept = []
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+    await worker.evaluate(station => chrome.storage.local.set({ station }), origin)
+    // A fresh extension opens its Settings by itself, over whatever tab is in front.
+    await expect.poll(() => context.pages().some(page => page.url().endsWith('/options.html')), { timeout: 45_000 }).toBe(true)
+    const site = await context.newPage()
+    await site.goto(address)
+    // The popout's own page in a tab, told that the tab under it is the article's.
+    const press = async () => {
+      const tab = await worker.evaluate(async url => { const [{ id, title }] = await chrome.tabs.query({ url }); return { id, title, url } }, address)
+      const page = await context.newPage()
+      await page.setViewportSize({ width: 440, height: 420 })
+      await page.addInitScript(tab => { if (globalThis.chrome?.tabs) chrome.tabs.query = async () => [tab] }, tab)
+      await page.goto(new URL('popup.html', worker.url()).href)
+      return page
+    }
+    const popout = await press()
+    const inside = popout.frameLocator('iframe')
+    await expect(inside.getByRole('region', { name: 'Article' })).toContainText('Part 5.')
+    await expect(inside.getByRole('tab', { selected: true })).toHaveText('Note')
+    await popout.screenshot({ path: info.outputPath('popout-article.png') })
+    expect(kept).toEqual([])
+    await inside.getByRole('button', { name: 'Save article' }).click()
+    await expect(inside.getByText('Saved to your notes.')).toBeVisible()
+    expect(kept).toEqual([{ title: 'How bees dance', notebookId: 'inbox', sourceUrl: address, body: assert.stringMatching(/^(?!.*Shop)[^]*Part 0\.[^]*Part 5\./) }])
+
+    await site.evaluate(() => getSelection().selectAllChildren(document.querySelector('#p2')))
+    const words = (await press()).frameLocator('iframe')
+    await expect(words.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue(/^Part 2\. A forager/)
+    await expect(words.getByText('From 127.0.0.1')).toBeVisible()
+    await words.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(words.getByText('Saved to your notes.')).toBeVisible()
+    expect(kept[1]).toMatchObject({ sourceUrl: address, body: assert.stringMatching(/^Part 2\. .*comb\.$/) })
+  } finally {
+    await context.close()
+    paper.close()
   }
 })
 

@@ -194,7 +194,7 @@ it('opens on the suggested tab and saves only when asked', async () => {
   expect(destinations.food.save).not.toHaveBeenCalled();
   enter(field);
   await screen.findByText('Saved in Food.');
-  expect(destinations.food.save).toHaveBeenCalledWith('two eggs', expect.stringMatching(/^[0-9a-f-]{36}$/));
+  expect(destinations.food.save).toHaveBeenCalledWith('two eggs', expect.stringMatching(/^[0-9a-f-]{36}$/), { source: null });
   expect(destinations.note.save).not.toHaveBeenCalled();
 });
 
@@ -417,7 +417,7 @@ it('a page address is not offered as a meal, and what is typed there stays there
   expect(screen.getByLabelText('Note text').value).toContain(url);
   open('Food');
   enter(screen.getByLabelText('Food text'));
-  await waitFor(() => expect(destinations.food.save).toHaveBeenCalledWith('Two eggs', expect.any(String)));
+  await waitFor(() => expect(destinations.food.save).toHaveBeenCalledWith('Two eggs', expect.any(String), { source: null }));
 });
 
 it('someone waiting on the Screen tab is taken to the note when nothing plays', async () => {
@@ -552,4 +552,35 @@ it('asks once more by itself when a link cannot be looked up, then offers to try
   describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' });
   fireEvent.click(again);
   await screen.findByText('Living Room TV');
+});
+
+it('hands a page that plays nowhere to the app that keeps pages, and a video link to its text field', async () => {
+  const send = vi.fn(async () => null);
+  destinations.note.Page = ({ url: at, title, onSave }) => <button onClick={() => onSave(send, 'Bees')}>Keep {title} from {at}</button>;
+  const page = 'https://example.org/bees';
+  const { unmount } = mount({ url: page, title: 'Bees' });
+  fireEvent.click(await screen.findByRole('button', { name: `Keep Bees from ${page}` }));
+  await screen.findByText('Saved in Note.');
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(destinations.note.save).not.toHaveBeenCalled();
+  open('Journal');
+  expect(screen.getByRole('textbox')).toBeTruthy();
+  unmount();
+  const again = mount({ url });
+  await screen.findByLabelText(playNow);
+  open('Note');
+  expect(screen.getByRole('textbox').value).toBe(url);
+  again.unmount();
+  mount({ url, to: 'note' });
+  await screen.findByRole('button', { name: /^Keep/ });
+});
+
+it('opens words from a page as a note with their source, without sorting them', async () => {
+  mount({ text: 'Bees dance', source: 'https://example.org/bees' });
+  expect(selected()).toBe('Note');
+  expect(sortShare).not.toHaveBeenCalled();
+  expect(screen.getByText('From example.org')).toBeTruthy();
+  enter(screen.getByRole('textbox'));
+  await screen.findByText('Saved in Note.');
+  expect(destinations.note.save).toHaveBeenCalledWith('Bees dance', expect.any(String), { source: 'https://example.org/bees' });
 });

@@ -18,6 +18,7 @@ const PAN_STEP = 0.25;
 const FAR_PAN_STEP = 1 / 3;
 const SWIPE_PX = 48;
 const PINCH_WHEEL = 40;
+const REST_MS = 400;
 const AWAKE_MS = 2500;
 // Pages kept drawn and ready around the one on screen. Forwards first: that is the way most pages turn.
 const READY = [1, 2, 3, -1];
@@ -142,16 +143,19 @@ export default function DocumentReader({ contentId, manifestUrl, source, page: o
   const firstShown = pagesShown[0] ?? null;
 
   const inOrder = (group) => (rtl ? [...group].reverse() : group);
-  const sizesOf = (group) => drawnSizes(inOrder(group).map((index) => natural[index] ?? aspectOf(manifest?.pages[index - 1])), box, view.fit);
+  const sizesOf = (group, fit = view.fit) => drawnSizes(inOrder(group).map((index) => natural[index] ?? aspectOf(manifest?.pages[index - 1])), box, fit);
   const sizes = sizesOf(pagesShown);
   // How far the picture runs past the box on each side, as a fraction of the box.
-  const picture = sizes ? { width: sizes.reduce((sum, size) => sum + size.width, 0), height: sizes[0].height } : null;
+  const pictureOf = (drawn) => (drawn ? { width: drawn.reduce((sum, size) => sum + size.width, 0), height: drawn[0].height } : null);
+  const picture = pictureOf(sizes);
+  const whole = pictureOf(sizesOf(pagesShown, 'page'));
   const over = (size, room) => Math.max(0, (size * view.zoom - room) / 2) / room;
   const limitX = picture ? over(picture.width, box.width) : 0;
   const limitY = picture ? over(picture.height, box.height) : 0;
 
   const stateRef = useRef({});
-  stateRef.current = { groups, at, view, limits: { x: limitX, y: limitY }, rtl, pageCount, clear, far, columns, firstShown, contents: manifest?.contents ?? [], panel, fit: view.fit };
+  stateRef.current = { groups, at, view, limits: { x: limitX, y: limitY }, rtl, pageCount, clear, far, columns, firstShown, contents: manifest?.contents ?? [], panel, fit: view.fit,
+    size: whole && { width: whole.width / box.width, height: whole.height / box.height } };
 
   // The place shows on any input and the buttons only for the pointer, then both go away.
   const wake = useCallback((how = 'seen') => {
@@ -179,6 +183,16 @@ export default function DocumentReader({ contentId, manifestUrl, source, page: o
     if (!command) return false;
     if (command.action === 'close') { close?.(); return true; }
     if (now < 0) return false;
+    // It comes many times a second while a finger moves, so it does not bring up the page number.
+    if (command.action === 'view') {
+      const { size } = stateRef.current;
+      if (!size || command.page !== stateRef.current.firstShown) return false;
+      setPanel(null);
+      if (command.zoom === 1 && stepped.current) { stepped.current = false; setLayout('auto'); }
+      anchor.current = null;
+      dispatch({ type: 'view', zoom: command.zoom, at: { x: command.x, y: command.y }, size });
+      return true;
+    }
     wake();
     setPanel(null);
     const unstep = () => { if (stepped.current) { stepped.current = false; setLayout('auto'); } };
@@ -253,6 +267,14 @@ export default function DocumentReader({ contentId, manifestUrl, source, page: o
     layout: columns === 2 ? 'double' : 'single',
   }), [firstShown, measured, pagesShown.join(','), pageCount, range, shownZoom, view.fit, columns]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (place) onPlace?.(place, turned.current); }, [place, onPlace]);
+  // Where a remote that shows the pages should start: said once the picture has come to rest.
+  const centre = (offset, room, size) => (size ? Math.round(clamp(0.5 + (offset * room) / (size * view.zoom), 0, 1) * 100) / 100 : 0.5);
+  const spotX = centre(view.x, box.width, picture?.width), spotY = centre(view.y, box.height, picture?.height);
+  const [rest, setRest] = useState({ x: 0.5, y: 0.5 });
+  useEffect(() => {
+    const timer = setTimeout(() => setRest((was) => (was.x === spotX && was.y === spotY ? was : { x: spotX, y: spotY })), REST_MS);
+    return () => clearTimeout(timer);
+  }, [spotX, spotY]);
   const lastShown = pagesShown[pagesShown.length - 1];
   const articles = manifest?.contents ?? [];
   const article = articles.filter((entry) => entry.page <= lastShown).pop() ?? null;
@@ -261,7 +283,7 @@ export default function DocumentReader({ contentId, manifestUrl, source, page: o
     open: place && {
       title: manifest.title, cover: manifest.cover, nearby: nearbyPages(manifest.pages, firstShown), to: lastShown, label: article?.title,
       next: articles.find((entry) => entry.page > lastShown)?.title,
-      view: { zoom: place.zoom, fit: place.fit, layout: place.layout },
+      view: { zoom: place.zoom, fit: place.fit, layout: place.layout, ...rest },
     },
   });
 

@@ -2,6 +2,7 @@ import { bookmarkletSettings } from './bookmarklet.js';
 import { hasScreens } from './known-sites.js';
 import { mapped } from './site-mapping.js';
 import { pagePosition, pausePage } from './page-media.js';
+import { pageHtml, pageSelection } from './page-text.js';
 import { siteSettings } from './site-settings.js';
 
 // The fragment never reaches a server log. The web app removes it before startup.
@@ -9,7 +10,8 @@ export function sharePath({ url, text, title, play = [], missed = [], ...found }
   const value = text || url;
   if (!value?.trim() || value.length > 16384) return null;
   if (!text && !/^https?:\/\//i.test(url)) return null;
-  if (text) return '/share#' + new URLSearchParams({ text });
+  // Words taken from a page say which one: they become a note with that source.
+  if (text) return '/share#' + new URLSearchParams({ text, ...(/^https?:/i.test(url) && url.length <= 2048 && { source: url }) });
   const { name, cover, length, author } = found;
   const fields = { url, title: title?.trim().slice(0, 300), name, cover, length, author, missed: missed.join() };
   return '/share#' + new URLSearchParams([...Object.entries(fields).filter(([, value]) => value), ...play.map(id => ['play', id])]);
@@ -19,6 +21,13 @@ export function sharePath({ url, text, title, play = [], missed = [], ...found }
 const withMapping = async ({ tab = null, ...input }, { browser }) =>
   input.text || !input.url || !browser ? input : { ...input, ...await mapped(browser, input.url, tab) };
 
+/** The words selected in this tab, in whichever frame of it, or ''. Chrome's own pages answer nothing. */
+async function selected(tabId, browser) {
+  if (!tabId || !browser?.scripting) return '';
+  const answers = await browser.scripting.executeScript({ target: { tabId, allFrames: true }, func: pageSelection }).catch(() => []);
+  return answers.map(({ result }) => result).find(Boolean) ?? '';
+}
+
 export async function openShare(input, context) {
   const path = sharePath(await withMapping(input, context));
   return path ? context.open(path, { panel: true }) : false;
@@ -27,8 +36,13 @@ export async function openShare(input, context) {
 export default {
   id: 'share',
   // A page with no web address, such as a new tab, still gets the share view to paste into.
-  button: async ({ id, url, title }, context) =>
-    context.open(sharePath(await withMapping({ url, title, tab: id }, context)) ?? '/share', { panel: true }),
+  // Words selected in the page are what is shared; with none, the page itself is.
+  async button({ id, url, title }, context) {
+    const text = await selected(id, context.browser);
+    // Too many words to send are not cut short: the page is shared, with all of them in it.
+    const path = (text && sharePath({ text, url })) || sharePath(await withMapping({ url, title, tab: id }, context));
+    return context.open(path ?? '/share', { panel: true });
+  },
   /** Whether the station's page for this address will have a Screen tab. */
   hasScreens,
   /** How far the page in this tab has played: `{ seconds, length }`, or null. A player in a frame of the page counts too. */
@@ -36,6 +50,11 @@ export default {
     const answers = await browser.scripting.executeScript({ target: { tabId, allFrames: true }, func: pagePosition }).catch(() => []);
     const found = answers.map(({ result }) => result).filter(Boolean).sort((a, b) => b.playing - a.playing || b.area - a.area)[0];
     return found ? { seconds: found.seconds, length: found.length } : null;
+  },
+  /** The page in this tab as the person sees it, for the station to find its article in. */
+  async html(tabId, { browser }) {
+    const [answer] = await browser.scripting.executeScript({ target: { tabId }, func: pageHtml }).catch(() => []);
+    return answer?.result || null;
   },
   /** A screen plays what the page in this tab shows, so the page stops. A page that will not be reached plays on. */
   playing: (tabId, { browser }) =>

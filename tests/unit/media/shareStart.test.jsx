@@ -10,6 +10,7 @@ import request from 'supertest';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createShareRouter } from '../../../__app_modules/household/share/server/api/share.mjs';
+import { sharedExtras } from '../../../__app_modules/household/share/server/application/sharedDetails.mjs';
 import { ShareRouter } from '../../../__app_modules/household/share/server/application/ShareRouter.mjs';
 import { sharePolicy } from '../../../__app_modules/household/share/server/domain/sharePolicy.mjs';
 import { PlaySharedMedia } from '../../../__app_modules/media/media-library/server/application/share/PlaySharedMedia.mjs';
@@ -65,7 +66,7 @@ async function sentFor(body) {
   });
   const app = express();
   app.use('/share', createShareRouter({
-    endpoints: { byTarget: new Map(), default: null }, policy: sharePolicy({ targets: { 'den-tv': { label: 'Den' } } }),
+    sharedExtras, endpoints: { byTarget: new Map(), default: null }, policy: sharePolicy({ targets: { 'den-tv': { label: 'Den' } } }),
     router: new ShareRouter({ handlers: [media], logger: quiet }), logger: quiet,
   }));
   const res = await request(app).post('/share/link').send({ target: 'den-tv', ...body });

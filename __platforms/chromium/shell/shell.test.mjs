@@ -19,13 +19,14 @@ it('sends typed text whole to the share view, in the fragment, and says when it 
   expect(opened).toHaveLength(1)
 })
 
-it('opens note drafts for pages, text and quotes', async () => {
-  const context = recorder()
-  await notes.menus.find(menu => menu.id === 'page').run({ title: 'Page', url: 'https://example.org/?a=1' }, context)
+it('opens a page as an article to save, and drafts for text and quotes', async () => {
+  const pages = recorder(), context = recorder()
+  await notes.menus.find(menu => menu.id === 'page').run({ title: 'Page', url: 'https://example.org/?a=1' }, pages)
+  expect(pages.opened).toEqual(['/share#url=https%3A%2F%2Fexample.org%2F%3Fa%3D1&title=Page&to=note'])
   const item = { title: 'Page', url: 'https://example.org/', selection: 'one\ntwo' }
   for (const id of ['quote', 'text']) await notes.menus.find(menu => menu.id === id).run(item, context)
   expect(context.opened.map(path => new URL(path, 'https://station.test').searchParams.get('new'))).toEqual([
-    'Page\n\nhttps://example.org/?a=1', 'Page\n\n> one\n> two\n\nhttps://example.org/', 'one\ntwo'])
+    'Page\n\n> one\n> two\n\nhttps://example.org/', 'one\ntwo'])
 })
 
 it('shares selection, link or page through the fragment, and only web addresses', async () => {
@@ -35,7 +36,7 @@ it('shares selection, link or page through the fragment, and only web addresses'
   await openShare({ url: 'chrome://settings' }, context)
   await youtube.onMessage({ type: 'youtube', url: 'https://evil.test/' }, { frameId: 0, url: 'https://www.youtube.com/watch' }, context)
   await youtube.onMessage({ type: 'youtube', url: 'https://youtu.be/a' }, { frameId: 0, url: 'https://evil.test/' }, context)
-  expect(context.opened).toEqual(['/share#text=Text', '/share#url=https%3A%2F%2Fexample.org%2Fa'])
+  expect(context.opened).toEqual(['/share#text=Text&source=https%3A%2F%2Fexample.org', '/share#url=https%3A%2F%2Fexample.org%2Fa'])
 })
 
 it('shows one menu item in each place until the person chooses', () => {
@@ -52,6 +53,27 @@ it('opens the share view for the page when the button is pressed, even with noth
   await share.button({ title: 'A & b', url: 'https://example.org/' }, context)
   await share.button({ title: 'New Tab', url: 'chrome://newtab/' }, context)
   expect(opened).toEqual([['/share#url=https%3A%2F%2Fexample.org%2F&title=A+%26+b', { panel: true }], ['/share', { panel: true }]])
+})
+
+it('shares the words selected in the page with the page as their source, when the button is pressed', async () => {
+  const context = recorder()
+  let words = ['', 'Bees  dance']
+  context.browser = { scripting: { executeScript: vi.fn(async () => words.map(result => ({ result }))) }, storage: { local: { get: async () => ({}) } } }
+  await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
+  expect(context.browser.scripting.executeScript.mock.calls[0][0].target).toEqual({ tabId: 5, allFrames: true })
+  words = ['x'.repeat(16385)]
+  await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
+  context.browser.scripting.executeScript.mockRejectedValue(new Error('Cannot access a chrome:// URL'))
+  await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
+  const page = '/share#url=https%3A%2F%2Fexample.org%2Fbees&title=Bees'
+  expect(context.opened).toEqual(['/share#text=Bees++dance&source=https%3A%2F%2Fexample.org%2Fbees', page, page])
+})
+
+it('hands over the page in a tab as HTML, or nothing where it may not read it', async () => {
+  const executeScript = vi.fn(async () => [{ result: '<html></html>' }])
+  expect(await share.html(5, { browser: { scripting: { executeScript } } })).toBe('<html></html>')
+  executeScript.mockRejectedValue(new Error('No access'))
+  expect(await share.html(5, { browser: { scripting: { executeScript } } })).toBeNull()
 })
 
 it('opens the popout under the button, and a window where there is nothing to hang it from', async () => {

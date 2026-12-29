@@ -55,6 +55,7 @@
   &__said, .cast-row-confirm { min-height: 2.75rem; padding: 0; align-items: center; }
   &__said { padding-inline-start: 1rem; margin-top: -.5rem; }
   .cast-row-confirm { justify-content: flex-start; gap: .25rem 1rem; padding-inline-start: 1rem; margin-top: -.5rem; }
+  &__source { display: flex; align-items: center; gap: .375rem; margin-top: -.5rem; }
   &__choice { width: 100%; min-height: 3.25rem; color: var(--media-text); }
   &__again.mantine-Button-root { margin-left: calc(var(--button-padding-x) * -1); }
   &__recent-row { min-height: 3rem; }

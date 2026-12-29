@@ -2222,6 +2222,7 @@ a `commandId`, and an optional `origin`:
 | `zoom` | `to`: `in`, `out`, `reset` |
 | `fit` | `to`: `page`, `width` |
 | `pan` | `direction`: `up`, `down`, `left`, `right` |
+| `view` | `page` (the first page showing), `zoom` 1 to 4, `x` and `y` 0 to 1: the point of the picture at the middle of the screen |
 | `layout` | `to`: `auto`, `single`, `double` |
 | `close` | none |
 
@@ -3198,7 +3199,9 @@ What a controller does to the document a screen is showing. Validated by
 { "action": "close" }
 ```
 `pan` names a direction and the receiver chooses the distance, so a D-pad and a
-touch controller send the same thing; scrolling is `pan` up or down. A screen
+touch controller send the same thing; scrolling is `pan` up or down. `view` is for a remote that shows the
+pages itself: it asks for one exact part of them, never turns a page, and is refused when its page is not up. The
+screen says where it came to rest as `x` and `y` in the activity's `view`. A screen
 lists the actions it takes in the `reading` group of its capabilities (§
 "Receiver capabilities").
 
@@ -4441,7 +4444,7 @@ A command handler's `command-handler-presence:<id>` frame may carry
 | `config` | `params.setting` (`volume`, `fit`, `shuffle`, ...) | `config` |
 | `input` | `params.action` (`navigate`, `select`, `escape`, `home`) | `input` |
 | `load` | the queue ops that put content on the screen (`play-now`, `play-next`, `add-up-next`, `add`) and `display` | `queue` (those ops, or none = `play-now`), `display` |
-| `reading` | `params.action` (`turn`, `goTo`, `zoom`, `fit`, `pan`, `layout`, `close`; contract: `shared/contracts/media/reading.mjs`) | `reading` |
+| `reading` | `params.action` (`turn`, `goTo`, `zoom`, `fit`, `pan`, `view`, `layout`, `close`; contract: `shared/contracts/media/reading.mjs`) | `reading` |
 
 `system`, `session`, `handoff` and `adopt-snapshot` are not listed and never refused. The latest frame wins:
 a frame without capabilities (an older receiver) means *unknown*, not "as before", and a frame whose lists are

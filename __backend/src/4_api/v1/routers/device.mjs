@@ -19,10 +19,11 @@ import { validateMixValue, pickMixValue, MIX_REFUSAL_HTTP_STATUS } from '#shared
 
 const nonEmpty = value => typeof value === 'string' && value.length > 0;
 // The fields of a checked reading command, and nothing else the body carried.
-const readingParams = ({ action, to, page, direction }) => ({
+const readingParams = ({ action, to, page, direction, zoom, x, y }) => ({
   action,
   ...(READING_CHOICES[action] ? { to } : {}),
   ...(action === 'goTo' ? { page } : {}),
+  ...(action === 'view' ? { page, zoom, x, y } : {}),
   ...(action === 'pan' ? { direction } : {}),
 });
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -980,7 +981,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     return mapCommand(await sessionService.input(req.params.deviceId, { action, direction, commandId, origin }), res);
   }));
 
-  // A command for the document a screen is showing (turn, goTo, zoom, fit, pan, layout, close).
+  // A command for the document a screen is showing (turn, goTo, zoom, fit, pan, view, layout, close).
   // 200 once the screen acked it, 409 offline, 502 no ack, 422 for a word the screen does not
   // advertise, 400 for a command the contract refuses. Never queued for a screen that is off.
   router.post('/:deviceId/reading', asyncHandler(async (req, res) => {
