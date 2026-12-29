@@ -7,3 +7,9 @@ export const accessGrantScopes = Object.freeze(['system', 'self', 'resource', 'h
 export const accessProofKinds = Object.freeze([
   'session', 'device', 'self_claim', 'biometric_self', 'biometric_user', 'biometric_admin', 'service', 'open',
 ]);
+
+/** Membership in the household permission catalog, before role eligibility checks. */
+export function isHouseholdPermission(permission) {
+  return permission.scope !== 'system'
+    && !permission.effects.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect));
+}

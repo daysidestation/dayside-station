@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
+import { readContractManifests } from '#composition/access/accessModelSources.mjs';
+import { checkHistoryExamples, listedDocuments, registeredDocuments } from './explorerProof.mjs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { harnessHousehold } from '../../../../scripts/harness/household.mjs';
 import { createInstallation, enforceAccess, mintRunToken, removeInstallation, withInstallation } from '../../../../scripts/harness/installations.mjs';
@@ -28,6 +30,16 @@ function health(events) {
   return { exit: status, ...JSON.parse(stdout) };
 }
 
+function expectedDocuments(house, effectiveSubjects) {
+  const { status, stdout } = spawnSync(process.execPath, ['tools/cli/identity-access.cli.mjs', 'surface-inventory'],
+    { env: house.env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (status !== 0) throw new Error('Could not read the trace installation inventory');
+  const { contracts, actions } = JSON.parse(stdout).registrations;
+  const policy = yaml.load(readFileSync(join(house.dataDir, 'household/auth/access.yml'), 'utf8'));
+  const { members } = yaml.load(readFileSync(join(house.dataDir, 'household/auth/memberships.yml'), 'utf8'));
+  return registeredDocuments({ contracts, actions, manifests: readContractManifests(), policy, members, effectiveSubjects });
+}
+
 beforeAll(async () => {
   house = await createInstallation({ name: 'trace', configure: harnessHousehold });
   await enforceAccess(house);
@@ -44,12 +56,16 @@ beforeAll(async () => {
     const change = async candidate => send(access + '/activate', await prepare(candidate));
     await change({ kind: 'saveRole', role: { id: 'mechanic', name: 'Mechanic', direct: ['automotive.read'], parents: [] } });
     const catalog = await client.app(explorer + '/catalog', { token: admin });
+    expect(catalog.status).toBe(200);
+    checkHistoryExamples(catalog.body.openApi.paths);
+    seen.listedDocuments = listedDocuments(catalog.body.openApi.paths);
     const operation = catalog.body.openApi.paths[vehicles].get;
     seen.operationId = operation['x-dayside-iam'].registeredOperationId ?? operation.operationId;
     const step = (name, response) => record(run, name, response);
     // Use the very same signed-in owner for all three observations. A different
     // person's proof, or an assumed role, would describe a different request.
     const { revision, effectiveSubjects } = (await client.app(access, { token: admin })).body;
+    seen.expectedDocuments = expectedDocuments(house, effectiveSubjects);
     const target = { subject: { kind: 'person', id: 'admin' }, action: 'automotive.read', revision,
       resource: { type: 'router', id: 'automotive', householdId: 'default' } };
     seen.choices = effectiveSubjects.find(row => row.kind === target.subject.kind && row.id === target.subject.id)
@@ -147,6 +163,18 @@ it('refuses the same denied owner in Admin, Explorer and dispatch', () => {
   expect(seen.deniedCatalog.body.openApi.paths[vehicles]).toBeUndefined();
   expect(seen.deniedExplain.status).toBe(404);
   expect(seen.mandatoryLifted.response.status).toBe(200);
+});
+
+it('lists for the owner every running HTTP operation their household role covers, and nothing else', () => {
+  const { expectedDocuments, listedDocuments } = seen;
+  for (const rows of [expectedDocuments, listedDocuments]) {
+    const addresses = rows.map(row => JSON.stringify(row.slice(0, 3)));
+    expect(new Set(addresses).size).toBe(addresses.length);
+  }
+  const expected = new Set(expectedDocuments.map(row => JSON.stringify(row)));
+  const listed = new Set(listedDocuments.map(row => JSON.stringify(row)));
+  expect([...expected].filter(row => !listed.has(row)), 'missing Explorer documents').toEqual([]);
+  expect([...listed].filter(row => !expected.has(row)), 'unexpected Explorer documents').toEqual([]);
 });
 
 it('keeps opposite decisions separate when the same operation is requested concurrently', () => {

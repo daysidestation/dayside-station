@@ -60,6 +60,7 @@ const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-l
 
 export async function openBrowser(state) {
   const browser = await chromium.launch({ args: ['--no-proxy-server'] });
+  let closing = false;
   /** A window of its own: its cookies are one visitor's. `calls` lists every API answer it got. */
   // Tall, so a screenshot holds the whole page: Admin scrolls inside its own frame.
   async function visitor({ width = 1440, height = 2200 } = {}) {
@@ -67,10 +68,20 @@ export async function openBrowser(state) {
     const calls = [];
     await context.routeWebSocket(/.*/, socket => socket.close());
     await context.route('**/*', async route => {
+      if (closing) return;
       const asked = route.request();
       const url = new URL(asked.url());
       if (url.origin !== ORIGIN) return route.abort();
-      const headers = Object.fromEntries(Object.entries(await asked.allHeaders()).filter(([name]) => !name.startsWith(':') && !HOP.has(name)));
+      // Closing the browser can interrupt the lookup or race its last reply.
+      let rawHeaders;
+      try {
+        rawHeaders = await asked.allHeaders();
+      } catch (error) {
+        if (closing) return;
+        throw error;
+      }
+      if (closing) return;
+      const headers = Object.fromEntries(Object.entries(rawHeaders).filter(([name]) => !name.startsWith(':') && !HOP.has(name)));
       try {
         const answer = await send(state, { method: asked.method(), path: url.pathname + url.search, headers, body: asked.postDataBuffer() ?? undefined });
         if (url.pathname.startsWith('/api/')) calls.push({ method: asked.method(), path: url.pathname + url.search, status: answer.status });
@@ -88,7 +99,13 @@ export async function openBrowser(state) {
     const page = await context.newPage();
     return { page, context, calls };
   }
-  return { visitor, close: () => browser.close() };
+  return {
+    visitor,
+    close() {
+      closing = true;
+      return browser.close();
+    },
+  };
 }
 
 /** A Set-Cookie line as the browser context takes it. */

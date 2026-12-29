@@ -2,13 +2,13 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { IconChevronRight } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
-import { ACCESS_API, HISTORY_PATH, LIST_PATH, WARNINGS_PATH } from './accessLinks.js';
+import { ACCESS_API, ACTIONS_PATH, HISTORY_PATH, LIST_PATH, WARNINGS_PATH } from './accessLinks.js';
 import ModeControl from './ModeControl.jsx';
 import { AccessProblem, Section } from './EntityPage.jsx';
 import { describeRevision, whenSaved } from './PolicyHistory.jsx';
 import { useRefusals } from './Refusals.jsx';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
-import { COMMON, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, capital, recentWords } from './words.js';
+import { ACTIONS, COMMON, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, capital, recentWords } from './words.js';
 import './Access.scss';
 
 const MOST = 5;
@@ -59,9 +59,12 @@ const RECENT = 5;
 /** How many there are of each kind, each count the way into its list. A count the server did not give is left out. */
 export function kindCounts(model) {
   const counts = model?.counts ?? {};
-  return [['person', counts.people], ['screen', model?.index?.screens?.length ?? counts.screens], ['service', counts.services], ['role', counts.roles],
-    ['permission', counts.permissions], ['operation', counts.apis], ['view', counts.views]]
+  if (!model) return [];
+  const rows = [['person', counts.people], ['screen', model.index?.screens?.length ?? counts.screens], ['service', counts.services]]
     .filter(([, value]) => Number.isFinite(value)).map(([kind, value]) => ({ kind, label: KIND[kind].many, value, to: LIST_PATH[kind] }));
+  rows.push({ kind: 'actions', label: ACTIONS.title, to: ACTIONS_PATH,
+    value: Number.isFinite(counts.permissions) ? counts.permissions : undefined });
+  return rows;
 }
 
 /**
@@ -119,7 +122,7 @@ export default function AccessHome() {
           </div>
           {kinds.length > 0 && <nav className="access-over__kinds" aria-label={OVERVIEW.kinds}>
             <h2>{OVERVIEW.kinds}</h2>
-            <ul>{kinds.map(row => <li key={row.kind}><Link to={row.to}><span>{row.label}</span><b>{row.value.toLocaleString()}</b></Link></li>)}</ul>
+            <ul>{kinds.map(row => <li key={row.kind}><Link to={row.to}><span>{row.label}</span>{row.value !== undefined && <b>{row.value.toLocaleString()}</b>}</Link></li>)}</ul>
           </nav>}
         </div>}
   </div>;

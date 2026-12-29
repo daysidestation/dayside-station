@@ -4,6 +4,15 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
 const STATIC_ASSET_EXTENSION = /\.(js|mjs|cjs|css|map|json|png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|eot|mp[34]|m4a|ogg|oga|wav|webm|mov|pdf|wasm|txt|zip)$/i;
 // Pages whose address ends in the content they show, which may be a file name.
 const CONTENT_PAGE = /^\/fitness\/play\//;
+const ACCESS_DETAIL = /^\/admin\/access\/(?:permission|operation|role)\/[^/]+$/;
+
+// An identifier can end in a file extension, for example nfc.tags.map.
+// Static files have already had priority. Only serve documents for these routes.
+function isAccessDetailPage(req) {
+  if (!/^(GET|HEAD)$/.test(req.method) || !ACCESS_DETAIL.test(req.path)) return false;
+  const destination = req.get('Sec-Fetch-Dest');
+  return (!destination || ['document', 'iframe', 'frame'].includes(destination)) && Boolean(req.accepts('html'));
+}
 
 export function crossOriginIsolationHeaders(_req, res, next) {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -75,7 +84,7 @@ export function createFrontendStaticRouter({ frontendPath, frameAncestors = null
     if (req.path.startsWith('/api/v1') || req.path.startsWith('/ws')) return next();
     const lastSegment = req.path.slice(req.path.lastIndexOf('/') + 1);
     if (/^\/share(?:\/|$)/.test(req.path)) res.set('Referrer-Policy', 'no-referrer');
-    else if (!CONTENT_PAGE.test(req.path) && STATIC_ASSET_EXTENSION.test(lastSegment)) return next();
+    else if (!CONTENT_PAGE.test(req.path) && STATIC_ASSET_EXTENSION.test(lastSegment) && !isAccessDetailPage(req)) return next();
     if (pages) return sendPage(res, '/index.html');
     setFrontendDocumentHeaders(res, { frameAncestors });
     // With `root`, an installation inside a dot-folder still gets its pages.

@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { Route, Navigate, Outlet } from 'react-router-dom';
 import { AppThemeProvider } from '../lib/ui/AppThemeProvider.jsx';
 import { ADMIN_PACK } from '../modules/Admin/adminTheme.js';
 import AdminSessionBoundary from '../modules/Admin/shared/AdminSessionBoundary.jsx';
-import { AdminNavigationType, useHeldRoute } from '../modules/Admin/shared/heldRoute.js';
+import { useHeldRoute } from '../modules/Admin/shared/heldRoute.js';
 import { LoadingState } from '../lib/ui/states.jsx';
 import { PublicAuthContext } from '../modules/Auth/PublicAuthContext.jsx';
 import getLogger from '../lib/logging/Logger.js';
@@ -22,11 +22,9 @@ import SchedulerIndex from '../modules/Admin/Scheduler/SchedulerIndex.jsx';
 import JobDetail from '../modules/Admin/Scheduler/JobDetail.jsx';
 import ApiExplorer from '../modules/Admin/Explorer/ApiExplorer.jsx';
 import AccessSettings from '../modules/Admin/Household/AccessSettings.jsx';
+import { RoleRoutes } from '../modules/Admin/Access/ActionRoles.jsx';
+import ActionsPage from '../modules/Admin/Access/ActionsPage.jsx';
 import AccessHome from '../modules/Admin/Access/AccessHome.jsx';
-import OperationPage from '../modules/Admin/Access/OperationPage.jsx';
-import PermissionPage from '../modules/Admin/Access/PermissionPage.jsx';
-import RolePage from '../modules/Admin/Access/RolePage.jsx';
-import { NewRolePage } from '../modules/Admin/Access/RoleEditing.jsx';
 import GroupPage, { NewGroupPage } from '../modules/Admin/Access/GroupPage.jsx';
 import PolicyHistory from '../modules/Admin/Access/PolicyHistory.jsx';
 import SystemPage from '../modules/Admin/Access/SystemPage.jsx';
@@ -34,7 +32,7 @@ import AccessNotFound from '../modules/Admin/Access/AccessNotFound.jsx';
 import PrincipalPage from '../modules/Admin/Access/PrincipalPage.jsx';
 import LegacyAccessRoute from '../modules/Admin/Access/LegacyAccessRoute.jsx';
 import AccessLayout, { ToList } from '../modules/Admin/Access/AccessLayout.jsx';
-import { CatalogPage, IndexPage } from '../modules/Admin/Access/AccessLists.jsx';
+import { IndexPage } from '../modules/Admin/Access/AccessLists.jsx';
 import WarningsPage from '../modules/Admin/Access/WarningsPage.jsx';
 import FeaturesIndex from '../modules/Admin/Household/FeaturesIndex.jsx';
 import AppSetup from '../modules/Admin/Household/AppSetup.jsx';
@@ -116,8 +114,7 @@ function AdminApp() {
       <Notifications position="bottom-right" autoClose={3000} />
       <div className="App admin-app">
         <AdminSessionBoundary>
-          <AdminNavigationType.Provider value={route.type}>
-          <Routes location={route.location}>
+          <RoleRoutes route={route}>
             {/* Test routes - outside AdminLayout */}
             <Route path="test/combobox" element={<ComboboxTestPage />} />
 
@@ -153,37 +150,38 @@ function AdminApp() {
               <Route path="apps/:appId" element={<AppConfigEditor />} />
 
               {/* Household */}
-              {/* Every Access page sits in one frame: the bar with the ten places, the search and the mode. */}
+              {/* Every Access page sits in one frame with the same navigation and mode. */}
               <Route element={<AccessLayout />}>
                 <Route path="access" element={<AccessHome />} />
                 <Route path="access/people" element={<IndexPage key="person" kind="person" />} />
                 <Route path="access/screens" element={<IndexPage key="screen" kind="screen" />} />
                 <Route path="access/services" element={<IndexPage key="service" kind="service" />} />
-                <Route path="access/roles" element={<IndexPage key="role" kind="role" />} />
-                <Route path="access/roles/new" element={<NewRolePage />} />
+                <Route path="access/actions" element={<ActionsPage />} />
+                <Route path="access/roles" element={<ActionsPage />} />
+                <Route path="access/roles/new" element={<ActionsPage />} />
                 <Route path="access/groups" element={<ToList kind="group" />} />
                 <Route path="access/groups/new" element={<NewGroupPage />} />
-                <Route path="access/permissions" element={<CatalogPage key="permission" kind="permission" />} />
-                <Route path="access/apis" element={<CatalogPage key="operation" kind="operation" />} />
-                <Route path="access/views" element={<CatalogPage key="view" kind="view" />} />
+                <Route path="access/permissions" element={<ActionsPage />} />
+                <Route path="access/apis" element={<ActionsPage />} />
+                <Route path="access/views" element={<ActionsPage />} />
                 <Route path="access/warnings" element={<WarningsPage />} />
                 <Route path="access/history" element={<PolicyHistory />} />
                 <Route path="access/system" element={<SystemPage />} />
-                <Route path="access/operation/:id" element={<OperationPage />} />
-                <Route path="access/permission/:id" element={<PermissionPage />} />
-                <Route path="access/role/:id" element={<RolePage />} />
+                <Route path="access/operation/:id" element={<ActionsPage />} />
+                <Route path="access/permission/:id" element={<ActionsPage />} />
+                <Route path="access/role/:id" element={<ActionsPage />} />
                 <Route path="access/group/:id" element={<GroupPage />} />
                 <Route path="access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
                 <Route path="access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
                 <Route path="access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
-                <Route path="access/operation" element={<ToList kind="operation" />} />
-                <Route path="access/permission" element={<ToList kind="permission" />} />
-                <Route path="access/role" element={<ToList kind="role" />} />
+                <Route path="access/operation" element={<ActionsPage />} />
+                <Route path="access/permission" element={<ActionsPage />} />
+                <Route path="access/role" element={<ActionsPage />} />
                 <Route path="access/person" element={<ToList kind="person" />} />
                 <Route path="access/screen" element={<ToList kind="screen" />} />
                 <Route path="access/service" element={<ToList kind="service" />} />
                 <Route path="access/group" element={<ToList kind="group" />} />
-                <Route path="access/new-role" element={<Navigate to="/admin/access/roles/new" replace />} />
+                <Route path="access/new-role" element={<ActionsPage />} />
                 <Route path="access/*" element={<AccessNotFound />} />
               </Route>
               <Route path="household/access" element={<LegacyAccessRoute><AccessSettings /></LegacyAccessRoute>} />
@@ -258,8 +256,7 @@ function AdminApp() {
               <Route path="system/notifications" element={<NotificationsIndex />} />
               <Route path="*" element={<Navigate to="content/lists/menus" replace />} />
             </Route>
-          </Routes>
-          </AdminNavigationType.Provider>
+          </RoleRoutes>
         </AdminSessionBoundary>
       </div>
     </AppThemeProvider>

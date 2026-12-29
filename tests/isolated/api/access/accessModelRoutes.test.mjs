@@ -5,7 +5,7 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
-import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
+import { accessModelAuthority, readContractManifests } from '#composition/access/accessModelSources.mjs';
 import { createRefusalsReader } from '#composition/access/accessWarningReport.mjs';
 import { createAdminRecheck } from '#composition/starterLibrary.mjs';
 import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
@@ -162,6 +162,40 @@ describe.each([
 
 describe('the access model routes', () => {
   const on = { enabled: true, warn: true };
+
+  it('returns the lookup condition in both directions and checks it in the published response schemas', async () => {
+    const manifests = readContractManifests(['__capabilities/device-dispatch']);
+    const { client, administrator } = fixture(on, { modelInputs: { ...inputs, manifests } });
+    const get = async path => (await client.get('/admin/access' + path).set('Cookie', administrator).expect(200)).body;
+    const tap = { id: 'nfc.taps', alsoNeeds: ['nfc.tags.read'], additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' } };
+    for (const [path, endpoint, field] of [
+      ['/operations?query=nfc.taps', 'operations', 'items'],
+      ['/operations/nfc.taps', 'operation', null],
+      ['/permissions/nfc.taps.submit', 'permission', 'operations'],
+      ['/permissions/nfc.tags.read', 'permission', 'alsoNeededFor'],
+      ['/operation-tree?rows=1', 'operationTree', 'items'],
+    ]) {
+      const body = await get(path);
+      const row = field ? body[field].find(entry => entry.id === tap.id) : body;
+      expect(row).toMatchObject(tap);
+      const validate = responseSchema('iam.model.' + endpoint);
+      expect(validate(body)).toBe(true);
+      row.additionalActionConditions = { 'fixture.read': 'fixture_condition' };
+      expect(validate(body)).toBe(true);
+      for (const malformed of [null, [], {}, { '': 'tag_lookup' }, { 'fixture.read': true }, { 'fixture.read': '' },
+        { 'fixture.read': 'x'.repeat(500) }, { ['x'.repeat(500)]: 'lookup' }]) {
+        row.additionalActionConditions = malformed;
+        expect(validate(body)).toBe(false);
+      }
+    }
+    const tree = await get('/permission-tree');
+    const row = tree.permissions.find(entry => entry.id === 'nfc.taps.submit');
+    expect(row).toMatchObject({ extra: 0, conditionalExtra: 1 });
+    const validate = responseSchema('iam.model.permissionTree');
+    expect(validate(tree)).toBe(true);
+    row.conditionalExtra = -1;
+    expect(validate(tree)).toBe(false);
+  });
 
   it('shows the read and entry requirements of one variant and links back from each without duplicating it', async () => {
     const entry = { operationId: 'thing.edit', channel: 'http', operation: 'POST /api/v1/admin/thing',

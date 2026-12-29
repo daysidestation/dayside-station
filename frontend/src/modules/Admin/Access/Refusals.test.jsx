@@ -238,11 +238,21 @@ it('keeps the publish note and the re-reads when the next change is started', as
   await click(how().getByRole('button', { name: 'Remove role helper' }));
   await click(screen.getByRole('button', { name: 'Publish' }));
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  // The mock retains its original response until the policy read settles.
+  // Supply the new revision before attempting a second change.
+  const saved = policyNow();
+  expect(saved.revision).toBe(5);
+  resource.mockImplementation(fixtureResource({
+    [MODEL]: { ...fixtureModel, policySaved: true, policyRevision: saved.revision },
+    [POLICY]: saved,
+  }, { reload }));
   await click(screen.getByRole('button', { name: 'Edit' }));
   // The editor drops its "published" as the next preview is asked for.
   await click(within(how().getByRole('radiogroup', { name: 'Personal setting for finance.reports.read' })).getByText('Deny'));
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
+  const previews = respond.mock.calls.filter(([path]) => path.endsWith('/preview'));
+  expect(previews.map(([, init]) => init.data.revision)).toEqual([4, saved.revision]);
   expect(warn().querySelector('.access__refusals-after').textContent).toMatch(/^Revision 5 was published at /);
   const before = reload.mock.calls.length;
   await act(async () => { await vi.advanceTimersByTimeAsync(REREAD_AFTER_MS.at(-1) + 100); });

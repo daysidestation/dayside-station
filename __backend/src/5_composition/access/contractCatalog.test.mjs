@@ -5,6 +5,7 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { expandRoleGrants } from '../../../../__capabilities/iam/server/domain/roleGrants.mjs';
 import { resolveGrants } from '../../../../__capabilities/iam/server/domain/resolveGrants.mjs';
 import { compileContracts } from './contractCatalog.mjs';
+import { expandContractManifest } from './contractManifest.mjs';
 import { inventory } from '../../../../scripts/access/api-inventory.mjs';
 
 const owner = '__capabilities/device-dispatch';
@@ -40,6 +41,32 @@ const catalogWithParent = () => {
 };
 
 describe('contract compiler', () => {
+  it('accepts the reviewed tag lookup condition only on the phone tap and only for its declared read', () => {
+    const [source] = loadContractManifests([owner]);
+    const tap = source.operations.find(row => row.operationId === 'nfc.taps');
+    const conditions = { 'nfc.tags.read': 'tag_lookup' };
+    expect(tap).toMatchObject({ action: 'nfc.taps.submit', additionalActions: ['nfc.tags.read'], additionalActionConditions: conditions });
+    expect(expandContractManifest(source).errors).toEqual([]);
+    const plain = { ...tap };
+    delete plain.additionalActionConditions;
+    const check = (row, manifestOwner = owner) => expandContractManifest({ ...source, owner: manifestOwner, operations: [row] }).errors;
+    expect(check(plain)).toEqual([]);
+    for (const additionalActionConditions of [null, [], {}, 'tag_lookup', { 'nfc.tags.read': true },
+      { 'nfc.tags.read': 'tag_look_up' }, { 'nfc.tags.write': 'tag_lookup' }, { ...conditions, other: 'tag_lookup' }]) {
+      expect(check({ ...tap, additionalActionConditions })).not.toEqual([]);
+    }
+    for (const change of [{ additionalActions: ['nfc.tags.map'] }, { operationId: 'nfc.admin' }, { action: 'nfc.tags.map' },
+      { surfaceId: 'http.household' }, { operation: 'POST /api/v1/device/:deviceId/nfc/admin' },
+      { variant: 'lookup', selector: { in: 'body', name: 'op', value: 'lookup' } }]) {
+      expect(check({ ...tap, ...change })).not.toEqual([]);
+    }
+    const missing = { ...tap };
+    delete missing.additionalActions;
+    expect(check(missing)).not.toEqual([]);
+    expect(check(tap, '__backend')).not.toEqual([]);
+    expect(check({ ...plain, additionalActionCondition: conditions })).not.toEqual([]);
+  });
+
   it('combines command variants once', () => {
     const catalog = catalogWithParent();
     const result = compileContracts({ catalog, manifests: [manifest()], rows, resolvers });

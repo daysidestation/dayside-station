@@ -6,19 +6,18 @@
  */
 const ROW = '.access-tree__name, .access-tree__row--leaf a[href]';
 const STEPS = { ArrowDown: 1, ArrowUp: -1 };
-const nameOf = row => (row.querySelector('.access-tree__group-name, .access-tree__branch-name') ?? row).textContent.trim().toLowerCase();
+const nameOf = row => (row.querySelector('.access-tree__group-name, .access-tree__branch-name') ?? row).textContent;
+
+export function nextByInitial(rows, index, key, labelOf) {
+  if (key.length !== 1 || !/\S/.test(key)) return;
+  const letter = key.toLowerCase();
+  const remaining = [...rows.slice(index + 1), ...rows.slice(0, index)];
+  return remaining.find(row => labelOf(row).trim().toLowerCase().startsWith(letter));
+}
 
 export function treeKeyDown(event) {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
-  // The disclosure and the name are two ways into the same branch.
-  const disclosure = event.target.closest?.('.access-tree__toggle');
-  const at = disclosure ? disclosure.parentElement.querySelector('.access-tree__name') : event.target.closest?.(ROW);
-  if (disclosure && ((event.key === 'ArrowRight' && at.getAttribute('aria-expanded') === 'false')
-    || (event.key === 'ArrowLeft' && at.getAttribute('aria-expanded') === 'true'))) {
-    event.preventDefault();
-    disclosure.click();
-    return;
-  }
+  const at = event.target.closest?.(ROW);
   if (!at) return;
   const rows = [...event.currentTarget.querySelectorAll(ROW)];
   const index = rows.indexOf(at);
@@ -34,9 +33,5 @@ export function treeKeyDown(event) {
     // The branch above: the name of the item that holds the list this row is in.
     return go(at.closest('ul')?.closest('li')?.querySelector(':scope > .access-tree__row > .access-tree__name'));
   }
-  if (event.key.length === 1 && /\S/.test(event.key)) {
-    const letter = event.key.toLowerCase();
-    const next = [...rows.slice(index + 1), ...rows.slice(0, index)].find(row => nameOf(row).startsWith(letter));
-    if (next) go(next);
-  }
+  go(nextByInitial(rows, index, event.key, nameOf));
 }

@@ -3,16 +3,15 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { TextInput, UnstyledButton } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconSearch } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
-import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, SYSTEM_PATH, linkTo } from './accessLinks.js';
+import { ACCESS_API, LIST_PATH, SYSTEM_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
-import { useAccessShell, useNameOf, useWide } from './accessShell.js';
-import { BranchPage, TreePane } from './TreePage.jsx';
+import { useAccessShell, useNameOf } from './accessShell.js';
 import { GroupsInPane, GroupsPart } from './GroupPage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
+import { ACTIONS, COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, SYSTEM, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
 import { AREAS } from '../Household/ScreensIndex.jsx';
 
-const COUNT = { person: 'people', screen: 'screens', service: 'services', role: 'roles' };
+const COUNT = { person: 'people', screen: 'screens', service: 'services' };
 const lower = word => word.replace(/^(?!APIs)./, letter => letter.toLowerCase());
 const DAY_MS = 24 * 3600_000;
 
@@ -50,33 +49,19 @@ const PLACES = ['owner', 'admin', 'member'];
 /**
  * The few facts that tell one row of a list from the next. The summary's own
  * index carries them; a server from before it did leaves the saved policy,
- * where this sign-in may read it, to say a person's place and roles and a
- * role's people. A fact that cannot be known is null, never guessed.
+ * where this sign-in may read it, to say a person's place and roles. A fact
+ * that cannot be known is null, never guessed.
  */
 export function indexFacts(kind, row, policy) {
   if (kind === 'screen') return { paired: Boolean(row.paired), areas: row.areas ?? null, lastSeenAt: row.lastSeenAt, seenKnown: 'lastSeenAt' in row };
   if (kind === 'service') return { apiCount: row.apiCount ?? null, calls: row.calls ?? null, lastCalledAt: row.lastCalledAt, seenKnown: 'lastCalledAt' in row };
-  if (kind === 'person') {
-    const source = policy?.membershipSources?.find(entry => entry.personId === row.id);
-    const given = (policy?.assignments ?? []).filter(entry => entry.subject?.kind === 'person' && entry.subject.id === row.id).map(entry => entry.roleId);
-    const viaGroup = (policy?.assignments ?? []).filter(entry => entry.subject?.kind === 'group'
-      && policy.groups?.find(group => group.id === entry.subject.id)?.personIds?.includes(row.id)).map(entry => entry.roleId);
-    const names = policy ? [...new Set([...given, ...viaGroup])].map(id => policy.roles?.find(role => role.id === id)?.name ?? id) : null;
-    return { place: 'place' in row ? row.place : PLACES.find(id => source?.roles?.includes(id)) ?? null, placeKnown: 'place' in row || Boolean(policy),
-      roleNames: names, roleCount: 'roleCount' in row ? row.roleCount : names?.length ?? null, personal: row.personalSettingCount ?? null, signIn: Boolean(row.signIn) };
-  }
-  const summary = policy?.roles?.find(role => role.id === row.id);
-  const people = policy ? new Set([
-    ...(policy.membershipSources ?? []).filter(entry => entry.roles?.includes(row.id)).map(entry => entry.personId),
-    ...(policy.assignments ?? []).filter(entry => entry.roleId === row.id).flatMap(entry => (entry.subject?.kind === 'group'
-      ? policy.groups?.find(group => group.id === entry.subject.id)?.personIds ?? [] : [entry.subject?.id])),
-  ]).size : null;
-  // A count the server could not read is null: unknown, never nobody.
-  const peopleCount = 'peopleCount' in row ? row.peopleCount : people;
-  // An older server does not count screens: unknown, so the role is not called unused on people alone.
-  const screenCount = 'screenCount' in row ? row.screenCount : null;
-  return { builtIn: Boolean(row.builtIn), people: peopleCount, screens: screenCount, unused: peopleCount === 0 && screenCount === 0, patterns: row.patternCount ?? null,
-    gives: summary ? new Set([...(summary.direct ?? []), ...(summary.inherited ?? []).map(entry => entry.action)]).size : null };
+  const source = policy?.membershipSources?.find(entry => entry.personId === row.id);
+  const given = (policy?.assignments ?? []).filter(entry => entry.subject?.kind === 'person' && entry.subject.id === row.id).map(entry => entry.roleId);
+  const viaGroup = (policy?.assignments ?? []).filter(entry => entry.subject?.kind === 'group'
+    && policy.groups?.find(group => group.id === entry.subject.id)?.personIds?.includes(row.id)).map(entry => entry.roleId);
+  const names = policy ? [...new Set([...given, ...viaGroup])].map(id => policy.roles?.find(role => role.id === id)?.name ?? id) : null;
+  return { place: 'place' in row ? row.place : PLACES.find(id => source?.roles?.includes(id)) ?? null, placeKnown: 'place' in row || Boolean(policy),
+    roleNames: names, roleCount: 'roleCount' in row ? row.roleCount : names?.length ?? null, personal: row.personalSettingCount ?? null, signIn: Boolean(row.signIn) };
 }
 
 const seen = (at, known, now) => (!known ? null : at == null ? INDEX.notSeen : sinceWords(at, now));
@@ -118,7 +103,7 @@ const COLUMNS = {
 };
 
 // What a row's page lets somebody change: a person's access, a paired screen's areas, a role that was made here.
-const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: facts => !facts.builtIn };
+const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: facts => !facts.builtIn && facts.canChange !== false };
 
 // Cold loads, saves and Retry read both sources together. A save between
 // those reads can make either answer older. Correct just that answer once.
@@ -159,33 +144,44 @@ function useIndex(kind, model) {
   // The saved policy fills in what an older summary does not say, and names the roles a person has.
   const { summary, lock } = useAccessShell();
   const reading = !lock?.handover && (Boolean(model) || !summary?.error);
-  const { policy, groups } = usePolicyOf(reading && (kind === 'person' || kind === 'role'), model);
+  const { policy, groups } = usePolicyOf(reading && kind === 'person', model);
   // A service's call list is in the answer about what runs without a person.
   const system = useAccessRead(reading && kind === 'service' ? `${ACCESS_API}/system` : null, LOG_NAME.system);
   const nameOf = useNameOf();
   const rows = useMemo(() => {
-    const given = id => (kind === 'role' ? policy?.roles?.find(role => role.id === id)?.name : null);
     const calls = id => (kind === 'service' ? system.data?.services?.find(entry => entry.id === id)?.calls ?? null : null);
-    return (model?.index?.[COUNT[kind]] ?? []).map(row => ({ ...row, name: [nameOf(kind, row.id), given(row.id), row.label].find(name => name && name !== row.id) ?? null,
+    return (model?.index?.[COUNT[kind]] ?? []).map(row => ({ ...row, name: [nameOf(kind, row.id), row.label].find(name => name && name !== row.id) ?? null,
       facts: indexFacts(kind, { ...row, ...(calls(row.id) ? { calls: calls(row.id) } : {}) }, policy) }));
   }, [kind, model, policy, system.data, nameOf]);
   return { rows, groups };
 }
-const rowText = (kind, row, now) => `${row.id} ${row.name ?? ''} ${COLUMNS[kind].map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
-const matching = (kind, rows, words, now) => rows.filter(row => { const text = rowText(kind, row, now); return words.every(word => text.includes(word)); });
+const actionRoleColumns = [
+  { ...COLUMNS.role.find(column => column.key === 'people'),
+    text: facts => facts.people == null ? ACTIONS.statuses.unknown : facts.people ? counted(facts.people, 'person', 'people') : COMMON.nobody },
+  { key: 'screens', label: INDEX.column.screens, number: true, text: facts => facts.screens?.toLocaleString() ?? ACTIONS.statuses.unknown,
+    order: facts => -(facts.screens ?? -1) },
+  { key: 'actions', label: ACTIONS.title, number: true, text: facts => facts.actions?.toLocaleString() ?? ACTIONS.statuses.unknown,
+    order: facts => -(facts.actions ?? -1) },
+];
+// Old role links can search the kind, patterns and permission counts even
+// when those facts are no longer displayed as individual columns.
+const actionRoleSearch = [...actionRoleColumns, ...COLUMNS.role];
+const rowText = (kind, row, now, columns = COLUMNS[kind]) => `${row.id} ${row.name ?? ''} ${columns.map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
+const matching = (kind, rows, words, now, columns) => rows.filter(row => { const text = rowText(kind, row, now, columns); return words.every(word => text.includes(word)); });
 const wordsOf = text => text.toLowerCase().split(/\s+/).filter(Boolean);
 const shownName = row => row.name ?? row.id;
 
 /** One kind as a table: the name and its id, then the facts that tell the rows apart, each a column that sorts. */
-function IndexRows({ kind, rows, words }) {
+export function IndexRows({ kind, rows, words, href = linkTo, editHref, actionRoles = false }) {
   const { lock } = useAccessShell();
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState(null);
   const now = Date.now();
-  const found = matching(kind, rows, words, now);
+  const available = actionRoles ? actionRoleColumns : COLUMNS[kind];
+  const found = matching(kind, rows, words, now, actionRoles ? actionRoleSearch : available);
   if (!found.length) return <p className="access__none">{rows.length ? INDEX.nothingMatches : COMMON.none}</p>;
   // A column nobody has a value for is not drawn.
-  const columns = COLUMNS[kind].filter(column => found.some(row => column.text(row.facts, now) != null));
+  const columns = available.filter(column => found.some(row => column.text(row.facts, now) != null));
   const by = sort && (sort.key === 'name' ? { order: null } : columns.find(column => column.key === sort.key));
   const ordered = !by ? found : [...found].sort((a, b) => {
     const [x, y] = by.order ? [by.order(a.facts), by.order(b.facts)] : [shownName(a).toLowerCase(), shownName(b).toLowerCase()];
@@ -203,12 +199,14 @@ function IndexRows({ kind, rows, words }) {
     </th>;
   };
   return <>
+    {actionRoles && <small className="access-map__note">{ACTIONS.definitionCount}</small>}
     <table role="table" className={`access-index access-index--${kind}`}>
       <thead role="rowgroup"><tr role="row">{head('name', KIND[kind].one)}
         {columns.map(column => head(column.key, column.label, `${column.number ? 'access-index__number' : ''}${column.wide ? ' access-index__wide' : ''}`.trim() || undefined))}
         {editable && <td role="cell" className="access-index__edit" />}</tr></thead>
       <tbody role="rowgroup">{ordered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(row => <tr key={row.id} role="row">
-        <th role="rowheader" scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'} to={linkTo({ kind, id: row.id })}>{shownName(row)}</Link>
+        <th role="rowheader" scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'}
+          data-focus={actionRoles ? 'role:' + row.id : undefined} to={href({ kind, id: row.id })}>{shownName(row)}</Link>
           {row.name && <span className="access__id access-index__id">{row.id}</span>}</th>
         {columns.map(column => {
           const text = column.text(row.facts, now);
@@ -221,7 +219,8 @@ function IndexRows({ kind, rows, words }) {
         })}
         {/* What can be changed opens already in Edit: one step fewer on the way to a change. */}
         {editable && <td role="cell" className="access-index__edit">{CAN_EDIT[kind](row.facts)
-          && <Link to={`${linkTo({ kind, id: row.id })}?edit=1`} aria-label={INDEX.edit(shownName(row))}>{VERB.edit}</Link>}</td>}
+          && <Link data-focus={actionRoles ? 'edit-role:' + row.id : undefined}
+            to={editHref ? editHref(row.id) : `${linkTo({ kind, id: row.id })}?edit=1`} aria-label={INDEX.edit(shownName(row))}>{VERB.edit}</Link>}</td>}
       </tr>)}</tbody>
     </table>
     <Pager page={current} pages={pages} total={ordered.length} pageSize={PAGE_SIZE} onPage={setPage} label={lower(KIND[kind].many)} />
@@ -243,14 +242,9 @@ export function summaryOf(kind, rows, now = Date.now()) {
     states: [[word.paired, facts.filter(row => row.paired).length], [word.seen, facts.some(row => row.seenKnown) ? facts.filter(row => row.lastSeenAt != null && now - row.lastSeenAt < DAY_MS).length : null]].filter(([, value]) => value != null),
     needs: [[INDEX.needs.notPaired, names(row => !row.paired)]],
   };
-  if (kind === 'service') return {
+  return {
     states: facts.some(row => row.seenKnown) ? [[word.seen, facts.filter(row => row.lastCalledAt != null).length]] : [],
     needs: [[INDEX.needs.notCalled, names(row => row.seenKnown && row.lastCalledAt == null)]],
-  };
-  return {
-    states: [[word.builtIn, facts.filter(row => row.builtIn).length], [word.custom, facts.filter(row => !row.builtIn).length],
-      [word.held, facts.some(row => row.people != null) ? facts.filter(row => !row.builtIn && (row.people > 0 || row.screens > 0)).length : null]].filter(([, value]) => value != null),
-    needs: [[INDEX.needs.nobodyHas, names(row => !row.builtIn && row.unused)], [INDEX.needs.noPattern, names(row => !row.builtIn && row.patterns === 0 && row.gives === 0)]],
   };
 }
 
@@ -259,7 +253,7 @@ export function summaryOf(kind, rows, now = Date.now()) {
  * how many stand in each state, the few that want somebody's eye, and where a
  * new one is made. Everything is counted from the rows of the table beside it.
  */
-function KindSummary({ kind, rows }) {
+export function KindSummary({ kind, rows, href = linkTo }) {
   const { states, needs } = summaryOf(kind, rows);
   const wanting = needs.filter(([, list]) => list.length);
   const made = INDEX.made[kind];
@@ -269,7 +263,7 @@ function KindSummary({ kind, rows }) {
     <h2>{INDEX.attention}</h2>
     {wanting.length ? <ul className="access-about__needs">{wanting.map(([say, list]) => <li key={say(list)}>
       <span className="access-about__who">{list.slice(0, 3).map((row, index) => <React.Fragment key={row.id}>{index > 0 && (index === list.length - 1 ? ' and ' : ', ')}
-        <Link to={linkTo({ kind, id: row.id })}>{shownName(row)}</Link></React.Fragment>)}{list.length > 3 && INDEX.andMore(list.length - 3)}</span>
+        <Link to={href({ kind, id: row.id })}>{shownName(row)}</Link></React.Fragment>)}{list.length > 3 && INDEX.andMore(list.length - 3)}</span>
       <span className="access-about__what">{say(list)}</span>
     </li>)}</ul> : <p className="access__none">{INDEX.nothingNeeds}</p>}
     <p className="access-about__made">
@@ -310,7 +304,7 @@ function AreasOf({ rows }) {
  * is room for both; on a narrower screen the list is its own page.
  */
 export function IndexPane({ kind, current, group }) {
-  const { model, lock } = useAccessShell();
+  const { model } = useAccessShell();
   const [text, setText] = useState('');
   const { rows, groups } = useIndex(kind, model);
   const word = KIND[kind].many;
@@ -322,7 +316,6 @@ export function IndexPane({ kind, current, group }) {
     <div className="access-pane__head">
       <Link className="access-pane__title" to={LIST_PATH[kind]}>{word}</Link>
       <span className="access__count">{rows.length.toLocaleString()}</span>
-      {kind === 'role' && !lock && <Link className="access-pane__new" to={NEW_ROLE_PATH} aria-current={current == null ? 'page' : undefined}>{ROLE_EDIT.newRole}</Link>}
     </div>
     {rows.length > 12 && <TextInput className="access-pane__filter" size="xs" type="search" aria-label={INDEX.filter(kind)} placeholder={INDEX.filter(kind)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={text} onChange={event => setText(event.currentTarget.value)} />}
@@ -336,9 +329,8 @@ export function IndexPane({ kind, current, group }) {
   </nav>;
 }
 
-/** `/admin/access/people`, `/screens`, `/services`, `/roles`: everything of one kind as a table, with what the kind comes to beside it. */
+/** `/admin/access/people`, `/screens`, `/services`: everything of one kind as a table, with what the kind comes to beside it. */
 export function IndexPage({ kind }) {
-  const { lock } = useAccessShell();
   const { data: model, loading, error, reload } = useAccessModel();
   const filter = useFilter();
   const word = KIND[kind].many;
@@ -350,7 +342,6 @@ export function IndexPage({ kind }) {
       <h1 className="access__title">{word}</h1>
       {listed && <span className="access__count access-list__count">{rows.length.toLocaleString()}</span>}
       {rows.length > 12 && <FilterBox label={INDEX.filter(kind)} filter={filter} />}
-      {kind === 'role' && !lock && <Link className="access-list__new" to={NEW_ROLE_PATH}>{ROLE_EDIT.newRole}</Link>}
     </header>
     {loading && !model && <LoadingState label={lower(word)} rows={5} />}
     {!(loading && !model) && Boolean(error || !model) && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}
@@ -361,22 +352,5 @@ export function IndexPage({ kind }) {
               {kind === 'person' && <GroupsPart {...groups} />}</div>
             {rows.length > 0 && <KindSummary kind={kind} rows={rows} />}
           </div>}
-  </div>;
-}
-
-/**
- * `/admin/access/permissions`, `/apis` and `/views`. With room, the frame keeps
- * the tree at the left and this is the page of what is chosen in it. Without,
- * this is the tree, and a branch chosen in it (`?at=`) is its own page.
- */
-export function CatalogPage({ kind }) {
-  const wide = useWide();
-  const [params] = useSearchParams();
-  const word = KIND[kind].many;
-  if (wide || params.get('at') || (kind !== 'permission' && params.get('show'))) return <BranchPage kind={kind} back={!wide} />;
-  // On a narrow screen the tree is the page: one line a row, a name opening its own page.
-  return <div className="access access--list access--catalog">
-    <header className="access-list__head"><h1 className="access__title">{word}</h1></header>
-    <TreePane kind={kind} page />
   </div>;
 }

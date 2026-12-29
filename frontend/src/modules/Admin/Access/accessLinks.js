@@ -4,6 +4,8 @@
 import { CHANNEL, GROUP, KIND } from './words.js';
 
 export const ACCESS_HOME = '/admin/access';
+export const ACTIONS_PATH = ACCESS_HOME + '/actions';
+export const isActionsPath = pathname => /^\/admin\/access\/(?:actions|roles?|new-role|permissions?|apis|views|operation)(?:\/|$)/i.test(pathname);
 export const ACCESS_API = 'api/v1/admin/access';
 
 /** The kinds a page exists for. A view is an entry whose channel is `spa`. */
@@ -75,6 +77,12 @@ export function legacyTarget(search = '', hash = '') {
   const kind = params.get('kind');
   if (kind && LIST_PATH[kind]) {
     const type = API_TYPES.find(entry => entry.channel === params.get('channel'))?.type ?? null;
+    if (['role', 'permission', 'view', 'operation'].includes(kind)) {
+      const list = new URLSearchParams();
+      for (const key of ['q', 'at', 'show']) if (params.get(key)) list.set(key, params.get(key));
+      if (kind === 'operation' && type && type !== 'http') list.set('type', type);
+      return LIST_PATH[kind] + (list.size ? '?' + list : '');
+    }
     return listTo(kind, { q: params.get('q') ?? '', type });
   }
   if (hash === '#access-not-checked') return `${WARNINGS_PATH}#not-covered`;

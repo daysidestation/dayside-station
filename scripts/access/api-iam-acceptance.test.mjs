@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { assessRelease, proofResults, requiredChecks, requiredDocs } from './api-iam-acceptance.mjs';
+import { assessRelease, coverageIssues, proofResults, requiredChecks, requiredDocs } from './api-iam-acceptance.mjs';
 
 const build = 'a'.repeat(64);
 function evidence() {
@@ -20,6 +20,110 @@ it('reports only the evidence for a single reviewed candidate', () => {
   const clean = assessRelease(evidence());
   expect(clean).toMatchObject({ ready: true, failures: [], summary: { build, operations: 7, unchecked: 3, scenarios: 9 } });
   expect(clean.summary.docs).toEqual(requiredDocs);
+});
+
+function advisoryEvidence() {
+  return {
+    inventory: { issues: [], coverage: { ok: true } },
+    contracts: {
+      issues: [{ code: 'missing-example', severity: 'warning', detail: 'CANARY' }],
+      exitCode: 0, reviewRequired: false, roleDeltas: [], permissionDeltas: [],
+      services: { fixture: { tests: { passed: 1, failed: 0, pending: 0 } } },
+    },
+  };
+}
+
+it('counts a single missing-example warning separately and keeps the evidence private', () => {
+  const { inventory, contracts } = advisoryEvidence();
+  contracts.roleDeltas.push({ reviewRequired: false });
+  contracts.permissionDeltas.push({ reviewRequired: false });
+  const counts = coverageIssues(inventory, contracts);
+  expect(counts).toEqual({ issues: 0, missingExamples: 1 });
+  const row = evidence();
+  row.coverage.issues = counts.issues;
+  expect(assessRelease(row).ready).toBe(true);
+  delete row.observations.checks.actions;
+  expect(assessRelease(row).ready).toBe(false);
+});
+
+it.each([
+  ['an unfamiliar warning', ({ contracts }) => contracts.issues.push({ code: 'other', severity: 'warning' })],
+  ['a missing severity', ({ contracts }) => contracts.issues.push({ code: 'missing-example' })],
+  ['an error with the same code', ({ contracts }) => contracts.issues.push({ code: 'missing-example', severity: 'error' })],
+  ['a nonzero exit', ({ contracts }) => { contracts.exitCode = 1; }],
+  ['a review flag', ({ contracts }) => { contracts.reviewRequired = true; }],
+  ['a role change', ({ contracts }) => contracts.roleDeltas.push({ reviewRequired: true })],
+  ['a permission change', ({ contracts }) => contracts.permissionDeltas.push({ reviewRequired: true })],
+  ['an unverified delta', ({ contracts }) => contracts.roleDeltas.push({})],
+  ['an inventory issue', ({ inventory }) => inventory.issues.push({ code: 'missing-example', severity: 'warning' })],
+  ['incomplete coverage', ({ inventory }) => { inventory.coverage.ok = false; }],
+  ['a failed owner test', ({ contracts }) => { contracts.services.fixture.tests.failed = 1; }],
+  ['a pending owner test', ({ contracts }) => { contracts.services.fixture.tests.pending = 1; }],
+  ['missing owner evidence', ({ contracts }) => { delete contracts.services.fixture.tests; }],
+  ['no owner tests', ({ contracts }) => { contracts.services = {}; }],
+])('blocks release with a missing-example warning and %s', (_, change) => {
+  const input = advisoryEvidence();
+  change(input);
+  const counts = coverageIssues(input.inventory, input.contracts);
+  expect(counts).toEqual({ issues: 1, missingExamples: 1 });
+  const row = evidence();
+  row.coverage.issues = counts.issues;
+  expect(assessRelease(row)).toEqual({ ready: false, failures: ['coverage'], summary: null });
+});
+
+it.each(['roleDeltas', 'permissionDeltas', 'issues', 'services'])('rejects missing contract evidence for %s', key => {
+  const { inventory, contracts } = advisoryEvidence();
+  delete contracts[key];
+  expect(() => coverageIssues(inventory, contracts)).toThrow();
+});
+
+it('requires a distinct Actions pass in the exact browser file and title', () => {
+  const file = 'tests/isolated/e2e/iamActions.runtime.test.mjs';
+  const title = 'checks Actions against one member session through review, publication, revocation and Explorer';
+  expect(requiredChecks.actions).toEqual([file, title]);
+  const spec = { file, title, tests: [{ projectName: 'default', expectedStatus: 'passed', status: 'expected',
+    results: [{ status: 'passed' }] }] };
+  const report = { config: { rootDir: resolve('.') }, errors: [], suites: [{ specs: [spec] }] };
+  const row = evidence();
+  row.observations.checks.actions = proofResults([], report).actions;
+  expect(assessRelease(row).summary.checks).toContain('actions');
+  for (const change of [
+    specs => specs.pop(),
+    specs => specs.push(specs[0]),
+    ([entry]) => { entry.file = requiredChecks.memberSession[0]; },
+    ([entry]) => { entry.title = requiredChecks.memberSession[1]; },
+    ([entry]) => { entry.tests[0].results[0].status = 'skipped'; },
+    ([entry]) => { entry.tests[0].results[0].status = 'failed'; },
+    ([entry]) => { entry.tests[0].results.unshift({ status: 'failed' }); },
+  ]) {
+    const result = structuredClone(report);
+    change(result.suites[0].specs);
+    row.observations.checks.actions = proofResults([], result).actions;
+    expect(assessRelease(row)).toEqual({ ready: false, failures: ['actions'], summary: null });
+  }
+  delete row.observations.checks.actions;
+  expect(assessRelease(row).ready).toBe(false);
+});
+
+it('requires exactly one passing Explorer coverage trace by file and title', () => {
+  const file = 'tests/isolated/api/access/decisionTrace.test.mjs';
+  const title = 'lists for the owner every running HTTP operation their household role covers, and nothing else';
+  expect(requiredChecks.explorerCoverage).toEqual([file, title]);
+  const pass = { title, status: 'passed' };
+  const suite = (name, ...assertionResults) => ({ name: resolve(name), assertionResults });
+  const row = evidence();
+  row.observations.checks.explorerCoverage = proofResults([suite(file, pass)]).explorerCoverage;
+  expect(assessRelease(row).summary.checks).toContain('explorerCoverage');
+  for (const suites of [
+    [], [suite(file)], [suite(file, { ...pass, status: 'failed' })], [suite(file, { ...pass, status: 'skipped' })],
+    [suite(file, pass, pass)], [suite(file, pass), suite(file, pass)],
+    [suite(requiredChecks.unknownVariant[0], pass)], [suite(file, { ...pass, title: title + ' again' })],
+  ]) {
+    row.observations.checks.explorerCoverage = proofResults(suites).explorerCoverage;
+    expect(assessRelease(row)).toEqual({ ready: false, failures: ['explorerCoverage'], summary: null });
+  }
+  delete row.observations.checks.explorerCoverage;
+  expect(assessRelease(row)).toEqual({ ready: false, failures: ['observations'], summary: null });
 });
 
 it('requires refusal at dispatch as well as detection by the inventory', () => {
