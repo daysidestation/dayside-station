@@ -76,6 +76,67 @@ describe('createRomTickets', () => {
   });
 });
 
+describe('EV2: the scan window runs from the scan, not from its delivery', () => {
+  const START = 50_000_000;
+  const at = (t, store) => createPlayerVerification({ now: () => t.now, store });
+
+  it('a delayed detection opens only what is left of its window', () => {
+    const t = { now: START + 9 * 60_000 };
+    const v = at(t);
+    expect(v.recordScan('player_1', START)).toBe(true);
+    expect(v.isVerified('player_1')).toBe(true);
+    t.now = START + SCAN_WINDOW_MS + 1;
+    expect(v.isVerified('player_1')).toBe(false);
+  });
+
+  it('a detection delivered after its window, from the future or without a time opens nothing', () => {
+    const v = at({ now: START });
+    expect(v.recordScan('player_1', START - SCAN_WINDOW_MS - 1)).toBe(false);
+    expect(v.recordScan('player_1', START + 60_000)).toBe(false);
+    expect(v.recordScan('player_1', NaN)).toBe(false);
+    expect(v.isVerified('player_1')).toBe(false);
+  });
+
+  it('a duplicate or reversed detection moves nothing', () => {
+    const t = { now: START };
+    const v = at(t);
+    v.recordScan('player_1', START);
+    t.now = START + 5 * 60_000;
+    expect(v.recordScan('player_1', START)).toBe(false);
+    expect(v.recordScan('player_1', START - 60_000)).toBe(false);
+    t.now = START + SCAN_WINDOW_MS;
+    expect(v.isVerified('player_1')).toBe(true);
+    t.now += 1;
+    expect(v.isVerified('player_1')).toBe(false);
+  });
+
+  it('a new scan never shortens a longer play window', () => {
+    const t = { now: START };
+    const v = at(t);
+    v.recordScan('player_1');
+    v.recordPlay('player_1');
+    t.now = START + 60_000;
+    expect(v.recordScan('player_1')).toBe(false);
+    t.now = START + PLAY_WINDOW_MS;
+    expect(v.isVerified('player_1')).toBe(true);
+  });
+
+  it('a saved window survives a restart with its own end; a saved time in the future does not', () => {
+    const t = { now: START };
+    let file = {};
+    const store = { read: () => file, write: (s) => { file = structuredClone(s); } };
+    at(t, store).recordScan('player_1', START);
+    t.now = START + 4 * 60_000;
+    const after = at(t, store);
+    expect(after.isVerified('player_1')).toBe(true);
+    expect(after.recordScan('player_1', START)).toBe(false);
+    t.now = START + SCAN_WINDOW_MS + 1;
+    expect(after.isVerified('player_1')).toBe(false);
+    file = { player_2: { at: START + 24 * 3600_000, kind: 'scan' } };
+    expect(at(t, store).isVerified('player_2')).toBe(false);
+  });
+});
+
 describe('createPlayerVerification across a restart', () => {
   it('a verified player is still verified after the backend restarts', () => {
     let t = 5_000_000;

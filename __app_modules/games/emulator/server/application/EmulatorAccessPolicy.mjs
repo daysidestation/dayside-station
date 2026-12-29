@@ -27,12 +27,17 @@
 export const SCAN_WINDOW_MS = 10 * 60 * 1000;
 export const PLAY_WINDOW_MS = 2 * 60 * 60 * 1000;
 
+/** How far ahead of this clock a time may be and still count as now. */
+const CLOCK_SKEW_MS = 5_000;
+
 const norm = (id) => String(id ?? '').trim().toLowerCase();
 
 /**
  * Players whose identity the house reader confirmed, and for how long.
  * A scan opens a short window to START (load or claim a save); a save the
- * policy accepts keeps it open for a play session.
+ * policy accepts keeps it open for a play session. The scan window runs from
+ * the moment of the scan (`at`), whenever its event arrives: a late, repeated or
+ * out-of-order detection never opens a new window or shortens a longer one.
  */
 export function createPlayerVerification({
   now = () => Date.now(), scanWindowMs = SCAN_WINDOW_MS, playWindowMs = PLAY_WINDOW_MS,
@@ -42,13 +47,15 @@ export function createPlayerVerification({
   const savedAt = new Map(); // user -> when its play entry was last written
   // Kept across a restart (store): a deploy mid-game must not refuse the next save.
   try {
+    const readAt = now();
     for (const [id, entry] of Object.entries(store?.read?.() ?? {})) {
-      if (id && Number.isFinite(entry?.at) && (entry.kind === 'scan' || entry.kind === 'play')) seen.set(norm(id), { at: entry.at, kind: entry.kind });
+      if (id && Number.isFinite(entry?.at) && entry.at <= readAt + CLOCK_SKEW_MS && (entry.kind === 'scan' || entry.kind === 'play')) seen.set(norm(id), { at: entry.at, kind: entry.kind });
     }
   } catch (err) {
     logger?.warn?.('emulator.access.players_unreadable', { error: err?.message });
   }
-  const live = (entry, at) => at - entry.at <= (entry.kind === 'scan' ? scanWindowMs : playWindowMs);
+  const endOf = (entry) => entry.at + (entry.kind === 'scan' ? scanWindowMs : playWindowMs);
+  const live = (entry, at) => at <= endOf(entry);
   function persist(at) {
     if (!store?.write) return;
     try {
@@ -58,11 +65,17 @@ export function createPlayerVerification({
     }
   }
   return {
-    recordScan(userId, at = now()) {
+    /** @returns {boolean} true when the scan opened or extended this player's window */
+    recordScan(userId, scannedAt = now()) {
       const id = norm(userId);
-      if (!id) return;
-      seen.set(id, { at, kind: 'scan' });
-      persist(at);
+      const current = now();
+      if (!id || !Number.isFinite(scannedAt) || scannedAt > current + CLOCK_SKEW_MS) return false;
+      const entry = { at: Math.min(scannedAt, current), kind: 'scan' };
+      const known = seen.get(id);
+      if (!live(entry, current) || (known && endOf(known) >= endOf(entry))) return false;
+      seen.set(id, entry);
+      persist(current);
+      return true;
     },
     isVerified(userId, at = now()) {
       const entry = seen.get(norm(userId));

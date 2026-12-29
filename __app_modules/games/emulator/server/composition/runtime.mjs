@@ -83,8 +83,9 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
       eventBus.subscribe(IDENTITY_TOPIC, (payload) => {
         // An admin's unconfirmed first touch names them but grants nothing.
         if (payload?.matched === true && payload.userId && !payload.confirmRequired) {
-          verification.recordScan(payload.userId);
-          accessLogger.debug('emulator.access.player_verified', { user: payload.userId });
+          // `at` is when the finger was read; without one the scan proves nothing about now.
+          const opened = verification.recordScan(payload.userId, payload.at ?? NaN);
+          accessLogger.debug(opened ? 'emulator.access.player_verified' : 'emulator.access.detection_ignored', { user: payload.userId });
         }
       });
     } else {

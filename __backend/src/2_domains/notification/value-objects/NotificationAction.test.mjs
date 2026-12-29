@@ -16,6 +16,15 @@ describe('NotificationAction', () => {
   it('rejects an absolute deep link', () => {
     expect(() => new NotificationAction({ id: 'A', label: 'Open', kind: 'open', deepLink: 'https://x' })).toThrow(/deepLink/);
   });
+  it('AUD08: an open action must name a page of the app', () => {
+    for (const deepLink of [undefined, null, '', 'school', '//elsewhere.example/x']) {
+      expect(() => new NotificationAction({ id: 'A', label: 'Open', kind: 'open', deepLink })).toThrow(/deepLink/);
+    }
+    expect(new NotificationAction({ id: 'A', label: 'Open', kind: 'open', deepLink: '/school' }).deepLink).toBe('/school');
+  });
+  it('AUD08: the id the Home Assistant app reads as a link is reserved', () => {
+    expect(() => new NotificationAction({ id: 'URI', label: 'Go' })).toThrow(/reserved/);
+  });
   it('rejects a deep link on a non-open action', () => {
     expect(() => new NotificationAction({ id: 'A', label: 'Go', deepLink: '/x' })).toThrow(/deepLink/);
   });

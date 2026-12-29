@@ -140,7 +140,7 @@ A tag's lifecycle is **derived from its YAML fields**, not stored as a flag. `Nf
 | State | YAML shape | Behavior on scan |
 |---|---|---|
 | 0 — never seen | (no entry) | Backend creates placeholder with `scanned_at: "..."`, sends iOS/Android push (if `notify_unknown:` set), broadcasts `registered: false` |
-| 1 — placeholder, no reply yet | `{ scanned_at: "..." }` | Backend re-sends push (if configured); placeholder write is idempotent. Subject to the 3 s debounce window. |
+| 1 — placeholder, no reply yet | `{ scanned_at: "..." }` | Backend re-sends push (if configured); placeholder write is idempotent. Subject to the 30 s debounce window, like every tap. |
 | 2 — reply received, awaiting promotion | `{ scanned_at: "...", note: "..." }` | Silent — broadcast still fires for observer dashboards; no push, no write |
 | 3 — promoted to a real tag | `{ plex: 10002, ... }` (or `scene:`, `service:`, etc.) | Normal dispatch — never enters this flow |
 

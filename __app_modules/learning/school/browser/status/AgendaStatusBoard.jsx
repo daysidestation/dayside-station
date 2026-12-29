@@ -65,6 +65,7 @@ import { weekStart, addDays } from "../shared/dayGrid/dayGridModel.js";
 import {
   dayOffTitle, dayStatus, makeupLines, summarize, ringProgressByLearner, triangleRows,
   applyBoardChange, boardChangeFromSchoolEvent, boardChangeFromGateEvent, serverViewOf,
+  gateEventPosition, isNewerGatePosition,
 } from "./agendaStatusModel.js";
 import RewardsChest from '../rewards/RewardsChest.jsx';
 import { readBoardCache, writeBoardCache } from "./boardCache.js";
@@ -496,6 +497,16 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
     }));
   }, [kids, seed]);
 
+  // The newest State Gates position this board knows: from a snapshot's
+  // `currentRevision` or from any envelope heard. An envelope at or before it
+  // is late or repeated, so it may ask for a re-read but never paint.
+  const gatePositionRef = useRef(null);
+  const noteGatePosition = useCallback((position) => {
+    if (!Number.isInteger(position?.revision) || !isNewerGatePosition(position, gatePositionRef.current)) return false;
+    gatePositionRef.current = position;
+    return true;
+  }, []);
+
   const refreshRings = useCallback(() => {
     if (!schoolApi.stateGates) return;
     // Fired alongside the plans, never awaited by them. A failed or slow
@@ -504,12 +515,14 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
     readGates({ fresh: true })
       .then((res) => {
         if (!aliveRef.current) return;
-        if (res?.ok) setRings(ringProgressByLearner(res.data));
+        if (!res?.ok) return;
+        noteGatePosition({ revision: res.data?.currentRevision, ordinal: Infinity });
+        setRings(ringProgressByLearner(res.data));
       })
       .catch((error) => {
         schoolLog.selfServiceError?.('status-board.state-gates-failed', { error: error?.message });
       });
-  }, [schoolApi, readGates]);
+  }, [schoolApi, readGates, noteGatePosition]);
 
   /**
    * Re-read the given learners (all of them when `learnerIds` is omitted).
@@ -842,9 +855,10 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
   useWebSocketSubscription('school', onSchool, [onSchool]);
 
   const onStateGates = useCallback((event) => {
-    // A learner's school day turned complete (or reopened): that learner's
-    // card, at once. The rings are not involved.
-    if (event?.kind === 'GateStateChanged' && event?.payload?.gateId === 'school.day-complete') {
+    const inOrder = noteGatePosition(gateEventPosition(event));
+    // A learner's school day turned complete (or reopened), or its gate was
+    // retired: that learner's card, at once. The rings are not involved.
+    if ((event?.kind === 'GateStateChanged' || event?.kind === 'StateRetired') && event?.payload?.gateId === 'school.day-complete') {
       const dayLearner = event.payload.subject?.id ?? null;
       if (!dayLearner || !rosterIds.has(dayLearner)) return;
       schoolLog.selfService('status-board.refresh', { source: 'state-gates', event: 'school.day-complete', learnerId: dayLearner });
@@ -852,7 +866,10 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
       // another day than the one on screen.
       const change = boardChangeFromGateEvent(event);
       const sameDay = !change?.studyDay || !studyDay || change.studyDay === studyDay;
-      rereadForEvent(dayLearner, 'school.day-complete', sameDay ? change : null);
+      // A policy change retires every past day at once; only today's is on screen.
+      if (event.kind === 'StateRetired' && !sameDay) return;
+      // Late, repeated or unordered: the fresh snapshot alone decides.
+      rereadForEvent(dayLearner, 'school.day-complete', sameDay && inOrder ? change : null);
       return;
     }
     const current = event?.payload?.current;
@@ -867,7 +884,7 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
     // gate, and the day digest's Fitness disc rides on the same event.
     refreshRings();
     refresh(learnerId ? [learnerId] : null);
-  }, [rosterIds, refreshRings, refresh, rereadForEvent, studyDay]);
+  }, [rosterIds, refreshRings, refresh, rereadForEvent, noteGatePosition, studyDay]);
   useWebSocketSubscription('state-gates', onStateGates, [onStateGates]);
   // Date-scoped event handling above stays local; shared repair covers missed
   // notifications when the existing connection or the surface returns.

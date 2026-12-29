@@ -62,6 +62,21 @@ describe('useScreenSubscriptions', () => {
     expect(dismissOverlay).not.toHaveBeenCalled();
   });
 
+  it('IF09.2: each screen subscribed to the trigger topic shows its own overlay; another topic shows none', () => {
+    const screenFor = (topic) => {
+      const show = vi.fn();
+      renderHook(() => useScreenSubscriptions(
+        { [topic]: { on: { event: 'trigger.fired' }, response: { overlay: 'piano' } } }, show, vi.fn(), widgetRegistry, {}));
+      return { show, hear: capturedCallback };
+    };
+    const screens = [screenFor('trigger:den:nfc'), screenFor('trigger:den:nfc'), screenFor('trigger:hall:nfc')];
+    const fired = { topic: 'trigger:den:nfc', type: 'trigger.fired', ok: false, receipt: 'accepted', effect: 'failed', code: 'DISPATCH_FAILED' };
+    act(() => { for (const screen of screens) screen.hear(fired); });
+    expect(screens.map(screen => screen.show.mock.calls.length)).toEqual([1, 1, 0]);
+    // The overlay receives the outcome, so it can tell a failure from a success.
+    expect(screens[0].show.mock.calls[0][1]).toMatchObject({ effect: 'failed', code: 'DISPATCH_FAILED' });
+  });
+
   it('subscribes to topics declared in config', () => {
     const config = {
       midi: {

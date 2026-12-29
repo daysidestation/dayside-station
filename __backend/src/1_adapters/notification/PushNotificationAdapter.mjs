@@ -51,7 +51,8 @@ export function toHaNotifyData(intent, { publicUrl } = {}) {
   if (p.importance !== 'default') t.importance = p.importance;
   if (abs(p.imageUrl)) t.image = abs(p.imageUrl);
   if (abs(p.deepLink)) t.clickAction = abs(p.deepLink);
-  const actions = (intent.actions || []).filter(a => a instanceof NotificationAction).map((a) => {
+  const pushActions = (intent.actions || []).filter(a => a instanceof NotificationAction);
+  const actions = pushActions.map((a) => {
     if (a.kind === 'open') return abs(a.deepLink) ? { action: 'URI', title: a.label, uri: abs(a.deepLink) } : null;
     const out = { action: a.id, title: a.label };
     if (a.requiresUnlock) out.authenticationRequired = true;
@@ -65,7 +66,10 @@ export function toHaNotifyData(intent, { publicUrl } = {}) {
   // A producer that composed the companion-app block itself gets it verbatim:
   // the presentation derived from it adds nothing (no priority, no rewritten
   // clickAction). Only push actions are translated on top.
-  const data = legacy ? { ...legacy, ...(t.actions ? { actions: t.actions } : {}), ...attention } : t;
+  const { actions: legacyActions, ...legacyRest } = legacy ?? {};
+  // Push actions replace the block's own, even when none of them could be translated.
+  const shownActions = pushActions.length ? t.actions : legacyActions;
+  const data = legacy ? { ...legacyRest, ...(shownActions ? { actions: shownActions } : {}), ...attention } : t;
   return { title: intent.title, message: intent.body, ...(Object.keys(data).length ? { data } : {}) };
 }
 
