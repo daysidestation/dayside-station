@@ -87,11 +87,13 @@ describe('EarnRulesForm', () => {
     const rules = [
       { id: 'race', label: 'Race', kind: 'activity-contest', match: { activity: 'race' }, reward: { silver: 2, gems: 1 }, tie, award: { category: 'racing', group: 'games' } },
       { id: 'variety', label: 'Variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 4, reward: { silver: 0, gems: 0, pearls: 1 } },
+      { id: 'certs', label: 'Certifications', kind: 'activity-variety', match: { activity: 'piano-certifications' }, count: 5, reward: { pearls: 1 } },
     ];
     api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, awardsFrom: '2026-12-28', rules }, kinds: [...KINDS, 'activity-contest', 'activity-variety'] } });
     api.earnRules.replace.mockResolvedValue({ ok: true, value: { ...RULESET, revision: 4 } });
     renderPage(<EarnRulesForm />);
     await screen.findByDisplayValue('Race');
+    expect(within(ruleRow('certs')).getByLabelText('certs certifications')).toHaveValue('5');
     expect(tieSelect('race', 'silver')).toHaveValue('all');
     expect(tieSelect('race', 'gems')).toHaveValue('split');
     expect(within(ruleRow('variety')).getByLabelText('variety pearls')).toHaveValue('1');

@@ -113,6 +113,7 @@ function RuleRow({ rule, setRule, remove, kinds }) {
     set(block, Object.keys(next).length ? next : undefined);
   };
   const setAward = (k, v) => setIn('award', k, v);
+  const certifications = rule.match?.activity === 'piano-certifications';
   const paysAward = reward.gems > 0 || reward.pearls > 0;
   return (
     <Table.Tr data-rule={rule.id}>
@@ -178,7 +179,8 @@ function RuleRow({ rule, setRule, remove, kinds }) {
               value={rule.min ?? ''} onChange={(v) => set('min', v === '' ? undefined : Number(v))} />
           )}
           {rule.kind === 'activity-variety' && (
-            <NumberInput size="xs" w={110} aria-label={`${rule.id} games`} description="different games" min={2} max={10} allowDecimal={false}
+            <NumberInput size="xs" w={110} aria-label={`${rule.id} ${certifications ? 'certifications' : 'games'}`}
+              description={certifications ? 'certifications' : 'different games'} min={2} max={10} allowDecimal={false}
               value={rule.count ?? ''} onChange={(v) => set('count', v === '' ? undefined : Number(v))} />
           )}
           {TIE_KINDS.has(rule.kind) && ['silver', 'gems'].map((c) => (

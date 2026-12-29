@@ -21,3 +21,12 @@ export const goals = [
   ['explorer', 'Play 4 different games', 'activity-variety', 'game-variety', 'games', { count: 4 }],
   ['whole-piece', 'Play a whole piece', 'milestone', 'piano-whole-piece', 'music'],
 ];
+
+// A proposal only. Admin can opt in by adding this dated rule to the ruleset.
+export function certificationGoal(from, count = 5) {
+  return {
+    id: 'pearl-certifications', label: 'New piano certifications', kind: 'activity-variety',
+    match: { activity: 'piano-certifications' }, count, effective: { from },
+    award: { category: 'certifications', group: 'music' }, reward: { pearls: 1 },
+  };
+}

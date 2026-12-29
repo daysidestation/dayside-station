@@ -13,6 +13,8 @@ import { PayoutService, payoutMeta } from "./PayoutService.mjs";
 import { EarningsPreviewService } from "./EarningsPreviewService.mjs";
 import { validateRuleset } from "../domain/earnings/index.mjs";
 import { CompositeAchievementEvidence } from "./CompositeAchievementEvidence.mjs";
+import { certificationGoal } from '../../portable/schoolRewards.mjs';
+import { createPianoAchievementProvider } from '../../../../learning/piano/server/application/PianoAchievementProvider.mjs';
 import { createSchoolAchievementProvider } from "../../../../learning/school/server/application/SchoolAchievementProvider.mjs";
 import { CardLadderSittingService } from "../../../../learning/school/server/application/CardLadderSittingService.mjs";
 import { YamlCardLadderStore } from "../../../../learning/school/server/adapters/cardLadder/YamlCardLadderStore.mjs";
@@ -109,7 +111,7 @@ describe('gems and pearls pay once', () => {
 
   it('a pearl that cannot be checked for one learner is held for them, and paid to the other', async () => {
     const rules = { ...RULES, rules: [...RULES.rules, award('pearl-piece', { kind: 'milestone', match: { activity: 'piano-whole-piece' }, cap: { count: 1 }, reward: { pearls: 1 } })] };
-    const done = { days: {}, milestones: { 'piano-whole-piece': [{ key: 'bronze:x', day: '2026-12-30', label: 'x', level: 'bronze' }] } };
+    const done = { days: {}, milestones: { 'piano-whole-piece': [{ key: 'bronze:x', day: WEEK, label: 'x', level: 'bronze' }] } };
     let ofA = { days: {}, milestones: {}, unavailable: ['piano-whole-piece'] };
     const t = setup({ rules, learnerFacts: () => ({ 'kid-a': ofA, 'kid-b': done }) });
     await t.payout.settleAll({ week: WEEK });
@@ -586,4 +588,19 @@ describe('payoutMeta for awards', () => {
       .toEqual({ kind: 'milestone', count: 2, items: ['a', 'b'], levels: [5, null] });
     expect(payoutMeta({ kind: 'milestone', count: 1, evidence: [item('a')] })).toEqual({ kind: 'milestone', count: 1, items: ['a'] });
   });
+});
+
+it('settles the configured certification goal once for mixed tiers and a retry without any game award', async () => {
+  const entries = ['bronze', 'silver', 'gold', 'bronze', 'gold'].map((metal, i) => ({
+    scoreId: 'song', unitId: String(i), at: WEEK + 'T20:00:00.000Z', metal,
+  }));
+  const provider = createPianoAchievementProvider({ medallionLog: {
+    readForWeek: id => ({ entries: id === 'kid-a' ? [...entries, entries[0]] : [] }),
+  } });
+  const t = setup({ rules: { awardsFrom: WEEK, rules: [certificationGoal(WEEK)] }, providers: [provider] });
+  await t.settle('kid-a');
+  expect(await t.held('kid-a')).toEqual({ silver: 0, gems: 0, pearls: 1 });
+  expect((await t.settle('kid-a')).minted).toEqual([]);
+  expect(payoutMeta(lineOf(await t.preview.preview({ learnerId: 'kid-a', week: WEEK }), 'pearl-certifications')))
+    .toEqual({ kind: 'activity-variety', count: 1, certifications: 5 });
 });

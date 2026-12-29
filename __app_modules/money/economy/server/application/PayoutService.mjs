@@ -98,7 +98,10 @@ export function payoutMeta(line, learnerId = null) {
     // Beside `items`, in the same order.
     if (paid.some((e) => e.level != null)) meta.levels = paid.map((e) => e.level ?? null);
   }
-  if (line.kind === 'activity-variety') meta.games = (line.evidence ?? []).filter((e) => e?.game).map((e) => e.game);
+  if (line.kind === 'activity-variety') {
+    if (line.match?.activity === 'piano-certifications') meta.certifications = line.evidence.length;
+    else meta.games = (line.evidence ?? []).filter((e) => e?.game).map((e) => e.game);
+  }
   if (learnerId && CONTEST_KINDS.has(line.kind) && line.winners?.length > 1) {
     meta.share = { of: line.winners.length, with: line.winners.filter((id) => id !== learnerId) };
   }

@@ -38,6 +38,24 @@ function contestEntry(line) {
   return { raw: e.score, value: e.score, unit: 'points', course: null };
 }
 
+// Progress is expressed in work units. Only the priced, earned line can
+// contribute currency, including explicit fractional Pearl overrides.
+export function goalFromLine(line, rule) {
+  const milestone = line.kind === 'milestone';
+  const variety = line.kind === 'activity-variety';
+  const unit = milestone ? 'milestones' : variety
+    ? (line.match.activity === 'piano-certifications' ? 'certifications' : 'games') : 'days';
+  const target = line.progress?.need ?? rule?.days ?? rule?.count ?? (milestone ? 1 : null);
+  const progress = line.progress?.have ?? (milestone && line.status !== 'indeterminate' ? line.count : null);
+  const evidenceRefs = (line.evidence ?? []).filter(item => item.day && item.state !== 'over-cap')
+    .map(item => JSON.stringify([line.ref, item.key ?? item.game ?? item.day]));
+  return {
+    ruleId: line.ruleId, contexts: [rule?.award?.group ?? (line.kind === 'ring-days' ? 'fitness' : 'school')],
+    progress, target, unit, evidenceRefs,
+    awardedAmount: line.status === 'earned' ? line.amount?.pearls ?? 0 : 0,
+  };
+}
+
 export function weeklyRewards({ roster, ruleset, wallets }) {
   const contests = new Map();
   const personal = {};
@@ -80,9 +98,11 @@ export function weeklyRewards({ roster, ruleset, wallets }) {
         }
         contests.set(line.ruleId, contest);
       } else if (type === 'pearl') {
-        goals.push({ ...source, id: line.ruleId, label, state: line.status, progress: line.progress ?? null,
-          amount: line.status === 'earned' ? line.amount?.pearls ?? 0 : 0,
-          target: reward.pearls ?? 0, note: line.note ?? null });
+        const goal = goalFromLine(line, rule);
+        goals.push({ ...source, id: line.ruleId, label, state: line.status,
+          progress: goal.progress == null ? null : { have: goal.progress, need: goal.target },
+          // Legacy clients compare target and amount in Pearls.
+          amount: goal.awardedAmount, target: reward.pearls ?? 0, note: line.note ?? null });
       } else {
         if (line.status === 'indeterminate') trophyUnavailable = true;
         if (line.status !== 'earned') continue;

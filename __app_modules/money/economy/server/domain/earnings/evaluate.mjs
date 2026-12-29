@@ -20,7 +20,9 @@
  * only there do tied leaders jointly hold one intact Gem, personal goals earn
  * Pearls, and recorded winners take precedence over standings.
  */
-import { resolveRules, tieOf, isAwardWeek, CONTEST_KINDS, gemContestOf } from "./ruleset.mjs";
+import { goalFromLine } from './rewards.mjs';
+import { certificationGoal } from '../../../portable/schoolRewards.mjs';
+import { validateRuleset, resolveRules, tieOf, isAwardWeek, CONTEST_KINDS, gemContestOf } from "./ruleset.mjs";
 import { weeklyDraw, awardContests } from './weeklyDraw.mjs';
 import { shareOf, sumCoins } from "../coins.mjs";
 
@@ -126,8 +128,13 @@ function schoolActivity(rule, facts, ctx) {
   return { status: 'earned', count: done.size, amount: price(rule, done.size), evidence: [...done.values()].sort(byDay), note: null };
 }
 
+function sectionVerdicts(rule, facts) {
+  const rows = facts.sectionDays.filter(f => f.subject === rule.match.subject && inEffect(rule.effective, f.day));
+  return [...new Map(rows.map(row => [row.day, row])).values()].sort(byDay);
+}
+
 function sectionDay(rule, facts, ctx) {
-  const matched = facts.sectionDays.filter((f) => f.subject === rule.match.subject && inEffect(rule.effective, f.day)).sort(byDay);
+  const matched = sectionVerdicts(rule, facts);
   const served = matched.filter((f) => f.state === 'served');
   const faulted = matched.filter((f) => f.state === 'faulted');
   // A day the grid has not worked out yet has no section rows at all, so it
@@ -146,7 +153,7 @@ function sectionDay(rule, facts, ctx) {
 }
 
 function sectionWeek(rule, facts, ctx) {
-  const matched = facts.sectionDays.filter((f) => f.subject === rule.match.subject && inEffect(rule.effective, f.day)).sort(byDay);
+  const matched = sectionVerdicts(rule, facts);
   const evidence = matched.map((f) => ({ day: f.day, state: f.state, reason: f.reason ?? null }));
   if (matched.some((f) => f.state === 'faulted')) return { status: 'indeterminate', count: 0, amount: ZERO, evidence, note: 'A day could not be checked' };
   const missed = matched.filter((f) => f.state === 'obligated');
@@ -432,7 +439,7 @@ const UNREADABLE = (note) => ({ status: 'indeterminate', count: 0, amount: ZERO,
 function activityDays(rule, facts, ctx) {
   const list = achievement(facts, rule.match.activity, 'days');
   if (list == null) return UNREADABLE('Could not check this activity');
-  const days = [...new Set(list)].filter((d) => inEffect(rule.effective, d)).sort();
+  const days = [...new Set(list)].filter((d) => inEffect(ctx.schoolDates, d) && inEffect(rule.effective, d)).sort();
   const evidence = days.map((day) => ({ day, state: 'done' }));
   const progress = { have: Math.min(days.length, rule.days), need: rule.days };
   const note = `${progress.have} of ${rule.days} days`;
@@ -441,7 +448,7 @@ function activityDays(rule, facts, ctx) {
 }
 
 /**
- * At least `count` different games played inside the school week, each dated
+ * At least `count` distinct games or certifications in the school week, each dated
  * by the first day it was played. Earned the moment the count is reached; `none`
  * once the week is over short. When a source could not be read the games known
  * may be too few, so a short count is indeterminate, never "not done".
@@ -449,12 +456,21 @@ function activityDays(rule, facts, ctx) {
 function activityVariety(rule, facts, ctx) {
   const a = facts.achievements;
   const first = new Map();
-  const played = (a?.played ?? []).filter((p) => typeof p?.game === 'string' && typeof p.day === 'string'
-    && inEffect(rule.effective, p.day) && inEffect(ctx.schoolDates, p.day));
-  for (const p of played.sort(byDay)) if (!first.has(p.game)) first.set(p.game, p.day);
-  const evidence = [...first].map(([game, day]) => ({ game, day, state: 'done' }));
+  const certifications = rule.match.activity === 'piano-certifications';
+  const items = certifications ? a?.milestones?.[rule.match.activity] : a?.played;
+  const key = certifications ? 'key' : 'game';
+  if (certifications && (!Array.isArray(items) || a.unavailable?.includes(rule.match.activity))) {
+    return UNREADABLE('Could not check certifications');
+  }
+  const played = (items ?? []).filter((p) => typeof p?.[key] === 'string' && typeof p.day === 'string'
+    && ctx.inWeek(p) && inEffect(rule.effective, p.day));
+  for (const item of played.sort(byDay)) {
+    const id = item[key];
+    if (id && !first.has(id)) first.set(id, item.day);
+  }
+  const evidence = [...first].map(([id, day]) => ({ [key]: id, day, state: 'done' }));
   const progress = { have: Math.min(first.size, rule.count), need: rule.count };
-  const note = `${progress.have} of ${rule.count} games`;
+  const note = `${progress.have} of ${rule.count} ${certifications ? 'certifications' : 'games'}`;
   if (first.size >= rule.count) return { status: 'earned', count: 1, amount: price(rule, 1), evidence, note, progress };
   if (!a || (a.unavailable ?? []).includes(rule.match.activity)) return { ...UNREADABLE('Could not check every game'), evidence, progress };
   return { status: ctx.weekOver ? 'none' : 'pending', count: 0, amount: ZERO, evidence, note, progress };
@@ -470,12 +486,12 @@ const LEVEL_ORDER = Object.freeze(['bronze', 'silver', 'gold', 'diamond']);
  * dated by its source, so it lands in exactly one week and the week's ref
  * stays its idempotency key; one dated before `effective.from` never pays.
  */
-function milestone(rule, facts) {
+function milestone(rule, facts, ctx) {
   const list = achievement(facts, rule.match.activity, 'milestones');
   if (list == null) return UNREADABLE('Could not check this activity');
   const seen = new Set();
   const hits = list
-    .filter((m) => m && typeof m.day === 'string' && inEffect(rule.effective, m.day))
+    .filter((m) => m?.key != null && typeof m.day === 'string' && ctx.inWeek(m) && inEffect(rule.effective, m.day))
     .filter((m) => { const k = String(m.key); if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1
       : LEVEL_ORDER.indexOf(b.level) - LEVEL_ORDER.indexOf(a.level) || (String(a.key) < String(b.key) ? -1 : 1)));
@@ -665,6 +681,15 @@ function allocationFor({ selected, ruleset, contests, standings, contestClosed, 
 export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = null, contestClosed = false, graceOver = {}, contests = null, decided = null, previousWins = new Map(), windows, unavailable = {}, today = null }) {
   const f = { sectionDays: [], days: [], week: null, units: [], debriefs: [], rings: null, ringSessions: [], ringDays: null, achievements: null, ...(facts ?? {}) };
   const schoolDates = windowDates(windows?.school);
+  // A daily verdict is a snapshot, not an increment. Replaying a source
+  // row replaces the previous verdict for that learner and study day.
+  const inWeek = row => (row.learnerId == null || row.learnerId === learnerId) && inEffect(schoolDates, row.day);
+  const daily = rows => [...new Map(rows.filter(inWeek).map(row => [row.day, row])).values()];
+  f.days = daily(f.days);
+  f.debriefs = daily(f.debriefs);
+  if (Array.isArray(f.ringDays)) f.ringDays = daily(f.ringDays);
+  f.units = f.units.filter(inWeek);
+  f.sectionDays = f.sectionDays.filter(inWeek);
   const isOpen = (day) => today != null && day >= today;
   // A week's verdict is final only once its Friday has passed (or the week
   // has closed). A row DATED Friday is not a Friday that is over: today's row
@@ -731,7 +756,7 @@ export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = 
     }
     const ctx = {
       contenders: results.get(contest)?.contenders,
-      learnerId, today, standings, contestClosed, graceOver, contests, decided, weekdaysCovered, isOpen, unknownDays, schoolDates,
+      learnerId, today, standings, contestClosed, graceOver, contests, decided, weekdaysCovered, isOpen, unknownDays, schoolDates, inWeek,
       awardWeek,
       weekOver: today != null && schoolDates != null && schoolDates.to < today,
       ref: (occurrence) => earningRef({ learnerId, ruleId: rule.id, period: occurrence }),
@@ -769,4 +794,18 @@ export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = 
     pending: sum('pending'),
     lines,
   };
+}
+
+/** Pure preview from one learner's evaluator input. Terms own the period and
+ * pricing. The proposed rule is local to this call and never enters payout. */
+export function evaluateGoals(terms, learnerId, evidence) {
+  const { week, rules, draw } = terms;
+  const preview = terms.preview?.certifications === true
+    && !rules.rules.some(rule => rule.match?.activity === 'piano-certifications');
+  const ruleset = preview ? validateRuleset({ ...rules, rules: [...rules.rules, certificationGoal(week)] }) : rules;
+  const school = { from: week, to: addDays(week, 6) };
+  const { lines } = evaluateEarnings({ ...evidence, ruleset, learnerId, draw, windows: { school } });
+  const byId = new Map(ruleset.rules.map(rule => [rule.id, rule]));
+  return lines.filter(line => line.status !== 'disabled' && line.priced.reward.pearls > 0)
+    .map(line => goalFromLine(line, byId.get(line.ruleId)));
 }
