@@ -103,6 +103,14 @@ describe('FleetIndicator', () => {
     expect(short(show({ live: [aged, aged], old: 2, onBefore: 2 }))).toHaveTextContent('2 on');
   });
 
+  it('keeps one width only while something plays or is paused', () => {
+    expect(show({ playing: 1, onNow: 1 })).toHaveClass('media-house-indicator--playback');
+  });
+
+  it('leaves the width to the words when nothing plays', () => {
+    expect(show({ live: [fresh, fresh], onNow: 2 })).not.toHaveClass('media-house-indicator--playback');
+  });
+
   it('opens the canonical Fleet view in one activation', () => {
     summary = { playing: 1, paused: 0, onNow: 1 };
     render(<MantineProvider><FleetIndicator /></MantineProvider>);

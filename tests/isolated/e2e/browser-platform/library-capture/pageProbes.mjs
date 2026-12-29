@@ -282,7 +282,8 @@ export function watchConditions() {
   const watched = {
     firstUseCard: '.media-first-use',
     lostTouch: '[data-testid="fleet-connection-warning"]',
-    playingIndicator: '[data-testid="house-indicator"]',
+    // Its dot, not its words: they come in a long and a short form.
+    playingIndicator: '[data-testid="house-indicator"] .media-house-dot--playing',
     // A phone's header has no indicator: its bottom bar says it on Devices.
     playingTab: '[data-testid="app-tab-fleet"]',
     // A screen can lead Devices because it is in use for something else: only one that plays offers Pause.
@@ -295,7 +296,7 @@ export function watchConditions() {
     for (const [name, selector] of Object.entries(watched)) {
       const element = document.querySelector(selector);
       const shown = !!element && element.getBoundingClientRect().height > 0
-        && (!['playingIndicator', 'playingTab'].includes(name) || /\bplaying\b/i.test(element.textContent ?? ''));
+        && (name !== 'playingTab' || /\bplaying\b/i.test(element.textContent ?? ''));
       const entry = seen[name] ?? (seen[name] = { firstAt: null, shownMs: 0, since: null });
       if (shown && entry.since === null) { entry.since = now; entry.firstAt ??= now; }
       if (!shown && entry.since !== null) { entry.shownMs += now - entry.since; entry.since = null; }

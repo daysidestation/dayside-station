@@ -270,7 +270,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
 }
 
 /** The writes a page makes by itself as it opens. Anything else it sends has no answer here. */
-const EXPECTED_WRITES = [/^POST device\/[^/]+\/activities$/, /^POST media\/screens\/announce$/];
+const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST media\/screens\/announce$/];
 
 /**
  * Answer every request the Library makes from this household, and nothing

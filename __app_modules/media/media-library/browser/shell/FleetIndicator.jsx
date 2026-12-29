@@ -33,7 +33,7 @@ export function FleetIndicator() {
       variant="subtle"
       color="gray"
       size="sm"
-      className={`media-house-indicator${allOld && !summary ? ' media-house-indicator--old' : ''}`}
+      className={`media-house-indicator${allOld && !summary ? ' media-house-indicator--old' : ''}${summary ? ' media-house-indicator--playback' : ''}`}
       leftSection={<span className={`media-house-dot${playing > 0 ? ' media-house-dot--playing' : ''}`} aria-hidden="true" />}
       data-testid="house-indicator"
       aria-current={view === 'fleet' ? 'page' : undefined}
