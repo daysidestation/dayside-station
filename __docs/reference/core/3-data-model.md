@@ -35,7 +35,7 @@ There is no shared Session, Item or Transaction class. The same word names diffe
 | **Media library** screens | Screen ID with aliases | YAML registry | Screen names and rooms | Aliases stay after a move |
 | **School** plan and history | Learner, per household | Current plan and a history of changes | `school.assignments.changed` | A change that reached one file is finished from the other. [Planning](../school/planning.md) |
 | **School** issued paper and results | Artifact ID | YAML with a hash; receipts keep their PNG | School history | Never rewritten. [Print documents](../school/print-documents.md) |
-| **Piano** attempts | Attempt ID per person, by UTC day | YAML | `piano.lesson.completed` | A void is a note on the record, which stays |
+| **Piano** attempts | Attempt ID per person, by UTC day | YAML | `piano.school-challenge.completed` | A void is a note on the record, which stays |
 | **Agenda** command journal | Command ID and position, per series | One JSON record per line, by UTC month | Agenda reads | Read for 30 days to resume work. [Agenda](../household/agenda.md) |
 | **Auto** trips | Vehicle, start and trip ID | YAML per trip, with a line in the day log | Day log | The trip file restores a missing day line |
 | **Life** plan | Person | YAML | Life reads | [Life architecture](../life/life-domain-architecture.md) |

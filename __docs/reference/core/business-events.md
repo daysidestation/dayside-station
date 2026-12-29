@@ -29,11 +29,11 @@ WebSocket connection. A topic can appear in both.
 | `school.language.day-complete` | School | learner and day | School rereads the day; Rewards Board refreshes | The next read of the day |
 | `school.card-ladder.day-complete` | School | learner and day | The same | The next read of the day |
 | `school` (`story-read`, `program-day-bypass-changed`) | School | learner | Economy settles the week | Hourly payout check |
-| `piano.lesson.completed` | Piano | learner and study day | Economy settles the week; School rereads the day | Hourly payout check |
+| `piano.lesson.completed` | Playback, when a piano lesson video is finished | person | Economy settles the week; School rereads the day | Hourly payout check |
 | `piano.school-challenge.completed` | Piano | learner | School rereads the day; Rewards Board refreshes | The next read of the day |
 | `economy.coins-changed` | Economy | person and reason | School and Fitness update the balance they show | The next read of the balance |
 | `state-gates` | State Gates | gate, subject and revision | School, Economy and Home Assistant react to the new state | Read the current state; see [State Gates events](../state-gates/api-and-events.md) |
-| `location` | Location | person and batch, never coordinates | Screens refresh the timeline | The next read of the timeline |
+| `location` | Location | person and batch, never coordinates | Nobody in this repository today | The next read of the timeline |
 | `donow` | DoNow | the dispatched job | School follows a job it asked for | The job's own record |
 
 The hourly payout check settles the current week for every learner, and last week's until Wednesday. The Rewards Board
