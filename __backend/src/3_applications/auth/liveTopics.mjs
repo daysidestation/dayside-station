@@ -33,6 +33,8 @@ export const LIVE_TOPICS = Object.freeze({
   showrunner: family('parent'),
   // Whose money moved, and how much.
   'economy-market': family('parent'),
+  // Invalidation only. The events endpoint checks the current grant.
+  'economy-rewards': family(['fitness', 'school', 'piano', 'emulator']),
   // Everything at once.
   '*': family('parent'),
 

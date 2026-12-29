@@ -328,7 +328,7 @@ export class EarningsPreviewService {
       today: ctx.today,
       unavailable: { school: !schoolOk ? true : (outsideTerm ? 'outside-term' : false), contestResults: !ctx.contestResultsOk },
     });
-    return {
+    const priced = {
       ...result,
       learnerName: learner.name,
       // Gems and pearls exist this week, and its contests are paid from their recorded winners.
@@ -342,6 +342,9 @@ export class EarningsPreviewService {
       // The week's work, as School reported it — the view draws it beside the prices.
       work: { days: school.days, sectionDays: school.sectionDays, week: school.week, units: school.units, debriefs: school.debriefs, rings, medallions: weeklyMedallions(ctx.achievements?.contests, learner.id) },
     };
+    // Keep the provider's stable certification keys off every preview response.
+    Object.defineProperty(priced, 'certifications', { value: achieved.milestones?.['piano-certifications'] });
+    return priced;
   }
 }
 

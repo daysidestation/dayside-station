@@ -1,3 +1,4 @@
+import { resolveRewardScope } from '../application/rewardScope.mjs';
 import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
@@ -52,9 +53,22 @@ const refusingRoute = (statuses) => (fn) => asyncHandler(async (req, res, next) 
 const passRoute = refusingRoute(PASS_STATUS);
 const adjustRoute = refusingRoute(ADJUST_STATUS);
 
-export function createEconomyRouter({ economyService, bankService = null, displayLearners = () => [], logger = console }) {
+export function createEconomyRouter({ economyService, bankService = null, rewardEvents = null, displayLearners = () => [], logger = console }) {
   if (!economyService) throw new Error('createEconomyRouter requires economyService');
   const router = express.Router();
+
+  router.get('/events', asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      const scope = resolveRewardScope(req, { operation: '/economy/events',
+        displayLearners: req.screen?.shared ? await displayLearners() : [] });
+      if (!rewardEvents) return res.sendStatus(503);
+      res.json(await rewardEvents.read({ scope, after: req.query.after }));
+    } catch (error) {
+      if ([400, 401, 403, 503].includes(error.status)) return res.sendStatus(error.status);
+      throw error;
+    }
+  }));
 
   router.get('/users/:userId/wallet', asyncHandler(async (req, res) => {
     res.json(await economyService.getBalance(req.params.userId));

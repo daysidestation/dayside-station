@@ -32,6 +32,32 @@ permissions:
 - {"id": "economy.write", "label": "Spend, move and save your own coins", "serviceId": "economy", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
 components:
   schemas:
+    RewardEvent:
+      type: object
+      additionalProperties: false
+      required: [id, type, subjects, contexts, ruleId, week, occurredAt]
+      properties:
+        id: {type: string, minLength: 1}
+        type: {enum: [silver.earned, gold.received, gem.leading, gem.won, gem.shared, pearl.progressed, pearl.earned, medallion.earned, trophy.unlocked, week.settled]}
+        subjects: {type: array, minItems: 1, uniqueItems: true, items: {type: string}}
+        contexts: {type: array, minItems: 1, uniqueItems: true, items: {enum: [earnings, fitness, piano, school, arcade]}}
+        ruleId: {type: string}
+        week: {type: string, format: date}
+        occurredAt: {type: string, format: date-time}
+        amount: {type: number, exclusiveMinimum: 0}
+        delta: {type: number, exclusiveMinimum: 0}
+        resultRef: {type: string}
+        transactionRef: {type: string}
+      allOf:
+      - oneOf: [{required: [amount]}, {required: [delta]}]
+      - oneOf: [{required: [resultRef]}, {required: [transactionRef]}]
+    RewardEvents:
+      type: object
+      additionalProperties: false
+      required: [events, cursor]
+      properties:
+        events: {type: array, items: {"$ref": "#/components/schemas/RewardEvent"}}
+        cursor: {type: string, minLength: 1}
     RewardsView:
       type: object
       additionalProperties: false
@@ -2493,3 +2519,67 @@ operations:
       "503": *response11
       "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "doc is required", "code": "BAD_REQUEST"}}, "INVALID_EARN_RULES-1": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"doc": {"type": "object", "properties": {"currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["unit", "school-activity", "section-day", "section-week", "day-met", "week-met", "ring-threshold", "ring-contest", "debrief-day", "debrief-week", "ring-days", "activity-days", "activity-contest", "milestone", "activity-variety"]}, "label": {"type": "string"}, "match": {"type": "object"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object", "properties": {"silver": {"type": "integer"}, "gems": {"type": "integer"}}, "required": []}]}, "rate": {"type": "object"}, "thresholds": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "kind"]}}}, "required": ["rules"]}}, "required": ["doc"]}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}]}}}}}}}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/economy/events"
+  variant: ""
+  operationId: "economy.events.get"
+  action: "earnings.roster.rewards.read"
+  access: protected
+  registeredDispatch: {owner: earnings, kind: data, projectionId: earnings.roster.rewards.read.response}
+  http:
+    description: >-
+      Recover authorized reward changes after an economy-rewards notification or reconnect.
+      Omitted, expired (24 hours) and evicted cursors return an empty page with a fresh cursor.
+      A different actor, subject or context is forbidden. Use learnerId for verified self access.
+      Displays receive only approved Silver and contextual standings. Progress is the net increase
+      since the cursor. Evidence without a timestamp uses the observation time.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: context, in: query, schema: {enum: [earnings, fitness, piano, school, arcade]}, example: fitness, required: false}
+    - {name: learnerId, in: query, schema: {type: string}, example: kid, required: false}
+    - {name: after, in: query, schema: {type: string, minLength: 1, maxLength: 128}, example: cursor, required: false}
+    responses:
+      "200":
+        description: Authorized events and next watermark
+        content:
+          application/json:
+            schema: {"$ref": "#/components/schemas/RewardEvents"}
+            examples:
+              initial: {value: {events: [], cursor: next}}
+              replay:
+                value:
+                  events: [{id: payment-2, type: silver.earned, subjects: [kid], contexts: [fitness], ruleId: rings, week: "2026-12-28", occurredAt: "2026-12-29T10:00:00Z", amount: 2, transactionRef: payment-2}]
+                  cursor: later
+      "400": {description: Invalid cursor, content: {text/plain: {schema: {type: string}, example: Bad Request}}}
+      "401": *response5
+      "403": *response2
+      "500": *response3
+      "503": *response6
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/economy/events"
+  variant: ""
+  operationId: "economy.events.head"
+  action: "earnings.roster.rewards.read"
+  access: protected
+  registeredDispatch: {owner: earnings, kind: data, projectionId: earnings.roster.rewards.read.response}
+  http:
+    description: >-
+      Recover authorized reward changes after an economy-rewards notification or reconnect.
+      Omitted, expired (24 hours) and evicted cursors return an empty page with a fresh cursor.
+      A different actor, subject or context is forbidden. Use learnerId for verified self access.
+      Displays receive only approved Silver and contextual standings. Progress is the net increase
+      since the cursor. Evidence without a timestamp uses the observation time.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: context, in: query, schema: {enum: [earnings, fitness, piano, school, arcade]}, example: fitness, required: false}
+    - {name: learnerId, in: query, schema: {type: string}, example: kid, required: false}
+    - {name: after, in: query, schema: {type: string, minLength: 1, maxLength: 128}, example: cursor, required: false}
+    responses:
+      "200": *response21
+      "400": {description: Invalid cursor}
+      "401": *response22
+      "403": *response23
+      "500": *response24
+      "503": *response25

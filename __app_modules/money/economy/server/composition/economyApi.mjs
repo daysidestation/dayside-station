@@ -100,7 +100,9 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   market.bind({ weekTerms });
   // Each week's contest winners, recorded before anyone is paid. One instance:
   // the preview and the payout must share its write queue.
-  const contestResults = new YamlContestResultsStore({ configService, clock, logger });
+  let rewardEvents;
+  const contestResults = new YamlContestResultsStore({ configService, clock, logger,
+    onDecided: () => rewardEvents?.contestDecided() });
   if (ledgerStore === 'journal') market.jobs?.useContestResults?.(contestResults);
   // The bank names payout lines from the current week's preview, which is
   // built later (the earnings runtime); until it binds a source, the ruleset
@@ -123,15 +125,23 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   // Late-bound for the same reason as `rewardFor`: null until the runtime binds it.
   let earningsQuote = null;
   const displayLearners = () => earningsQuote?.displayLearners?.() ?? [];
+  const router = createEconomyRouter({ economyService, bankService, displayLearners, logger,
+    rewardEvents: { read(args) {
+      if (!rewardEvents) throw Object.assign(new Error('Rewards unavailable'), { status: 503 });
+      return rewardEvents.read(args);
+    } },
+  });
+  router.use('/market', market.router);
   return {
     economyService, earnRulesService, weekTerms, contestResults, bankService, configProjection, studyCalendar, ledgerStore,
+    useRewardEvents(service) { rewardEvents = service; },
     useEvidenceLabels(fn) { evidenceLabels = typeof fn === 'function' ? fn : null; },
     useSheetRewards(fn) { sheetRewards = typeof fn === 'function' ? fn : null; },
     rewardFor: async (args) => (sheetRewards ? sheetRewards(args) : null),
     useEarningsQuote(service) { earningsQuote = service && typeof service.quote === 'function' ? service : null; },
     earningsQuote: () => earningsQuote,
     market,
-    router: (() => { const r = createEconomyRouter({ economyService, bankService, displayLearners, logger }); r.use('/market', market.router); return r; })(),
+    router,
   };
 }
 

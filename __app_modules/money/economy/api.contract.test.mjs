@@ -14,6 +14,7 @@ import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { verifyRegisteredOwnerContract } from '../../../tests/_lib/api-contract/verifyOwnerContract.mjs';
+import { createRewardEvents } from './server/application/rewardEvents.mjs';
 import { createEconomyApi } from './server/composition/economyApi.mjs';
 import { createEarningsRouter } from './server/api/earnings.mjs';
 import { EarningsPreviewService } from './server/application/EarningsPreviewService.mjs';
@@ -61,7 +62,7 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
     getUserProfile: id => members.some(m => m.storageKey === id) ? { id, display_name: id } : null,
     getUserDir: id => join(dir, id), getHouseholdPath: rel => join(dir, rel),
   };
-  let api, rt, rewardsBoard;
+  let api, rt, rewardsBoard, panel;
   const catalog = new ActionCatalog([]);
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members }) } });
   const grants = [];
@@ -91,6 +92,8 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
       const workoutEarnings = new WorkoutEarningsService({ preview, economy: api.economyService, config: api.configProjection, rewardsBoard, logger });
       rt.bindAdmin({ earnRules: api.earnRulesService, earningsPreview: preview });
       api.useEarningsQuote(preview);
+      api.useRewardEvents(createRewardEvents({ board: rewardsBoard, economy: api.economyService, config: api.configProjection,
+        contestResults: api.contestResults, clock: () => now }));
       const app = express().set('trust proxy', 'loopback');
       app.use(express.json(), (req, _res, next) => {
         req.householdId = 'home';
@@ -102,7 +105,7 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
         }
         next();
       });
-      const panel = { id: 'panel', kind: 'device', householdId: 'home', credentialId: 'key', version: 1,
+      panel = { id: 'panel', kind: 'device', householdId: 'home', credentialId: 'key', version: 1,
         grants: sharedScreen.sharedScreenGrants('panel', [{ id: 'school', act: false }, { id: 'fitness', act: false }]) };
       const station = roomAccess({ sharedScreen, registry: { verifyStation: () => panel }, installationHousehold: 'home', scopedAuth: runtime });
       app.use('/api/v1', (req, res, next) => req.authIdentity ? next() : station(req, res, next));
@@ -118,7 +121,7 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
         scope: descriptor.scope === 'person' ? 'self' : 'household', grantee: { kind: 'account', id: member.accountId } });
     }
   }
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 112 });
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 114 });
   expect(compiled.permissions).toHaveLength(28);
   expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
     .toEqual(['earnings.rules.read', 'economy.market.status.read']);
@@ -141,7 +144,7 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
     }
     return res.body;
   };
-  return { api, rt, call, invoke, grants, compiled, rewardsBoard, printing, file, dir, actor: id => { actor = id; },
+  return { api, rt, call, invoke, grants, compiled, rewardsBoard, panel, printing, file, dir, actor: id => { actor = id; },
     current: value => { current = value; }, signed: value => { signed = value; }, advance: ms => { now = new Date(now.getTime() + ms); } };
 }
 
@@ -549,4 +552,28 @@ it('denies a teacher initiating withdrawal from a funded learner wallet before c
   expect(f.printing.attempts).toBe(0);
   f.actor('kid');
   await f.call.post(market + '/intents').send(withdrawal).expect(200);
+});
+
+it('checks event grants, cursor binding and committed deltas at the mounted route', async () => {
+  const f = await fixture();
+  const path = economy + '/events';
+  await f.call.get(path).expect(403);
+  const own = path + '?learnerId=kid&context=fitness';
+  const initial = await f.invoke('get', own);
+  expect(initial.events).toEqual([]);
+  await f.call.head(own).expect(200);
+  await f.call.get(path + '?learnerId=other').expect(403);
+  await f.api.economyService.mint('kid', { kind: 'earn', source: 'payout', currency: 'silver', amount: 2, ref: 'sample',
+    ruleId: 'sample', meta: { kind: 'ring-threshold', earnedWeek: '2026-11-23' } });
+  const recovered = await f.invoke('get', own + '&after=' + initial.cursor);
+  expect(recovered.events).toMatchObject([{ type: 'silver.earned', amount: 2, subjects: ['kid'] }]);
+  f.actor('parent');
+  await f.call.get(path + '?context=fitness&after=' + initial.cursor).expect(403);
+  f.actor(null);
+  const station = { 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=test' };
+  const before = (await f.call.get(own).set(station).expect(200)).body;
+  await f.call.get(path + '?context=piano').set(station).expect(403);
+  await f.call.get(own + '&after=' + initial.cursor).set(station).expect(403);
+  f.panel.grants = sharedScreen.sharedScreenGrants('panel', [{ id: 'school', act: false }]);
+  await f.call.get(own + '&after=' + before.cursor).set(station).expect(403);
 });

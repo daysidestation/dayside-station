@@ -1,0 +1,146 @@
+import { sha256Text } from '#system/utils/sha256.mjs';
+import { uuid } from '#system/utils/id.mjs';
+import { rewardContexts } from '../domain/earnings/rewards.mjs';
+
+// No durable delivery log. A cursor names an immutable, bounded comparison
+// point over committed evidence. Restart, eviction and expiry start silently.
+const DAY = 86_400_000;
+const MAX_CURSORS = 512;
+const digest = (...parts) => sha256Text(JSON.stringify(parts));
+const refuse = status => { throw Object.assign(new Error('Reward events unavailable'), { status }); };
+const sorted = values => [...new Set(values)].sort();
+
+function activityContexts(row) {
+  const activity = row?.match?.activity ?? row?.activity;
+  if (activity || row?.award?.group) return rewardContexts(activity, row.award?.group);
+  if (row?.kind?.startsWith('ring-')) return ['fitness'];
+  return row?.kind ? ['school'] : [];
+}
+
+function payments(entries, learnerId, week, rules, add, privateGold, personal) {
+  for (const entry of entries) {
+    const { id, delta, at, currency, meta, source, kind } = entry;
+    if (!id || !(delta > 0) || !Number.isFinite(Date.parse(at))) continue;
+    const links = meta?.market?.links;
+    const close = source === 'week-close' && kind === 'convert' && meta?.weekId;
+    const payout = source === 'payout' && ['earn','prize'].includes(kind);
+    const direct = kind === 'earn' && !['market', 'pass'].includes(source);
+    const ruleId = entry.ruleId ?? links?.ruleId ?? entry.action ?? source;
+    const contexts = activityContexts(rules.get(ruleId) ?? meta);
+    const base = { subjects: [learnerId], ruleId, week: meta?.earnedWeek ?? meta?.weeklyAward?.week ?? meta?.weekId ?? links?.week ?? week,
+      occurredAt: at, transactionRef: id, amount: delta };
+    if (currency === 'silver' && (payout || direct)) {
+      add({ ...base, contexts, type: 'silver.earned', id });
+    } else if (currency === 'pearls' && personal && payout) {
+      add({ ...base, contexts, type: 'pearl.earned', id });
+    } else if (currency === 'gold' && privateGold && (close || payout || links?.award)) {
+      // A journal posting can credit two wallet owners under the same id.
+      add({ ...base, contexts, type: 'gold.received', id: digest(id, learnerId) });
+      if (close) add({ ...base, contexts: [], type: 'week.settled', id: digest('close', id, learnerId) });
+    }
+  }
+}
+
+async function snapshot({ data, economy, contestResults, scope, now, previous }) {
+  const { week, learners, rules, details, at } = data;
+  const personal = scope.fields.includes('rewards');
+  const allowed = new Set(learners.filter(l => scope.subjects.includes(l.learnerId)).map(l => l.learnerId));
+  const byRule = new Map(rules.map(rule => [rule.id, rule]));
+  const events = new Map();
+  const counts = new Map(previous?.week === week ? previous.counts : []);
+  const add = event => {
+    if (!event.subjects.length || !event.subjects.every(id => allowed.has(id))) return;
+    const contexts = ['earnings', ...event.contexts].filter(c => scope.contexts.includes(c));
+    if (contexts.length) events.set(event.id, { ...event, contexts });
+  };
+  function result(type, subjects, ruleId, contexts, key, value = { amount: 1 }, day = week, occurredAt = new Date(at).toISOString()) {
+    const resultRef = digest(day, subjects, ruleId, key);
+    add({ id: digest(type, resultRef), type, subjects, contexts, ruleId, week: day, occurredAt, resultRef, ...value });
+  }
+  for (const learner of learners) {
+    const id = learner.learnerId;
+    if (!allowed.has(id)) continue;
+    for (const line of learner.lines ?? []) {
+      if (!byRule.has(line.ruleId)) byRule.set(line.ruleId, line);
+      if (!personal || line.kind !== 'milestone' || line.status !== 'earned' || line.priced?.reward?.pearls) continue;
+      for (const item of line.evidence ?? []) {
+        if (item.state === 'paid' && item.key != null) {
+          result('trophy.unlocked', [id], line.ruleId, activityContexts(line), item.key);
+        }
+      }
+    }
+    if (personal) {
+      for (const item of learner.certifications ?? []) {
+        if (item.key && item.day) result('medallion.earned', [id], 'medallions-' + item.level, ['piano'], item.key);
+      }
+      for (const goal of details.goals.get(id) ?? []) {
+        if (!Number.isFinite(goal.progress) || goal.state === 'indeterminate') continue;
+        const key = digest(id, goal.ruleId);
+        const delta = goal.progress - (counts.get(key) ?? 0);
+        counts.set(key, goal.progress);
+        if (delta > 0) result('pearl.progressed', [id], goal.ruleId, goal.contexts, goal.progress, { delta });
+      }
+    }
+    if (economy.hasUser?.(id) === false) continue;
+    const entries = await economy.getHistory(id, { since: new Date(now - DAY * 2).toISOString() });
+    payments(entries, id, week, byRule, add, scope.fields.includes('gold'), personal);
+  }
+  if (personal || scope.fields.includes('standings')) {
+    const contests = new Map(details.contests.map(c => [c.ruleId, c]));
+    // Sunday closes can arrive after Monday's study boundary.
+    for (const day of [week, new Date(Date.parse(week) - DAY * 7).toISOString().slice(0, 10)]) {
+      const records = await contestResults.week(day);
+      for (const [ruleId, row] of Object.entries(records)) {
+        if (!row.contest || !row.winners?.length || !Number.isFinite(Date.parse(row.at))) continue;
+        const subjects = sorted(row.winners);
+        const contexts = contests.get(ruleId)?.contexts ?? activityContexts(byRule.get(ruleId));
+        result(subjects.length > 1 ? 'gem.shared' : 'gem.won', subjects, ruleId, contexts, row.contest, { amount: 1 }, day, row.at);
+      }
+      if (day !== week) continue;
+      for (const contest of contests.values()) {
+        if (contest.status !== 'pending' || records[contest.ruleId]) continue;
+        const subjects = sorted(contest.leaderIds);
+        result('gem.leading', subjects, contest.ruleId, contest.contexts, contest.contestId);
+      }
+    }
+  }
+  return { events, counts, week };
+}
+
+export function createRewardEvents({ economy, config, board, contestResults, clock = () => new Date(), onChanged }) {
+  const watermarks = new Map();
+  function notify() {
+    if (config.catalog().mode === 'live') onChanged?.();
+  }
+  async function read({ scope, after }) {
+    if (after !== undefined && (typeof after !== 'string' || !after || after.length > 128)) refuse(400);
+    const now = clock().getTime();
+    const binding = digest(scope.household, scope.actor?.id, scope.screen, sorted(scope.subjects), sorted(scope.contexts), scope.actions);
+    const old = watermarks.get(after);
+    if (old && old.binding !== binding) refuse(403);
+    const live = config.catalog().mode === 'live';
+    const previous = live && old?.live && old.expires > now && old.revision === scope.revision ? old : null;
+    const data = live && await board.eventEvidence();
+    if (live && !data?.week) refuse(503);
+    const current = live ? await snapshot({ data, economy, contestResults, scope, now, previous }) : null;
+    // Never mutate a prior watermark. Repeating the same request is safe
+    // even when a response is lost, and missing evidence cannot replay ids.
+    const seen = new Map(previous?.seen);
+    const events = [];
+    for (const [id, event] of current?.events ?? []) {
+      if (previous && !seen.has(id)) events.push(event);
+      seen.set(id, now);
+    }
+    for (const [id, time] of seen) if (time < now - DAY) seen.delete(id);
+    const cursor = uuid();
+    if (watermarks.size >= MAX_CURSORS) watermarks.delete(watermarks.keys().next().value);
+    watermarks.set(cursor, { binding, live, expires: now + DAY, revision: scope.revision,
+      seen, week: current?.week, counts: current?.counts });
+    return { events: events.sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id)), cursor };
+  }
+  function contestDecided() {
+    board?.invalidate('contest-decided');
+    notify();
+  }
+  return { read, notify, contestDecided };
+}

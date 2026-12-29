@@ -382,6 +382,9 @@ export function policyForHttp(method, path) {
       && ['adjust', 'deposit', 'earn'].includes(detail) && path.endsWith('/' + detail)) {
     return policy(family, kind, { action: 'economy.issuer.' + detail, authority: 'admin' });
   }
+  if (read && path === '/api/v1/economy/events') {
+    return policy('earnings', kind, { id: 'earnings.roster.rewards.read', authority: 'admin' });
+  }
   if (family === 'earnings' && read) {
     if (group === 'rules' && !route) return policy(family, kind, { action: 'earnings.rules' });
     if (group === 'rewards' && !route) return policy(family, kind, { id: 'earnings.roster.rewards.read', authority: 'admin' });

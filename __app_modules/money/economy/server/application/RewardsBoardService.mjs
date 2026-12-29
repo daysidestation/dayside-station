@@ -113,6 +113,14 @@ export class RewardsBoardService {
     return structuredClone((await this.#read({ week, fresh: false, mode })).roster);
   }
 
+  // Application-only evidence, including non-enumerable certification keys.
+  async eventEvidence() {
+    const mode = this.#config.catalog().mode;
+    if (mode !== 'live') return null;
+    const { roster, board, details, ruleset, at } = await this.#read({ week: null, fresh: false, mode });
+    return { week: board.week, learners: roster.learners, details, rules: ruleset.rules, at };
+  }
+
   // Keep the shared evidence private. Every response is derived anew using
   // the subjects and fields admitted for this request.
   async view({ scope, learnerId = null, week = null, fresh = false }) {
