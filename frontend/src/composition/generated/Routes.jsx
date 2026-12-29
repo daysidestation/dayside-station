@@ -20,7 +20,7 @@ const ShowrunnerApp = React.lazy(() => import("../../../../__app_modules/househo
 const StudyApp = React.lazy(() => import("../../../../__app_modules/learning/study/browser/StudyApp.jsx"));
 const FitnessApp = React.lazy(() => import("../../../../__app_modules/wellness/fitness/browser/kiosk.mjs"));
 
-export function registeredRoutes({StationEntry}) {
+export function registeredRoutes({InstructApp, StationEntry}) {
   return <>
     <Route path="/home" element={<PhoneServiceAuth><RouteActivity appId="home"><HomeApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/admin/*" element={<AuthGate app="admin"><RouteActivity appId="admin"><AdminApp /></RouteActivity></AuthGate>} />
@@ -42,6 +42,7 @@ export function registeredRoutes({StationEntry}) {
     <Route path="/showrunner" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/showtime" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/study" element={<PhoneServiceAuth><RouteActivity appId="study"><StudyApp /></RouteActivity></PhoneServiceAuth>} />
+    <Route path="/instruct" element={<AuthGate app="admin" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
     <Route path="/" element={<StationEntry />} />
   </>;
 }

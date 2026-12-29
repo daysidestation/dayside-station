@@ -11,6 +11,7 @@ approve('ConnectApp', 'ConnectApp');
 approve('PhoneServiceAuth', null, 'phone');
 approve('FeedApp', 'FeedApp');
 approve('Navigate', 'Navigate');
+approve('AuthGate:admin:scopedOnly=true:legacy=default:InstructApp', 'InstructApp', 'admin', true);
 approve('AuthGate:auto:scopedOnly=false:legacy=React.Fragment:AutoApp', 'AutoApp', 'auto');
 approve('AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp', 'FinanceApp', 'finance');
 approve('AuthGate:admin:scopedOnly=false:legacy=default:AdminApp', 'AdminApp', 'admin');
@@ -80,7 +81,7 @@ export function renderRoutes(experiences, operations) {
           element = '<RouteActivity appId=' + attribute(activityId) + '>' + element + '</RouteActivity>';
         if (gate === 'phone') element = '<PhoneServiceAuth>' + element + '</PhoneServiceAuth>';
         else if (gate) {
-          const extra = gate === 'settings' ? ' scopedOnly' :
+          const extra = gate === 'settings' || name === 'InstructApp' ? ' scopedOnly' :
             gate === 'admin' ? '' : ' LegacyBoundary={React.Fragment}';
           element = '<AuthGate app=' + attribute(gate) + extra + '>' + element + '</AuthGate>';
         }

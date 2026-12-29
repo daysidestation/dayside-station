@@ -1,0 +1,16 @@
+[
+  {
+    "id": "instruct.today.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/today","variant":"","operationId":"instruct.today.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/today","variant":"","operationId":"instruct.today.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  }
+]

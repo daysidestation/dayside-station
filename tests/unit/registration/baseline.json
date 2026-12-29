@@ -799,6 +799,13 @@
       "render": "SetupCheck>PhoneServiceAuth"
     },
     {
+      "operation": "/instruct",
+      "operationId": "browser.instruct",
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "SetupCheck>AuthGate:admin:scopedOnly=true:legacy=default:InstructApp"
+    },
+    {
       "operation": "/invite/:token",
       "operationId": "browser.invite.token",
       "surfaceId": "public",
@@ -1194,7 +1201,8 @@
     "/party-games/host/:sessionId": "party-games",
     "/party-games/verify/:sessionId": "party-games-verify",
     "/setup": "setup",
-    "/invite/:token": "invite"
+    "/invite/:token": "invite",
+    "/instruct": "instruct"
   },
   "targets": {
     "StationEntry": "/admin",
@@ -1282,7 +1290,8 @@
         "media",
         "notes",
         "showrunner",
-        "study"
+        "study",
+        "instruct"
       ],
       "switcher": [
         "station",
@@ -1297,7 +1306,8 @@
         "media",
         "notes",
         "showrunner",
-        "study"
+        "study",
+        "instruct"
       ],
       "sessionState": "signed-in",
       "adminScope": "[\"house\",\"a\",\"p\",\"s\"]",
@@ -1391,6 +1401,13 @@
           "href": "/study",
           "description": "Read or listen to your next lesson.",
           "icon": "IconBooks"
+        },
+        {
+          "id": "instruct",
+          "label": "Instruct",
+          "href": "/instruct",
+          "description": "Check today’s learners and open Teacher.",
+          "icon": "IconChalkboard"
         }
       ]
     },

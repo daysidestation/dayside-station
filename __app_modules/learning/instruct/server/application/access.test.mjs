@@ -1,0 +1,43 @@
+import { it, expect, vi } from 'vitest';
+import { authorize } from './access.mjs';
+import { ReadToday } from './usecases/ReadToday.mjs';
+import { SchoolRead } from '../adapters/SchoolRead.mjs';
+
+const identity = {
+  householdId: 'home', actor: { kind: 'account', id: 'adult' },
+  membership: { householdId: 'home', accountId: 'adult', active: true, ageClass: 'adult', roles: ['owner'] },
+  session: { id: 'session' }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }],
+};
+const target = { householdId: 'home', now: 1 };
+const action = 'instruct.today.read';
+
+it('requires a verified current adult owner or admin in the target household', () => {
+  expect(authorize(identity, action, target)).toBe('allow');
+  expect(authorize(identity, 'instruct.write', target)).toBe('deny');
+  expect(authorize(identity, action, { ...target, now: 100 })).toBe('deny');
+  for (const change of [
+    { actor: { kind: 'device', id: 'adult' } }, { householdId: 'other' }, { session: null }, { evidence: [] },
+    ...[{ accountId: 'other' }, { householdId: 'other' }, { active: false }, { ageClass: 'teen' }, { roles: ['teacher'] }]
+      .map(fields => ({ membership: { ...identity.membership, ...fields } })),
+  ]) expect(authorize({ ...identity, ...change }, action, target)).toBe('deny');
+});
+
+it('rejects even a verified admin of another household before calling School', async () => {
+  const today = vi.fn(async () => ({ roster: [] }));
+  const read = new ReadToday({ householdId: 'other', clock: () => 1, school: { today } });
+  await expect(read.execute({ identity, householdId: 'home' })).rejects.toMatchObject({ code: 'instruct_denied' });
+  expect(today).not.toHaveBeenCalled();
+});
+
+it('never attaches another study day or another learner’s results', async () => {
+  const directory = { listLearners: vi.fn(() => [{ id: 'a', name: 'Sam' }, { id: 'b', name: 'Pat' }]) };
+  const completion = { execute: vi.fn()
+    .mockResolvedValueOnce({ learnerId: 'a', studyDate: '2026-12-27', state: 'complete' })
+    .mockResolvedValueOnce({ learnerId: 'a', studyDate: '2026-12-28', state: 'complete' }) };
+  const school = new SchoolRead({ householdId: 'home', directory, completion, studyDay: () => '2026-12-28' });
+  await expect(school.today({ ...target, householdId: 'other' })).rejects.toMatchObject({ name: 'InfrastructureError' });
+  expect(directory.listLearners).not.toHaveBeenCalled();
+  expect(await school.today(target)).toEqual({
+    studyDay: '2026-12-28', roster: [{ name: 'Sam', state: null }, { name: 'Pat', state: null }],
+  });
+});

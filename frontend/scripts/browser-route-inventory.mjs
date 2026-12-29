@@ -169,7 +169,7 @@ function validAdapter(path, name) {
   if (['SchoolDeepLinkRedirect', 'TeacherNextRedirect'].includes(name))
     return imported(path, name, null, null, './routeRedirects.jsx', name);
   if (['StationEntry', 'ScreenRoute'].includes(name)) return binding.path.isFunctionDeclaration();
-  return ['PersonalSessions', 'TeacherConsoleRoute'].includes(name) && binding.path.isVariableDeclarator();
+  return ['PersonalSessions', 'TeacherConsoleRoute', 'InstructApp'].includes(name) && binding.path.isVariableDeclarator();
 }
 
 function shorthand(node) {

@@ -1,0 +1,39 @@
+.instruct .ds-chrome__actions .ds-chrome-account__button { min-height: 44px; }
+
+.instruct .instruct-day {
+  max-width: 32rem;
+  margin: clamp(.5rem, 3vh, 2rem) auto;
+  color: var(--ds-text-high);
+  font: 1.0625rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+
+  h2 { margin: 0; font: 700 clamp(2rem, 6vw, 2.625rem)/1.18 Georgia, serif; }
+  time, li span { color: var(--ds-text-mid); }
+  h3 { margin: 2rem 0 .5rem; font-size: 1.125rem; }
+  ul { margin: 0 0 .5rem; padding: 0; }
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    strong { flex: 0 1 45%; }
+    gap: .25rem 1rem;
+    border-top: 1px solid var(--ds-border);
+    padding: 1rem 0;
+  }
+  a, button {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    width: fit-content;
+    min-height: 46px;
+    padding: 0;
+    color: var(--ds-accent);
+    background: none;
+    border: 0;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    cursor: pointer;
+    &:focus-visible { outline: 3px solid; outline-offset: 2px; }
+  }
+}

@@ -60,12 +60,13 @@ export function useAppLauncher(app) {
     if (!identified) sessionState = 'unavailable';
   }
 
-  // AuthGate controls only these three apps. Phone services check sign-in on demand.
+  // AuthGate controls administrator and finance entries. Phone services check sign-in on demand.
   function available({ id, href }) {
     if (featuresOff.some(feature => feature.pages?.some(page => isUnder(href, page)))) return false;
-    if (!['admin', 'auto', 'finance'].includes(id)) return true;
+    if (id === 'instruct' && !scoped) return false;
+    if (!['admin', 'auto', 'finance', 'instruct'].includes(id)) return true;
     if (sessionState !== 'signed-in') return false;
-    const grant = !scoped && id === 'auto' ? 'admin' : id;
+    const grant = id === 'instruct' || (!scoped && id === 'auto') ? 'admin' : id;
     return access.apps?.includes(grant) && !access.stepUpApps?.includes(grant);
   }
 

@@ -1,0 +1,71 @@
+version: 1
+owner: __app_modules/learning/instruct
+permissions:
+- id: instruct.today.read
+  label: See today's learners and completion
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+operations:
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/today
+  variant: ""
+  operationId: instruct.today.get
+  action: instruct.today.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.today.read.response}
+  http:
+    description: View School completion for the current study day.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Household learners and their current School states
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [studyDay, roster]
+              properties:
+                studyDay: {type: string, format: date}
+                roster:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [name, state]
+                    properties:
+                      name: {type: string}
+                      state: {enum: [complete, incomplete, indeterminate, no_work_today, null]}
+            examples:
+              sample:
+                value: {studyDay: '2026-12-28', roster: [{name: Sam, state: complete}]}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/today
+  variant: ""
+  operationId: instruct.today.head
+  action: instruct.today.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.today.read.response}
+  http:
+    description: Check access to the current School study day.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Study day available}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}

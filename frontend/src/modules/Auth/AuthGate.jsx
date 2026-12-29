@@ -95,7 +95,9 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
     }
     return <ScopedGate key={householdId} app={app} householdId={householdId} renderOffline={renderOffline} methods={methods} asked={asked}>{children}</ScopedGate>;
   }
-  if (scopedOnly) return <AuthFrame page><DetailedAccessOff detail="Your own list of sign-ins opens here once scoped sign-in is turned on for the server. Until then, an administrator can see and end sign-ins in Admin, under Sessions.">
+  if (scopedOnly) return <AuthFrame page><DetailedAccessOff detail={app === 'admin'
+    ? 'Instruct requires scoped sign-in. Ask your administrator to enable it.'
+    : 'Your own list of sign-ins opens here once scoped sign-in is turned on for the server. Until then, an administrator can see and end sign-ins in Admin, under Sessions.'}>
     <a href="/">Available apps</a>
   </DetailedAccessOff></AuthFrame>;
   const access = context.data.browserAccess;

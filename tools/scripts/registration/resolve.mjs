@@ -59,6 +59,9 @@ const shellFiles = {
 };
 
 export function shellTarget(path, file, role) {
+  if (path === '__app_modules/learning/instruct/manifest.mjs' && role === 'entry'
+      && file === '@shell/composition/instruct.jsx')
+    return 'frontend/src/composition/instruct.jsx';
   if (path === '__app_modules/learning/school/manifest.mjs') {
     if (role === 'launch.entry' && file === '@shell/participants/LessonApp.jsx')
       return 'frontend/src/composition/participants/LessonApp.jsx';

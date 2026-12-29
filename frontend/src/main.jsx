@@ -90,6 +90,7 @@ preload?.().catch(() => { /* the route's own lazy import surfaces the failure (c
 if (!station) prefetchScreenConfig(window.location.pathname);
 // Lazy: the teacher console is a parent's phone surface — its module and
 // styles must not ride in the bundle every kiosk loads.
+const InstructApp = React.lazy(() => import('./composition/instruct.jsx'));
 const TeacherConsole = React.lazy(() => import("./composition/school/teacher.jsx"));
 const GamingApp = React.lazy(() => import('./Apps/GamingApp.jsx'));
 const GamePresentationHarness = React.lazy(() => import('./dev/GamePresentationHarness/GamePresentationHarness.jsx'));
@@ -230,7 +231,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route element={<BrowserAppViewport />}>
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
           {/* Calls retain Home Line’s house-network/VPN boundary, including the native /call shortcut. */}
-          {registeredRoutes({ StationEntry })}
+          {registeredRoutes({ InstructApp, StationEntry })}
           <Route path="/scan" element={<PhoneServiceAuth><RouteActivity appId="scan"><PhoneScanPage /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} /></PhoneServiceAuth>} />
           <Route path="/share/screen" element={<PhoneServiceAuth><RouteActivity appId="share-screen"><ScreenShare /></RouteActivity></PhoneServiceAuth>} />
