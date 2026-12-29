@@ -13,10 +13,12 @@ import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useFeedWorkspace } from "../FeedWorkspaceContext.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
+import { feedQueueOwner, listOfflineEditions } from '../offline/feedOfflineStore.js';
+import ReaderBulkDialog from './ReaderBulkDialog.jsx';
+import { useReaderMenu } from './useReaderMenu.jsx';
 import ReaderSidebar from "./ReaderSidebar.jsx";
 import ArticleRow from "./ArticleRow.jsx";
 import { useVirtualFeedWindow } from "../Scroll/hooks/useVirtualFeedWindow.js";
-import { listOfflineEditions } from "../offline/feedOfflineStore.js";
 import "./Reader.scss";
 import { Button } from '@/lib/ui/Button.jsx';
 
@@ -216,6 +218,8 @@ function smartGroup(articles, isFiltered) {
 export default function Reader() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { getSnapshot, setSnapshot, refreshSummary, getLastVisit, markVisited, mutateItems, applyPendingMutations, pendingItemOperations, itemSyncRevision, checkpoints } = useFeedWorkspace();
+  const groupMenu = useReaderMenu();
+  const [bulk, setBulk] = useState(null);
   const requestedView = searchParams.get('view') || (searchParams.get('feeds') ? 'all' : 'unread');
   const activeView = READER_VIEWS.includes(requestedView) ? requestedView : 'all';
   const feedsParam = searchParams.get('feeds') || '';
@@ -619,16 +623,15 @@ export default function Reader() {
     });
   };
 
-  // Mark all articles in a group as read
-  const handleMarkGroupRead = async (groupArticles, triggerButton) => {
-    const unreadIds = groupArticles.filter(a => !(a.state?.isRead ?? a.isRead)).map(a => a.id);
-    if (unreadIds.length === 0) return;
-    const selected = groupArticles.filter(article => unreadIds.includes(article.id));
-    const onApply = updated => {
-      if (triggerButton?.ownerDocument.activeElement === triggerButton) focusInbox();
-      applyUpdatedItems(updated);
-    };
-    await mutateItems(selected, 'read', { onApply }).catch(() => {});
+  const markGroup = async (group, action) => {
+    const selected = group.articles.filter(item => Boolean(item.state?.isRead ?? item.isRead) !== (action === 'read'));
+    if (!selected.length) return;
+    focusInbox();
+    for (let i = 0; i < selected.length; i += 200) {
+      try {
+        if (!await mutateItems(selected.slice(i, i + 200), action, { onApply: applyUpdatedItems })) break;
+      } catch { break; }
+    }
   };
 
   // Toggle group collapse
@@ -706,6 +709,13 @@ export default function Reader() {
 
   return (
     <div className={`reader-view ${supportsSubscriptionFilters ? '' : 'reader-view--without-subscriptions'}`}>
+      {groupMenu.popup}
+      {bulk && <ReaderBulkDialog scope={bulk} onClose={() => setBulk(null)} mutateItems={mutateItems}
+        onApply={updates => {
+          const states = new Map(updates.map(item => [item.id, item.state]));
+          setArticles(rows => rows.map(row => states.has(row.id) ? { ...row, state: states.get(row.id) } : row));
+          for (const [id, state] of states) inFlightEdits.current?.set(id, state);
+        }} />}
       {drawerActive && <div className="reader-drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />}
       {supportsSubscriptionFilters && <aside
         ref={sidebarRef}
@@ -731,6 +741,14 @@ export default function Reader() {
             onToggleFeed={handleMobileToggleFeed}
             onToggleCategory={handleMobileToggleCategory}
             onClearFilters={handleMobileClearFilters}
+            onShowOnly={ids => {
+              closeDrawer();
+              setSearchParams({ view: 'all', feeds: ids.join(',') });
+            }}
+            onBulk={scope => {
+              closeDrawer();
+              setBulk({ ...scope, owner: feedQueueOwner() });
+            }}
           />
         </section>
       </aside>}
@@ -778,6 +796,7 @@ export default function Reader() {
                   <div key={row.id} ref={virtualRows.measureRef(row.id)} className="reader-virtual-row" data-feed-item-id={row.article.id}>
                     <ArticleRow
                       article={row.article}
+                      offline={activeView === 'offline'}
                       history={HISTORY_VIEWS.has(activeView)}
                       isLead={activeView === 'unread' && row.article.id === leadId}
                       isNew={!!previousVisit.current && new Date(row.article.publishedAt || row.article.published || 0).getTime() > new Date(previousVisit.current).getTime()}
@@ -793,7 +812,12 @@ export default function Reader() {
                 const isGroupCollapsed = collapsedGroups.has(group.key);
                 const unreadCount = group.articles.filter(a => !(a.state?.isRead ?? a.isRead)).length;
                 return (
-                  <div key={row.id} ref={virtualRows.measureRef(row.id)} className="reader-day-header">
+                  <div key={row.id} ref={virtualRows.measureRef(row.id)} className="reader-day-header" {...groupMenu.bind([
+                    { title: group.label },
+                    { label: isGroupCollapsed ? 'Expand group' : 'Collapse group', onSelect: () => toggleGroupCollapse(group.key) },
+                    { label: `Mark as read (${unreadCount})`, disabled: !unreadCount, onSelect: () => markGroup(group, 'read') },
+                    { label: `Mark as unread (${group.articles.length - unreadCount})`, disabled: unreadCount === group.articles.length, onSelect: () => markGroup(group, 'unread') },
+                  ])}>
                     <Button bare className="reader-group-label" onClick={() => toggleGroupCollapse(group.key)} aria-expanded={!isGroupCollapsed}>
                       <UiIcon name="chevronDown" className={`reader-group-arrow reader-chevron ${isGroupCollapsed ? 'collapsed' : ''}`} size={14} stroke={2} />
                       {group.label}
@@ -803,7 +827,7 @@ export default function Reader() {
                       <Button variant="plain" density="compact" tone="muted"
                         className="reader-mark-group-read"
                         aria-label={`Mark all read in ${group.label}`}
-                        onClick={event => handleMarkGroupRead(group.articles, event.currentTarget)}
+                        onClick={() => markGroup(group, 'read')}
                       >
                         Mark all read
                       </Button>
@@ -818,7 +842,7 @@ export default function Reader() {
               </div>
             )}
             {activeView === 'offline' && offlineItems.length === 0 && !errorMessage && (
-              <EmptyState title="No downloaded articles" hint="Open an article and choose Download to keep it on this device." />
+              <EmptyState title="No downloaded articles" hint="Open an article and choose More → Download for offline reading." />
             )}
             {activeView !== 'offline' && !importRunning && !continuation && visibleArticles.length === 0 && !errorMessage && (
               activeView === 'unread'

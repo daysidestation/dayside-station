@@ -41,7 +41,7 @@ describe('LearnCoach', () => {
   expect(projection.steps.map((step) => step.display.key)).toEqual(['Right hand', 'Left hand', 'Together', 'On your own']);
   expect(projection.steps.some((step) => step.locked)).toBe(false);
   expect(projection.steps[0]).toMatchObject({ id: stepId, state: 'current', requirement: { required_passes: 1 }, pass_count: 0, passed: false });
-  // Two rails (2026-11-24): the coin beside the steps is the unit's, the level word the ladder's.
+  // Two rails (2026-11-24): the medallion beside the steps is the unit's, the level word the ladder's.
   expect(projection.head).toBeUndefined();
  });
  it('draws a one-hand step\'s reps as that hand and keeps the circle for both hands (2026-12-03)', () => {
@@ -78,7 +78,7 @@ describe('LearnCoach', () => {
   const rhythm = segment.skills.find((skill) => skill.skill === 'rhythm');
   const drill = passageDrill(segment, rhythm);
   expect(drill.projection.steps.map((step) => step.display.key)).toEqual(['Rhythm', 'Right 50%', 'Left 50%', '50%', '70%', '85%', '100%']);
-  // Every timed step is the metronome with its speed; the hands-alone steps the hand; score tempo the gold coin.
+  // Every timed step is the metronome with its speed; the hands-alone steps the hand; score tempo the gold medallion.
   expect(drill.projection.steps.map((step) => step.display.icon != null)).toEqual([false, true, true, true, true, true, true]);
   expect(drill.projection.steps[0].requirement.required_passes).toBe(2);
   expect(drill.stepId).toBe(rhythm.key);
@@ -392,7 +392,7 @@ describe('LearnCoach', () => {
   await outcome({ ...passed, assessmentId: 'strict', verdict: { passed: false }, criteria: { completeness: 1, cleanliness: 1, placement: 0.5 } });
   expect(h.log.info).toHaveBeenLastCalledWith('piano.learn.coach.take', expect.objectContaining({ placementShare: null }));
  });
- it('hands the drill its coach rail: the passages as coins (a coin changes passage) and the ladder (it opens the board)', () => {
+ it('hands the drill its coach rail: the passages as medallions (a medallion changes passage) and the ladder (it opens the board)', () => {
   const two = createCoachPlan({ scoreId: 'score', fingerprint: 'fp', certification: OLD_SILVER_POLICY, segments: [
     { id: 'a', label: 'Segment 1', barLabel: 'Bars 1–4', inMeasure: 0, outMeasure: 3, playableParts: ['rh', 'lh'] },
     { id: 'b', label: 'Segment 2', barLabel: 'Bars 5–8', inMeasure: 4, outMeasure: 7, playableParts: ['rh', 'lh'] }] });
@@ -401,7 +401,7 @@ describe('LearnCoach', () => {
   const rail = screen.getByRole('navigation', { name: 'Passages in this piece' });
   expect(rail).toHaveClass('piano-passage-path--rail');
   expect(rail.querySelectorAll('.piano-passage-path__token')).toHaveLength(2);
-  // The coins only: no caption, no bars under a coin, no ladder or All button of the path's own.
+  // The medallions only: no caption, no bars under a medallion, no ladder or All button of the path's own.
   expect(rail.querySelector('.piano-passage-path__caption, .piano-passage-path__bars, .piano-passage-path__all, .piano-passage-path__ladder')).toBeNull();
   expect(screen.getByRole('button', { name: 'Learn A, bars 1–4' })).toHaveAttribute('aria-current', 'step');
   fireEvent.click(screen.getByRole('button', { name: 'B, bars 5–8, Not started' }));

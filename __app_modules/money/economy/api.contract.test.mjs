@@ -16,7 +16,7 @@ import { createEconomyApi } from './server/composition/economyApi.mjs';
 import { createEarningsRouter } from './server/api/earnings.mjs';
 import { EarningsPreviewService } from './server/application/EarningsPreviewService.mjs';
 import { WorkoutEarningsService } from './server/application/WorkoutEarningsService.mjs';
-import { GemBoardService } from './server/application/GemBoardService.mjs';
+import { RewardsBoardService } from './server/application/RewardsBoardService.mjs';
 import { houseId, walletId } from './server/domain/market/journal.mjs';
 import { BASE_CONFIG } from './server/testing/marketTestkit.mjs';
 
@@ -57,7 +57,7 @@ async function fixture({ journal = false, cashOut = false, chores = null, timezo
     getUserProfile: id => members.some(m => m.storageKey === id) ? { id, display_name: id } : null,
     getUserDir: id => join(dir, id), getHouseholdPath: rel => join(dir, rel),
   };
-  let api, rt, gemBoard;
+  let api, rt, rewardsBoard;
   const catalog = new ActionCatalog([]);
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members }) } });
   const grants = [];
@@ -83,8 +83,8 @@ async function fixture({ journal = false, cashOut = false, chores = null, timezo
         learners: async () => [{ id: 'kid', name: 'Kid' }, { id: 'other', name: 'Other' }],
         clock: () => now, timezone: 'UTC', logger,
       });
-      gemBoard = new GemBoardService({ preview, rules: api.earnRulesService, economy: api.economyService, config: api.configProjection, logger });
-      const workoutEarnings = new WorkoutEarningsService({ preview, economy: api.economyService, config: api.configProjection, gemBoard, logger });
+      rewardsBoard = new RewardsBoardService({ preview, rules: api.earnRulesService, economy: api.economyService, config: api.configProjection, logger });
+      const workoutEarnings = new WorkoutEarningsService({ preview, economy: api.economyService, config: api.configProjection, rewardsBoard, logger });
       rt.bindAdmin({ earnRules: api.earnRulesService, earningsPreview: preview });
       const app = express();
       app.use(express.json(), (req, _res, next) => {
@@ -99,7 +99,7 @@ async function fixture({ journal = false, cashOut = false, chores = null, timezo
       });
       app.use(economy, api.router);
       app.use(admin, rt.adminRouter);
-      app.use(earnings, createEarningsRouter({ earningsPreview: preview, earnRules: api.earnRulesService, workoutEarnings, gemBoard, logger }));
+      app.use(earnings, createEarningsRouter({ earningsPreview: preview, earnRules: api.earnRulesService, workoutEarnings, rewardsBoard, logger }));
       return app;
     },
   });
@@ -132,7 +132,7 @@ async function fixture({ journal = false, cashOut = false, chores = null, timezo
     }
     return res.body;
   };
-  return { api, rt, call, invoke, grants, compiled, gemBoard, printing, file, dir, actor: id => { actor = id; },
+  return { api, rt, call, invoke, grants, compiled, rewardsBoard, printing, file, dir, actor: id => { actor = id; },
     current: value => { current = value; }, signed: value => { signed = value; }, advance: ms => { now = new Date(now.getTime() + ms); } };
 }
 
@@ -230,15 +230,15 @@ it('validates actual earnings and market read models and their subject gates', a
     '/earn-rules/what-if', '/rollout', '/corrections', '/ledger', '/why?person=kid']) {
     await f.invoke('get', admin + path);
   }
-  for (const path of ['/preview', '/rules', '/standings', '/gems?fresh=1', '/workout/session', '/workout/session/paid']) {
+  for (const path of ['/preview', '/rules', '/standings', '/rewards?fresh=1', '/workout/session', '/workout/session/paid']) {
     await f.invoke('get', earnings + path, earnings + path.split('?')[0].replace('session', '{sessionId}'));
   }
   f.actor('kid');
   await f.invoke('get', earnings + '/preview/kid', earnings + '/preview/{learnerId}');
   await f.call.get(earnings + '/preview/other').expect(403);
-  const stats = f.gemBoard.stats();
-  await f.call.get(earnings + '/gems?fresh=1').expect(403);
-  expect(f.gemBoard.stats()).toEqual(stats);
+  const stats = f.rewardsBoard.stats();
+  await f.call.get(earnings + '/rewards?fresh=1').expect(403);
+  expect(f.rewardsBoard.stats()).toEqual(stats);
   for (const path of ['/people', '/people/kid/bank', '/status']) {
     await f.invoke('get', market + path, market + path.replace('/people/kid', '/people/{id}'));
   }
@@ -307,7 +307,7 @@ it('keeps parent proofs, grant ownership and admin draft/correction effects inde
   await f.call.head(admin + '/earn-rules').expect(400).expect(res => expect(res.text ?? '').toBe(''));
   expect(f.compiled.openApi.paths[admin + '/earn-rules'].head.responses['400'].content).toBeUndefined();
   expect(await f.invoke('get', earnings + '/rules', earnings + '/rules', undefined, 400)).toEqual(invalidRuleResult);
-  for (const path of ['/preview', '/gems?fresh=1', '/standings', '/workout/session', '/workout/session/paid']) {
+  for (const path of ['/preview', '/rewards?fresh=1', '/standings', '/workout/session', '/workout/session/paid']) {
     expect(await f.invoke('get', earnings + path, earnings + path.split('?')[0].replace('session', '{sessionId}'), undefined, 400))
       .toEqual(invalidRuleResult);
   }

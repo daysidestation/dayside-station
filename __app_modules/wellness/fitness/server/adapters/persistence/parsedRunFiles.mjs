@@ -4,7 +4,7 @@ import { createRecentFiles } from '#system/utils/recentFiles.mjs';
 
 /**
  * A loader for run files that parses each one once per change of the file
- * (mtime, size, inode): the Gem Board lists every Skyline run on each fresh
+ * (mtime, size, inode): the Rewards Board lists every Skyline run on each fresh
  * read, ~330 files and ~50 ms of YAML a time (2026-12-01). Readers get copies;
  * a failed read or parse is never kept. One entry per run on disk, with no
  * limit: a limit smaller than the log makes every full scan evict its own runs.

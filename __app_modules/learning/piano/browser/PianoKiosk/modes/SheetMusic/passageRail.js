@@ -15,7 +15,7 @@ export const NEXT_BUMP_PX = 12;
 export const PATH_REM = 6.75;
 
 // A passage's first certificate is stored as `silver` and shown as BRONZE; Silver is the join (the piece
-// played through, 2026-11-23). `joined` is a join's own state, drawn as the silver coin.
+// played through, 2026-11-23). `joined` is a join's own state, drawn as the silver medallion.
 export const STATE_WORDS = Object.freeze({ todo: 'Not started', learning: 'Partway', silver: 'Bronze', joined: 'Silver', gold: 'Gold' });
 
 /** Passage index to its letter: A…Z, then AA, AB… */
@@ -55,7 +55,7 @@ export function pathLayout(tokenCount, width) {
   return size >= TOKEN_MIN_PX ? { size: Math.min(TOKEN_MAX_PX, size), compact: false } : { size: TOKEN_MIN_PX, compact: true };
 }
 
-/** The coach rail's coins (PassagePath `variant="rail"`): a tighter link, no larger next token, about 44px. */
+/** The coach rail's medallions (PassagePath `variant="rail"`): a tighter link, no larger next token, about 44px. */
 export const RAIL_LINK_PX = 6;
 export const RAIL_TOKEN_MAX_PX = 44;
 export const RAIL_TOKEN_MIN_PX = 38;
@@ -71,9 +71,9 @@ export function railFits(tokenCount, width) { return !pathLayout(tokenCount, wid
 /**
  * What the path shows. Passages are lettered tokens, one row, left to right. A join appears only
  * once both its halves are certified, and only the next one: a socket between its halves ("A+B").
- * An earned join folds its members into one coin named for its span ("A–B"; the whole piece "All").
+ * An earned join folds its members into one medallion named for its span ("A–B"; the whole piece "All").
  * Once the piece is played through (Piece Silver) the path opens out again for Gold: passages are
- * back on their own, joined by silver links, and a Gold join folds them into a gold coin.
+ * back on their own, joined by silver links, and a Gold join folds them into a gold medallion.
  * The primary action is on the token: the coach's next unit is drawn larger; the play disc sits on
  * the target (the selected unit, else the next); `caption` names its task in child words.
  * `lap` ('silver' | 'gold') forces a lap's drawing (a ceremony holds the Silver path while it lands).
@@ -127,14 +127,14 @@ export function railModel({ segments = [], projection, selectedId = null, polish
   // The one join drawn as a socket: the target join while it is not earned, else the next available.
   const nextJoin = coachLap === 'bronze' ? null : (isJoin(next) && available(next) ? next : null) ?? joins.find(available) ?? null;
   const socket = target && isJoin(target.unit) && !earned(target.unit) ? target.unit : nextJoin;
-  // Earned joins fold into one coin, except one around the target or the socket (that would hide it).
+  // Earned joins fold into one medallion, except one around the target or the socket (that would hide it).
   const strictlyAround = (outer, inner) => inner && outer.id !== inner.id && covers(outer, inner);
   const foldable = joins.filter((join) => earned(join) && !strictlyAround(join, target?.unit) && !strictlyAround(join, socket));
   const folded = foldable.filter((join) => !foldable.some((other) => other.id !== join.id && covers(other, join)));
 
   // The seam after passage k belongs to exactly one join (the one whose left half ends there).
   const seamJoin = (k) => joins.find((join) => span(halves(join)[0] ?? join)[1] === k) ?? null;
-  // FRESHNESS (Stage 3, drawn only): a due unit's coin is dull. Its state, words and shape never change.
+  // FRESHNESS (Stage 3, drawn only): a due unit's medallion is dull. Its state, words and shape never change.
   const dull = (unit) => Boolean(freshness?.[unit.id]?.due);
   const tokenOf = (unit) => {
     const [from, to] = span(unit);
@@ -223,10 +223,10 @@ export function unitNames(segments = []) {
   }));
 }
 
-/** The levels of a piece, in order, and the coin each is drawn with (a passage's Bronze is stored `silver`). */
+/** The levels of a piece, in order, and the medallion each is drawn with (a passage's Bronze is stored `silver`). */
 export const LEVELS = Object.freeze([
-  Object.freeze({ level: 'bronze', word: 'Bronze', coin: 'silver' }), Object.freeze({ level: 'silver', word: 'Silver', coin: 'joined' }),
-  Object.freeze({ level: 'gold', word: 'Gold', coin: 'gold' }), Object.freeze({ level: 'diamond', word: 'Diamond', coin: 'diamond' }),
+  Object.freeze({ level: 'bronze', word: 'Bronze', medallion: 'silver' }), Object.freeze({ level: 'silver', word: 'Silver', medallion: 'joined' }),
+  Object.freeze({ level: 'gold', word: 'Gold', medallion: 'gold' }), Object.freeze({ level: 'diamond', word: 'Diamond', medallion: 'diamond' }),
 ]);
 
 /**
@@ -247,8 +247,8 @@ export function levelLadder({ lap = 'bronze', progress = null, piece = {}, joinT
   const word = levels[at].word;
   const text = current === 'diamond' ? (diamond ? 'Diamond · earned' : 'Diamond · in Polish') : `${word} · ${done} of ${total}`;
   return { current, done, total, text, word,
-    // A gem is paid for the piece played through, the piece all Gold, and the diamond; never for a Bronze lap.
-    gemLevel: current !== 'bronze' && !diamond,
+    // A Pearl is paid for the piece played through, the piece all Gold, and the diamond; never for a Bronze lap.
+    pearlLevel: current !== 'bronze' && !diamond,
     levels: levels.map((item, index) => ({ ...item, state: index < at || (diamond && index === at) ? 'earned' : index === at ? 'current' : 'later' })) };
 }
 
@@ -263,18 +263,9 @@ export function boardColumns(count) {
   return Math.ceil(count / rows);
 }
 
-/**
- * Whether a gem is really on offer for finishing a piece: the economy is live,
- * this player is one of its learners, and a `piano-piece` rule is on the Gem
- * Board and not switched off for them. Anything unreadable means no.
- */
-export function pieceGemOffered(board, userId) {
-  if (!board || board.mode !== 'live' || !userId || userId === 'guest') return false;
-  if (!(board.learners ?? []).some((learner) => learner.learnerId === userId)) return false;
-  return (board.categories ?? []).some((row) => (row.parts ?? []).some((part) => {
-    if (part.activity !== 'piano-piece') return false;
-    const cell = board.cells?.[row.id]?.[userId];
-    const mine = (cell?.parts ?? []).find((item) => item.ruleId === part.ruleId);
-    return Boolean(cell) && (mine?.state ?? cell.state) !== 'disabled';
-  }));
+export function piecePearlOffered(board, userId) {
+  if (board?.mode !== 'live' || !userId || userId === 'guest' || board.rewards?.legacy) return false;
+  return board.rewards?.personal?.[userId]?.goals?.some(goal =>
+    goal.activity === 'piano-whole-piece' && goal.target > goal.amount
+    && ['pending', 'none'].includes(goal.state)) ?? false;
 }

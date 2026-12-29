@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useOutletContext } from 'react-router-dom';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import { FeedVideo } from '../players/FeedPlayback.jsx';
 import FeedPlayerMiniBar from '../players/FeedPlayerMiniBar.jsx';
@@ -51,7 +52,7 @@ function ReaderVideo({ article }) {
   );
 }
 
-export default function ReaderYouTubePlayer({ article, playOnOpen }) {
+export default function ReaderYouTubePlayer({ article, playOnOpen, poster }) {
   const { activeMedia, play, controller } = useFeedPlayer();
   const { contentId } = feedMedia(article);
   const active = activeMedia?.contentId === contentId;
@@ -75,6 +76,9 @@ export default function ReaderYouTubePlayer({ article, playOnOpen }) {
     </div>
   );
   return active ? <ReaderVideo article={article} /> : (
-    <Button onClick={() => play(article, contentId)}>Play video</Button>
+    <Button bare className="reader-video-poster" aria-label="Play video" onClick={() => play(article, contentId)}>
+      {poster && <img src={poster} alt="" onError={event => { event.currentTarget.hidden = true; }} />}
+      <span><UiIcon name="play" size={26} />{!poster && 'Play video'}</span>
+    </Button>
   );
 }

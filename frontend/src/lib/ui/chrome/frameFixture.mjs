@@ -174,6 +174,6 @@ export async function buildFrameFixture() {
     await page.evaluate(options => { window.fixture = options; }, { width, navigation });
     await page.addScriptTag({ content: js, type: 'module' });
     await page.locator('main > section').waitFor();
-    if (navigation === 'sidebar') await page.getByRole('link', { name: 'Study' }).waitFor();
+    if (navigation === 'sidebar') await page.getByRole('link', { name: 'Study', exact: true }).waitFor();
   };
 }

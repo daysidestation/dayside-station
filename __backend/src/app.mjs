@@ -259,7 +259,7 @@ import { DevRequestForwarder } from '#adapters/http/DevRequestForwarder.mjs';
 import { installLearning } from './5_composition/learning.mjs';
 import { createApiExplorerRouter } from "./4_api/v1/routers/apiExplorer.mjs";
 import { createAdminRouter } from "./4_api/v1/routers/admin/index.mjs";
-import { createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
+import { createStudyRouter, createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
 import { PlexRecordingPeaks } from "../../__app_modules/media/media/server/composition/content-api.mjs";
 import { createOAuthRouter } from "./4_api/v1/routers/admin/oauth.mjs";
 // Admin app-services (constructed HERE at the composition root and injected into
@@ -954,6 +954,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       return scope;
     },
   });
+  const stationOptions = { reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
+    recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) };
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
       leaseDays: deviceId => configService.getDeviceConfig?.(deviceId)?.offline_lease_days,
@@ -965,12 +967,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runAuthorized: scopedAuthRuntime.accessService.runAuthorized.bind(scopedAuthRuntime.accessService),
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads, { reports: deviceReports, pairs: screenPairs }));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads, stationOptions));
     app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
   } else if (pairAhead) {
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, { reports: deviceReports, pairs: screenPairs }));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, stationOptions));
     app.use('/api/v1/device', pairAhead.activities());
   }
 
@@ -1766,6 +1768,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     reportPlaybackSession,
     playLedger,
     isKnownSpotDevice: createSpotDevicePolicy({ configService, householdId, logger: rootLogger.child({ module: 'content' }) }),
+    spotNameOf: id => (id.startsWith('fleet:') ? `fleet:${deviceScreens.deviceOf(id.slice(6))}` : id),
     logger: rootLogger.child({ module: 'content' })
   });
   // Search indexes (media file names, sing-along titles) build now, in the
@@ -2038,7 +2041,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Fitness domain
   // Earnings evidence written without a bus fact (a race or glider run, a
   // workout saved or deleted, a board game, rung, piece or Polish entry, a
-  // piano challenge attempt) drops the Gem Board's kept board at once. Built
+  // piano challenge attempt) drops the Rewards Board's kept board at once. Built
   // here, before those writers; bound to the earnings runtime once it exists.
   const earningsEvidenceHook = createEvidenceChangedHook();
   const onEarningsEvidenceChanged = (source) => earningsEvidenceHook.notify(source);
@@ -2849,6 +2852,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         encoding: cfg.encoding ?? printerDefaults.encoding ?? 'utf8',
         codepage: cfg.codepage ?? printerDefaults.codepage ?? 'cp858',
         upsideDown: cfg.upsideDown ?? printerDefaults.upsideDown ?? true,
+        feedOffsetDots: cfg.feed_offset_dots,
       },
       { logger: hardwareLogger }
     );
@@ -3278,7 +3282,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // PianoContainer (persistence + the two course algorithms), inject the
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
-  const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoCoinLog } = await createPianoModule({
+  const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoMedallionLog } = await createPianoModule({
     pianoStation: pianoStationResolver(pairAhead?.pagesScreen),
     practiceAuthority: {
       current: authority => screenGrants.current(authority),
@@ -4544,10 +4548,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       gameHistory: pianoGamesModule?.repository ?? null,
       // The piano module's own stores, so their parse caches (already warm
       // from the kiosk) are shared: a second attempt store parsed a learner's
-      // whole history again, ~1.5 s on the first Gem Board read after a start.
+      // whole history again, ~1.5 s on the first Rewards Board read after a start.
       attemptStore: pianoAttemptStore ?? null,
       pieceLog: pianoPieceLog ?? null,
-      coinLog: pianoCoinLog ?? null,
+      medallionLog: pianoMedallionLog ?? null,
     });
   });
   await addAchievementProvider('school', async () => {
@@ -4570,7 +4574,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
         const session = await fitnessServices.sessionService.getSession(id, householdId, { decodeTimeline: false });
         return Object.keys(session?.participants ?? {});
       }});
-    // Writers that announce nothing on the bus now drop the kept Gem Board at once.
+    // Writers that announce nothing on the bus now drop the kept Rewards Board at once.
     earningsEvidenceHook.bind(economyEarnings.onEvidenceChanged);
     server?.once?.('close', () => economyEarnings.evidenceWatch?.stop?.());
     // The economy Admin's corrections and what-if: what the earn rules say a
@@ -5982,12 +5986,19 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: adminApiLogger.child?.({ submodule: 'integrations' }) || adminApiLogger
   });
   const listManagementService = new ListManagementService({
+    readalongAdapter: contentRegistry.get('readalong'),
+    timeZone: configService.getTimezone(),
     listStore: new YamlListDatastore({
       dataDir: configService.getDataDir(),
       listConfigCodec: ListConfigCodec,
       assertWritable:allowWrite,
     }),
     logger: adminApiLogger.child?.({ submodule: 'content' }) || adminApiLogger,
+  });
+  v1Routers.study = createStudyRouter({
+    lists: listManagementService, memory: mediaProgressMemory, householdId, dataService,
+    viewerForRequest: req => screenOrUserViewerFor(req, householdId),
+    contentCatalog: contentServices.contentCatalog, timeZone: configService.getHouseholdTimezone(householdId),
   });
   // A player's queue saved as a household list (the phone's Queue → Save as playlist):
   // /api/v1/media/household/playlists, on the media router, through the same list service.

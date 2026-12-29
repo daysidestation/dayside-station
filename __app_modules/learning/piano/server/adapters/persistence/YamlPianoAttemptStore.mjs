@@ -71,7 +71,7 @@ export class YamlPianoAttemptStore {
   /**
    * `onEvidenceChanged(source)` is told after a CHALLENGE attempt is saved or
    * any attempt is voided: a passed challenge is a piano-practice day for the
-   * economy's Gem Board. Practice attempts (every few seconds) tell nothing.
+   * economy's Rewards Board. Practice attempts (every few seconds) tell nothing.
    */
   constructor({ usersDir, clock = () => new Date(), onEvidenceChanged = null }) {
     this.usersDir = usersDir;

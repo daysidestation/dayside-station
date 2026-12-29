@@ -1,6 +1,6 @@
 // @vitest-environment dayside-dom
 import { describe, expect, it } from 'vitest';
-import { allocateRiderHeight, allocateRiderLayout, measureRiderHeight, measureRiderLayout } from './riderListDensity.js';
+import { equipmentZoom, allocateRiderHeight, allocateRiderLayout, measureRiderHeight, measureRiderLayout } from './riderListDensity.js';
 
 describe('continuous roster allocation', () => {
   it('fills available space continuously for five riders', () => {
@@ -10,7 +10,7 @@ describe('continuous roster allocation', () => {
   it.each([[5, 160], [3, 266]])('fills tall available room for %i riders without a single-card cap', (count, height) => {
     expect(allocateRiderHeight({ room: 900, overhead: 100, count })).toBe(height);
   });
-  it('caps a single card and scrolls at readable minimum', () => {
+  it('caps a single card and keeps a readable base size', () => {
     expect(allocateRiderHeight({ room: 700, overhead: 30, count: 1 })).toBe(132);
     expect(allocateRiderHeight({ room: 400, overhead: 100, count: 8 })).toBe(64);
   });
@@ -43,7 +43,7 @@ describe('continuous roster allocation', () => {
     // 5 riders, 3 headers (75), 7 gaps: (600 - 75 - 70) / 5 = 91
     expect(allocateRiderLayout({ room: 600, content: 75, gaps: 7, count: 5 })).toEqual({ height: 91, gap: 10 });
   });
-  it('tightens the gap before the floor forces a scroll (the 17:05 roster)', () => {
+  it('tightens the gap before scaling (the 17:05 roster)', () => {
     // RPM is pinned outside the list now: 457 - 75 headers - 7 x 10 = 312 / 5 = 62 < 64
     expect(allocateRiderLayout({ room: 457, content: 75, gaps: 7, count: 5 })).toEqual({ height: 70, gap: 4 });
     // (470 - 75 - 70) / 5 = 65 clears the floor, so the roomy gap stays.
@@ -70,4 +70,22 @@ describe('continuous roster allocation', () => {
     // Two or more riders were never capped; the trend cap does not touch them.
     expect(allocateRiderHeight({ room: 700, overhead: 50, count: 2, singleCap: 560 })).toBe(325);
   });
+});
+
+it('shrinks pinned equipment first and restores it when room returns', () => {
+  expect(equipmentZoom(480, 240, 3)).toBe(0.8);
+  expect(equipmentZoom(480, 240, 6)).toBe(0.4);
+  expect(equipmentZoom(800, 240, 3)).toBe(1);
+});
+
+it('fits all eight riders including headers and gaps below the normal floor', () => {
+  const container = document.createElement('div');
+  container.innerHTML = '<div class="device-grid">' + '<div><div class="fitness-device card-horizontal heart-rate"></div></div>'.repeat(8) + '</div>';
+  Object.defineProperty(container, 'clientHeight', { value: 320 });
+  for (const child of container.firstChild.children) {
+    child.getBoundingClientRect = () => ({ height: 84 });
+    child.firstChild.getBoundingClientRect = () => ({ height: 64 });
+  }
+  const { height, gap, zoom } = measureRiderLayout(container, container);
+  expect(((height + 20) * 8 + gap * 7) * zoom).toBeCloseTo(319);
 });

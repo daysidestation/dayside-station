@@ -11,6 +11,10 @@ import { DismissStackProvider } from '@/lib/ui/dismiss/DismissStackProvider.jsx'
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { useElementSize } from '@mantine/hooks';
 import '@mantine/core/styles.css';
+import '@fontsource/bitter/400.css';
+import '@fontsource/bitter/400-italic.css';
+import '@fontsource/bitter/700.css';
+import '@fontsource/bitter/700-italic.css';
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import { FeedPlayerProvider, useFeedPlayer } from "./players/FeedPlayerContext.jsx";
 import { FeedWorkspaceProvider, useFeedWorkspace } from "./FeedWorkspaceContext.jsx";
@@ -97,7 +101,6 @@ function ReadingAppearance({ pathname }) {
         setOpen(current => !current);
       }}>Aa</summary>
       <div className="feed-reading-settings__panel">
-        {/* Short choices share a line; the long session label keeps its own. */}
         <FieldRow min="7rem" className="feed-reading-settings__fields">
           <label>Theme<Select density="compact" value={readingPreferences.theme} onChange={event => setReadingPreference('theme', event.target.value)}><option value="dark">Dark</option><option value="sepia">Sepia</option><option value="light">Light</option></Select></label>
           <label>Text size<Select density="compact" value={readingPreferences.fontScale} onChange={event => setReadingPreference('fontScale', Number(event.target.value))}><option value="0.9">Small</option><option value="1">Standard</option><option value="1.15">Large</option><option value="1.3">Extra large</option></Select></label>
@@ -106,7 +109,13 @@ function ReadingAppearance({ pathname }) {
           <label>Line spacing<Select density="compact" value={readingPreferences.lineHeight} onChange={event => setReadingPreference('lineHeight', Number(event.target.value))}><option value="1.5">Tight</option><option value="1.65">Standard</option><option value="1.85">Relaxed</option></Select></label>
           <label>Reading width<Select density="compact" value={readingPreferences.measure} onChange={event => setReadingPreference('measure', Number(event.target.value))}><option value="56">Narrow</option><option value="72">Standard</option><option value="88">Wide</option></Select></label>
         </FieldRow>
-        <label>Scroll session<Select density="compact" value={readingPreferences.sessionBudget} onChange={event => setReadingPreference('sessionBudget', Number(event.target.value))}><option value="0">Until caught up</option><option value="30">30 items</option><option value="60">60 items</option><option value="100">100 items</option></Select></label>
+        <FieldRow min="7rem" className="feed-reading-settings__fields">
+          <label>Typeface<Select density="compact" value={readingPreferences.typeface} onChange={event => setReadingPreference('typeface', event.target.value)}>
+            <option value="sans">Sans serif</option>
+            <option value="serif">Bitter (serif)</option>
+          </Select></label>
+          <label>Scroll session<Select density="compact" value={readingPreferences.sessionBudget} onChange={event => setReadingPreference('sessionBudget', Number(event.target.value))}><option value="0">Until caught up</option><option value="30">30 items</option><option value="60">60 items</option><option value="100">100 items</option></Select></label>
+        </FieldRow>
         <FeedDataControls onImported={() => Promise.all([refreshWorkspace(), refreshSummary()])} />
         {!!adjustedSources.length && <div className="feed-source-preferences"><span>Adjusted sources</span>{adjustedSources.map(([source, level]) => <div key={source}><span>{source} · {level}</span><Button variant="secondary" density="compact" aria-label={`Reset ${source} to normal`} onClick={() => setSourcePreference(source, 'normal').catch(() => {})}>Reset</Button></div>)}</div>}
       </div>
@@ -220,6 +229,7 @@ function FeedLayout() {
   return (
     <PlaybackFrame
       className="feed-app"
+      width={isHeadlines || isScroll ? 'fluid' : undefined}
       controls={showMiniBar && !sheetOpen && (
         <FeedPlayerMiniBar
           openerRef={playerOpenerRef}
@@ -238,6 +248,7 @@ function FeedLayout() {
       />}
       player={<FeedPlaybackStatus />}
       data-density={density}
+      data-reading-typeface={readingPreferences.typeface}
       data-reading-theme={readingPreferences.theme}
       style={{
         '--feed-reading-scale': readingPreferences.fontScale,

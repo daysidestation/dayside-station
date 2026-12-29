@@ -1,12 +1,11 @@
 import { isRestartFailure } from '../../../../../frontend/src/lib/backendAvailability.mjs';
+import { personalRewards } from '../../../../../frontend/src/lib/economy/rewardModel.js';
 import { schoolApi } from '../schoolApi.js';
 import { schoolLog } from '../schoolLog.js';
-import { earningsByLearner, ringProgressByLearner } from '../status/agendaStatusModel.js';
+import { ringProgressByLearner } from '../status/agendaStatusModel.js';
 
 const good = result => result?.ok && result.data;
 const number = value => Number.isFinite(value) ? value : null;
-const GROUP_ORDER = ['move', 'school', 'games'];
-
 function bounded(read, resource) {
   return new Promise(resolve => {
     const timer = setTimeout(() => {
@@ -21,19 +20,6 @@ function bounded(read, resource) {
   });
 }
 
-function personalGems(board, learnerId) {
-  return (board?.categories ?? []).map(category => ({ ...category, cell: board.cells?.[category.id]?.[learnerId] }))
-    .filter(row => row.cell && row.cell.state !== 'disabled')
-    .sort((a, b) => {
-      const rank = id => { const n = GROUP_ORDER.indexOf(id); return n < 0 ? GROUP_ORDER.length : n; };
-      return rank(a.group) - rank(b.group);
-    })
-    .map(row => ({ ...row, cell: { ...row.cell, parts: (row.cell.parts ?? []).map(part => ({ ...part,
-      ...(part.score ? { score: { ...part.score, standings: [] } } : {}),
-    })) } }));
-}
-
-/** Page-memory only. The opening retains its snapshot while later polls replace memory. */
 export function createRewardsCache(api = schoolApi, { readGates = () => api.stateGates({ gateId: 'fitness.weekly-rings', periodKind: 'interval' }) } = {}) {
   let snapshots = {};
   let currentIds = [];
@@ -52,69 +38,33 @@ export function createRewardsCache(api = schoolApi, { readGates = () => api.stat
     if (!currentIds.length) return Promise.resolve();
     const readingIds = [...currentIds]; activeKey = key;
     active = Promise.all([
-      bounded(() => api.earningsRoster(), 'earnings'),
-      bounded(() => api.gems(), 'gems'),
+      bounded(() => api.rewards(), 'rewards'),
       bounded(readGates, 'rings'),
-      ...readingIds.map(id => bounded(() => api.boardCoins(id), 'coins')),
-    ]).then(([earnings, gems, gates, ...coins]) => {
-      const priced = good(earnings) ? earningsByLearner(earnings.data) : {};
+    ]).then(([result, gates]) => {
+      const board = good(result);
       const gatesReady = good(gates) && Array.isArray(gates.data.items);
       const rings = gatesReady ? ringProgressByLearner(gates.data) : {};
-      const candidate = good(gems) ? gems.data : null;
-      const board = candidate && typeof candidate.mode === 'string' && Array.isArray(candidate.categories)
-        && (candidate.mode === 'off' || Array.isArray(candidate.learners)) ? candidate : null;
-      const week = earnings?.data?.windows?.school?.from ?? board?.week ?? null;
       const next = { ...snapshots };
-      readingIds.forEach((id, index) => {
-        if (!currentIds.includes(id)) return;
+      for (const id of readingIds) {
+        if (!currentIds.includes(id)) continue;
         const old = snapshots[id];
-        const gemWeek = board?.week ?? board?.windows?.school?.from;
-        const aligned = !week || !gemWeek || week === gemWeek;
-        // A week changes as one unit: never open new silver beside old gems.
-        if ((old?.week && week && old.week !== week && (!good(earnings) || !board || !aligned)) || (!aligned && old)) {
-          next[id] = { ...old, stale: true, error: { kind: 'week-mismatch' }, fields: Object.fromEntries(Object.entries(old.fields ?? {}).map(([name, field]) => [name, { ...field, stale: true, error: { kind: 'week-mismatch' } }])) };
-          return;
-        }
-        if (!aligned) {
-          next[id] = { learnerId: id, week: null, mode: 'unknown', silver: null,
-            gold: good(coins[index]) ? number(coins[index].data.gold) : null,
-            rings: number(rings[id]?.current), gems: [], groups: [], updatedAt: null, lastSuccessAt: null,
-            stale: true, error: { kind: 'week-mismatch' },
-            fields: Object.fromEntries(['silver', 'gold', 'rings', 'gems'].map(name => [name, {
-              lastSuccessAt: null, stale: true, error: { kind: 'week-mismatch' },
-            }])),
-          };
-          return;
-        }
-        const sameWeek = !old?.week || !week || old.week === week;
-        const gemReady = board && (board.mode !== 'live' || board.learners?.some(learner => learner.learnerId === id));
+        const off = board?.mode === 'off';
+        const profile = Array.isArray(board?.rewards?.gems) && personalRewards(board.rewards, id);
+        const ready = off || Boolean(profile);
         const now = Date.now();
-        const verified = {
-          silver: number(priced[id]?.silver) !== null && Boolean(good(earnings)),
-          gold: number(good(coins[index])?.gold) !== null,
-          rings: gatesReady, gems: Boolean(gemReady),
-        };
-        const responses = { silver: earnings, gold: coins[index], rings: gates, gems };
-        const fields = Object.fromEntries(Object.entries(verified).map(([name, ready]) => [name, {
-          lastSuccessAt: ready ? now : (name === 'gold' || sameWeek ? old?.fields?.[name]?.lastSuccessAt ?? null : null),
-          stale: !ready,
-          error: ready ? null : { status: responses[name]?.status ?? 0, kind: responses[name]?.ok ? 'invalid-data' : 'unavailable' },
-        }]));
-        const stale = Object.values(fields).some(field => field.stale);
+        const week = ready ? board.week ?? null : old?.week ?? null;
+        const stale = !ready || !gatesReady;
         next[id] = {
-          learnerId: id,
-          week: week ?? old?.week ?? null,
-          mode: board?.mode ?? old?.mode ?? 'unknown',
-          silver: number(priced[id]?.silver) ?? (sameWeek ? old?.silver : null) ?? null,
-          gold: number(good(coins[index])?.gold) ?? old?.gold ?? null,
-          rings: gatesReady ? number(rings[id]?.current) : sameWeek ? old?.rings ?? null : null,
-          gems: gemReady ? personalGems(board, id) : sameWeek ? old?.gems ?? [] : [],
-          groups: gemReady ? (Array.isArray(board.groups) ? board.groups : []) : sameWeek ? old?.groups ?? [] : [],
-          fields, stale, error: stale ? { kind: 'partial-read' } : null,
+          learnerId: id, week, mode: ready ? board.mode : old?.mode ?? 'unknown',
+          rewards: ready ? profile || null : old?.rewards ?? null,
+          silver: ready ? number(profile?.silver) : old?.silver ?? null,
+          gold: ready ? number(profile?.gold) : old?.gold ?? null,
+          rings: gatesReady && ready ? number(rings[id]?.current) : week && old?.week === week ? old.rings : null,
+          stale, error: stale ? { kind: 'partial-read' } : null,
           updatedAt: stale ? old?.updatedAt ?? null : now,
           lastSuccessAt: stale ? old?.lastSuccessAt ?? null : now,
         };
-      });
+      }
       publish(next);
     }).finally(() => {
       active = null;

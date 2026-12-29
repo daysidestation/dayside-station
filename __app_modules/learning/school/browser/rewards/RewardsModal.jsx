@@ -5,28 +5,13 @@ import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AppThemeProvider } from '#frontend/lib/ui/AppThemeProvider.jsx';
-import CoinIcon from '../../../../../frontend/src/lib/icons/CoinIcon.jsx';
-import RingIcon from '../../../../../frontend/src/lib/icons/RingIcon.jsx';
+import RewardCollection from '../../../../../frontend/src/lib/economy/RewardCollection.jsx';
 import ProfileAvatar from '../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
-import GemGlyph, { glyphLook, glyphWords } from '../../../../../frontend/src/lib/economy/GemBoard/GemGlyph.jsx';
-import AreaIcon from '../../../../../frontend/src/lib/economy/GemBoard/AreaIcon.jsx';
-import { coinFigure } from '../../../../../frontend/src/lib/coins/coinFigure.js';
-import '../../../../../frontend/src/lib/economy/GemBoard/GemBoard.scss';
 import { schoolLog } from '../schoolLog.js';
 import { pressDown } from '../shared/pressDown.js';
 import './RewardsModal.scss';
 
 const weekLabel = week => week ? new Date(`${week}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : null;
-
-function RewardTotal({ label, description, value, children }) {
-  return (
-    <div role="group" aria-label={description}>
-      {children}
-      <strong data-unavailable={value == null}>{value ?? 'Unavailable'}</strong>
-      <span>{label}</span>
-    </div>
-  );
-}
 
 export default function RewardsModal({ learner, snapshot, onClose, onOpenBank = null, idleMs = 45_000 }) {
   const { overlayRoot } = useSchoolSurface();
@@ -35,7 +20,6 @@ export default function RewardsModal({ learner, snapshot, onClose, onOpenBank = 
   if (opening.current?.learnerId !== learner.id) opening.current = {
     ...snapshot,
     learnerId: learner.id,
-    gems: snapshot.gems.filter(row => ['lit', 'holding', 'streak'].includes(glyphLook(row.cell))),
   };
   const view = opening.current;
   const titleId = useId();
@@ -74,9 +58,8 @@ export default function RewardsModal({ learner, snapshot, onClose, onOpenBank = 
     return () => document.removeEventListener('keydown', onKey, true);
   }, [overlayRoot]);
 
-  const groups = (view.groups ?? []).filter(group => view.gems.some(row => row.group === group.id));
   const content = (
-    <SchoolActivityFrame className="school-rewards-modal__frame" contentLabel="Reward totals and gems" header={<header className="school-rewards-modal__header">
+    <SchoolActivityFrame className="school-rewards-modal__frame" contentLabel="Weekly rewards" header={<header className="school-rewards-modal__header">
       <ProfileAvatar id={learner.id} name={learner.name} size={192} />
       <div className="school-rewards-modal__heading">
         <h2 id={titleId}>{learner.name}'s rewards</h2>
@@ -89,30 +72,11 @@ export default function RewardsModal({ learner, snapshot, onClose, onOpenBank = 
       dialogRef.current?.close();
       onOpenBank(learner.id);
     })}>Bank log <span aria-hidden="true">›</span></SchoolButton>}>
-      <div className="school-rewards-modal__totals">
-        <RewardTotal label="Silver" description="Silver earned this week"
-          value={view.mode === 'live' && Number.isFinite(view.silver) ? coinFigure(view.silver) : null}><CoinIcon metal="silver" /></RewardTotal>
-        <RewardTotal label="Gold" description="Gold in your bank"
-          value={view.mode === 'live' && Number.isFinite(view.gold) ? coinFigure(view.gold) : null}><CoinIcon metal="gold" /></RewardTotal>
-        <RewardTotal label="Rings" description="Rings this week"
-          value={Number.isFinite(view.rings) ? view.rings.toLocaleString('en-US') : null}><RingIcon /></RewardTotal>
-      </div>
-      <h3 className="school-rewards-modal__section-title">Gems{view.gems.length > 0 && <span>{view.gems.length}</span>}</h3>
-      <div className="school-rewards-modal__legend" aria-hidden="true">
-        {groups.map(group => <span key={group.id}><AreaIcon area={group.id} />{group.label}</span>)}
-      </div>
-      <div className="school-rewards-modal__grid-box">
-        {view.gems.length ? (
-          <div className="school-rewards-modal__grid" role="list" aria-label="Your gems">
-            {view.gems.map(row => (
-              <div className="school-rewards-modal__gem" role="listitem" key={row.id} data-group={row.group}>
-                <span role="img" aria-label={`${row.label}: ${glyphWords(row.cell)}`}><GemGlyph cell={row.cell} color={row.color} area={row.area ?? row.group} /></span>
-                <span className="school-rewards-modal__gem-label" title={row.label}>{row.label}</span>
-              </div>
-            ))}
-          </div>
-        ) : <p className="school-rewards-modal__empty">{view.mode === 'off' || view.mode === 'dry-run' ? 'Rewards start soon.' : view.mode === 'unknown' ? 'Gems are unavailable.' : 'No gems to show yet.'}</p>}
-      </div>
+      {view.rewards ? <>
+        {view.stale && <p role="status">Showing the last available rewards.</p>}
+        {view.mode === 'dry-run' && <p role="status">Preview only</p>}
+        <RewardCollection profile={{ ...view.rewards, silver: view.silver, gold: view.gold }} rings={view.rings} />
+      </> : <p role="status">{view.mode === 'off' ? 'Rewards start soon.' : 'Rewards are unavailable.'}</p>}
     </SchoolActivityFrame>
   );
 

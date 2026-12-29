@@ -191,15 +191,15 @@ describe('PianoHomeDesk progress strip', () => {
     expect([...card.querySelectorAll('.piano-desk__map i')].map((mark) => mark.hasAttribute('data-faded'))).toEqual([false, true, false]);
   });
 
-  it('draws each passage as its icon: a bronze coin, a flower, a tomato, with the next one ringed', async () => {
+  it('draws each passage as its icon: a bronze medallion, a flower, a tomato, with the next one ringed', async () => {
     mount();
     const card = await screen.findByRole('button', { name: 'Kid: 1 of 3 Bronze' });
     const marks = [...card.querySelectorAll('.piano-desk__map i')];
-    expect(marks.map((mark) => mark.querySelector('svg').getAttribute('class') + (mark.querySelector('svg').dataset.metal ?? ''))).toEqual(['coin-icon piano-passage-coin--bronzegold', 'flower-icon', 'tomato-icon']);
+    expect(marks.map((mark) => mark.querySelector('svg').getAttribute('class') + (mark.querySelector('svg').dataset.metal ?? ''))).toEqual(['coin-icon piano-passage-medallion--bronzegold', 'flower-icon', 'tomato-icon']);
     expect(marks.map((mark) => mark.hasAttribute('data-current'))).toEqual([false, true, false]);
   });
 
-  it('badges a piece Bronze next, names the bars, and counts Bronze over the coins', async () => {
+  it('badges a piece Bronze next, names the bars, and counts Bronze over the medallions', async () => {
     mount();
     const card = await screen.findByRole('button', { name: 'Kid: 1 of 3 Bronze' });
     expect(card.querySelector('.piano-desk__badge').textContent).toBe('Bronze next');
@@ -207,7 +207,7 @@ describe('PianoHomeDesk progress strip', () => {
     const progress = card.querySelector('.piano-desk__progress');
     expect(progress.querySelector('.piano-desk__count [data-level="silver"]').textContent).toBe('1/3');
     expect(progress.querySelector('.piano-desk__count [data-level="gold"]')).toBeNull();
-    // One row: the coins, then the count beside them.
+    // One row: the medallions, then the count beside them.
     expect([...progress.children].map((el) => el.className)).toEqual(['piano-desk__map', 'piano-desk__count']);
     expect(progress.getAttribute('data-rows')).toBe('1');
   });
@@ -228,7 +228,7 @@ describe('PianoHomeDesk progress strip', () => {
     expect(card.querySelector('.piano-desk__skill')).toBeNull();
   });
 
-  it('keeps seven passages on one row of coins, under the count', async () => {
+  it('keeps seven passages on one row of medallions, under the count', async () => {
     h.desk.players[0].piece = { ...piece, total: 7, passages: Array.from({ length: 7 }, (_, index) => ({ id: `p${index}`, start: index * 4, end: index * 4 + 3, state: 'todo' })) };
     mount();
     const card = await screen.findByRole('button', { name: 'Kid: 1 of 7 Bronze' });
@@ -247,9 +247,9 @@ describe('PianoHomeDesk progress strip', () => {
     expect(document.querySelector('.piano-desk').hasAttribute('data-tall')).toBe(true);
   });
 
-  it('ends the coin row with the Polish diamond, sized like a coin, and badges Diamond', async () => {
-    const coins = piece.passages.map((passage) => ({ ...passage, state: 'gold' }));
-    h.desk.players[0].piece = { ...piece, silver: 3, gold: 3, pieceSilver: true, polishReady: true, passages: coins, polish: { diamond: true } };
+  it('ends the medallion row with the Polish diamond, sized like a medallion, and badges Diamond', async () => {
+    const medallions = piece.passages.map((passage) => ({ ...passage, state: 'gold' }));
+    h.desk.players[0].piece = { ...piece, silver: 3, gold: 3, pieceSilver: true, polishReady: true, passages: medallions, polish: { diamond: true } };
     mount();
     const card = await screen.findByRole('button', { name: 'Kid: 3 of 3 Bronze, Polish diamond' });
     const map = card.querySelector('.piano-desk__map');
@@ -263,8 +263,8 @@ describe('PianoHomeDesk progress strip', () => {
   });
 
   it.each([['a new answer', { diamond: false }], ['an older answer that names the retired gem', { gem: true, diamond: false }]])('draws no stone before the diamond, and keeps the row its usual width: %s', async (_name, polish) => {
-    const coins = piece.passages.map((passage) => ({ ...passage, state: 'gold' }));
-    h.desk.players[0].piece = { ...piece, silver: 3, gold: 3, pieceSilver: true, polishReady: true, passages: coins, polish };
+    const medallions = piece.passages.map((passage) => ({ ...passage, state: 'gold' }));
+    h.desk.players[0].piece = { ...piece, silver: 3, gold: 3, pieceSilver: true, polishReady: true, passages: medallions, polish };
     mount();
     const card = await screen.findByRole('button', { name: 'Kid: 3 of 3 Bronze' });
     expect(card.querySelector('[data-stone]')).toBeNull();
@@ -274,8 +274,8 @@ describe('PianoHomeDesk progress strip', () => {
   });
 
   it('sends an all-Gold piece to Polish: the whole piece, no passage ringed', async () => {
-    const coins = piece.passages.map((passage) => ({ ...passage, state: 'gold' }));
-    h.desk.players[0].piece = { ...piece, silver: 3, gold: 3, pieceSilver: true, polishReady: true, passages: coins, polish: { diamond: false } };
+    const medallions = piece.passages.map((passage) => ({ ...passage, state: 'gold' }));
+    h.desk.players[0].piece = { ...piece, silver: 3, gold: 3, pieceSilver: true, polishReady: true, passages: medallions, polish: { diamond: false } };
     const { onOpenPassage } = mount();
     const card = await screen.findByRole('button', { name: 'Kid: 3 of 3 Bronze' });
     expect(card.querySelector('.piano-desk__step').textContent).toBe('Whole piece');
@@ -513,16 +513,16 @@ describe('due reviews on the strip (Stage 5)', () => {
     passages: [{ id: 'x', start: 0, end: 3, state: 'silver', due: true }, { id: 'y', start: 4, end: 7, state: 'silver', due: false }],
     review: { scoreId: 'files:docs/sheet-music/other.mxl', passageId: 'x', skill: 'silver', label: 'Play it on your own', start: 0, end: 3, dueDay: '2026-11-12' } };
 
-  it('draws a due passage\'s coin dull, like the Learn rail', async () => {
+  it('draws a due passage\'s medallion dull, like the Learn rail', async () => {
     const due = { ...piece, passages: piece.passages.map((p) => (p.id === 'a' ? { ...p, due: true } : p)) };
     h.desk = { players: [{ userId: 'kid', name: 'Kid', piece: due }] };
     mount();
     const card = await screen.findByRole('button', { name: 'Kid: 1 of 3 Bronze' });
-    const coins = [...card.querySelectorAll('.piano-desk__map i svg')];
-    expect(coins.map((coin) => coin.classList.contains('is-dull'))).toEqual([true, false, false]);
+    const medallions = [...card.querySelectorAll('.piano-desk__map i svg')];
+    expect(medallions.map((medallion) => medallion.classList.contains('is-dull'))).toEqual([true, false, false]);
     // The same metal, dulled into its own fills: no filter, no opacity.
-    expect(coins[0].getAttribute('style') ?? '').not.toMatch(/filter|opacity/);
-    expect(coins[0].querySelector('circle').getAttribute('fill')).not.toBe(card.querySelector('.piano-desk__count svg circle').getAttribute('fill'));
+    expect(medallions[0].getAttribute('style') ?? '').not.toMatch(/filter|opacity/);
+    expect(medallions[0].querySelector('circle').getAttribute('fill')).not.toBe(card.querySelector('.piano-desk__count svg circle').getAttribute('fill'));
   });
 
   it('shows Quick check as its own card first, opens that passage, and keeps the child\'s piece card on its tab', async () => {

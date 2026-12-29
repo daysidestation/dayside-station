@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Piano and board-game writers tell the economy's Gem Board their evidence
+// Piano and board-game writers tell the economy's Rewards Board their evidence
 // changed (`onEvidenceChanged`), and the piano achievement provider reads the
 // same week whether it shares the piano module's stores or builds its own.
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { createPianoRungLog } from './rungLog.mjs';
 import { createPianoPieceLog } from './pieceLog.mjs';
-import { createPianoCoinLog } from './coinLog.mjs';
+import { createPianoMedallionLog } from './medallionLog.mjs';
 import { createPianoAchievementEvidence } from './achievements.mjs';
 import { YamlPianoAttemptStore } from '../adapters/persistence/YamlPianoAttemptStore.mjs';
 import { DataServicePianoGameRepository } from '../adapters/game-platform/DataServicePianoGameRepository.mjs';
@@ -55,15 +55,15 @@ describe('piano earnings evidence writers', () => {
     expect(onEvidenceChanged.mock.calls).toEqual([['piano.piece-log'], ['piano.piece-log']]);
   });
 
-  it('coins tell the economy once per take; coins already logged, and a guest, do not', () => {
+  it('medallions tell the economy once per take; medallions already logged, and a guest, do not', () => {
     const { configService } = tree();
     const onEvidenceChanged = vi.fn();
-    const log = createPianoCoinLog({ configService, onEvidenceChanged });
-    const take = { userId: 'kid1', scoreId: 'files:a/minuet.mxl', coins: [{ unitId: 'a', metal: 'bronze' }, { unitId: 'a', metal: 'gold' }], segments: [{ id: 'a', inMeasure: 0, outMeasure: 3 }] };
+    const log = createPianoMedallionLog({ configService, onEvidenceChanged });
+    const take = { userId: 'kid1', scoreId: 'files:a/minuet.mxl', medallions: [{ unitId: 'a', metal: 'bronze' }, { unitId: 'a', metal: 'gold' }], segments: [{ id: 'a', inMeasure: 0, outMeasure: 3 }] };
     expect(log.note(take)).toHaveLength(2);
     expect(log.note(take)).toEqual([]);
     expect(log.note({ ...take, userId: 'guest' })).toEqual([]);
-    expect(onEvidenceChanged.mock.calls).toEqual([['piano.coin-log']]);
+    expect(onEvidenceChanged.mock.calls).toEqual([['piano.medallion-log']]);
   });
 
   it('a board game saved (per player or archived) tells the economy', () => {

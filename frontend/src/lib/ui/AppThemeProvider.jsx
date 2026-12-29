@@ -1,10 +1,13 @@
-import { useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { createContext, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { createAppTheme } from '../theme/createAppTheme.js';
 import { dsCssVars, packForScheme } from '../theme/tokens.mjs';
 import { useChosenColorScheme } from '../theme/colorScheme.js';
 import { DEFAULT_PACK, PACKS } from '../theme/packs.mjs';
 import './ds.scss';
+
+// Portals mounted outside .ds-root still need the current app's tokens.
+export const AppThemeVars = createContext(undefined);
 
 /**
  * Wraps an app in its themed MantineProvider and a .ds-root div carrying
@@ -42,7 +45,7 @@ export function AppThemeProvider({ pack = DEFAULT_PACK, forceColorScheme, scopeI
     >
       <div id={scopeId} ref={rootRef} className={`ds-root ${className}`.trim()} style={{ ...vars, minHeight: '100%', ...style }}>
         {portalId && <div id={portalId} />}
-        {children}
+        <AppThemeVars.Provider value={vars}>{children}</AppThemeVars.Provider>
       </div>
     </MantineProvider>
   );

@@ -61,7 +61,7 @@ export class MarketService {
       if (offer.hidden) continue;
       const request = this.#request(person, offerId, 'purchase');
       const facts = await this.#facts.gather(person, request);
-      const { quotes, errors } = quoteAll({ offerId, config: cfg, ctx: this.priceContext(nowMs, facts), nowMs });
+      const { quotes, errors } = quoteAll({ offerId, config: cfg, ctx: { ...this.priceContext(nowMs, facts), person }, nowMs });
       const pol = evaluatePolicies(request, facts, cfg);
       out.push({
         offer: offerId,
@@ -93,7 +93,7 @@ export class MarketService {
     const nowMs = this.#now();
     const request = this.#request(person, offerId, 'purchase');
     const facts = await this.#facts.gather(person, request);
-    const q = quoteOffer({ offerId, currency, config: cfg, ctx: this.priceContext(nowMs, facts), factor, nowMs });
+    const q = quoteOffer({ offerId, currency, config: cfg, ctx: { ...this.priceContext(nowMs, facts), person }, factor, nowMs });
     const pol = evaluatePolicies({ ...request, amount: { [currency]: q.amount } }, facts, cfg);
     return { ...q, outcome: pol.outcome, message: pol.outcome === 'allow' ? null : refusalMessage(pol), trace: pol.trace };
   }

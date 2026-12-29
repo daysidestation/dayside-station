@@ -19,7 +19,7 @@ import { BankChallengePolicy } from "./application/BankChallengePolicy.mjs";
 import { PianoLearningService } from "./application/PianoLearningService.mjs";
 import { PianoLearnCoachService } from './application/PianoLearnCoachService.mjs';
 import { createPianoPieceLog } from './composition/pieceLog.mjs';
-import { createPianoCoinLog } from './composition/coinLog.mjs';
+import { createPianoMedallionLog } from './composition/medallionLog.mjs';
 import { createLearnSegmentsReader } from './composition/learnSegments.mjs';
 import { PianoPolishReward } from './application/PianoPolishReward.mjs';
 import { YamlPianoLearnCoachStore } from './adapters/persistence/YamlPianoLearnCoachStore.mjs';
@@ -91,7 +91,7 @@ export async function createPianoModule({practiceAuthority, pianoStation, config
     logger: rootLogger.child({ module: 'school-teacher-gate' }),
   });
   // onEvidenceChanged: the economy's late-bound hook. A challenge attempt, a
-  // piece entry or a Polish award drops the Gem Board's kept board.
+  // piece entry or a Polish award drops the Rewards Board's kept board.
   const pianoAttemptStore = new YamlPianoAttemptStore({
     usersDir: join(configService.getDataDir(), 'users'),
     onEvidenceChanged,
@@ -99,8 +99,8 @@ export async function createPianoModule({practiceAuthority, pianoStation, config
   // Dated whole-piece Bronze/Silver/Gold and Polish gem/diamond, read by the gem
   // economy's `piano-whole-piece`, `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones.
   const pianoPieceLog = createPianoPieceLog({ configService, logger: rootLogger.child({ module: 'piano-learn-coach' }), onEvidenceChanged });
-  // Every coin with its date, read by the weekly coin contests.
-  const pianoCoinLog = createPianoCoinLog({ configService, logger: rootLogger.child({ module: 'piano-learn-coach' }), onEvidenceChanged });
+  // Every medallion with its date, read by the weekly medallion contests.
+  const pianoMedallionLog = createPianoMedallionLog({ configService, logger: rootLogger.child({ module: 'piano-learn-coach' }), onEvidenceChanged });
   // The segments the kiosk teaches (a household override, else the admin-approved
   // Learn file), so the home strip and the Polish reward follow a new
   // segmentation at once rather than at each child's next take.
@@ -118,7 +118,7 @@ export async function createPianoModule({practiceAuthority, pianoStation, config
     attemptStore: pianoAttemptStore, clock: () => new Date(), timezone: configService.getTimezone?.() ?? null,
     logger: rootLogger.child({ module: 'piano-learn-coach' }),
     pieceLog: pianoPieceLog,
-    coinLog: pianoCoinLog,
+    medallionLog: pianoMedallionLog,
     // Which Learn steps a child may start (strict | open-to-silver | open), read per event.
     skipping: () => pianoConfigProjection.raw()?.sheetmusic?.learn?.skipping,
     // The mood judge (off unless `sheetmusic.moodJudge.enabled`, read per call). `moodDecisionGateway`
@@ -300,7 +300,7 @@ export async function createPianoModule({practiceAuthority, pianoStation, config
   // `segmentDecisionGateway` arrives scoped to { app: 'piano', feature: 'sheetmusic-segments' }.
   const sheetMusicAdminService = createSheetMusicAdminService({ configService, pianoStudioDatastore, rootLogger, segmentDecisionGateway });
 
-  // The attempt store, piece log and coin log go out too, so the gem economy's
-  // piano achievements share their caches, and what the coin log has seen.
-  return {router, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoCoinLog};
+  // The attempt store, piece log and medallion log go out too, so the gem economy's
+  // piano achievements share their caches, and what the medallion log has seen.
+  return {router, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoMedallionLog};
 }

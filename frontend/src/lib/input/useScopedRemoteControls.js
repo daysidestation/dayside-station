@@ -20,6 +20,7 @@ export function useScopedRemoteControls(rootRef, { onEscape, onLeft, onRight, on
   useEffect(() => {
     const root = rootRef.current; if (!root) return;
     const bus = getActionBus();
+    const suspended = () => Boolean(root.closest('[hidden]'));
     // HTML controls only. A bare `[href]` also matched an icon's SVG <use>,
     // which has no click(): with nothing focused, select "clicked" it and threw
     // `click is not a function` (17 times in Charades, 2026-09-13..14).
@@ -30,6 +31,7 @@ export function useScopedRemoteControls(rootRef, { onEscape, onLeft, onRight, on
     const primary = controls => controls.find(node => node.matches('[data-remote-autofocus="true"], [autofocus]')) || controls[0];
     const focus = () => { const controls = buttons(); if (!controls.includes(document.activeElement)) primary(controls)?.focus(); };
     const handle = ({ action, direction, repeat } = {}) => {
+      if (suspended()) return;
       if (actionRef.current?.({ action, direction, repeat: Boolean(repeat) }) === true) return;
       if (action === 'escape') { if (!repeat) escapeRef.current?.(); return; }
       if (action === 'navigate' && direction === 'left' && leftRef.current) {
@@ -52,8 +54,13 @@ export function useScopedRemoteControls(rootRef, { onEscape, onLeft, onRight, on
       controls[(Math.max(0,index) + delta + controls.length) % controls.length]?.focus();
     };
     const unsubscribe = bus.subscribe('controls:action', handle);
-    const release = bus.capture(['navigate', 'select', 'escape'], (action, payload) => { handle({ ...payload, action }); return true; });
+    const release = bus.capture(['navigate', 'select', 'escape'], (action, payload) => {
+      if (suspended()) return false;
+      handle({ ...payload, action });
+      return true;
+    });
     const keydown = event => {
+      if (suspended()) return;
       const direction = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[event.key];
       const action = direction ? 'navigate' : ['Enter',' ','MediaPlayPause'].includes(event.key) ? 'select' : ['Escape','BrowserBack'].includes(event.key) ? 'escape' : null;
       if (!action) return;

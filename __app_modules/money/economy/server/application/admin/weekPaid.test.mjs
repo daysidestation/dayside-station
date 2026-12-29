@@ -9,7 +9,7 @@ import { studyDayForInstant } from '../../../../../learning/school/server/domain
 
 // UTC household with a 4am boundary.
 const studyDayFor = (ms) => new Date(ms - 4 * 3600000).toISOString().slice(0, 10);
-const CURRENCIES = { silver: { precision: 0 }, gold: { precision: 6 }, gems: { precision: 6 }, pearls: { precision: 0 } };
+const CURRENCIES = { silver: { precision: 0 }, gold: { precision: 6 }, gems: { precision: 0 }, pearls: { precision: 6 } };
 
 function setup() {
   const t = makeMarket({ currencies: CURRENCIES });
@@ -54,12 +54,12 @@ describe('journalWeekPaid', () => {
     expect(await t.paid('kid-two', '2026-11-23')).toEqual({ silver: 13, gems: 0, pearls: 0 });
   });
 
-  it('counts a pearl and shared gems, exactly', async () => {
+  it('counts a gem and fractional pearls, exactly', async () => {
     const t = setup();
     const at = '2026-12-01T10:00:00Z';
-    await t.entry('kid-one', { ref: t.line('kid-one', 'pearl-green', '2026-11-23', ':pearls'), delta: 1, currency: 'pearls', at });
-    for (const rule of ['gem-a', 'gem-b', 'gem-c']) await t.entry('kid-one', { kind: 'prize', ref: t.line('kid-one', rule, '2026-11-23', ':gems'), delta: 0.333333, currency: 'gems', at });
-    expect(await t.paid('kid-one', '2026-11-23')).toEqual({ silver: 0, gems: 0.999999, pearls: 1 });
+    await t.entry('kid-one', { ref: t.line('kid-one', 'gem-green', '2026-11-23', ':gems'), delta: 1, currency: 'gems', at });
+    for (const rule of ['pearl-a', 'pearl-b', 'pearl-c']) await t.entry('kid-one', { kind: 'prize', ref: t.line('kid-one', rule, '2026-11-23', ':pearls'), delta: 0.333333, currency: 'pearls', at });
+    expect(await t.paid('kid-one', '2026-11-23')).toEqual({ silver: 0, pearls: 0.999999, gems: 1 });
   });
 
   it('a pass refund, a school earn and a market payout without a legacy entry count nowhere', async () => {

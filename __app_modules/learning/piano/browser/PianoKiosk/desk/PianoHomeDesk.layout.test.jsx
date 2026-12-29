@@ -1,7 +1,7 @@
 // The progress strip in a real browser (Chromium, 1280x800, the piano tablet's
 // screen): the real PianoHomeDesk, its SCSS and the piano tokens, with only the
 // HTTP, the roster and logging replaced. Every card is checked for anything that
-// spills past its edge (a long title, a 20-passage coin map, a missing still),
+// spills past its edge (a long title, a 20-passage medallion map, a missing still),
 // a real pointer swipe switches a card, and each layout is saved as a screenshot.
 // Set DESK_SHOTS to a folder to keep the screenshots somewhere else.
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
@@ -145,7 +145,7 @@ async function spills(page) {
       for (const el of card.querySelectorAll('*')) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) continue;
-        // The ring around the current coin is a box-shadow, not a box.
+        // The ring around the current medallion is a box-shadow, not a box.
         if (!inside(box, r)) out.push(`${label}: ${el.className?.baseVal ?? el.className ?? el.tagName} spills the card`);
       }
       const column = card.querySelector('.piano-desk__text').getBoundingClientRect();
@@ -166,7 +166,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
 // Each case drives a real Chromium page; beside a full parallel sweep a page
 // open plus its waits can pass the 20s default, so the ceiling is sized for that.
 describe('the progress strip at 1280x800', { timeout: 60_000 }, () => {
-  it('fits four children with a 20-passage piece (two coin rows, tall cards)', async () => {
+  it('fits four children with a 20-passage piece (two medallion rows, tall cards)', async () => {
     const { page, errors } = await open(['ada', 'ben', 'cleo', 'dot']);
     expect(await page.evaluate(() => document.querySelector('.piano-desk').hasAttribute('data-tall'))).toBe(true);
     expect(await page.evaluate(() => [...document.querySelectorAll('.piano-desk__card')].map((c) => Math.round(c.getBoundingClientRect().height)))).toEqual([170, 170, 170, 170]);
@@ -201,10 +201,10 @@ describe('the progress strip at 1280x800', { timeout: 60_000 }, () => {
     await page.close();
   });
 
-  it('fits long two-line piece titles with a skill line and big coins at 150px', async () => {
+  it('fits long two-line piece titles with a skill line and big medallions at 150px', async () => {
     const { page, errors } = await open(['gus', 'fay', 'ada', 'cleo']);
     expect(await page.evaluate(() => [...document.querySelectorAll('.piano-desk__card')].map((c) => Math.round(c.getBoundingClientRect().height)))).toEqual([150, 150, 150, 150]);
-    // The long title really takes two lines here, and the coins stay big.
+    // The long title really takes two lines here, and the medallions stay big.
     expect(await page.evaluate(() => Math.round(document.querySelector('.piano-desk__title').getBoundingClientRect().height))).toBe(36);
     expect(await page.evaluate(() => Math.round(document.querySelector('.piano-desk__map i').getBoundingClientRect().width))).toBeGreaterThanOrEqual(28);
     expect(await spills(page)).toEqual([]);
@@ -227,7 +227,7 @@ describe('the progress strip at 1280x800', { timeout: 60_000 }, () => {
   it('draws the ring round the next passage whole: inside its cell, never cut by the card', async () => {
     const { page, errors } = await open(['ada', 'ben', 'eve', 'gus']);
     const rings = await page.evaluate(() => [...document.querySelectorAll('.piano-desk__map i[data-current]')].map((cell) => {
-      const r = cell.getBoundingClientRect(); const coin = cell.querySelector('svg').getBoundingClientRect();
+      const r = cell.getBoundingClientRect(); const medallion = cell.querySelector('svg').getBoundingClientRect();
       const cut = [];
       for (let a = cell.parentElement; a && a !== document.documentElement; a = a.parentElement) {
         const cs = getComputedStyle(a);
@@ -235,10 +235,10 @@ describe('the progress strip at 1280x800', { timeout: 60_000 }, () => {
         const c = a.getBoundingClientRect();
         if (r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5 || r.left < c.left - 0.5 || r.right > c.right + 0.5) cut.push(String(a.className));
       }
-      return { inset: getComputedStyle(cell).boxShadow.includes('inset'), cut, coinInside: coin.top >= r.top + 2 && coin.bottom <= r.bottom - 2 && coin.left >= r.left + 2 && coin.right <= r.right - 2 };
+      return { inset: getComputedStyle(cell).boxShadow.includes('inset'), cut, medallionInside: medallion.top >= r.top + 2 && medallion.bottom <= r.bottom - 2 && medallion.left >= r.left + 2 && medallion.right <= r.right - 2 };
     }));
     expect(rings.length).toBeGreaterThan(0);
-    for (const ring of rings) expect(ring).toEqual({ inset: true, cut: [], coinInside: true });
+    for (const ring of rings) expect(ring).toEqual({ inset: true, cut: [], medallionInside: true });
     await shot(page, 'next-passage-ring');
     expect(errors).toEqual([]);
     await page.close();

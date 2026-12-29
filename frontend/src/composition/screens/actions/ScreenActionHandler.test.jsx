@@ -67,6 +67,7 @@ vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () =
   }),
 }));
 
+const reviewWidget = vi.hoisted(() => ({current:null}));
 // Stub the 'art' widget so the scene overlay renders without ArtMode's deps.
 // Spread the real module first: `__app_modules/Surround/registry.js` builds the surround
 // registry from this file's `WidgetRegistry` CLASS, and a partial mock that drops
@@ -77,7 +78,8 @@ vi.mock('../../../../../__capabilities/screen-host/browser/widgets/registry.js',
     if (props.collection === 'throw-on-mount') throw new Error('mount failed');
     return <button data-testid="art-scene" data-collection={props.collection || ''} onClick={props.onExit}>art</button>;
   };
-  return { ...(await importOriginal()), getWidgetRegistry: () => ({get: () => MockArt}) };
+  return { ...(await importOriginal()), getWidgetRegistry: () => ({get: name => name==='weekly-review' ? reviewWidget.current : MockArt,
+    getMeta: name => ({ requires: [], optional: [], feature:name, launchKey:name })}) };
 });
 
 vi.mock('../../../../../__app_modules/household/agenda/browser/screen.mjs', () => ({ default: ({contentId}) => <div data-testid="agenda-host">{contentId}</div>, createAgendaMenuController: vi.fn() }));
@@ -1741,4 +1743,130 @@ it('remounts an art scene when the same preset is displayed again',async()=>{
   await act(async()=>{getActionBus().emit('display:content',{id:'art:quiet',commandId:'two'});});
   expect(view.getByTestId('art-scene')).not.toBe(first);
   spy.mockRestore();
+});
+
+it.each(['display:content','media:queue-op'])('preserves a nested app on refused %s replacement and allows a retry', async event => {
+  const { usePresentation } = await import('../../../../../__capabilities/screen-host/browser/runtime.mjs');
+  const registry = await import('../../../lib/appRegistry.js');
+  const load = async () => ({default:function Caller() {
+    const { navigation } = usePresentation();
+    return <button onClick={() => navigation.launch({id:'nested', mode:'agenda', params:{}})}>Launch nested</button>;
+  }});
+  const entries = {
+    caller:{component:load},
+    nested:{component:async()=>({default:()=> <span>Nested app</span>})}
+  };
+  const spy = vi.spyOn(registry,'getApp').mockImplementation(id => entries[id]);
+  const rejected = vi.fn();
+  const applied = vi.fn();
+  const bus = getActionBus();
+  const offError = bus.subscribe('command-handler-error',rejected);
+  const queue = event === 'media:queue-op';
+  const offApplied = bus.subscribe(queue ? 'media:queue-op-applied' : 'display:applied',applied);
+  const start = commandId => bus.emit(event, queue
+    ? {op:'play-now',contentId:'book:one',commandId}
+    : {id:'book:one',commandId});
+  const view = render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
+  try {
+    await act(async () => {bus.emit('display:content',{id:'app:caller'});});
+    fireEvent.click(await view.findByText('Launch nested'));
+    await view.findByText('Nested app');
+    await act(async () => {
+      start('nested-book');
+      if (queue) start('duplicate-book');
+    });
+    expect(view.queryByText('Nested app')).toBeTruthy();
+    expect(applied).not.toHaveBeenCalled();
+    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({commandId:'nested-book'}));
+    await act(async () => {bus.emit('escape',{});});
+    if (queue) expect(rejected).toHaveBeenCalledWith(expect.objectContaining({commandId:'duplicate-book', error:'blocked'}));
+    await act(async () => {start('single-book');});
+    expect(view.queryByTestId('player')).toBeTruthy();
+    expect(applied).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({commandId:'single-book'}));
+  } finally {
+    view.unmount();
+    offError();
+    offApplied();
+    spy.mockRestore();
+  }
+});
+
+vi.mock('../../../../../shared/registration/generated/catalog.mjs', async importOriginal => {
+  const catalog = await importOriginal();
+  const capabilities = { ...catalog.capabilities };
+  capabilities.nested = { launch: { key: 'nested', modes: ['agenda'], requires: [], optional: [] } };
+  capabilities.caller = { launch: { key: 'caller', modes: ['remote'], requires: ['navigation'], optional: [] } };
+  return { ...catalog, capabilities };
+});
+
+it('offers device Back to nested UI and holds direct provider transitions through the guard', async()=>{
+  const {usePresentation}=await import('../../../../../__capabilities/screen-host/browser/runtime.mjs');
+  const {deliverPress}=await import('../../../../../__capabilities/screen-host/browser/input.mjs');
+  const save=Promise.withResolvers(), guard=vi.fn(()=>save.promise);
+  const consume=vi.fn(event=>event.preventDefault());
+  let overlay;
+  function Read(){overlay=useScreenOverlay();return null;}
+  function App(){
+    const {lifecycle}=usePresentation();
+    React.useEffect(()=>lifecycle.guard(guard),[lifecycle]);
+    React.useEffect(()=>{
+      document.addEventListener('keydown',consume,{once:true});
+      return ()=>document.removeEventListener('keydown',consume);
+    },[]);
+    return <span>recording</span>;
+  }
+  const spy=vi.spyOn(await import('../../../lib/appRegistry.js'),'getApp').mockReturnValue({component:async()=>({default:App})});
+  const view=render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenActionHandler/><Read/></ScreenOverlayProvider></MenuNavigationProvider>);
+  try {
+    const bus=getActionBus();
+    await act(async()=>{bus.emit('display:content',{id:'app:caller'});});
+    await view.findByText('recording');
+    act(()=>{expect(deliverPress(bus,{action:'escape'},{__remoteSynthetic:true})).toBe('bus');});
+    expect(consume).toHaveBeenCalledOnce();
+    expect(guard).not.toHaveBeenCalled();
+    history.back();
+    await waitFor(()=>expect(guard).toHaveBeenCalledOnce());
+    act(()=>{overlay.dismissOverlay();overlay.showOverlay(()=> <span>replacement</span>,{},{priority:'high'});});
+    expect(view.getByText('recording')).toBeTruthy();
+    await act(async()=>save.resolve({allow:false}));
+    expect(view.getByText('recording')).toBeTruthy();
+    guard.mockResolvedValue({allow:true});
+    await act(async()=>{await overlay.showOverlay(()=> <span>replacement</span>,{},{priority:'high'});});
+    expect(view.getByText('replacement')).toBeTruthy();
+    expect(guard).toHaveBeenCalledTimes(2);
+  } finally {view.unmount();spy.mockRestore();}
+});
+
+it('admits a registry overlay only after feature and room approval and waits for recording on dismissal',async()=>{
+  const {useRecordingExit}=await import('../../../../../__app_modules/personal/weekly-review/browser/recordingExit.js');
+  let overlay;
+  const save=Promise.withResolvers(), finalize=vi.fn(()=>save.promise);
+  const load=vi.fn();
+  reviewWidget.current=function Review(){
+    load();
+    useRecordingExit({stop:vi.fn(),flush:vi.fn(),finalize,removeDraft:vi.fn()});
+    return <span>review widget</span>;
+  };
+  function Read(){overlay=useScreenOverlay();return null;}
+  let room=false, enabled=false;
+  function RoomPlacement({app,children}){return room && app==='weekly-review' ? children : null;}
+  const tree=()=> <ScreenOverlayProvider widgetHost={{RoomPlacement,featureOff:id=>id==='weekly-review' && !enabled}}>
+    <ScreenActionHandler/><Read/>
+  </ScreenOverlayProvider>;
+  const view=render(tree());
+  try {
+    act(()=>{getActionBus().emit('display:overlay',{overlayId:'weekly-review'});});
+    expect(load).not.toHaveBeenCalled();
+    enabled=true;
+    view.rerender(tree());
+    expect(load).not.toHaveBeenCalled();
+    room=true;
+    view.rerender(tree());
+    await view.findByText('review widget');
+    await act(async()=>{overlay.dismissOverlay();overlay.dismissOverlay();});
+    expect(finalize).toHaveBeenCalledOnce();
+    expect(view.getByText('review widget')).toBeTruthy();
+    await act(async()=>save.resolve({ok:true}));
+    expect(view.queryByText('review widget')).toBeNull();
+  } finally {view.unmount();reviewWidget.current=null;}
 });

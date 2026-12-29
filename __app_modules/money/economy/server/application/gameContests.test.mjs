@@ -80,8 +80,8 @@ const round = (id, rider, iso, score, status = 'completed') => ({
   schema: 'skyline-invaders-run/v1', run: { id, level_id: 'invaders-1-1', status, stars: status === 'completed' ? 1 : 0, score, ...times(iso) }, rider: { user_id: rider },
 });
 
-const contest = (activity) => ({ id: activity, kind: 'activity-contest', match: { activity }, reward: { gems: 1 }, tie: 'split', effective: { from: WEEK.from }, gem: { category: activity } });
-const variety = (count) => ({ id: 'explorer', kind: 'activity-variety', match: { activity: 'game-variety' }, count, reward: { pearls: 1 }, effective: { from: WEEK.from }, gem: { category: 'explorer' } });
+const contest = (activity) => ({ id: activity, kind: 'activity-contest', match: { activity }, reward: { gems: 1 }, tie: 'split', effective: { from: WEEK.from }, award: { category: activity } });
+const variety = (count) => ({ id: 'explorer', kind: 'activity-variety', match: { activity: 'game-variety' }, count, reward: { pearls: 1 }, effective: { from: WEEK.from }, award: { category: 'explorer' } });
 
 /** Each learner's lines by rule id, once the week and its grace are over. */
 async function price(providers, rules) {
@@ -107,7 +107,7 @@ describe('game contests from records to gems', () => {
     const lines = await price([provider], [contest('glider-score'), contest('invaders-score'), variety(3)]);
     expect(lines['kid-a']['glider-score']).toMatchObject({ status: 'earned', amount: { gems: 1 }, winners: ['kid-a'] });
     expect(lines['kid-b']['glider-score']).toMatchObject({ status: 'none' });
-    for (const kid of KIDS) expect(lines[kid]['invaders-score']).toMatchObject({ status: 'earned', amount: { gems: 0.5 }, winners: KIDS });
+    for (const kid of KIDS) expect(lines[kid]['invaders-score']).toMatchObject({ status: 'earned', sharedGem: true, amount: { gems: 0 }, winners: KIDS });
     expect(lines['kid-a'].explorer).toMatchObject({ status: 'earned', amount: { pearls: 1 }, progress: { have: 3, need: 3 } });
     expect(lines['kid-b'].explorer).toMatchObject({ status: 'none', progress: { have: 2, need: 3 } });
   });

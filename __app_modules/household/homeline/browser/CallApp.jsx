@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
+import { useCallDevices } from './call/useCallDevices.js';
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import getLogger, { configure as configureLogger } from "../../../../frontend/src/lib/logging/Logger.js";
 import { useWebRTCPeer } from "../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js";
@@ -113,7 +113,7 @@ const TargetRow = React.forwardRef(function TargetRow({ device, disabled, onClic
     <button type="button" ref={ref} className="call-app__target" disabled={disabled} onClick={onClick}>
       <span className="call-app__target-icon" aria-hidden="true">{device.icon || '📺'}</span>
       <span className="call-app__target-label">
-        <span className="call-app__target-name">{deviceLabel(device)}</span>
+        <span className="call-app__target-name">Call {deviceLabel(device)}</span>
         {device.location && <span className="call-app__target-room">{device.location}</span>}
       </span>
       <span className="call-app__target-action" aria-hidden="true"><PhoneIcon /></span>
@@ -124,7 +124,13 @@ const TargetRow = React.forwardRef(function TargetRow({ device, disabled, onClic
 export default function CallApp() {
   useDocumentTitle('Call');
   useViewportContent(fixedCallViewport);
-  const layoutScale = useLayoutScale();
+  const directory = useCallDevices();
+  return <AppThemeProvider pack="home"><CallPanel {...directory} /></AppThemeProvider>;
+}
+
+export function CallPanel({ devices, loadDevices, destination, onExit, onDial }) {
+  const viewportScale = useLayoutScale();
+  const layoutScale = onExit && !window.DaysidePhoneShortcut ? 1 : viewportScale;
   const logger = useMemo(() => getLogger().child({ component: 'CallApp' }), []);
 
   // Route this surface's events to the durable phone-side session trace under
@@ -177,7 +183,6 @@ export default function CallApp() {
   const [previewFrame, setPreviewFrame] = useState(null);
   const remoteVideoRef = useRef(null);
   const primaryActionRef = useRef(null);
-  const [devices, setDevices] = useState({ status: 'loading', items: [], error: null });
   const [hardConfirm, setHardConfirm] = useState(false);
   const [muted, setMuted] = useState({ audio: false, video: false });
   const [countdown, setCountdown] = useState(5);
@@ -187,6 +192,11 @@ export default function CallApp() {
   const resumeCheckedRef = useRef(false);
   const controller = useCallController({ peer, mediaStatus: media.status, retryLocalMedia: media.retry, remoteVideoRef });
   const { state, end } = controller;
+  // Client-side navigation can leave Calls without firing pagehide.
+  const latestEnd = useRef(end);
+  latestEnd.current = end;
+  useEffect(() => () => latestEnd.current('left_call'), []);
+
   const stopMedia = media.stop;
   const leaveCall = useCallback(reason => {
     stopMedia();
@@ -216,6 +226,8 @@ export default function CallApp() {
     const phoneShortcut = window.DaysidePhoneShortcut;
     if (typeof phoneShortcut?.postMessage === 'function') {
       phoneShortcut.postMessage('call-exit');
+    } else if (onExit) {
+      onExit();
     } else if (window.history.length > 1) {
       window.history.back();
     } else {
@@ -223,59 +235,30 @@ export default function CallApp() {
     }
   }
 
-  const loadDevices = useCallback(() => {
-    setDevices({ status: 'loading', items: [], error: null });
-    DaysideAPI('/api/v1/device').then(data => {
-      // `videoCall`, not `contentControl`. Content control is what every kiosk
-      // panel in the house has; it listed the office PC and two cameraless
-      // tablets alongside the one TV that can actually take a call. A device
-      // opts in with `video_call: true` in devices.yml.
-      const all = data.devices || [];
-      const items = all.filter(device => device.capabilities?.videoCall);
-      setDevices({ status: 'ready', items, error: null });
-      // A bare count cannot explain a wrong lobby. Naming what was offered and
-      // what was withheld makes "why is the office TV in my call list" (or
-      // "why is the living room missing") answerable from the log alone —
-      // `withheld` is a devices.yml declaration, not a bug, and says so.
-      logger.info('devices.loaded', {
-        count: items.length,
-        offered: items.map(device => device.id),
-        // Only the plausible candidates — a screen someone could reasonably
-        // expect in this list. Speakers, printers and cameras are not near
-        // misses and would bury the answer under eighteen ids.
-        withheld: all.filter(device => device.capabilities?.contentControl && !device.capabilities?.videoCall)
-          .map(device => device.id),
-        // A device offered under its raw slug means devices.yml declares no
-        // `name` for it — the defect that put "yellow-room-tablet" on screen.
-        unnamed: items.filter(device => !device.name).map(device => device.id),
-      });
-    }).catch(error => {
-      setDevices({ status: 'failed', items: [], error: error.message });
-      logger.warn('devices.failed', { reason: error.message });
-    });
-  }, [logger]);
-  useEffect(loadDevices, [loadDevices]);
+
   useEffect(() => {
     if (resumeCheckedRef.current || state.value !== 'idle' || devices.status !== 'ready' || media.status !== 'ready') return;
     resumeCheckedRef.current = true;
     try {
       const saved = JSON.parse(sessionStorage.getItem('homeline.activeCall') || 'null');
+      if (destination && saved?.deviceId !== destination.id) return;
       const target = saved && devices.items.find(device => device.id === saved.deviceId);
       if (target && saved.callId) controller.resume(target, saved.callId);
       else sessionStorage.removeItem('homeline.activeCall');
     } catch { sessionStorage.removeItem('homeline.activeCall'); }
-  }, [controller, devices, media.status, state.value]);
+  }, [controller, destination, devices, media.status, state.value]);
 
   // A native app that already asked "which room?" names it before the page loads. Taken once, so ending the call
-  // returns to the list. There is no URL form of this: a link must never ring a room.
+  // returns to the list. URL selection alone must never ring a room.
   useEffect(() => {
     const wanted = window.daysideCallTarget;
     if (!wanted || state.value !== 'idle' || devices.status !== 'ready' || media.status !== 'ready') return;
     delete window.daysideCallTarget;
+    if (destination && wanted !== destination.id) return;
     const target = devices.items.find(device => device.id === wanted);
     logger.info('call.app_target', { deviceId: wanted, found: Boolean(target) });
     if (target) controller.start(target);
-  }, [controller, devices, logger, media.status, state.value]);
+  }, [controller, destination, devices, logger, media.status, state.value]);
 
   useEffect(() => {
     if (localVideoRef.current) localVideoRef.current.srcObject = media.stream
@@ -325,12 +308,13 @@ export default function CallApp() {
   }, [countdown, hardConfirm]);
   useEffect(() => { if (state.value !== 'recovery_prompt') setHardConfirm(false); }, [state.value]);
 
+  const rows = destination ? [destination] : devices.items;
   const active = !['booting', 'idle', 'ended', 'failed', 'occupied'].includes(state.value);
   // Every row stays put while a call is placed — the tapped one carries the
   // progress, the rest are merely unavailable — so the panel never changes
   // height. A resumed call names a target the list may not hold yet.
-  const placingRows = state.target && !devices.items.some(device => device.id === state.target.id)
-    ? [state.target, ...devices.items] : devices.items;
+  const placingRows = state.target && !rows.some(device => device.id === state.target.id)
+    ? [state.target, ...rows] : rows;
   const inCall = ['connected', 'degraded', 'reconnecting'].includes(state.value);
   const partialMediaNote = media.errors?.audio && !media.errors?.video
     ? 'You can continue with video only.'
@@ -356,8 +340,7 @@ export default function CallApp() {
   };
 
   return (
-    <AppThemeProvider pack="home">
-      <main style={{ '--u': layoutScale, ...(remoteAspect ? { '--remote-aspect': remoteAspect } : null) }}
+      <div style={{ '--u': layoutScale, ...(remoteAspect ? { '--remote-aspect': remoteAspect } : null) }}
         className={`call-app ${inCall ? 'call-app--connected' : active ? 'call-app--connecting' : 'call-app--lobby'}`}>
         {/* The caller's own camera is the surface, not a thumbnail parked in
             dead space. It fills everything the controls do not need, so the
@@ -465,11 +448,14 @@ export default function CallApp() {
                   </div>
                 )}
                 {devices.status === 'ready' && devices.items.length === 0 && <p className="call-app__notice">No screen in the house is set up to take a call.</p>}
-                {devices.items.length > 0 && <h1 className="call-app__heading">Call a screen</h1>}
+                {rows.length > 0 && <h2 className="call-app__heading">{destination ? 'Ready to call' : 'Call a screen'}</h2>}
 
-                {devices.items.map((device, index) => (
+                {rows.map((device, index) => (
                   <TargetRow key={device.id} device={device} ref={index === 0 ? primaryActionRef : undefined}
-                    disabled={media.status !== 'ready'} onClick={() => controller.start(device)} />
+                    disabled={media.status !== 'ready'} onClick={() => {
+                      onDial?.(device);
+                      controller.start(device);
+                    }} />
                 ))}
 
                 {media.status === 'failed' && (
@@ -501,7 +487,6 @@ export default function CallApp() {
             )}
           </section>
         )}
-      </main>
-    </AppThemeProvider>
+      </div>
   );
 }

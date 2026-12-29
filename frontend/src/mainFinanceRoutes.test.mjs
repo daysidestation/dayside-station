@@ -1,25 +1,27 @@
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
+import { browserRoutesFromSource } from '../scripts/browser-route-inventory.mjs';
+import { loadForPath } from './composition/generated/loaders.mjs';
 
-const source = fs.readFileSync(new URL('./main.jsx', import.meta.url), 'utf8');
+const main = fileURLToPath(new URL('./main.jsx', import.meta.url));
 
 describe('Finance routes in main.jsx', () => {
   it('/budget and /finances sit inside the BrowserAppViewport layout route', () => {
-    const open = source.indexOf('<Route element={<BrowserAppViewport />}>');
-    const close = source.indexOf('</Route>', open);
-    expect(open).toBeGreaterThan(-1);
-    const block = source.slice(open, close);
-    expect(block).toContain('path="/budget"');
-    expect(block).toContain('path="/finances"');
-    expect(block.match(/<AuthGate app="finance"/g)).toHaveLength(2);
-    expect(source.indexOf('path="/budget"')).toBeLessThan(source.indexOf('path="/office"'));
+    const { routes, opaque } = browserRoutesFromSource(fs.readFileSync(main, 'utf8'), main);
+    expect(opaque).toEqual([]);
+    const office = routes.findIndex(row => row.path === '/office');
+    for (const path of ['/budget', '/finances']) {
+      const index = routes.findIndex(row => row.path === path);
+      expect(index).toBeGreaterThan(-1);
+      expect(index).toBeLessThan(office);
+      expect(routes[index].render).toBe('SetupCheck>AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp');
+    }
   });
 
-  it('the route chunk preload still matches both finance paths', () => {
-    const m = source.match(/\[(\/\^\\\/\(budget\|finances\)\$\/), loadFinanceApp\]/);
-    expect(m).not.toBeNull();
-    const re = new RegExp(m[1].slice(1, -1));
-    expect(re.test('/budget')).toBe(true);
-    expect(re.test('/finances')).toBe(true);
+  it('preloads the same chunk for both mounts and skips the redirect', () => {
+    expect(loadForPath('/budget')).toBeTypeOf('function');
+    expect(loadForPath('/finances')).toBe(loadForPath('/budget'));
+    expect(loadForPath('/finance')).toBeUndefined();
   });
 });

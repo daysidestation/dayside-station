@@ -13,7 +13,7 @@ const apps = {
   Finance: ['money/finance', '.finance-year'],
   Notes: ['personal/notes', '.notes-app'],
   Showrunner: ['household/showrunner', '.sr-list'],
-  Study: ['learning/study', '.study-placeholder'],
+  Study: ['learning/study', '.study-theme .ds-chrome__main'],
   Home: ['household/home', '.home-app__page'],
 };
 let browser, html;
@@ -35,6 +35,7 @@ beforeAll(async () => {
         import { MantineProvider } from '@mantine/core';
         import { createRoot } from 'react-dom/client';
         import { BrowserRouter, Routes, Route } from 'react-router-dom';
+        import { WordmarkHost } from '@/lib/ui/chrome/WordmarkHost.jsx';
         import { RouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx';
         import { dsRootCss } from '@/lib/theme/tokens.mjs';
         import { createAppTheme } from '@/lib/theme/createAppTheme.js';
@@ -44,10 +45,10 @@ beforeAll(async () => {
         const App = { ${Object.keys(apps).join(', ')} }[location.search.slice(1)];
         createRoot(document.getElementById('root')).render(
           <MantineProvider theme={createAppTheme(null)} defaultColorScheme="dark">
-            <BrowserRouter><RouteLeaveGuard><Routes>
+            <BrowserRouter><RouteLeaveGuard><WordmarkHost><Routes>
               <Route path="/feed/*" element={<Feed />} />
               <Route path="*" element={<App />} />
-            </Routes></RouteLeaveGuard></BrowserRouter>
+            </Routes></WordmarkHost></RouteLeaveGuard></BrowserRouter>
           </MantineProvider>);
       ` : null }],
     build: { write: false, minify: false, cssCodeSplit: false, rollupOptions: { input: entry } },
@@ -173,3 +174,32 @@ it('keeps Showtime usable from a phone, including games for a non-admin host', a
     await page.close();
   }
 }, 30000);
+
+it('fits the launcher grid to small viewports without selecting the brand', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route('**/*', html);
+    await page.goto('http://fixture.test/home?Home');
+    const brand = page.getByRole('button', { name: 'Dayside Home' });
+    await brand.click({ timeout: 5000 });
+    const dialog = page.getByRole('dialog', { name: 'Dayside Station' });
+    // Ten public destinations use the two-column launcher layout.
+    for (const [width, columns] of [[1024, 2], [260, 2]]) {
+      await page.setViewportSize({ width, height: 280 });
+      await expect.poll(() => dialog.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        const trigger = document.querySelector('.ds-wordmark').getBoundingClientRect();
+        const links = [...node.querySelectorAll('a')];
+        return {
+          fits: rect.left >= 0 && rect.top >= trigger.bottom && rect.right <= innerWidth && rect.bottom <= innerHeight,
+          targets: links.every(link => link.offsetHeight >= 44 && link.offsetWidth >= 44),
+          columns: new Set(links.map(link => link.offsetLeft)).size,
+        };
+      })).toEqual({ fits: true, targets: true, columns });
+    }
+    await page.keyboard.press('Escape');
+    expect(await brand.evaluate(node => getComputedStyle(node).userSelect)).toBe('none');
+  } finally {
+    await page.close();
+  }
+});

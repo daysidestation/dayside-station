@@ -97,6 +97,8 @@ $(git diff --name-only "$remote_sha" "$local_sha" 2>/dev/null)"
 $(printf '%s' "$added" | grep '^+' | grep -v '^+++')"
 done
 
+npm run registration:check || exit 1
+
 # Cheap checks that otherwise fail minutes later in CI (see lib/ci-preflight.sh).
 # stdin is closed above; hand the changed paths over on a pipe.
 preflight="$HOOK_ROOT/tools/scripts/git-hooks/lib/ci-preflight.sh"

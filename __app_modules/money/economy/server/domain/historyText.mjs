@@ -83,7 +83,7 @@ export function entrySource(t) {
  * 51st and older entries left behind.
  */
 function balancesAfter(list) {
-  // Gold and gems summed in integer micro-units, as `foldBalances` does, so 5.6 + 4.7 is 10.3.
+  // Gold and pearls summed in integer micro-units, as `foldBalances` does, so 5.6 + 4.7 is 10.3.
   const sums = Object.fromEntries(CURRENCIES.map((c) => [c, 0]));
   const after = new Array(list.length);
   const read = (c) => Math.max(0, isFractional(c) ? fromUnits(sums[c]) : sums[c]);

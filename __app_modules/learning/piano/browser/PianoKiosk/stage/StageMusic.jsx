@@ -10,8 +10,8 @@ import { usePianoMix } from '../usePianoMix.js';
  */
 export function StageMusic({ music }) {
   const audioRef = useRef(null);
-  const { mediaLevel = 1 } = usePianoMix() ?? {};
-  useBackgroundMusic(audioRef, { ...music, volume: (music.volume ?? 0.25) * mediaLevel });
+  const { mediaLevel = 1, mediaGain = mediaLevel } = usePianoMix() ?? {};
+  useBackgroundMusic(audioRef, { ...music, volume: (music.volume ?? 0.25) * mediaGain });
   // The registry turns a throw into a refusal, so the phone is told when the music did not start.
   useEffect(() => getPlayerQueueOpRegistry().register(({ op }) => {
     if (op === 'pause') { audioRef.current.pause(); return undefined; }

@@ -72,23 +72,22 @@ export class ActionBus {
    * Emit an action, returning whether a capture owner consumed it.
    * @param {string} action - Action name
    * @param {*} payload - Action payload
+   * @param {Function} [report] - Optional delivery observer, separate from subscriber data
    */
-  emit(action, payload) {
+  emit(action, payload, report) {
     const consumed = [...this.captures].reverse().some(entry => entry.actions.has(action) && entry.handler(action, payload) === true);
     const handlers = this.subscribers.get(action);
     const subscriberCount = handlers ? handlers.size : 0;
 
-    if (consumed) {
-      logger().debug('actionbus.emit.captured', { action });
-    } else if (subscriberCount === 0) {
-      logger().warn('actionbus.emit.unhandled', { action, subscriberCount: 0 });
-    } else {
-      logger().debug('actionbus.emit', { action, subscriberCount });
-      handlers.forEach(handler => handler(payload));
+    const disposition = consumed ? 'captured' : subscriberCount ? 'dispatched' : 'unhandled';
+    if (!report && !subscriberCount && !consumed) {
+      logger().warn('actionbus.emit.unhandled', { subscriberCount: 0 });
     }
+    if (!consumed) handlers?.forEach(handler => handler(payload));
 
     // Notify wildcard subscribers
     this.wildcardSubscribers.forEach(handler => handler(action, payload));
+    report?.(disposition);
     return consumed;
   }
 

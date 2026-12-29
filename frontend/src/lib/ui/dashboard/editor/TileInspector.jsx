@@ -26,6 +26,7 @@ export function TileInspector({ adapter, tile, tileId, tab, row, mode, dispatch,
   return <div className="tile-inspector">
     <strong>{tileLabel(tile)}</strong>
     <small>Row {row + 1} · {current.tiles.length === 1 ? 'Full width' : ratio}</small>
+    {adapter.compactTools && <TileOptions tile={options} configure={configure} />}
     {pair && mode === 'rows' && <div className="layout-editor__actions" role="group" aria-label="Starting widths">
       {ratios.map(widths => {
         const label = widths.join(':')
@@ -46,8 +47,8 @@ export function TileInspector({ adapter, tile, tileId, tab, row, mode, dispatch,
     {current.tiles.length > 1 && <Button variant="light" onClick={() => dispatch({
       type: 'move', ...selected, destination: { ...position, row: row + 1, index: 0, newRow: true },
     })}>Move to new row</Button>}
-    {children}
-    <TileOptions tile={options} configure={configure} />
+    {adapter.compactTools ? <details><summary>Move tile</summary>{children}</details> : children}
+    {!adapter.compactTools && <TileOptions tile={options} configure={configure} />}
     <CollapseOptions options={options} configure={configure} />
     <Button variant="subtle" color="red" onClick={() => dispatch({ type: 'remove', ...selected })}>Remove tile</Button>
   </div>

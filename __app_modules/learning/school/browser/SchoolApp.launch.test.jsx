@@ -218,7 +218,7 @@ vi.mock("./schoolApi.js", () => {const endpoints = {
         lines: []
       }
     })),
-    gems: vi.fn(async () => ({
+    rewards: vi.fn(async () => ({
       ok: true,
       data: {
         mode: 'live',
@@ -226,8 +226,8 @@ vi.mock("./schoolApi.js", () => {const endpoints = {
           learnerId: 'kid1',
           name: 'Alpha'
         }],
-        categories: [],
-        cells: {}
+        rewards: { legacy: false, gems: [], personal: { kid1: { silver: 4, gold: 3, pearls: 0,
+          goals: [], trophies: [], gems: [], medallions: { bronze: 0, silver: 0, gold: 0 } } } }
       }
     })),
     boardDay: vi.fn(async () => ({

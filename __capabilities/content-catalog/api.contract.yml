@@ -1474,6 +1474,86 @@ operationGroups:
   methods: [PUT]
   paths: &paths1436
   - {"path": "/api/v1/admin/content/lists/:type/:name/settings", "id": "content-catalog.admin.content.lists.type.name.settings"}
+- defaults:
+    <<: *route112
+    http: &watchlistDocument
+      description: Read a watchlist document with its current schedule.
+      security: [{session: []}, {sessionCookie: []}]
+      parameters:
+      - {name: name, in: path, required: true, schema: {type: string}, example: fixture}
+      - {name: household, in: query, required: false, schema: {type: string}, example: home}
+      responses:
+        "200":
+          description: Watchlist YAML, revision and schedule.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [yaml, revision, schedule]
+                properties:
+                  yaml: {type: string}
+                  revision: {type: string}
+                  previousYaml: {type: string}
+                  schedule:
+                    type: object
+                    required: [eligible, items, queue]
+                    properties:
+                      eligible: {type: boolean}
+                      items: {type: array, items: {type: object}}
+                      queue: {type: array, items: {type: string}}
+              examples: {sample: {value: {yaml: "items: []", revision: r1, schedule: {eligible: false, items: [], queue: []}}}}
+        "400": &watchlistError
+          description: Invalid or unavailable watchlist.
+          content:
+            application/json:
+              schema: {type: object, required: [error], properties: {error: {type: string}}}
+              examples: {sample: {value: {error: Invalid watchlist}}}
+        "404": *watchlistError
+        "409": *watchlistError
+        "401": {description: Current authentication required}
+        "403": {description: Access refused}
+  methods: [GET]
+  paths: &watchlistDocumentPaths
+  - {path: "/api/v1/admin/content/lists/watchlists/:name/document", id: content-catalog.admin.content.lists.watchlists.name.document}
+- defaults:
+    <<: *route112
+    http:
+      <<: *watchlistDocument
+      responses:
+        "200": {description: Watchlist available}
+        "400": {description: Invalid watchlist}
+        "404": {description: Watchlist unavailable}
+        "401": {description: Current authentication required}
+        "403": {description: Access refused}
+  methods: [HEAD]
+  paths: *watchlistDocumentPaths
+- defaults:
+    <<: *route1436
+    http: &watchlistPreview
+      <<: *watchlistDocument
+      description: Validate a proposed watchlist and preview its schedule.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [yaml, revision]
+              properties:
+                yaml: {type: string}
+                revision: {type: string}
+                date: {type: string}
+            examples: {sample: {value: {yaml: "items: []", revision: r1}}}
+  methods: [POST]
+  paths:
+  - {path: "/api/v1/admin/content/lists/watchlists/:name/document/preview", id: content-catalog.admin.content.lists.watchlists.name.document.preview}
+- defaults:
+    <<: *route1436
+    http:
+      <<: *watchlistPreview
+      description: Replace the watchlist document if its revision still matches.
+  methods: [PUT]
+  paths: *watchlistDocumentPaths
 - defaults: &route1452
     surfaceId: "http.content"
     channel: "http"
@@ -1490,3 +1570,751 @@ operationGroups:
   methods: [PUT]
   paths: &paths1452
   - {"path": "/api/v1/admin/content/segments/recording", "id": "content-catalog.admin.content.segments.recording"}
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: List study watchlists.
+      responses:
+        "200":
+          description: List study watchlists.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lists:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        title:
+                          type: string
+                      required:
+                      - name
+                      - title
+                required:
+                - lists
+              examples:
+                sample:
+                  value:
+                    lists:
+                    - name: family
+                      title: Family
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+      security:
+      - session: []
+      - sessionCookie: []
+      - device: []
+  methods:
+  - GET
+  paths:
+  - path: /api/v1/content/study/watchlists
+    id: content-catalog.study.watchlists
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: List study watchlists.
+      responses:
+        "200":
+          description: List study watchlists.
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+      security:
+      - session: []
+      - sessionCookie: []
+      - device: []
+  methods:
+  - HEAD
+  paths:
+  - path: /api/v1/content/study/watchlists
+    id: content-catalog.study.watchlists
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Read the weekly schedule and playback order.
+      responses:
+        "200":
+          description: Read the weekly schedule and playback order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  title:
+                    type: string
+                  today:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      type: object
+                  queue:
+                    type: array
+                    items:
+                      type: string
+                  eligible:
+                    type: boolean
+                  revision:
+                    type: string
+                required:
+                - name
+                - title
+                - today
+                - items
+                - queue
+                - eligible
+                - revision
+              examples:
+                sample:
+                  value:
+                    name: family
+                    title: Family
+                    today: "2027-01-20"
+                    items: []
+                    queue: []
+                    eligible: true
+                    revision: fixture
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist or edition
+      security:
+      - session: []
+      - sessionCookie: []
+      - device: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        example: family
+      - name: medium
+        in: query
+        schema:
+          type: string
+          enum:
+          - read
+          - listen
+        example: read
+  methods:
+  - GET
+  paths:
+  - path: /api/v1/content/study/watchlists/:name
+    id: content-catalog.study.watchlists.name
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Read the weekly schedule and playback order.
+      responses:
+        "200":
+          description: Read the weekly schedule and playback order.
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist or edition
+      security:
+      - session: []
+      - sessionCookie: []
+      - device: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        example: family
+      - name: medium
+        in: query
+        schema:
+          type: string
+          enum:
+          - read
+          - listen
+        example: read
+  methods:
+  - HEAD
+  paths:
+  - path: /api/v1/content/study/watchlists/:name
+    id: content-catalog.study.watchlists.name
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.write
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: command
+      effectTarget: content.write
+    http:
+      description: Update one edition in this watchlist.
+      responses:
+        "200":
+          description: Update one edition in this watchlist.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  saved:
+                    type: boolean
+                  undoToken:
+                    type: string
+              examples:
+                sample:
+                  value:
+                    saved: true
+        "400":
+          description: Invalid request
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist or edition
+        "409":
+          description: Progress changed
+      security:
+      - session: []
+      - sessionCookie: []
+      - device: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        example: family
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                uid:
+                  type: string
+                version:
+                  type: string
+                action:
+                  enum:
+                  - bookmark
+                  - complete
+                  - undo
+                  type: string
+                verse:
+                  type: integer
+                  minimum: 1
+                undoToken:
+                  type: string
+              required:
+              - uid
+              - version
+              - action
+            examples:
+              sample:
+                value:
+                  uid: chapter
+                  version: nirv
+                  action: bookmark
+                  verse: 1
+  methods:
+  - POST
+  paths:
+  - path: /api/v1/content/study/watchlists/:name/progress
+    id: content-catalog.study.watchlists.name.progress
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: List available Study sources.
+      responses:
+        "200":
+          description: List available Study sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        title:
+                          type: string
+                        kind:
+                          type: string
+                          enum:
+                          - scripture
+                          - media
+                        paced:
+                          type: boolean
+                      required:
+                      - name
+                      - title
+                      - kind
+                      - paced
+                required:
+                - sources
+              examples:
+                sample:
+                  value:
+                    sources: []
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+      security:
+      - session: []
+      - sessionCookie: []
+  methods:
+  - GET
+  paths:
+  - path: /api/v1/content/study/catalog
+    id: content-catalog.study.catalog
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: List available Study sources.
+      responses:
+        "200":
+          description: List available Study sources.
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+      security:
+      - session: []
+      - sessionCookie: []
+  methods:
+  - HEAD
+  paths:
+  - path: /api/v1/content/study/catalog
+    id: content-catalog.study.catalog
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Browse lessons in a Study source.
+      responses:
+        "200":
+          description: Browse lessons in a Study source.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  source:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      title:
+                        type: string
+                      kind:
+                        type: string
+                        enum:
+                        - scripture
+                        - media
+                      paced:
+                        type: boolean
+                    required:
+                    - name
+                    - title
+                    - kind
+                    - paced
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        uid:
+                          type: string
+                        title:
+                          type: string
+                        actions:
+                          type: array
+                          items:
+                            type: string
+                        available:
+                          type: boolean
+                        complete:
+                          type: boolean
+                      required:
+                      - uid
+                      - available
+                  next:
+                    anyOf:
+                    - type: object
+                      properties:
+                        uid:
+                          type: string
+                        title:
+                          type: string
+                        actions:
+                          type: array
+                          items:
+                            type: string
+                        available:
+                          type: boolean
+                        complete:
+                          type: boolean
+                      required:
+                      - uid
+                      - available
+                    - type: "null"
+                  cursor:
+                    type:
+                    - string
+                    - "null"
+                  total:
+                    type:
+                    - integer
+                    - "null"
+                required:
+                - source
+                - items
+                - next
+                - cursor
+                - total
+              examples:
+                sample:
+                  value:
+                    source:
+                      name: course
+                      title: Course
+                      kind: media
+                      paced: false
+                    items: []
+                    next: null
+                    cursor: null
+                    total: 0
+        "400":
+          description: Invalid page cursor
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist
+      security:
+      - session: []
+      - sessionCookie: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        example: course
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        example: "20"
+  methods:
+  - GET
+  paths:
+  - path: /api/v1/content/study/catalog/:name
+    id: content-catalog.study.catalog.name
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Browse lessons in a Study source.
+      responses:
+        "200":
+          description: Browse lessons in a Study source.
+        "400":
+          description: Invalid page cursor
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist
+      security:
+      - session: []
+      - sessionCookie: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        example: course
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        example: "20"
+  methods:
+  - HEAD
+  paths:
+  - path: /api/v1/content/study/catalog/:name
+    id: content-catalog.study.catalog.name
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Read the current Study dashboard.
+      responses:
+        "200":
+          description: Read the current Study dashboard.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  owner:
+                    type: string
+                  household:
+                    type: string
+                  revision:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - default
+                    - invalid
+                    - custom
+                  layout:
+                    type:
+                    - object
+                    - "null"
+                required:
+                - owner
+                - household
+                - revision
+                - status
+                - layout
+              examples:
+                sample:
+                  value:
+                    owner: member
+                    household: home
+                    revision: first
+                    status: default
+                    layout: null
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "503":
+          description: Layout storage unavailable
+      security:
+      - session: []
+      - sessionCookie: []
+  methods:
+  - GET
+  paths:
+  - path: /api/v1/content/study/dashboard-layout
+    id: content-catalog.study.dashboard-layout
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Read the current Study dashboard.
+      responses:
+        "200":
+          description: Read the current Study dashboard.
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "503":
+          description: Layout storage unavailable
+      security:
+      - session: []
+      - sessionCookie: []
+  methods:
+  - HEAD
+  paths:
+  - path: /api/v1/content/study/dashboard-layout
+    id: content-catalog.study.dashboard-layout
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.write
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: command
+      effectTarget: content.write
+    http:
+      description: Save or reset the current Study dashboard.
+      responses:
+        "200":
+          description: Save or reset the current Study dashboard.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  owner:
+                    type: string
+                  household:
+                    type: string
+                  revision:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - default
+                    - invalid
+                    - custom
+                  layout:
+                    type:
+                    - object
+                    - "null"
+                required:
+                - owner
+                - household
+                - revision
+                - status
+                - layout
+              examples:
+                sample:
+                  value:
+                    owner: member
+                    household: home
+                    revision: first
+                    status: default
+                    layout: null
+        "400":
+          description: Invalid request
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist or edition
+        "409":
+          description: Revision conflict
+        "422":
+          description: Invalid layout
+        "503":
+          description: Layout storage unavailable
+      security:
+      - session: []
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                revision:
+                  type: string
+                layout:
+                  type: object
+                useDefault:
+                  type: boolean
+              required:
+              - revision
+            examples:
+              sample:
+                value:
+                  revision: first
+                  useDefault: true
+  methods:
+  - PUT
+  paths:
+  - path: /api/v1/content/study/dashboard-layout
+    id: content-catalog.study.dashboard-layout

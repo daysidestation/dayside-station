@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import GuardedLink from '../shared/GuardedLink.jsx';
 import { Accordion, Alert, Anchor, Badge, Button, Group, MultiSelect, Select, Stack, Switch, TagsInput, Text, TextInput, Title } from '@mantine/core';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
@@ -66,7 +66,7 @@ function AppForm({ app, people, onSaved }) {
   const [saving, setSaving] = useState(false);
   if (app.state === 'by-hand') return (
     <Text size="sm">These settings were written or edited outside this page, so it leaves them alone.
-      Change them in <Anchor component={Link} to="/admin/system/config">Config</Anchor>, under {app.path}.</Text>
+      Change them in <Anchor component={GuardedLink} to="/admin/system/config">Config</Anchor>, under {app.path}.</Text>
   );
   const change = (id, value) => setAnswers(current => ({ ...current, [id]: value }));
   const save = async () => {
@@ -101,7 +101,8 @@ export default function AppSetup() {
     <Stack gap="lg" maw={760}>
       <div>
         <Title order={2}>App setup</Title>
-        <Text c="dimmed">Turn apps on and answer their questions. Add people first, in <Anchor component={Link} to="/admin/household/members">Members</Anchor>. Any browser can be a screen: <Anchor href="/screen" target="_blank" rel="noopener">open one</Anchor>, even before you connect anything.</Text>
+        <Anchor component={GuardedLink} to="/">Explore Dayside Station</Anchor>
+        <Text c="dimmed">Turn apps on and answer their questions. Add people first, in <Anchor component={GuardedLink} to="/admin/household/members">Members</Anchor>. Any browser can be a screen: <Anchor href="/screen" target="_blank" rel="noopener">open one</Anchor>, even before you connect anything.</Text>
       </div>
       {data.restartRequired && <Alert color="yellow" role="status">Restart the station to finish applying your changes.</Alert>}
       {groupApps(data.apps).map(([label, apps]) => (

@@ -47,7 +47,7 @@
     &.is-primary { border-color: var(--piano-fg); font-size: 1.35rem; font-weight: 800; }
   }
 
-  // A finished piece on the curtain: every passage, turning into its coin in a wave.
+  // A finished piece on the curtain: every passage, turning into its medallion in a wave.
   &__piece-mark { display: grid; justify-content: center; gap: 0.35em 0.3em; > span { display: grid; } }
 
   // In the status line's prompt slot (LearnLab): the slot's height, never the heading's room.

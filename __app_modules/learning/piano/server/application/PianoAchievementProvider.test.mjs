@@ -19,7 +19,7 @@ function provider({ games = {}, unread = {}, attempts = {}, rungs = {}, pieces =
     attemptStore: { listCreatedBetween: (id) => attempts[id] ?? [] },
     rungLog: { list: (id) => rungs[id] ?? [] },
     pieceLog: { list: (id) => pieces[id] ?? [] },
-    coinLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
+    medallionLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
     logger,
     now,
   });
@@ -33,7 +33,7 @@ describe('piano achievement provider', () => {
   it('names itself and its activities', () => {
     const p = provider();
     expect(p.name).toBe('piano');
-    expect(p.activities).toEqual(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'coins-bronze', 'coins-silver', 'coins-gold', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
+    expect(p.activities).toEqual(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
   });
 
   it('reports a first-ever win per level only when that first win is in the week', async () => {
@@ -104,7 +104,7 @@ describe('piano achievement provider', () => {
       attemptStore: { listCreatedBetween: () => [{ created_at: '2026-11-02T15:00:00Z', purpose: 'challenge', verdict: { passed: true } }] },
       rungLog: { list: () => [] },
       pieceLog: { list: () => [] },
-      coinLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
+      medallionLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
       logger,
     });
     const out = await p.week(args);
@@ -134,7 +134,7 @@ describe('piano achievement provider', () => {
     expect(out.unavailable).toEqual([]);
   });
 
-  it('an unreadable piece log makes only its own milestones unavailable, and no logs at all the coin contests too', async () => {
+  it('an unreadable piece log makes only its own milestones unavailable, and no logs at all the medallion contests too', async () => {
     const unreadable = await provider({ pieces: new Proxy({}, { get() { throw new Error('bad yaml'); } }) }).week(args);
     const four = ['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece'];
     expect(unreadable.unavailable).toEqual([]);
@@ -146,7 +146,7 @@ describe('piano achievement provider', () => {
     const missing = await createPianoAchievementProvider({
       gameHistory: history(() => []), attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] },
     }).week(args);
-    expect(missing.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'coins-bronze', 'coins-silver', 'coins-gold']);
+    expect(missing.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold']);
   });
 
   it('one child\'s unreadable piece log says nothing about another child', async () => {
@@ -227,14 +227,14 @@ describe('piano game contests', () => {
     expect(await settled(schoolMs.toMs + 6 * HOUR)).toEqual([true, true, true]);
   });
 
-  it('is not settled while its games, or a player without a coin log, were first looked for under an hour ago, however long ago the week ended', async () => {
+  it('is not settled while its games, or a player without a medallion log, were first looked for under an hour ago, however long ago the week ended', async () => {
     const settled = async (now) => {
       const { contests } = await createPianoAchievementProvider({
         gameHistory: { readGames: async (game) => ({ games: [], unread: [], fresh: game === 'chess' }) },
         attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] },
-        coinLog: { readForWeek: (id) => ({ entries: [], fresh: id === 'kidB' }) }, now: () => now,
+        medallionLog: { readForWeek: (id) => ({ entries: [], fresh: id === 'kidB' }) }, now: () => now,
       }).week({ ...args, today: '2026-11-09' });
-      return ['chess-level', 'checkers-level', 'coins-bronze'].map((activity) => contests[activity].settled);
+      return ['chess-level', 'checkers-level', 'medallions-bronze'].map((activity) => contests[activity].settled);
     };
     expect(await settled(schoolMs.toMs + HOUR)).toEqual([false, true, false]);
     expect(await settled(schoolMs.toMs + 60 * HOUR)).toEqual([false, true, false]);
@@ -253,7 +253,7 @@ describe('piano game contests', () => {
   it('a failing game leaves the other contests and the games played readable', async () => {
     const out = await createPianoAchievementProvider({
       gameHistory: history((game) => { if (game === 'tiles-2048') throw new Error('EACCES'); return game === 'chess' ? [win('kidB', 1, '2026-11-03T18:00:00Z')] : []; }),
-      attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] }, coinLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
+      attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] }, medallionLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
     }).week(args);
     expect(out.unavailable).toEqual(['tiles-2048-score', 'game-variety']);
     expect(out.contests['tiles-2048-score']).toBeUndefined();

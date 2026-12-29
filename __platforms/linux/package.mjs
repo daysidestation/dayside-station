@@ -1,8 +1,9 @@
 // Turns selected Linux modules into a plan: which files go where, which units
 // run, and what the host must already have. Reads nothing itself.
+import { compileHardware } from './hardware.mjs'
 export const runtime = { arch: 'x86_64', python: '3.12', node: 18 }
 
-const fields = new Set(['copy', 'npm', 'wheels', 'sources', 'packages', 'units', 'userUnits', 'wireplumber', 'links', 'needs', 'usb', 'prepare', 'terminal', 'provides', 'uses'])
+const fields = new Set(['hardwareKinds', 'copy', 'npm', 'wheels', 'sources', 'packages', 'units', 'userUnits', 'wireplumber', 'links', 'needs', 'usb', 'prepare', 'terminal', 'provides', 'uses'])
 const relative = value => typeof value === 'string' && value.split('/').every(part =>
   /^[\w@.+-]+$/.test(part) && part !== '.' && part !== '..')
 const plain = value => typeof value === 'string' && /^[\w][\w.+-]*$/.test(value)
@@ -12,10 +13,10 @@ const slot = value => typeof value === 'string' && /^[a-z][a-z-]*$/.test(value)
 const map = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 export function readModule(data) {
-  const m = { copy: {}, npm: null, wheels: null, sources: [], packages: [], units: [], userUnits: [], wireplumber: {}, links: {}, needs: [], usb: [],
+  const m = { hardwareKinds: [], copy: {}, npm: null, wheels: null, sources: [], packages: [], units: [], userUnits: [], wireplumber: {}, links: {}, needs: [], usb: [],
     prepare: null, terminal: false, provides: null, uses: [], ...data }
   if (Object.keys(data).some(key => !fields.has(key))
-    || !map(m.copy) || !Object.entries(m.copy).every(([to, from]) => relative(to) && relative(from))
+    || !strings(m.hardwareKinds, slot) || !map(m.copy) || !Object.entries(m.copy).every(([to, from]) => relative(to) && relative(from))
     || (m.npm !== null && !relative(m.npm)) || (m.wheels !== null && !relative(m.wheels))
     || (m.prepare !== null && !relative(m.prepare))
     || typeof m.terminal !== 'boolean' || (m.provides !== null && !slot(m.provides)) || !strings(m.uses, slot)
@@ -72,7 +73,9 @@ export function plan(manifest, read) {
   const { node, ...base } = runtime
   return {
     modules,
-    host: { runtime: packages.includes('nodejs') ? runtime : base, units: [...units].sort(), userUnits: [...userUnits].sort(),
+    host: { ...(manifest.hardware !== undefined && { hardware: compileHardware(manifest.hardware,
+      modules.map(m => ({ ...m, provider: m.owner.split('/').at(-1) + '/' + m.module }))) }),
+      runtime: packages.includes('nodejs') ? runtime : base, units: [...units].sort(), userUnits: [...userUnits].sort(),
       wireplumber: Object.fromEntries(modules.flatMap(m => Object.entries(m.wireplumber).map(([to, from]) => [to, m.folder + '/' + from]))),
       packages,
       needs: union(modules.map(m => m.needs)), usb: union(modules.map(m => m.usb)),

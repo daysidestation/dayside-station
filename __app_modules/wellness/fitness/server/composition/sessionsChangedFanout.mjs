@@ -1,6 +1,6 @@
 /**
  * What a saved or deleted workout tells the rest of the house: the State
- * Gates producer reconciles (as before), and the economy's Gem Board is told
+ * Gates producer reconciles (as before), and the economy's Rewards Board is told
  * its evidence changed (`onEvidenceChanged`, a late-bound hook from the
  * composition root), since a save or delete announces nothing on the bus.
  * The economy call is best-effort and never fails the session write.

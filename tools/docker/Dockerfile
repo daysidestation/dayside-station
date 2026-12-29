@@ -67,6 +67,8 @@ COPY --chown=node:node __backend/ ./__backend/
 COPY --chown=node:node frontend/ ./frontend/
 COPY --chown=node:node __app_modules/ ./__app_modules/
 COPY --chown=node:node __capabilities/ ./__capabilities/
+COPY --chown=node:node tools/scripts/registration/ ./tools/scripts/registration/
+COPY --chown=node:node tools/scripts/owner-entry-policy.mjs ./tools/scripts/
 COPY --chown=node:node tools/cli/ ./tools/cli/
 COPY --chown=node:node tools/api.contract.yml ./tools/api.contract.yml
 # Verify the copied image filesystem, including paths nested in an owner.
@@ -108,7 +110,10 @@ RUN cd frontend && PREPARE_ASSETS_STRICT=1 NODE_OPTIONS=--max-old-space-size=409
 
 # Layer 9: Setup entrypoint and permissions
 COPY tools/docker/entrypoint.sh tools/docker/supervise.sh tools/docker/copy-certificate.sh /usr/src/app/
+# A private checkout can supply mode 0600. The entrypoint reads the supervisor as node.
 RUN chmod +x /usr/src/app/entrypoint.sh \
+    && chmod 0644 /usr/src/app/supervise.sh \
+    && su-exec node sh -ec 'test -r /usr/src/app/supervise.sh && sh -n /usr/src/app/supervise.sh' \
     && touch /usr/src/app/known_hosts \
     && chown node:node /usr/src/app/known_hosts \
     && mkdir -p /home/node/.cache/yt-dlp \

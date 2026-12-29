@@ -1,6 +1,9 @@
+import { isPublicDisplay } from '../Station/isPublicDisplay.js';
+import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { Button } from '@mantine/core';
 import { Fragment, useCallback, useContext, useState } from 'react';
 import { getUser } from '../../lib/auth.js';
+import { LoadingWordmark } from '../../lib/ui/chrome/WordmarkHost.jsx';
 import { ErrorState, LoadingState, StateMessage } from '../../lib/ui/states.jsx';
 import AuthFrame from './AuthFrame.jsx';
 import LoginScreen from './LoginScreen.jsx';
@@ -48,7 +51,7 @@ function ScopedGate({ app, householdId, children, renderOffline, methods, asked 
   const session = useAccessSession(householdId);
   const { state, refresh } = session;
   const [region, retry] = useRetryFocus({ loading: 'waiting', unavailable: 'failed' }[state] ?? 'open', refresh, asked);
-  if (state === 'loading') return <LoadingState label="session" rows={2} />;
+  if (state === 'loading') return <><LoadingWordmark /><LoadingState label="session" rows={2} /></>;
   if (state === 'unavailable') {
     return (session.networkUnavailable && renderOffline?.({ householdId, retry: refresh }))
       || <AuthFrame page ref={region}><ErrorState error={session.error} onRetry={retry} label="Session check" /></AuthFrame>;
@@ -71,7 +74,11 @@ function useHeldView({ data, pending } = {}, app, legacyApp) {
   return next !== null;
 }
 
-export default function AuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
+export default function AuthGate(props) {
+  return isPublicDisplay() ? <BootSurface /> : <BrowserAuthGate {...props} />;
+}
+
+function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
   const context = useContext(PublicAuthContext);
   const admitted = useContext(AccessSessionContext);
   const legacyApp = app === 'auto' ? 'admin' : app;
@@ -81,7 +88,7 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
   const more = context?.data?.sessionMode === 'scoped' && admitted?.householdId !== context.data.householdId;
   const [region, retry, asked] = useRetryFocus(context?.error ? 'failed' : waiting || more ? 'waiting' : 'open', context?.reload);
   if (context?.error) return <AuthFrame page ref={region}><ErrorState error={context.error} onRetry={retry} label="Session check" /></AuthFrame>;
-  if (waiting) return <LoadingState label="session" rows={2} />;
+  if (waiting) return <><LoadingWordmark /><LoadingState label="session" rows={2} /></>;
   if (context.data.station) {
     return <AuthFrame page><StateMessage role="status" title="Unavailable on this screen" titleAs="h1" /></AuthFrame>;
   }

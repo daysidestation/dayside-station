@@ -164,7 +164,7 @@ describe('locked kiosk split home', () => {
     // No bank-strip cards above the board: the coin column is the one place coins show.
     expect(split.querySelector('.school-bank-strip')).toBeNull();
     expect(await screen.findByRole('button', { name: "Open Learner3's rewards" })).toHaveTextContent('');
-    expect(screen.queryByRole('button', { name: 'Open the gem board' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open the rewards board' })).toBeNull();
     expect(screen.queryByTestId('board-coins-door')).toBeNull();
     // The board loads in TWO stages: the roster names it, and `boardDay`
     // supplies what has been passed today. `agenda-status-board` exists after

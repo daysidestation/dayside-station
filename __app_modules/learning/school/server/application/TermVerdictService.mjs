@@ -60,7 +60,7 @@ export class TermVerdictService {
   // by the same rule as a cached row. The cache only learns of a row when its
   // queued merge lands, so without this every concurrent read (the earnings
   // roster prices four learners per request, several surfaces poll) replayed
-  // the same day again — 2026-11-10, standings and the Gem Board took ~50 s.
+  // the same day again — 2026-11-10, standings and the Rewards Board took ~50 s.
   #live = new Map();
 
   /**

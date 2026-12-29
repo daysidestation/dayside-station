@@ -8,7 +8,7 @@
  *                the same step minted) the bank has actually minted for the ride. A ceremony
  *                celebrates only what this returns.
  */
-import { ringAmount, AREA_ORDER, GEM_AREAS } from "../domain/earnings/index.mjs";
+import { ringAmount, AREA_ORDER, REWARD_AREAS } from "../domain/earnings/index.mjs";
 import { PAID_KINDS, sumCoins } from "../domain/index.mjs";
 
 const ringLineOf = (learner) => (learner?.lines ?? []).find((l) => l?.kind === 'ring-threshold') ?? null;
@@ -51,59 +51,35 @@ export function workoutGain(line, sessionId) {
 }
 
 export class WorkoutEarningsService {
-  #preview; #economy; #config; #gemBoard; #logger; #participants;
+  #preview; #economy; #config; #rewardsBoard; #logger; #participants;
 
   /**
    * @param {object} deps
    * @param {(sessionId: string) => Promise<string[]|null>} [deps.participants] - who rode a
    *   session, from the saved session record; when it answers, only those learners are priced.
-   * @param {{board: Function}} [deps.gemBoard] - GemBoardService; without it the standings carry no gems or pearls.
+   * @param {{board: Function}} [deps.rewardsBoard] - RewardsBoardService; without it the standings carry no gems or pearls.
    */
-  constructor({ preview, economy, config, participants = null, gemBoard = null, logger = console }) {
+  constructor({ preview, economy, config, participants = null, rewardsBoard = null, logger = console }) {
     if (!preview?.roster) throw new Error('WorkoutEarningsService requires preview');
     if (!economy?.peekBalance || !economy?.getHistory) throw new Error('WorkoutEarningsService requires economy');
     if (!config?.catalog) throw new Error('WorkoutEarningsService requires config');
-    this.#preview = preview; this.#economy = economy; this.#config = config; this.#participants = participants; this.#gemBoard = gemBoard; this.#logger = logger;
+    this.#preview = preview; this.#economy = economy; this.#config = config; this.#participants = participants; this.#rewardsBoard = rewardsBoard; this.#logger = logger;
   }
 
-  /**
-   * The gems each learner HOLDS this week, rolled up by area, as
-   * `(learnerId) => {gems, pearls}`, each `[{area, held, color}]` in AREA_ORDER. held = earned, plus a
-   * contest gem while leading: what the board draws solid, and what its total
-   * counts. A cell without `held` (an older board) falls back to its `week`.
-   * Only areas holding something: a running day-count or a zero is not a gem.
-   * `color` is the area's own (GEM_AREAS), so no client keeps a copy of it.
-   * Read off the board itself, so a home card and the board cannot disagree.
-   * A board that cannot be read leaves every list empty. `roster` is the
-   * standings' own priced week, folded by the board rather than priced twice.
-   * Pearls are the priced lines' earned ones, filed under the area of the
-   * board row their rule sits in; they are a list of their own, so a pearl is
-   * never read as a gem.
-   */
-  async #heldGems(roster) {
-    if (!this.#gemBoard?.board) return () => ({ gems: [], pearls: [] });
+  // Count only decided contest wins and earned Pearl amounts by area.
+  async #heldRewards(roster) {
+    if (!this.#rewardsBoard?.board) return () => ({ gems: [], pearls: [] });
     try {
-      const board = await this.#gemBoard.board({ week: null, roster });
-      const rows = board?.categories ?? [];
-      const byArea = (currency, amountIn) => {
-        const by = new Map();
-        for (const row of rows) {
-          const area = row.area ?? row.group;
-          const n = amountIn(row);
-          if (n > 0) by.set(area, sumCoins(currency, [by.get(area), n]));
-        }
-        return AREA_ORDER.filter((area) => by.get(area) > 0).map((area) => ({ area, held: by.get(area), color: GEM_AREAS[area].color }));
-      };
-      const linesOf = new Map((roster?.learners ?? []).map((l) => [l.learnerId, l.lines ?? []]));
-      return (learnerId) => ({
-        gems: byArea('gems', (row) => {
-          const cell = board.cells?.[row.id]?.[learnerId];
-          return Number(cell?.held ?? cell?.week) || 0;
-        }),
-        pearls: byArea('pearls', (row) => {
-          const rules = new Set((row.parts ?? []).map((p) => p.ruleId));
-          return sumCoins('pearls', (linesOf.get(learnerId) ?? []).filter((l) => l.status === 'earned' && rules.has(l.ruleId)).map((l) => l.amount?.pearls));
-        }),
+      const board = await this.#rewardsBoard.board({ week: null, roster });
+      const rewards = board.rewards;
+      const byArea = (currency, entries) => AREA_ORDER.flatMap(area => {
+        const held = sumCoins(currency, entries.filter(e => e.area === area).map(e => e.amount));
+        return held > 0 ? [{ area, held, color: REWARD_AREAS[area].color }] : [];
+      });
+      return id => ({
+        gems: byArea('gems', rewards.gems.filter(g => g.state === 'won' && g.holders.includes(id))
+          .map(g => ({ area: g.area, amount: 1 }))),
+        pearls: byArea('pearls', rewards.personal[id]?.goals ?? []),
       });
     } catch (err) {
       this.#logger.warn?.('economy.standings.gems-unavailable', { error: err?.message ?? String(err) });
@@ -221,7 +197,7 @@ export class WorkoutEarningsService {
     // roster is every learner's school + ring read, so a second one doubled
     // each request's term-verdict projections (2026-11-10: ~50 s under load).
     const roster = await this.#preview.roster({ week: null });
-    const heldBy = await this.#heldGems(roster);
+    const heldBy = await this.#heldRewards(roster);
     const learners = [];
     for (const learner of roster?.learners ?? []) {
       if (!this.#isUser(learner.learnerId)) continue;

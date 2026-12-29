@@ -83,3 +83,8 @@ What the page not in charge shows is the household's choice: see
 [companion views](../content/content-configuration.md#companion-views).
 `dscli device status <device>` names both screens with their power, role and version, and the TV's state under `displays`.
 The device's [snapshot](device-snapshot.md) has the same under `status.screens`.
+
+## Saved places and play history
+
+Both screens of a device are filed under the device (`fleet:<device>`): one saved place per item and one history. Readers
+still treat the older per-page rows as the same device.

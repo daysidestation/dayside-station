@@ -28,7 +28,8 @@ const idWords = (id) => sentenceCase(String(id).replace(/[-_]+/g, ' ').trim());
  */
 export function whatFor(t, person, names = {}, offers = {}, ruleLabels = {}) {
   const action = t.meta?.legacy?.action;
-  let what = TYPE_WORDS[t.type] || idWords(t.type);
+  let what = t.authorizedBy?.job === 'weekly-awards' && t.links?.award
+    ? t.links.award + ' to Gold' : TYPE_WORDS[t.type] || idWords(t.type);
   if (typeof action === 'string' && action) {
     const chore = t.meta.legacy.meta?.chore?.title;
     if (chore) what = chore;

@@ -21,7 +21,7 @@ const seg = (id, a, b) => ({ id, label: `Passage ${id}`, barLabel: `Bars ${a + 1
 const planOf = (segments, certification = {}) => createCoachPlan({ scoreId: 'score', fingerprint: 'fp', segments, tempoMap: [{ onsetQuarter: 0, bpm: 90 }], certification: { testOutFirst: false, ...OLD_SILVER_POLICY, ...certification } });
 const clean = (id) => ({ assessmentId: id, status: 'completed', diagnostics: { expected_notes: 8, matched_notes: 8, wrong_notes: 0, missed_notes: 0 }, criteria: { completeness: 1, cleanliness: 1 } });
 const messy = (id) => ({ ...clean(id), diagnostics: { expected_notes: 8, matched_notes: 8, wrong_notes: 8, missed_notes: 0 }, criteria: { completeness: 1, cleanliness: 0.5 } });
-// The status line's button first (the ladder's coin of the same name sits after it, on the rail).
+// The status line's button first (the ladder's medallion of the same name sits after it, on the rail).
 const button = (name) => screen.getAllByRole('button', { name })[0];
 const mount = (segments = [seg('a', 0, 3), seg('b', 4, 7)], legacy = {}) => {
   const plan = planOf(segments); const onPassageChange = vi.fn(); const onBack = vi.fn();
@@ -64,7 +64,7 @@ describe('Silver in LearnCoach', () => {
     expect(h.lab.drill.stepId).toBe(h.lab.coachingTask.key);
   });
 
-  it('closes the drill curtain on Silver: the flower turns into the coin, and it parts onto the next passage', async () => {
+  it('closes the drill curtain on Silver: the flower turns into the medallion, and it parts onto the next passage', async () => {
     vi.useFakeTimers();
     const { onPassageChange, onBack } = mount(); pickCheck();
     await finish(clean('one'));
@@ -73,12 +73,12 @@ describe('Silver in LearnCoach', () => {
     expect(ceremony()).toHaveAttribute('aria-label', 'Bars 1–4. Bronze! Next: bars 5–8.');
     expect(ceremony().querySelector('.gate-ceremony__word').textContent).toBe('Bronze!');
     const turn = ceremony().querySelector('.gate-ceremony__mark .piano-passage-turn');
-    expect([...turn.children].map((icon) => icon.getAttribute('class') + (icon.dataset.metal ?? ''))).toEqual(['tomato-icon', 'coin-icon piano-passage-coin--bronzegold']);
+    expect([...turn.children].map((icon) => icon.getAttribute('class') + (icon.dataset.metal ?? ''))).toEqual(['tomato-icon', 'coin-icon piano-passage-medallion--bronzegold']);
     expect(ceremony().querySelector('.gate-ceremony__behind').textContent).toBe('NextBars 5–8');
     expect(ceremony().querySelector('.gate-ceremony__behind .tomato-icon')).not.toBeNull();
     // The finished take stays under the curtain; nothing new is mounted yet.
     expect(h.lab.coachingTask.skill).toBe('silver');
-    // On the path, this passage's token (the selected one) turns into its bronze coin.
+    // On the path, this passage's token (the selected one) turns into its bronze medallion.
     const tile = screen.getByRole('navigation', { name: 'Passages in this piece' }).querySelector('.piano-passage-path__token[aria-current="step"]');
     expect(tile).toHaveAttribute('data-state', 'silver');
     expect(tile).toHaveAttribute('data-flip', 'silver');
@@ -109,9 +109,9 @@ describe('Silver in LearnCoach', () => {
     view.rerender(<LearnCoach score={{ id: 'score', musicXml: '<x />' }} title="Minuet" plan={plan} segment={join} coach={coach} onBack={onBack} onPassageChange={onPassageChange} />);
     expect(ceremony()).toHaveAttribute('aria-label', 'You played the whole piece!');
     expect(ceremony().querySelector('.gate-ceremony__word').textContent).toBe('Piece Silver!');
-    const coins = ceremony().querySelectorAll('.piano-learn-coach__piece-mark .piano-passage-turn');
-    expect(coins).toHaveLength(3);
-    const delays = [...coins].map((coin) => parseInt(coin.parentElement.style.getPropertyValue('--turn-delay'), 10));
+    const medallions = ceremony().querySelectorAll('.piano-learn-coach__piece-mark .piano-passage-turn');
+    expect(medallions).toHaveLength(3);
+    const delays = [...medallions].map((medallion) => parseInt(medallion.parentElement.style.getPropertyValue('--turn-delay'), 10));
     expect(delays[0]).toBeLessThan(delays[1]); expect(delays[1]).toBeLessThan(delays[2]);
     expect(ceremony().querySelector('.gate-ceremony__behind').textContent).toBe('NextGo for Gold');
     act(() => vi.advanceTimersByTime(PASSAGE_CEREMONY_MS + 200));
@@ -239,7 +239,7 @@ describe('Silver in LearnCoach', () => {
     expect(coach.setAside).toHaveBeenCalledWith(expect.objectContaining({ passageId: 'a', assist: 'none' }));
   });
 
-  it('turns Silver into a gold coin on the last Gold step', async () => {
+  it('turns Silver into a gold medallion on the last Gold step', async () => {
     vi.useFakeTimers();
     const plan = planOf([seg('a', 0, 3), seg('b', 4, 7)]); const gold = plan.tasks.find((t) => t.skill === 'mastery' && t.passageId === 'a');
     const timed = (id) => ({ ...clean(id), criteria: { completeness: 1, cleanliness: 1, placement: 1 } });
@@ -254,7 +254,7 @@ describe('Silver in LearnCoach', () => {
     view.rerender(<LearnCoach score={{ id: 'score', musicXml: '<x />' }} plan={plan} segment={plan.segments[0]} coach={coach} onBack={vi.fn()} onPassageChange={onPassageChange} />);
     expect(ceremony().querySelector('.gate-ceremony__word').textContent).toBe('Gold!');
     const turn = ceremony().querySelector('.gate-ceremony__mark .piano-passage-turn');
-    expect([...turn.children].map((icon) => icon.getAttribute('class') + (icon.dataset.metal ?? ''))).toEqual(['coin-icon piano-passage-coin--bronzegold', 'coin-icongold']);
+    expect([...turn.children].map((icon) => icon.getAttribute('class') + (icon.dataset.metal ?? ''))).toEqual(['coin-icon piano-passage-medallion--bronzegold', 'coin-icongold']);
     // A Gold won before the piece is played through (the Silver lap) goes on to the coach's next unit: the join.
     expect(ceremony().querySelector('.gate-ceremony__behind').textContent).toBe('NextPlay bars 1–8 together');
     act(() => vi.advanceTimersByTime(PASSAGE_CEREMONY_MS));

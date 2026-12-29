@@ -137,3 +137,43 @@ describe('MenuStack selection -> Player prop mapping', () => {
     expect(view.queryByTestId('select-play-with-shader')).not.toBeInTheDocument();
   });
 });
+
+it('keeps an agenda app mounted through intercepted Escape, browser Back and a pending overlay swap',async()=>{
+  const {usePresentation}=await import('../../../../../__capabilities/screen-host/browser/runtime.mjs');
+  const {useMenuNavigationContext}=await import('../../../../../__capabilities/screen-host/browser/menu-navigation.mjs');
+  let overlay, nav;
+  function Read(){
+    overlay=useScreenOverlay();
+    nav=useMenuNavigationContext();
+    return null;
+  }
+  const save=Promise.withResolvers(), guard=vi.fn(()=>save.promise);
+  function Recording(){
+    const {lifecycle}=usePresentation();
+    React.useLayoutEffect(()=>lifecycle.guard(guard),[lifecycle]);
+    return <span>recording week</span>;
+  }
+  const spy=vi.spyOn(await import('../../../../../frontend/src/lib/appRegistry.js'),'getApp')
+    .mockReturnValue({component:async()=>({default:Recording})});
+  const view=render(<MenuNavigationProvider><ScreenOverlayProvider><Read/></ScreenOverlayProvider></MenuNavigationProvider>);
+  try {
+    act(()=>{overlay.showOverlay(MenuStack,{rootMenu:'agenda',returnPolicy:'return-to-selected'},{ownsNavStack:true});});
+    act(()=>nav.push({type:'app',props:{open:'weekly-review'}}));
+    await view.findByText('recording week');
+    history.back();
+    await waitFor(()=>expect(guard).toHaveBeenCalledOnce());
+    act(()=>{
+      expect(overlay.escapeInterceptorRef.current()).toBe(true);
+      overlay.showOverlay(()=> <span>player</span>,{},{priority:'high'});
+    });
+    expect(view.getByText('recording week')).toBeTruthy();
+    await act(async()=>save.resolve({allow:false}));
+    expect(nav.depth).toBe(1);
+    expect(view.getByText('recording week')).toBeTruthy();
+    guard.mockResolvedValue({allow:true});
+    await act(async()=>{overlay.escapeInterceptorRef.current();});
+    expect(guard).toHaveBeenCalledTimes(2);
+    expect(nav.depth).toBe(0);
+    expect(view.queryByText('recording week')).toBeNull();
+  } finally {view.unmount();spy.mockRestore();}
+});

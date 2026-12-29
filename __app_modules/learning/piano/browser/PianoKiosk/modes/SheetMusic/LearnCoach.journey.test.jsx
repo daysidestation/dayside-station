@@ -33,7 +33,7 @@ const stubs = [
  [/PianoKiosk\/usePianoPlayback\.js$/, `export const usePianoPlayback=()=>({setPlaying:()=>{}});`],
  [/PianoKiosk\/useReloadGuard\.js$/, `export default ()=>{};`],
  [/SheetMusic\/useMetronomeClick\.js$/, `export const useMetronomeClick=()=>{}; export default useMetronomeClick;`],
- [/lib\/api\.mjs$/, `export const DaysideAPI=(url,body={},method='GET')=>window.__request({url,body,method});export const DaysideAPIText=async()=>window.__xml;export const DaysideMediaPath=p=>p;export const DaysideImagePath=p=>p;export const ContentDisplayUrl=p=>p;export const DaysideHostPath=()=>'';export const DaysideStatusCheck=async()=>({});export const DaysideWebsocketSubscribe=()=>{};export const DaysideWebsocketUnsubscribe=()=>{};export const normalizeImageUrl=u=>u;`],
+ [/lib\/api\.mjs$/, `export const daysideApiResponse=(url,init)=>fetch(url,init);export const DaysideAPI=(url,body={},method='GET')=>window.__request({url,body,method});export const DaysideAPIText=async()=>window.__xml;export const DaysideMediaPath=p=>p;export const DaysideImagePath=p=>p;export const ContentDisplayUrl=p=>p;export const DaysideHostPath=()=>'';export const DaysideStatusCheck=async()=>({});export const DaysideWebsocketSubscribe=()=>{};export const DaysideWebsocketUnsubscribe=()=>{};export const normalizeImageUrl=u=>u;`],
 ];
 let browser, js, css;
 beforeAll(async () => {
@@ -117,7 +117,7 @@ describe('real Learn journey',()=>{
    expect(await page.locator('.piano-learn-lab__heading strong').innerText()).toBe('Find the right-hand notes');
    expect(await page.locator('.piano-learn-lab__heading .piano-learn-lab__bars').innerText()).toBe('Bars 1–2');
    expect(await page.getByRole('button',{name:'Start practice'}).count()).toBe(0);
-   // Only the Bronze lap's steps (the hands, together, the check); beside them on the coach rail, the passage's own coin
+   // Only the Bronze lap's steps (the hands, together, the check); beside them on the coach rail, the passage's own medallion
    // ringed and the level once, as the ladder's word (two rails, 2026-11-24).
    expect(await page.locator('.drill-cluster').count()).toBe(4);
    expect(await page.locator('.piano-passage-path--rail .piano-passage-path__token[aria-pressed="true"]').textContent()).toBe('A');
@@ -287,25 +287,25 @@ describe('real Learn journey',()=>{
    expect(errors).toEqual([]);
   }finally{await page.close();}
  },90000);
- it('draws a unit due to be played again as a dull coin, and a fresh one bright, with the same state',async()=>{
+ it('draws a unit due to be played again as a dull medallion, and a fresh one bright, with the same state',async()=>{
   // Freshness (Stage 3, drawn only). The config's rollout day is in the past, so a certificate keeps its natural first
-  // review day: the day after it was earned. Earned on the server's "yesterday", the coin is due today and dull.
+  // review day: the day after it was earned. Earned on the server's "yesterday", the medallion is due today and dull.
   const earn=async(page)=>{await openStep(page,'On your own');await playFree(page,cleanTake);await curtain(page,'Piece Silver!').waitFor({timeout:15000});
    // Back on the score: earned yesterday the path offers "A in time"; earned today Gold waits for tomorrow (consolidation).
    await page.locator('.piano-learn-coach').waitFor({state:'detached',timeout:20000});await page.locator('.piano-passage-path__token[data-state="silver"]').waitFor({timeout:15000});};
-  const coin=(page,scope='.piano-passage-path')=>page.locator(`${scope} .piano-passage-path__token svg.piano-letter-coin`);
+  const medallion=(page,scope='.piano-passage-path')=>page.locator(`${scope} .piano-passage-path__token svg.piano-letter-medallion`);
   {const{page,errors}=await open();try{
    await earn(page);
-   await expect.poll(()=>coin(page).evaluate((el)=>el.classList.contains('is-dull'))).toBe(true);
-   expect(await coin(page).getAttribute('data-state')).toBe('silver');
+   await expect.poll(()=>medallion(page).evaluate((el)=>el.classList.contains('is-dull'))).toBe(true);
+   expect(await medallion(page).getAttribute('data-state')).toBe('silver');
    expect(await page.locator('.piano-passage-path__token').getAttribute('data-state')).toBe('silver');
-   // The same coin on the drill's rail, and its freshness logged once per passage open.
+   // The same medallion on the drill's rail, and its freshness logged once per passage open.
    // A due unit opens on its review (Stage 4).
    await click(page,'A in time, bars 1–2');await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Play it on your own'}).waitFor();
-   expect(await coin(page,'.piano-passage-path--rail').evaluate((el)=>el.classList.contains('is-dull'))).toBe(true);
-   expect(await coin(page,'.piano-passage-path--rail').getAttribute('data-state')).toBe('silver');
+   expect(await medallion(page,'.piano-passage-path--rail').evaluate((el)=>el.classList.contains('is-dull'))).toBe(true);
+   expect(await medallion(page,'.piano-passage-path--rail').getAttribute('data-state')).toBe('silver');
    const logged=(await page.evaluate(()=>window.__logs)).filter(l=>l.event==='piano.learn.freshness');
-   // One per passage open: the open that earned the coin (once it had one), and this one.
+   // One per passage open: the open that earned the medallion (once it had one), and this one.
    expect(logged).toHaveLength(2);expect(logged.at(-1)).toMatchObject({level:'sampled',data:{level:0,due:true}});
    await page.screenshot({path:path.join(ARTIFACTS,'freshness-dull.png')});
    expect(errors).toEqual([]);
@@ -314,8 +314,8 @@ describe('real Learn journey',()=>{
   {const{page,errors}=await open();try{
    await page.evaluate(()=>window.__serverToday());await earn(page);await page.waitForTimeout(400);
    expect(await page.locator('.piano-passage-path__caption').innerText()).toBe('Gold opens tomorrow');
-   expect(await coin(page).getAttribute('data-state')).toBe('silver');
-   expect(await coin(page).evaluate((el)=>el.classList.contains('is-dull'))).toBe(false);
+   expect(await medallion(page).getAttribute('data-state')).toBe('silver');
+   expect(await medallion(page).evaluate((el)=>el.classList.contains('is-dull'))).toBe(false);
    expect(errors).toEqual([]);
   }finally{await page.close();}}
  },180000);
@@ -379,8 +379,8 @@ describe('real Learn journey',()=>{
    // The second rep is the same step, mounted under the card, on the true MIDI input path.
    await page.locator('.rep-card').waitFor({state:'detached',timeout:10000});await armed(page);
    await playTimed(page);await curtain(page,'All Gold!').waitFor({timeout:15000});await page.waitForTimeout(2600);await page.screenshot({path:path.join(ARTIFACTS,'tablet-gold.png')});
-   // The passage's Bronze coin turns into the gold one: exactly one gold coin, and the bronze one it leaves.
-   expect(await page.locator('.gate-ceremony__mark .coin-icon[data-metal="gold"]:not(.piano-passage-coin--bronze)').count()).toBe(1);
+   // The passage's Bronze medallion turns into the gold one: exactly one gold medallion, and the bronze one it leaves.
+   expect(await page.locator('.gate-ceremony__mark .coin-icon[data-metal="gold"]:not(.piano-passage-medallion--bronze)').count()).toBe(1);
    await page.locator('.piano-passage-path__token[data-state="gold"]').waitFor({timeout:15000});await expect.poll(()=>f.attempts.size).toBe(3);
    await page.locator('.piano-learn-coach').waitFor({state:'detached',timeout:15000});await page.getByRole('button',{name:'Play A again, bars 1–2',exact:true}).waitFor({timeout:15000});
    await page.evaluate(()=>window.__mount());await page.getByRole('button',{name:'Play A again, bars 1–2',exact:true}).waitFor();await openPassage(page);

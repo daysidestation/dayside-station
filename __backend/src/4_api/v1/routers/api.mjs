@@ -89,6 +89,7 @@ export function createApiRouter(config) {
     '/content': 'content',
     '/proxy': 'proxy',
     '/list': 'list',
+    '/content/study': 'study',
     '/library': 'library',  // The Library page: shelves (media/library.yml) and a shelf's contents
     '/participant-launches': 'participantLaunches',
     '/siblings': 'siblings',

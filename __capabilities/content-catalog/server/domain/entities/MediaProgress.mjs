@@ -52,6 +52,7 @@ export class MediaProgress {
     this.skipped = props.skipped === true;
     this.skippedAt = props.skippedAt ?? null;
     this._storedPercent = props.percent ?? null;
+    if (Number.isInteger(props.studyVerse)) this.studyVerse = props.studyVerse;
     // Undefined (not {}) means "this writer did not touch spots".
     this.spots = props.spots === undefined ? undefined : { ...(props.spots || {}) };
     this.lastDevice = props.lastDevice === undefined ? undefined : (props.lastDevice || null);

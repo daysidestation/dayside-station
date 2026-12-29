@@ -1,3 +1,5 @@
+import { registeredRoutes, registeredStationRoutes } from './composition/generated/Routes.jsx';
+import { loadForPath } from './composition/generated/loaders.mjs';
 import { RouteActivity } from '../../__capabilities/screen-host/browser/publishers.mjs';
 import { takeShareEntry } from './shareEntry.js';
 import React, { useEffect } from 'react';
@@ -16,10 +18,11 @@ import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect, TeacherNextRedirect
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { RouteLeaveGuard } from './lib/RouteLeaveGuard.jsx';
-import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
+import { PublicAuthContext, SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
 import { FeaturePages } from './modules/Features/FeatureOff.jsx';
 import { DemoDevices } from './modules/Admin/VirtualDevices/DemoDevices.jsx';
 import AuthGate from './modules/Auth/AuthGate.jsx';
+import { WordmarkHost, LoadingWordmark } from './lib/ui/chrome/WordmarkHost.jsx';
 import { BootSurface } from './lib/ui/BootSurface.jsx';
 import { isPairedScreen, startStation } from './modules/Station/stationSession.js';
 import { getLogger } from './lib/logging/Logger.js';
@@ -42,50 +45,24 @@ const PersonalSessions = React.lazy(async () => {
   const { default: Sessions, SessionRevocationProvider } = await import('./modules/Admin/Household/SessionsIndex.jsx');
   return { default: () => <SessionRevocationProvider><Sessions /></SessionRevocationProvider> };
 });
-const loadHomeApp = () => import("../../__app_modules/household/home/browser/kiosk.mjs");
-const HomeApp = React.lazy(loadHomeApp);
-const loadFinanceApp = () => import("../../__app_modules/money/finance/browser/kiosk.mjs");
-const FinanceApp = React.lazy(loadFinanceApp);
-const loadHealthApp = () => import("../../__app_modules/wellness/health/browser/kiosk.mjs");
-const HealthApp = React.lazy(loadHealthApp);
-const loadAutoApp = () => import("../../__app_modules/household/auto/browser/kiosk.mjs");
-const AutoApp = React.lazy(loadAutoApp);
-const loadLifeApp = () => import("../../__app_modules/personal/life/browser/kiosk.mjs");
-const LifeApp = React.lazy(loadLifeApp);
-const loadNotesApp = () => import("../../__app_modules/personal/notes/browser/NotesApp.jsx");
-const loadStudyApp = () => import("../../__app_modules/learning/study/browser/StudyApp.jsx");
-const NotesApp = React.lazy(loadNotesApp);
-const StudyApp = React.lazy(loadStudyApp);
-const loadShowrunnerApp = () => import("../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx");
-const ShowrunnerApp = React.lazy(loadShowrunnerApp);
-const loadFitnessApp = () => import("../../__app_modules/wellness/fitness/browser/kiosk.mjs");
-const FitnessApp = React.lazy(loadFitnessApp);
-const loadFeedApp = () => import("../../__app_modules/media/feed/browser/kiosk.mjs");
-const FeedApp = React.lazy(loadFeedApp);
 // One web game, full screen, outside Fitness (phones, TVs, browsers).
 const loadGamePage = () => import("../../__app_modules/games/emulator/browser/standalone.mjs");
 const GamePage = React.lazy(loadGamePage);
 const loadTabletKidPage = () => import('./composition/tablet/KidPage.jsx');
 const TabletKidPage = React.lazy(loadTabletKidPage);
-const loadAdminApp = () => import('./Apps/AdminApp.jsx');
-const AdminApp = React.lazy(loadAdminApp);
-const loadCallApp = () => import("../../__app_modules/household/homeline/browser/kiosk.mjs");
-const CallApp = React.lazy(loadCallApp);
-const loadMediaApp = () => import("../../__app_modules/media/media/browser/kiosk.mjs");
-const MediaApp = React.lazy(loadMediaApp);
+const loadLauncherApp = () => import('./Apps/LauncherApp.jsx');
+const LauncherApp = React.lazy(loadLauncherApp);
 const loadShare = () => import('./composition/share.jsx');
 const SharePage = React.lazy(loadShare);
 const loadScreenShare = () => import("../../__app_modules/household/homeline/browser/screen-share.mjs");
 const ScreenShare = React.lazy(loadScreenShare);
 const loadLiveStreamApp = () => import("../../__app_modules/media/livestream/browser/kiosk.mjs");
 const LiveStreamApp = React.lazy(loadLiveStreamApp);
-const loadPianoApp = () => import('../../__app_modules/learning/piano/browser/kiosk.mjs');
-const PianoApp = React.lazy(loadPianoApp);
 // The phone's camera as a household barcode reader (POST /api/v1/scan/phone).
 const loadScanPage = () => import('./modules/Scan/PhoneScanPage.jsx');
 const PhoneScanPage = React.lazy(loadScanPage);
 const loadAppContainer = () => import('./modules/AppContainer/AppContainer.jsx');
-const AppContainer = React.lazy(loadAppContainer);
+const StandaloneApp = React.lazy(() => loadAppContainer().then(module => ({default:module.StandaloneApp})));
 const Blank = React.lazy(() => import('./modules/Blank/Blank.jsx'));
 const NotFound = React.lazy(() => import('./modules/NotFound/NotFound.jsx'));
 const FilterPoc = React.lazy(() => import('../../__app_modules/media/media/browser/debug.mjs'));
@@ -101,16 +78,13 @@ const ScreenRenderer = React.lazy(() => loadScreenRenderer().then(module => ({ d
 // answered and <Routes> first renders: the two then load side by side.
 // React.lazy's later import() of the same module reuses this download.
 const ROUTE_CHUNKS = [
-  [/^\/health(\/|$)/, loadHealthApp], [/^\/fitness(\/|$)/, loadFitnessApp], [/^\/piano(\/|$)/, loadPianoApp],
-  [/^\/screens?\//, loadScreenRenderer], [/^\/(budget|finances)$/, loadFinanceApp], [/^\/life(\/|$)/, loadLifeApp],
-  [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
-  [/^\/study\/?$/, loadStudyApp],
-  [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/call$/, loadCallApp],
-  [/^\/(admin(\/|$)|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
-  [/^\/(?:showrunner|showtime)\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
+  [/^\/media\/channels\//, loadLiveStreamApp],
+  [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
+  [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
   [/^\/share\/screen$/, loadScreenShare],
 ];
-ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1]().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
+const preload = loadForPath(window.location.pathname) ?? ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1];
+preload?.().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
 // A screen's config fetch starts here too, in parallel with the setup and
 // supervision checks; ScreenRenderer takes it (useScreenConfig.js).
 if (!station) prefetchScreenConfig(window.location.pathname);
@@ -189,12 +163,9 @@ const AppDirectRoute = () => {
   const { appId, '*': appPath } = useParams();
   const navigate = useNavigate();
   return (
-    <AppContainer standalone
+    <StandaloneApp
       open={{ app: appPath ? `${appId}/${appPath}` : appId }}
-      clear={() => {
-        if (window.history.length > 1) navigate(-1);
-        else navigate('/');
-      }}
+      navigate={navigate}
     />
   );
 };
@@ -205,7 +176,10 @@ const bootTone = pathname => (screenIdFromPath(pathname) ? 'screen' : 'app');
 /** The boot surface for the gates above the routes (setup check, route chunk), for this path. */
 function RouteBootSurface() {
   const { pathname } = useLocation();
-  return <BootSurface tone={bootTone(pathname)} />;
+  return <>
+    <BootSurface tone={bootTone(pathname)} />
+    {!/^\/screens?(\/|$)/.test(pathname) && <LoadingWordmark />}
+  </>;
 }
 
 /** One boundary covers nested app, screen, bank and native-game routes alike. */
@@ -231,68 +205,51 @@ function BrowserAppViewport() {
   return <Outlet />;
 }
 
+function ScreenRoute() {
+  const { pathname, state } = useLocation();
+  const trial = pathname === '/screen' && state?.stationTrial === true;
+  return <WebSocketProvider><ScreenRenderer captureBack={!trial} /></WebSocketProvider>;
+}
+
+function StationEntry() {
+  const { data, pending } = React.useContext(PublicAuthContext);
+  if (!pending && data?.needsSetup && data.setupAdmin) return <Navigate to="/admin" replace />;
+  return <RouteActivity appId="root"><LauncherApp /></RouteActivity>;
+}
+
 const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
   <MantineProvider theme={createAppTheme(null)} defaultColorScheme="dark">
   {pairing ? <React.Suspense fallback={null}><PairPage /></React.Suspense> : <BrowserRouter>
     <RouteLeaveGuard>
+    <WordmarkHost>
     <SetupCheck fallback={<RouteBootSurface />}>
       <React.Suspense fallback={<RouteBootSurface />}>
       <SupervisedRoutes>
       <FeaturePages>
       <Routes>
         <Route element={<BrowserAppViewport />}>
-          <Route path="/" element={<Navigate to="/admin" replace />} />
-          <Route path="/admin/*" element={<AuthGate app="admin"><RouteActivity appId="admin"><AdminApp /></RouteActivity></AuthGate>} />
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
-          <Route path="/home" element={<PhoneServiceAuth><RouteActivity appId="home"><HomeApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/health" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/health/*" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
+          {/* Calls retain Home Line’s house-network/VPN boundary, including the native /call shortcut. */}
+          {registeredRoutes({ StationEntry })}
           <Route path="/scan" element={<PhoneServiceAuth><RouteActivity appId="scan"><PhoneScanPage /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/auto" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><RouteActivity appId="auto"><AutoApp /></RouteActivity></AuthGate>} />
-          <Route path="/auto/*" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><RouteActivity appId="auto"><AutoApp /></RouteActivity></AuthGate>} />
-          <Route path="/notes" element={<PhoneServiceAuth><RouteActivity appId="notes"><NotesApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/study" element={<PhoneServiceAuth><RouteActivity appId="study"><StudyApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/showrunner" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/showtime" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/life/*" element={<PhoneServiceAuth><RouteActivity appId="life"><LifeApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/feed/*" element={<RouteActivity appId="feed"><FeedApp /></RouteActivity>} />
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} /></PhoneServiceAuth>} />
           <Route path="/share/screen" element={<PhoneServiceAuth><RouteActivity appId="share-screen"><ScreenShare /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
-          <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
-          <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
-          <Route path="/finance" element={<Navigate to="/finances" replace />} />
         </Route>
+        {registeredStationRoutes({ SchoolDeepLinkRedirect, TeacherConsoleRoute, TeacherNextRedirect, ScreenRoute })}
         <Route path="/office" element={<OfficeRedirect />} />
         <Route path="/office/*" element={<OfficeRedirect />} />
-        {/* /school — first-class URL for the School app; AppDirectRoute serves it.
-            The splat carries School's own deep-link segments (subject/…,
-            library, material/…), which SchoolApp parses itself. */}
-        <Route path="/school" element={<SchoolDeepLinkRedirect />} />
-        {/* The teacher console is its OWN surface, not the school app — these
-            static routes outrank the /school/* splat (v6 ranking), so the
-            kids' shell never parses a /school/teacher URL. */}
-        <Route path="/school/teacher" element={<TeacherConsoleRoute />} />
-        <Route path="/school/teacher/*" element={<TeacherConsoleRoute />} />
-        {/* Retired rollout alias — redirect, don't 404 (see routeRedirects.jsx). */}
-        <Route path="/school/teacher-next" element={<TeacherNextRedirect />} />
-        <Route path="/school/teacher-next/*" element={<TeacherNextRedirect />} />
-        <Route path="/school/*" element={<SchoolDeepLinkRedirect />} />
         <Route path="/app/:appId/*" element={<AppDirectRoute />} />
         <Route path="/app/:appId" element={<AppDirectRoute />} />
         <Route path="/tv/*" element={<TVRedirect />} />
         <Route path="/tv" element={<TVRedirect />} />
         <Route path="/media/channels/*" element={<RouteActivity appId="channels"><LiveStreamApp /></RouteActivity>} />
-        <Route path="/fitness/*" element={<FitnessApp />} />
         {/* /games is reserved for browse. The page asks for sign-in itself when
             the server will not admit it (EmulatorAccessPolicy). */}
         <Route path="/games/play/:system/:game" element={<PhoneServiceAuth><RouteActivity appId="games"><GamePage /></RouteActivity></PhoneServiceAuth>} />
-        <Route path="/piano/*" element={<PianoApp />} />
         <Route path="/dev/gaming/*" element={developmentRoute(<React.Suspense fallback={null}><GamingApp /></React.Suspense>)} />
         <Route path="/dev/game-presentation-harness" element={developmentRoute(<React.Suspense fallback={null}><GamePresentationHarness /></React.Suspense>)} />
         <Route path="/dev/ds-gallery" element={developmentRoute(<React.Suspense fallback={null}><DsGallery /></React.Suspense>)} />
         <Route path="/dev/decoder-swatches" element={developmentRoute(<React.Suspense fallback={null}><DecoderSwatches /></React.Suspense>)} />
-        {["/screen/:screenId/*", "/screens/:screenId/*", "/screen", "/screens"].map(p => <Route key={p} path={p} element={<WebSocketProvider><ScreenRenderer /></WebSocketProvider>} />)}
         {/* Host companion talks to the singleton wsService directly (auto-connects on
             first subscription) — no WebSocketProvider needed. Commands go out via HTTP. */}
         {/* A child's page on the tablet (a tap on their photo panel): school today and chess. */}
@@ -303,11 +260,6 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/setup" element={<RouteActivity appId="setup"><SetupPage /></RouteActivity>} />
         <Route path="/invite/:token" element={<RouteActivity appId="invite"><InviteAccept /></RouteActivity>} />
         <Route path="/filter-poc" element={developmentRoute(<FilterPoc />)} />
-        {/* Deliberately ungated. Home Line is a tin can: no user provisioning,
-            no sign-in, no identification. It is reachable only from the house
-            network or over the VPN, and that is the access boundary. Whoever
-            picks it up can talk into it. */}
-        <Route path="/call" element={<RouteActivity appId="call"><CallApp /></RouteActivity>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </FeaturePages>
@@ -315,6 +267,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
       </React.Suspense>
       <DemoDevices />
     </SetupCheck>
+    </WordmarkHost>
     </RouteLeaveGuard>
   </BrowserRouter>}
   </MantineProvider>,

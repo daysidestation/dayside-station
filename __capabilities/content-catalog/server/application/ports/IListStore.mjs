@@ -5,7 +5,18 @@
  * Implementations handle storage format, normalization, and serialization.
  */
 
+// Document operations report invalid source, missing lists and stale revisions
+// using these application errors across all store implementations.
+export { ValidationError, ConflictError, NotFoundError } from '#apps/common/errors/SemanticErrors.mjs';
+
 export class IListStore {
+  /** Read a complete watchlist source and its revision. */
+  readWatchlist(name, householdId) { throw new Error('IListStore.readWatchlist must be implemented'); }
+  /** Parse source without persisting any changes. */
+  parseWatchlist(yaml) { throw new Error('IListStore.parseWatchlist must be implemented'); }
+  /** Atomically replace an existing watchlist after a revision check. */
+  saveWatchlist(name, householdId, document) { throw new Error('IListStore.saveWatchlist must be implemented'); }
+
   /**
    * Get overview of all list types with counts
    * @param {string} householdId

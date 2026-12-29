@@ -83,3 +83,22 @@ describe('PipManager — fullscreen-aware fallback', () => {
     expect(screen.getByTestId('camera-overlay')).toBeTruthy();
   });
 });
+
+it('keeps PIP visible while the current app guards a promotion and after veto',async()=>{
+  const current=setup();
+  const pending=Promise.withResolvers();
+  const appHost={leave:()=>pending.promise};
+  act(()=>{current().overlay.showOverlay(()=> <span>recording</span>,{appHost});});
+  act(()=>current().pip.show(MockCameraOverlay,{}, {timeout:0}));
+  act(()=>current().pip.promote());
+  expect(current().pip.state).toBe('visible');
+  expect(screen.getByText('recording')).toBeTruthy();
+  await act(async()=>pending.resolve('blocked'));
+  expect(current().pip.state).toBe('visible');
+  expect(screen.getByText('recording')).toBeTruthy();
+  appHost.leave=async()=> 'closed';
+  await act(async()=>current().pip.promote());
+  expect(current().pip.state).toBe('fullscreen');
+  expect(screen.queryByText('recording')).toBeNull();
+  expect(screen.getByTestId('camera-overlay')).toBeTruthy();
+});

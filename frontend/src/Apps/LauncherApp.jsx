@@ -1,0 +1,147 @@
+import { useContext, useLayoutEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ActionIcon, Button, Title } from '@mantine/core';
+import { IconAdjustmentsHorizontal, IconArrowRight, IconDeviceDesktop } from '@tabler/icons-react';
+import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import { subscribeToken } from '../lib/auth.js';
+import { AppThemeProvider } from '../lib/ui/AppThemeProvider.jsx';
+import { isUnder } from '../modules/Features/FeatureOff.jsx';
+import { AppChrome } from '../lib/ui/AppChrome.jsx';
+import { DismissStackProvider } from '../lib/ui/dismiss/DismissStackProvider.jsx';
+import { StationLauncherProvider, useAppLauncher } from '../lib/ui/chrome/useAppLauncher.js';
+import { PublicAuthContext } from '../modules/Auth/PublicAuthContext.jsx';
+import LoginScreen from '../modules/Auth/LoginScreen.jsx';
+import { DeviceFleet } from './station/DeviceFleet.jsx';
+import { HouseholdSummary } from './station/HouseholdSummary.jsx';
+import { screenLinks } from './station/screenLinks.js';
+import { LauncherSettings, launcherTabs, useLauncherPreferences } from './station/LauncherSettings.jsx';
+import './station/station.scss';
+
+function LaunchGrid({ links, preferences }) {
+  const { descriptions, favorites } = preferences;
+  const order = new Map(favorites.map((href, index) => [href, index]));
+  const rank = link => order.get(link.href) ?? order.size;
+  return <div className="station-grid">
+    {[...links].sort((a, b) => rank(a) - rank(b)).map(({ id, label, href, description, icon }) => {
+      const Icon = icon || IconDeviceDesktop;
+      return <Link key={id} to={href} state={id === 'screen' ? { stationTrial: true } : undefined}
+        className="station-launch" aria-label={label} aria-describedby={descriptions ? `task-${id}` : undefined}>
+        {typeof icon === 'string' ? <img src={icon} alt="" width="26" height="26" /> : <Icon size={26} stroke={1.7} aria-hidden="true" />}
+        <span><strong>{label}</strong>{descriptions && <span id={`task-${id}`}>{description}</span>}</span>
+      </Link>;
+    })}
+  </div>;
+}
+
+function StationLogin({ onClose }) {
+  const [submitting, setSubmitting] = useState(false);
+  const auth = useContext(PublicAuthContext);
+  // AuthFrame normally brands the form with the household name.
+  const publicContext = { ...auth, data: auth.data && { ...auth.data, householdName: null } };
+  function home(event) {
+    event.preventDefault();
+    if (!submitting) onClose();
+  }
+  return <AppChrome app="Station" appearance onHome={home}>
+    <div className="station-login">
+      <PublicAuthContext.Provider value={publicContext}>
+        <LoginScreen onLogin={onClose} onCancel={onClose} onSubmittingChange={setSubmitting} />
+      </PublicAuthContext.Provider>
+    </div>
+  </AppChrome>;
+}
+
+function Directory() {
+  const { data, reload } = useContext(PublicAuthContext);
+  // Both login methods notify subscribers. The scoped session already handles pageshow.
+  useLayoutEffect(() => {
+    const unsubscribe = subscribeToken(() => void reload());
+    const restore = event => {
+      if (event.persisted && data?.sessionMode !== 'scoped') void reload();
+    };
+    // Scoped cookies can change in another tab without a storage event.
+    const resume = () => {
+      if (document.visibilityState === 'visible' && data?.sessionMode === 'scoped') void reload();
+    };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('pageshow', restore);
+      unsubscribe();
+    };
+  }, [data?.sessionMode, reload]);
+
+  const [login, setLogin] = useState(false);
+  const launcher = useAppLauncher('Station');
+  const { sessionState, preferenceOwner } = launcher;
+  const guest = sessionState === 'signed-out';
+  if (login && (guest || sessionState === 'loading')) {
+    return <AppThemeProvider pack="front"><StationLogin onClose={() => setLogin(false)} /></AppThemeProvider>;
+  }
+  if (login) setLogin(false);
+
+  const storageKey = preferenceOwner || (guest ? 'guest' : null);
+  return <Dashboard key={storageKey} storageKey={storageKey} launcher={launcher} onLogin={() => setLogin(true)} />;
+}
+
+function Dashboard({ storageKey, launcher, onLogin }) {
+  const { data, error, reload, featuresOff } = useContext(PublicAuthContext);
+  const { apps, sessionState, adminScope } = launcher;
+  const guest = sessionState === 'signed-out';
+  const { preferences, update, saved } = useLauncherPreferences(storageKey);
+  const [active, setActive] = useState(preferences.start);
+  const [settings, setSettings] = useState(false);
+  const stations = screenLinks(featuresOff);
+  const trial = stations.find(link => link.id === 'screen');
+  const canViewFleet = adminScope && !featuresOff.some(feature =>
+    feature.admin?.some(path => isUnder('/admin/household/devices', path)));
+  const tabs = launcherTabs.filter(tab => tab.id !== 'fleet' || canViewFleet);
+  const current = tabs.find(tab => tab.id === active) ?? tabs[0];
+  const links = current.id === 'web' ? apps : stations;
+  const action = <ActionIcon variant="subtle" aria-label="Launcher settings" title="Launcher settings"
+    onClick={() => setSettings(true)}><IconAdjustmentsHorizontal size={20} /></ActionIcon>;
+  return <AppChrome app="Station" appearance headerActions={action}
+    tabs={tabs} activeTab={current.id} onTabChange={setActive}>
+    <div className="station-directory">
+      <div className="station-status">
+        {sessionState === 'loading' ? 'Checking station…' : guest ? <>
+          <strong>Explore the apps or try a screen in this browser.</strong>
+          <span>Station reachable</span>
+          <Button className="station-sign-in" onClick={onLogin}>Sign in</Button>
+        </> : sessionState === 'signed-in' ? <>
+          {data.householdName && <strong>{data.householdName}</strong>}
+          <span>Station reachable</span>
+        </> : <>
+          {error ? 'Couldn’t reach the station.' : sessionState === 'denied'
+            ? 'Access denied.' : 'Couldn’t check your session.'}
+          <Button variant="subtle" onClick={() => reload()}>Retry</Button>
+        </>}
+      </div>
+      {current.id === 'fleet' ? <DeviceFleet key={adminScope} adminScope={adminScope} featuresOff={featuresOff} /> : <>
+        <section>
+          <div className="station-heading">
+            <Title order={2}>{current.label}</Title>
+            {current.id === 'web' && trial && <Link to={trial.href} state={{ stationTrial: true }}>
+              {trial.description}<IconArrowRight aria-hidden="true" size={16} />
+            </Link>}
+          </div>
+          {links.length ? <LaunchGrid links={links} preferences={preferences} />
+            : <p>No apps are available for this visit.</p>}
+        </section>
+        {current.id === 'web' && <HouseholdSummary adminScope={adminScope} featuresOff={featuresOff} />}
+      </>}
+      <LauncherSettings open={settings} onClose={() => setSettings(false)}
+        preferences={preferences} update={update} saved={saved} apps={apps} stations={stations} />
+    </div>
+  </AppChrome>;
+}
+
+export default function LauncherApp() {
+  useDocumentTitle();
+  return <AppThemeProvider pack="launcher" scopeId="station-theme">
+    <DismissStackProvider>
+      <StationLauncherProvider><Directory /></StationLauncherProvider>
+    </DismissStackProvider>
+  </AppThemeProvider>;
+}

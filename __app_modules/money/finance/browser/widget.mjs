@@ -1,1 +1,1 @@
-export * from "./widgets/FinanceChart.jsx";
+export { FinanceChart } from "./widgets/FinanceChart.jsx";

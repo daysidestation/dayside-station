@@ -1,4 +1,5 @@
 import React from 'react';
+import { capabilities } from '../../../../shared/registration/generated/catalog.mjs';
 import {FitnessGameGate} from './components/FitnessGameGate.jsx';
 import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browser/public.mjs";
 
@@ -21,66 +22,9 @@ import * as DancePartyWidget from "./widgets/DancePartyWidget/index.jsx";
 import * as FingerprintManager from "./widgets/FingerprintManager/index.jsx";
 import * as EmulatorGame from "./widgets/EmulatorGame/index.jsx";
 import * as FitnessInstruction from "./widgets/FitnessInstruction/index.jsx";
+import * as HardwareManager from './hardware/HardwareManager.jsx';
+import { HardwareWidget } from './hardware/HardwareManager.jsx';
 import * as Bank from "./widgets/Bank/index.jsx";
-
-// Maps new fitness: registry keys to module definitions
-const REGISTRY_KEYS = {
-  'fitness:chart': FitnessChart,
-  'fitness:camera': CameraViewApp,
-  'fitness:jumping-jacks': JumpingJackGame,
-  'fitness:showcase': ComponentShowcase,
-  'fitness:pose-demo': PoseDemo,
-  'fitness:vibration': VibrationApp,
-  'fitness:session-browser': SessionBrowserApp,
-  'fitness:session': FitnessSessionApp,
-  'fitness:cycle-challenge-demo': CycleChallengeDemo,
-  'fitness:cycle-game': CycleGame,
-  'fitness:skyline-glider': SkylineGlider,
-  'fitness:skyline-invaders': SkylineInvaders,
-  'fitness:skyline-invaders-spike': SkylineInvadersSpike,
-  'fitness:reflex-ball': ReflexBall,
-  'fitness:dance-party': DancePartyWidget,
-  'fitness:fingerprint-manager': FingerprintManager,
-  'fitness:emulator': EmulatorGame,
-  'fitness:instruction': FitnessInstruction,
-  'fitness:bank': Bank,
-};
-
-// Maps old manifest IDs to new registry keys
-const LEGACY_ID_MAP = {
-  'fitness_chart': 'fitness:chart',
-  'camera_view': 'fitness:camera',
-  'jumping_jack_game': 'fitness:jumping-jacks',
-  'component_showcase': 'fitness:showcase',
-  'pose_demo': 'fitness:pose-demo',
-  'vibration_monitor': 'fitness:vibration',
-  'session-browser': 'fitness:session-browser',
-  'fitness_session': 'fitness:session',
-  'cycle_challenge_demo': 'fitness:cycle-challenge-demo',
-  'cycle_game': 'fitness:cycle-game',
-  'skyline_glider': 'fitness:skyline-glider',
-  'skyline_invaders': 'fitness:skyline-invaders',
-  'skyline_invaders_spike': 'fitness:skyline-invaders-spike',
-  'reflex_ball': 'fitness:reflex-ball',
-  'dance_party': 'fitness:dance-party',
-  'fingerprint_manager': 'fitness:fingerprint-manager',
-  'emulator': 'fitness:emulator',
-  'fitness_instruction': 'fitness:instruction',
-  'bank': 'fitness:bank',
-};
-
-// Register all modules into the unified widget registry
-const registry = getWidgetRegistry();
-const directlyGatedGames = new Set(['cycle_game', 'skyline_glider', 'skyline_invaders']);
-for (const [key, mod] of Object.entries(REGISTRY_KEYS)) {
-  const needsSundayGate = (mod.manifest?.category === 'games' || mod.manifest?.id === 'emulator')
-    && !directlyGatedGames.has(mod.manifest.id);
-  const Component = needsSundayGate
-    ? function SundayGatedGame(props) {
-      return React.createElement(FitnessGameGate, {moduleId:mod.manifest.id,label:mod.manifest.name,onClose:props.onClose}, React.createElement(mod.default, props));
-    } : mod.default;
-  registry.register(key, Component, mod.manifest);
-}
 
 // Dashboard widgets (screen-framework compatible, sibling modules)
 import FitnessSessionsWidget from "./widgets/FitnessSessionsWidget/index.jsx";
@@ -94,16 +38,108 @@ import FitnessLongitudinalWidget from "./widgets/FitnessLongitudinalWidget/index
 import FitnessSuggestionsWidget from "./widgets/FitnessSuggestionsWidget/index.jsx";
 import FitnessMomentumWidget from "./widgets/FitnessMomentum/index.jsx";
 
-registry.register('fitness:sessions', FitnessSessionsWidget);
-registry.register('fitness:weight', FitnessWeightWidget);
-registry.register('fitness:nutrition', FitnessNutritionWidget);
-registry.register('fitness:upnext', FitnessUpNextWidget);
-registry.register('fitness:coach', FitnessCoachWidget);
-registry.register('fitness:session-detail', FitnessSessionDetailWidget);
-registry.register('fitness:calendar', FitnessCalendarWidget);
-registry.register('fitness:longitudinal', FitnessLongitudinalWidget);
-registry.register('fitness:suggestions', FitnessSuggestionsWidget);
-registry.register('fitness:momentum', FitnessMomentumWidget);
+import { fitnessKeys, aliases as LEGACY_ID_MAP, dashboard } from './generated/fitness.mjs';
+import { bindWidgets, installWidgets } from '../../../../frontend/src/composition/generated/widgetGroups.mjs';
+
+export {
+  FitnessChart,
+  CameraViewApp,
+  JumpingJackGame,
+  ComponentShowcase,
+  PoseDemo,
+  VibrationApp,
+  SessionBrowserApp,
+  FitnessSessionApp,
+  CycleChallengeDemo,
+  CycleGame,
+  SkylineGlider,
+  SkylineInvaders,
+  SkylineInvadersSpike,
+  ReflexBall,
+  DancePartyWidget,
+  FingerprintManager,
+  EmulatorGame,
+  FitnessInstruction,
+  Bank,
+  HardwareManager,
+  HardwareWidget,
+  FitnessSessionsWidget,
+  FitnessWeightWidget,
+  FitnessNutritionWidget,
+  FitnessUpNextWidget,
+  FitnessCoachWidget,
+  FitnessSessionDetailWidget,
+  FitnessCalendarWidget,
+  FitnessLongitudinalWidget,
+  FitnessSuggestionsWidget,
+  FitnessMomentumWidget,
+};
+
+const presentations = {
+  FitnessChart,
+  CameraViewApp,
+  JumpingJackGame,
+  ComponentShowcase,
+  PoseDemo,
+  VibrationApp,
+  SessionBrowserApp,
+  FitnessSessionApp,
+  CycleChallengeDemo,
+  CycleGame,
+  SkylineGlider,
+  SkylineInvaders,
+  SkylineInvadersSpike,
+  ReflexBall,
+  DancePartyWidget,
+  FingerprintManager,
+  EmulatorGame,
+  FitnessInstruction,
+  Bank,
+  HardwareManager,
+  HardwareWidget,
+  FitnessSessionsWidget,
+  FitnessWeightWidget,
+  FitnessNutritionWidget,
+  FitnessUpNextWidget,
+  FitnessCoachWidget,
+  FitnessSessionDetailWidget,
+  FitnessCalendarWidget,
+  FitnessLongitudinalWidget,
+  FitnessSuggestionsWidget,
+  FitnessMomentumWidget,
+};
+
+const directlyGatedGames = new Set(['cycle_game', 'skyline_glider', 'skyline_invaders']);
+function gameComponent(mod) {
+  const needsSundayGate = (mod.manifest?.category === 'games' || mod.manifest?.id === 'emulator')
+    && !directlyGatedGames.has(mod.manifest.id);
+  return needsSundayGate
+    ? function SundayGatedGame(props) {
+      return React.createElement(FitnessGameGate, {moduleId:mod.manifest.id,label:mod.manifest.name,onClose:props.onClose}, React.createElement(mod.default, props));
+    } : mod.default;
+}
+
+const bindings = [
+  ...Object.entries(fitnessKeys).filter(([key]) => !dashboard[key]).map(([key, name]) => {
+    const mod = presentations[name];
+    const launch = capabilities[key].launch;
+    // Legacy session flags share a name with the layout capability array.
+    const meta = {
+      ...mod.manifest,
+      ...(mod.manifest?.requires && { sessionRequirements: mod.manifest.requires }),
+      requires: launch.requires,
+      optional: launch.optional,
+    };
+    return [key, gameComponent(mod), meta];
+  }),
+  ...Object.entries(dashboard).map(([key, name]) => {
+    const { requires, optional, inputs } = capabilities[key].widget;
+    return [key, presentations[name], { requires, optional, dataSources: inputs }];
+  }),
+];
+bindWidgets('fitness', bindings);
+const registry = getWidgetRegistry();
+installWidgets(registry, 'fitness');
 
 // --- Bridge functions for existing consumers ---
 // These accept old manifest IDs (e.g. 'fitness_chart') and resolve
@@ -121,9 +157,16 @@ function resolveKey(moduleId) {
   return moduleId;
 }
 
-export const getModule = (moduleId) => registry.get(resolveKey(moduleId));
+// Dual presentations share one identity. Layouts resolve the widget, launches the applet.
+export const getModule = (moduleId) => {
+  const key = resolveKey(moduleId);
+  return dashboard[key] && fitnessKeys[key] ? presentations[fitnessKeys[key]].default : registry.get(key);
+};
 
-export const getModuleManifest = (moduleId) => registry.getMeta(resolveKey(moduleId));
+export const getModuleManifest = (moduleId) => {
+  const key = resolveKey(moduleId);
+  return dashboard[key] && fitnessKeys[key] ? presentations[fitnessKeys[key]].manifest : registry.getMeta(key);
+};
 
 export const listModules = () =>
   registry.list('fitness').map((key) => {

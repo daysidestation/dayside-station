@@ -167,3 +167,15 @@ describe('a book continued at its part in progress', () => {
     expect(c.getSnapshot().queue.items.map((item) => item.playContext.initiation)).toEqual(['queue', 'queue', 'resumed']);
   });
 });
+
+it('keeps a watchlist on the queue and the playing chapter, including after advance', () => {
+  const controller = createLocalSessionController({ clientId: 'reader' });
+  controller.setPlayerHandle({ play: vi.fn(), pause: vi.fn(), seek: vi.fn() });
+  const chapter = { contentId: 'readalong:scripture/nt/nirv/23146', format: 'readalong', listId: 'family' };
+  controller.queue.playNow(chapter, { clearRest: true });
+  expect(controller.getSnapshot().queue.items[0].listId).toBe('family');
+  expect(controller.getSnapshot().currentItem.listId).toBe('family');
+  controller.queue.add({ ...chapter, contentId: 'readalong:scripture/nt/nirv/23171', listId: 'personal' });
+  controller.transport.skipNext();
+  expect(controller.getSnapshot().currentItem.listId).toBe('personal');
+});

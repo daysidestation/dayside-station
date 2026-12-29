@@ -1,10 +1,13 @@
+import { noteDraftUrl } from '../noteDraft.js';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import { formatAge, safeImage } from "../Scroll/cards/utils.js";
 import ReaderYouTubePlayer from './ReaderYouTubePlayer.jsx';
 import { youtubeVideoId } from "../players/feedMedia.js";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
-import OfflineEditionButton from "../offline/OfflineEditionButton.jsx";
+import { removeOfflineEdition, saveOfflineEdition } from '../offline/feedOfflineStore.js';
+import { showFeedToast } from '../feedToasts.jsx';
+import { useReaderMenu } from './useReaderMenu.jsx';
 import { webLink } from "../../shared/webLink.mjs";
 import { Button } from '@/lib/ui/Button.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -15,9 +18,10 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
  * @param {Object} props.article - article object from /reader/stream
  * @param {Function} props.onMarkRead - (article) => void
  */
-export default function ArticleRow({ article, history = false, isLead = false, isNew = false, initiallyExpanded = false, onMarkRead, onCollapse, onStateAction, onOfflineRemoved }) {
+export default function ArticleRow({ article, offline = false, history = false, isLead = false, isNew = false, initiallyExpanded = false, onMarkRead, onCollapse, onStateAction, onOfflineRemoved }) {
   // Feed links are other people's data: only an absolute http(s) URL is linked.
-  const sourceLink = webLink(article.link);
+  const sourceLink = webLink(article.link || article.url);
+  const menu = useReaderMenu();
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const rowRef = useRef(null);
   const [playOnOpen, setPlayOnOpen] = useState(false);
@@ -85,11 +89,50 @@ export default function ArticleRow({ article, history = false, isLead = false, i
   const author = article.author !== article.feedTitle && article.author;
   const cleanPreview = useMemo(() => articleLead(article, expanded), [article, expanded]);
   const faviconUrl = safeImage(article.iconUrl);
-  const html = useMemo(() => expanded && DOMPurify.sanitize(result?.html || article.content || '', {
-    USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'],
-  }), [expanded, result?.html, article.content]);
+  const { html, poster } = useMemo(() => {
+    if (!expanded) return {};
+    const content = DOMPurify.sanitize(result?.html || article.content || '', {
+      USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'],
+    });
+    if (!videoId) return { html: content };
+    const template = document.createElement('template');
+    template.innerHTML = content;
+    const image = template.content.querySelector('img');
+    const poster = safeImage(image?.getAttribute('src')) || safeImage(article.image) || safeImage(article.thumbnail);
+    image?.remove();
+    return { html: template.content.textContent.trim() ? template.innerHTML : '', poster };
+  }, [expanded, result?.html, article.content, article.image, article.thumbnail, videoId]);
   const downloadable = !loading && !result?.failed && (cleanPreview || (html && plainText(html)));
   const offlineDetail = html ? { sections: [{ type: 'article', data: { html } }] } : null;
+
+  const createNote = () => {
+    const excerpt = articleLead(article, false) || (html && plainText(html).slice(0, 200));
+    window.open(noteDraftUrl(article, excerpt), '_blank', 'noopener,noreferrer');
+  };
+  const changeDownload = async () => {
+    try {
+      if (offline) {
+        await removeOfflineEdition(article.id);
+        onOfflineRemoved?.(article.id, !!rowRef.current?.contains(document.activeElement));
+      } else {
+        await saveOfflineEdition(article, offlineDetail);
+      }
+      showFeedToast({ title: offline ? 'Download removed' : 'Available offline' });
+    } catch {
+      showFeedToast({ tone: 'error', title: offline ? 'Could not remove download' : 'Could not download article' });
+    }
+  };
+  const stateActions = [
+    { label: article.state?.isSaved ? 'Remove from Saved' : 'Save', pressed: !!article.state?.isSaved, onSelect: () => onStateAction?.(article, article.state?.isSaved ? 'unsave' : 'save') },
+    { label: article.state?.isArchived ? 'Restore' : 'Archive', onSelect: () => onStateAction?.(article, article.state?.isArchived ? 'unarchive' : 'archive') },
+    { label: isRead ? 'Mark unread' : 'Mark read', onSelect: () => onStateAction?.(article, isRead ? 'unread' : 'read') },
+  ];
+  const actions = [
+    ...stateActions, 'divider',
+    { label: 'Create note', onSelect: createNote },
+    ...(sourceLink ? [{ label: 'Open original', onSelect: () => window.open(sourceLink, '_blank', 'noopener,noreferrer') }] : []),
+    ...(offline || (expanded && downloadable) ? [{ label: offline ? 'Remove download' : 'Download for offline reading', onSelect: changeDownload }] : []),
+  ];
 
   const dateLabel = hasPublishedDate && (expanded
     ? publishedDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
@@ -99,7 +142,8 @@ export default function ArticleRow({ article, history = false, isLead = false, i
 
   return (
     <div ref={rowRef} className={`article-row ${expanded ? 'expanded' : ''} ${isRead ? 'read' : 'unread'}`}>
-      <Button bare className="article-row-header" aria-label={rowLabel} title={expanded ? 'Collapse article' : undefined}
+      {menu.popup}
+      <Button bare {...menu.bind(actions)} className="article-row-header" aria-label={rowLabel} title={expanded ? 'Collapse article' : undefined}
         onClick={handleExpand} aria-expanded={expanded} aria-controls={`article-${encodeURIComponent(article.id)}`}>
         {faviconUrl
           ? <img className="article-favicon" src={faviconUrl} alt="" width="16" height="16" />
@@ -120,8 +164,8 @@ export default function ArticleRow({ article, history = false, isLead = false, i
 
       {expanded && (
         <div className="article-expanded" id={`article-${encodeURIComponent(article.id)}`}>
-          {author && <div className="article-meta">{author}</div>}
-          {videoId && <ReaderYouTubePlayer key={videoId} article={article} playOnOpen={playOnOpen} />}
+          {author && !videoId && <div className="article-meta">{author}</div>}
+          {videoId && <ReaderYouTubePlayer key={videoId} poster={poster} article={article} playOnOpen={playOnOpen} />}
           {html ? <div className="article-content" dangerouslySetInnerHTML={{ __html: html }} />
             : cleanPreview && <p className="article-content">{cleanPreview}</p>}
           {loading && <div role="status" className="article-meta">Loading article…</div>}
@@ -142,14 +186,14 @@ export default function ArticleRow({ article, history = false, isLead = false, i
             </div>
           )}
           <div className="article-state-actions">
-            <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" aria-pressed={!!article.state?.isSaved} onClick={() => onStateAction?.(article, article.state?.isSaved ? 'unsave' : 'save')}>{article.state?.isSaved ? 'Saved' : 'Save'}</Button>
-            <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={() => onStateAction?.(article, article.state?.isArchived ? 'unarchive' : 'archive')}>{article.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-            <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={() => onStateAction?.(article, isRead ? 'unread' : 'read')}>{isRead ? 'Mark unread' : 'Mark read'}</Button>
-            <OfflineEditionButton canDownload={!!downloadable} detail={offlineDetail} variant="plain" density="inline" tone="inherit" className="ds-touch-target" item={article} onRemoved={() => {
-              const row = rowRef.current;
-              const activeElement = row?.ownerDocument?.activeElement;
-              onOfflineRemoved?.(article.id, Boolean(row && activeElement && row.contains(activeElement)));
-            }} />
+            {stateActions.map(action => (
+              <Button key={action.label} variant="plain" density="inline" tone="inherit" className="ds-touch-target"
+                aria-pressed={action.pressed}
+                onClick={action.onSelect}>{action.pressed ? 'Saved' : action.label}</Button>
+            ))}
+            {article.state?.isSaved && <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={createNote}>Create note</Button>}
+            <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" aria-haspopup="menu"
+              onClick={event => menu.open(event, actions)}>More</Button>
           </div>
         </div>
       )}

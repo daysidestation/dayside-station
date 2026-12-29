@@ -46,7 +46,7 @@ import ScorePager from './ScorePager.jsx';
 import useSystemPaging, { useScoreViewport } from './useSystemPaging.js';
 import { SIZE_STEPS } from './ViewSheet.jsx';
 import { railModel, letterOf } from './passageRail.js';
-import usePieceGemOffer from './usePieceGemOffer.js';
+import usePiecePearlOffer from './usePiecePearlOffer.js';
 import LearnLaunchpad from './LearnLaunchpad.jsx';
 import { buildRungLaunch, creditEligibleRung, learnLaunchpadProjection } from './learnLaunch.js';
 import ScorePassage, { paintPassageCursor } from '../Exercises/ScorePassage.jsx';
@@ -1419,7 +1419,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   // it is owed, before the right one; it is green once played with none. The cursor
   // still waits for the right key. At the end the marks stay on the score, red and green
   // only (no circled counts, no card, no score); the next key starts a new run and
-  // clears them. Practice only: nothing is saved toward coins or mastery.
+  // clears them. Practice only: nothing is saved toward medallions or mastery.
   const [guidedWrongs, setGuidedWrongs] = useState(NO_GUIDED_WRONGS); // step index → wrong keys this run
   const [guidedEnded, setGuidedEnded] = useState(false); // the last run finished; its marks are up
   const guidedWrongsRef = useRef(guidedWrongs); guidedWrongsRef.current = guidedWrongs;
@@ -2952,7 +2952,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   const railVisible = Boolean(roadmapLearn && practiceLoaded && (layout.measures?.length ?? 0) > 0 && !selectedPassage);
   const rail = useMemo(() => railModel({ segments: coachedPassages, projection: coach.projection, selectedId: railPassageId, polish: polishAwards }),
     [coachedPassages, coach.projection, railPassageId, polishAwards]);
-  const gemOffered = usePieceGemOffer({ userId: coach.profileId, enabled: Boolean(passageBoard) });
+  const pearlOffered = usePiecePearlOffer({ userId: coach.profileId, enabled: Boolean(passageBoard) });
   const selectRailPassage = useCallback((passageId, source) => {
     const passage = coachedPassages.find((item) => item.id === passageId);
     if (!passage) return;
@@ -3254,7 +3254,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
       </div>
 
       {railVisible && passageBoard && (
-        <PassageBoard title={meta.title} model={rail} focusId={passageBoard.focusId} gemOffered={gemOffered} polish={polishAwards}
+        <PassageBoard title={meta.title} model={rail} focusId={passageBoard.focusId} pearlOffered={pearlOffered} polish={polishAwards}
           review={Boolean(coach.projection.review)}
           onReview={() => { coach.selectTask(coach.projection.review); openLearnPassage(coach.projection.review.passageId); }}
           onSelect={(passageId) => selectRailPassage(passageId, 'board')} onClose={closePassageBoard} />

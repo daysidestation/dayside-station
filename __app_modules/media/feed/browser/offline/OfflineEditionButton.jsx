@@ -11,7 +11,6 @@ const log = getLogger().child({ app: 'feed', module: 'offline-edition' });
 // styles carry the look.
 export default function OfflineEditionButton({ item, detail = null, canDownload = true, onRemoved, announce = false, variant, density = 'compact', tone, className }) {
   const [edition, setEdition] = useState({ itemId: null, status: 'loading', downloaded: false });
-  const [lookupAttempt, setLookupAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const activeVisit = useRef(null);
@@ -36,15 +35,10 @@ export default function OfflineEditionButton({ item, detail = null, canDownload 
       .then(value => { if (active) setEdition({ itemId: item.id, status: 'ready', downloaded: !!value }); })
       .catch(() => { if (active) setEdition({ itemId: item.id, status: 'error', downloaded: false }); });
     return () => { active = false; };
-  }, [item.id, lookupAttempt]);
+  }, [item.id]);
 
   const toggle = async () => {
     if (busy || checking) return;
-    if (lookupFailed) {
-      setEdition({ itemId: item.id, status: 'loading', downloaded: false });
-      setLookupAttempt(attempt => attempt + 1);
-      return;
-    }
     setBusy(true);
     setAnnouncement('');
     const visit = activeVisit.current;
@@ -78,10 +72,10 @@ export default function OfflineEditionButton({ item, detail = null, canDownload 
     }
   };
 
-  if (!canDownload && !downloaded && !lookupFailed) return null;
+  if (lookupFailed || (!canDownload && !downloaded)) return null;
   return <>
     <Button {...(variant ? { variant, density, tone } : { bare: true })} className={className} aria-pressed={downloaded} aria-busy={busy || checking} disabled={busy || checking} onClick={toggle}>
-      {busy ? 'Working…' : checking ? 'Checking…' : lookupFailed ? 'Offline check failed. Retry' : downloaded ? 'Downloaded' : 'Download'}
+      {busy ? 'Working…' : checking ? 'Checking…' : downloaded ? 'Downloaded' : 'Download'}
     </Button>
     {detail && announce && <span className="feed-visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>}
   </>;

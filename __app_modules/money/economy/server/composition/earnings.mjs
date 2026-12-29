@@ -92,7 +92,7 @@ export function cachedSheetRewards({ weeks, config, logger = console }) {
 }
 
 /**
- * Every bus fact that can change what the Gem Board (and the priced week it
+ * Every bus fact that can change what the Rewards Board (and the priced week it
  * shares with `GET /earnings/preview`) shows: coins moved on the ledger,
  * School's facts (graded work, a green day, ladders, story reads, book log,
  * assignments, scans), a piano lesson or challenge, a workout ending, a state
@@ -101,7 +101,7 @@ export function cachedSheetRewards({ weeks, config, logger = console }) {
  * through `createEvidenceChangedHook`; the 60 s backstop is only a backstop.
  * Wide on purpose: these arrive a few times an hour.
  */
-export const GEM_BOARD_EVIDENCE_TOPICS = Object.freeze([
+export const REWARDS_BOARD_EVIDENCE_TOPICS = Object.freeze([
   'economy.coins-changed',
   'school',
   'omr',
@@ -123,8 +123,8 @@ export const GEM_BOARD_EVIDENCE_TOPICS = Object.freeze([
 ]);
 
 /**
- * Drop the Gem Board's kept boards and the preview's shared achievement copy
- * on every evidence fact (`GEM_BOARD_EVIDENCE_TOPICS`). Internal subscribers
+ * Drop the Rewards Board's kept boards and the preview's shared achievement copy
+ * on every evidence fact (`REWARDS_BOARD_EVIDENCE_TOPICS`). Internal subscribers
  * run before the WebSocket broadcast, so a screen that re-reads on the event
  * never finds the old board. Without a bus it does nothing (the backstop age
  * still applies).
@@ -132,12 +132,12 @@ export const GEM_BOARD_EVIDENCE_TOPICS = Object.freeze([
  */
 const NO_LOG = Object.freeze({ debug() {}, info() {}, warn() {}, error() {} });
 
-export function watchGemBoardEvidence({ eventBus, gemBoard, preview, logger = NO_LOG }) {
+export function watchRewardsBoardEvidence({ eventBus, rewardsBoard, preview, logger = NO_LOG }) {
   if (typeof eventBus?.subscribe !== 'function') return { stop() {} };
-  const unsubscribers = GEM_BOARD_EVIDENCE_TOPICS.map((topic) => eventBus.subscribe(topic, () => {
+  const unsubscribers = REWARDS_BOARD_EVIDENCE_TOPICS.map((topic) => eventBus.subscribe(topic, () => {
     try {
       preview?.invalidateAchievements?.();
-      gemBoard?.invalidate?.(topic);
+      rewardsBoard?.invalidate?.(topic);
     } catch (err) {
       logger.warn?.('economy.gems.invalidate-failed', { topic, error: err?.message ?? String(err) });
     }
@@ -172,7 +172,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const { PayoutService } = await import("../application/PayoutService.mjs");
     const { WeekCloseService } = await import("../application/WeekCloseService.mjs");
     const { WorkoutEarningsService } = await import("../application/WorkoutEarningsService.mjs");
-    const { GemBoardService } = await import("../application/GemBoardService.mjs");
+    const { RewardsBoardService } = await import("../application/RewardsBoardService.mjs");
     const { CompositeAchievementEvidence } = await import("../application/CompositeAchievementEvidence.mjs");
     // The household's other achievements (races, Skyline Glider, board games,
     // piano, flashcards, reading, worksheets) for the activity-days /
@@ -258,16 +258,16 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
       listUsers: () => economyApi.configProjection.users(),
       logger: rootLogger.child({ module: 'economy-week-close' }),
     });
-    // The Gem Board (fitness ring chart, school agenda): learners × gems.
-    const gemBoard = new GemBoardService({
+    // The Rewards Board (fitness ring chart, school agenda): learners × gems.
+    const rewardsBoard = new RewardsBoardService({
       preview: earningsPreview,
       rules: economyApi.earnRulesService,
       economy: economyApi.economyService,
       config: economyApi.configProjection,
-      logger: rootLogger.child({ module: 'economy-gem-board' }),
+      logger: rootLogger.child({ module: 'economy-rewards-board' }),
     });
     // Kept boards and the shared achievement copy drop on new evidence.
-    const evidenceWatch = watchGemBoardEvidence({ eventBus, gemBoard, preview: earningsPreview, logger: rootLogger.child({ module: 'economy-gem-board' }) });
+    const evidenceWatch = watchRewardsBoardEvidence({ eventBus, rewardsBoard, preview: earningsPreview, logger: rootLogger.child({ module: 'economy-rewards-board' }) });
     // What one workout was worth (the fitness coin ceremony) and the week's
     // standings (the fitness home cards, with their Move gems off the board).
     // Read-only over the same preview.
@@ -277,23 +277,23 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
       config: economyApi.configProjection,
       // Who rode a workout, from its saved session record (null = price the roster).
       participants: sessionParticipants,
-      gemBoard,
+      rewardsBoard,
       logger: rootLogger.child({ module: 'economy-workout-earnings' }),
     });
     const router = createEarningsRouter({
       earningsPreview,
       earnRules: economyApi.earnRulesService,
       workoutEarnings,
-      gemBoard,
+      rewardsBoard,
       logger: rootLogger.child({ module: 'economy-earnings-api' }),
     });
     // For writers that announce nothing on the bus (`createEvidenceChangedHook`):
     // the 60 s backstop is a backstop, not the main path.
     const onEvidenceChanged = (source) => {
       earningsPreview.invalidateAchievements();
-      gemBoard.invalidate(source ?? 'evidence-changed');
+      rewardsBoard.invalidate(source ?? 'evidence-changed');
     };
-    return { router, earningsPreview, payoutService, weekCloseService, workoutEarnings, gemBoard, evidenceWatch, onEvidenceChanged };
+    return { router, earningsPreview, payoutService, weekCloseService, workoutEarnings, rewardsBoard, evidenceWatch, onEvidenceChanged };
 }
 
 // Every fact that can move a payout line, by topic. School's `school`

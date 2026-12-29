@@ -20,6 +20,10 @@
   background: var(--feed-surface-1);
 }
 
+.feed-card__media:not(.feed-card__media--playing) {
+  max-height: min(80cqi, 38dvh);
+}
+
 .feed-card-image {
   display: block;
   width: 100%;
@@ -135,7 +139,7 @@
 // ---- Text block --------------------------------------------------------------
 
 .feed-card__body {
-  padding: var(--ds-space-md) var(--ds-space-lg) 0.35rem;
+  padding: 0.25rem 0.625rem 0.55rem;
   line-height: 1.35;
 }
 
@@ -144,7 +148,7 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.125rem;
   color: var(--feed-text-3);
   font-size: var(--ds-type-caption);
 }
@@ -168,6 +172,17 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
+}
+
+.feed-source-initial {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--feed-accent-bg);
+  color: var(--feed-accent-strong);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .feed-card__status {

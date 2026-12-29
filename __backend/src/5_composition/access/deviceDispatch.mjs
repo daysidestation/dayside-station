@@ -49,7 +49,7 @@ export function deviceBinding(path, policy, layer) {
     if (path === '/api/v1/device/self/input') return 'input';
   }
   const handlers = layer?.route?.stack;
-  if (handlers?.length === 1 && handlers[0].method === 'post'
+  if (handlers?.length === 1 && (handlers[0].method === 'post' || (handlers[0].method === 'get' && policy.id === 'device.hardware.read'))
       && hasEmbeddedDeviceCheck(path, handlers[0].handle)) return 'embedded';
   if (policy.id === 'device.manage.write' && policy.authority === 'admin' && policy.callerKinds.includes('account')
       && /^\/api\/v1\/device\/(?::deviceId\/(?:reboot|recover)|audio-bridge\/heal)$/.test(path)) return 'admin';

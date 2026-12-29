@@ -127,6 +127,15 @@ describe('mixStore', () => {
     expect(store.getView().channels.music.level).toBe(60);
   });
 
+  it('keeps a server-locked Master at unity above the station ceiling until unlocked', () => {
+    const store = getMixStore();
+    store.setMasterPolicy({ ceiling: 0.58 });
+    store.setView(view(5, { ...base(), master: { level: 100, muted: false } }, { locks: ['master'] }));
+    expect(store.getView().channels.master).toEqual({ level: 100, muted: false });
+    store.setView(view(6, base()));
+    expect(store.getView().channels.master.level).toBe(55);
+  });
+
   it('applyLocal on a locked master refuses', () => {
     const store = getMixStore();
     store.setView(view(5, base(), { locks: ['master'] }));

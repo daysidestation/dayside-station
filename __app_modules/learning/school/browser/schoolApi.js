@@ -74,7 +74,7 @@ function buildSchoolApi(transport, legacy = false) {
   // achievement source each time. Races, glider runs and board games drop the
   // kept board from their own writers. The personal rewards view
   // renders only its learner's cells.
-  gems: () => reqAbsolute('/api/v1/earnings/gems', { timeoutMs: 15_000 }),
+  rewards: () => reqAbsolute('/api/v1/earnings/rewards', { timeoutMs: 15_000 }),
   putEarnRates: (learnerId, body) => req(`/teacher/economy/earn-rates/${encodeURIComponent(learnerId)}`, body, 'PUT'),
   teacherDebriefs: (learnerId, by) => req(`/debrief/teacher/${encodeURIComponent(learnerId)}/history?by=${encodeURIComponent(by)}`),
   teacherDebriefAction: (learnerId, day, action, body) => req(`/debrief/teacher/${encodeURIComponent(learnerId)}/day/${encodeURIComponent(day)}/${action}`, body, 'POST'),

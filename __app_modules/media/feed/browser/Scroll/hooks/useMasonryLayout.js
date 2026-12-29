@@ -1,8 +1,8 @@
 import { useRef, useReducer, useLayoutEffect, useCallback, useEffect } from 'react';
 import { getLogger } from "../../../../../../frontend/src/lib/logging/Logger.js";
 
-const COL_WIDTH = 320;
-const GAP = 16;
+const COL_WIDTH = 296;
+const GAP = 8;
 const HEIGHT_TOLERANCE = 5; // px — ignore sub-pixel rendering noise from container queries
 const log = getLogger().child({ module: 'masonry' });
 

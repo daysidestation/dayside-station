@@ -1,0 +1,34 @@
+.connect-app {
+  .ds-chrome__main { position: relative; }
+  .call-app {
+    position: absolute;
+    padding-top: .75rem;
+  }
+  .call-app__panel { max-height: 70%; overflow-y: auto; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .call-app__panel { max-height: 100%; justify-content: safe center; }
+  }
+  .call-app__target, .call-app__wide-btn { flex-shrink: 0; }
+  .mantine-Button-root { min-height: 44px; }
+}
+
+.connect-calls {
+  padding-block: var(--ds-space-lg);
+  > p { color: var(--ds-text-mid); margin-block: var(--ds-space-sm); }
+  ul { margin: var(--ds-space-lg) 0; padding: 0; list-style: none; }
+  li { border-bottom: 1px solid var(--ds-border); }
+  a:not(.mantine-Button-root) {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-md);
+    padding: var(--ds-space-md) var(--ds-space-sm);
+    color: var(--ds-text-high);
+    text-decoration: none;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    &:hover, &:focus-visible { background: var(--ds-surface-alt); }
+    svg { color: var(--ds-accent); flex: none; }
+    span { flex: 1; }
+    small { display: block; color: var(--ds-text-mid); font-weight: 400; }
+  }
+}

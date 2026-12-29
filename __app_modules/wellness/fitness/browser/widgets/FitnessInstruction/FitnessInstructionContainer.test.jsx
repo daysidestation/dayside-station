@@ -433,7 +433,7 @@ describe('FitnessInstructionContainer — filing a finished run', () => {
 describe('FitnessInstruction registry wiring', () => {
   it('resolves under the namespaced key fitness:instruction', () => {
     expect(getModule('fitness:instruction')).toBe(FitnessInstructionContainer);
-    expect(getModuleManifest('fitness:instruction')).toBe(manifest);
+    expect(getModuleManifest('fitness:instruction')).toEqual({ ...manifest, requires: [], optional: [] });
   });
 
   it('resolves under the legacy id fitness_instruction', () => {

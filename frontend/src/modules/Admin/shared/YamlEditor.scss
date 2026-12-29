@@ -14,3 +14,17 @@
     }
   }
 }
+
+.yaml-document-dialog {
+  // Keep One Dark's syntax colors legible on both active and inactive lines.
+  .yaml-editor-container .cm-editor {
+    background: var(--mantine-color-black);
+    .cm-activeLine { background: var(--mantine-color-dark-9); }
+    .cm-gutters { background: var(--mantine-color-black); color: var(--mantine-color-dark-1); }
+    .cm-activeLineGutter { background: var(--mantine-color-dark-9); }
+  }
+
+  @media (pointer: coarse) {
+    button { min-width: 44px; min-height: 44px; }
+  }
+}

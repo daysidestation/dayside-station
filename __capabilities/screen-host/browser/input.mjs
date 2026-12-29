@@ -13,3 +13,4 @@ export { TouchAdapter } from "./input/adapters/TouchAdapter.js";
 export { useScopedRemoteControls } from "./input/useScopedRemoteControls.js";
 export { deliverPress } from "./input/deliverPress.js";
 export { unwindToRoot, pollForChange, HOME_MAX_LEVELS } from "./input/homeUnwind.js";
+export { attachStationInput } from './station/input.js';

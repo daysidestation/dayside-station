@@ -7,6 +7,7 @@ StartLimitIntervalSec=0
 [Service]
 WorkingDirectory=@RELEASE@/sensor-bridge/app
 EnvironmentFile=/etc/dayside/sensor-bridge.env
+Environment=DAYSIDE_ANT_HEALTH=/run/dayside-health/hardware/ant.json
 Environment=PYTHONPATH=@RELEASE@/sensor-bridge/python
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=BZ3_SCORER=@RELEASE@/sensor-bridge/libbz3score.so

@@ -127,7 +127,7 @@ it('restricts issuer actions, roster totals and recorded participant lists to au
   await app.post(deposit('player')).expect(200);
   await app.post(deposit('other')).expect(403);
   await app.get(roster).expect(200, ['player']);
-  await app.get('/api/v1/earnings/gems').expect(403);
+  await app.get('/api/v1/earnings/rewards').expect(403);
   await app.post(game).send(race('other')).expect(403);
   await app.post(game).send(race('player')).expect(200);
   await app.post(deposit('player')).set('test-reassign', 'yes').expect(403);

@@ -82,6 +82,8 @@ function GrantedPiano({ grant, isCurrent, props }) {
   </PairedPracticeContext.Provider>;
 }
 
+// This is a presentation inside the host station. Keep both grant paths
+// under its existing input and audio providers, including fullscreen and PiP.
 export default function OwnedPiano(props) {
   const { grant, isCurrent } = usePianoOwnership();
   if (!isCurrent()) return null;

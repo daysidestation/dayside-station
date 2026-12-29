@@ -102,6 +102,8 @@
     "dscli": "./tools/cli/dscli.mjs"
   },
   "scripts": {
+    "registration:generate": "node tools/scripts/registration/cli.mjs",
+    "registration:check": "node tools/scripts/registration/cli.mjs --check",
     "prepare": "node tools/scripts/install-git-hooks.mjs && node tools/scripts/setup-owner-dependencies.mjs",
     "hooks:install": "node tools/scripts/install-git-hooks.mjs",
     "api:inventory": "node scripts/access/api-inventory.mjs",

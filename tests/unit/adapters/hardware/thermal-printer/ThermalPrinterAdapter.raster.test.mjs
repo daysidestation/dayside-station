@@ -53,7 +53,7 @@ function writeCornerPng() {
 }
 
 /** Drives one image job through the adapter and returns the bytes written. */
-async function bytesFor(imagePath, width, { upsideDown = false, align = 'left' } = {}) {
+async function bytesFor(imagePath, width, { upsideDown = false, align = 'left', feedOffsetDots, feedMarginDots } = {}) {
   const writes = [];
   const transport = {
     open(cb) { setImmediate(() => cb(null)); return this; },
@@ -61,11 +61,11 @@ async function bytesFor(imagePath, width, { upsideDown = false, align = 'left' }
     close() { return this; },
   };
   const adapter = new ThermalPrinterAdapter(
-    { host: '10.20.30.50', port: 9100, timeout: 5000, upsideDown },
+    { host: '10.20.30.50', port: 9100, timeout: 5000, upsideDown, feedOffsetDots },
     { logger: quietLogger(), createTransport: () => transport },
   );
   await adapter.print({
-    items: [{ type: 'image', path: imagePath, width, ...(align ? { align } : {}) }],
+    items: [{ type: 'image', path: imagePath, width, feedMarginDots, ...(align ? { align } : {}) }],
     footer: { autoCut: false },
   });
   return Buffer.concat(writes);
@@ -88,6 +88,23 @@ function rasterBlock(buf) {
 }
 
 describe('ESC/POS raster conversion', () => {
+  it.each([
+    [true, 18, 30, 12, 48],
+    [false, 18, 30, 48, 12],
+    [true, undefined, 30, 30, 30],
+    [true, 18, undefined, 0, 0],
+    [false, -99, 30, 0, 60],
+  ])('balances reserved feed margins (rotated %s, offset %s, margin %s)', async (upsideDown, feedOffsetDots, feedMarginDots, before, after) => {
+    const png = writeHalfBlackPng(16, 4);
+    const { height, payload } = rasterBlock(await bytesFor(png, 16, { upsideDown, feedOffsetDots, feedMarginDots }));
+    expect(height).toBe(before + 4 + after);
+    expect(payload).toEqual(Buffer.concat([
+      Buffer.alloc(before * 2),
+      Buffer.alloc(8, Buffer.from(upsideDown ? [0, 255] : [255, 0])),
+      Buffer.alloc(after * 2),
+    ]));
+  });
+
   it('emits a GS v 0 header matching the image geometry', async () => {
     const png = writeHalfBlackPng(16, 4);
     const { widthBytes, height, payload } = rasterBlock(await bytesFor(png, 16));

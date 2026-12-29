@@ -37,16 +37,10 @@ it.each(['ctrlKey','metaKey'])('respects editing with %s', async modifier => {
   expect(run).not.toHaveBeenCalled();
 });
 
-it('tracks app permissions in the logo and palette, and runs a selection once', async () => {
+it('tracks app permissions in the palette, and runs a selection once', async () => {
   const run = vi.fn();
   const apps = ['Life', 'Admin'].map((label, i) => ({ id: label, label, kind: 'app', enabled: !i, run }));
   const view = render(fixture(apps));
-  const switcher = screen.getByRole('button', { name: 'Switch app' });
-  expect(switcher).toHaveAccessibleDescription('Life');
-  fireEvent.click(switcher);
-  expect(await screen.findByRole('menuitem', { name: 'Life' })).toBeVisible();
-  expect(screen.queryByText('Admin')).toBeNull();
-  fireEvent.keyDown(screen.getByRole('menuitem'), { key: 'Escape' });
   fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
   expect(screen.getByRole('button', { name: 'Life' })).toBeVisible();
   view.rerender(fixture(apps.map(entry => ({ ...entry, enabled: !entry.enabled }))));

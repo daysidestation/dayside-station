@@ -87,11 +87,20 @@ export async function openStationSession() {
   return post('session', { challenge, signature: base64(derSignature(raw)), browser: true });
 }
 
+// A successful retry reloads the document. Until then the display stays closed.
+let unavailable = false;
+export const stationUnavailable = () => unavailable;
+export function watchStation(listener) {
+  window.addEventListener('dayside:station-unavailable', listener);
+  return () => window.removeEventListener('dayside:station-unavailable', listener);
+}
+
 /**
  * Sign the screen in before the page asks for anything, and keep it signed in.
  * A page that started without a session reloads once it has one.
  */
 export async function startStation({ reload = () => window.location.reload(), logger = null } = {}) {
+  unavailable = false;
   // Requests then name this screen, not an anonymous browser. A screen may only speak for itself.
   const id = (await readStation().catch(() => null))?.id;
   if (id) window.__DAYSIDE_DEVICE_ID = id;
@@ -107,6 +116,11 @@ export async function startStation({ reload = () => window.location.reload(), lo
       // Refused means unpaired or revoked. Pairing again is a person's decision,
       // so the page stays and the log says why.
       logger?.warn?.('station.session_failed', { status: error.status ?? null });
+      if (!started || error.status === 401 || error.status === 403) {
+        started = false;
+        unavailable = true;
+        window.dispatchEvent(new Event('dayside:station-unavailable'));
+      }
       next = error.status === 401 ? RENEW_MS : RETRY_MS;
     }
     timer = setTimeout(renew, next);

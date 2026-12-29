@@ -282,7 +282,7 @@ describe('a dead end where the piano cannot play the bars', () => {
     expect(h.lab.assist?.keyboardHints ?? null).toBeNull();
   });
 
-  it('never lights a Silver check: the coin is judged as for anyone', () => {
+  it('never lights a Silver check: the medallion is judged as for anyone', () => {
     const { step, coach } = stuckCoach('silver');
     mount({ ...coach, projection: { ...coach.projection, recommended: step } }, false);
     expect(h.lab.coachingTask.key).toBe(step.key);

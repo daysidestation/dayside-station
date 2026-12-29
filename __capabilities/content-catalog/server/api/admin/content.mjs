@@ -107,6 +107,20 @@ export function createAdminContentRouter(config) {
   // List-Level Endpoints
   // =============================================================================
 
+  // An entire source file is a different resource from a section's rows.
+  // In particular, preview must never accept a client-side save flag.
+  const documentHandler = (draft, save) => async (req, res, next) => {
+    try {
+      const body = draft ? (req.body ?? {}) : undefined;
+      const result = await listManagementService.watchlistDocument(req.params.name, householdIdFrom(req), body, save);
+      if (save) logger.info?.('admin.watchlist.saved', { name: req.params.name, revision: result.revision });
+      res.set('Cache-Control', 'no-store').json(result);
+    } catch (error) { next(error); }
+  };
+  router.get('/lists/watchlists/:name/document', documentHandler(false, false));
+  router.post('/lists/watchlists/:name/document/preview', documentHandler(true, false));
+  router.put('/lists/watchlists/:name/document', documentHandler(true, true));
+
   /**
    * GET /lists/:type/:name - Get full list with metadata and items
    */

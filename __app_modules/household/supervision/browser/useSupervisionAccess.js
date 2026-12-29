@@ -1,3 +1,4 @@
+import { isPublicDisplay } from '@/modules/Station/isPublicDisplay.js';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {DaysideAPI} from '@/lib/api.mjs';
 import {wsService} from '@/services/WebSocketService.js';
@@ -47,6 +48,8 @@ export function useSupervisionAccess({deviceId,activityId,learnerId,requestId,se
       leaseTimer.current=setTimeout(()=>{if(mounted.current && leaseVersion===leaseGeneration.current)setAccess(previous=>({...previous,allowed:false,reason:'connection'}));},Math.max(0,deadline-clock.now()));
       setAccess({...reply,contextKey:context,allowed:true,reason:null});
     }catch(error){if(current())setAccess(previous=>{
+      if(isPublicDisplay() && (error.status===401 || error.status===403))
+        return {...previous,contextKey:context,allowed:false,reason:'KIOSK_AUTHENTICATION_REQUIRED'};
       if(previous.enabled===false && !forceEnforcement)return previous;
       if(!invalidate && previous.allowed && clock.now()<leaseDeadline.current && error.status!==403)return previous;
       // Stamped with this context so the fault is reported as itself, not masked as a fresh check. It opens nothing.

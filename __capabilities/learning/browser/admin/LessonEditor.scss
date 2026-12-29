@@ -149,6 +149,9 @@
   }
 }
 .my-lessons, .my-lessons-workspace > button {
+  justify-self: start;
+  width: fit-content;
+  min-height: 44px;
   border: 1px solid #74d6c9;
   background: #183452;
   color: white;

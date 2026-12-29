@@ -151,6 +151,24 @@ describe('useAudioRecorder', () => {
     expect(onChunk.mock.calls.map(([c]) => c.seq)).toEqual([0, 1, 2]);
   });
 
+  it('resolves stop only after the last dataavailable event', async () => {
+    const onChunk = vi.fn();
+    const { result } = renderHook(() => useAudioRecorder({ onChunk }));
+    await act(async () => { await result.current.startRecording(); });
+    const recorder = FakeMediaRecorder.instances[0];
+    recorder.stop = () => { recorder.state = 'inactive'; };
+    const finished = vi.fn();
+    const stopped = Promise.resolve(result.current.stopRecording()).then(finished);
+    await Promise.resolve();
+    expect(finished).not.toHaveBeenCalled();
+    await act(async () => {
+      recorder.ondataavailable({data: {size:10}});
+      recorder.onstop();
+      await stopped;
+    });
+    expect(onChunk).toHaveBeenCalledBefore(finished);
+  });
+
   it('starts a new recording at seq 0', async () => {
     const onChunk = vi.fn();
     const { result } = renderHook(() => useAudioRecorder({ onChunk }));

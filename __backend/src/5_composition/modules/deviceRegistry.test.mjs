@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { DeviceActivityService } from '#apps/devices/services/DeviceActivityService.mjs';
 import { createDeviceRegistry, heldOn, nowOn } from './deviceRegistry.mjs';
@@ -135,5 +136,75 @@ describe('device registry sources', () => {
       expect(row.state).toBe('offline');
       expect(row.lastSeenAt).not.toBeNull();
     });
+  });
+});
+
+it('preserves the server drill-down and supplies keyed process readings', async () => {
+  const fleet = createDeviceRegistry({ eventBus: bus, dataService: household({}) });
+  const uptime = vi.spyOn(os, 'uptime').mockReturnValueOnce(10800);
+  const { info, member } = await fleet.detail('server').finally(() => uptime.mockRestore());
+  expect(info.slice(0, 4).map(row => row.label)).toEqual(['Machine up', 'Load', 'Memory', 'System']);
+  const values = Object.fromEntries(info.map(({key,value}) => [key,value]));
+  expect(member.detail).toBe('Machine up 3 h');
+  expect(values.machineUp).toBe('3 h');
+  expect(values.node).toBe(process.version);
+  expect(values.rss).toMatch(/MiB|GiB/);
+  expect(values.appUp).toBeTruthy();
+});
+
+describe('screen station telemetry', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const make = () => createDeviceRegistry({
+    eventBus: bus,
+    configService: { get: () => ({ enabled: true, url: 'http://logs.example/insert/jsonline' }) },
+    dataService: household({ 'hardware/devices': { devices: {
+      'den-tv': { fleet: true }, 'bad" OR *': { fleet: true },
+    } } }),
+  });
+  const row = { _time: '2026-12-28T10:00:00.123456Z', _msg: 'station.input', 'context.deviceId': 'den-tv',
+    'data.stationId': 'screen', 'data.deviceClass': 'keyboard', 'data.action': 'select',
+    'data.phase': 'delivered', 'data.disposition': 'captured', 'data.elapsedMs': '0', 'data.serial': 'private' };
+  const health = { ...row, _msg: 'station.health', 'data.width': '800', 'data.height': '600', 'data.dpr': '1.5',
+    'data.orientation': 'landscape', 'data.input': 'keyboard,pointer', 'data.inputHealth': 'ready', 'data.online': 'false' };
+  const response = rows => ({ ok: true, text: async () => rows.map(r => JSON.stringify(r)).join('\n') });
+
+  it('queries one device and projects only known telemetry even when the store returns unrelated or malformed fields', async () => {
+    const fetch = vi.fn(async () => response([row, health, { ...row, 'context.deviceId': 'den-tv-2' },
+      { ...row, _msg: 'station.input.private' }, { ...row, _msg: 'other' },
+      { ...row, level: 'private', _time: 'private', 'context.device': 'private', 'data.stationId': 'private',
+        'data.phase': 'repeats', 'data.count': '7', 'data.action': 'private', 'data.elapsedMs': '123private' },
+      { ...health, 'data.kind': 'piano', 'data.input': 'keyboard,private', 'data.orientation': 'private', 'data.dpr': '1e999' }]));
+    vi.stubGlobal('fetch', fetch);
+    const fleet = make();
+    expect((await fleet.detail('bad" OR *:screen')).logs.available).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    const { logs } = await fleet.detail('den-tv:screen', { search: 'station', hours: 1 });
+    const query = fetch.mock.calls[0][1].body.get('query');
+    expect(query).toContain('_time:1h');
+    expect(query).toContain('"context.deviceId":="den-tv"');
+    expect(query).toContain('(_msg:="station.input" OR _msg:="station.health")');
+    expect(logs.events.map(e => e.station)).toEqual([
+      { kind: 'screen', deviceClass: 'keyboard', action: 'select', phase: 'delivered', disposition: 'captured', elapsedMs: 0 },
+      { kind: 'screen', width: 800, height: 600, dpr: 1.5, orientation: 'landscape', input: 'keyboard,pointer', inputHealth: 'ready', online: false },
+      { deviceClass: 'keyboard', phase: 'repeats', count: 7, disposition: 'captured' },
+      { kind: 'piano', width: 800, height: 600, inputHealth: 'ready', online: false },
+    ]);
+    expect(JSON.stringify(logs)).not.toContain('private');
+  });
+
+  it('retains the latest health reading when input fills the page', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(response(Array(40).fill(row))).mockResolvedValueOnce(response([health]));
+    vi.stubGlobal('fetch', fetch);
+    const { logs } = await make().detail('den-tv:screen', { search: 'station', hours: 1 });
+    expect(logs.events).toHaveLength(40);
+    expect(logs.events.at(-1).event).toBe('station.health');
+    expect(fetch.mock.calls[1][1].body.get('query')).toContain('"context.deviceId":="den-tv" AND _msg:="station.health"');
+  });
+
+  it('keeps raw log fragments out of station parse errors', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: true, text: async () => 'private data' }));
+    const { logs } = await make().detail('den-tv:screen');
+    expect(logs.available).toBe(false);
+    expect(logs.reason).not.toContain('private');
   });
 });

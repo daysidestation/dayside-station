@@ -21,7 +21,7 @@ const EXTENT = rimStaffExtent(MENU_KEYS.map((key) => key.note));
  * @param {string}   [props.title]
  * @param {string}   [props.subtitle]
  * @param {Function} [props.mapRef]    - in a piece: a ref for the passage map row. Learn draws the piece's
- *   passages there (LearnCoach, the coach rail's coins, current one ringed): the passage picker that
+ *   passages there (LearnCoach, the coach rail's medallions, current one ringed): the passage picker that
  *   Previous and Next move along. The drill's own rail shows only where you are; the menu shows the way.
  */
 export default function OfficeMenu({ open, choices, activeNotes, onSelect, title = 'Menu', subtitle = null, mapRef = null }) {
@@ -37,7 +37,7 @@ export default function OfficeMenu({ open, choices, activeNotes, onSelect, title
       {mapRef && <div className="office-menu__map" aria-label="Passages">
         <span className="office-menu__map-label">Passages</span>
         {/* A map, not a control: nothing in it takes focus (Previous and Next are the keys). */}
-        <div className="office-menu__map-coins" ref={mapRef} inert="" />
+        <div className="office-menu__map-medallions" ref={mapRef} inert="" />
       </div>}
       <ol className="office-menu__keys">
         {choices.map((choice) => (

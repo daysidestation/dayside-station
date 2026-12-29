@@ -6,7 +6,7 @@ import { createChessPracticeRule } from "../../../../games/chess/portable/helpRu
 import { hintsKeepGem } from "../../portable/game-opponents/gemHints.mjs";
 import { createPianoRungLog } from "./rungLog.mjs";
 import { createPianoPieceLog } from "./pieceLog.mjs";
-import { createPianoCoinLog } from "./coinLog.mjs";
+import { createPianoMedallionLog } from "./medallionLog.mjs";
 
 const tooManyHints = ({ hints }) => !hintsKeepGem(hints);
 
@@ -15,13 +15,13 @@ const tooManyHints = ({ hints }) => !hintsKeepGem(hints);
  * (CompositeAchievementEvidence). Pass the process's rung log and the
  * piano-games repository when you have them (`pianoGamesModule.rungLog`,
  * `pianoGamesModule.repository`) so the parse caches are shared; either is
- * built from `dataService` otherwise. Pass the piano module's coin log too:
+ * built from `dataService` otherwise. Pass the piano module's medallion log too:
  * the coach writes through it, so it knows which logs exist and can tell one
- * that has gone missing from a player with no coins.
+ * that has gone missing from a player with no medallions.
  */
 export function createPianoAchievementEvidence({
   configService, dataService, rootLogger = null,
-  rungLog = null, gameHistory = null, attemptStore = null, pieceLog = null, coinLog = null,
+  rungLog = null, gameHistory = null, attemptStore = null, pieceLog = null, medallionLog = null,
 }) {
   const logger = rootLogger?.child?.({ module: 'piano-achievements' }) ?? rootLogger;
   return createPianoAchievementProvider({
@@ -30,7 +30,7 @@ export function createPianoAchievementEvidence({
     attemptStore: attemptStore ?? new YamlPianoAttemptStore({ usersDir: join(configService.getDataDir(), 'users') }),
     rungLog: rungLog ?? createPianoRungLog({ dataService, logger }),
     pieceLog: pieceLog ?? createPianoPieceLog({ configService, logger }),
-    coinLog: coinLog ?? createPianoCoinLog({ configService, logger }),
+    medallionLog: medallionLog ?? createPianoMedallionLog({ configService, logger }),
     logger,
   });
 }

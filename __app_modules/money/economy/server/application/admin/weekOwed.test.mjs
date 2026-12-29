@@ -4,8 +4,8 @@ import { earningsWeekOwed } from './weekOwed.mjs';
 
 describe('earningsWeekOwed', () => {
   it('previews fresh and answers silver, gems and pearls', async () => {
-    const preview = { preview: vi.fn(async () => ({ totals: { silver: 7, gems: 0.5, pearls: 1 } })) };
-    expect(await earningsWeekOwed(preview)('kid-one', '2026-11-23')).toEqual({ silver: 7, gems: 0.5, pearls: 1 });
+    const preview = { preview: vi.fn(async () => ({ totals: { silver: 7, gems: 1, pearls: 0.5 } })) };
+    expect(await earningsWeekOwed(preview)('kid-one', '2026-11-23')).toEqual({ silver: 7, gems: 1, pearls: 0.5 });
     expect(preview.preview).toHaveBeenCalledWith({ learnerId: 'kid-one', week: '2026-11-23', fresh: true });
   });
   it('fills a missing currency with 0', async () => {

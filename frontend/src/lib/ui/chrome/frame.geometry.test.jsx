@@ -21,7 +21,7 @@ async function measure(width, preset, nav) {
         rail: Math.round(rect('nav[aria-label=Primary]')?.left),
         logo: Math.round(rect('.ds-wordmark img')?.left),
         body: Math.round(rect('main > :first-child').left),
-        right: Math.round(rect('header button[aria-label="Appearance"], header button:not([aria-label])')?.right),
+        right: Math.round(rect('header button[aria-label="Appearance"], header button:not([aria-label], .ds-wordmark)')?.right),
         height: Math.round(rect('header').height),
       };
     });

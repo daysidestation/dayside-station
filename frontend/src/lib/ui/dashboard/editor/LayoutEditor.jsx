@@ -58,6 +58,11 @@ function SortableTab({ item, home, selected, onSelect }) {
   </div>
 }
 
+function EditorTools({ compact, label, children }) {
+  if (!compact) return children
+  return <details><summary>{label}</summary>{children}</details>
+}
+
 function TabControls({ draft, layout, tab, dispatch, onSelect, prompt }) {
   const { tileTypes, singletons = [], tabDefaults } = draft.adapter
   const index = layout.tabs.indexOf(tab)
@@ -72,6 +77,7 @@ function TabControls({ draft, layout, tab, dispatch, onSelect, prompt }) {
       </SortableContext>
       <Button variant="light" disabled={atLimit} onClick={() => prompt('addTab')}>Add tab</Button>
     </div>
+    <EditorTools compact={draft.adapter.compactTools} label="Tab settings">
     <div className="layout-editor__actions">
       <Button variant="subtle" onClick={() => prompt('renameTab')}>Rename tab</Button>
       <Button variant="subtle" disabled={atLimit || !!tools.length} onClick={() => prompt('duplicateTab')}>Duplicate tab</Button>
@@ -85,6 +91,7 @@ function TabControls({ draft, layout, tab, dispatch, onSelect, prompt }) {
       <PlacementControls draft={draft} selection={{ tabId: tab.id }} dispatch={dispatch} />
       <Button variant="subtle" disabled={layout.tabs.length === 1} onClick={() => prompt('removeTab')}>Remove tab</Button>
     </div>
+    </EditorTools>
     {!!tools.length && <small>This tab can’t be duplicated. {tools.map(tile => tileTypes[tile.type].label).join(' and ')} can appear only once.</small>}
     {atLimit && <small>All 12 tabs are in use.</small>}
   </>
@@ -124,7 +131,7 @@ export function LayoutEditor({ adapter, server, onSave, onDone, onReload, onDirt
   const [draft, setDraft] = useState(() => startDraft(server, adapter))
   const layout = draft.present.layout
   const [selected, setSelected] = useState({ tabId: layout.home, tileId: null })
-  const [mode, setMode] = useState('rows')
+  const [mode, setMode] = useState(() => adapter.compactTools && window.matchMedia?.('(max-width: 767px)').matches ? 'phone' : 'rows')
   const [action, prompt] = useState(null)
   const [flipped, setFlipped] = useState(false)
   const [neighbor, setNeighbor] = useState(false)
@@ -242,10 +249,10 @@ export function LayoutEditor({ adapter, server, onSave, onDone, onReload, onDirt
               : !manual && failure && <Button onClick={() => setFailure(null)}>Retry</Button>}
             {manual && <>
               <Button disabled={!canSave} onClick={save}>{failure && !conflict ? 'Retry' : 'Save'}</Button>
-              <Button variant="light" disabled={!draft.dirty} onClick={() => dispatch({ type: 'cancel' })}>Cancel</Button>
+              {(!adapter.compactTools || draft.dirty) && <Button variant="light" disabled={!draft.dirty} onClick={() => dispatch({ type: 'cancel' })}>Cancel</Button>}
             </>}
-            <Button variant="light" disabled={!draft.past.length} onClick={() => dispatch({ type: 'undo' })}>Undo</Button>
-            <Button variant="light" disabled={!draft.future.length} onClick={() => dispatch({ type: 'redo' })}>Redo</Button>
+            {(!adapter.compactTools || !!draft.past.length) && <Button variant="light" disabled={!draft.past.length} onClick={() => dispatch({ type: 'undo' })}>Undo</Button>}
+            {(!adapter.compactTools || !!draft.future.length) && <Button variant="light" disabled={!draft.future.length} onClick={() => dispatch({ type: 'redo' })}>Redo</Button>}
             <Button variant="subtle" onClick={() => prompt('reset')}>Reset to defaults</Button>
             <Button variant="subtle" disabled={!!dirty} onClick={onDone}>Done</Button>
           </div>

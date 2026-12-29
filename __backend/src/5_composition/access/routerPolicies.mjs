@@ -253,6 +253,14 @@ export function policyForHttp(method, path) {
   if (method === 'PUT' && path === '/api/v1/device/:deviceId/mix/content-trim') {
     return policy('device', 'command', { action: 'device.content-trim', credential: device, delegated: true });
   }
+  if (family === 'device' && group === 'station' && route === 'hardware') {
+    if (read && (!detail || ['operations', 'history'].includes(detail))) {
+      return policy('device', kind, { action: 'device.hardware', credential: device, delegated: true });
+    }
+    if (method === 'POST' && ['check', 'recover'].includes(detail)) {
+      return policy('device', kind, { id: 'device.hardware.' + detail, credential: device, delegated: true });
+    }
+  }
   if (family === 'device' && group === 'station' && method === 'POST'
       && ['pair', 'redeem', 'challenge', 'session', 'report'].includes(route) && !detail) {
     return policy('device', kind, { action: 'device.enrollment', scope: 'system', credential: open, delegated: true });
@@ -376,7 +384,7 @@ export function policyForHttp(method, path) {
   }
   if (family === 'earnings' && read) {
     if (group === 'rules' && !route) return policy(family, kind, { action: 'earnings.rules' });
-    if (['preview', 'standings', 'gems'].includes(group) && !route) {
+    if (['preview', 'standings', 'rewards'].includes(group) && !route) {
       return policy(family, kind, { action: 'earnings.roster.' + group, authority: 'admin' });
     }
     if (group === 'workout' && route === ':sessionId' && (!detail || detail === 'paid')) {

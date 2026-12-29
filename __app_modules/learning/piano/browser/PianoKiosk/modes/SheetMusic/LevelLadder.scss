@@ -1,5 +1,5 @@
 // The one level ladder (Bronze → Silver → Gold → Diamond) on the Learn path and the passage board.
-// Earned: the coin. Current: its outline in its metal, ringed in the neutral ink. Later: a muted outline.
+// Earned: the medallion. Current: its outline in its metal, ringed in the neutral ink. Later: a muted outline.
 // Opacity never shows state.
 .piano-level-ladder {
   --rung: 1.9rem;
@@ -19,8 +19,8 @@
       content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--piano-fg); pointer-events: none;
     }
     li svg { width: 100%; height: 100%; }
-    .piano-level-ladder__coin { display: grid; width: 100%; height: 100%; }
-    // A rung that goes somewhere (the drill's coach rail): the coin itself, with a 44px hit area around it.
+    .piano-level-ladder__medallion { display: grid; width: 100%; height: 100%; }
+    // A rung that goes somewhere (the drill's coach rail): the medallion itself, with a 44px hit area around it.
     .piano-level-ladder__rung {
       position: relative; display: grid; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
       &::before { content: ''; position: absolute; inset: calc((var(--rung) - 44px) / 2); }

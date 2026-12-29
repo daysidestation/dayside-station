@@ -64,3 +64,11 @@ describe('fitness module resolution', () => {
     expect(getModuleManifest('fitness:skyline-glider')).toMatchObject({ id: 'skyline_glider' });
   });
 });
+
+it('resolves the hardware drawer through the shared widget and launch identity', async () => {
+  const { HardwareWidget, HardwareManager } = await import('./index.js');
+  const { getWidgetRegistry } = await import('../../../../__capabilities/screen-host/browser/public.mjs');
+  expect(getWidgetRegistry().get('fitness:hardware-manager')).toBe(HardwareWidget);
+  expect(getModule('hardware-manager')).toBe(HardwareManager.default);
+  expect(getModuleManifest('hardware-manager').id).toBe('hardware-manager');
+});

@@ -1,3 +1,5 @@
+import { KEY_MAP } from './KeyboardAdapter.js';
+import { emitInput } from '../../station/inputTrace.js';
 // frontend/src/screen-framework/input/adapters/NumpadAdapter.js
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { translateAction, translateSecondary } from '../actionMap.js';
@@ -18,25 +20,32 @@ export class NumpadAdapter {
     this.handler = null;
   }
 
-  async attach() {
+  async attach({ acceptKey, signal, navigation } = {}) {
     if (this.keyboardId) {
       try {
         this.keymap = await this.fetchFn(`/api/v1/home/keyboard/${this.keyboardId}`);
-      } catch (err) {
-        logger().warn('numpad.keymap-fetch-failed', { keyboardId: this.keyboardId, error: err.message });
+      } catch {
+        logger().warn('numpad.keymap-fetch-failed', {});
         this.keymap = {};
       }
     }
 
-    logger().info('numpad.attach', { keyboardId: this.keyboardId, keymapSize: this.keymap ? Object.keys(this.keymap).length : 0, healthy: this.isHealthy() });
+    if (signal?.aborted) {
+      this.keymap = null;
+      return;
+    }
+
+    logger().info('numpad.attach', { keymapSize: this.keymap ? Object.keys(this.keymap).length : 0, healthy: this.isHealthy() });
 
     this.handler = (event) => {
-      if (!this.keymap) return;
+      if (acceptKey && !acceptKey(event)) return;
+      const unmapped = () => emitInput(this.actionBus, navigation ?? 'numpad',
+        navigation && KEY_MAP[event.key], event.repeat);
       // Try event.key first ("4"), then last char of event.code ("Digit4" → "4")
-      const entry = this.keymap[event.key]
-        || this.keymap[event.code?.replace(/^(Digit|Numpad)/, '')]
+      const entry = this.keymap?.[event.key]
+        || this.keymap?.[event.code?.replace(/^(Digit|Numpad)/, '')]
         || null;
-      if (!entry) return;
+      if (!entry) return unmapped();
 
       const result = translateAction(entry.function, entry.params);
       if (result) {
@@ -47,8 +56,7 @@ export class NumpadAdapter {
         }
         event.preventDefault();
         event.stopImmediatePropagation();
-        logger().info('numpad.key', { key: event.key, action: result.action });
-        this.actionBus.emit(result.action, result.payload);
+        emitInput(this.actionBus, 'numpad', result, event.repeat);
         return;
       }
 
@@ -57,10 +65,10 @@ export class NumpadAdapter {
         if (fallback) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          logger().info('numpad.key', { key: event.key, action: fallback.action, source: 'secondary' });
-          this.actionBus.emit(fallback.action, fallback.payload);
+          return emitInput(this.actionBus, 'numpad', fallback, event.repeat);
         }
       }
+      unmapped();
     };
     window.addEventListener('keydown', this.handler);
   }

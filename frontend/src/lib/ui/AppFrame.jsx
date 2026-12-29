@@ -80,9 +80,9 @@ export function AppFrame({ className = '', layout, header, navigation, hideNavig
 
 // Playback surfaces supply their own main landmark and scrolling content. The
 // session engine and overlays keep their identities while that content changes.
-export function PlaybackFrame({ className, header, controls, navigation, overlays, player, children, ...rootProps }) {
+export function PlaybackFrame({ className, width, header, controls, navigation, overlays, player, children, ...rootProps }) {
   return (
-    <div {...rootProps} className={`ds-playback-frame ${className || ''}`.trim()}>
+    <div {...rootProps} data-width={width} className={`ds-playback-frame ${className || ''}`.trim()}>
       {header}
       {children}
       {controls}

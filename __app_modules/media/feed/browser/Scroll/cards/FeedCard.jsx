@@ -1,3 +1,4 @@
+import SourceIcon from '../SourceIcon.jsx';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useId } from 'react';
 import { formatAge, proxyIcon, proxyImage, isImageUrl, safeImage } from "./utils.js";
 import { getBodyModule } from "./bodies/index.js";
@@ -295,14 +296,14 @@ function heroAspectRatio(item) {
 }
 
 
-export default function FeedCard({ item, onPlay }) {
+export default function FeedCard({ item, onPlay, openLabel, actions, isNew }) {
   const tier = item.tier || 'wire';
   const playLabel = item.title?.trim() ? `Play ${item.title.trim()}` : 'Play item';
   // An image the card may not load (safeImage) leaves no empty artwork box behind.
   const hasArtwork = Boolean(safeImage(item.image) && isImageUrl(item.image));
-  const sourceName = item.meta?.sourceName || item.meta?.feedTitle || item.source || '';
+  const sourceName = item.meta?.sourceName || item.meta?.feedTitle || item.sourceInfo?.label || item.source || '';
   const age = formatAge(item.timestamp);
-  const iconUrl = proxyIcon(item.meta?.sourceIcon);
+  const iconUrl = proxyIcon(item.meta?.sourceIcon || item.sourceInfo?.iconUrl);
   const ownerId = `card:${useId()}:${item.id}`;
   const { activeMedia, play, setTarget, inlineOwnerId, claimInlinePlayback, releaseInlinePlayback } = useFeedPlayer();
 
@@ -330,7 +331,7 @@ export default function FeedCard({ item, onPlay }) {
     >
       {/* Hero image / inline player */}
       {hasMediaArea && (
-        <div className="feed-card__media" style={{ aspectRatio: heroAspectRatio(item) }}>
+        <div className={`feed-card__media${inline ? ' feed-card__media--playing' : ''}`} style={{ aspectRatio: heroAspectRatio(item) }}>
           {inline ? (
             <div className="feed-video-host" ref={host} onClick={event => event.stopPropagation()} />
           ) : item.meta?.galleryImages?.length > 1 ? (
@@ -360,25 +361,23 @@ export default function FeedCard({ item, onPlay }) {
         {/* Source line: the same place on every card, never over the artwork. */}
         <div className="feed-card__source">
           {item.meta?.status && <StatusDot status={item.meta.status} />}
-          {iconUrl && (
-            <img
-              src={iconUrl}
-              alt=""
-              className="feed-card__source-icon"
-              onError={(e) => { feedLog.image('source icon failed', { url: iconUrl }); e.target.style.display = 'none'; }}
-            />
-          )}
-          <span className="feed-card__source-name">{sourceName}</span>
+          <SourceIcon url={iconUrl} label={sourceName} className="feed-card__source-icon" />
+          {openLabel
+            ? <Button bare className="feed-card__source-name scroll-card-open" aria-label={openLabel}>{sourceName}</Button>
+            : <span className="feed-card__source-name">{sourceName}</span>}
+          {isNew && <span className="scroll-card-new">New</span>}
           <span className="feed-card__age">{age}</span>
+          {actions}
         </div>
         {/* Body */}
-        <BodyModule item={item} />
+        <BodyModule item={typeof item.body === 'string' && /^(null|undefined|no data)$/i.test(item.body.trim())
+          ? { ...item, body: '' } : item} />
 
         {/* Overdue badge (tasks) */}
         {item.source === 'tasks' && item.meta?.isOverdue && (
           <span className="feed-card-tag feed-card-tag--overdue">Overdue</span>
         )}
-        {/* Playback for text-only cards; Archive lives in the Scroll card footer. */}
+        {/* Playback for text-only cards; Archive lives in the card menu. */}
         {item.meta?.playable && (
           <CastButton item={media} contentId={media.contentId} title={item.title}
             onAction={({ targetIds }) => setTarget(targetIds[0] ?? null)} />

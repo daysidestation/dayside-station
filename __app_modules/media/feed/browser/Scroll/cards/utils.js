@@ -52,6 +52,7 @@ export function cardExcerpt(body, title) {
     // Pictographs left stranded at the front, often pointing at a removed link.
     .replace(/^(?:[\p{Extended_Pictographic}\s]|\u200d|\ufe0f)+/u, '')
     .trim();
+  if (/^(null|undefined|no data)$/i.test(text)) return '';
   const head = comparable(title).slice(0, 40);
   if (head.length >= 12 && comparable(text).startsWith(head)) return '';
   return text;
@@ -65,6 +66,11 @@ export function cardExcerpt(body, title) {
 export function proxyIcon(rawUrl) {
   if (!rawUrl) return null;
   const external = webLink(rawUrl);
+  // A YouTube avatar is already an image. Looking up its host's favicon
+  // returns the logo of the image service instead of the channel.
+  if (external && /^(yt3|yt4)\.(ggpht|googleusercontent)\.com$/i.test(new URL(external).hostname)) {
+    return safeImage(external);
+  }
   if (external && !isOwnOrigin(external)) return `/api/v1/feed/icon?url=${encodeURIComponent(external)}`;
   return safeImage(rawUrl);
 }

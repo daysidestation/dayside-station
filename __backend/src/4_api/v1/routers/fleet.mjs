@@ -52,6 +52,7 @@ export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceComman
     } catch (err) { return next(err); }
   });
   router.get('/:id', async (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
       const detail = await deviceRegistry.detail(req.params.id, {
         search: typeof req.query.q === 'string' ? req.query.q : '',

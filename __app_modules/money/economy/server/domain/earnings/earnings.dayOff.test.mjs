@@ -26,7 +26,7 @@ describe('Green Week — weekdays only, tier days drop out', () => {
   it('a missed Saturday scripture does not cost the gem', () => {
     const out = evaluate(greenWeek, { days: [...fiveGreen, weekend('2026-11-14', 'none')] }, '2026-11-15');
     expect(line(out, 'green-week')).toMatchObject({ status: 'earned', progress: { have: 5, need: 5 } });
-    // The gem board's day strip is drawn from this evidence: no weekend in it.
+    // The rewards board's day strip is drawn from this evidence: no weekend in it.
     expect(line(out, 'green-week').evidence.filter((e) => e.day).map((e) => e.day)).not.toContain('2026-11-14');
   });
 

@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { ConfigService } from '#system/config/ConfigService.mjs';
+import { ConfigDeviceConfiguration } from '#adapters/devices/ConfigDeviceConfiguration.mjs';
 import { HouseholdAdminService } from './HouseholdAdminService.mjs';
 import { AuthPublicContextService } from '#apps/auth/AuthPublicContextService.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
@@ -293,6 +295,34 @@ describe('devices', () => {
     expect(service.getDevice('garage-display')).toEqual({ id: 'garage-display', type: 'linux-pc' });
     expect(() => service.getDevice('nope')).toThrow(NotFoundError);
     expect(() => service.getDevice('../x')).toThrow(ValidationError);
+  });
+
+  it('publishes only saved station overrides to the running fleet configuration', () => {
+    const devices = readYaml('household/hardware/devices.yml');
+    const configService = new ConfigService({ households: { default: { devices }, other: { devices: structuredClone(devices) } } });
+    const live = new ConfigDeviceConfiguration({ configService });
+    const editor = new HouseholdAdminService({ configStore: new YamlAdminConfigStore({ dataRoot: root, configService }), logger: silentLogger });
+    const station = { diagnostics: true, audio: { ceiling: 0.55 } };
+    editor.updateDevice('office-tv', { station, content_control: { topic: 'changed' } });
+    expect(live.householdDevices().devices['office-tv']).toMatchObject({ station, content_control: { topic: 'office' } });
+    expect(live.householdDevices('other').devices['office-tv'].station).toBeUndefined();
+    editor.updateDevice('office-tv', { station: {} });
+    expect(live.device('office-tv').station).toEqual({});
+  });
+
+  it('replaces and clears station overrides without touching grants, secrets or fleet policy', () => {
+    const path = 'household/hardware/devices.yml';
+    const document = readYaml(path);
+    document.stationDefaults = { audio: { ceiling: 0.6 } };
+    document.stationTypes = { screen: { diagnostics: true } };
+    Object.assign(document.devices['office-tv'], { grants: ['existing'], token: 'fixture' });
+    writeYaml(path, document);
+    const station = { diagnostics: false, input: { types: [] }, audio: { level: 0 } };
+    service.updateDevice('office-tv', { station });
+    expect(service.getDevice('office-tv').station).toEqual(station);
+    service.updateDevice('office-tv', { station: {} });
+    document.devices['office-tv'].station = {};
+    expect(readYaml(path)).toEqual(document);
   });
 
   it('updates a device but never its id, and keeps the file top-level settings', () => {

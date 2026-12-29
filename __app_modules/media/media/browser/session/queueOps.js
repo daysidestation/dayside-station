@@ -64,6 +64,7 @@ function toQueueItem(input, { priority = 'queue' } = {}) {
     // the start offset and `resume: false` as "don't apply the server's".
     ...(Number.isFinite(input.seconds) ? { seconds: input.seconds } : {}),
     ...(input.resume === false ? { resume: false } : {}),
+    ...(typeof input.listId === 'string' ? { listId: input.listId } : {}),
     // How the play started (media tech doc, "The item channel"): the Player
     // forwards it on every progress report.
     ...(isPlayContext(input.playContext) ? { playContext: input.playContext } : {}),
@@ -140,6 +141,7 @@ function itemFields(entry) {
     // PLAY.4a: an explicitly chosen start reaches the Player (see toQueueItem).
     ...(Number.isFinite(entry.seconds) ? { seconds: entry.seconds } : {}),
     ...(entry.resume === false ? { resume: false } : {}),
+    ...(typeof entry.listId === 'string' ? { listId: entry.listId } : {}),
     ...(isPlayContext(entry.playContext) ? { playContext: entry.playContext } : {}),
   };
 }

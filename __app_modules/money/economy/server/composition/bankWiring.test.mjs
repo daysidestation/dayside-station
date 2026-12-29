@@ -172,7 +172,7 @@ describe('createEconomyApi + createEconomyEarningsRuntime', () => {
     const economyApi = createEconomyApi({ configService, logger: quiet(), timezone: 'UTC' });
     const runtime = await createEconomyEarningsRuntime({ schoolLifecycle: null, economyApi, fitnessRings: { standings: async () => [] },
       schoolLearnerDirectory: { listLearners: async () => [] }, measuresTimezone: 'UTC', rootLogger: quiet(), eventBus });
-    const drop = vi.spyOn(runtime.gemBoard, 'invalidate');
+    const drop = vi.spyOn(runtime.rewardsBoard, 'invalidate');
     const achievements = vi.spyOn(runtime.earningsPreview, 'invalidateAchievements');
     runtime.onEvidenceChanged('fitness.cycle-race');
     expect(drop).toHaveBeenCalledWith('fitness.cycle-race');
@@ -194,7 +194,7 @@ describe('createEconomyApi + createEconomyEarningsRuntime', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'econ-wiring-'));
     fs.mkdirSync(path.join(dir, 'economy'));
     fs.writeFileSync(path.join(dir, 'economy', 'earn-rules.yml'), JSON.stringify({ revision: 1, awardsFrom: '2026-10-05', rules: [
-      { id: 'gem-rings', kind: 'ring-contest', tie: { gems: 'split' }, reward: { gems: 1 }, gem: { category: 'rings' }, effective: { from: '2026-10-05' } },
+      { id: 'gem-rings', kind: 'ring-contest', tie: { gems: 'split' }, reward: { gems: 1 }, award: { category: 'rings' }, effective: { from: '2026-10-05' } },
     ] }));
     const configService = {
       getUserProfile: (id) => ({ id }), getUserDir: (id) => path.join(dir, id), getDataDir: () => dir, getHouseholdPath: (rel) => path.join(dir, rel ?? ''),

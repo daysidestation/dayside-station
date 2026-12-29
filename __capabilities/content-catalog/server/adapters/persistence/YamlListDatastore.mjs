@@ -10,14 +10,18 @@
  * and serialization (canonical -> compact YAML) on write via listConfigNormalizer.
  */
 import path from 'path';
+import { createHash } from 'node:crypto';
+import YAML from 'yaml';
+import jsYaml from 'js-yaml';
 import {
+  readTextFromPath, resolveYamlPath, writeFileAtomic, getLinkStats,
   loadYamlSafe,
   saveYaml,
   listYamlFiles,
   ensureDir,
   deleteYaml
 } from '#system/utils/FileIO.mjs';
-import { IListStore } from "../../application/ports/IListStore.mjs";
+import { IListStore, ValidationError, ConflictError, NotFoundError } from "../../application/ports/IListStore.mjs";
 
 // Valid list types
 const LIST_TYPES = ['menus', 'watchlists', 'programs'];
@@ -57,6 +61,47 @@ export class YamlListDatastore extends IListStore {
    */
   _getListPath(type, listName, householdId) {
     return path.join(this._getTypeDir(type, householdId), listName);
+  }
+
+  _watchlistPath(name, householdId) {
+    if (typeof name !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(name)) throw new ValidationError('Invalid watchlist name');
+    const filename = resolveYamlPath(this._getListPath('watchlists', name, householdId));
+    if (!filename || !getLinkStats(filename).isFile()) throw new NotFoundError('Watchlist', name);
+    return filename;
+  }
+
+  readWatchlist(name, householdId) {
+    const yaml = readTextFromPath(this._watchlistPath(name, householdId));
+    return { yaml, revision: createHash('sha256').update(yaml).digest('hex') };
+  }
+
+  parseWatchlist(yaml) {
+    if (typeof yaml !== 'string' || !yaml.trim()) throw new ValidationError('Watchlist YAML is required');
+    try {
+      // Limit expansion before decoding with the exact same loader as playback.
+      const raw = YAML.parse(yaml, { maxAliasCount: 50 });
+      // Validate against the playback loader too, but keep unquoted date
+      // strings intact so an impossible day cannot roll over to next month.
+      jsYaml.load(yaml);
+      return raw;
+    } catch (error) {
+      const pos = error.linePos?.[0] || error.mark;
+      const at = error.mark
+        ? ' at line ' + (pos.line + 1) + ', column ' + (pos.column + 1)
+        : pos ? ' at line ' + pos.line + ', column ' + pos.col : '';
+      throw new ValidationError('Invalid YAML' + at + '. Check indentation and duplicate keys.');
+    }
+  }
+
+  saveWatchlist(name, householdId, { yaml, revision }) {
+    this.assertWritable({ kind: 'watchlist', id: name });
+    const filename = this._watchlistPath(name, householdId);
+    // The draft may have awaited a catalog read. Check again synchronously
+    // under the station writer lock, immediately before the atomic rename.
+    const before = this.readWatchlist(name, householdId);
+    if (before.revision !== revision) throw new ConflictError('This watchlist has changed. Reload before saving.');
+    writeFileAtomic(filename, yaml, { preserveMode: true });
+    return { yaml, revision: createHash('sha256').update(yaml).digest('hex'), previousYaml: before.yaml };
   }
 
   /** @inheritdoc */

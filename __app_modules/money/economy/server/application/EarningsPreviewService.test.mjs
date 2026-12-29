@@ -190,7 +190,7 @@ describe('EarningsPreviewService.ifDone / quote', () => {
 
   it('counts the pearl a sheet would finish', async () => {
     const service = new EarningsPreviewService({
-      rules: { get: async () => validateRuleset({ rules: [{ id: 'korean-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 }, effective: { from: '2026-10-19' }, gem: { category: 'language' } }], awardsFrom: '2026-10-19' }) },
+      rules: { get: async () => validateRuleset({ rules: [{ id: 'korean-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 }, effective: { from: '2026-10-19' }, award: { category: 'language' } }], awardsFrom: '2026-10-19' }) },
       schoolEvidence: { async schoolWeek() {
         return { sectionDays: [{ day: '2026-10-24', subject: 'language', state: 'obligated', makeupOpen: true }, { day: '2026-10-25', subject: 'language', state: 'excused' }], days: [], week: null, units: [], coverage: 'ok' };
       } },
@@ -257,11 +257,11 @@ describe('EarningsPreviewService: recorded contest winners', () => {
     awardsFrom: '2026-09-21',
     rules: [
       { id: 'korean', kind: 'section-day', match: { subject: 'language' }, reward: 2 },
-      { id: 'contest', kind: 'ring-contest', tie: { gems: 'split' }, reward: { gems: 1 }, gem: { category: 'rings' }, effective: { from: '2026-09-21' } },
+      { id: 'contest', kind: 'ring-contest', tie: { gems: 'split' }, reward: { gems: 1 }, award: { category: 'rings' }, effective: { from: '2026-09-21' } },
     ],
   });
-  const setup = (week, { now = '2026-09-27T17:00:00.000Z', settled = true } = {}) => new EarningsPreviewService({
-    rules: { get: async () => AWARDS },
+  const setup = (week, { now = '2026-09-27T17:00:00.000Z', settled = true, ruleset = AWARDS } = {}) => new EarningsPreviewService({
+    rules: { get: async () => ruleset },
     schoolEvidence: { schoolWeek: async () => ({ sectionDays: [{ day: '2026-09-21', subject: 'language', state: 'served' }], days: [], week: null, units: [] }) },
     ringEvidence: { standings: async () => [{ learnerId: 'kid-a', rings: 12, settled }, { learnerId: 'kid-b', rings: 4 }] },
     contestResults: { week },
@@ -269,6 +269,18 @@ describe('EarningsPreviewService: recorded contest winners', () => {
     clock: () => new Date(now), timezone: TZ, logger: silent,
   });
   const contest = (w) => w.lines.find((l) => l.ruleId === 'contest');
+
+  it('reads one prior result per cooldown week once for the roster, following the contest across rule IDs', async () => {
+    const opts = { now: '2026-10-11T17:00:00.000Z', ruleset: validateRuleset({
+      ...AWARDS, gemLimits: [{ from: '2026-10-05', cooldownWeeks: 2 }],
+    }) };
+    const week = vi.fn(async day => day === '2026-09-21' ? { old: { contest: 'ring-contest', winners: ['kid-a'] } } : {});
+    const { learners } = await setup(week, opts).roster();
+    expect(week.mock.calls.flat()).toEqual(['2026-10-05', '2026-09-28', '2026-09-21']);
+    expect(learners.map(l => contest(l).winners)).toEqual([['kid-b'], ['kid-b']]);
+    const failed = setup(async day => { if (day === '2026-09-28') throw Error('missing'); return {}; }, opts);
+    expect(contest(await failed.preview({ learnerId: 'kid-a' })).status).toBe('indeterminate');
+  });
 
   it('preview and roster price from the record, read by the week\'s Monday every time', async () => {
     const asked = [];
@@ -306,7 +318,7 @@ describe('EarningsPreviewService: recorded contest winners', () => {
 });
 
 it('an undecided contest of an award week waits ten minutes past its close for the last results', async () => {
-  const gem = (id, over) => ({ id, tie: { gems: 'split' }, reward: { gems: 1 }, gem: { category: id }, effective: { from: '2026-09-21' }, ...over });
+  const gem = (id, over) => ({ id, tie: { gems: 'split' }, reward: { gems: 1 }, award: { category: id }, effective: { from: '2026-09-21' }, ...over });
   const rules = validateRuleset({ awardsFrom: '2026-09-21', rules: [
     gem('rings', { kind: 'ring-contest' }), ...['ring-improved', 'race'].map((activity) => gem(activity, { kind: 'activity-contest', match: { activity } })),
   ] });

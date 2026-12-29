@@ -4,7 +4,11 @@
  * and the hourly integrity check. Each job is idempotent; a missed run
  * catches up on the next tick.
  */
+import { settleWeeklyAwards } from './weeklyAwardSettlement.mjs';
+
 export class MarketJobs {
+  #contestResults;
+  useContestResults(results) { this.#contestResults = results; }
   #ledger; #market; #money; #savings; #intents; #logger; #events; #scheduler; #calendar; #bank; #isParent; #lastIntegrity = null; #cancels = []; #running = false;
 
   /** scheduler: IApplicationScheduler ({ every(ms, task) → cancel, after(ms, task) → cancel }) */
@@ -34,7 +38,7 @@ export class MarketJobs {
       await step('instruments', () => this.#money.sweepInstruments());
       await step('deposits', () => this.#savings.accrueAndMature());
       await step('reserve', () => this.fundReserveIfDue());
-      await step('gems', () => this.settleGems());
+      await step('awards', () => this.settleAwards());
       await step('statements', () => this.printStatementsIfDue());
     } finally { this.#running = false; }
     return out;
@@ -50,22 +54,18 @@ export class MarketJobs {
     return this.#money.fundReserve({ periodRef: ref });
   }
 
-  /**
-   * Gem settlement (spec §4.2): a gem type whose value says `settle_to` turns
-   * into that currency once the week it was earned has closed. A gem's type
-   * is its earn rule (`meta.legacy.ruleId`), matched by type key or by
-   * `match.rule`. A type with no value (the fallback) is a badge: nothing moves.
-   */
-  async settleGems() {
+  // New awards carry their own weekly value. Only older, unpriced entries
+  // can use an explicitly configured fixed exchange by rule.
+  async settleAwards() {
     const { config } = this.#cfg();
     const types = config.currencies?.gems?.types || {};
     const rules = Object.entries(types).filter(([, t]) => t?.value?.settle_to);
-    if (!rules.length) return 0;
+    let n = await settleWeeklyAwards({ ledger: this.#ledger, config, calendar: this.#calendar, results: this.#contestResults });
+    if (!rules.length) return n;
     const lastClose = this.#lastWeekCloseMs();
-    if (!lastClose) return 0;
-    let n = 0;
+    if (!lastClose) return n;
     for (const t of this.#ledger.transactions()) {
-      if (!['payout', 'prize'].includes(t.type) || Date.parse(t.at) >= lastClose) continue;
+      if (t.meta?.legacy?.meta?.weeklyAward || !['payout', 'prize'].includes(t.type) || Date.parse(t.at) >= lastClose) continue;
       const ruleId = t.meta?.legacy?.ruleId ?? t.links?.ruleId ?? null;
       const typeEntry = rules.find(([key, ty]) => key === ruleId || ty.match?.rule === ruleId);
       if (!typeEntry) continue;

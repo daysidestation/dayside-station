@@ -1,0 +1,190 @@
+import json
+from pathlib import Path
+import sys
+import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / '__app_modules/wellness/fitness/linux/sensor-bridge'))
+import hardware_collector as hw
+
+NOW = 1798545000
+A = '/dev/bus/usb/003/034'
+B = '/dev/bus/usb/003/035'
+
+
+def device(key, node=None, kinds=None):
+    return dict(id=key, node=node, parent='3-9' if node else None, kind='usb' if node else 'hub',
+                location=key, usbId='0fcf:1008', serial='private', model='Station device',
+                state='present', kinds=kinds or ({hw.ANT} if node else set()), ports={}, nodes={})
+
+
+def role(kind, *slots):
+    return dict(id=kind, kind=kind, required=len(slots), minimumUsable=1, slots=list(slots))
+
+
+class Hardware(unittest.TestCase):
+    def setUp(self):
+        self.devices = {'3-9': device('3-9'), '3-9.1': device('3-9.1', A)}
+        self.feed = dict(at=hw.iso(NOW), receivers=[dict(node=A, scanning=True)])
+        self.observation = dict(devices=self.devices, ant=self.feed, bridge=({A}, None))
+        self.slots = [dict(id=key, hub='hub', port=i, usbId='0fcf:1008') for i, key in enumerate('ab', 1)]
+        self.build = dict(hubs=[dict(id='hub', label='TV stand', chain='9')], roles=[role(hw.ANT, *self.slots)])
+
+    def read(self, previous=None, now=NOW):
+        return hw.reconcile(self.build, self.observation, previous or {}, now)
+
+    def test_sysfs_usb_mapping_private_model_and_peer(self):
+        with TemporaryDirectory() as root, patch.object(hw, 'USB', Path(root)):
+            for key in ('usb3', '3-9', '3-9.1'):
+                folder = Path(root) / key
+                folder.mkdir()
+                for field, value in dict(idVendor='0fcf', idProduct='1008', busnum='3', devnum='34',
+                                         bDeviceClass='09' if key == '3-9' else '00',
+                                         serial='private', product='model private').items():
+                    (folder / field).write_text(value)
+            port = Path(root) / '3-9/3-9:1.0/3-9-port2'
+            port.mkdir(parents=True)
+            (port / 'state').write_text('attached')
+            (port / 'peer').symlink_to(Path(root) / '2-9-port2')
+            observed = hw.usb_devices({'3-9.2': 'usb_descriptor_timeout'})
+            self.assertEqual(observed['3-9.1']['node'], A)
+            self.assertEqual(observed['3-9']['parent'], 'usb3')
+            self.observation['devices'] = observed
+            result = self.read()
+            self.assertEqual(result['roles'][0]['usable'], 1)
+            self.assertNotIn('private', json.dumps(result))
+            self.assertIn('peer 2-9-port2', json.dumps(result))
+            self.assertEqual(result['slots'][1]['reason'], 'usb_descriptor_timeout')
+
+    def test_first_boot_inventory_never_sets_denominator(self):
+        first = self.read()
+        self.assertEqual(first['roles'][0]['state'], 'degraded')
+        self.assertEqual(first['slots'][1]['location'], 'TV stand · port 2')
+        self.assertEqual(first['slots'][1]['presence'], 'missing')
+        self.assertNotIn('private', json.dumps(first))
+        self.build['roles'] = [role(hw.ANT, self.slots[0])]
+        self.assertEqual(self.read()['roles'][0]['state'], 'ready')
+        self.build = {}
+        self.assertEqual(len(self.read()['topology']), 2)
+
+    def test_descriptor_and_deleted_handles_independent_of_open_socket(self):
+        errors = hw.port_errors('usb 3-9.2: device descriptor read/64, error -110')
+        self.devices['3-9']['ports']['3-9.2'] = dict(state='unidentified', peer='', error=errors['3-9.2'])
+        self.observation['bridge'] = ({A + ' (deleted)', B + ' (deleted)'}, None)
+        first = self.read()
+        self.assertEqual([s['reason'] for s in first['slots']], ['deleted_handle', 'usb_descriptor_timeout'])
+        self.assertEqual(first['roles'][0]['state'], 'unavailable')
+        self.devices['3-9.1']['node'] = B
+        self.observation['bridge'][0].add(B)
+        self.assertEqual(self.read()['roles'][0]['usable'], 0)
+        self.feed['receivers'] = [dict(node=B, scanning=True)]
+        result = self.read(first, NOW + 1)
+        self.assertEqual(result['roles'][0]['usable'], 1)
+        self.assertEqual(result['slots'][1]['lastChangedAt'], hw.iso(NOW))
+        self.assertEqual(result['events'][0]['outcome'], 'verified')
+
+    def test_scan_failure_substitution_and_reconnection(self):
+        self.devices['3-9.2'] = device('3-9.2', B)
+        self.observation['bridge'][0].add(B)
+        self.feed['receivers'].append(dict(node=B, scanning=False))
+        self.assertEqual(self.read()['slots'][1]['reason'], 'scan_failed')
+        self.feed['receivers'][1]['scanning'] = True
+        good = self.read()
+        self.assertEqual(good['roles'][0]['state'], 'ready')
+        self.devices['3-9.2']['usbId'] = '1234:5678'
+        after = self.read(good, NOW + 2)
+        self.assertEqual(after['slots'][1]['reason'], 'unexpected_occupant')
+        self.assertEqual(after['slots'][1]['actions'], ['check'])
+        self.assertEqual(after['slots'][1]['lastGoodAt'], hw.iso(NOW))
+        self.assertEqual(len(after['topology']), 3)
+
+    def test_duplicate_serial_and_movement(self):
+        self.slots[1]['serial'] = 'private'
+        moved = self.read()
+        self.assertEqual(moved['slots'][1]['reason'], 'device_moved')
+        self.assertEqual(moved['roles'][0]['usable'], 1)
+        self.devices['3-9.2'] = device('3-9.2', B)
+        self.observation['bridge'][0].add(B)
+        self.feed['receivers'].append(dict(node=B, scanning=True))
+        self.assertEqual(self.read()['slots'][1]['reason'], 'duplicate_serial')
+        self.devices['1-9'] = device('1-9')
+        self.assertEqual(self.read()['slots'][0]['reason'], 'ambiguous_hub')
+
+    def test_composite_and_service_failure(self):
+        self.devices['3-9.1'].update(kinds={'audio-input', 'video-input', 'keypad'},
+            nodes={'audio-input': ['mic'], 'video-input': ['cam'], 'keypad': ['keys']})
+        self.observation.update(audio={'mic': 'muted'}, keypad=(None, 'service_failed'))
+        self.build['roles'] = [role(kind, dict(id=kind, hub='hub', port=1))
+                               for kind in ('audio-input', 'video-input', 'keypad')]
+        result = self.read()
+        self.assertEqual([s['reason'] for s in result['slots']], ['muted', 'frame_status_unknown', 'service_failed'])
+        self.assertEqual(len(result['topology']), 2)
+
+    def test_manual_request_rechecks_identity_and_cooldown(self):
+        self.observation['bridge'] = (set(), None)
+        self.assertEqual(self.read()['slots'][0]['actions'], ['check'])
+        self.build['roles'][0]['recovery'] = dict(actions=['rescan'], cooldownSeconds=300)
+        current = dict(self.read(), at=hw.iso(NOW), revision='boot.1')
+        self.assertEqual(current['slots'][0]['actions'], ['check', 'recover'])
+        with TemporaryDirectory() as root, patch.object(hw, 'RUN', Path(root)), \
+                patch.object(hw, 'STATE', Path(root) / 'state.json'), \
+                patch.object(hw, 'usb_devices', return_value=self.devices) as usb, \
+                patch.object(hw, 'handles', return_value=(set(), None)) as owner:
+            def send(**extra):
+                request = dict(slot='a', revision='boot.1')
+                request.update(extra)
+                return hw.handoff(request, self.build, current, self.observation, NOW)
+            self.assertEqual(send(revision='boot.0')['reason'], 'stale_revision')
+            self.assertEqual(send(slot='b')['reason'], 'not_permitted')
+            self.assertEqual(send(node=B)['reason'], 'invalid_request')
+            usb.return_value = {**self.devices, '3-9.1': device('3-9.1', B)}
+            self.assertEqual(send()['reason'], 'device_changed')
+            usb.return_value = self.devices
+            owner.return_value = ({A}, None)
+            self.assertEqual(send()['reason'], 'already_open')
+            owner.return_value = (set(), None)
+            self.assertEqual(send()['state'], 'pending')
+            receipt = Path(root) / 'request.json'
+            self.assertEqual(receipt.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(hw.load(receipt)['node'], A)
+            self.assertEqual(send()['reason'], 'busy')
+            receipt.unlink()
+            self.assertEqual(send()['reason'], 'cooldown')
+        self.observation['result'] = dict(slot='a', at=hw.iso(NOW), state='deferred', reason='active_peer')
+        after = self.read()
+        self.assertEqual(self.read(after)['events'], [dict(slot='a', at=hw.iso(NOW), outcome='deferred', reason='active_peer')])
+
+    def test_stalled_camera_display_mode_and_serial_disconnection(self):
+        self.devices['3-9.1'].update(kinds={'video-input', 'serial'}, nodes={'video-input': ['cam']})
+        display = device('drm-card0-HDMI-A-1', 'screen', {'display-output'})
+        display.update(connector='HDMI-A-1', state='connected', enabled='enabled')
+        self.devices[display['id']] = display
+        self.observation.update(media=dict(at=hw.iso(NOW), node='cam', active=True, lastFrameAt=hw.iso(NOW - 6)),
+                                modes={'HDMI-A-1': '1920x1080 60 Hz'})
+        self.build['roles'] = [role(kind, dict(id=kind)) for kind in ('video-input', 'serial', 'display-output')]
+        before = self.read()
+        self.assertEqual(before['slots'][0]['reason'], 'frame_stalled')
+        self.assertEqual(before['slots'][1]['reason'], 'reply_unknown')
+        self.assertEqual(before['slots'][2]['function'], '1920x1080 60 Hz')
+        self.devices.pop('3-9.1')
+        self.observation['modes']['HDMI-A-1'] = '1280x720 30 Hz'
+        after = self.read(before, NOW + 1)
+        self.assertEqual(after['slots'][1]['presence'], 'missing')
+        self.assertEqual(after['slots'][2]['lastChangedAt'], hw.iso(NOW + 1))
+
+    def test_signal_redaction_and_retention(self):
+        self.feed['receivers'][0].update(lastPacketAt=hw.iso(NOW - 1), rssiDbm=0,
+            history=[dict(at=hw.iso(NOW), packets=9, gaps=1, maxGapMs=5010, rssiDbm=-78, hr=120, invalid=4, frozen=2, accepted=3)])
+        result = self.read()
+        self.assertNotIn('rssiDbm', result['slots'][0])
+        self.assertEqual(result['history'][0]['rssiDbm'], -78)
+        self.assertNotIn('hr', result['history'][0])
+        self.assertEqual(result['history'][0]['accepted'], 3)
+        stale = self.read(result, NOW + 86401)
+        self.assertEqual(stale['roles'][0]['state'], 'unknown')
+        self.assertEqual(stale['history'], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

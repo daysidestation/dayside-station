@@ -88,3 +88,16 @@ it('uses the first direction press to restore a visible primary focus when focus
  fireEvent.keyDown(window,{key:'ArrowUp'});
  expect(screen.getByRole('button',{name:'Options'})).toHaveFocus();
 });
+
+it('leaves native and semantic input to the active app while a caller is hidden',async()=>{
+ const {getActionBus}=await import('./ActionBus.js');
+ const exit=vi.fn();
+ const tree=hidden=><section hidden={hidden}><Controls action={vi.fn()} exit={exit}/></section>;
+ const view=render(tree(true));
+ fireEvent.keyDown(window,{key:'Escape'});
+ expect(getActionBus().emit('escape',{},vi.fn())).toBe(false);
+ expect(exit).not.toHaveBeenCalled();
+ view.rerender(tree(false));
+ expect(getActionBus().emit('escape')).toBe(true);
+ expect(exit).toHaveBeenCalledOnce();
+});

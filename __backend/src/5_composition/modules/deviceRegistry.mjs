@@ -27,12 +27,15 @@
  *   Speakers          their lane on the playback hub
  */
 import os from 'node:os';
+import { bytes, optional, serverMetrics } from '#system/runtime/serverMetrics.mjs';
+import { processUptime } from '#system/runtime/processMetrics.mjs';
 import { BuildMetadataSource } from '#adapters/runtime/BuildMetadataSource.mjs';
 import { RelayWatchdogFirmwareGateway } from '#adapters/hardware/firmware/EventBusFirmwareRelayGateways.mjs';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createBoardHealthPageReader } from '#adapters/hardware/boardHealthPage.mjs';
 import { pictureOf } from '../../../../shared/contracts/device-activity/registry.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
+import { stationLogs } from '#apps/devices/services/stationLogs.mjs';
 import { DeviceRegistryService } from '#apps/devices/services/DeviceRegistryService.mjs';
 import { createFirmwareLastSeen, firmwareRead, wakeRead, duration, intervalMs } from '#apps/devices/services/deviceReaders.mjs';
 import { YamlDeviceHeardStore } from '#adapters/persistence/yaml/YamlDeviceHeardStore.mjs';
@@ -149,14 +152,35 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
 
   const sources = [
     { id: 'server', name: 'Home server', kind: 'server',
-      read: (now) => ({ state: 'online', lastSeenAt: now, detail: `Machine up ${duration(os.uptime() * 1000)}` }),
-      info: () => {
-        const [l1, l5, l15] = os.loadavg();
+      read: (now) => {
+        const uptime = optional(() => os.uptime() * 1000);
+        return { state: 'online', lastSeenAt: now, bootedAt: uptime == null ? null : now - uptime,
+          detail: 'Machine up ' + (uptime == null ? 'Unavailable' : duration(uptime)) };
+      },
+      info: async (now, reading) => {
+        const cpus = optional(() => os.cpus());
+        const load = optional(() => os.loadavg().map(n => n.toFixed(2)).join(' · '));
+        const total = optional(() => os.totalmem());
+        const free = optional(() => os.freemem());
+        const { commit } = build.summary({ bakedOnly: true });
+        const metrics = await serverMetrics();
+        const row = (key, label, value) => ({ key, label, value: value || 'Unavailable' });
+        const labels = {
+          runtime: 'Runtime', mode: 'Environment', disk: 'Visible root filesystem', ipv4: 'Visible IPv4',
+          traffic: 'Visible network totals', gpu: 'GPU', gpuBusy: 'GPU usage',
+          current: 'Container RAM', limit: 'Container RAM limit', quota: 'Container CPU quota',
+        };
         return [
-          { label: 'Machine up', value: duration(os.uptime() * 1000) },
-          { label: 'Load', value: `${l1.toFixed(2)} · ${l5.toFixed(2)} · ${l15.toFixed(2)} (1, 5, 15 min) on ${os.cpus().length} processors` },
-          { label: 'Memory', value: `${gb(os.totalmem() - os.freemem())} used of ${gb(os.totalmem())}` },
-          { label: 'System', value: `${os.type()} ${os.release()} (${os.arch()})` },
+          row('machineUp', 'Machine up', reading.bootedAt && duration(now - Date.parse(reading.bootedAt))),
+          row('load', 'Load', load && load + ' (1, 5, 15 min)' + (cpus?.length ? ' on ' + cpus.length + ' processors' : '')),
+          row('memory', 'Memory', total > 0 && free >= 0 && free <= total && `${gb(total - free)} used of ${gb(total)}`),
+          row('system', 'System', optional(() => `${os.type()} ${os.release()} (${os.arch()})`)),
+          row('cpu', 'CPU', cpus?.length && `${cpus[0].model} · ${cpus.length} processors`),
+          row('appUp', 'App uptime', duration(processUptime() * 1000)),
+          row('rss', 'App memory (RSS)', optional(() => bytes(process.memoryUsage().rss))),
+          row('node', 'Node', process.version),
+          row('build', 'Build', commit?.slice(0, 10)),
+          ...Object.entries(metrics).map(([key, value]) => row(key, labels[key], value)),
         ];
       } },
     { id: 'app', name: 'Dayside Station app', kind: 'app', device: 'server', ours: true,
@@ -164,14 +188,14 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
         const { commit, builtAt } = build.summary();
         return { state: 'online', lastSeenAt: now, bootedAt: startedAt,
           ...(commit ? { build: { form: 'container', target: 'server', id: commit.slice(0, 10), commit, builtAt } } : {}),
-          detail: `Up ${duration(process.uptime() * 1000)}${commit ? ` · ${commit.slice(0, 10)}` : ''}` };
+          detail: `Up ${duration(processUptime() * 1000)}${commit ? ` · ${commit.slice(0, 10)}` : ''}` };
       },
       info: () => {
         const { builtAt, commit } = build.summary();
         return [
           { label: 'Commit', value: commit || 'Not known' },
           { label: 'Built', value: builtAt || 'Not known' },
-          { label: 'Started', value: `${new Date(startedAt).toLocaleString('en-US')} (up ${duration(process.uptime() * 1000)})` },
+          { label: 'Started', value: `${new Date(startedAt).toLocaleString('en-US')} (up ${duration(processUptime() * 1000)})` },
           { label: 'Node', value: process.version },
           { label: 'Memory', value: `${gb(process.memoryUsage().rss)} in use` },
         ];
@@ -344,6 +368,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
     }
     if (device?.screen_path || device?.content_control || device?.fleet) {
       sources.push({ id: `${id}:screen`, device: id, name: device.name || id, kind: device.type, listed: false, keepalive: false,
+        ...stationLogs(id),
         read: () => {
           const last = readScreen(id);
           return last ? { state: last.online ? 'online' : 'quiet', lastSeenAt: last.lastSeenAt, now: last.online ? readNow(id) : null } : { state: 'unknown' };

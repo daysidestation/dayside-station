@@ -1116,15 +1116,10 @@ total. The top-right household total uses the canonical `RingIcon`. The sampled
 `momentum.render` event includes `householdRings` and `weekStartMs` so a stale or
 mis-bucketed home screen can be reconstructed from production logs.
 
-Each card's rail (bank silver + the gems held this week) is a button that opens
-the shared Gem Board focused on that person, and the headline carries a **Gems**
-chip that opens it with no focus (shown whenever the economy is not `off`). The
-chip is the area legend: a blue gem "Move", a yellow gem "School", a green
-gem "Games" (`AREA_COLORS` / `AREA_WORDS` in `GemBoard/AreaIcon.jsx`, mirroring
-the server's `GEM_AREAS`).
-While it is open the garage gamepads drive it (`useGamepadKeys`: D-pad or
-left stick ←/→ moves the column and ↑/↓ a row cursor, A opens the cell under the cursor or,
-with no row picked, toggles the week, B closes the detail box, then the board). See the economy reference, "Gem Board".
+Each card opens [weekly rewards](../economy/rewards.md) for the selected learner.
+Its rail shows bank Silver, decided Gem wins by area and earned Pearls.
+The garage gamepad switches learners with left and right, selects contests
+with up and down, and opens standings with A. B closes standings or the board.
 
 The widget computes from the home screen's `sessions` source, which FitnessApp
 persists in localStorage (see Screen Framework → Data Coordination), so the bars
@@ -1160,7 +1155,7 @@ the number held. Held is earned plus a contest gem while leading, the same
 gems the board draws whole. Nothing in progress or zero is drawn; a child with
 nothing held shows the coin alone. The data is the `standings` screen source,
 `GET /api/v1/earnings/standings` (`silver`, and `gems: [{area, held, color}]`
-rolled up from the Gem Board itself), injected by FitnessApp when the layout
+rolled up from the Rewards Board itself), injected by FitnessApp when the layout
 uses `fitness:momentum`, persisted like `sessions` and refetched after a
 workout. A person without a wallet gets no rail at all: the card
 (`is-walletless`) spans only the first three rows, so its panel ends at its

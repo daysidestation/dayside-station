@@ -481,8 +481,13 @@ export async function readTextPrefixAsync(filePath, maxBytes) {
   const handle = await fs.promises.open(filePath, 'r');
   try {
     const buffer = Buffer.alloc(Math.max(0, maxBytes));
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead).toString('utf8');
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    return buffer.subarray(0, offset).toString('utf8');
   } finally {
     await handle.close();
   }
@@ -727,6 +732,10 @@ export function openFileReadOnlyNoFollow(filePath) {
 /** Inspect an open descriptor with nanosecond-resolution identity metadata. */
 export function getFileDescriptorStats(fd) {
   return fs.fstatSync(fd, { bigint: true });
+}
+
+export function getFilesystemStats(directory) {
+  return fs.promises.statfs(directory);
 }
 
 /** Measure writable capacity on the filesystem that contains this directory. */

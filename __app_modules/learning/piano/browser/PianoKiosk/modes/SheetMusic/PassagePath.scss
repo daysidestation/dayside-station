@@ -1,6 +1,6 @@
 // The Learn path and the passage board.
 // A passage is a lettered token: plain dark disc (not started), the disc ringed in pink with a flower
-// (partway), a bronze coin (Bronze), a gold coin (Gold); a join is a socket, then a silver coin.
+// (partway), a bronze medallion (Bronze), a gold medallion (Gold); a join is a socket, then a silver medallion.
 // Selection is a ring in the neutral ink, never the "done" green. Opacity never shows state.
 .piano-passage-path {
   --path-h: 6.75rem;
@@ -48,7 +48,7 @@
   &__disc {
     position: relative; display: block; width: var(--token); height: var(--token);
     margin: calc((var(--token-next) - var(--token)) / 2) 0; border-radius: 50%;
-    svg.piano-letter-coin { width: 100%; height: 100%; }
+    svg.piano-letter-medallion { width: 100%; height: 100%; }
     .piano-passage-turn { width: 100%; height: 100%; }
   }
   // The coach's next unit: larger, and lifted off the path.
@@ -104,12 +104,12 @@
   }
 }
 
-// THE COACH RAIL'S COINS (variant="rail", 2026-11-24): the passages only, about 44px, in the rail's left
+// THE COACH RAIL'S MEDALLIONS (variant="rail", 2026-11-24): the passages only, about 44px, in the rail's left
 // zone; the unit being drilled ringed. Also the office menu's passage map.
 .piano-passage-path--rail {
   --ring-room: 5px;
   flex: 1 1 auto; height: 100%; width: 100%; min-width: 0;
-  // Room at each end for a coin's selection ring (3px, 2px off the coin), so no ring leaves the row.
+  // Room at each end for a medallion's selection ring (3px, 2px off the medallion), so no ring leaves the row.
   display: flex; align-items: center; gap: 0; padding: 0 var(--ring-room); box-sizing: border-box;
   background: none; border: 0;
   .piano-passage-path__track { flex: 1 1 auto; justify-content: flex-start; }
@@ -155,9 +155,9 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; text-align: center;
     border: 2px solid var(--piano-border); border-radius: var(--r-md, 12px);
     background: var(--piano-bg); color: var(--piano-fg);
-    // The coin is the card: half its height, whatever the piece's length.
-    > .piano-passage-board__coin { position: relative; width: clamp(2.6rem, 50cqh, 7rem); height: clamp(2.6rem, 50cqh, 7rem); flex: 0 0 auto; }
-    > .piano-passage-board__coin > svg { width: 100%; height: 100%; }
+    // The medallion is the card: half its height, whatever the piece's length.
+    > .piano-passage-board__medallion { position: relative; width: clamp(2.6rem, 50cqh, 7rem); height: clamp(2.6rem, 50cqh, 7rem); flex: 0 0 auto; }
+    > .piano-passage-board__medallion > svg { width: 100%; height: 100%; }
     strong { font-size: clamp(1.05rem, 11cqh, 1.5rem); }
     // A join played through is a silver card.
     &[data-kind='join'] { border-color: var(--piano-silver); background: var(--piano-surface-2, #2a2a33); }

@@ -28,13 +28,13 @@
     "authority": "admin"
   },
   {
-    "id": "earnings.roster.gems.read",
+    "id": "earnings.roster.rewards.read",
     "resourceType": "router",
     "scope": "household",
     "defaultRoles": [],
     "operations": [
-      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/gems","variant":"","operationId":"earnings.gems.get"},
-      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/gems","variant":"","operationId":"earnings.gems.head"}
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/rewards","variant":"","operationId":"earnings.rewards.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/rewards","variant":"","operationId":"earnings.rewards.head"}
     ],
     "sensitive": true,
     "effects": ["read"],

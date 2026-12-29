@@ -6,8 +6,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
 import React from 'react';
+import { Presentation } from '../../../../__capabilities/screen-host/browser/runtime.mjs';
+import { createScope } from '../../../../__capabilities/screen-host/portable/runtime/scope.mjs';
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
+const draftStore = vi.hoisted(() => ({
+  recording: true, remove: vi.fn(), read: vi.fn(async () => []),
+}));
 const uploaderCalls = vi.hoisted(() => ({ weeks: [] }));
 
 vi.mock('@/lib/api.mjs', () => ({
@@ -32,17 +37,23 @@ vi.mock("./hooks/useChunkUploader.js", () => ({
 
 vi.mock("./hooks/useAudioRecorder.js", () => ({
   useAudioRecorder: () => ({
-    isRecording: true, duration: 12, micLevelRef: { current: 0.4 }, silenceWarning: false,
+    isRecording: draftStore.recording, duration: 12, micLevelRef: { current: 0.4 }, silenceWarning: false,
     error: null, startRecording: () => {}, stopRecording: () => {},
     firstAudibleFrameSeen: true, disconnected: false, reconnect: async () => true,
   }),
 }));
 
 vi.mock("./hooks/chunkDb.js", () => ({
-  deleteSession: async () => {}, listSessions: async () => [], getChunksForSession: async () => [],
+  deleteSession: draftStore.remove, listSessions: async () => [], getChunksForSession: draftStore.read,
 }));
 
-const WeeklyReview = (await import("./WeeklyReview.jsx")).default;
+const WeeklyReview = (await import("./widget.mjs")).default;
+
+function renderReview(onExit = vi.fn()) {
+  const scope = createScope(onExit);
+  return render(<Presentation mode="standalone" scope={scope}
+    needs={{requires:[], optional:[]}} bindings={{}}><WeeklyReview /></Presentation>);
+}
 
 // Eight days starting at `start`, each carrying one morning photo (so nothing
 // renders as an empty window by accident) and one evening piece of school work,
@@ -91,6 +102,9 @@ const expectWindow = (range) => waitFor(() => expect(viewedWindow()).toBe(range)
 
 describe('WeeklyReview — multi-week paging', () => {
   beforeEach(() => {
+    draftStore.recording = true;
+    draftStore.remove.mockClear();
+    draftStore.read.mockClear();
     uploaderCalls.weeks = [];
     api.call.mockReset();
     api.call.mockImplementation(async (url) => {
@@ -112,7 +126,7 @@ describe('WeeklyReview — multi-week paging', () => {
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   const mount = async () => {
-    const utils = render(<WeeklyReview clear={() => {}} />);
+    const utils = renderReview();
     await expectWindow('Aug 8 – Aug 15');
     // WAIT FOR THE GRID TO SETTLE, not just for the header to name a window.
     // Arrow presses are ignored while a window is loading, and the edge hint is
@@ -123,6 +137,52 @@ describe('WeeklyReview — multi-week paging', () => {
     await waitFor(() => expect(document.querySelector('.weekly-review-grid--loading')).toBeNull());
     return utils;
   };
+
+  it('uploads only the local tail of a server draft before finalizing and deleting it', async () => {
+    const sessionId = 'prior-review';
+    const tail = Promise.withResolvers();
+    draftStore.recording = false;
+    draftStore.read.mockResolvedValueOnce([
+      { sessionId, seq:0, uploaded:true, blob:new Blob(['first']) },
+      { sessionId, seq:1, uploaded:false, blob:new Blob(['tail']) },
+    ]);
+    const fallback = api.call.getMockImplementation();
+    const finalize = vi.fn(async () => ({ok:true}));
+    const upload = vi.fn(() => tail.promise);
+    api.call.mockImplementation((url, body) => {
+      if (url.includes('/recording/drafts')) return { drafts:[{sessionId, seq:0, totalBytes:15000}] };
+      if (url.endsWith('/recording/chunk')) return upload(body);
+      if (url.endsWith('/recording/finalize')) return finalize(body);
+      return fallback(url);
+    });
+    renderReview();
+    const button = await screen.findByText('Finalize Previous');
+    await act(async () => button.click());
+    expect(draftStore.read).toHaveBeenCalledExactlyOnceWith(sessionId);
+    expect(upload).toHaveBeenCalledExactlyOnceWith({sessionId, week:NEWEST, seq:1, chunkBase64:btoa('tail')});
+    expect(finalize).not.toHaveBeenCalled();
+    expect(draftStore.remove).not.toHaveBeenCalled();
+    await act(async () => tail.resolve({ok:true, totalBytes:30000}));
+    expect(finalize).toHaveBeenCalledExactlyOnceWith({sessionId, week:NEWEST, duration:10});
+    expect(draftStore.remove).toHaveBeenCalledExactlyOnceWith(sessionId);
+  });
+
+  it('shows progress and exits once after the scoped save', async () => {
+    const final = Promise.withResolvers();
+    const exit = vi.fn();
+    renderReview(exit);
+    await expectWindow('Aug 8 – Aug 15');
+    api.call.mockImplementation(async url => url.endsWith('/recording/finalize') ? final.promise : {ok:true});
+    press('Escape');
+    press('Escape');
+    expect(await screen.findByText('Saving your recording…')).toBeTruthy();
+    expect(exit).not.toHaveBeenCalled();
+    await act(async () => final.resolve({ok:true}));
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(api.call.mock.calls.filter(([url]) => url.endsWith('/recording/finalize'))).toEqual([
+      [expect.any(String), {sessionId: expect.any(String), week: NEWEST, duration: 12}, 'POST'],
+    ]);
+  });
 
   it('opens on the newest window and shows no "back" tag', async () => {
     const { container } = await mount();
@@ -335,7 +395,7 @@ describe('when the review cannot load', () => {
     [new Error('HTTP 500 {"error":"boom"}'), 'The weekly review could not be loaded. Check the connection and open it again.'],
   ])('says so in plain words', async (error, message) => {
     api.call.mockImplementation(async () => { throw error; });
-    render(<WeeklyReview />);
+    renderReview();
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.queryByText(/HTTP/)).toBeNull();
   });

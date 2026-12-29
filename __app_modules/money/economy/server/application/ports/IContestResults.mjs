@@ -8,6 +8,9 @@
  * @interface IContestResults
  */
 export class IContestResults {
+  /** Recorded study Mondays used to catch up late weekly awards. */
+  async weeks() { throw new Error('IContestResults.weeks must be implemented'); }
+
   /**
    * The week's recorded contests, by rule id; `{}` when none were recorded.
    * A record that exists but cannot be read throws: it must never read as
@@ -23,8 +26,8 @@ export class IContestResults {
    * or, when `contest` is given (`gemContestOf`), under any rule that recorded
    * the same contest that week. Answers the stored record either way, with the
    * rule it stands under, so the caller must compare both with its own.
-   * An empty winners list is refused.
-   * @param {{week: string, ruleId: string, contest?: string|null, winners: string[]}} args
+   * An empty Gem result requires separate Silver winners.
+   * @param {{week: string, ruleId: string, contest?: string|null, gemLimit?: number, prize?: object, silverWinners?: string[], winners: string[]}} args
    * @returns {Promise<{ruleId: string, winners: string[], at: string, contest?: string}>}
    */
   // eslint-disable-next-line no-unused-vars

@@ -3,6 +3,18 @@ import React, { createContext, useState, useCallback, useMemo, useRef } from 're
 
 export const ScreenContext = createContext(null);
 
+// Path IDs address slots for replace/restore. React lifetimes instead follow
+// the original layout node when anonymous siblings move. Keep the key off
+// the config itself and carry it through the provider's shallow copies.
+const placementKeys = new WeakMap();
+let nextPlacement = 0;
+export function placementKey(node) {
+  if (!placementKeys.has(node)) {
+    placementKeys.set(node, node.id ? `id:${node.id}` : `anonymous:${++nextPlacement}`);
+  }
+  return placementKeys.get(node);
+}
+
 /**
  * Recursively walk the config tree and assign path-based IDs to nodes
  * that lack an explicit `id`.
@@ -33,7 +45,9 @@ function annotateIds(node, parentPath = '', depth = 0) {
       }
 
       // Recurse
-      return annotateIds(childCopy, childCopy.id, childDepth);
+      const annotatedChild = annotateIds(childCopy, childCopy.id, childDepth);
+      placementKeys.set(annotatedChild, placementKey(child));
+      return annotatedChild;
     });
   }
 
@@ -80,11 +94,13 @@ function applyReplacements(tree, replacements) {
     // but original layout props are preserved as defaults.
     // The original `id` is always kept (cannot be overridden).
     const { id, grow, shrink, basis, direction, justify, align, gap, theme, overflow } = node;
-    return {
+    const replacement = {
       grow, shrink, basis, direction, justify, align, gap, theme, overflow,
       ...subtree,
       id,
     };
+    placementKeys.set(replacement, `replacement:${topReplacement.id}`);
+    return replacement;
   }
 
   // Recurse into children
@@ -92,6 +108,7 @@ function applyReplacements(tree, replacements) {
     node.children = node.children.map(child => applyReplacements(child, replacements));
   }
 
+  placementKeys.set(node, placementKey(tree));
   return node;
 }
 

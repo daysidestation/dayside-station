@@ -284,9 +284,17 @@ export function useAudioRecorder({ onChunk }) {
     const state = mediaRecorderRef.current?.state;
     logger().info('recorder.stop-requested', { recorderState: state });
     if (mediaRecorderRef.current && state === 'recording') {
-      // Force final dataavailable before stop, so tail audio is captured
-      try { mediaRecorderRef.current.requestData(); } catch {}
-      mediaRecorderRef.current.stop();
+      // The final dataavailable is asynchronous and precedes the stop event.
+      const recorder = mediaRecorderRef.current;
+      const onstop = recorder.onstop;
+      return new Promise(resolve => {
+        recorder.onstop = event => {
+          onstop(event);
+          resolve();
+        };
+        try { recorder.requestData(); } catch {}
+        recorder.stop();
+      });
     }
   }, []);
 

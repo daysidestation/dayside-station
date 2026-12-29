@@ -17,18 +17,38 @@ Mode is live or simulation. Simulation records authorization without invoking an
 
 Use the configured log store from [project context](../ai-context/project-context.md#reading-logs). For example, export an agreed observation window as JSONL using the log query (the URL placeholder comes from local environment configuration).
 
-```bash
-curl -fsS {env.log_store_url}/select/logsql/query \
-  -d 'query=_msg:"iam.outcome" AND _time:15m' > /tmp/iam-window.jsonl
-```
-
-Run from the checkout root. The report reads the log store's rows and the logger's own nested events alike.
+Run from the checkout root. The window goes to a private file that is removed at the end. A failed query stops before the report, and the exit status is the report's own.
 
 ```bash
-node scripts/access/iam-health.mjs < /tmp/iam-window.jsonl
+(
+  set -e
+  window=$(mktemp)
+  trap 'rm -f "$window"' EXIT
+  curl -fsS {env.log_store_url}/select/logsql/query --data-urlencode \
+    'query=_time:1h AND context.source:="backend" AND _msg:in("iam.outcome", "iam.warning.started", "iam.warning.stopped", "iam.warning.summary", "iam.warning.unavailable")' > "$window"
+  node scripts/access/iam-health.mjs < "$window"
+)
 ```
 
-The report includes totals for unmapped operations, catalog drift, stale revisions, unavailable outcomes and required audit failures. Mode, decision effect and reason have bounded vocabularies. Latency buckets use elapsed milliseconds of completed attempts only. Stale revisions are reported separately. Exit 1 indicates an unmapped operation, drift, unavailable outcome or audit failure in the supplied window. Exit 2 means the input held no outcome at all, which says nothing about health: check the query and the window. An empty window has zero counts and no alert.
+The report reads the log store's rows and the logger's own nested events alike.
+
+Warn writes a summary every ten minutes, so an hour holds several full windows. The `warnings` totals count requests checked, requests Warn would refuse, requests it could not judge (`unchecked`) and evaluation failures. Leave detail events out of the query because they repeat requests already counted in the summaries.
+
+A window counts as `complete` when the preceding event shows where it began. When events share a timestamp, the report reads the summary before the stop and the stop before the start. A crash leaves requests since the last summary out of the totals.
+
+The report excludes windows with a missing start (`noStart`), a gap over 15 minutes (`gap`), a catalog change without a restart (`catalogChanged`) or unreadable data (`unreadable`). It counts each excluded window by reason. A reported failure still raises an alert even when the window is excluded.
+
+The report counts unmapped operations, catalog drift, stale revisions, unavailable outcomes and required audit failures. Mode, decision effect and reason have bounded vocabularies. Latency buckets use elapsed milliseconds of completed attempts only.
+
+Stale revisions and predicted refusals raise no alert on their own. Both live and simulation outcomes count. A simulation-only window exits 0 when clean and 1 when an alert fires.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | At least one `iam.outcome` event and no alerts. |
+| 1 | At least one `iam.outcome` event and an alert for an unmapped operation, drift, an unavailable outcome, an audit failure or a Warn failure. |
+| 2 | No `iam.outcome` event. Check the query and the window because the input gives no evidence of health. |
+
+An empty input exits 2 with zero counts and no alerts. Check `warnings.alerts` for `failed` or `unavailable` on both exits 1 and 2.
 
 To follow an individual request, query by the UUID returned in its response header, for example:
 

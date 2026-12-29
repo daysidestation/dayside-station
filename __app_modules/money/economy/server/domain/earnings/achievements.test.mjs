@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { validateRuleset, evaluateEarnings, buildGemBoard } from './index.mjs';
+import { validateRuleset, evaluateEarnings, buildRewardsBoard } from './index.mjs';
 import { payoutMeta } from '../../application/PayoutService.mjs';
 
 const WEEK = { from: '2026-11-02', to: '2026-11-08' };
 const RINGS_WEEK = { from: '2026-11-02T12:00:00.000Z', to: '2026-11-07T20:00:00.000Z' };
 const ruleset = (rules, extra = {}) => validateRuleset({ revision: 6, rules, ...extra });
 /** What a rule that pays a gem or a pearl also needs under `awardsFrom`. */
-const award = (category) => ({ effective: { from: WEEK.from }, gem: { category } });
+const award = (category) => ({ effective: { from: WEEK.from }, award: { category } });
 const line = (out, id) => out.lines.find((l) => l.ruleId === id);
 
 function evaluate(rs, achievements, extra = {}) {
@@ -32,8 +32,8 @@ describe('validation', () => {
     expect(rs.rules[0]).toMatchObject({ days: 4, match: { activity: 'card-goal' } });
     expect(rs.rules[1].cap).toEqual({ per: 'week', count: 2 });
   });
-  it('knows the score, level and coin contests, and a whole piano piece', () => {
-    const contests = ['race', 'ring-improved', 'reflex-streak', 'glider-score', 'invaders-score', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'coins-bronze', 'coins-silver', 'coins-gold', 'tetris-score', 'space-invaders-score', 'hero-score', 'side-scroller-score', 'flashcards-score'];
+  it('knows the score, level and medallion contests, and a whole piano piece', () => {
+    const contests = ['race', 'ring-improved', 'reflex-streak', 'glider-score', 'invaders-score', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'tetris-score', 'space-invaders-score', 'hero-score', 'side-scroller-score', 'flashcards-score'];
     for (const activity of contests) expect(() => ruleset([{ id: 'x', kind: 'activity-contest', match: { activity }, reward: 1 }]), activity).not.toThrow();
     expect(() => ruleset([{ id: 'x', kind: 'milestone', match: { activity: 'piano-whole-piece' }, reward: 1 }])).not.toThrow();
   });
@@ -100,11 +100,10 @@ describe('activity-contest', () => {
     const week = (closed) => ({
       windows: { school: WEEK }, learners: [{ ...evaluate(rs, null, { contests: contests(closed, [{ learnerId: 'kid', score: 5 }]) }), learnerName: 'Kid' }],
     });
-    const open = buildGemBoard({ ruleset: rs, week: week(false) });
-    expect(open.categories[0]).toMatchObject({ id: 'racing', label: 'Cycle Race', group: 'games', cadence: 'contest', color: '#2e9e5b' });
-    expect(open.cells.racing.kid.state).toBe('leading');
-    expect(open.totals.kid.week).toBe(1);
-    expect(buildGemBoard({ ruleset: rs, week: week(true) }).cells.racing.kid).toMatchObject({ state: 'won', week: 1 });
+    const open = buildRewardsBoard({ ruleset: rs, week: week(false) });
+    expect(open.rewards.gems[0]).toMatchObject({ id: 'race', state: 'leading', holders: ['kid'] });
+    expect(open.rewards.personal.kid.gems).toEqual([]);
+    expect(buildRewardsBoard({ ruleset: rs, week: week(true) }).rewards.personal.kid.gems).toEqual(['race']);
   });
 });
 
@@ -113,20 +112,19 @@ describe('a Reflex Ball streak contest', () => {
   const board = (closed, standings) => {
     const contests = { 'reflex-streak': { closed, standings } };
     const learners = ['kid', 'sib'].map((learnerId) => ({ ...evaluate(rs, null, { learnerId, contests }), learnerName: learnerId }));
-    return buildGemBoard({ ruleset: rs, week: { windows: { school: WEEK }, learners } });
+    return buildRewardsBoard({ ruleset: rs, week: { windows: { school: WEEK }, learners } });
   };
   const row = (learnerId, value, score = value) => ({ learnerId, score, value, unit: 'in-a-row' });
-  const held = (b) => ['kid', 'sib'].map((id) => b.totals[id].week);
+  const held = (b) => ['kid', 'sib'].map((id) => Number(b.rewards.gems[0].holders.includes(id)));
 
   it('has one holder, who changes when someone passes them, and pays only once the week is over', () => {
     expect(held(board(false, [row('kid', 17)]))).toEqual([1, 0]);
     expect(held(board(false, [row('kid', 17), row('sib', 17, 16.5)]))).toEqual([1, 0]); // a tie does not take it
     const passed = board(false, [row('sib', 18), row('kid', 17)]);
     expect(held(passed)).toEqual([0, 1]);
-    expect(passed.totals.sib.earned).toBe(0);
-    expect(passed.categories[0]).toMatchObject({ id: 'reflex-ball', label: 'Reflex Ball', group: 'games', cadence: 'contest' });
-    expect(passed.cells['reflex-ball'].sib.parts[0].score).toMatchObject({ value: 18, unit: 'in-a-row' });
-    expect(board(true, [row('sib', 18), row('kid', 17)]).totals.sib.earned).toBe(1);
+    expect(passed.rewards.personal.sib.gems).toEqual([]);
+    expect(passed.rewards.gems[0]).toMatchObject({ unit: 'in-a-row', standings: [{ value: 18 }, { value: 17 }] });
+    expect(board(true, [row('sib', 18), row('kid', 17)]).rewards.personal.sib.gems).toHaveLength(1);
   });
 });
 
@@ -208,7 +206,7 @@ describe('an activity contest that is tied or decided', () => {
   const decided = { race: { winners: ['kid-a'] } };
 
   it('shares the gem and names the winners in standings order', () => {
-    expect(raceLine('kid-a')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0.5, pearls: 0 }, winners: ['kid-b', 'kid-a'], decided: false });
+    expect(raceLine('kid-a')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0, pearls: 0 }, winners: ['kid-b', 'kid-a'], decided: false });
     expect(raceLine('kid-c')).toMatchObject({ status: 'none', winners: ['kid-b', 'kid-a'], decided: false });
     expect(raceLine('kid-a', { contests: { race: { closed: true, standings: [] } } })).toMatchObject({ status: 'none', winners: [] });
     expect(raceLine('kid-a', { contests: null })).toMatchObject({ status: 'indeterminate', winners: [], decided: false });
@@ -217,9 +215,9 @@ describe('an activity contest that is tied or decided', () => {
   it('a closed contest pays the recorded winners, whatever the standings say now', () => {
     expect(raceLine('kid-a', { decided })).toMatchObject({ status: 'earned', leader: true, amount: { silver: 2, gems: 1 }, winners: ['kid-a'], decided: true, note: null });
     expect(raceLine('kid-b', { decided })).toMatchObject({ status: 'none', leader: false, amount: { silver: 0, gems: 0 }, winners: ['kid-a'], decided: true, evidence: [{ score: 9, best: 9 }] });
-    expect(raceLine('kid-c', { decided: { race: { winners: ['kid-c', 'kid-a'] } } })).toMatchObject({ status: 'earned', amount: { gems: 0.5 }, evidence: [{ score: 1, best: 9 }] });
+    expect(raceLine('kid-c', { decided: { race: { winners: ['kid-c', 'kid-a'] } } })).toMatchObject({ status: 'earned', amount: { gems: 0 }, evidence: [{ score: 1, best: 9 }] });
     expect(raceLine('kid-a', { decided: { race: { winners: [] } } })).toMatchObject({ status: 'none', winners: [], decided: true });
-    expect(raceLine('kid-a', { decided: { other: { winners: ['kid-b'] } } })).toMatchObject({ amount: { gems: 0.5 }, decided: false });
+    expect(raceLine('kid-a', { decided: { other: { winners: ['kid-b'] } } })).toMatchObject({ amount: { gems: 0 }, decided: false });
   });
 
   it('closed, undecided and still in its grace period: pending for everyone, with a note; the ring grace is not this contest\'s', () => {
@@ -240,7 +238,7 @@ describe('an activity contest that is tied or decided', () => {
   });
 
   it('an open contest ignores the record', () => {
-    expect(raceLine('kid-b', { contests: tied(false), decided })).toMatchObject({ status: 'pending', leader: true, amount: { gems: 0.5 }, decided: false });
+    expect(raceLine('kid-b', { contests: tied(false), decided })).toMatchObject({ status: 'pending', leader: true, amount: { gems: 0 }, decided: false });
   });
 
   it('pays the record with no evidence once the contest must have closed', () => {

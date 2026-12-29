@@ -18,6 +18,7 @@ import {
   fileSignature,
   confirmAbsent
 } from '#system/utils/FileIO.mjs';
+import { chooseEdition } from '../../../domain/services/ListPlaybackPolicy.mjs';
 import { ItemSelectionService } from "../../../domain/services/ItemSelectionService.mjs";
 import { PlayableItem } from "../../../items.mjs";
 import { wholeMediaTimeline } from "../../../domain/services/wholeMediaTimeline.mjs";
@@ -433,6 +434,8 @@ export class ReadalongAdapter {
         ...(Array.isArray(metadata) ? {} : metadata),
         ...readalongTextMetadata(canonicalId, metadata, title),
         ...media,
+        // A stream route exists for every text, including unrecorded chapters.
+        playbackAvailable: Boolean(mediaFile),
         ...(place ? { itemIndex: place.index, itemCount: place.count } : {}),
         relations,
         artShape: 'square',
@@ -655,42 +658,75 @@ export class ReadalongAdapter {
    * @param {Object} context.versions - Per-volume version preference map (e.g., { ot: ['esv-music', 'kjv-maxmclean'] })
    * @returns {Promise<{ versionState: string, selectedVersion: string, contentIdOverride: string, percent: number }|null>}
    */
-  async resolveVersionContext(localId, { versions, namespace } = {}) {
+  async resolveVersionContext(localId, {
+    versions, namespace, translationStrategy = 'rotation', medium = 'listen', cache = new Map(),
+  } = {}) {
     if (!versions || !this.mediaProgressMemory) return null;
-
     const resolver = await this._loadResolver('scripture');
-    if (!resolver) return null;
+    if (!resolver || !localId.startsWith('scripture/')) return null;
+    const verseId = localId.split('/').at(-1);
+    const volume = resolver.getVolumeFromVerseId(verseId);
+    const prefs = versions[volume];
+    if (!volume || !/^\d+$/.test(verseId) || !Array.isArray(prefs) || !prefs.length) return null;
+    if (!prefs.every(v => typeof v === 'string' && /^[a-zA-Z0-9_-]+$/.test(v))) return null;
 
-    // Parse localId: 'scripture/41361' → collection='scripture', itemPath='41361'
-    const parts = localId.split('/');
-    const collection = parts[0];
-    if (collection !== 'scripture') return null;
-    const bareVerseId = parts[parts.length - 1]; // handles both 'scripture/41361' and 'scripture/ot/esv/41361'
-
-    const volume = resolver.getVolumeFromVerseId(bareVerseId);
-    if (!volume || !versions[volume]) return null;
-
-    const versionPrefs = versions[volume];
-    const watchedVersions = [];
-
-    for (const version of versionPrefs) {
-      const key = resolver.buildVersionedStorageKey(bareVerseId, volume, version);
-      const state = await this.mediaProgressMemory.findProgress(key, namespace || 'scriptures');
-      if (state && (state.percent || 0) >= resolver.WATCHED_THRESHOLD) {
-        watchedVersions.push(version);
-      }
+    // Request-scoped indexes keep a year's preview to one read per progress
+    // store and one directory listing per text or recording.
+    const store = namespace || 'scriptures';
+    const memory = this.mediaProgressMemory;
+    const progressKey = 'progress:' + store;
+    if (memory.listProgress && !cache.has(progressKey)) {
+      const all = await memory.listProgress(store);
+      cache.set(progressKey, new Map(all.map(p => [p.contentId, p])));
     }
-
-    const selection = resolver.selectVersion(versionPrefs, watchedVersions);
-
-    return {
-      versionState: selection.watchState,
-      selectedVersion: selection.version,
-      contentIdOverride: selection.version
-        ? `readalong:scripture/${selection.version}/${bareVerseId}`
-        : null,
-      percent: selection.watchState === 'complete' ? 100 : 0
+    if (!cache.has('manifest')) cache.set('manifest', this._loadManifest('scripture'));
+    const aliases = cache.get('manifest')?.audioDefaults || {};
+    const contains = (base, edition, audio) => {
+      if (!base || typeof edition !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(edition)) return false;
+      const dir = path.join(base, 'scripture', volume, edition);
+      const key = (audio ? 'audio:' : 'text:') + dir;
+      if (!cache.has(key)) {
+        const ids = new Set();
+        for (const file of listEntries(dir)) {
+          if (audio ? !AUDIO_EXTS.has(path.extname(file)) : !/\.ya?ml$/.test(file)) continue;
+          const id = file.match(/^\d+/)?.[0];
+          if (id) ids.add(Number(id));
+        }
+        cache.set(key, ids);
+      }
+      return cache.get(key).has(Number(verseId));
     };
+    const editions = [];
+    for (const version of prefs) {
+      const storageKey = resolver.buildVersionedStorageKey(verseId, volume, version);
+      const saved = cache.has(progressKey) ? cache.get(progressKey).get(storageKey) : await memory.findProgress(storageKey, store);
+      const percent = saved?.percent ?? 0;
+      const readable = contains(this.dataPath, version, false);
+      const recording = resolver.resolveAudioAlias(aliases, version, volume);
+      editions.push({
+        version, storageKey, contentId: 'readalong:scripture/' + version + '/' + verseId,
+        percent, complete: percent >= resolver.WATCHED_THRESHOLD, playhead: saved?.playhead || 0,
+        duration: saved?.duration || 0, verse: saved?.studyVerse ?? null, readable,
+        playable: readable && contains(this._getMediaBasePath('scripture'), recording, true),
+      });
+    }
+    const { selected, state } = chooseEdition(editions, translationStrategy, medium);
+    return {
+      editions, volume, verseId, versionState: state, selectedVersion: selected?.version ?? null,
+      contentIdOverride: selected?.contentId ?? null, percent: state === 'complete' ? 100 : selected?.percent || 0,
+    };
+  }
+
+  async scriptureVolume(verseId) {
+    const resolver = await this._loadResolver('scripture');
+    return resolver?.getVolumeFromVerseId(verseId) || null;
+  }
+
+  availableScriptureVersions() {
+    const base = path.join(this.dataPath, 'scripture');
+    return Object.fromEntries(['ot', 'nt', 'bom', 'dc', 'pgp'].map(volume => [
+      volume, listDirs(path.join(base, volume)).filter(v => /^[a-zA-Z0-9_-]+$/.test(v)).sort(),
+    ]));
   }
 
   /**

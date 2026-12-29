@@ -1,3 +1,5 @@
+import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
+import YAML from 'yaml';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { mediaOwner, mediaActions, mountMediaFixture } from './mediaFixture.mjs';
 import express from 'express';
@@ -19,6 +21,7 @@ import { SeriesSerialization } from '../../../__app_modules/household/agenda/ser
 import { AgendaPlanningService } from '../../../__app_modules/household/agenda/server/application/AgendaPlanningService.mjs';
 import { YamlSeriesRepository } from '../../../__app_modules/household/agenda/server/adapters/yaml/YamlSeriesRepository.mjs';
 import { createAdminContentRouter } from '../../../__capabilities/content-catalog/server/api/admin/content.mjs';
+import { createStudyRouter } from '../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createAdminContentSegmentsRouter } from '../../../__capabilities/content-catalog/server/api/admin/contentSegments.mjs';
 import { ListManagementService } from '../../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs';
 import { createCatalogRouter } from '../../../__capabilities/content-catalog/server/api/catalog.mjs';
@@ -95,15 +98,34 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   const seriesCommands = { apply, undo: new Undo({ series, occurrences, journal, serialization, applyCommands: apply }),
     knowsOp: async opId => (await journal.find(opId)).length > 0 };
   const lists = {};
+  const sample = {
+    title: 'Family', metadata: { namespace: 'family', versions: { nt: ['nirv'] } },
+    sections: [{ items: [{ uid: 'first', title: 'Matthew 1', wait_until: '2026-12-28', skip_after: '2027-01-03',
+      play: { contentId: 'scriptures:23146' } }] }],
+  };
+  const documents = new Map([['family', { yaml: YAML.stringify(sample), revision: 'r1' }]]);
   const listManagementService = new ListManagementService({ listStore: {
+    listByType: () => [{ name: 'family', metadata: sample.metadata }],
+    readWatchlist: name => documents.get(name) ?? { yaml: 'items: []', revision: 'r1' },
+    parseWatchlist: yaml => YAML.parse(yaml),
+    saveWatchlist(name, home, { yaml }) {
+      const saved = { yaml, revision: 'r2' };
+      documents.set(name, saved);
+      return saved;
+    },
     createList(type, name, home) {
       const key = [home, type, name].join('/');
       if (lists[key]) return false;
       lists[key] = { sections: [{ items: [] }] };
       return true;
     },
-    getList: (type, name, home) => structuredClone(lists[[home, type, name].join('/')] ?? null),
+    getList: (type, name, home) => type === 'watchlists' && name === 'family' ? structuredClone(sample) : structuredClone(lists[[home, type, name].join('/')] ?? null),
     saveList: (type, name, home, value) => { lists[[home, type, name].join('/')] = structuredClone(value); },
+  }, readalongAdapter: {
+    availableScriptureVersions: () => ({ nt: ['nirv'] }),
+    scriptureVolume: () => 'nt',
+    resolveVersionContext: () => ({ selectedVersion: 'nirv', contentIdOverride: 'scriptures:23146',
+      editions: [{ version: 'nirv', storageKey: 'readalong:scripture/nt/nirv/23146', readable: true }] }),
   }, logger: {} });
   const progress = {};
   const updateContentProgress = new UpdateContentProgress({
@@ -171,8 +193,22 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       });
       rooms = installRooms({ learning, householdId: 'home', actorFor: req => req.get('x-phone') !== undefined ? { token: req.get('x-phone') }
           : { id: req.user?.sub, host: req.user?.roles.includes('admin') } });
+      const layouts = new Map();
       const mounts = {
         'admin/content': createAdminContentRouter({ householdContext: { resolve: () => 'home' }, listManagementService }),
+        'content/study': createStudyRouter({ lists: listManagementService, householdId: 'home',
+          contentCatalog: {}, timeZone: 'UTC', dataService: { user: {
+            readStrictEntry: path => ({ found: layouts.has(path), value: layouts.get(path) }),
+            writeAtomic: (path, value) => Boolean(layouts.set(path, value)),
+          } }, memory: {
+          updateStudyProgress(id, namespace, update) {
+            const key = namespace + '/' + id;
+            const next = update(progress[key] ?? null);
+            if (next === undefined) return false;
+            progress[key] = next;
+            return true;
+          },
+        } }),
         'admin/content/agendas': createAdminAgendasRouter({ householdId: 'home', planning, program, seriesCommands, logger: {} }),
         'admin/content/lessons': learning.router,
         'learning/preparation': learning.preparation,
@@ -209,12 +245,13 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       });
       media = mountMediaFixture(app, { dir, listManagementService });
       for (const [mount, router] of Object.entries(mounts)) app.use('/api/v1/' + mount, router);
+      app.use('/api/v1/admin/content', errorHandlerMiddleware({ shape: 'string' }));
       return app;
     } });
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(row => row.observed && [contentOwner, agendaOwner, learningOwner, mediaOwner].includes(row.sourceOwner));
-  expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(120);
+  expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(136);
   expect(rows.filter(row => row.sourceOwner === agendaOwner)).toHaveLength(19);
   expect(rows.filter(row => row.sourceOwner === learningOwner)).toHaveLength(41);
   expect(rows.filter(row => row.sourceOwner === mediaOwner)).toHaveLength(152);
