@@ -99,6 +99,13 @@ def handles(unit):
 def port_errors(lines):
     errors = {}
     for line in lines.splitlines():
+        # A port that cannot be enabled never gets as far as a device line.
+        failed = re.search(r'\busb (usb\d+|\d+-[\d.]+)-port(\d+): (?:Cannot enable|unable to enumerate)', line)
+        if failed:
+            hub, number = failed.groups()
+            port = hub[3:] + '-' + number if hub.startswith('usb') else hub + '.' + number
+            errors.setdefault(port, 'usb_identification_failed')
+            continue
         match = re.search(r'\busb (\d+-[\d.]+): (.*)', line)
         if not match:
             continue
@@ -108,6 +115,14 @@ def port_errors(lines):
         elif 'disconnect' in detail or 'New USB device found' in detail:
             errors.pop(port, None)
     return errors
+
+
+def kernel_lines():
+    # journalctl prints the newest line first when --grep meets -n. Ask for
+    # that order by name, and put the lines back in the order they happened.
+    lines = command(['/usr/bin/journalctl', '-k', '-b', '-n', '256', '--reverse',
+                     '--no-pager', '-o', 'cat', '--grep=usb '])
+    return '\n'.join(reversed(lines.splitlines()))
 
 
 def usb_devices(errors):
@@ -309,7 +324,7 @@ def match(slot, kind, hubs, devices, claimed):
                 return None, location, 'unidentified', status.get('error') or 'usb_identification_failed'
             if status.get('error'):
                 return None, location, 'missing', status['error']
-        if not devices or (kind == ANT and not any(d.get('usbId') for d in devices.values())):
+        if not devices:
             return None, location, 'unknown', 'controller_unavailable'
         return None, location, 'missing', 'disconnected'
     device = available[0]
@@ -317,6 +332,74 @@ def match(slot, kind, hubs, devices, claimed):
     if (port and device['id'] != port) or issue:
         return device, (location + ' · now ' + device['id'])[:160], 'present', 'device_moved'
     return device, location or device['location'], 'present', 'duplicate_serial' if duplicate else None
+
+
+def place(port, hubs, fallback=''):
+    parent, _, number = port.rpartition('.')
+    for hub in hubs.values():
+        if parent and (parent == hub['chain'] or parent.endswith('-' + hub['chain'])):
+            return f"{hub.get('label') or hub['chain']} · port {number}"
+    return fallback or port
+
+
+def receivers(hardware, devices):
+    """Give every ANT+ slot a stick, wherever the sticks are plugged in. Serial,
+    model and port only decide which slot a stick fills first. Returns
+    {slot id: (device, location, presence, reason, port)}."""
+    hubs = {h['id']: h for h in hardware.get('hubs', [])}
+    slots, taken = [], set()
+    for role in hardware.get('roles', []):
+        for slot in role['slots']:
+            if role['kind'] == ANT:
+                slots.append((slot, *socket_for(slot, hubs, devices)[:2]))
+            else:
+                taken.add(socket_for(slot, hubs, devices)[0])
+    free = sorted((d for d in devices.values() if ANT in d['kinds'] and d['kind'] not in ('hub', 'controller')),
+                  key=lambda d: d['id'])
+    found = {}
+
+    def serial(slot, device):
+        return bool(slot.get('serial')) and device.get('serial') == slot['serial']
+
+    def model(slot, device):
+        return bool(slot.get('usbId')) and device.get('usbId') == slot['usbId']
+
+    # Best evidence first. The last rule takes any stick that is left.
+    for rule in (lambda s, d, port: serial(s, d) and d['id'] == port,
+                 lambda s, d, port: serial(s, d),
+                 lambda s, d, port: model(s, d) and d['id'] == port,
+                 lambda s, d, port: model(s, d),
+                 lambda s, d, port: d['id'] == port,
+                 lambda s, d, port: True):
+        for slot, port, _ in slots:
+            device = None if slot['id'] in found else next((d for d in free if rule(slot, d, port)), None)
+            if device:
+                free.remove(device)
+                found[slot['id']] = (device, place(device['id'], hubs, device['location']), 'present', None, device['id'])
+
+    # A stick that fails to start can be in any port, so say which one failed.
+    failed = {child: port for d in devices.values() for child, port in d['ports'].items()
+              if port.get('error') and child not in devices and child not in taken}
+    known = any(d.get('usbId') for d in devices.values())
+    for slot, port, location in sorted(slots, key=lambda row: row[1] not in failed):
+        if slot['id'] in found:
+            continue
+        parent = devices.get(port.rpartition('.')[0]) if port else None
+        status = parent['ports'].get(port, {}) if parent else {}
+        if status.get('state') != 'unidentified' or port in devices or port in taken:
+            status = {}
+            port = port if port in failed else next(iter(failed), port)
+        if port in failed:
+            status = failed.pop(port)
+            location = place(port, hubs)
+        if status:
+            found[slot['id']] = (None, location, 'unidentified' if status.get('state') == 'unidentified' else 'missing',
+                                 status.get('error') or 'usb_identification_failed', port)
+        elif not known:
+            found[slot['id']] = (None, location, 'unknown', 'controller_unavailable', port)
+        else:
+            found[slot['id']] = (None, location, 'missing', 'disconnected', port)
+    return found
 
 
 def signal(value):
@@ -476,8 +559,9 @@ def reconcile(hardware, observation, previous, now):
     history = {(h['slot'], int(datetime.fromisoformat(h['at'].replace('Z', '+00:00')).timestamp() // 60)): h
                for h in previous.get('history', []) if age(h['at'], now) < 86_400_000}
     # Reserve verified identities before matching less specific selectors.
-    bindings = {}
-    expected = [(role['kind'], s) for role in hardware.get('roles', []) for s in role['slots']]
+    sticks = receivers(hardware, devices)
+    bindings = {key: found[:4] for key, found in sticks.items()}
+    expected = [(role['kind'], s) for role in hardware.get('roles', []) if role['kind'] != ANT for s in role['slots']]
     for kind, slot in sorted(expected, key=lambda pair: (
             not pair[1].get('serial'), not pair[1].get('hub'), not pair[1].get('usbId'))):
         bindings[slot['id']] = match(slot, kind, hubs, devices, claimed)
@@ -488,6 +572,8 @@ def reconcile(hardware, observation, previous, now):
             key = slot['id']
             before = old.get(key, {})
             device, location, presence, reason = bindings[key]
+            if kind == ANT and reason == 'disconnected':
+                location = before.get('lastLocation') or location
             row = dict(id=key, role=role['id'], label=slot.get('label') or key,
                        model=device['model'] if device else None, location=location,
                        presence=presence, binding='unknown', function='unknown',
@@ -501,16 +587,18 @@ def reconcile(hardware, observation, previous, now):
             usable += good is True
             unknown += good is None
             row['lastGoodAt'] = iso(now) if good else before.get('lastGoodAt')
+            if kind == ANT:
+                row['lastLocation'] = location if good else before.get('lastLocation')
             changed = any(row[field] != before.get(field) for field in ('presence', 'binding', 'function', 'reason'))
             row['lastChangedAt'] = iso(now) if changed else before['lastChangedAt']
             if changed and before:
                 events.append(dict(slot=key, at=iso(now), reason=row['reason'] or row['function'],
                                    outcome='verified' if good else 'unknown' if good is None else 'failed'))
             if kind == ANT:
-                port, _, _ = socket_for(slot, hubs, devices)
+                port = sticks[key][4]
                 if port and port.rpartition('.')[0] in observation.get('shared', []) and not device:
                     row['power'] = 'shared_power'
-                attempted = observation.get('attach_at', {}).get(key)
+                attempted = observation.get('attach_at', {}).get(device.get('node')) if device else None
                 if attempted and 'recover' in row['actions']:
                     eligible = attempted + role['recovery']['cooldownSeconds']
                     if eligible > now:
@@ -528,6 +616,10 @@ def reconcile(hardware, observation, previous, now):
                           expected=count, usable=min(usable, count), state=state))
     valid = {s['id'] for s in slots}
     action = observation.get('result', {})
+    if action.get('node'):
+        # The watcher names the stick it handed over, not the slot it fills.
+        action = dict(action, slot=next((key for key, found in sticks.items()
+                                         if found[0] and found[0].get('node') == action['node']), None))
     if (isinstance(action.get('slot'), str) and action['slot'] in valid and age(action.get('at'), now) < 86400000
             and isinstance(action['at'], str)
             and all(isinstance(action.get(field), str) and re.fullmatch('[a-z0-9_-]{1,80}', action[field])
@@ -550,9 +642,7 @@ def attempts(boot, now):
 
 
 def collect(user, boot):
-    lines = command(['/usr/bin/journalctl', '-k', '-b', '-n', '256',
-                     '--no-pager', '-o', 'cat', '--grep=usb '])
-    devices = usb_devices(port_errors(lines))
+    devices = usb_devices(port_errors(kernel_lines()))
     interfaces(devices)
     tv = load(RUN.parent / 'tv-link.json', 4096)
     tv_health = tv.get('health')
@@ -588,6 +678,11 @@ def handoff(request, hardware, current, observed, now):
     def refused(reason):
         return dict(state='deferred', reason=reason)
 
+    if request == {'check': True}:
+        # Names no device. The watcher already attaches any idle ANT+ stick.
+        # This only lets it try one that failed again without the long wait.
+        publish(RUN / 'check.json', dict(at=now))
+        return dict(state='pending')
     if (not isinstance(request, dict) or set(request) != {'revision', 'slot'}
             or not isinstance(request['slot'], str)):
         return refused('invalid_request')
@@ -599,11 +694,9 @@ def handoff(request, hardware, current, observed, now):
     role = next(r for r in hardware['roles'] if r['id'] == slot['role'])
     if role['kind'] != ANT or 'rescan' not in role.get('recovery', {}).get('actions', []):
         return refused('not_permitted')
-    selector = next(s for s in role['slots'] if s['id'] == slot['id'])
-    hubs = {h['id']: h for h in hardware.get('hubs', [])}
-    original, _, _, issue = match(selector, ANT, hubs, observed['devices'], set())
-    device, _, _, changed = match(selector, ANT, hubs, usb_devices({}), set())
-    if (not original or not device or issue or changed or not device.get('node')
+    original = receivers(hardware, observed['devices'])[slot['id']][0]
+    device = receivers(hardware, usb_devices({}))[slot['id']][0]
+    if (not original or not device or not device.get('node')
             or any(original.get(k) != device.get(k) for k in ('id', 'node', 'usbId', 'serial', 'instance'))):
         return refused('device_changed')
     files, issue = handles('dayside-sensor-bridge.service')
@@ -614,10 +707,10 @@ def handoff(request, hardware, current, observed, now):
         return refused('busy')
     cooldown = STATE.with_name('requests.json')
     last = load(cooldown)
-    if now - last.get(slot['id'], 0) < role['recovery']['cooldownSeconds']:
+    if now - last.get(device['node'], 0) < role['recovery']['cooldownSeconds']:
         return refused('cooldown')
     last = {k: at for k, at in last.items() if now - at < 86400}
-    last[slot['id']] = now
+    last[device['node']] = now
     publish(cooldown, last)
     # Publish the handoff only after recording the cooldown, even on a crash.
     temp = pending.with_suffix('.tmp')
@@ -665,6 +758,7 @@ def main():
     monitor = pyudev.Monitor.from_netlink(pyudev.Context())
     monitor.start()
     server = listen(user)
+    hurry = 0
     while True:
         start = time.monotonic()
         observation = collect(user, boot)
@@ -682,11 +776,14 @@ def main():
         current.update(schema='hardware.v1', release=release.name, at=iso(now),
                        revision=f'{boot}.{int(start * 1000)}')
         publish(RUN / 'snapshot.json', current)
-        deadline = start + 10
+        # After a check somebody is waiting to see the result.
+        deadline = start + (2 if start < hurry else 10)
         while time.monotonic() < deadline:
             ready, _, _ = select.select([monitor, server], [], [], max(0, deadline - time.monotonic()))
             if server in ready:
                 serve(server, user, hardware, current, observation)
+                hurry = time.monotonic() + 25
+                deadline = min(deadline, start + 2)
             if monitor not in ready:
                 continue
             event = monitor.poll(timeout=0)

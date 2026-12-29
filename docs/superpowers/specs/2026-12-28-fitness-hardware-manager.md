@@ -99,7 +99,9 @@ Reject duplicate slot IDs, conflicting physical assignments, unresolved hubs, un
 
 Keep credentials and pairing keys out of the YAML, artifacts and API. This proposal extends the current Linux packaging rule for hardware selectors only. Machine-specific selectors belong in the private target build and its restricted output. Do not duplicate them in /etc/dayside, a database, the app or a shared module. Existing operating-system settings and secret provisioning remain independent. Commissioning can suggest a YAML change for review. It cannot silently adopt a missing or substituted device.
 
-Bind by unique verified device identity first, then validated controller and hub port chain plus compatible product. A USB bus address, tty number or camera index is transient. Repeated serials, moved devices and ambiguous matches must be visible. Never assign one receiver to two slots. Group composite devices by physical parent, allowing a webcam and its microphone to supply distinct functions. An unexpected occupant disarms repair at that location. Preserve the missing expected row and show the new device separately.
+ANT+ receivers are interchangeable. Any supported stick in any port fills an expected receiver row, one stick per row. Its serial, model and declared port only decide which row it fills first. A moved receiver is not a fault, and its row shows where it is now. If a receiver is missing and a port reports a USB error, name that port. (Changed 2026-12-29: receivers were tied to one port, so moving a stick made the station ignore it.)
+
+Bind everything else by unique verified device identity first, then validated controller and hub port chain plus compatible product. A USB bus address, tty number or camera index is transient. Repeated serials, moved devices and ambiguous matches must be visible. Never assign one receiver to two slots. Group composite devices by physical parent, allowing a webcam and its microphone to supply distinct functions. An unexpected occupant disarms repair at that location. Preserve the missing expected row and show the new device separately.
 
 ## Linux evidence
 

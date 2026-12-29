@@ -92,24 +92,101 @@ class Hardware(unittest.TestCase):
         self.feed['receivers'][1]['scanning'] = True
         good = self.read()
         self.assertEqual(good['roles'][0]['state'], 'ready')
-        self.devices['3-9.2']['usbId'] = '1234:5678'
+        self.devices['3-9.2'].update(usbId='1234:5678', kinds={'usb'})
         after = self.read(good, NOW + 2)
-        self.assertEqual(after['slots'][1]['reason'], 'unexpected_occupant')
+        self.assertEqual(after['slots'][1]['reason'], 'disconnected')
         self.assertEqual(after['slots'][1]['actions'], ['check'])
         self.assertEqual(after['slots'][1]['lastGoodAt'], hw.iso(NOW))
         self.assertEqual(len(after['topology']), 3)
 
     def test_duplicate_serial_and_movement(self):
+        self.build['roles'][0]['kind'] = 'serial'
+        self.devices['3-9.1'].update(kinds={'serial'}, nodes={'serial': []})
         self.slots[1]['serial'] = 'private'
-        moved = self.read()
-        self.assertEqual(moved['slots'][1]['reason'], 'device_moved')
-        self.assertEqual(moved['roles'][0]['usable'], 1)
-        self.devices['3-9.2'] = device('3-9.2', B)
-        self.observation['bridge'][0].add(B)
-        self.feed['receivers'].append(dict(node=B, scanning=True))
-        self.assertEqual(self.read()['slots'][1]['reason'], 'duplicate_serial')
+        self.assertIn('now 3-9.1', self.read()['slots'][1]['location'])
+        self.devices['3-9.2'] = device('3-9.2', B, {'serial'})
+        self.assertEqual(self.read()['slots'][1]['presence'], 'present')
         self.devices['1-9'] = device('1-9')
         self.assertEqual(self.read()['slots'][0]['reason'], 'ambiguous_hub')
+
+    def swap(self, **ports):
+        """The two receivers of the garage: a is a 1008, b a 1009."""
+        self.slots[1]['usbId'] = '0fcf:1009'
+        for port in ('3-9.1', '3-9.2', '3-9.3', '3-9.4'):
+            self.devices.pop(port, None)
+        nodes = {'a': A, 'b': B}
+        for name, port in ports.items():
+            stick = device('3-9.' + str(port), nodes[name])
+            stick['usbId'] = '0fcf:1008' if name == 'a' else '0fcf:1009'
+            self.devices[stick['id']] = stick
+        self.observation['bridge'] = ({A, B}, None)
+        self.feed['receivers'] = [dict(node=n, scanning=True) for n in (A, B)]
+
+    def test_receivers_work_in_any_port(self):
+        for ports in (dict(a=1, b=2), dict(a=2, b=1), dict(a=3, b=4), dict(a=4, b=1)):
+            self.swap(**ports)
+            result = self.read()
+            self.assertEqual(result['roles'][0]['state'], 'ready', ports)
+            for row in result['slots']:
+                self.assertIsNone(row['reason'])
+                self.assertEqual(row['location'], f"TV stand · port {ports[row['id']]}")
+        self.devices['1-4'] = dict(self.devices.pop('3-9.1'), id='1-4', location='1-4')
+        self.assertEqual(self.read()['slots'][1]['location'], '1-4')
+
+    def test_one_stick_fills_one_slot_and_a_replacement_model_counts(self):
+        self.swap(b=1)
+        result = self.read()
+        self.assertEqual([s['presence'] for s in result['slots']], ['missing', 'present'])
+        self.assertEqual(result['roles'][0]['usable'], 1)
+        self.devices['3-9.3'] = dict(device('3-9.3', A), usbId='0fcf:1009')
+        self.assertEqual(self.read()['roles'][0]['state'], 'ready')
+        self.slots[0].pop('hub'), self.slots[0].pop('port')
+        self.assertEqual(self.read()['roles'][0]['state'], 'ready')
+
+    def test_missing_receiver_names_the_port_that_failed(self):
+        self.swap(b=1)
+        self.build['roles'].append(role('video-input', dict(id='cam', hub='hub', port=4)))
+        self.devices['3-9']['ports'] = {
+            '3-9.4': dict(state='empty', peer='', error='usb_identification_failed'),
+            '3-9.2': dict(state='empty', peer='', error='usb_identification_failed')}
+        row = self.read()['slots'][0]
+        self.assertEqual((row['location'], row['reason']), ('TV stand · port 2', 'usb_identification_failed'))
+
+    def test_missing_receiver_keeps_where_it_last_worked(self):
+        self.swap(a=3, b=1)
+        good = self.read()
+        self.devices.pop('3-9.3')
+        row = self.read(good, NOW + 1)['slots'][0]
+        self.assertEqual((row['location'], row['reason']), ('TV stand · port 3', 'disconnected'))
+
+    def test_kernel_log_is_read_oldest_first(self):
+        # journalctl --grep with -n prints the newest line first.
+        with patch.object(hw, 'command', return_value='usb 3-9.2: New USB device found\n'
+                          'usb 3-9.2: device descriptor read/64, error -110\n') as run:
+            self.assertEqual(hw.port_errors(hw.kernel_lines()), {})
+            self.assertIn('--reverse', run.call_args[0][0])
+
+    def test_port_that_cannot_be_enabled_is_an_error(self):
+        lines = 'usb 3-9.2-port3: Cannot enable. Maybe the USB cable is bad?\nusb usb3-port4: unable to enumerate USB device'
+        self.assertEqual(hw.port_errors(lines), {'3-9.2.3': 'usb_identification_failed', '3-4': 'usb_identification_failed'})
+        self.assertEqual(hw.port_errors(lines + '\nusb 3-9.2.3: New USB device found\nusb 3-4: USB disconnect'), {})
+
+    def test_check_is_passed_to_the_watcher(self):
+        with TemporaryDirectory() as root, patch.object(hw, 'RUN', Path(root)):
+            self.assertEqual(hw.handoff(dict(check=True), self.build, {}, self.observation, NOW)['state'], 'pending')
+            self.assertEqual(hw.load(Path(root) / 'check.json'), dict(at=NOW))
+            self.assertEqual(hw.handoff(dict(check=True, node=A), self.build, {}, self.observation, NOW)['state'], 'deferred')
+
+    def test_attach_result_and_cooldown_follow_the_stick(self):
+        self.swap(a=2, b=1)
+        self.observation['bridge'] = ({A}, None)
+        self.build['roles'][0]['recovery'] = dict(actions=['rescan', 'attach'], cooldownSeconds=300)
+        self.observation.update(attach_at={B: NOW - 10}, result=dict(node=B, at=hw.iso(NOW), state='requested', reason='attach'))
+        result = self.read()
+        self.assertEqual(result['slots'][1]['nextRetryAt'], hw.iso(NOW + 290))
+        self.assertEqual(result['events'], [dict(slot='b', at=hw.iso(NOW), outcome='requested', reason='attach')])
+        self.observation['attach_at'] = {'/dev/bus/usb/003/001': NOW - 10}
+        self.assertIn('recover', self.read()['slots'][1]['actions'])
 
     def test_composite_and_service_failure(self):
         self.devices['3-9.1'].update(kinds={'audio-input', 'video-input', 'keypad'},

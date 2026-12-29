@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -24,6 +25,8 @@ export function radio(node, channel, device) {
   channel.once('error', stop);
   device.once?.('disconnect', stop);
   return {
+    node,
+    unplug() { stop(); channel.emit('close'); },
     start(success) { scanning = success === true; },
     packet(profile, id, verdict, now = Date.now()) {
       // No source identifier leaves this process.
@@ -53,14 +56,43 @@ export function radio(node, channel, device) {
   };
 }
 
+// Closes only this stick's USB handle. The driver's own close() waits for
+// answers a missing stick cannot give, and renumbers the sticks still in use.
+function closeHandle({ device: raw, inEp }) {
+  const close = () => {
+    try { raw.close(); } catch (error) { console.warn('ANT handle not closed', error.message); }
+  };
+  if (!raw) return;
+  if (!inEp?.pollPending) return close();
+  inEp.once('end', close);
+  if (inEp.pollActive) inEp.stopPoll();
+}
+
+/** Forgets every stick whose USB node is gone, so a dead radio is never reported as scanning. */
+export function dropUnplugged(radios, devices, list, present = existsSync) {
+  for (const [index, r] of radios) {
+    if (present(r.node)) continue;
+    const device = devices.get(index);
+    radios.delete(index);
+    devices.delete(index);
+    r.unplug();
+    const row = list?.find(entry => entry.device && entry.device === device?.device);
+    // The place stays taken until attachRadio gives it to another stick.
+    if (row) Object.assign(row, { device: null, inUse: true });
+    if (device) closeHandle(device);
+    console.log(`🔌 ANT+ device ${index} was unplugged`);
+  }
+}
+
 // The watcher writes one short-lived instruction to a root-only file. It owns
 // the lock and cooldown. The bridge independently checks physical identity.
-export function publishRadios(file, radios, attach) {
+export function publishRadios(file, radios, attach, prune) {
   let busy = false, previous;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
+      prune?.();
       const body = { at: iso(Date.now()), serialDevice: process.env.SERIAL_DEVICE || '/dev/ttyUSB0',
         receivers: [...radios.values()].map(r => r.snapshot()) };
       await writeFile(file + '.tmp', JSON.stringify(body), { mode: 0o600 });
@@ -90,8 +122,10 @@ export async function attachRadio({ node, usbId }, AntDevice, usb, devices, scan
   if (!Array.isArray(list)) return;
   let index = list.findIndex(row => row.device === candidate);
   if (index < 0) {
-    if (list.length >= 32) return;
-    index = list.push({ device: candidate, inUse: false }) - 1;
+    index = list.findIndex(row => row.device === null);
+    if (index < 0 && list.length >= 32) return;
+    if (index < 0) index = list.length;
+    list[index] = { device: candidate, inUse: false };
   }
   if (devices.has(index) || list[index].inUse) return;
   const device = new AntDevice({ startupTimeout: 5000, deviceNo: index });

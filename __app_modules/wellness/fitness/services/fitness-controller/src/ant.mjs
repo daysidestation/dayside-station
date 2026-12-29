@@ -3,7 +3,7 @@
  * Handles ANT+ USB dongles and sensor scanning for fitness devices
  */
 
-import { attachRadio, publishRadios, radio, usbNode } from './radioHealth.mjs';
+import { attachRadio, dropUnplugged, publishRadios, radio, usbNode } from './radioHealth.mjs';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { createRequire } from 'module';
@@ -245,7 +245,11 @@ export class ANTPlusManager {
       if (process.env.DAYSIDE_ANT_HEALTH && !this.stopHealth && !process.env.FITNESS_RECORDING_ANT_MODE) {
         const usb = createRequire(require.resolve('incyclist-ant-plus/lib/bindings/index.js'))('usb');
         this.stopHealth = publishRadios(process.env.DAYSIDE_ANT_HEALTH, this.radios, request =>
-          attachRadio(request, AntDevice, usb, this.devices, (d, i) => this.setupSensorScanning(d, i)));
+          attachRadio(request, AntDevice, usb, this.devices, async (d, i) => {
+            await this.setupSensorScanning(d, i);
+            this.startPresenceSweep();
+          }),
+        () => dropUnplugged(this.radios, this.devices, AntDevice.devices));
       }
       // Try to open multiple devices (typically 0, 1, 2...)
       for (let deviceIndex = 0; deviceIndex < 4; deviceIndex++) {

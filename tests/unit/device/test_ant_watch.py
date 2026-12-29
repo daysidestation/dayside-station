@@ -394,24 +394,72 @@ class Watch(unittest.TestCase):
 
 
 class Packaged(unittest.TestCase):
-    def test_attach_only_missing_declared_node_and_keep_peer(self):
-        role = dict(kind='ant-receiver', slots=[dict(id='second', hub='desk', port=3, usbId='0fcf:1009')],
-                    recovery=dict(actions=['attach'], cooldownSeconds=300))
-        policy = dict(hubs=[dict(id='desk', chain='3-9')], roles=[role])
-        inventory = {'3-9': ('1234:0001', 'hub'), '3-9.3': ('0fcf:1009', NODE)}
-        sample = (10, inventory, {'3-9.3': NODE, '3-9.4': PEER}, {PEER}, {})
-        state = {}
-        with patch.object(watch, 'observe', return_value=sample), patch.object(watch, 'save'), \
-                patch.object(watch, 'publish') as publish, patch.object(watch.time, 'time') as clock:
-            for now, expected in [(1000, False), (1010, True), (1100, False)]:
-                clock.return_value = now
-                self.assertEqual(watch.coordinate(state, sample, policy), expected)
-            publish.assert_any_call('attach.json', dict(time=1010000, node=NODE, usbId='0fcf:1009'))
-            inventory['3-9.3'] = ('0fcf:1008', NODE)
-            clock.return_value = 1400
-            self.assertFalse(watch.coordinate(state, sample, policy))
-            self.assertFalse(watch.coordinate(state, sample, {}))
-            self.assertFalse(watch.coordinate(state, None, policy))
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.health = Path(tmp.name)
+        self.policy = dict(hubs=[dict(id='desk', chain='3-9')], roles=[dict(
+            kind='ant-receiver', slots=[dict(id='second', hub='desk', port=3, usbId='0fcf:1009')],
+            recovery=dict(actions=['attach'], cooldownSeconds=300))])
+        for mock in (patch.object(watch, 'HEALTH', self.health), patch.object(watch, 'save')):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.state = {}
+
+    def tick(self, now, *sticks, live=(PEER,), pid=10, policy=None):
+        """sticks are (port, product, node). True when one was handed to the bridge."""
+        inventory = {'3-9': ('1234:0001', 'hub'), **{port: (usb, node) for port, usb, node in sticks}}
+        sample = (pid, inventory, {port: node for port, _, node in sticks}, set(live), {})
+        with patch.object(watch, 'observe', return_value=sample), patch.object(watch.time, 'time', return_value=now):
+            return watch.coordinate(self.state, sample, self.policy if policy is None else policy)
+
+    def test_attaches_a_stick_in_any_port_and_keeps_peer(self):
+        stick = ('3-7.1', '0fcf:1008', NODE)
+        self.assertFalse(self.tick(1000, stick, ('3-9.4', '0fcf:1008', PEER)))
+        self.assertTrue(self.tick(1010, stick, ('3-9.4', '0fcf:1008', PEER)))
+        self.assertEqual(json.loads((self.health/'attach.json').read_text()),
+                         dict(time=1010000, node=NODE, usbId='0fcf:1008'))
+        self.assertEqual(json.loads((self.health/'result.json').read_text())['node'], NODE)
+        self.assertFalse(self.tick(1100, stick))
+        self.assertTrue(self.tick(1311, stick))
+
+    def test_moving_twice_is_not_held_back_by_the_first_attach(self):
+        self.tick(1000)
+        self.assertTrue(self.tick(1010, ('3-9.3', '0fcf:1009', NODE)))
+        self.assertTrue(self.tick(1020, ('3-9.1', '0fcf:1009', '/dev/bus/usb/003/036')))
+        self.assertEqual(list(self.state['attach_at']), ['/dev/bus/usb/003/036'])
+
+    def test_both_sticks_are_attached_in_turn(self):
+        both = ('3-9.1', '0fcf:1009', NODE), ('3-9.2', '0fcf:1008', PEER)
+        self.tick(1000, live=())
+        self.assertTrue(self.tick(1010, *both, live=()))
+        self.assertTrue(self.tick(1020, *both, live=()))
+        self.assertEqual(set(self.state['attach_at']), {NODE, PEER})
+
+    def test_a_bridge_that_just_started_opens_its_own_sticks(self):
+        self.tick(1000)
+        self.assertFalse(self.tick(1010, ('3-9.3', '0fcf:1009', NODE), pid=11))
+        self.assertTrue(self.tick(1020, ('3-9.3', '0fcf:1009', NODE), pid=11))
+
+    def test_check_again_retries_a_failed_attach(self):
+        stick = ('3-9.3', '0fcf:1009', NODE)
+        self.tick(1000)
+        self.assertTrue(self.tick(1010, stick))
+        (self.health/'check.json').write_text('{"at": 1019}')
+        self.assertFalse(self.tick(1020, stick))
+        (self.health/'check.json').write_text('{"at": 1049}')
+        self.assertTrue(self.tick(1050, stick))
+        self.assertFalse((self.health/'check.json').exists())
+        self.assertFalse(self.tick(1090, stick))
+        (self.health/'check.json').write_text('{"at": 1000}')
+        self.assertFalse(self.tick(1100, stick))
+
+    def test_no_policy_or_no_bridge_attaches_nothing(self):
+        stick = ('3-9.3', '0fcf:1009', NODE)
+        for now in (1000, 1010):
+            self.assertFalse(self.tick(now, stick, policy={}))
+        self.assertFalse(watch.coordinate(self.state, None, self.policy))
+        self.assertFalse((self.health/'attach.json').exists())
 
 
 if __name__ == '__main__':

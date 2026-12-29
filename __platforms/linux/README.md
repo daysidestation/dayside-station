@@ -144,10 +144,13 @@ reports topology only. A release without a collector omits the capability.
 
 Use `required` for the expected count and `minimumUsable` for the threshold
 below which that role is unavailable. Label physical hub chains and ports before
-commissioning. Rebuild after moving a device. For automatic ANT+ attachment
+commissioning. An ANT+ receiver works in any port and needs no rebuild after it
+is moved: `hub` and `port` are optional for it, and only decide which row a stick
+fills when two would fit. Rebuild after moving any other device that has a `port`. For automatic ANT+ attachment
 declare `actions: [attach]` and `cooldownSeconds` of 300 or longer. Adding
 `rescan` also allows a request through the paired station, subject to a separate
-backend role grant. Leave public stations with Check again only. The packaged
+backend role grant. Leave public stations with Check again only. It
+also retries a receiver that is plugged in but not open. The packaged
 watcher never restarts a peer or switches hub power. Exact recording is isolated.
 
 Check the primary display's Hardware drawer and the status of
