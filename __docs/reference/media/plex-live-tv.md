@@ -30,8 +30,8 @@ A channel opens with the provenance scene for **Plex Live TV** (config `live:` i
 Plex gold, under it). See `__docs/reference/media/provenance.md`.
 
 The tile art is the channel's vertical poster (`getThumbnailUrl`), else its
-logo. The lineup follows the server's region; for Seattle it carries Local Now
-Seattle (`local-now-seattle`) but none of the broadcast stations.
+logo. The lineup follows the server's region. It may carry a local-news stream for
+that region, but none of the broadcast stations.
 
 ## Where it comes from
 

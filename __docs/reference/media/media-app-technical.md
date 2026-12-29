@@ -239,14 +239,14 @@ The receiver:
   closes first). With something already open, the cast replaces its queue and
   `FitnessApp` remounts the player once the new queue's first item is the cast
   one (`fitness.cast.player_remount`; `lib/castReplace.js`): the player seeds its
-  current item only when it has none, so before this it stayed on the old item
-  and the cast "played" nothing (2026-12-21);
+  current item only when it has none, so without the remount it stays on the
+  old item and the cast plays nothing;
 - announces `FITNESS_CAST_CAPABILITIES` on each presence frame: transport play/pause/stop/seekAbs/seekRel/rate; input navigate/select/escape/home; config volume/mix/fit/fullscreen; load `play-now`; no queue edits. The list is derived from the handler table's keys and pinned to `interpretCastCommand` by `useFitnessCastReceiver.test.js`;
 - refuses adds, other commands and non-Plex sources with a coded ack.
 
 "Now playing" is confirmed by the `DeviceStatePublisher` above. On the
 WS-fallback path, a device with no content control that never acks, or any
-receiver that answers `ok:false` with a `code`, now fails the load step
+receiver that answers `ok:false` with a `code`, fails the load step
 immediately instead of reporting it delivered.
 
 Playback-hub speaker lanes publish their current track, playback seconds,
@@ -282,7 +282,7 @@ Dispatches content to a remote surface.
 | `play` | contentId | Replace-and-play on the target. |
 | `queue` | contentId | Build queue from container. |
 | `shader` | string | Apply shader. |
-| `volume` | int 0–10002 | Initial volume. |
+| `volume` | int 0–100 | Initial volume. |
 | `shuffle` | `1` | Enable shuffle. |
 | `startItem` | contentId | With `queue` (or a container `play`): begin the screen's queue at this item, the rest of the container after it in its own order (a show: the later episodes, rolling into the next season); the item resumes at its saved place. With `shuffle=1` the item is first and the rest follow shuffled. The screen passes it to `/api/v1/queue` as `start` (warm command and cold page URL alike) and the transcode prewarm prepares that item. Example: `load?queue=plex:59493&startItem=plex:266151`. |
 | `startSeconds` | number ≥ 0 | Where the start item (with `startItem`) or the one item (`play`) starts, in seconds, over its saved place: the phone's position at a hand-off. Only that item; the rest of a list start where they would. The screen mints a video stream at that place (`start=`). Example: `load?queue=plex:226458&startItem=plex:643870&startSeconds=978.4`. |
@@ -316,12 +316,13 @@ which sends it as the hub's play command (`SendHubCommand`, the use case behind
 volume?, shuffle?, start?}`). It is built even when no hub is configured, so a speaker never
 falls back to the screen path.
 
-- **Shuffle and start.** A `shuffle` item action, or `shuffle=1` on the load
-  query, adds `shuffle: true` to the command; `start=<content id>` adds
-  `start`. `SendHubCommand` destructures its input, so today it takes both
-  without complaint and does not pass them on: the hub path (PlayCommand, the
-  hub adapter) gains optional `shuffle` and `start` in a separate change
-  (BULBCAST task B9). Until then the container plays from its start, in order.
+- **Shuffle, start and repeat.** A `shuffle` item action, or `shuffle=1` on the
+  load query, adds `shuffle: true` to the command; `start=<content id>` adds
+  `start` (with `startSeconds` when given), and `repeat` adds `repeat`. The hub
+  says what it understands (`SendHubCommand.supports`: `shuffle`, `start`,
+  `repeat`, `prewarm`, `watchlist`). A hub that lacks `start` or `repeat` gets
+  the cast without them, and the backend logs
+  `wake-and-load.hub-speaker.intent-not-sent` with the dropped fields.
 - **A move onto a speaker** goes straight to the adopt load: the Library app
   skips the typed hand-off for a `speaker-*` destination (a speaker has no
   owner to capture; the hand-off only timed out after ~5 s), and counts the
@@ -331,10 +332,9 @@ falls back to the screen path.
   a hub play of the session's queue: the current item's container
   (its `containerContentId`, stamped when a whole container was played; never
   `launchedFrom`, which songs added one by one from a page also carry) as
-  `contentId`, the current item as `start`, and
-  `shuffle` when `config.shuffle` is on. It is gated on the hub honouring
-  `start` (`sendHubCommand.supports?.start === true`, exposed with BULBCAST
-  B9); until then it is refused as `no-handoff`. With support, it is refused
+  `contentId`, the current item as `start`, its
+  spot as `startSeconds`, `repeat`, and `shuffle` when `config.shuffle` is on.
+  A hub without `start` support refuses it as `no-handoff`. With support, it is refused
   as `handoff-unsupported` unless every queue item carries the current item's
   container and there is more than one item (a search-built queue, a mixed
   queue and a single song launched from an album page all refuse), or when
@@ -629,15 +629,12 @@ the item's real source. The shared AudioPlayer takes it from the item's own
 id (`player/lib/playLogItem.js`): the id's prefix (`plex:`,
 `files:` ...), a legacy `plex` field, or `files` for an id with none. It never
 reads `type` or `metadata.type`: a Plex play response has no top-level `type`,
-and an audiobook part says `track` in its metadata. Until 2026-12-01 it
-read the missing `type` and reported every Plex song from a browser as
-`files`; the files source knows no `plex:` id, so those rows have
-`kind: null`, no parents, and the client-built title `Song (Artist -
-undefined)` (a track's album is `metadata.album`, not `parentTitle`).
-`playLogTitle` now builds the client title from the parts that exist. Readers
-must not guess a kind from those titles. With the right type, browser Plex
-audio progress is stored in the library's namespace (`plex/<library>`, was
-`files`), so long Plex audio (resumable at 20 minutes or more) resumes from
+and an audiobook part says `track` in its metadata. Rows from before
+2026-12-01 report Plex songs from a browser as `files`, with `kind: null`, no
+parents, and titles like `Song (Artist - undefined)`. Readers
+must not guess a kind from those titles. `playLogTitle` builds the client
+title from the parts that exist. Browser Plex
+audio progress is stored in the library's namespace (`plex/<library>`), so long Plex audio (resumable at 20 minutes or more) resumes from
 browser progress, and completion follows the library's `watch_completion`.
 Nothing is synced to Plex by this (progress sync is Audiobookshelf only; Plex
 already had the session reports). Known limit: Audiobookshelf items
@@ -655,9 +652,8 @@ it posts no `play/log`, so it writes no ledger row, spot or progress, and it
 takes no screen queue commands. Auxiliary today: music behind a slideshow
 (`MusicBehindLayer`), the audio layer, Fitness workout music
 (`FitnessMusicPlayer`) and the Dance Party / ambience backdrop video (its songs
-still report). Fitness music and the dance backdrop were not auxiliary before
-2026-12-01, which is where most rows that restart the same item on the same
-screen within 60 s came from (garage Fitness browser, 2026-10 to 2026-11).
+still report). Ledger rows from before 2026-12-01 that restart the same item on one screen
+within 60 s mostly come from Fitness music reporting beside the ride video.
 
 A report may name its player with `sessionId` (the phone app sends one per
 app run, `phone-<8 hex>`; browsers and kiosks send none). With one, the
@@ -674,10 +670,8 @@ carry-over no longer matches them, so replaying their item later is a new
 start. An old run that reports again (it was still playing alongside) carries
 on in its own session with no new row. Sessions without an id are never
 retired. (One phone install never has two ids live at once: one process,
-one player. The two seen on 2026-11-28 were the owner's phone and an Android
-emulator that also sent `fleet:phone`; from phone shell 298 an emulator posts
-no progress unless a test opts in, and then as `fleet:phone-emulator` with
-`phone-emulator-` session ids. See `__docs/reference/android/phone.md`.) The media-server session reporter (`ReportPlaybackSession`) keys by
+one player. An Android emulator posts no progress unless a test opts in, and
+then as `fleet:phone-emulator` with `phone-emulator-` session ids. See `__docs/reference/android/phone.md`.) The media-server session reporter (`ReportPlaybackSession`) keys by
 the same player session, so two playbacks on one phone each keep their own
 Plex client session instead of closing and reopening each other. "Now
 playing" lists every live session, the most recently started first on each
@@ -959,7 +953,7 @@ A bad decision, a missing id, or `all` with `keep` answers 400. Log events:
   `state: "playing"`, `position: null`). `nowPlayingKnown: false` means no
   source could be read.
 
-#### `GET /household/plays?deviceId=&from=&to=&limit=10002`
+#### `GET /household/plays?deviceId=&from=&to=&limit=100`
 
 The play ledger: starts by screen and/or ISO time window (inclusive),
 newest first, `limit` ≤ 1000, default window the 90-day retention. Basis for
@@ -1124,7 +1118,7 @@ and `contentId` carries a source the content catalog resolves
 
 ```json
 { "contentId": "plex:10001", "watched": true, "namespaces": ["plex/6_movies"],
-  "playhead": 7200, "duration": 7200, "percent": 10002, "completedAt": "2026-10-02 12:00:00" }
+  "playhead": 7200, "duration": 7200, "percent": 100, "completedAt": "2026-10-02 12:00:00" }
 ```
 
 See [content-progress.md](../content/content-progress.md) for what a mark
@@ -1156,8 +1150,8 @@ service exists. Logs `media.household.playlist.created` (`list`, `count`).
 `__app_modules/media/media-library/server/domain/{householdMediaList,playLedger}.test.mjs`,
 `__app_modules/media/media-library/server/application/{HouseholdMediaMemoryService,PlayLedgerRecorder,LivenessNowPlayingReader}.test.mjs`,
 `__capabilities/playback/server/application/usecases/{MarkContentWatched,RecordPlaybackProgress.spots}.test.mjs`,
-`__backend/src/4_api/v1/routers/{media.household,play.spots}.test.mjs`,
-`__app_modules/media/media-library/server/api/householdPlaylists.test.mjs`,
+`__app_modules/media/media-library/server/api/{media.household,householdPlaylists}.test.mjs`,
+`__capabilities/playback/server/api/play.spots.test.mjs`,
 `tests/isolated/adapter/persistence/{YamlMediaProgressMemory.spots,YamlHouseholdMediaListsDatastore,YamlPlayLedgerDatastore}.test.mjs`.
 
 
@@ -1205,7 +1199,7 @@ A browser registering under a taken name is suffixed with its id prefix
 (`"Kitchen tablet (aaaa1111)"`), as the client's `renameBrowserIdentity` does.
 Renames are recorded (`renames: [{from, to, at}]`, last 10); `wasName` is the
 name the screen had at the start of the last week's renames, shown as
-"Poo (was Kitchen tablet)" for **7 days** *(default)*.
+"Hall tablet (was Kitchen tablet)" for **7 days** *(default)*.
 
 **Routine warning.** Renaming or retiring a screen that a routine targets
 (§2.6, including duplicates merged into it) is **409 `ROUTINES_TARGET`** with
@@ -1471,9 +1465,8 @@ similar things playing" runs are included. Service:
 time (`describeMany`), so a row written with a poor title heals on the next
 read. A surround clip plays as `<ratingKey>#<n>` (`surroundSegments.mjs`); the
 Plex adapter describes such an id by its recording (`PlexAdapter.getItem`).
-Before 2026-11-27 it fell into the container branch, the `#` cut the request,
-and the title became the raw id ("349220#11"), which the ledger stored. The
-client never shows an id as a title either (`householdModel.readableTitle`).
+Older rows may hold the raw id as their title. The
+client never shows an id as a title (`householdModel.readableTitle`).
 
 `GET /screens/:id/played-here?limit=8 (≤48)` → the player's shelf: its plays
 of the last 90 days grouped by what they belong to (an episode under its show, a
@@ -1508,10 +1501,9 @@ the ledger title and a null picture. Merged duplicates are included
 **Exists.** The start page's Favourites and Carry on, built server-side
 (RQ-FIND-16, FIND.7a). Service:
 `__app_modules/media/media-library/server/application/MediaSuggestionsService.mjs`; rules:
-`__app_modules/media/media-library/server/domain/mediaSuggestions.mjs`. The rows
-"Usually (here) at this time" and "New" were removed on 2026-12-01 (they
-answered questions the household does not ask; see media-app.md, "Jobs to be
-done"); being new is now one reason a pick is offered (§2.9a).
+`__app_modules/media/media-library/server/domain/mediaSuggestions.mjs`. Being new
+is one reason a pick is offered (§2.9a), not a row of its own (media-app.md,
+"Jobs to be done").
 
 `GET /suggestions?deviceId=` (`deviceId` defaults to `X-Dayside-Device`;
 anything but a screen id `^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$` is
@@ -1613,8 +1605,10 @@ source failed), `.day_read_failed`, `.day_write_failed`, `plex.unwatched.failed`
 `__app_modules/media/media-library/server/application/{ScreenRegistryService,ScreenSignalsReader,RoutineCatalogService,RoutineHistoryService,RoutineLoadRecorder,LoadOriginHints,ScreenPlaybackService,MediaSuggestionsService,PlayLedgerRecorder,HouseholdMediaMemoryService}.test.mjs`,
 `__app_modules/media/media-library/server/{domain/mediaPicks,application/MediaPicksService,composition/mediaHouse.invalidation}.test.mjs`,
 `__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.unwatched.test.mjs`,
-`__backend/src/4_api/v1/routers/mediaHouse.{screens,routines,playback,suggestions}.test.mjs`,
-`__backend/src/1_adapters/{devices/ConfigMediaScreenCatalog,eventbus/EventBusScreenPresence,home-automation/HomeAssistantRoutineFileSource,content/media/plex/PlexAdapter.recentlyAdded}.test.mjs`,
+`__app_modules/media/media-library/server/api/mediaHouse.{screens,routines,playback,suggestions}.test.mjs`,
+`__backend/src/1_adapters/{devices/ConfigMediaScreenCatalog,eventbus/EventBusScreenPresence}.test.mjs`,
+`__capabilities/home-control/server/adapters/HomeAssistantRoutineFileSource.test.mjs`,
+`__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.recentlyAdded.test.mjs`,
 `__backend/src/0_system/http/middleware/requestContext.test.mjs`,
 `tests/isolated/adapter/persistence/{YamlScreenRegistryDatastore,YamlRoutineStores}.test.mjs`,
 composition contract `media.routine-loads-reach-history-and-ledger-origin`.
@@ -2076,9 +2070,7 @@ The text source logs under `context.module: text-collections`, the router under 
 
 ## 3. Reserved
 
-*(A point-in-time contract gap analysis previously lived here; it tracked the
-initial build-out and is obsolete. Delivery status belongs in `ops:docs/_wip/`
-plans, not in this reference.)*
+Kept so later section numbers do not move.
 
 ---
 
@@ -2111,9 +2103,10 @@ The same field comes through for a session a native player reports.
 **Consistency requirement.** The returned snapshot MUST reflect state
 already broadcast on `device-state:<id>` (§7) within 500ms.
 
-**Verified by:**
+### 4.2 Device history
 
-### 4.2 Device history — **Deferred** (requirement C4.3; no contract defined yet)
+What a screen played is read from the household's play ledger (§2.8), not from
+the device.
 
 ### 4.3 `POST /api/v1/device/:id/session/transport`
 
@@ -2176,7 +2169,7 @@ Mutates the remote session's queue.
 **`:op` values:**
 | Op | Body | Semantics |
 |---|---|---|
-| `play-now` | `{ contentId, clearRest?: bool, commandId }` | `true`: the content is read whole from `/queue` and replaces the queue. `false`: one item from `/play` replaces the current item. Absent (a device load: HA, a Media cast, `/device/:id/load`): played as a cold screen would — a container (more than one item from `/queue`, honouring `shuffle`) replaces the queue, a leaf replaces only the current item. A warm screen once took one `/play` pick of a container here, which for a surround-segments query was a bare clip with no window and no frame. A hand-off of one item (a `moveId`, or a `startSeconds`, with no `startItem` and no `clearRest`) is that leaf: it swaps in at once and SinglePlayer's own `/play` is the only fetch (`isHandoffLeafCommand`). Before 2026-12-11 it was resolved first through `/queue` and then `/play`; for a YouTube id each went through yt-dlp, and the old item played on for 10.4 s. The move keys `moveId`, `moveFrom`, `moveFromName` ride along (`/load` passes them in its query too). |
+| `play-now` | `{ contentId, clearRest?: bool, commandId }` | `true`: the content is read whole from `/queue` and replaces the queue. `false`: one item from `/play` replaces the current item. Absent (a device load: HA, a Media cast, `/device/:id/load`): played as a cold screen would — a container (more than one item from `/queue`, honouring `shuffle`) replaces the queue, a leaf replaces only the current item. A hand-off of one item (a `moveId`, or a `startSeconds`, with no `startItem` and no `clearRest`) is that leaf: it swaps in at once and SinglePlayer's own `/play` is the only fetch (`isHandoffLeafCommand`). Resolving it through `/queue` first would run yt-dlp twice for a YouTube id while the old item plays on. The move keys `moveId`, `moveFrom`, `moveFromName` ride along (`/load` passes them in its query too). |
 | `play-next` | `{ contentId, commandId }` | Insert after current item. |
 | `add-up-next` | `{ contentId, commandId }` | Append to Up Next sub-queue. |
 | `add` | `{ contentId, commandId }` | Append to end. |
@@ -2242,10 +2235,8 @@ enrolled device with a grant for that screen. A shared screen's own pairing give
 | `PUT /api/v1/device/:id/session/shuffle` | `{ enabled: bool, commandId }` |
 | `PUT /api/v1/device/:id/session/repeat` | `{ mode: "off" \| "one" \| "all", commandId }` |
 | `PUT /api/v1/device/:id/session/shader` | `{ shader: string \| null, commandId }` |
-| `PUT /api/v1/device/:id/session/volume` | `{ level: int 0-10002, commandId }` |
+| `PUT /api/v1/device/:id/session/volume` | `{ level: int 0-100, commandId }` |
 | `PUT /api/v1/device/:id/session/rate` | `{ rate: number 0.25-4, commandId }` — playback speed; the screen's Player applies it as the session rate (config setting `playbackRate`) |
-
-**Verified by:**
 
 ### 4.6 `POST /api/v1/device/:id/session/claim`
 
@@ -2300,25 +2291,21 @@ the code a screen with no player answers); a value the hub refuses (a jump past
 the end) → 400; unknown speaker → 404; any other hub error → 502
 `DEVICE_REFUSED`. The same `commandId` within 60 s replays its first answer.
 
-**What a remote offers.** Neither the phone (`ScreenPlayer.commands()`) nor
-the Library app remote (`RemoteSessionController.capabilities`) reads a
-capability list from the snapshot; both derive controls from it. A speaker's
-snapshot therefore carries: `config.volume` (the phone offers volume only when
-it is reported), no `config.playbackRate` (the phone offers speed only when a
-rate is reported), `currentItem.duration` when known (both offer seeking only
-with a length), and the hub queue (the phone offers transport, next and jump
-only with queue entries). The phone also offers shuffle, repeat and queue edits
-whenever there is a queue, and the Library app offers speed for any audio item;
-those answer 422 for a speaker until the clients read `config.locked`.
+**What a remote offers.** The phone (`ScreenPlayer.commands()`) and the
+Library app remote (`RemoteSessionController.capabilities`) derive their
+controls from the snapshot, less what `config.locked` names. A speaker's
+snapshot therefore carries `config.volume` (the phone offers volume only when
+it is reported), `config.playbackRate`, `currentItem.duration` when known (both
+offer seeking only with a length), and the hub queue (the phone offers
+transport, next and jump only with queue entries).
 
 **`config.locked`** (optional, `LOCKABLE_CONTROLS` in
 `shared/contracts/media/shapes.mjs`): the controls a target refuses outright,
 from the fixed set `shuffle`, `repeat`, `queueEdit` (add, play next, remove,
 reorder, clear; jump is not a queue edit), `rate`, `subtitles`, `input` (the
 D-pad). A remote hides or disables a locked control. Absent or empty means
-nothing is locked, so screens, which do not publish it, are unchanged. A
-speaker publishes all six. Neither the Library app remote nor the phone reads it
-yet.
+nothing is locked; screens do not publish it. A speaker's list, and what each
+remote does with it, is under "Locked controls" in §4.9.
 
 **Claim.** Take Over (`…/session/claim`) is refused for a speaker (422). It
 could later be a stop that answers the captured snapshot, like a screen's.
@@ -2550,19 +2537,18 @@ cancelSleepTimer, resumeSleep, putBack, cancelCountdown, startNextNow,
 setAddOnly, setEndOfQueue, setStopAfterCurrent}` and sends its optional
 `origin` on every command (`peek/RemoteSessionController.js`).
 
-**Locked controls.** A session snapshot may carry `config.locked`, a list from
-`shuffle`, `repeat`, `queueEdit`, `rate`, `subtitles`, `input`; absent means
-nothing is locked, so screens are unchanged. A playback-hub speaker publishes
+**Locked controls.** `config.locked` is described with the speaker's session
+routes above. A playback-hub speaker publishes
 all six, except `repeat` when its hub supports repeat and the lane is not a
-wind-down lane (the hub's `repeat_supported`). The Library app does not offer a
-locked control (`controller/lockedControls.js`): the queue panel hides Shuffle,
+wind-down lane (the hub's `repeat_supported`). Neither the Library app nor the phone offers a
+locked control. In the Library app (`controller/lockedControls.js`): the queue panel hides Shuffle,
 Repeat (while locked), Clear and the row edits (move, remove; Play now stays), the remote reports
 speed unavailable ("This speaker plays at normal speed"), and the track menu
 offers no subtitles. A speaker's snapshot always carries
 `config.playbackRate` (1 unless the hub reports another rate), so a remote can work out
 time left; the speed control is hidden by `rate` in `config.locked`, never by the rate
 being absent. A client that reads no rate shows "Playback speed unconfirmed" and drops
-the time left (the phone did for every speaker until 2026-12-22).
+the time left.
 
 **Origin on every session route.** `transport`, `queue/:op`, the config PUTs,
 `claim` and the routes above accept `origin`. A fleet device naming itself in
@@ -2659,7 +2645,7 @@ send is unchanged (`GET /api/v1/device/:id/load`, WakeAndLoad, the dispatch tray
   remembers the installs (household data `history/devices/<id>/inbox.yml`; `lastPollAt`
   lives in memory and is written at most every 6 hours). A Play-on send is addressed to
   one install: the one named (`installId` on the load query; the Play-on picker shows a
-  phone with two live installs as one row per install, "Phone · SM-S921U", whose target
+  phone with two live installs as one row per install, "Phone · <model>", whose target
   id `phone#<installId>` the dispatch splits into the device and its `installId`), else
   the only live install
   (listened within 2 minutes: a long poll, not a background check), else the install seen last; with **two live installs and
@@ -3037,8 +3023,7 @@ minted with, never Plex's own flag.
 
 ### 6.2 Subscribed topic — inbound commands
 
-All commands arrive in a structured envelope (replacing the existing flat
-shape consumed by `useScreenCommands`):
+All commands arrive in a structured envelope:
 
 ```json
 {
@@ -3060,7 +3045,7 @@ shape consumed by `useScreenCommands`):
 - Retried commands with the same `commandId` within 60s MUST be idempotent.
 
 **Verified by:**
-- `shared/contracts/media/envelopes.test.mjs` — `validateCommandEnvelope` covers all five command kinds + per-kind param validation
+- `shared/contracts/media/envelopes.test.mjs` — `validateCommandEnvelope` covers the command kinds + per-kind param validation
 - `shared/contracts/media/commands.test.mjs` — enum guards for transport/queue/config/system actions
 - `__capabilities/screen-host/browser/publishers/useCommandAckPublisher.test.jsx` — device ack publication on ActionBus completion
 - `__capabilities/screen-host/browser/commands/useScreenCommands.test.jsx` — structured envelope consumer
@@ -3134,9 +3119,7 @@ On any failure mid-adoption, device MUST reset to idle and ack with error.
 Screens adopt it through the restore path (`ScreenActionHandler`
 `media:adopt-snapshot` → the same owner bootstrap + adopt as
 `media:restore-snapshot`, playing unless `autoplay: false`). The command is acked by its outcome (success: `media:session-control-applied`;
-failure: `command-handler-error`), never at dispatch. Before 2026-10-03
-the command was acknowledged and then dropped, so a move to an idle screen
-could never start there.
+failure: `command-handler-error`), never at dispatch. 
 
 #### 6.2.5 `command: "system"`
 `reset`, `reload`, `sleep`, `wake`. Ported from existing `useScreenCommands`
@@ -3259,22 +3242,21 @@ Payload:
 - `__capabilities/playback/browser/sessions/registrySessionSource.audience.test.js` — the declared audience rides every snapshot
 - `__backend/src/3_applications/devices/services/DeviceLivenessService.test.mjs` — last-snapshot cache + replay on subscribe
 
-### 6.5 Required screen-framework additions
+### 6.5 How the receiver carries commands out
 
-| Addition | Purpose |
-|---|---|
-| Replace `useScreenCommands` parser with the structured envelope (§6.2). | Uniform command surface. |
-| Extend ActionBus with: `media:seek-abs`, `media:seek-rel`, `media:queue-op`, `media:config-set`, `media:adopt-snapshot`. | Route structured commands to handlers. |
-| New hook: `useSessionStatePublisher(sessionSource)` — subscribes to local session and publishes on `device-state:<id>` per §6.4. | State publication. |
-| New hook: `useCommandAckPublisher()` — publishes acks on `device-ack:<id>` when ActionBus handlers complete. | Per-command acknowledgement. |
-| `sessionSource` contract — device's queue controller and player expose a stable read interface the publisher subscribes to. | Decouple publisher from player internals. |
+`useScreenCommands` parses the envelope (§6.2) and puts `media:seek-abs`,
+`media:seek-rel`, `media:queue-op`, `media:config-set` and
+`media:adopt-snapshot` on the ActionBus. `useCommandAckPublisher` publishes the
+ack on `device-ack:<id>`, and `useSessionStatePublisher(sessionSource)`
+publishes state on `device-state:<id>` (§6.4). The `sessionSource` keeps the
+publisher apart from the Player's internals.
 
-Receiver handling of the playback-config and reorder commands (Phase 2b fixes):
+Receiver handling of the playback-config and reorder commands:
 `media:config-set` for `shuffle`, `repeat` and `volume` is handled in
 `ScreenActionHandler.jsx` (`handleMediaConfigSet`), which hands a `set-config`
 queue op to the mounted playback owner (`Player.jsx` `handleQueueOp`): repeat
 sets the queue controller's repeat mode, volume sets the session volume
-(snapshot units 0..10002, Player units 0..1), and shuffle sets a play-order flag
+(snapshot units 0..100, Player units 0..1), and shuffle sets a play-order flag
 and rewrites the queue's `executionOrder` only (`__capabilities/playback/browser/player/lib/shuffleExecutionOrder.js`:
 current item and Up Next band stay in front, the listing is never reordered).
 Bad values and a missing owner raise `command-handler-error`. The other config
@@ -3346,7 +3328,7 @@ decision O2, revised) and plays on:
 - nothing left → stop with `endOfQueueStatus: { code: "NOTHING_SIMILAR",
   message: "Nothing similar left" }`. Live items have no queue-end choice.
 Policy: `shared/contracts/media/continuation.mjs`; resolver:
-`screen-framework/session/continuationResolver.js`.
+`__capabilities/screen-host/browser/session/continuationResolver.js`.
 
 **Next is never a dead end for a TV episode.** When a screen's queue would
 end on a TV episode (its current item is the last one queued and carries a
@@ -3436,7 +3418,7 @@ power, so **the screen persists its own session** in browser storage
 - `__capabilities/screen-host/browser/session/*.test.*` — state machine, resolver, host, persistence
 - `__capabilities/playback/browser/player/Player.naturalEndPolicy.test.jsx` — Player seam
 - `__capabilities/screen-host/browser/commands/useScreenCommands.sessionControls.test.jsx` — Add only, notes, origin, routing
-- `__capabilities/screen-host/browser/publishers/useCommandAckPublisher.sessionControls.test.jsx`, `registrySessionSource.controls.test.js`
+- `__capabilities/screen-host/browser/publishers/useCommandAckPublisher.sessionControls.test.jsx`, `__capabilities/playback/browser/sessions/registrySessionSource.controls.test.js`
 - `frontend/src/composition/screens/actions/ScreenActionHandler.restore.test.jsx`, `screenItemActions.autoContinue.test.js`
 - `shared/contracts/media/sessionControls.test.mjs`, `continuation.test.mjs`
 - `tests/live/flow/media/screen-session-controls.runtime.test.mjs` — one browser journey per behaviour on the virtual receiver (run with `tests/_lib/media-redesign-server.mjs`)
@@ -3498,7 +3480,7 @@ only while the current item is an image (`NOT_A_SLIDESHOW`). The music is a
 second, **auxiliary** Player (`__capabilities/playback/browser/player/components/MusicBehindLayer.jsx`,
 `auxiliary` prop: never registers for screen queue commands) with its own
 queue, steered only by `music-behind` ops; transport commands steer the
-photos. A remote Next on a slideshow now skips the photo (routed to the queue
+photos. A remote Next on a slideshow skips the photo (routed to the queue
 owner as `skip-next`; video and audio keep the synthetic Tab), and a running
 slideshow publishes `playing` (`playerSessionBridge`). The music outlives the
 slideshow: stopping the photos leaves it playing until `stop`. A plaque on
@@ -3537,12 +3519,12 @@ the mini player alike, and a house row's Stop; Keep marks `keepMusicAfterStop()`
 and hands the answer to the stop as `{ keepMusic }`. Stop all also stops music
 kept behind a slideshow on a screen that is now idle (and on this device),
 without sending that screen a transport stop (`planQuiet` `musicOnly` targets). Log events:
-`media.player-feature.command`, `.failed`, `.state`.
+`player-feature.command`, `.failed`, `.state`.
 
 **Verified by:**
 - `__capabilities/screen-host/browser/session/screenPlayerFeatures.test.js` — tracks, brief return/resume/restore/supersede, music
 - `__capabilities/screen-host/browser/commands/useScreenCommands.brief.test.jsx` — which plays are brief; screens without the extension unchanged
-- `frontend/src/composition/screens/actions/ScreenActionHandler.test.jsx`, `publishers/playerSessionBridge.test.js` — slideshow skip and state
+- `frontend/src/composition/screens/actions/ScreenActionHandler.test.jsx`, `__capabilities/playback/browser/sessions/playerSessionBridge.test.js` — slideshow skip and state
 - `__capabilities/playback/browser/player/Player.tracks.test.jsx`, `lib/playerTracks.test.js` — opt-in seam, unchanged default, re-stream, carry-over, auxiliary Players
 - `__app_modules/media/media-library/browser/shell/PlayerFeatureControls.test.jsx`, `cast/DispatchTargetPicker.brief.test.jsx`
 
@@ -3743,7 +3725,7 @@ Central portable type.
     "shuffle": <bool>,
     "repeat": "off" | "one" | "all",
     "shader": "<string>" | null,
-    "volume": <0..10002 int>,
+    "volume": <0..100 int>,
     "playbackRate": <float, default 1.0>   /* the rate the media element plays at */
   },
   "meta": {
@@ -3883,7 +3865,7 @@ to `/play`. They ride `itemAction.item` to a remote Media receiver unchanged.
     "shader": <bool>,
     "compositeVisual": <bool>
   },
-  "defaultVolume": <0..10002 int>,
+  "defaultVolume": <0..100 int>,
   "screens": ["<screenId>", ...]
 }
 ```
@@ -3936,8 +3918,8 @@ to `/play`. They ride `itemAction.item` to a remote Media receiver unchanged.
   "topic": "homeline:<deviceId>",
   "type": "wake-progress",
   "dispatchId": "<uuid>",
-  "step": "power" | "verify" | "volume" | "prepare" | "prewarm" | "load",
-  "status": "running" | "success" | "failed",
+  "step": "power" | "verify" | "volume" | "prepare" | "prewarm" | "load" | "playback" | "queue",
+  "status": "running" | "done" | "failed" | "skipped" | "confirmed" | "timeout",
   "error": "<string, optional>",
   "elapsedMs": <int>,
   "ts": "<ISO-8601>"
@@ -4191,9 +4173,9 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 > Backend-side events are not asserted by tests (they are a convention).
 > The backing services that emit them are covered by the tests linked
 > under the corresponding §4/§6/§7 subsections — notably
-> `SessionControlService.test.mjs` (peek.command-ack equivalents),
+> the `SessionControlService` tests (peek.command-ack equivalents),
 > `DeviceLivenessService.test.mjs` (ws.stale equivalents), and
-> `WakeAndLoadService.test.mjs` (dispatch.step / dispatch.succeeded).
+> the `WakeAndLoadService` tests (dispatch.step / dispatch.succeeded).
 
 ### 10.1 Required events
 
@@ -4203,7 +4185,7 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 | `media-app.unmounted` | info | App unmounts. | — |
 | `item.opened` | info | A tap opened a playable item's detail page (a look — nothing played). | `contentId`, `via` (`tap`, `tile`, `open`, `played-earlier`) |
 | `dest.list-opened` | info | The destination list opened: the header's "Plays on" control (a press, ↓, or Alt+↓ in the search box), a Play control's ▾, or a right-click / long press on a ▶ or tile disc. Opening contacts nothing. | `current` (row id, `local`, or null when ▶ asks), `screens`, `via` (`header`\|`play-control`\|`row`\|`tile`), `oneOff` |
-| `dest.list-picked` | info | A destination was picked from that list, once per change: the header's sticky choice (`oneOff: false`) or one play somewhere else (`oneOff: true`). Replaced `search.destination-cycled` (2026-12-01). | `from`, `to` (`local` = This device), `via`, `rank`, `oneOff`, `contentId` |
+| `dest.list-picked` | info | A destination was picked from that list, once per change: the header's sticky choice (`oneOff: false`) or one play somewhere else (`oneOff: true`).  | `from`, `to` (`local` = This device), `via`, `rank`, `oneOff`, `contentId` |
 | `aim.app-screen-released` | info | A destination restored from storage named another app's screen (`play_reading.app_screens`) and was let go. | `targetIds`, `kept` |
 | `browse.shuffle-toggled` | info | A container page's Shuffle switch was turned on or off (remembered per container in this browser). | `contentId`, `on` |
 | `search.returned` | info | Back or Esc from a search-opened info view restored the search. | `contentId`, `surface` (`dock`\|`sheet`) |
@@ -4225,12 +4207,12 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 | `session.restore-released` | info | The hold ended. | `sessionId`, `reason` (`play`, `load_item`, …) |
 | `session.restore-discarded` | warn | Persisted session discarded. | `reason` (`schema-mismatch` \| `malformed`) |
 | `session.start-fresh` | info | Itemised Start fresh confirmed. | `sessionId`, `kept[]`, `cleared[]` |
-| `session.state-change` | debug | Session state transition. | `from`, `to` |
+| `session.state-change` | debug | Session state transition. | `sessionId`, `prevState`, `nextState` |
 | `session.persisted` | debug | State flushed. | `size` |
 | `queue.mutated` | debug | Queue modified. | `op`, `queueItemId?`, `contentId?`, `queueSize` |
 | `player.host-changed` | info | Active player host claim changed (park ↔ dock ↔ Now Playing). | `reason`, `claimant`, `from`, `to`, `parked`, `claimCount` |
-| `playback.started` | info | First progress after load. | `contentId`, `format`, `ttfpMs` |
-| `playback.stalled` | warn | Stall detected. | `contentId`, `stalledAt`, `stallDurationMs` |
+| `playback.started` | info | The session began playing. | `sessionId`, `contentId` |
+| `playback.stalled` | warn | A load is still not playing after 15 s. | `sessionId`, `contentId`, `phase` (`startup`), `waitedMs` |
 | `playback.error` | error | Load/play error. | `contentId`, `error`, `code` |
 | `playback.advanced` | info | Auto-advance fired. | `reason`, `fromContentId`, `toContentId` |
 | `playback.problem` | warn | Local item failed, was skipped, or is waiting on a refused file (RELY.5a). | `kind` (`skipped`\|`failed`\|`waiting`\|`library-unavailable`), `reason` (`stalled`\|`error`\|`file-unavailable`\|`source-unavailable`), `contentId`, `replacementContentId` |
@@ -4320,23 +4302,18 @@ written to stdout only, which means `docker logs` — a ring buffer that is
 discarded when the container is recreated. `mediaLog.js` sets both once on its
 base child logger, so every helper in that module inherits them.
 
-This is not theoretical. On 2026-08-16 the durable record of a real incident
-(`media/logs/media/2026-08-16T19-13-26.jsonl`) held 13 events — 8
-`search.dispatch`, 2 `editing.start`, `item_select`, 2 `browse_container.*` —
-all of them from `ContentCombobox`, the one component that set `sessionLog`
-itself. Every playback, stall, host-transition and error event was absent, and
-the diagnosis was possible only because the container happened not to have been
-recreated. Treat "is this event durable?" as part of adding an event, not as an
-operational afterthought.
+Treat "is this event durable?" as part of adding an event: one component that
+sets `sessionLog` for itself leaves a session file that looks complete and
+holds none of the playback, stall or error events.
 
-Two related traps, both fixed and both worth not re-introducing:
+Two related traps:
 
 - The logger's own console output (`[Logger] …`) must not be re-ingested by
   `consoleInterceptor` — see `lib/logging/consoleEmitGuard.js`. Without the
-  guard every `warn` and `error` reached the backend twice.
-- Backend events are stamped in local time (ISO with no trailing `Z`) while
-  frontend events are UTC with `Z`. They interleave in one stdout stream, so
-  read timestamps with the offset in mind.
+  guard every `warn` and `error` reaches the backend twice.
+- Backend events are stamped in local time with its offset
+  (`2026-08-22T15:00:58.668-07:00`, `0_system/logging/localTimestamp.mjs`);
+  frontend events are UTC with `Z`. They interleave in one stdout stream.
 
 ---
 
@@ -4350,8 +4327,8 @@ Two related traps, both fixed and both worth not re-introducing:
 | `media-app.display-name` | Human-readable client label. | string. |
 | `media-app.session` | Persisted local session. | `PersistedSession` — §11.2 |
 | `media-app.url-command-token` | Dedup token for URL-command processing. | string. |
-| `media-scope-recents` | Last 5 scope keys that produced results. | `string[]`. |
-| `media-scope-favorites` | Starred scope keys. | `string[]`. |
+| `media-app.cast-target` | The sticky destination (`cast/aimState.js`). | Record with `mode`, `targetIds`, `here`. |
+| `media-app.recent-searches` | Words a result was opened or played from. | Up to 20, each with its scope. |
 | `media-app.habits` | What this browser learned from deliberate acts (media-app.md "Looking and watching"): which result was picked for which words, which screen the last play of each kind went to. Read by search ranking and every ▶ label. | `{ v: 1, picks: { "<normalized words>": { at, items: [{ id, title, item: { id, title, thumbnail, source, type, mediaType, itemType, metadata: { type } }, count, at }] } }, screens: { video\|audio: { choices: [{ targetIds: string[], count, at }] } } }` — at most 200 word sets × 6 items and 6 screen choices per kind; both fade by half every 30 days; the strongest choice names the ▶ (the first release's `{ targetIds, at }` reads as one choice). Unreadable or other-version values are ignored. |
 
 ### 11.2 `PersistedSession` shape
@@ -4389,8 +4366,7 @@ Two related traps, both fixed and both worth not re-introducing:
   while held moves the restored spot. Play then mounts once at the restored
   position. `wasPlayingOnUnload` is still written for compatibility and never
   causes autoplay. Navigation (URL + `history.state.mediaNavStack`) and the aim
-  (`media-app.cast-target`, which no longer expires: `AIM_IDLE_MS` stays exported
-  but unused, and `resolveAimExpiry` always answers false; the record carries an
+  (`media-app.cast-target`, which does not expire; the record carries an
   explicit `here` flag for a deliberate "This device") restore through their own
   keys. Destination resolution is aim, then `here`, then learned, then ask
   (`habits/playDestination.js`).
@@ -4553,9 +4529,9 @@ The handler's RESULT is the ack. What a screen-framework screen (`useCommandAckP
 | transport play / pause / toggle / stop / skipPrev, skipNext (photo or held movie), seekAbs / seekRel / goLive | when the playback owner has run it | `queueOpRegistry.dispatchForResult`: the owner's settled return value. A throw or rejection (e.g. `play()` refused) is `PLAYBACK_OWNER_ERROR`; an explicit `{ ok: false, code, error }` passes through with its words. Emitted as `media:playback-applied`. |
 | transport rate, retry | when the owner says | as before (`media:session-control-applied`, `media:playback-applied`) |
 | transport / skipNext through a synthetic key | on delivery, only if something is there to hear it | no owner and no media element: `PLAYBACK_OWNER_UNAVAILABLE`; a command with no key: `UNSUPPORTED`. A key has no result channel, so this is the one receipt left among the transports. |
-| transport while an art scene is showing | with music: by outcome, from the scene (`ArtMode`); a picture without music: refused `ART_SCENE_ACTIVE` | was acked ok and ignored |
-| transport / seek / go-live with no owner | refused `PLAYBACK_OWNER_UNAVAILABLE` | before step 7 the arrival ack beat this refusal, which was then dropped as a second answer |
-| config (every setting), session controls, moves, queue edits (add, jump, clear, remove, reorder, item-action, undo) | by outcome | unchanged; an unknown config setting is now `UNSUPPORTED`, a Remove of a row that is not in the held queue `QUEUE_ITEM_NOT_FOUND` (was ok, nothing changed) |
+| transport while an art scene is showing | with music: by outcome, from the scene (`ArtMode`); a picture without music: refused `ART_SCENE_ACTIVE` | `ArtMode` |
+| transport / seek / go-live with no owner | refused `PLAYBACK_OWNER_UNAVAILABLE` | the receiver sends no arrival ack that could beat this refusal |
+| config (every setting), session controls, moves, queue edits (add, jump, clear, remove, reorder, item-action, undo) | by outcome | an unknown config setting is `UNSUPPORTED`, a Remove of a row that is not in the held queue `QUEUE_ITEM_NOT_FOUND` |
 | input (D-pad, Back, Home) | by where the press went | `deliverPress`: delivered to a subscriber (`bus`) or as a key (`keydown`) is ok; `none` (nothing subscribed and no key to press) is refused `INPUT_NOT_HANDLED`. A key to a page nobody listens on still reads as delivered: a keydown has no result. |
 | play-now / play-next | when the Player has the item | `dispatchForResult` again: the Player's `handleQueueOp` returns `{ ok: true }` once it holds the item (swapped in, queue replaced, on deck, or already the one playing) or `{ ok: false, code: 'CONTENT_RESOLVE_FAILED' }` / `PLAYBACK_CHANGED` / `CONTENT_REQUIRED`. With no Player mounted a fresh one is mounted holding the item and the load is ok; a media element with no registered owner is `PLAYBACK_OWNER_UNAVAILABLE`. Emitted as `media:queue-op-applied` or `command-handler-error`. |
 | system (sleep, wake, reset, reload) | by the receiver, ok once initiated | `useScreenCommands` returns the result (the receiver acks what a handler returns). Reset and reload are answered BEFORE they act (reload then waits 250 ms so the answer leaves before the page does). An action nothing on the screen listens for (`home`, `display:sleep`, `display:wake`) is `UNSUPPORTED`; `wake` is handled by `ScreenActionHandler` (puts a blacked-out screen back, a no-op when awake). |
