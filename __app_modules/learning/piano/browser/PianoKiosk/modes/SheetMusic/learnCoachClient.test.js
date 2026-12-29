@@ -53,6 +53,26 @@ describe('profile-scoped coaching outbox', () => {
     next.dispose();
   });
 
+  it('sends every held take at the start of the page, each once, and one refusal does not hold the others', async () => {
+    let refused = true;
+    const h = setup({ intercept: async (path) => { if (refused && path.endsWith('/attempts')) throw Object.assign(new Error('Piano writer required'), { status: 403 }); } });
+    await h.client.enqueue(scope, h.event(), h.f.plan);
+    h.client.dispose();
+    const held = JSON.parse(h.storage.getItem('piano.learn.coach.outbox.v1'));
+    const [[key, piece]] = Object.entries(held);
+    const other = structuredClone(piece);
+    other.scope.profileId = other.items[0].body.event.profileId = 'gone';
+    h.storage.setItem('piano.learn.coach.outbox.v1', JSON.stringify({ [coachScopeKey(other.scope)]: other, [key]: piece }));
+    refused = false;
+    const request = (path, options) => (path.includes('/gone/') ? Promise.reject(Object.assign(new Error('Unavailable'), { status: 503 })) : h.request(path, options));
+    const start = () => createLearnCoachClient({ request, storage: h.storage, now: () => new Date('2026-10-26T18:00:00Z'), dayKey: () => '2026-10-26' });
+    expect(await start().resendAll()).toBe(1);
+    expect(await start().resendAll()).toBe(1);
+    expect(Object.values(JSON.parse(h.storage.getItem('piano.learn.coach.outbox.v1'))).map((row) => row.scope.profileId)).toEqual(['gone']);
+    expect((await h.service.get(scope.profileId, scope.scoreKey)).state.evidence).toHaveLength(1);
+    expect(h.calls.filter((call) => call.path.endsWith('/coach') && call.method === 'POST')).toHaveLength(1);
+  });
+
   it('does not downgrade acknowledged progress when an older load response arrives late', async () => {
     const gate = deferred();let first = true;const h = setup();
     const request = async (path, options) => {

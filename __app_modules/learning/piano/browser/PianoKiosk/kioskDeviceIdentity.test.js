@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readKioskDeviceId, KIOSK_DEVICE_STORAGE_KEY } from './kioskDeviceIdentity.js';
+import { kioskStationName, readKioskDeviceId, KIOSK_DEVICE_STORAGE_KEY } from './kioskDeviceIdentity.js';
 
 function makeStore(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -40,5 +40,16 @@ describe('readKioskDeviceId', () => {
     const throwing = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
     expect(() => readKioskDeviceId({ search: '?device=x' }, throwing)).not.toThrow();
     expect(readKioskDeviceId({ search: '?device=x' }, throwing)).toBe(null);
+  });
+});
+
+describe('kioskStationName', () => {
+  const name = (configured, own, shell) => kioskStationName(configured, { own, inShell: () => shell });
+  it('names the configured tablet, and only from inside our app', () => {
+    expect(name('den', 'den', true)).toBe('den');
+    expect(name('den', 'den', false)).toBeNull(); // a laptop opened with the tablet's address
+    expect(name('den', 'hall', true)).toBeNull();
+    expect(name('den', null, true)).toBeNull();
+    expect(name(null, null, true)).toBeNull();
   });
 });
