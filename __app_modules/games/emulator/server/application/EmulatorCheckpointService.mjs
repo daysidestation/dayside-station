@@ -1,5 +1,18 @@
 
 const CORE_NAMES = Object.freeze({ gb: 'gambatte', gba: 'mgba', segaMD: 'genesis_plus_gx', segaGG: 'genesis_plus_gx' });
+/**
+ * The name of the core a game's saves are kept under, or null when its core has no protected save contract
+ * (NES and SNES today). `system` is the game's entry in the config's `systems`.
+ */
+export function protectedCoreName(game, system) {
+  const name = CORE_NAMES[game?.core || system?.core] || system?.nativeCore;
+  return name && /^[a-z0-9_-]+$/i.test(name) ? name : null;
+}
+const keepsProgress = (game) => ['state', 'battery'].includes(game?.saveMode);
+/** Whether a game's progress can be saved from the web player: it keeps some, and its core has a save contract. */
+export function savesHere(game, system) {
+  return keepsProgress(game) && protectedCoreName(game, system) !== null;
+}
 const error = (code, message) => Object.assign(new Error(message), { code });
 const sameProvenance = (a, b) => a?.romHash === b?.romHash && a?.core?.name === b?.core?.name
   && a?.core?.bundleHash === b?.core?.bundleHash && a?.core?.format === b?.core?.format
@@ -35,10 +48,9 @@ export class EmulatorCheckpointService {
     const game = config.games?.find(item => item.id === key.gameId && item.system === key.system);
     if (!game) throw error('ENOENT', 'Unknown emulator game');
     if (game.saveOwner && String(key.user).toLowerCase() !== String(game.saveOwner).toLowerCase()) throw error('ESAVEOWNER', 'Save belongs to another player');
-    if (!['state', 'battery'].includes(game.saveMode)) throw error('ECHECKPOINTINVALID', 'This game does not support saving');
-    const coreId = game.core || config.systems?.[key.system]?.core;
-    const coreName = CORE_NAMES[coreId] || config.systems?.[key.system]?.nativeCore;
-    if (!coreName || !/^[a-z0-9_-]+$/i.test(coreName)) throw error('ECHECKPOINTINVALID', 'This emulator core has no protected save contract');
+    if (!keepsProgress(game)) throw error('ECHECKPOINTINVALID', 'This game does not support saving');
+    const coreName = protectedCoreName(game, config.systems?.[key.system]);
+    if (!coreName) throw error('ECHECKPOINTINVALID', 'This emulator core has no protected save contract');
     const provenance = {
       romHash: await this.#assets.getResourceDigest(this.#assets.getRomResource(key)),
       core: { name: coreName,

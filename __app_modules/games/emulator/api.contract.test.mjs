@@ -34,7 +34,7 @@ const stored = () => fs.readdirSync(directory, { recursive: true, withFileTypes:
 
 /** Made-up games and saves. Lights, Bluetooth pairing and file stores are spies or temporary. */
 async function emulator() {
-  const config = { systems: { gb: { core: 'gb', label: 'Handheld', logo: 'logo.png' } }, games: [{ id: 'example-quest', system: 'gb', title: 'Example Quest', saveMode: 'battery' }, { id: 'other-quest', system: 'gb', title: 'Other Quest', saveMode: 'battery', saveOwner: 'other' }],
+  const config = { systems: { gb: { core: 'gb', label: 'Handheld', logo: 'logo.png' } }, games: [{ id: 'example-quest', system: 'gb', title: 'Example Quest', saveMode: 'battery', catalogId: 'gb/example-quest-usa' }, { id: 'other-quest', system: 'gb', title: 'Other Quest', saveMode: 'battery', saveOwner: 'other' }],
     input: { controllers: [{ id: 'remote', address: 'aa:bb:cc:dd:ee:ff', report_decoder: { kind: 'example' } }] }, settings: {} };
   const blobs = new Map([['save.other', Buffer.from('other private save')], ['state.other', Buffer.from('other private state')]]);
   const read = kind => vi.fn(({ user }) => { if (!blobs.has(kind + '.' + user)) throw missing(); return file(blobs.get(kind + '.' + user)); });
@@ -127,7 +127,10 @@ it('keeps saved games and frozen moments to the person who made them', async () 
     await member.get(base + url).expect(204);
     await member.head(base + url).expect(204);
   }
-  expect(valid('get', base + '/library', await member.get(base + '/library').expect(200)).viewer).toEqual({ userId: 'member', screen: null, admitted: true });
+  const library = valid('get', base + '/library', await member.get(base + '/library').expect(200));
+  expect(library.viewer).toEqual({ userId: 'member', screen: null, admitted: true });
+  expect(library.games.map(({ id, catalogId, savesHere }) => ({ id, catalogId, savesHere }))).toEqual([
+    { id: 'example-quest', catalogId: 'gb/example-quest-usa', savesHere: true }, { id: 'other-quest', catalogId: null, savesHere: true }]);
   await member.head(base + '/library').expect(200);
   revoke('emulator.history');
   grant('emulator.write');

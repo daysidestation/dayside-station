@@ -34,6 +34,24 @@ describe('resolveGameRules', () => {
   });
 });
 
+describe('resolveGameRules: which game', () => {
+  const two = { ...cfg, games: [
+    { id: 'sample', system: 'gb', title: 'Sample', catalogId: 'gb/sample-usa' },
+    { id: 'sample', system: 'gba', title: 'Sample Advance', saveOwner: 'child-a' },
+  ] };
+
+  it('carries the catalog id, or null', () => {
+    expect(resolveGameRules(two, 'sample', null, 'gb').catalogId).toBe('gb/sample-usa');
+    expect(resolveGameRules(two, 'sample', null, 'gba').catalogId).toBeNull();
+  });
+
+  it('takes the game of the system asked for when two systems use one id', () => {
+    expect(resolveGameRules(two, 'sample', null, 'gba')).toMatchObject({ title: 'Sample Advance', saveOwner: 'child-a' });
+    expect(resolveGameRules(two, 'sample', null, 'nes')).toBeNull();
+    expect(buildCatalog({ ...two, systems: { gb: {}, gba: {} } }).games.map((g) => g.title)).toEqual(['Sample', 'Sample Advance']);
+  });
+});
+
 describe('buildCatalog', () => {
   const baseCfg = {
     systems: { gbc: { core: 'gambatte', label: 'Game Boy Color' } },

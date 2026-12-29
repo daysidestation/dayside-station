@@ -507,3 +507,35 @@ describe('aperture vs drawn screen', () => {
     });
   });
 });
+
+describe('catalog_id: the same game in the household catalog', () => {
+  const load = (manifests) => {
+    const warn = vi.fn();
+    const cfg = makeLoader(manifests, { logger: { warn, info() {}, debug() {}, error() {} } });
+    return { games: cfg.games, warn };
+  };
+  const manifest = (system, ...games) => ({ system, manifest: { system, core: { ejs_core: 'gb' }, games } });
+
+  it('is carried as catalogId, and is null without a word when a game has none', () => {
+    const { games, warn } = load([manifest('gb', { id: 'sample', catalog_id: 'gb/sample-usa' }, { id: 'plain' })]);
+    expect(games.map((g) => g.catalogId)).toEqual(['gb/sample-usa', null]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each(['sample-usa', 'gb/', '/sample-usa', 'gb/sample/usa', 'retroarch:gb/sample-usa', 'gb/sample usa', 7, ['gb/sample-usa']])(
+    'drops %j, which is not <console>/<game>, with one warning naming the game', (catalogId) => {
+      const { games, warn } = load([manifest('gb', { id: 'sample', catalog_id: catalogId })]);
+      expect(games[0].catalogId).toBeNull();
+      expect(warn.mock.calls).toEqual([['emulator.config.catalog_id_invalid', { system: 'gb', game: 'sample', catalogId }]]);
+    });
+
+  it('gives an id two games claim to the first, across systems, and warns naming both', () => {
+    const { games, warn } = load([
+      manifest('gb', { id: 'sample', catalog_id: 'gb/sample-usa' }),
+      manifest('gbc', { id: 'sample-too', catalog_id: 'gb/sample-usa' }),
+    ]);
+    expect(games.map((g) => g.catalogId)).toEqual(['gb/sample-usa', null]);
+    expect(warn.mock.calls).toEqual([['emulator.config.catalog_id_duplicate',
+      { system: 'gbc', game: 'sample-too', catalogId: 'gb/sample-usa', keptBy: 'gb/sample' }]]);
+  });
+});

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createEmulatorRuntime } from './runtime.mjs';
+import { createEmulatorRuntime, emulatorLibraryLinks } from './runtime.mjs';
 
 // EV2: the runtime hands the detection's own time to the access policy.
 describe('emulator runtime identity feed', () => {
@@ -35,5 +35,55 @@ describe('emulator runtime identity feed', () => {
     detect({ matched: true, userId: 'player_1', at: Date.now() - 11 * 60_000 });
     detect({ matched: true, userId: 'player_1' });
     expect(JSON.stringify(saved())).not.toContain('player_1');
+  });
+});
+
+describe('emulatorLibraryLinks', () => {
+  let dir;
+  const file = () => path.join(dir, 'emulation', 'gb', 'gameboy.yml');
+  const write = (games) => fs.writeFileSync(file(), JSON.stringify({ system: 'gb', core: { ejs_core: 'gb' }, games }));
+  const logger = { warn: vi.fn() };
+  const reader = () => emulatorLibraryLinks({ configService: { getMediaDir: () => dir }, logger });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    logger.warn.mockClear();
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'emulator-links-'));
+    fs.mkdirSync(path.dirname(file()), { recursive: true });
+  });
+  afterEach(() => { vi.useRealTimers(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it('finds the library copy of a catalog game, and null for any other', () => {
+    write([{ id: 'sample', save_mode: 'battery', save_owner: 'child-a', catalog_id: 'gb/sample-usa' }, { id: 'plain' }]);
+    const link = reader();
+    expect(link('gb/sample-usa')).toEqual({ system: 'gb', gameId: 'sample', saveMode: 'battery', savesHere: true, saveOwner: 'child-a' });
+    expect(link('gb/other-usa')).toBeNull();
+    expect(link(undefined)).toBeNull();
+  });
+
+  it('reads the manifests again after a few seconds, so an edit needs no restart, and not once per game', () => {
+    write([]);
+    const link = reader();
+    expect(link('gb/sample-usa')).toBeNull();
+    write([{ id: 'sample', catalog_id: 'gb/sample-usa' }]);
+    expect(link('gb/sample-usa')).toBeNull();
+    vi.advanceTimersByTime(5000);
+    expect(link('gb/sample-usa')).toMatchObject({ gameId: 'sample', savesHere: false });
+  });
+
+  it('answers null when there is no games folder', () => {
+    fs.rmSync(path.join(dir, 'emulation'), { recursive: true });
+    expect(reader()('gb/sample-usa')).toBeNull();
+  });
+
+  it('keeps the last links, and says so in the log, when the config cannot be read', () => {
+    write([{ id: 'sample', catalog_id: 'gb/sample-usa' }]);
+    const link = reader();
+    expect(link('gb/sample-usa')).toMatchObject({ gameId: 'sample' });
+    // A file where the folder was: the listing itself fails.
+    fs.rmSync(path.join(dir, 'emulation'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'emulation'), '');
+    vi.advanceTimersByTime(5000);
+    expect(link('gb/sample-usa')).toMatchObject({ gameId: 'sample' });
+    expect(logger.warn.mock.calls).toEqual([['emulator.library_links.unreadable', { error: expect.any(String) }]]);
   });
 });

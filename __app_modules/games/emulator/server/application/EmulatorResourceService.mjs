@@ -217,8 +217,8 @@ export class EmulatorResourceService {
   // A game with a save owner is one person's: nobody else may write or erase
   // its save. The browser already refuses to launch it for anyone else; this
   // is the backstop, so a stale tab or a hand-made request cannot overwrite it.
-  #assertWriter({ gameId, user }) {
-    const owner = this.#resolveGameRules(this.#loadConfig(), gameId, null)?.saveOwner;
+  #assertWriter({ system, gameId, user }) {
+    const owner = this.#resolveGameRules(this.#loadConfig(), gameId, null, system)?.saveOwner;
     if (owner && String(user ?? '').toLowerCase() !== String(owner).toLowerCase()) {
       const error = new Error(`save for ${gameId} belongs to ${owner}`);
       error.code = 'ESAVEOWNER';
@@ -234,7 +234,7 @@ export class EmulatorResourceService {
   deleteState(key) { this.#assertWriter(key); return this.#saves.deleteState(key); }
 
   listSaveUsers({ system, gameId }) {
-    const rules = this.#resolveGameRules(this.#loadConfig(), gameId, null) ?? {};
+    const rules = this.#resolveGameRules(this.#loadConfig(), gameId, null, system) ?? {};
     if ((rules.saveMode ?? 'none') === 'none') return [];
     return this.#saves.listUsers(system, gameId);
   }

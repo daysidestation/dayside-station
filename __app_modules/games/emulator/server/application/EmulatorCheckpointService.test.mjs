@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { EmulatorCheckpointService } from './EmulatorCheckpointService.mjs';
+import { EmulatorCheckpointService, savesHere } from './EmulatorCheckpointService.mjs';
 import { FilesystemEmulatorCheckpointRepository } from '../adapters/FilesystemEmulatorCheckpointRepository.mjs';
 import { FilesystemEmulatorAssetRepository } from '../adapters/FilesystemEmulatorAssetRepository.mjs';
 import { FilesystemEmulatorSaveRepository } from '../adapters/FilesystemEmulatorSaveRepository.mjs';
@@ -96,4 +96,26 @@ describe('checkpoint application policy', () => {
     expect((await repository.history(key)).map(item => item.revision)).toContain(second.revision);
   });
 
+});
+
+describe('savesHere', () => {
+  const gb = { core: 'gb' };
+  it.each([
+    ['a Game Boy game with a battery', { saveMode: 'battery' }, gb, true],
+    ['a game kept as a moment', { saveMode: 'state' }, { core: 'segaMD' }, true],
+    ['a game with its own core', { saveMode: 'battery', core: 'gba' }, gb, true],
+    ['a game that keeps nothing', { saveMode: 'none' }, gb, false],
+    ['a game that says nothing', {}, gb, false],
+    ['an NES game', { saveMode: 'state' }, { core: 'nes' }, false],
+    ['an SNES game', { saveMode: 'battery' }, { core: 'snes' }, false],
+    ['a core id the browser core list does not have', { saveMode: 'battery' }, { core: 'gbc' }, false],
+    ['a game of no known system', { saveMode: 'battery' }, undefined, false],
+  ])('%s: %#', (_name, game, system, expected) => expect(savesHere(game, system)).toBe(expected));
+
+  it.each([['battery', 'gb'], ['none', 'gb'], ['battery', 'snes']])('agrees with the service: %s on %s', async (saveMode, core) => {
+    config.systems.gb.core = core;
+    config.games[0].saveMode = saveMode;
+    const read = await service.read(key).then(() => true, (err) => { expect(err.code).toBe('ECHECKPOINTINVALID'); return false; });
+    expect(savesHere(config.games[0], config.systems.gb)).toBe(read);
+  });
 });

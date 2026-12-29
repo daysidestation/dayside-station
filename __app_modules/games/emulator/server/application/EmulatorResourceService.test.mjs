@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { resolveGameRules } from './EmulatorCatalog.mjs';
 import { EmulatorResourceService } from "./EmulatorResourceService.mjs";
 
 function missing() {
@@ -47,6 +48,23 @@ describe('EmulatorResourceService', () => {
     const { service, assetRepository } = harness();
     expect(service.getEngineResource('localization/fr-FR.json')).toEqual({ id: 'localization/en.json' });
     expect(assetRepository.getEngineResource).toHaveBeenNthCalledWith(2, 'localization/en.json');
+  });
+
+  test("takes the owner from the game of the system asked for, when two systems use one id", () => {
+    const { assetRepository, saveRepository } = harness();
+    const service = new EmulatorResourceService({
+      assetRepository, saveRepository, resolveGameRules,
+      loadConfig: () => ({ games: [
+        { id: 'sample', system: 'gb', saveMode: 'none' },
+        { id: 'sample', system: 'gba', saveMode: 'battery', saveOwner: 'child-a' },
+      ] }),
+    });
+    expect(() => service.storeSaveArtifact({ system: 'gba', gameId: 'sample', user: 'child-b' }, {}))
+      .toThrow(expect.objectContaining({ code: 'ESAVEOWNER' }));
+    service.storeSaveArtifact({ system: 'gb', gameId: 'sample', user: 'child-b' }, {});
+    expect(saveRepository.storeSaveArtifact).toHaveBeenCalledTimes(1);
+    expect(service.listSaveUsers({ system: 'gba', gameId: 'sample' })).toEqual(['user_5']);
+    expect(service.listSaveUsers({ system: 'gb', gameId: 'sample' })).toEqual([]);
   });
 
   test('refuses save and state writes from anyone but the save owner', () => {

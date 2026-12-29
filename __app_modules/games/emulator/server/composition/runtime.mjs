@@ -1,6 +1,6 @@
 import { randomUUID, randomBytes, createHash, createHmac } from 'node:crypto';
 import { FilesystemEmulatorCheckpointRepository } from '../adapters/FilesystemEmulatorCheckpointRepository.mjs';
-import { EmulatorCheckpointService } from '../application/EmulatorCheckpointService.mjs';
+import { EmulatorCheckpointService, savesHere } from '../application/EmulatorCheckpointService.mjs';
 import path from 'node:path';
 import { loadEmulatorConfig } from "../application/loadEmulatorConfig.mjs";
 import { FilesystemEmulatorConfigRepository } from "../adapters/FilesystemEmulatorConfigRepository.mjs";
@@ -27,6 +27,38 @@ const IDENTITY_TOPIC = 'fitness.identity.detected';
 export function emulatorSettingsReader({ configService }) {
   const configRepository = new FilesystemEmulatorConfigRepository({ emulationDir: path.join(configService.getMediaDir(), 'emulation') });
   return () => configRepository.readSettingsConfig();
+}
+
+/** How long a reading of the manifests is used: one listing asks about every game in it. */
+const LINKS_HELD_MS = 5000;
+
+/**
+ * A reader of which catalog games the web library also has, for the content catalog. Like
+ * `emulatorSettingsReader` it reads the files when called, so an edited manifest needs no restart; one reading
+ * serves the calls of the next few seconds. The runtime's own config reads log what is wrong in a manifest.
+ * @returns {(catalogId: string) => null | {system: string, gameId: string, saveMode: string, savesHere: boolean, saveOwner: string|null}}
+ */
+export function emulatorLibraryLinks({ configService, logger }) {
+  const emulationDir = path.join(configService.getMediaDir(), 'emulation');
+  const configRepository = new FilesystemEmulatorConfigRepository({ emulationDir });
+  let links = new Map();
+  let readAt = -Infinity;
+  const read = () => {
+    // No sidecars: a memory map says nothing about the link.
+    const { games, systems } = loadEmulatorConfig({ emulationDir, configRepository, readGameSidecar: () => null });
+    return new Map(games.filter((game) => game.catalogId).map((game) => [game.catalogId, {
+      system: game.system, gameId: game.id, saveMode: game.saveMode,
+      savesHere: savesHere(game, systems[game.system]), saveOwner: game.saveOwner,
+    }]));
+  };
+  return (catalogId) => {
+    if (Date.now() - readAt >= LINKS_HELD_MS) {
+      readAt = Date.now();
+      try { links = read(); }
+      catch (error) { logger?.warn?.('emulator.library_links.unreadable', { error: error.message }); }
+    }
+    return links.get(catalogId) ?? null;
+  };
 }
 
 /**

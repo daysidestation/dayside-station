@@ -1,3 +1,5 @@
+import { savesHere } from './EmulatorCheckpointService.mjs';
+
 /** Resolves catalog membership and per-user game rules for the emulator library. */
 export class EmulatorLibraryService {
   constructor({ loadConfig, buildCatalog, resolveGameRules, logger = console }) {
@@ -11,10 +13,12 @@ export class EmulatorLibraryService {
     const config = this.loadConfig();
     const { systems, consoles } = this.buildCatalog(config, this.logger);
     const games = (config.games ?? []).filter((game) => game.system in systems).map((game) => {
-      const rules = this.resolveGameRules(config, game.id, user) ?? {};
+      const rules = this.resolveGameRules(config, game.id, user, game.system) ?? {};
       return {
         id: game.id, system: game.system, title: game.title,
         saveMode: rules.saveMode ?? 'none', saveOwner: rules.saveOwner ?? null, core: rules.core ?? null,
+        // The same game in the household catalog, and whether its progress can be saved from the web player.
+        catalogId: rules.catalogId ?? null, savesHere: savesHere(game, systems[game.system]),
         governance: rules.governance ?? null, shader: rules.shader ?? null,
         chrome: rules.chrome ?? null, native: rules.native ?? null,
         presentation: rules.presentation ?? null,

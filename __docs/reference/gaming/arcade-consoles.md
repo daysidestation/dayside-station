@@ -61,10 +61,38 @@ box art is not square. Cover tiles are square by default because Game Boy
 cartridge labels are; a Genesis box is a tall rectangle and a square tile crops
 half of it away.
 
+## The same game in the household catalog: `catalog_id`
+
+There are two lists of games. The **catalog** (`retroarch:<console>/<game>`) is what the
+household's search and Library show, and it starts a game in RetroArch on a TV box or
+tablet. The **web library** is the manifests here: system and game id, played in a
+browser. A game in both has a different id in each, so its manifest entry names the
+catalog game:
+
+```yaml
+  - id: sample-game
+    title: Sample Game
+    rom: roms/sample-game.gb
+    save_mode: battery
+    catalog_id: gb/sample-game-usa      # retroarch:gb/sample-game-usa, without the prefix
+```
+
+With the link, the catalog game says the web can run it too (see
+[RetroArch](../integrations/retroarch.md#what-a-game-says-of-itself)). The field is optional. A value that is not
+`<console>/<game>` is dropped with the warning `emulator.config.catalog_id_invalid`. When two games name one
+catalog game the first keeps it and the other logs `emulator.config.catalog_id_duplicate`. An edit needs no
+restart; the catalog sees it within five seconds.
+
+`GET /api/v1/emulator/library` gives each game's `catalogId` (or `null`) and `savesHere`: whether progress can be
+saved from the web player. It is false for `save_mode: none` and for a system whose core has no protected save
+contract, whatever its `save_mode` says. Today the Game Boy, Game Boy Color (`ejs_core: gb`), Game Boy Advance,
+Genesis and Game Gear cores have one; the NES and SNES cores do not.
+
 ## Saves: shared games and one person's games
 
 A game keeps progress only when its manifest entry sets `save_mode: battery`
-(the cartridge's `.srm`) or `save_mode: state`. Progress is per person and game.
+(the cartridge's `.srm`) or `save_mode: state`, and its core can save (`savesHere`, above).
+Progress is per person and game.
 Legacy battery files at `{system}/saves/{user}/{game}.srm` and states under
 `{system}/states/{user}/{game}/` remain as baseline recovery sources; current
 progress uses the protected checkpoint store described below.
