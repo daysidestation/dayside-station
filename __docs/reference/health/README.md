@@ -100,20 +100,21 @@ it is never an implicit startup migration.
 
 ---
 
-## The four tabs
+## Tabs, balance history, goals and the coach
 
-`HealthApp.jsx` mounts `AppChrome` with a fixed tab set and a global `⌘K` shortcut:
+`HealthApp.jsx` mounts `AppChrome`. Its tabs come from the household's dashboard layout; the default has Today and
+Medical. Balance history, goals and the coach open from inside them, and `⌘K` opens the coach from any tab:
 
-| Tab | Component | Shows |
+| Place | Component | Shows |
 |-----|-----------|-------|
 | Today | `__app_modules/Health/today/TodayView.jsx` | the day log — equation strip, macro/watch-micro bars, the weight chip, the week strip, meal-bucketed rows with per-meal `P · C · F` subtotals, capture affordances |
-| Progress | `__app_modules/Health/progress/ProgressView.jsx` | weight trend chart, 14-day budget-adherence bars, 30-day intake-vs-burn chart, goals editor (including macro targets and watch micros) |
+| Balance history (`/health/progress` opens it on Today) | `__app_modules/wellness/health/browser/history/HistoryPanel.jsx` | daily calorie balance and weight over a chosen period |
+| Goals (Settings, Edit goals) | `GoalEditor` in `__app_modules/wellness/health/browser/dashboard/ProgressTiles.jsx` | goals form, including macro targets and watch micros |
 | Medical | `__app_modules/Health/medical/MedicalView.jsx` | medical readings (blood pressure, labs, etc.), grouped by metric |
-| Coach | `__app_modules/Health/CoachChat/index.jsx` | the health-coach agent chat, full height |
+| Coach (round button, `/health/coach`) | `__app_modules/wellness/health/browser/CoachChat/index.jsx` | the health-coach agent chat, in a dialog over the current tab |
 
-`⌘K` (`useHotkey('mod+k', …)`) opens `ChatOverlay` — a scrim + panel that mounts a second
-`CoachChat` instance (`variant="overlay"`) over whichever tab is active, so the coach is
-reachable without leaving the day log. `Esc` or the scrim closes it.
+`⌘K` and the round button (`dashboard/CoachLauncher.jsx`) open the same `ChatOverlay` over whichever tab is active, so
+the coach is reachable without leaving the day log. `Esc` or the scrim closes it.
 
 `Weight.jsx` in this module is unrelated to the tabs above — it stays as the `health`
 screen-framework panel widget (kiosk/ambient display), a separate consumer of the same
@@ -2027,10 +2028,8 @@ raises the ceiling rather than lowering `food`, matching LoseIt's exercise-as-cr
 The `sessions` array returned alongside the equation is what the Today view's "Exercise"
 section (read-only rows, `LogTable.jsx`) renders.
 
-`ProgressView.jsx` is the goals-editing surface — a form seeded from `GET /goals`, `PUT
-/goals` on save — alongside the calendar-spaced weight-trend chart and a 14-day logged-intake strip
-built from one `/budget/range` request. An absent goals document opens an initial
-form; a failed request shows Retry. Its macro-goal and watch-micro fields build their
+`GoalEditor` (`dashboard/ProgressTiles.jsx`) is the goals form, opened from Settings: seeded from `GET /goals`, `PUT
+/goals` on save. An absent goals document opens an initial form; a failed request shows Retry. Its macro-goal and watch-micro fields build their
 payload through `progress/goalFields.js`, which enforces the same absence rules the server
 does: clearing every macro target removes `macroGoals` outright, and clearing a watch
 micro's limit removes that watch (there is no "watched with no limit" state).

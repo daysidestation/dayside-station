@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Button, Title } from '@mantine/core';
-import { IconAdjustmentsHorizontal, IconArrowRight, IconDeviceDesktop, IconStarFilled } from '@tabler/icons-react';
+import { Button, VisuallyHidden } from '@mantine/core';
+import { IconAdjustmentsHorizontal, IconArrowRight } from '@tabler/icons-react';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { subscribeToken } from '../lib/auth.js';
 import { AppThemeProvider } from '../lib/ui/AppThemeProvider.jsx';
@@ -13,28 +13,10 @@ import { PublicAuthContext } from '../modules/Auth/PublicAuthContext.jsx';
 import LoginScreen from '../modules/Auth/LoginScreen.jsx';
 import { DeviceFleet } from './station/DeviceFleet.jsx';
 import { HouseholdSummary } from './station/HouseholdSummary.jsx';
+import { LaunchDirectory } from './station/LaunchDirectory.jsx';
 import { screenLinks } from './station/screenLinks.js';
 import { LauncherSettings, launcherTabs, useLauncherPreferences } from './station/LauncherSettings.jsx';
 import './station/station.scss';
-
-function LaunchGrid({ links, preferences }) {
-  const { descriptions, favorites } = preferences;
-  const order = new Map(favorites.map((href, index) => [href, index]));
-  const rank = link => order.get(link.href) ?? order.size;
-  return <div className="station-grid">
-    <span hidden id="station-starred">Starred</span>
-    {[...links].sort((a, b) => rank(a) - rank(b)).map(({ id, label, href, description, icon }) => {
-      const Icon = icon || IconDeviceDesktop;
-      const starred = order.has(href);
-      const details = [starred && 'station-starred', descriptions && `task-${id}`].filter(Boolean).join(' ');
-      return <Link key={id} to={href} state={id === 'screen' ? { stationTrial: true } : undefined}
-        className="station-launch" aria-label={label} aria-describedby={details || undefined}>
-        {typeof icon === 'string' ? <img src={icon} alt="" width="26" height="26" /> : <Icon size={26} stroke={1.7} aria-hidden="true" />}
-        <span><strong>{label}{starred && <IconStarFilled size={15} aria-hidden="true" />}</strong>{descriptions && <span id={`task-${id}`}>{description}</span>}</span>
-      </Link>;
-    })}
-  </div>;
-}
 
 function StationLogin({ onClose }) {
   const [submitting, setSubmitting] = useState(false);
@@ -100,7 +82,6 @@ function Dashboard({ storageKey, launcher, settings: { preferences, update, save
   const settingsButton = useRef(null);
   const [settings, setSettings] = useState(false);
   const stations = screenLinks(featuresOff);
-  const trial = stations.find(link => link.id === 'screen');
   const canViewFleet = adminScope && !featuresOff.some(feature =>
     feature.admin?.some(path => isUnder('/admin/household/devices', path)));
   const tabs = launcherTabs.filter(tab => tab.id !== 'fleet' || canViewFleet);
@@ -112,6 +93,11 @@ function Dashboard({ storageKey, launcher, settings: { preferences, update, save
     && state?.launcherDocument !== performance.timeOrigin;
   const active = !reloaded && state?.launcherOwner === storageKey ? state?.launcherTab : null;
   const current = tabs.find(tab => tab.id === active) ?? tabs.find(tab => tab.id === start);
+  const mainRef = useRef(null);
+  useLayoutEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [current.id]);
+
   function setActive(launcherTab, fleetStatus) {
     navigate(location, {
       replace: true,
@@ -128,45 +114,46 @@ function Dashboard({ storageKey, launcher, settings: { preferences, update, save
     }
   }, [location, navigate, state, active, current.id, storageKey, sessionState]);
   const links = current.id === 'web' ? apps : stations;
+  const trial = current.id === 'web' && stations.find(link => link.id === 'screen');
+  const trialLink = trial && <Link className="station-trial" to={trial.href} state={{ stationTrial: true }}>
+    {trial.description}<IconArrowRight aria-hidden="true" size={16} />
+  </Link>;
+  const householdScope = current.id === 'web' && adminScope;
   const action = <Button ref={settingsButton} variant="subtle" className="launcher-settings-button"
     aria-label="Launcher settings" title="Launcher settings" onClick={() => setSettings(true)}>
     <IconAdjustmentsHorizontal size={20} aria-hidden="true" />
     <span className="launcher-settings-label">Launcher settings</span>
   </Button>;
-  const stationStatus = <div className="station-status">
-    {sessionState === 'loading' ? 'Checking station…' : guest ? <>
-      <span>Station reachable</span>
-      <Button className="station-sign-in" onClick={onLogin}>Sign in</Button>
-    </> : sessionState === 'signed-in' ? <>
-      {data.householdName && data.householdName !== 'Default Household' && <strong>{data.householdName}</strong>}
-      <span>Station reachable</span>
-    </> : <>
-      {error ? 'Couldn’t reach the station.' : sessionState === 'denied'
-        ? 'Access denied.' : 'Couldn’t check your session.'}
-      <Button variant="subtle" onClick={() => reload()}>Retry</Button>
-    </>}
-  </div>;
-  return <AppChrome app="Station" appearance headerActions={action}
+  const healthy = guest || sessionState === 'signed-in';
+  const householdName = sessionState === 'signed-in' && data.householdName !== 'Default Household' && data.householdName;
+  const stationStatus = healthy ? <VisuallyHidden role="status">Station reachable</VisuallyHidden>
+    : <div className="station-status">
+      <span role="status">{sessionState === 'loading' ? 'Checking station…'
+        : error ? 'Couldn’t reach the station.' : sessionState === 'denied'
+          ? 'Access denied.' : 'Couldn’t check your session.'}</span>
+      {sessionState !== 'loading' && <Button variant="subtle" onClick={() => reload()}>Retry</Button>}
+    </div>;
+  return <AppChrome app="Station" appearance headerActions={action} mainRef={mainRef}
     tabs={tabs} activeTab={current.id} onTabChange={setActive}>
     <div className="station-directory">
       {current.id === 'fleet' ? <DeviceFleet stationStatus={stationStatus} key={adminScope}
         adminScope={adminScope} featuresOff={featuresOff} status={state?.fleetStatus}
-        onStatusChange={status => setActive('fleet', status)} /> : <>
-        <section aria-labelledby="station-title" className={current.id === 'station' ? 'station-local' : undefined}>
-          <div className="station-heading">
-            <Title order={2} id="station-title">{current.label}</Title>
-            {current.id === 'station' && <span>Opens on this device</span>}
-            {stationStatus}
-            {guest && <span>Explore the apps or try a screen in this browser.</span>}
-            {current.id === 'web' && trial && <Link className="station-trial" to={trial.href} state={{ stationTrial: true }}>
-              {trial.description}<IconArrowRight aria-hidden="true" size={16} />
-            </Link>}
-          </div>
-          {links.length ? <LaunchGrid links={links} preferences={preferences} />
-            : <p>No apps are available for this visit.</p>}
-        </section>
-        {current.id === 'web' && <HouseholdSummary adminScope={adminScope} featuresOff={featuresOff} />}
-      </>}
+        onStatusChange={status => setActive('fleet', status)} /> :
+        <HouseholdSummary adminScope={householdScope} featuresOff={featuresOff} householdName={householdName}>
+          <section aria-labelledby="station-title" className={current.id === 'station' ? 'station-local' : undefined}>
+            <div className="station-heading">
+              <VisuallyHidden component="h2" id="station-title">{current.label}</VisuallyHidden>
+              {stationStatus}
+              {current.id === 'station' && <span>Opens on this device</span>}
+              {guest && <Button onClick={onLogin}>Sign in</Button>}
+              {guest && trialLink}
+              {!householdScope && householdName && <span className="station-household-name">{householdName}</span>}
+            </div>
+            {links.length ? <LaunchDirectory links={links} preferences={preferences} />
+              : <p>No apps are available for this visit.</p>}
+            {!guest && trialLink}
+          </section>
+        </HouseholdSummary>}
       <LauncherSettings open={settings} returnFocusRef={settingsButton} onClose={() => setSettings(false)}
         preferences={preferences} update={update} saved={saved} apps={apps} stations={stations} />
     </div>

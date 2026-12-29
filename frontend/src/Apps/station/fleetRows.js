@@ -14,13 +14,15 @@ export function fleetRows(devices, { query = '', status = 'all' } = {}) {
     return {
       id: device.id,
       name: device.name || device.id,
-      kind: kindOf(device),
+      kind: device.type === 'display' ? 'screen' : kindOf(device),
+      screenNames: (device.screens ?? []).map(screen => screen?.name?.trim()).filter(Boolean),
       type: device.type,
       status: Object.hasOwn(statusLabels, state) ? state : 'unknown',
       detail: detail?.trim(),
       activity: device.now?.title,
       lastSeenAt,
     };
-  }).filter(row => (status === 'all' || row.status === status) && row.name.toLowerCase().includes(search))
+  }).filter(row => (status === 'all' || row.status === status) &&
+    [row.name, ...row.screenNames].some(name => name.toLowerCase().includes(search)))
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 }

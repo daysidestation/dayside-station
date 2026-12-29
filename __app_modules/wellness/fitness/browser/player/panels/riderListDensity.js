@@ -32,6 +32,20 @@ export function equipmentZoom(room, naturalHeight, count) {
   return Math.min(1, budget / naturalHeight);
 }
 
+// Use unzoomed equipment heights for a single budget. The wrapper measured
+// below already includes the scaled footer, so it needs no extra deduction.
+export function fitEquipment(column, content, pinned, count) {
+  const blocks = [...content.querySelectorAll('.rider-equipment')];
+  if (pinned) blocks.push(pinned);
+  if (!blocks.length) return;
+  const room = column.clientHeight - (parseFloat(getComputedStyle(column).paddingBottom) || 0);
+  const natural = blocks.reduce((sum, block) => sum + block.offsetHeight, 0);
+  const scale = equipmentZoom(room, natural, count);
+  for (const block of blocks) {
+    if (Number(block.style.zoom) !== scale) block.style.zoom = String(scale);
+  }
+}
+
 export function measureRiderLayout(container, content, { singleCap } = {}) {
   const grid = content?.querySelector('.device-grid');
   if (!container || !grid) return { height: RIDER_MIN_PX, gap: RIDER_GAP_PX };
