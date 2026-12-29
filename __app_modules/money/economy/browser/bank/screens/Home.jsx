@@ -172,6 +172,7 @@ function HistoryLine({ bank, h }) {
 
 export default function Home({ bank, onGo, screenLabel, confirm, canRemote = false, now = null, onChanged }) {
   const [earlier, setEarlier] = useState(false);
+  const [week, setWeek] = useState('');
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank-home' }), []);
   // A paused tile shakes and stays on Home: no trip to a screen that only repeats "paused".
   const [shook, setShook] = useState(null);
@@ -188,16 +189,19 @@ export default function Home({ bank, onGo, screenLabel, confirm, canRemote = fal
   });
   const price = cheapestTime(bank);
   const minutes = metered.reduce((sum, [, p]) => sum + (Number(p.available) || 0), 0);
-  const days = historyByDay((bank.history || []).slice(0, 30), now ?? Date.now());
+  const history = bank.history || [];
+  const weeks = [...new Set(history.map(h => h.weekEnding).filter(Boolean))].sort().reverse();
+  const selected = earlier && weeks.includes(week) ? week : '';
+  const days = historyByDay(selected ? history.filter(h => h.weekEnding === selected) : history, now ?? Date.now());
   const today = days.find((d) => d.label === 'Today')?.items || [];
-  const before = days.filter((d) => d.label !== 'Today');
+  const before = selected ? days : days.filter((d) => d.label !== 'Today');
   // A waiting job says so itself.
   const held = (bank.approvalsWaiting || []).filter((a) => a.kind !== 'chore');
 
   return (
     <div className={`bank-home${earlier ? ' is-earlier' : ''}${bank.chores ? ' has-jobs' : ''}`}>
       <section className="bank-coins-hero" aria-label="Your coins">
-        <div className="bank-coins-hero__tiles">
+        <div className="bank-coins-hero__tiles" aria-label="Current savings" role="group">
           {currencyList(bank).map((c) => {
             const n = wholeCoins(bank.balances?.[c] ?? 0);
             return <span key={c} data-testid={`balance-${c}`}><CoinTile currency={c} tick n={n} word={coinWord(bank, c, n)} size="xl" /></span>;
@@ -263,6 +267,14 @@ export default function Home({ bank, onGo, screenLabel, confirm, canRemote = fal
         {!earlier && (today.length === 0
           ? <Empty>No coins yet today.</Empty>
           : <ul className="bank-today__list">{today.map((h) => <HistoryLine key={h.id} bank={bank} h={h} />)}</ul>)}
+        {earlier && weeks.length > 0 && (
+          <label>Week ending{' '}
+            <select value={selected} onChange={event => setWeek(event.target.value)}>
+              <option value="">All earlier days</option>
+              {weeks.map(end => <option key={end} value={end}>{end}</option>)}
+            </select>
+          </label>
+        )}
         {earlier && before.map((d) => (
           <div key={d.label} className="bank-today__day">
             <h4 className="bank-today__date">{d.label}</h4>

@@ -160,6 +160,11 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
       }
       if (quote.outcome === 'refuse' || quote.outcome === 'quote-only') throw new HttpRefusal('POLICY_REFUSED', quote.message || 'Not right now.');
     }
+    if (action === 'cash-out') {
+      if (!owns(req, owner)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+      const { currency, usd, usdPerCoin, expiresAt } = money.cashOutQuote({ person: owner, coins: details?.coins, shown: details?.cashOutQuote });
+      quote = { currency, usd, usdPerCoin, expiresAt };
+    }
     if (action === 'transfer') {
       const pre = await money.previewTransfer({ from: owner, to: details.to, currency: details.currency, amount: details.amount });
       if (pre.outcome === 'refuse') throw new HttpRefusal('POLICY_REFUSED', pre.message);
@@ -175,7 +180,11 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
   }));
 
   router.get('/transfers/preview', route((req) => money.previewTransfer({ from: req.query.from, to: req.query.to, currency: req.query.currency, amount: Number(req.query.amount) })));
-  router.get('/cash-out/quote', route((req) => { const { reading, ...q } = money.cashOutQuote({ person: req.query.person, coins: Number(req.query.coins) }); return q; }));
+  router.get('/cash-out/quote', route((req) => {
+    if (!owns(req, req.query.person)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+    const { reading, ...q } = money.cashOutQuote({ person: req.query.person, coins: Number(req.query.coins) });
+    return q;
+  }));
   router.get('/deposits/preview', route((req) => savings.previewDeposit({ person: req.query.person, offerId: req.query.offer, amount: Number(req.query.amount) })));
 
   /* ---- consumers ---- */

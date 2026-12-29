@@ -111,7 +111,7 @@ describe('MarketPrinter', () => {
 
 it('feeds cash notes short edge first and removes the private print file', async () => {
   const { existsSync } = await import('node:fs');
-  const { loadImage } = await import('canvas');
+  const { createCanvas, loadImage } = await import('canvas');
   let file;
   const device = { print: async ({ items }) => {
     expect(items.map(item => item.type)).toEqual(['image']);
@@ -119,6 +119,16 @@ it('feeds cash notes short edge first and removes the private print file', async
     const image = await loadImage(file);
     expect([image.width, image.height]).toEqual([576, 1152]);
     expect(items[0].feedMarginDots).toBe(30);
+    // Read the approved landscape seal after undoing the short-edge feed rotation.
+    const ctx = createCanvas(1152, 576).getContext('2d');
+    ctx.translate(0, 576);
+    ctx.rotate(-Math.PI / 2);
+    ctx.drawImage(image, 0, 0);
+    const ink = (x, y) => ctx.getImageData(x, y, 1, 1).data[0] === 0;
+    expect([514, 535, 555, 576, 596, 617, 637].map(x => ink(x, 310)))
+      .toEqual([true, false, true, false, true, false, true]);
+    expect([ink(540, 230), ink(576, 228), ink(612, 230), ink(576, 368)])
+      .toEqual([true, false, true, true]);
     return true;
   } };
   const printer = new MarketPrinter({ printerRegistry: { resolve: () => device } });

@@ -434,7 +434,8 @@ it('validates real numerical quotes, purchase intents and route-specific service
   f.printing.fail = true;
   expect(await f.invoke('post', market + '/parent/reprint/' + issued.certificate.id, market + '/parent/reprint/{id}',
     { parentIntentId: parentProof.id }, 502)).toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
-  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
+  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(26);
+  expect(f.rt.money.instruments()[issued.certificate.id].state).toBe('issued');
   expect(f.printing.attempts).toBe(4);
 });
 
@@ -564,7 +565,12 @@ it('denies a teacher initiating withdrawal from a funded learner wallet before c
   expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
   expect(f.printing.attempts).toBe(0);
   f.actor('kid');
-  await f.call.post(market + '/intents').send(withdrawal).expect(200);
+  const { currency, usd, usdPerCoin, expiresAt } = await f.invoke('get',
+    market + '/cash-out/quote?person=kid&coins=4', market + '/cash-out/quote');
+  const cashOutQuote = { currency, usd, usdPerCoin, expiresAt };
+  const opened = await f.invoke('post', market + '/intents', market + '/intents',
+    { ...withdrawal, details: { coins: 4, cashOutQuote } });
+  expect(opened.quote).toEqual(cashOutQuote);
 });
 
 it('checks event grants, cursor binding and committed deltas at the mounted route', async () => {

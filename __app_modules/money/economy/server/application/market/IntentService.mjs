@@ -152,7 +152,7 @@ export class IntentService {
         case 'deposit-rollover': out = await this.#savings.setRollover(d.depositId, intent.owner, d.rollover); break;
         case 'buy': out = await this.#savings.buy({ person: intent.owner, assetId: d.assetId, amount: d.amount, intentId: intent.id, authorizedBy }); break;
         case 'sell': out = await this.#savings.sell({ person: intent.owner, positionId: d.positionId, units: d.units ?? null, intentId: intent.id, authorizedBy }); break;
-        case 'cash-out': out = await this.#money.cashOut({ person: intent.owner, coins: d.coins, intentId: intent.id, authorizedBy }); break;
+        case 'cash-out': out = await this.#money.cashOut({ person: intent.owner, coins: d.coins, quote: intent.quote, intentId: intent.id, authorizedBy }); break;
         case 'cash-in':
           // Real money in is recorded by an admin: only an intent the parent
           // route opened (createdByParent, set server-side) may mint coins.
