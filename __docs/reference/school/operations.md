@@ -51,20 +51,19 @@ Rule each item; ruling the last one grades and settles the session:
 ```bash
 node tools/cli/school.mjs ops review
 node tools/cli/school.mjs ops review-resolve ses_123 --item north-dakota-statehood \
-  --verdict correct --note "two marks, one right" --teacher kckern --apply
+  --verdict correct --note "two marks, one right" --teacher parent1 --apply
 ```
 
 `--verdict` is `correct`, `incorrect`, or `void`; `void` requires `--note`,
 because the child sees that question missing from their score. The hourly
-`school.teacher-nudge` push is meant to surface this queue; it failed on every
-run until 2026-09-25 (`Invalid notification category: "school"`).
+`school.teacher-nudge` push surfaces this queue.
 
 ## Answer-sheet identity rollout and incident recovery
 
 Audit the production allocation directory before enabling holds:
 
 ```bash
-node cli/school/answer-sheet-audit.mjs audit \
+node __app_modules/learning/school/cli/answer-sheet-audit.mjs audit \
   --directory /path/to/household/school/artifacts/print/cards
 ```
 
@@ -77,7 +76,7 @@ multi-card, stale-live, and ambiguity findings block enforcement.
 Legacy lineage can be planned without writing:
 
 ```bash
-node cli/school/answer-sheet-audit.mjs backfill \
+node __app_modules/learning/school/cli/answer-sheet-audit.mjs backfill \
   --directory /path/to/household/school/artifacts/print/cards
 ```
 
@@ -89,7 +88,7 @@ Ancient or ambiguous records require an explicit, attributed reconciliation;
 the CLI never guesses delivery:
 
 ```bash
-node cli/school/answer-sheet-audit.mjs reconcile \
+node __app_modules/learning/school/cli/answer-sheet-audit.mjs reconcile \
   --directory /path/to/cards \
   --card 8684155 --record 'document@rev:v0:22-27' \
   --delivery-state delivered --generation 3 --predecessor 4071314 \
@@ -140,9 +139,9 @@ The command prints a link and mints nothing:
   "learnerId": "learner3",
   "subject": "arts",
   "continueToday": false,
-  "link": "eyJsZWFybmVySWQiOiJtaWxvIiwic3ViamVjdCI6ImFydHMifQ",
-  "url": "http://localhost:3111/school/launch-preview/eyJsZWFybmVySWQiOiJtaWxvIiwic3ViamVjdCI6ImFydHMifQ",
-  "api": "http://localhost:3111/api/v1/school/self-service/preview/eyJsZWFybmVySWQiOiJtaWxvIiwic3ViamVjdCI6ImFydHMifQ",
+  "link": "eyJsZWFybmVySWQiOiJsZWFybmVyMyIsInN1YmplY3QiOiJhcnRzIn0",
+  "url": "http://localhost:3111/school/launch-preview/eyJsZWFybmVySWQiOiJsZWFybmVyMyIsInN1YmplY3QiOiJhcnRzIn0",
+  "api": "http://localhost:3111/api/v1/school/self-service/preview/eyJsZWFybmVySWQiOiJsZWFybmVyMyIsInN1YmplY3QiOiJhcnRzIn0",
   "mints": "nothing"
 }
 ```
@@ -233,45 +232,45 @@ hardware-simulation surface. Use simulation for scenarios; use `ops status` and
 ```bash
 # Preview an assignment write
 node tools/cli/school.mjs ops assign learner3 \
-  --file plan.yml --teacher kckern
+  --file plan.yml --teacher parent1
 
 # Apply enrollment
 node tools/cli/school.mjs ops enroll learner3 \
   --syllabus come-follow-me-ot-2026-lower \
-  --teacher kckern --apply
+  --teacher parent1 --apply
 
 # Rebuild a frozen enrollment snapshot
 node tools/cli/school.mjs ops rematerialize learner3 \
   --syllabus come-follow-me-ot-2026-lower \
-  --teacher kckern --apply
+  --teacher parent1 --apply
 
 # Resolve a ghost session explicitly
 node tools/cli/school.mjs ops abandon ses_123 \
   --learner learner3 --reason "worksheet lost" \
-  --teacher kckern --apply
+  --teacher parent1 --apply
 
 # Preview, then dispatch one durable agenda print
 node tools/cli/school.mjs ops agenda-dispatch learner3 \
-  --teacher kckern
+  --teacher parent1
 node tools/cli/school.mjs ops agenda-dispatch learner3 \
-  --teacher kckern --idempotency-key agenda-learner3-20260824 --apply
+  --teacher parent1 --idempotency-key agenda-learner3-20260824 --apply
 
 # Preview, then append a grade correction (never overwrite machine evidence)
 node tools/cli/school.mjs ops grade-adjust ses_123 \
   --percent 92 --reason "scanner read an erased bubble" \
-  --teacher kckern
+  --teacher parent1
 node tools/cli/school.mjs ops grade-adjust ses_123 \
   --percent 92 --reason "scanner read an erased bubble" \
-  --teacher kckern --base-revision 7 --apply
+  --teacher parent1 --base-revision 7 --apply
 
 # Other dry-run-first repair lanes
 node tools/cli/school.mjs ops grade-retract ses_123 --adjustment adj_1 \
-  --reason "correction applied to wrong session" --teacher kckern
+  --reason "correction applied to wrong session" --teacher parent1
 node tools/cli/school.mjs ops regrade science/sample-science/01-checkpoint \
   --from-day 2026-08-01 --to-day 2026-08-24 --reason "bank answer-key correction" \
-  --teacher kckern
+  --teacher parent1
 node tools/cli/school.mjs ops reassign assessment_123 --from learner3 --to learner4 \
-  --day 2026-08-24 --teacher kckern
+  --day 2026-08-24 --teacher parent1
 ```
 
 Without `--apply`, commands either call a server preview endpoint or print the

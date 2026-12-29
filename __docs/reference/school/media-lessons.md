@@ -1,11 +1,9 @@
 # Media lessons with comprehension checkpoints
 
-> **Status:** built on `feature/media-lesson-checkpoints`, 2026-08-27. Not yet run
-> on the living-room TV, and **not yet reachable in production even once the code
-> deploys** — three data edits have to be applied by hand, in the order §10
-> describes. Design: `ops:docs/superpowers/specs/2026-08-27-media-lesson-checkpoints-design.md`
+> Design: `ops:docs/superpowers/specs/2026-08-27-media-lesson-checkpoints-design.md`
 > (the authority on *why the shape is this shape*); this document is the authority
-> on *behaviour* and on the contracts other code has to keep.
+> on *behaviour* and on the contracts other code has to keep. A household turns the
+> feature on with the three data edits in §10.
 
 A course can assign a video or an audio lesson that plays on the living-room TV
 and **stops at authored positions to ask comprehension questions** — not "are you
@@ -29,7 +27,7 @@ nothing.
 | 2 | A child scans their personal card, or types the agenda's six-digit code into the school-room Portal. | `ResolveScanAction` / `RunSelfServiceAction` |
 | 3 | Either path calls **`DispatchMedia`** with the session id (and, from the panel, the card's own `selfService.mediaSurface` as `target`; the scan path passes none and takes the single child-selectable target). | `usecases/DispatchMedia.mjs` |
 | 4 | `DispatchMedia` re-resolves the unit, records `media_dispatched`, and calls the playback port. | |
-| 5 | **`ScreenPlaybackAdapter`** wakes the room's screen, waits (briefly) for a live subscriber, then broadcasts `{ type: 'lesson.open', sessionId, learnerId }` on `lesson:{location}` — plus the port's own `dispatched` frame on `school-playback`. | `1_adapters/hardware/playback/ScreenPlaybackAdapter.mjs` |
+| 5 | **`ScreenPlaybackAdapter`** wakes the room's screen, waits (briefly) for a live subscriber, then broadcasts `{ type: 'lesson.open', sessionId, learnerId }` on `lesson:{location}` — plus the port's own `dispatched` frame on `school-playback`. | `__backend/src/1_adapters/hardware/playback/ScreenPlaybackAdapter.mjs` |
 | 6 | The already-mounted `school-lesson` widget hears it and fetches its snapshot: `GET /api/v1/school/lesson/:sessionId`. | `MediaLessonScreen.jsx` / `useMediaLessonSession.js` |
 | 7 | It paints a curtain (the child's face, their name, the lesson title), then mounts `Player` in the screen's overlay slot. | |
 | 8 | The playhead crosses an uncleared checkpoint → the gate blocks → the element pauses → the question card mounts. | `useCheckpointGate` → `useMediaGate` → `CheckpointQuizOverlay` |
@@ -50,16 +48,21 @@ It is announced once, after the event is stored; a failure logs
 `school.media.broadcast-failed` and the completion stands. The questions'
 settle later announces `work-complete` ("Lesson done!").
 
-The design sketched a dedicated
-`OpenMediaLessonSession`; what shipped reads the existing session instead
-(`ReadLessonSnapshot`).
+A unit marked `checkpointAssessment: true` has no later quiz: its checkpoints are
+the assessment, and `RecordMediaCompletion` settles it when the media ends.
 
-**It does not route through `DoNowService`.** The design proposed dispatching a
-lesson the way a `launch:`/`program:` block is dispatched, to inherit DoNow's
-occupancy and approval ladder for free. The build kept the existing §8 media leg
-instead: `DispatchMedia` → the playback port → `ScreenPlaybackAdapter`. So the only
-permission mechanism on a lesson is `child_selectable` on the target (§10.2), and
-nothing checks whether the living room is already busy.
+The widget's snapshot reads the existing work session (`ReadLessonSnapshot`).
+
+**It does not route through `DoNowService`.** The path is `DispatchMedia` → the
+playback port → `ScreenPlaybackAdapter`. So the only permission mechanism on a
+lesson is `child_selectable` on the target (§10.2), and nothing checks whether the
+living room is already busy.
+
+**A lesson can also start from the Learning Catalog.** For a lesson the learner is
+assigned, the catalog shows **Start assigned lesson**, which posts to
+`/api/v1/school/catalogs/…/lessons/:lessonId/start`. `StartCatalogMediaLesson`
+starts it only when it is what the learner's agenda offers next, and then calls the
+same `DispatchMedia`.
 
 Three things about that pipeline are easy to get wrong:
 
@@ -139,7 +142,7 @@ one breaks every saved query.
 ### The twin arithmetic
 
 `useCheckpointGate.js` (frontend) hand-copies `dueCheckpoint` and `seekCeilingFor`
-from `2_domains/school/mediaCheckpoints.mjs` (backend), because a frontend module
+from `server/domain/mediaCheckpoints.mjs` (backend), because a frontend module
 cannot import a backend domain module — the same arrangement `SUBJECT_IDS` already
 has. **The two must change together.** The backend is the authority; the copy is
 what makes the stop happen in front of the child. Three details are copied verbatim
@@ -228,7 +231,7 @@ the screen cannot fix.
 
 ## 5. Routes, and why the status codes are what they are
 
-Mounted at `/api/v1/school/lesson` (`4_api/v1/routers/mediaLesson.mjs`). Four
+Mounted at `/api/v1/school/lesson` (`server/api/mediaLesson.mjs`). Four
 routes, one caller: the `school-lesson` widget, through `schoolApi`.
 
 | Route | Purpose |
@@ -256,7 +259,7 @@ answer:  graded 200 · already_cleared 200 · invalid_answer 400 · unknown_chec
          unknown_item 404 · not_playing 409 · not_gated 409 · unknown_session 410 · ungradable 422
 
 ended:   completed 200 · already_completed 200 · not_playing 409
-         checkpoints_outstanding 409 · unknown_session 410 · uncorrelated 410
+         checkpoints_outstanding 409 · settlement_unavailable 503 · unknown_session 410 · uncorrelated 410
 
 snapshot: ok 200 · unknown_session 410
 ```
@@ -341,7 +344,7 @@ construction, so `statesAccepting('checkpoint_cleared')` answers with the empty 
 and gating on it would refuse every clear the use case could make.
 
 **Retry until correct.** A wrong answer costs nothing durable and leaves the item
-answerable. That is this use case's policy, not the grader's: `2_domains/school/
+answerable. That is this use case's policy, not the grader's: `server/domain/
 grading.mjs` stays policy-free, and the panel path (one shot) and the OMR path (mark
 once, a grown-up may override) sequence the same grader differently. Retrying is
 what makes *watch it again* work — self-selecting remediation only beats guessing if
@@ -522,21 +525,15 @@ is still perfectly well authored.
 | HTTP door | `__app_modules/learning/school/server/api/mediaLesson.mjs` |
 | Playback target | `__backend/src/1_adapters/hardware/playback/ScreenPlaybackAdapter.mjs` |
 | Composition | `__app_modules/learning/school/server/composition/schoolLifecycle.mjs`, `__backend/src/app.mjs` (search `Gated media lessons`) |
-| Widget registration | `frontend/src/composition/screens/widgets/builtins.js` → `school-lesson` |
+| Widget registration | `__app_modules/learning/school/manifest.yaml` → `school-lesson` (generated into `frontend/src/composition/generated/widgets.mjs`) |
 
 ---
 
-## 10. Deployment ordering — read before touching any data file
+## 10. Setting it up
 
-**`data/` is a Dropbox-synced tree shared with production. A data edit is live on
-prod the moment it syncs — before the code that reads it deploys.** All three edits
-below must therefore be applied **after** the code ships, by hand, in that order.
-Applying them early does not break the house, but it does put configuration in front
-of a build that cannot honour it: the widget name resolves to nothing, and the
-target list builds a playback adapter whose broadcast no screen is listening for.
-
-**School config is cached at startup.** After editing `school.yml`, the container
-needs a restart before anything reads it.
+Three data edits, in this order. **`data/` is shared with production, so a data
+edit is live as soon as it syncs.** School config is cached at startup: after
+editing `school.yml`, restart the container before anything reads it.
 
 ### 10.1 Mount the widget
 
@@ -617,8 +614,8 @@ line at startup means 10.2 did not take.
   without warning.
 - **No per-checkpoint policy variation.** Retry-until-correct is the only policy;
   the schema leaves room and nothing reads it.
-- **No menu-browsed lesson entry.** A lesson arrives only by dispatch; you cannot
-  start one from the TV itself.
+- **No lesson menu on the TV itself.** A lesson starts from a scan, a code, or the
+  Learning Catalog.
 - **No durable playhead.** Resume is derived (§5). `sessionEvents.mjs` says a future
   need for the observed playhead gets its own unambiguous `positionSeconds` event —
   no such event exists.

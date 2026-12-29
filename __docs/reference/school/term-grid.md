@@ -10,7 +10,7 @@ one tappable thing on a panel board); a tap anywhere, its close button, or 30
 seconds closes it. It draws from the term the card already holds — no extra
 read — and a card whose term failed to load has no door.
 
-`DayGrid` (`School/shared/dayGrid`) can still lay the whole term out as a
+`DayGrid` (`browser/shared/dayGrid`) can still lay the whole term out as a
 GitHub-style grid: seven rows (Monday at the top, Sunday at the bottom), one
 column per week, one square per study day, coloured by how the day went, with
 an optional eighth row holding one square per week for week-level work.
@@ -26,7 +26,7 @@ an optional eighth row holding one square per week for week-level work.
 
 The reading streak wall on the living-room screen is the same object turned
 ninety degrees (weeks as rows, counts shown). One layout function
-(`School/shared/dayGrid`) draws both; judging stays with the domain that owns
+(`browser/shared/dayGrid`) draws both; judging stays with the domain that owns
 the days.
 
 ## How a past day is judged
@@ -62,7 +62,7 @@ A tier day that still asked for work (scripture on a stay-home day) reads
 Each row also carries `dayOff: {tier, label} | null`, read straight from the
 household calendar for that study day, so a replayed row and a live one agree
 by construction and the grid can name the square ("Veterans Day"). The ladder
-is versioned (`VERDICT_VERSION`, now 2, since `day_off` was added); bumping it
+is versioned (`VERDICT_VERSION`, 2); bumping it
 recomputes every cached row.
 
 **Config is not versioned.** Editing a course, a schedule or an enrollment
@@ -143,13 +143,11 @@ exposes the value it already produced as `householdSchedule`. Every surface that
 asks whether anyone was asked to work that day is handed that same object —
 the daily agenda, the term grid, and `ReadingApiService` for the streak wall.
 
-That is a consistency fix, not a performance one. `ReadingApiService` briefly
-had its own read of the raw config block, which meant the house held two
-independent readings of when it is on vacation and nothing that would notice if
-they ever diverged — and because an invalid schedule fails open with no
-complaint, neither path would have raised one either. The wall and the printed
-agenda cannot judge Christmas differently now, because there is only one
-judgement. (`validateSchedule` is idempotent by construction, so a schedule
+Never read the raw config block a second time. Two independent readings of when
+the house is on vacation could diverge with nothing to notice it, because an
+invalid schedule fails open with no complaint. With one reading, the wall and
+the printed agenda cannot judge Christmas differently.
+(`validateSchedule` is idempotent by construction, so a schedule
 that has already been normalized survives a second pass unchanged.)
 
 ## The term
@@ -171,7 +169,7 @@ learner voids everyone's) or 15 minutes, whichever comes first — so the board'
 5-minute poll is a cache read. They are also shared in
 memory from the moment one read starts them, so concurrent reads and the
 earnings roster's per-learner reads project each live day once rather than
-waiting for the queued cache write); older days are
+waiting for the queued cache write. Older days are
 served from the file and recomputed in the background only when missing,
 stale-versioned or a fault whose retry is due — the read returns
 `unknown / pending` for those until they are written.

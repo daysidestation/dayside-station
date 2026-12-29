@@ -44,8 +44,8 @@ adjustment with author, reason, timestamp, and base revision; it never edits the
 machine result. The effective grade is the machine grade folded through active
 adjustments in order. Retraction is another append-only event, so both the
 superseded correction and the reason for undoing it remain visible. Previewing
-an adjustment or retraction is side-effect free; applying it requires a
-resource-scoped fresh-confirmation grant and rejects stale revisions.
+an adjustment or retraction is side-effect free; applying it requires a listed
+teacher (`TeacherGate`) and rejects stale revisions.
 
 A pass unlocks progression. A needs-remediation outcome preserves the retry.
 Unattempted work is not a zero. Reward settlement is separate: a result can
@@ -90,11 +90,10 @@ Teacher session inspection shows machine grade, effective grade, the complete
 correction/retraction ledger, session events, and durable print-artifact
 lineage together. Grade adjustments and retractions are both preview-first.
 Issued PDF regenerates the recorded worksheet through the current rendering
-engine; **Prepare postview PDF** requires a fresh artifact-scoped confirmation,
-renders that projection against the linked
-session evidence, and exposes only a temporary browser blob URL. This is the
-preferred repair surface because the operator can see the evidence being
-preserved before applying a change.
+engine; **See the marked sheet** renders that projection against the linked
+session evidence (`GET /api/v1/school/teacher/artifacts/:artifactId/postview.pdf`).
+This is the preferred repair surface because the operator can see the evidence
+being preserved before applying a change.
 
 See [progress and reporting](./progress-and-reporting.md) for how this evidence
 becomes course grades, milestones, and report cards.

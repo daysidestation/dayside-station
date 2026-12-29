@@ -43,14 +43,13 @@ question that consumes no row prints no number at all — two numbering systems
 on one page is exactly the sheet-to-card confusion the design exists to
 prevent).
 
-For enrollment-issued work, a settled card is currently reused at its next
-untouched row until row 50. A lesson that would cross row 50 starts a new card;
-completed rows are not reclaimed. Continuation worksheets say **REUSE THE SAME
-ANSWER SHEET** and print the exact row range so a learner does not consume
-another physical sheet unnecessarily. The allocation model can already attach
-several documents to one card across subjects and courses; the current issuing
-policy merely waits for the previous allocation to settle. The configurable
-many-to-one policy is specified in [§5.1](#51-configurable-answer-sheet-reuse).
+For enrollment-issued work, a learner's card is reused at its next untouched row
+until row 50. A lesson that would cross row 50 starts a new card. Completed rows
+are not reclaimed; only a window that never reached paper (`vacated`) can be
+issued again. Continuation worksheets say **KEEP USING THE SAME ANSWER SHEET** and
+print the exact row range so a learner does not consume another physical sheet
+unnecessarily. Several live worksheets, across subjects and courses, can share one
+card (the default policy, `until_full`). The policy is configurable: see [§5.1](#51-configurable-answer-sheet-reuse).
 
 ---
 
@@ -213,7 +212,7 @@ against exactly what it printed.
 
 **TeX pre-flight.** Before the write, `PublishPrintDocument` renders every
 inline `$…$` in the published document through the same MathJax the sheet
-renderer uses (`1_rendering/school/documents/texLint.mjs`, `lintTex`) and
+renderer uses (`server/rendering/documents/texLint.mjs`, `lintTex`) and
 refuses the publish with `INVALID_DOCUMENT_TEX` if any segment fails. The
 lint recognises exactly the spans `measure.mjs` would hand to MathJax (shared
 grammar in `inlineGrammar.mjs`; a `$x$` inside bold, code or a cloze passage
@@ -221,8 +220,7 @@ is literal to both). Publish runs before card allocation in the issue path,
 so a bank's TeX error is a refusal ahead of the ledger, not a failure at the
 printer after the learner's rows are claimed. Authoring note: in a JavaScript
 string a TeX `\_` must be written `\\_` — `'\_\_\_'` reaches the bank as
-`___` and MathJax reads a bare underscore as a subscript (the 2026-09-15
-mastery-bank incident). The elementary-math generator's bank audit runs the
+`___` and MathJax reads a bare underscore as a subscript. The elementary-math generator's bank audit runs the
 same lint, so a regenerated course cannot carry one.
 
 ### Enrollment-issued worksheet instances
@@ -240,7 +238,7 @@ bank edits cannot change paper already issued or its grading key.
 `itemIds` is the only correct denominator, and the only correct list of
 questions a grown-up can still be asked to mark. `SubmitPaperWork` and
 `GradeSubmission` both read it via `worksheetInstanceRoster()`
-(`2_domains/school/questionBankV2.mjs`), taking `itemIds` as authoritative and
+(`server/domain/questionBankV2.mjs`), taking `itemIds` as authoritative and
 `questions[].itemId` only as a repair fallback. Reading the live bank back
 instead scored a perfect ten-question paper out of however many items the bank
 holds today, and queued the never-printed remainder as work nobody could ever
@@ -414,8 +412,8 @@ plus a separately labeled postview that overlays later grades/corrections.
 Server-side reprint uses the same runtime projection and records its dispatch
 receipt under the original artifact id.
 
-Postview is a derived view and requires a one-use
-teacher grant scoped to `artifact.postview` plus that artifact id. Its presence
+Postview is a derived view, read at
+`GET /api/v1/school/teacher/artifacts/:artifactId/postview.pdf`. Opening it
 cannot mutate the artifact recipe or the session evidence.
 
 ## 4. Rendering: varieties, keys, variants
@@ -461,8 +459,8 @@ CSS-style family list — `'... "Roboto Condensed", "Noto Sans KR"'` — which
 node-canvas resolves per-glyph the way a browser does, so Latin still draws
 in Roboto Condensed and a Hangul run falls through to Noto Sans KR in the
 same string. This is what keeps a card-ladder agenda card's deck title from
-printing tofu (fixed 2026-09-23; `DocumentReceiptRenderer.hangul.render.test.mjs`
-covers it) — the two rendering targets had drifted, and adding a script to
+printing tofu (`DocumentReceiptRenderer.hangul.render.test.mjs`
+covers it). The two rendering targets are separate: adding a script to
 one does not add it to the other.
 
 **Which archetypes get alternating gutters — and what actually prints.** The
@@ -524,7 +522,7 @@ Two **varieties** exist at the request level:
 
 - **`omr`** — card-backed. The sheet carries a compact outlined **Student
   No.** identity box in the same top row as Name and Date. A continuation adds
-  `REUSE THE SAME ANSWER SHEET · ROWS 7–12` above the same number. It prints
+  `KEEP USING THE SAME ANSWER SHEET · ROWS 7–12` above the same number. It prints
   **no on-page bubbles**: the student reads the sheet and marks the physical
   answer sheet.
 - **`hand`** — hand-graded. Bubbles print on the page; no card, no
@@ -676,9 +674,8 @@ Rules the record system holds to:
 ### 5.1 Configurable answer-sheet reuse
 
 `Student No.` identifies one **physical answer sheet**, not one document,
-course, subject, or work session. Internally this identity should be treated as
-an `answerSheetId` even though the printed label remains `Student No.` to match
-the purchased form. A worksheet instance remains independently identifiable by
+course, subject, or work session. In code it is the `cardId`; the printed label
+is `Student No.` to match the purchased form. A worksheet instance remains independently identifiable by
 its immutable document/allocation record.
 
 This makes the relationship intentionally many-to-one:
@@ -812,9 +809,7 @@ multi-marks, records `manual-wrong-card-reassignment` with the exact row map,
 and quarantines the accidentally marked source rows until verified erased or
 superseded by a clean reprint.
 
-For `school_day`, reuse is compared in the household's local timezone. A future
-agenda-batch reservation may reserve all advertised ranges together so print
-order cannot change them. For `until_full`, the allocator may append
+For `school_day`, reuse is compared in the household's local timezone. For `until_full`, the allocator may append
 work as it is issued, but the same atomic reservation rule applies. The agenda
 may therefore point several course worksheets at one answer sheet while every
 worksheet and result receipt still carries enough identity and row information
@@ -904,7 +899,7 @@ summary) and `X-School-Print-Warnings` headers. This GET is a **plain proof
 render**, safe to bookmark, refresh, and share a link to — repeating it never
 mutates anything.
 
-**Card-minting renders are `POST /print/render`, not the GET (punch 5b).**
+**Card-minting renders are `POST /print/render`, not the GET.**
 Minting or spending a card is a mutation, and a mutation does not belong on a
 GET, whose URL lands in browser history, proxy access logs, and `Referer`
 headers. The GET 400s
@@ -1044,8 +1039,7 @@ record — recover with `release-card`. Accepted at household scale.
   false pass.
 
 `node tools/cli/barcode-scan-sim.cli.mjs proof <learnerId> <courseId> --out <directory>`
-is the file-only lifecycle proof (formerly `school.mjs sim`,
-generalized and folded into this file — see that CLI's own header comment). It
+is a file-only lifecycle proof (`school.mjs sim` is another). It
 builds the learner's real agenda, scans the agenda QR, issues and renders the
 enrollment-bound worksheet, submits a perfect simulated card scan, renders the
 thermal result receipt, scans its next-lesson QR, and verifies answer-sheet
@@ -1101,10 +1095,11 @@ is a journey, and it cost a row on paper a child reads at a glance. The rule
 keys on the row's `scope`, not on the total alone, because a one-lesson UNIT
 bar is a different statement — "0 of 1" there is a real not-yet — and a
 producer that names no scope keeps its bar rather than losing one to a rule it
-never opted into. It lives in `progressRows.mjs` beside the past/present/future
-rule, for the reason that file already gives: the raster renderer and the
-thermal text renderer were each filtering rows privately, which is how two
-surfaces a child sees minutes apart come to disagree.
+never opted into. It lives in
+`__capabilities/printing/server/domain/progressRows.mjs` beside the past/present/future
+rule, for the reason that file already gives: if the raster renderer and the
+thermal text renderer each filter rows privately, two surfaces a child sees
+minutes apart come to disagree.
 
 **Every thermal surface draws the same progress bar**, from one function, with
 one set of theme values. An outlined track makes the empty remainder visible —
@@ -1282,7 +1277,7 @@ grading_hook:
 ```
 
 Presence of `script` is the entire enable switch — no `enabled` flag, no
-score bands, no throttle knob. With no Home Assistant gateway configured at
+score bands. With no Home Assistant gateway configured at
 all, or with `grading_hook` absent from `school.yml`, the hook never fires
 and the scan consumer runs exactly as it did before this existed.
 
@@ -1356,10 +1351,7 @@ error **or** a returned `{ok:false, error}` — the real
 token, or a missing domain/service all come back as `{ok:false, error}`, with
 no network call made in the last case. The adapter checks `result.ok` and
 throws internally when it's falsy, so both shapes land in the same inner
-`catch` and both count toward the breaker identically. (Before this was
-fixed, only a thrown error counted — a gateway that only ever returns
-`{ok:false}`, which is what the real one does, could never open the breaker
-at all, and every one of its failures logged as a `fired` success.)
+`catch` and both count toward the breaker identically.
 
 A circuit breaker opens after 5 consecutive gateway failures and backs off
 exponentially (capped at 60s). Mechanically, a success does **not** reset
@@ -1367,12 +1359,13 @@ exponentially (capped at 60s). Mechanically, a success does **not** reset
 next attempt back in), and if that next attempt succeeds, `failureCount`
 zeroes; `backoffUntil` itself is never explicitly reset by a success, it is
 just already in the past by the time the next failure (if any) would
-recompute it. There is no deduplication and no throttle — two learners each
+recompute it. There is no deduplication, and no throttle unless the block sets
+`cooldownMinutes` (one call per window; leave it out for grading) — two learners each
 scoring 83% both deserve their own light, and three children scanning in
 succession must all fire, so nothing here collapses or drops a repeat.
 
 Adapter-side logs: `school.grading_hook.fired` (script + result), `.skipped`
-(reason `not_configured` or `backoff`), `.failed`, `.circuit_open`, and
+(reason `not_configured`, `backoff` or `cooldown`), `.failed`, `.circuit_open`, and
 `.error` for a config-load failure — distinct from `.failed` because it never
 touches the gateway or the breaker.
 
@@ -1427,9 +1420,9 @@ work produces.
 no work session behind a purely printed (non-tracked) sheet, so grouping them
 into "one assessment" falls back to the scanned card's own record id rather
 than treating each graded row as its own singleton — the same grouping
-`buildRecentScores` already gives a session-backed quiz. Before this, two
-attempts scanned off the same card with no session landed as two separate
-one-question assessments in recent scores instead of one multi-row sheet.
+`buildRecentScores` already gives a session-backed quiz. So two
+attempts scanned off the same card with no session are one multi-row sheet in
+recent scores.
 
 **The session bridge.** A tracked quiz's allocation record carries its work
 session, so a complete scan advances the session the same way every other
@@ -1441,7 +1434,7 @@ and the real attempt ids. Two things hold it back on purpose:
 - **Anything a machine cannot honestly grade goes to a person first.**
   Machine-graded rows land in the review queue as *resolved* engine verdicts
   (the durable per-item verdict sheet) — including a double-mark the bounded
-  eraser-leniency rule credited (§5.4), resolved as `gradedBy:
+  eraser-leniency rule credited (§5), resolved as `gradedBy:
   'engine-leniency'` so it stays distinguishable from an outright single-mark
   verdict. Every OTHER ambiguous double-mark and write-on question (short
   answer / essay — top-level or inside an inset) is queued *pending*, and the
@@ -1466,7 +1459,7 @@ same physical answer sheet when rows remain.
 
 ### 8.1 Every feed prints a slip
 
-A scan has two messengers, and since 2026-09-15 both always speak:
+A scan has two messengers, and both always speak:
 
 - **The panel** (`useScanCeremony.js`) shows a short-lived toast per outcome
   (`scan-graded`, `scan-rows-incomplete`, `scan-not-recorded`, `scan-review`,
@@ -1474,7 +1467,8 @@ A scan has two messengers, and since 2026-09-15 both always speak:
 - **The thermal printer** prints a receipt for a graded sheet
   (`resultDocument`, via `CloseSessionOutcome`) — and, for every other
   outcome, a **notice slip** (`scanNotices.mjs`, `scanNoticeDocument`)
-  printed by the scan consumer through the same `ReceiptPrinting` port the
+  printed by the scan consumer through the same `ReceiptPrinting` port
+  (`__capabilities/printing/server/application/`) the
   scan-action path uses. The slip says what the panel says, on paper that
   does not disappear: the sheet's published title, how many rows are
   answered, the exact rows still empty or double-marked (numbered as the
@@ -1511,8 +1505,8 @@ true, and read by the child as "done". Two invariants now hold:
   announces `scan-scored` with `{title, correctCount, totalCount,
   missedRows}`, and the slip prints `TITLE — 8 / 10` plus the rows to look at
   again; a sheet with empty or double-marked rows gets `scan-rows-incomplete`
-  instead. Before 2026-10-10 both fell through to the `scan-not-recorded`
-  backstop, which told a child on his first feed of a 10/10 sheet that
+  instead. Neither may fall through to the `scan-not-recorded`
+  backstop, which would tell a child on the first feed of a 10/10 sheet that
   "everything on it was already marked". Logged as
   `school.print.scan-scored-sessionless`.
 
@@ -1755,7 +1749,7 @@ included: `teacher=1` renders it with no secret. That is an accepted trade at
 household scale — the key lives where a grown-up asks for it, and a child who
 went looking could as easily read a sibling's marked sheet. Card-minting
 renders (`freshCard=`/`card=`, and a key combined with either) go to
-`POST /print/render`'s JSON body (punch 5b) because that render mutates state,
+`POST /print/render`'s JSON body because that render mutates state,
 and a mutation belongs in a body, not a URL.
 
 Known, accepted limits (each was reviewed, not overlooked):
@@ -1784,7 +1778,7 @@ Known, accepted limits (each was reviewed, not overlooked):
 | Stores | `__app_modules/learning/school/server/adapters/documents/` — document repository (two roots: `sourceDirectory` = the catalog shelf; `directory` = the artifact root holding `published/` + `derived-banks/`), allocation store (`allocations/`) |
 | PDF rendering | `__app_modules/learning/school/server/rendering/documents/` — workbook theme, measure/place, draw, furniture |
 | API | `__app_modules/learning/school/server/api/school.mjs` → `GET /api/v1/school/print/*` (proof renders + card lookup) and `POST /api/v1/school/print/render` (card-minting renders) |
-| Scan wiring | `__app_modules/learning/school/server/composition/schoolPrintScanConsumer.mjs` |
+| Scan wiring | `__app_modules/learning/school/server/application/workflows/SchoolPrintScanConsumer.mjs`, composed in `server/composition/schoolPrintScanConsumer.mjs` |
 | CLI | `tools/cli/school.mjs docs` |
 | Content (sources) | `data/content/school/catalog/documents/` — hand-authored, by taxonomy path (CLI: `--source-root`) |
 | Content (artifacts) | `data/content/school/print-documents/` — `published/`, `derived-banks/`, `allocations/` only (CLI: `--content-root`) |
