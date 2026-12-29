@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -38,6 +38,19 @@ it('holds each installed permission once, in files below the public tree limit',
   const ids = readBaseline().permissions.map(row => row.id);
   expect(new Set(ids).size).toBe(ids.length);
   for (const name of readdirSync(BASELINE_DIR)) expect(statSync(join(BASELINE_DIR, name)).size, name).toBeLessThan(100 * 1024);
+});
+
+it('requires usable permission arrays and gap entries in the local baseline', ({ onTestFinished }) => {
+  const directory = mkdtempSync(join(tmpdir(), 'contract-baseline-'));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, 'a.json');
+  for (const row of [null, { id: 'a.read', effects: ['read'] }, { ...permission('a.read', 'a'), effects: {} }]) {
+    writeFileSync(file, JSON.stringify([row]));
+    expect(() => readBaseline(directory)).toThrow('Invalid reviewed baseline file');
+  }
+  rmSync(file);
+  writeFileSync(join(directory, '_gaps.json'), '{}');
+  expect(() => readBaseline(directory)).toThrow('Invalid reviewed baseline file');
 });
 
 it('reports no baseline for a commit that predates this layout', () => {

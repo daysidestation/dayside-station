@@ -127,12 +127,12 @@ export function previousContractsAt(ref) {
   let revision;
   try { revision = tree(ref); }
   catch { throw new Error('Cannot read previous commit. Fetch the destination commit and retry.'); }
-  // An unreadable old file is repairable. With no readable baseline, no
-  // historical gap allowance can be claimed by the candidate.
+  // Keep readable files for permission and gap checks. An incomplete
+  // snapshot cannot establish a trustworthy role comparison.
   let previousBaseline;
-  try { previousBaseline = baselineAt(revision); }
+  try { previousBaseline = readBaselineAt(revision, { historical: true }); }
   catch { return { previousBaseline: null }; }
-  if (!previousBaseline) return { previousBaseline };
+  if (!previousBaseline || previousBaseline.incomplete) return { previousBaseline };
   try {
     const { paths, read } = contractTree(revision);
     const definitions = new Map();

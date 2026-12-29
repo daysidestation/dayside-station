@@ -184,7 +184,7 @@ function reviewedRenderer(path, sourceFile, adminSource) {
     return imported(path, name, sourceFile, socketModule, './contexts/WebSocketContext.jsx', name);
   }
   if (name === 'Navigate') return imported(path, name, null, null, 'react-router-dom', name);
-  if (['OfficeRedirect', 'TVRedirect', 'SchoolDeepLinkRedirect', 'TeacherNextRedirect'].includes(name)) {
+  if (['MediaRedirect', 'OfficeRedirect', 'TVRedirect', 'SchoolDeepLinkRedirect', 'TeacherNextRedirect'].includes(name)) {
     return imported(path, name, sourceFile, redirectsModule, './routeRedirects.jsx', name);
   }
   if (name === 'AppDirectRoute' || name === 'TeacherConsoleRoute') {

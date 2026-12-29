@@ -137,6 +137,19 @@ function registrationCheckout(onTestFinished) {
   return { ...fixture, base: commit() };
 }
 
+it('candidate integrity: checks the Library redirect import at the pushed revision', ({ onTestFinished }) => {
+  const { raw, commit, push, base } = registrationCheckout(onTestFinished);
+  const shell = sourceFile(main);
+  const substituted = shell.replace('import { MediaRedirect,', "import { MediaRedirect } from './other.jsx';\nimport {");
+  expect(substituted).not.toBe(shell);
+  raw(main, substituted);
+  const broken = commit();
+  raw(main, shell);
+  const rejected = push(ref(broken, base));
+  expect(rejected.status).toBe(1);
+  expect(rejected.stderr).toContain(main);
+}, 15000);
+
 it('candidate integrity: rejects an ungenerated /study/extra registration after checkout repair', ({ onTestFinished }) => {
   const { raw, commit, push, base } = registrationCheckout(onTestFinished);
   const original = sourceFile(studyManifest);
@@ -433,6 +446,29 @@ describe('pushed caller eligibility', () => {
     expect(compare(repo, repaired, allowed).issues).toEqual([]);
     expect(repo.push(ref(repaired, changed)).stderr).toContain('baseline-expanded');
   }, 30000);
+
+  it('repairs malformed historical files while retaining only readable allowances', ({ onTestFinished }) => {
+    const repo = checkout(onTestFinished);
+    const gaps = BASELINE_DIR + '/_gaps.json';
+    const iam = BASELINE_DIR + '/iam.json';
+    repo.write(gaps, [{ key: ['missing-declaration'], count: 1 }]);
+    const repaired = repo.commit();
+    repo.write(iam, [null]);
+    const badPermission = repo.commit();
+    repo.review(['history']);
+    repo.write(gaps, {});
+    const badGaps = repo.commit();
+    for (const before of [badPermission, badGaps]) {
+      expect(compare(repo, repo.base, before)).toMatchObject({
+        issues: [], roleDeltas: [], roleComparisonUnavailable: true, reviewRequired: true,
+      });
+      const rejected = repo.push(ref(before, repo.base));
+      expect(rejected.status).toBe(1);
+      expect(rejected.stderr).toContain('Cannot read reviewed permission baseline');
+    }
+    expect(compare(repo, repaired, badPermission).issues).toEqual([]);
+    expect(compare(repo, repaired, badGaps).issues).toContainEqual(expect.objectContaining({ code: 'baseline-expanded' }));
+  }, 15000);
 });
 
 it('blocks an expanded allowance even if only the baseline changed', ({ onTestFinished }) => {
