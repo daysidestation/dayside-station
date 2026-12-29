@@ -167,6 +167,10 @@ The three IAM pages in `__capabilities/iam/api.contract.yml` inherit the Admin p
 
 If it reports `unreviewed-permission-change`, review the named permission, regenerate the baseline from a fresh inventory as shown below and commit the reviewed diff. CI still verifies actual mounts, dispatch, retired gaps and integration tests.
 
+Check `roleDeltas` when `callerKinds` changes, even if the permission ID, defaults and operations stay the same. Adding `account` can make an action available through admin, owner or a custom role pattern. Removing it can withdraw that access. A device-only or service-only addition still appears in `permissionDeltas` for review. The installed checker uses the captured actions and the push check uses the actions matched to the tip's declarations.
+
+For a historical comparison, set `API_CONTRACT_BASELINE_REF` to the previous commit's full SHA or pass `--base` to the push check. Both read that revision's declarations and reviewed baseline from Git. A declaration that omits `callerKinds` needs a verifiable action definition from the same revision. If the previous comparison is unavailable, fetch the destination commit and check its baseline, declarations and catalog. On a first push with no destination commit, the checker validates the current tip and skips historical role changes.
+
 Recapture after changing the mounted selector, action registry or manifest, then run both check modes.
 
 ```sh

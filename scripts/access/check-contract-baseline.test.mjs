@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { discover } from '../../tools/scripts/registration/read.mjs';
 import { compileRegistrations } from '../../tools/scripts/registration/cli.mjs';
@@ -63,7 +63,7 @@ function checkout(onTestFinished) {
   const push = input => spawnSync(hook, ['origin', '.'], { cwd, env, encoding: 'utf8', input });
   // The hook lives in a different checkout, as with a shared core.hooksPath.
   for (const path of [catalog, ...browserInputs, '__backend/package.json', 'scripts/access/check-contract-baseline.mjs',
-    'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-baseline.mjs',
+    'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-baseline.mjs', 'scripts/access/contract-tree.mjs',
     '__capabilities/iam/server/domain/roleGrants.mjs', ...['apiContract.schema.json', 'contractManifest.mjs', 'contractCatalog.mjs',
     'registeredDispatch.mjs', 'browserEntryContract.mjs'].map(name => '__backend/src/5_composition/access/' + name)]) {
     raw(path, sourceFile(path));
@@ -113,12 +113,14 @@ function registrationCheckout(onTestFinished) {
   const inputs = new Set([main, admin, generated, registry, launches, 'frontend/api.contract.yml',
     '__capabilities/iam/api.contract.yml']);
   const [backend] = loadContractManifests(['__backend']);
-  write('__backend/api.contract.yml', { owner: backend.owner, version: 1,
+  const backendSet = {
     operations: backend.operations.filter(row => row.action === 'access.sessions.self'),
-    permissions: backend.permissions.filter(row => row.id === 'access.sessions.self') });
+    permissions: backend.permissions.filter(row => row.id === 'access.sessions.self'),
+  };
+  write('__backend/api.contract.yml', { owner: backend.owner, version: 1, ...backendSet });
   const records = discover(root);
   for (const { path } of records) inputs.add(path);
-  const [browser] = loadContractManifests(['frontend']);
+  const [iam, browser] = loadContractManifests(['__capabilities/iam', 'frontend']);
   // Collect the compiler's entry inputs. The fixture's generated outputs are
   // the checked-in files copied below, independent of the compiler result.
   compileRegistrations(records, path => {
@@ -126,8 +128,12 @@ function registrationCheckout(onTestFinished) {
     return sourceFile(path);
   }, sourceFile(main), browser.operations);
   for (const path of inputs) raw(path, sourceFile(path));
-  write(BASELINE_DIR + '/iam.json', []);
-  write(BASELINE_DIR + '/browser.json', readBaseline().permissions);
+  // This repository contains only these three sets of permission definitions.
+  const reviewed = readBaseline().permissions;
+  for (const [name, manifest] of [['iam', iam], ['browser', browser], ['backend', backendSet]]) {
+    const ids = new Set(manifest.permissions.map(row => row.id));
+    write(BASELINE_DIR + '/' + name + '.json', reviewed.filter(row => ids.has(row.id)));
+  }
   return { ...fixture, base: commit() };
 }
 
@@ -337,6 +343,68 @@ it.for([
   expect(rejected.stderr).not.toContain('privateExample');
 }, 15000);
 
+describe('pushed caller eligibility', () => {
+  // Exercise the hook's comparison in a different checkout without changing its output.
+  function compare({ cwd }, tip, base) {
+    const module = new URL('../../' + checker, import.meta.url).href;
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { checkPushedBaseline } from ${JSON.stringify(module)};
+      const { issues, roleDeltas } = checkPushedBaseline({ ref: process.argv[1], base: process.argv[2] });
+      console.log(JSON.stringify({ issues, roleDeltas }));
+    `, tip, base], { cwd, encoding: 'utf8' });
+    expect(run.status).toBe(0);
+    return JSON.parse(run.stdout);
+  }
+
+  function grant({ write, commit }, callerKinds) {
+    const owner = '__capabilities/fixture';
+    const permission = { id: 'fixture.read', label: 'Read fixture', serviceId: 'fixture', resourceType: 'fixture',
+      scope: 'household', defaultRoles: [], effects: ['read'], sensitive: true, resolver: 'fixture' };
+    write(owner + '/api.contract.yml', { owner, version: 1, operations: [], permissions: [{ ...permission, callerKinds,
+      surfaces: ['browser'], proof: ['session', 'device', 'service'] }] });
+    write(BASELINE_DIR + '/fixture.json', [{ ...permission, authority: null, operations: [] }]);
+    return commit();
+  }
+
+  it.for(['device', 'service'])('uses the two trees for new, unchanged and switched %s grants', (kind, { onTestFinished }) => {
+    const repo = checkout(onTestFinished);
+    const restricted = grant(repo, [kind]);
+    const mixed = grant(repo, ['account', 'device']);
+    grant(repo, ['account']);
+    for (const base of [repo.base, restricted]) {
+      expect(compare(repo, restricted, base)).toEqual({ issues: [], roleDeltas: [] });
+    }
+    for (const [tip, base, gain] of [[mixed, restricted, true], [restricted, mixed, false], [mixed, repo.base, true]]) {
+      const { issues, roleDeltas } = compare(repo, tip, base);
+      expect(issues).toEqual([]);
+      expect(roleDeltas.map(row => row.role)).toEqual(['admin', 'owner']);
+      for (const delta of roleDeltas) {
+        expect(delta.reviewRequired).toBe(gain);
+        expect(delta.before.some(p => p.id === 'fixture.read')).toBe(!gain);
+        expect(delta.after.some(p => p.id === 'fixture.read')).toBe(gain);
+      }
+    }
+  }, 15000);
+
+  it('distinguishes a first push from an unverifiable historical default and missing history', ({ onTestFinished }) => {
+    const repo = checkout(onTestFinished);
+    repo.raw(catalog, 'throw new Error("privateExample");');
+    const changed = repo.commit();
+    repo.raw(catalog, sourceFile(catalog));
+    repo.write(BASELINE_DIR + '/iam.json', []);
+    const partial = repo.commit();
+    rmSync(join(repo.cwd, BASELINE_DIR), { recursive: true });
+    const missing = repo.commit();
+    expect(repo.push(ref(repo.base)).status).toBe(0);
+    for (const before of [changed, partial, missing]) {
+      const rejected = repo.push(ref(repo.base, before));
+      expect(rejected.status).toBe(1);
+      expect(rejected.stderr).toMatch(/previous|historical/i);
+      expect(rejected.stderr).not.toContain('privateExample');
+    }
+  }, 15000);
+});
+
 it('blocks an expanded allowance even if only the baseline changed', ({ onTestFinished }) => {
   const { push, commit, write, base } = checkout(onTestFinished);
   write(BASELINE_DIR + '/_gaps.json', [{ key: ['missing-declaration', 'private-example'], count: 1 }]);
@@ -364,7 +432,7 @@ it('refuses to infer a committed permission from a different authority catalog',
   expect(rejected.stderr).toContain('contract inputs');
 }, 15000);
 
-it.for([catalog, '__backend/src/5_composition/access/contractCatalog.mjs', 'scripts/access/check-api-contracts.mjs'])
+it.for([catalog, '__backend/src/5_composition/access/contractCatalog.mjs', 'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-tree.mjs'])
 ('compares a clean pushed checkout with the shared hook input %s', (path, { onTestFinished }) => {
   const { base, raw, commit, push } = checkout(onTestFinished);
   raw(path, "export const action = { id: 'admin.enter', authority: 'owner' };");

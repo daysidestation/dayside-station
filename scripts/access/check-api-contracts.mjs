@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
-import { describeRoles } from '../../__capabilities/iam/server/domain/roleGrants.mjs';
+import { describeRoles, rolePermissions } from '../../__capabilities/iam/server/domain/roleGrants.mjs';
+import { accessCallerKinds } from '../../shared/contracts/access.mjs';
 import { ActionCatalog, stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 import { isContractOwnerPath, loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
@@ -15,7 +16,8 @@ import { matchesBrowserRegistration, browserPermissionReference } from '#composi
 import { installedContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { resolveApiReference } from '#system/http/apiDocumentTraversal.mjs';
-import { BASELINE_DIR, readBaseline, readBaselineAt } from './contract-baseline.mjs';
+import { BASELINE_DIR, readBaseline } from './contract-baseline.mjs';
+import { previousContractsAt } from './contract-tree.mjs';
 
 const sort = values => [...values].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'));
 const tuple = row => [row.owner ?? null, row.surfaceId ?? null, row.channel ?? null, row.operation ?? row.mountedOperation ?? row.parentPath ?? null,
@@ -66,8 +68,28 @@ function roleChanges(before, after, syntheticRoles) {
 
 const gapAllowances = baseline => new Map((baseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
 
+// The baseline owns authority and operation membership. Only the role model
+// needs the caller list, which belongs to the action at this revision.
+function roleInput(permissions, actions, source, report) {
+  const descriptors = new Map();
+  for (const { id, callerKinds } of actions ?? []) {
+    descriptors.set(id, descriptors.has(id) ? null : callerKinds);
+  }
+  const rows = permissions.map(({ callerKinds: _ignored, ...p }) => ({ ...p, authority: authorityOf(p) }));
+  for (const { id } of rows) {
+    const kinds = descriptors.get(id);
+    if (!Array.isArray(kinds) || !kinds.length || !kinds.every(kind => accessCallerKinds.includes(kind))) {
+      report('role-comparison-unavailable', { source, action: id }, 'Missing or invalid caller kinds');
+    }
+  }
+  return rolePermissions({
+    permissions: () => rows,
+    action: id => ({ callerKinds: descriptors.get(id) }),
+  });
+}
+
 /** Only an installed inventory can establish whether an allowance has been retired. */
-export function checkReviewedBaseline({ permissions, baseline = {}, previousBaseline = baseline, syntheticRoles = [], counts }) {
+export function checkReviewedBaseline({ permissions, actions, baseline = {}, previousBaseline = baseline, previousActions, syntheticRoles = [], counts }) {
   const issues = [];
   const legacy = gapAllowances(baseline);
   const report = (code, row, detail) => issues.push({ code, ...row, detail });
@@ -82,8 +104,18 @@ export function checkReviewedBaseline({ permissions, baseline = {}, previousBase
   }
   let roleDeltas = [];
   try {
-    const withAuthority = rows => rows.map(p => ({ ...p, authority: authorityOf(p) }));
-    roleDeltas = roleChanges(withAuthority(previousBaseline.permissions ?? []), withAuthority(permissions), syntheticRoles);
+    const before = previousBaseline.permissions ?? [];
+    if (actions === undefined && previousActions === undefined) {
+      // Standalone synthetic comparisons already supply their own role inputs.
+      const withAuthority = rows => rows.map(p => ({ ...p, authority: authorityOf(p) }));
+      roleDeltas = roleChanges(withAuthority(before), withAuthority(permissions), syntheticRoles);
+    } else {
+      const current = roleInput(permissions, actions, 'current actions', report);
+      const previous = previousActions === null ? current : roleInput(before, previousActions, 'previous actions', report);
+      if (!issues.some(issue => issue.code === 'role-comparison-unavailable')) {
+        roleDeltas = roleChanges(previous, current, syntheticRoles);
+      }
+    }
   } catch (error) {
     report('invalid-role', { source: 'synthetic role definitions' }, error.message);
   }
@@ -100,7 +132,7 @@ export function checkReviewedBaseline({ permissions, baseline = {}, previousBase
   return { issues, retiredGaps, roleDeltas };
 }
 
-export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, mode = 'local', tests = {}, syntheticRoles = [], inventoryPath = null }) {
+export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, previousActions, mode = 'local', tests = {}, syntheticRoles = [], inventoryPath = null }) {
   if (!Array.isArray(inventory?.rows) || !inventory.rows.length) throw new Error('Empty API inventory');
   if (!['local', 'ci'].includes(mode)) throw new Error('Mode must be local or ci');
   const issues = [];
@@ -252,7 +284,8 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   for (const [owner, result] of Object.entries(tests)) {
     if (result.failed || result.pending || !result.passed) report('integration-tests', { owner, source: result.files.join(', ') }, false, result);
   }
-  const review = checkReviewedBaseline({ permissions: compiled.permissions ?? [], baseline, previousBaseline, syntheticRoles, counts });
+  const review = checkReviewedBaseline({ permissions: compiled.permissions ?? [], actions: inventory.actions,
+    baseline, previousBaseline, previousActions, syntheticRoles, counts });
   const { retiredGaps, roleDeltas } = review;
   for (const issue of review.issues) {
     if (issue.code === 'unreviewed-permission-change') {
@@ -401,13 +434,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!inventory.rows?.length || !Array.isArray(inventory.bindings) || !Array.isArray(inventory.actions)) throw new Error('Missing or empty installed API inventory');
     const baseline = readBaseline();
     const ref = process.env.API_CONTRACT_BASELINE_REF;
-    let previousBaseline = baseline;
+    let previous = { previousActions: null };
     if (ref && !/^0+$/.test(ref)) {
       if (!/^[a-f0-9]{40}$/.test(ref)) throw new Error('Invalid API contract baseline commit');
-      previousBaseline = readBaselineAt(ref) ?? baseline;
+      previous = previousContractsAt(ref);
     }
     const compiled = compileInventory(inventory);
-    const result = checkApiContracts({ inventory, compiled, baseline, previousBaseline, mode: values.mode, inventoryPath: values.inventory === '/tmp/api-inventory.json' ? null : values.inventory, tests: runIntegrationTests(compiled.operations ?? []) });
+    const result = checkApiContracts({ inventory, compiled, baseline, ...previous, mode: values.mode, inventoryPath: values.inventory === '/tmp/api-inventory.json' ? null : values.inventory, tests: runIntegrationTests(compiled.operations ?? []) });
     if (values.out) writeFileSync(values.out, JSON.stringify(result, null, 2) + '\n');
     for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant}${issue.action ? ` [${issue.action}]` : ''} ${issue.location} — ${issue.remediation}\n${(issue.detail?.failures ?? []).map(line => `  failed: ${line}\n`).join('')}`);
     process.stdout.write(JSON.stringify({ exitCode: result.exitCode, reviewRequired: result.reviewRequired, pureReadChanges: result.pureReadChanges, roleDeltas: result.roleDeltas, permissionDeltas: result.permissionDeltas, services: result.services }, null, 2) + '\n');
