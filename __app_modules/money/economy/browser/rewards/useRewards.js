@@ -1,0 +1,239 @@
+import { useCallback, useContext, useSyncExternalStore } from 'react';
+import { DaysideAPI } from '@/lib/api.mjs';
+import { subscribeToken } from '@/lib/auth.js';
+import { getDeviceId } from '@/lib/deviceIdentity.js';
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import { AccessSessionContext, scopedSessionKey, useAccessSession } from '@/modules/Auth/useAccessSession.js';
+import { isPublicDisplay } from '@/modules/Station/isPublicDisplay.js';
+import { stationUnavailable, watchStation } from '@/modules/Station/stationSession.js';
+import { wsService } from '@/services/WebSocketService.js';
+
+// Only mounted readers share state. URL-only caches would join identical
+// requests made under different session cookies.
+const active = new Map();
+const idle = { view: null, loading: false, error: null, events: [], refresh() {} };
+const waiting = { ...idle, loading: true };
+const validId = id => typeof id === 'string' && id.trim() !== '';
+
+function useIdentity() {
+  const auth = useContext(PublicAuthContext);
+  const admitted = useContext(AccessSessionContext);
+  const unavailable = useSyncExternalStore(watchStation, stationUnavailable);
+  const display = isPublicDisplay();
+  const ready = auth?.data && !auth.pending && !auth.error;
+  const household = ready && auth.data.sessionMode === 'scoped' ? auth.data.householdId : null;
+  // Embedded apps can be outside AuthGate.
+  const checked = useAccessSession(!display && !admitted ? household : null);
+  if (auth?.pending) return undefined;
+  if (auth && !ready) return null;
+  const device = getDeviceId();
+  if (display) {
+    if (unavailable || !ready) return null;
+    const screen = window.dayside?.deviceId || window.__DAYSIDE_DEVICE_ID;
+    if (!screen || !(household || auth.owner)) return null;
+    return ['display', household, auth.owner, screen, device, auth.data.policyRevision, auth.data.station?.revision];
+  }
+  if (!admitted && !household) return null;
+  const session = admitted ?? checked;
+  if (session.state === 'loading') return undefined;
+  if (session.state !== 'signed-in' || !session.householdId || !session.accountId || !session.personId
+      || !session.sessionId || (household && household !== session.householdId)) return null;
+  return ['account', scopedSessionKey(session), session.policyRevision, device, auth?.owner];
+}
+
+function monday(day) {
+  return /^\d{4}-\d\d-\d\d$/.test(day) && new Date(day).getUTCDay() === 1
+    && new Date(day).toISOString().startsWith(day);
+}
+
+function scopeKey(identity, options = {}) {
+  const { context = 'all', learnerId, period = 'current',
+    audience = 'participants' in options ? 'participants' : 'learnerId' in options ? 'personal' : 'household' } = options;
+  let { participants } = options;
+  if (!identity || !['all', 'school', 'fitness', 'piano', 'arcade'].includes(context)
+      || !['current', 'previous'].includes(period) && !monday(period)) return null;
+  if (audience === 'personal') {
+    if (!validId(learnerId) || participants != null) return null;
+  } else if (audience === 'participants') {
+    if (!Array.isArray(participants) || !participants.length || !participants.every(validId) || learnerId != null) return null;
+    participants = [...new Set(participants)].sort();
+  } else if (audience !== 'household' || learnerId != null || participants != null) return null;
+  return JSON.stringify({ identity, context, learnerId, participants, period, audience });
+}
+
+function get(path, params, signal) {
+  const query = new URLSearchParams(params).toString();
+  return DaysideAPI('api/v1/' + path + (query ? '?' + query : ''), {}, 'GET', { signal });
+}
+
+// The roster endpoint has no participant-list selector. Narrow its approved
+// rows, including nested references and the legacy compatibility projection.
+function narrow(view, participants) {
+  if (!participants) return view;
+  const include = id => participants.includes(id);
+  const visible = row => include(row.learnerId);
+  return { ...view, learners: view.learners.filter(visible),
+    contests: view.contests.map(row => ({ ...row, leaderIds: row.leaderIds.filter(include),
+      holderIds: row.holderIds.filter(include), contenderIds: row.contenderIds.filter(include),
+      standings: row.standings.filter(visible) })),
+    rewards: { ...view.rewards, gems: [], personal: Object.fromEntries(
+      Object.entries(view.rewards.personal).filter(([id]) => include(id))) } };
+}
+
+function createStore({ context, learnerId, participants, period }) {
+  const params = {};
+  if (context !== 'all') params.context = context;
+  if (learnerId) params.learnerId = learnerId;
+  const listeners = new Set();
+  let state = { ...waiting, refresh: () => read(true) };
+  let viewRequest, streamRequest, cursor, queued, denied;
+  let viewCount = 0, eventCount = 0;
+  let unsubscribe, disconnect, stopAuth;
+  function publish(patch) {
+    state = { ...state, ...patch };
+    listeners.forEach(listener => listener());
+  }
+  function stopStream() {
+    streamRequest?.abort();
+    streamRequest = cursor = null;
+    queued = false;
+  }
+  function stop() {
+    viewRequest?.abort();
+    stopStream();
+    unsubscribe?.();
+    disconnect?.();
+    stopAuth?.();
+    unsubscribe = disconnect = stopAuth = null;
+  }
+  function refuse(error) {
+    denied = true;
+    stop();
+    publish({ ...idle, error });
+  }
+  function failed(error) {
+    if (error.status === 401 || error.status === 403) {
+      refuse(error);
+      return true;
+    }
+    return false;
+  }
+
+  async function read(fresh) {
+    if (denied || !viewCount || !listeners.size) return;
+    viewRequest?.abort();
+    viewRequest = new AbortController();
+    const { signal } = viewRequest;
+    publish({ loading: true, error: null });
+    try {
+      const query = { ...params };
+      if (fresh) query.fresh = '1';
+      if (period === 'previous') {
+        // Study weeks belong to the server, regardless of the device clock.
+        const current = await get('earnings/rewards', query, signal);
+        if (signal.aborted) return;
+        if (!current.week) return publish({ view: current, loading: false });
+        query.week = new Date(Date.parse(current.week) - 7 * 86400000).toISOString().slice(0, 10);
+      } else if (period !== 'current') query.week = period;
+      const view = await get('earnings/rewards', query, signal);
+      if (signal.aborted) return;
+      if (Date.parse(view.freshness.asOf) < Date.parse(state.view?.freshness.asOf)) {
+        throw new Error('Older rewards snapshot');
+      }
+      publish({ view: narrow(view, participants), loading: false });
+    } catch (error) {
+      if (signal.aborted || failed(error)) return;
+      const previous = state.view;
+      const view = previous && { ...previous, freshness: { ...previous.freshness, fresh: false } };
+      publish({ view, error, loading: false });
+    }
+  }
+
+  async function recover() {
+    if (!eventCount || denied) return;
+    if (streamRequest) { queued = true; return; }
+    streamRequest = new AbortController();
+    const { signal } = streamRequest;
+    try {
+      const page = await get('economy/events', cursor ? { ...params, after: cursor } : params, signal);
+      if (signal.aborted) return;
+      cursor = page.cursor;
+      const unique = new Map(state.events.map(event => [event.id, event]));
+      for (const event of page.events) {
+        if (participants && !event.subjects.every(id => participants.includes(id))) continue;
+        unique.set(event.id, event);
+      }
+      if (unique.size !== state.events.length) publish({ events: [...unique.values()] });
+    } catch (error) {
+      // Preserve the last accepted watermark across transport failures.
+      if (!signal.aborted) failed(error);
+    } finally {
+      if (!signal.aborted) {
+        streamRequest = null;
+        if (queued) { queued = false; void recover(); }
+      }
+    }
+  }
+
+  function changed() {
+    if (viewCount) void read(true);
+    void recover();
+  }
+  function subscribe(listener, events) {
+    listeners.add(listener);
+    const needsView = !events || period === 'previous';
+    if (needsView) viewCount++;
+    if (events) eventCount++;
+    if (listeners.size === 1) {
+      stopAuth = subscribeToken(() => refuse(new Error('Session changed')));
+      unsubscribe = wsService.subscribeTopic('economy-rewards', changed);
+      let connected;
+      disconnect = wsService.onStatusChange(status => {
+        if (connected === false && status.connected) changed();
+        connected = status.connected;
+      });
+    }
+    if (needsView && viewCount === 1) void read(false);
+    if (events && eventCount === 1) void recover();
+    return () => {
+      listeners.delete(listener);
+      if (events) eventCount--;
+      if (needsView) viewCount--;
+      if (!listeners.size) return stop();
+      if (events && !eventCount) {
+        stopStream();
+        publish({ events: [] });
+      }
+      if (needsView && !viewCount) {
+        viewRequest?.abort();
+        publish({ view: null, loading: true, error: null });
+      }
+    };
+  }
+  return { listeners, subscribe, snapshot: () => state };
+}
+
+export function useRewardState(options, events) {
+  const identity = useIdentity();
+  const key = scopeKey(identity, options);
+  const subscribe = useCallback(listener => {
+    if (!key) return () => {};
+    if (!active.has(key)) active.set(key, createStore(JSON.parse(key)));
+    const store = active.get(key);
+    const release = store.subscribe(listener, events);
+    return () => {
+      release();
+      if (!store.listeners.size) active.delete(key);
+    };
+  }, [key, events]);
+  // Select during render. An effect-only reset can paint the last wallet
+  // for one frame under the next learner's name.
+  return useSyncExternalStore(subscribe, () => active.get(key)?.snapshot() ?? (key || identity === undefined ? waiting : idle));
+}
+
+/** Select by learnerId, participants (IDs), or household. Context defaults
+ * to all. Period is current, previous or an explicit YYYY-MM-DD Monday. */
+export function useRewards(options) {
+  const { view, loading, error, refresh } = useRewardState(options, false);
+  return { view, loading, error, refresh };
+}

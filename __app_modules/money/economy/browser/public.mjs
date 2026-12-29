@@ -6,3 +6,5 @@ export { default as StandaloneBank } from './bank/StandaloneBank.jsx';
 export { marketApi, waitForIntent } from './market/marketApi.js';
 export { useMarketIntent } from './market/useMarketIntent.js';
 export { createGrantMeter } from './market/grantMeter.js';
+export { useRewards } from './rewards/useRewards.js';
+export { useRewardEvents } from './rewards/useRewardEvents.js';
