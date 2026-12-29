@@ -1,6 +1,7 @@
 // @vitest-environment dayside-dom
 import React from 'react';
 import { it, expect, vi } from 'vitest';
+import { getActionBus } from '../../../frontend/src/lib/input/ActionBus.js';
 import { fireEvent } from '@testing-library/react';
 import { exercise } from './roundTrip.jsx';
 import { RouteActivity } from '../../../__capabilities/screen-host/browser/publishers.mjs';
@@ -41,6 +42,21 @@ vi.mock('../../../__capabilities/playback/browser/public.mjs',async()=>({
 let access,approval;
 vi.mock('../../../__app_modules/household/supervision/browser/useSupervisionAccess.js',()=>({useSupervisionAccess:()=>access}));
 vi.mock('../../../__app_modules/household/supervision/browser/useApprovalRequest.js',()=>({useApprovalRequest:()=>approval}));
+// An ebook of two chapters, two pages in each; jsdom lays nothing out, so its measures are given.
+const box=vi.hoisted(()=>[()=>{},{width:390,height:780},null]);
+vi.mock('../../../__capabilities/playback/browser/player/renderers/paged/useBoxSize.js',()=>({useBoxSize:()=>box}));
+vi.mock('../../../__capabilities/playback/browser/player/renderers/flow/epubBook.js',async original=>({
+  ...(await original()),
+  openEpub:async()=>({title:'A Sample Book',rtl:false,fixed:false,pageCount:4,
+    sections:[{path:'one',firstPage:1,pages:2},{path:'two',firstPage:3,pages:2}],
+    contents:[{title:'One',page:1,section:0,anchor:null},{title:'Two',page:3,section:1,anchor:null}]}),
+  createResources:()=>({release(){}}),
+  sectionPage:async(_book,_resources,index)=>({html:`<p>${index}</p>`,size:null}),
+}));
+vi.mock('../../../__capabilities/playback/browser/player/renderers/flow/flowLayout.js',async original=>({
+  ...(await original()),
+  measureSection:()=>({screens:2,pageScreens:[0,1],screenOf:()=>0}),
+}));
 const host = child => <RouteActivity appId="School" deviceId="tv">{child}</RouteActivity>;
 const show = child => ({view})=>view.rerender(host(child));
 const click = name => ({view})=>fireEvent.click(view.getByRole('button',{name}));
@@ -110,6 +126,32 @@ it('tracks silent readers, scripture and readalong chapter changes',async()=>{
   expect(find(trace.frames[5],'reading.session').progress).toEqual([]);
   expect(rows[5]).toMatchObject({workId:rows[3].workId,chapter:2,narrator:'Reader'});
   expect(rows[6]).toBeUndefined();
+});
+
+it('an open ebook reports its page and what a remote may do, and follows a turn',async()=>{
+  const data={contentUrl:'/api/v1/proxy/abs/items/ebook/ebook',title:'A Sample Book',metadata:{fileFormat:'epub'}};
+  const load=()=>fireEvent.load(document.querySelector('iframe'));
+  const trace=await exercise(host(null),[
+    ({view})=>{
+      const activities=globalThis.fetch;
+      vi.stubGlobal('fetch',async(url,options)=>String(url).includes('/activities') ? activities(url,options)
+        : {ok:true,status:200,json:async()=>({}),arrayBuffer:async()=>new ArrayBuffer(8)});
+      view.rerender(host(<FlowReader contentId="abs:ebook" initialData={data}/>));
+    },
+    load,
+    ()=>getActionBus().emit('reading:command',{action:'turn',to:'next',commandId:'c'}),
+    ()=>getActionBus().emit('reading:command',{action:'goTo',page:3,commandId:'d'}),
+    load,show(null),
+  ],{reader:{canView:()=>true,canViewItem:()=>true,canControl:()=>true}});
+  const at=i=>find(trace.frames[i],'reading.session');
+  expect(at(2).payload).toMatchObject({workId:'abs:ebook',title:'A Sample Book',page:1});
+  expect(at(2).progress).toEqual([expect.objectContaining({kind:'pages',current:1,to:1,total:4,label:'One',next:'Two'})]);
+  const {actions}=at(2).contexts.find(c=>c.schema==='controlTarget').payload;
+  expect(actions).toEqual(expect.arrayContaining(['turn','goTo','zoom','close']));
+  expect(actions).not.toContain('fit');
+  expect(at(3).progress[0]).toMatchObject({current:2,total:4});
+  expect(at(5).progress[0]).toMatchObject({current:3,label:'Two'});
+  expect(at(6)).toBeUndefined();
 });
 
 it('observes quiz, both flashcard runners and typing without answers',async()=>{

@@ -65,6 +65,7 @@ const witnesses = {
   LearningContentReader:['learning contract',{workId:'notes'}],
   PagedReader:['tracks silent readers',{workId:'book'}],
   FlowReader:['tracks silent readers',{workId:'strip'}],
+  BookReader:['an open ebook reports its page',{workId:'abs:ebook'}],
   ScriptureSection:['tracks silent readers',{workId:'scripture:42'}],
   ReadalongPlaylistPlayer:['tracks silent readers',{workId:'a'}],
   QuizRunner:['observes quiz, both flashcard runners',{phase:'quiz'}],
