@@ -3,9 +3,13 @@ import QRCode from 'qrcode';
 
 // 144 x 72 mm at 203 dpi. Feed the short edge first, without scaling the QR.
 export function cashNote({ amount, issuedAt, expiresAt, id, personName, coinName, token, timezone = "UTC", sample = false }, rotate = true) {
-  const paper = createCanvas(rotate ? 576 : 1152, rotate ? 1152 : 576);
+  // Replace two 30-dot feeds with precise margins on the roll. The
+  // office cutter leaves extra paper on the right of the landscape note.
+  const paper = createCanvas(rotate ? 576 : 1152, rotate ? 1212 : 576);
   const c = paper.getContext('2d');
-  if (rotate) { c.translate(576, 0); c.rotate(Math.PI / 2); }
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, paper.width, paper.height);
+  if (rotate) { c.translate(576, 48); c.rotate(Math.PI / 2); }
   const black = '#000', white = '#fff', tau = Math.PI * 2;
   c.antialias = 'none';
   c.textAlign = 'center';
