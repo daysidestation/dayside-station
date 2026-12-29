@@ -23,3 +23,16 @@ describe('fullscreenVitalsLayout', () => {
     expect(fullscreenVitalsLayout({ width:1280,height:720,heartRates:0,equipment:0 }).height).toBe(0);
   });
 });
+
+describe('fullscreen pill stacks', () => {
+  const args = { width: 1200, height: 900, heartRates: 1, equipment: 0 };
+  it('adds 24px per pill to the base cell', () => {
+    expect(fullscreenVitalsLayout({ ...args, pillCounts: [3] }).height).toBe(160);
+    expect(fullscreenVitalsLayout({ ...args, pillCounts: [1] }).height).toBe(112);
+    expect(fullscreenVitalsLayout(args).height).toBe(88);
+  });
+  it('uses only the tallest stack in each row and keeps equipment separate', () => {
+    expect(fullscreenVitalsLayout({ ...args, heartRates: 4, equipment: 1, pillCounts: [3, 2, 0, 1] }))
+      .toMatchObject({ columns: 2, height: 376, scale: 1 });
+  });
+});

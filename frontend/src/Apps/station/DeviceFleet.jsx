@@ -1,78 +1,139 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Title, UnstyledButton } from '@mantine/core';
+import { Button, UnstyledButton, VisuallyHidden } from '@mantine/core';
 import {
-  IconCpu, IconDeviceDesktop, IconDevices, IconDeviceMobile, IconDeviceTablet, IconSpeakerphone,
+  IconArrowDown, IconArrowUpRight, IconChevronRight, IconCpu, IconDeviceDesktop, IconDeviceMobile,
+  IconDeviceSpeaker, IconDeviceTablet, IconDeviceTv, IconDevices, IconRefresh, IconSearch,
 } from '@tabler/icons-react';
 import { useApiResource } from '../../lib/hooks/useApiResource.js';
+import { isUnder } from '../../modules/Features/FeatureOff.jsx';
 import { fleetRows, statusLabels } from './fleetRows.js';
+import { ScreenLayouts, screensPath } from './ScreenLayouts.jsx';
 import { ServerStats } from './ServerStats.jsx';
 
-const icons = { screen: IconDeviceDesktop, board: IconCpu, speaker: IconSpeakerphone, other: IconDevices };
-const groups = { board: 'Boards', other: 'Other devices', screen: 'Screens', speaker: 'Speakers' };
+const groups = {
+  screen: { label: 'Displays', icon: IconDeviceDesktop },
+  speaker: { label: 'Speakers', icon: IconDeviceSpeaker },
+  board: { label: 'Boards', icon: IconCpu },
+  other: { label: 'Other devices', icon: IconDevices },
+};
+const displayIcons = { phone: IconDeviceMobile, 'android-tablet': IconDeviceTablet, 'shield-tv': IconDeviceTv };
 const filters = ['all', 'not-heard', 'unknown'];
 const devicesPath = '/admin/household/devices';
+const denied = error => [401, 403].includes(error?.status);
 
-function DeviceRow({ row }) {
-  const Icon = row.type === 'phone' ? IconDeviceMobile : row.type === 'android-tablet' ? IconDeviceTablet : icons[row.kind];
+function lastContact(seen, now) {
+  const minutes = Math.floor((now - seen) / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return minutes + ' min ago';
+  if (minutes < 1440) return Math.floor(minutes / 60) + ' hr ago';
+  return new Date(seen).toLocaleDateString();
+}
+
+function DeviceRow({ row, now }) {
+  const Icon = displayIcons[row.type] ?? groups[row.kind].icon;
   const label = statusLabels[row.status];
   const seen = Date.parse(row.lastSeenAt);
   return <Link className="station-device" to={devicesPath + '?device=' + encodeURIComponent(row.id)}>
-    <strong><Icon aria-hidden="true" size={20} />{row.name}</strong>
+    <span className="station-device-name">
+      <Icon aria-hidden="true" size={28} />
+      <span><strong>{row.name}</strong>{!!row.screenNames.length && <small>{row.screenNames.join(' · ')}</small>}</span>
+    </span>
     <span data-status={row.status}>{label}
       {row.detail && row.detail.toLowerCase() !== label.toLowerCase() && <small>{row.detail}</small>}
     </span>
     <span>{row.activity && <><b>Activity </b>{row.activity}</>}</span>
     <span>{Number.isFinite(seen) && <>
       <b>Last contact </b>
-      <time dateTime={row.lastSeenAt}>{new Date(seen).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+      <time dateTime={row.lastSeenAt} title={new Date(seen).toLocaleString()}>{lastContact(seen, now)}</time>
     </>}</span>
+    <IconChevronRight aria-hidden="true" size={18} />
   </Link>;
 }
 
-function Inventory({ devices, status = 'all', onStatusChange }) {
-  const [query, setQuery] = useState('');
+function Inventory({ devices, query, status, clear }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const rows = fleetRows(devices, { query, status });
-  return <>
-    <div className="station-filters">
-      <input type="search" aria-label="Find a device" placeholder="Find a device" autoComplete="off"
-        value={query} onChange={event => setQuery(event.target.value)} />
-      {filters.map(value => <UnstyledButton key={value} type="button" aria-pressed={value === status}
-        onClick={() => onStatusChange(value)}>{statusLabels[value] ?? 'All'}</UnstyledButton>)}
-    </div>
-    {!rows.length && <p role="status">No matching devices. <Button variant="subtle"
-      onClick={() => { setQuery(''); onStatusChange('all'); }}>Clear filters</Button></p>}
-    {Object.entries(groups).map(([kind, title]) => {
-      const devicesOfKind = rows.filter(row => row.kind === kind);
-      return devicesOfKind.length > 0 && <div key={kind} className="station-device-group">
-        <div className="station-columns">
-          <h3>{title}</h3><span>Connection</span><span>Activity</span><span>Last contact</span>
+  if (!rows.length) return <p role="status">No matching devices. <Button variant="subtle" onClick={clear}>Clear filters</Button></p>;
+  return Object.entries(groups).map(([kind, { label }]) => {
+    const devicesOfKind = rows.filter(row => row.kind === kind);
+    return devicesOfKind.length > 0 && <div key={kind} className="station-device-group">
+      <h3>{label}<span aria-hidden="true">{devicesOfKind.length}</span></h3>
+      <div className="station-fleet-list">
+        <div className="station-columns" aria-hidden="true">
+          <span>Device</span><span>Connection</span><span>Activity</span><span>Last contact</span>
         </div>
-        {devicesOfKind.map(row => <DeviceRow key={row.id} row={row} />)}
-      </div>;
-    })}
-  </>;
+        {devicesOfKind.map(row => <DeviceRow key={row.id} row={row} now={now} />)}
+      </div>
+    </div>;
+  });
 }
 
-export function DeviceFleet({ adminScope, featuresOff, stationStatus, status, onStatusChange }) {
+export function DeviceFleet({ adminScope, featuresOff = [], stationStatus, status = 'all', onStatusChange }) {
+  const [query, setQuery] = useState('');
+  const layoutsHeading = useRef(null);
+  // LauncherApp mounts this reader only on the authorized Fleet tab, keyed to adminScope.
   const { data, loading, error, reload } = useApiResource('/api/v1/fleet/devices', {
     dedupe: false, clearDataOnError: true,
   });
   const devices = data?.devices;
-  const denied = [401, 403].includes(error?.status);
+  // Retry clears the error immediately. Only a valid inventory restores the dependent reads.
+  const hasInventory = !error && Array.isArray(devices);
+  const failed = !loading && !hasInventory;
+  const canReadLayouts = hasInventory && !featuresOff.some(feature =>
+    feature.admin?.some(path => isUnder(screensPath, path)));
+  const layouts = useApiResource('/api/v1/screens', {
+    enabled: canReadLayouts, dedupe: false, clearDataOnError: true, resetOnDisable: true, retryTransient: false,
+  });
+  const showLayouts = canReadLayouts && !denied(layouts.error);
+
+  function jumpToLayouts() {
+    layoutsHeading.current.focus({ preventScroll: true });
+    layoutsHeading.current.scrollIntoView({ block: 'start' });
+  }
+
   return <>
     <section className="station-fleet" aria-labelledby="station-fleet">
-      <div className="station-heading">
-        <Title order={2} id="station-fleet">Device Fleet</Title>
-        {stationStatus}
-        <Button variant="subtle" disabled={loading} onClick={reload}>{error ? 'Retry' : 'Refresh devices'}</Button>
-        <Link to={devicesPath}>Manage devices</Link>
+      <VisuallyHidden component="h2" id="station-fleet">Device Fleet</VisuallyHidden>
+      {stationStatus}
+      <div className="station-fleet-toolbar">
+        {hasInventory && devices.length > 0 && <>
+          <label className="station-search">
+            <IconSearch aria-hidden="true" size={20} />
+            <input type="search" aria-label="Find a device" placeholder="Find a device" autoComplete="off"
+              value={query} onChange={event => setQuery(event.target.value)} />
+          </label>
+          <div className="station-filters">
+            {filters.map(value => <UnstyledButton key={value} type="button" aria-pressed={value === status}
+              onClick={() => onStatusChange(value)}>{statusLabels[value] ?? 'All'}</UnstyledButton>)}
+          </div>
+        </>}
+        <div className="station-fleet-actions">
+          <UnstyledButton disabled={loading} aria-label={failed ? 'Retry' : 'Refresh devices'}
+            onClick={() => { if (failed) setQuery(''); reload(); }}>
+            <IconRefresh aria-hidden="true" size={20} />{failed ? 'Retry' : 'Refresh'}
+          </UnstyledButton>
+          <Link to={devicesPath}>Manage devices<IconArrowUpRight aria-hidden="true" size={18} /></Link>
+        </div>
+        {showLayouts && <UnstyledButton className="station-layouts-jump" onClick={jumpToLayouts}>
+          Screen layouts<IconArrowDown aria-hidden="true" size={18} />
+        </UnstyledButton>}
       </div>
-      {loading ? <p role="status">Loading devices…</p>
-        : error || !Array.isArray(devices) ? <p role="alert">Couldn’t load devices.</p>
-        : !devices.length ? <p>No devices registered.</p>
-        : <Inventory devices={devices} status={status} onStatusChange={onStatusChange} />}
+      <div className="station-fleet-inventories">
+        <div>
+          {loading ? <p role="status">Loading devices…</p>
+            : failed ? <p role="alert">Couldn’t load devices.</p>
+            : !devices.length ? <p>No devices registered.</p>
+            : <Inventory devices={devices} query={query} status={status}
+              clear={() => { setQuery(''); onStatusChange('all'); }} />}
+        </div>
+        {showLayouts && <ScreenLayouts resource={layouts} headingRef={layoutsHeading} />}
+      </div>
     </section>
-    {!denied && <ServerStats adminScope={adminScope} featuresOff={featuresOff} />}
+    {hasInventory && <ServerStats adminScope={adminScope} featuresOff={featuresOff} />}
   </>;
 }

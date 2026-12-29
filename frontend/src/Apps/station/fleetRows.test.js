@@ -21,3 +21,13 @@ it('sorts within device groups and treats unrecognized reports as unknown', () =
   expect(fleetRows(devices).map(row => row.status)).toEqual(['connected', 'asleep', 'unknown']);
   expect(fleetRows(devices, { status: 'unknown' }).map(row => row.id)).toEqual(['a']);
 });
+
+it('keeps physical screen names searchable on one device', () => {
+  const row = { id:'desk', name:'Office', type:'linux-pc', screens:[{name:'Side panel'}] }
+  expect(fleetRows([row], {query:'side'}).map(r => r.screenNames)).toEqual([['Side panel']])
+})
+
+it('groups displays with existing screen types and omits unnamed physical screens', () => {
+  const [row] = fleetRows([{ id: 'hall', type: 'display', screens: [{}, { name: ' ' }, { name: ' Main ' }] }]);
+  expect(row).toMatchObject({ kind: 'screen', screenNames: ['Main'] });
+});
