@@ -72,7 +72,7 @@ export function dehydrateSessionRecord(session) {
   const hasV3Session = !!session.session;
   const hasV3Participants = Object.keys(session.participants).length > 0;
   const result = { version: session.version, sessionId: session.sessionId.toString() };
-  if (hasV3Session) result.session = session.session;
+  if (hasV3Session) result.session = storedSpanBlock(session);
   if (session.timezone) result.timezone = session.timezone;
   if (hasV3Participants) result.participants = session.participants;
   if (!hasV3Session) Object.assign(result, { startTime: session.startTime, endTime: session.endTime, durationMs: session.durationMs });
@@ -91,7 +91,37 @@ export function dehydrateSessionRecord(session) {
   if (session.metadata && Object.keys(session.metadata).length > 0) result.metadata = session.metadata;
   if (session.timelapse) result.timelapse = session.timelapse;
   if (session.strength?.runs?.length > 0) result.strength = session.strength;
+  for (const [key, value] of Object.entries(session.extensions || {})) {
+    if (!(key in result)) result[key] = value;
+  }
   return result;
+}
+
+/**
+ * The nested v3 `session` block to store. A session whose span was revised
+ * (ended at a new time, merged) gets the revised sides rewritten from the root
+ * span: local time text in the record's timezone, and the duration converted
+ * from milliseconds to whole seconds. This is the only place that conversion
+ * is made for storage. A side whose instant did not change keeps its stored
+ * text, and a session whose span was not revised keeps the whole block.
+ */
+function storedSpanBlock(session) {
+  const block = session.session;
+  if (!session.spanRevised) return block;
+  // Same timezone rule as the read in findById, so the text reads back to the same instant.
+  const tz = typeof session.timezone === 'string' ? session.timezone : 'UTC';
+  const next = { ...block };
+  for (const [key, ms] of [['start', session.startTime], ['end', session.endTime]]) {
+    if (!Number.isFinite(ms)) continue;
+    const wholeSecond = Math.floor(ms / 1000) * 1000;
+    if (parseToUnixMs(block[key], tz) === wholeSecond) continue;
+    next[key] = moment.tz(wholeSecond, tz).format('YYYY-MM-DD HH:mm:ss');
+  }
+  const start = parseToUnixMs(next.start, tz);
+  const end = parseToUnixMs(next.end, tz);
+  if (start != null && end != null) next.duration_seconds = Math.max(0, Math.round((end - start) / 1000));
+  else if (Number.isFinite(session.durationMs)) next.duration_seconds = Math.round(session.durationMs / 1000);
+  return next;
 }
 
 /**

@@ -11,7 +11,18 @@ import { ValidationError } from '#domains/core/errors/index.mjs';
 import { SessionId } from "../value-objects/SessionId.mjs";
 import { appendStrengthRun } from "../workout/strengthLog.mjs";
 
+const toEpochMs = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (value == null) return null;
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 export class Session {
+  // True once setSpan has run on this instance. The store reads it to know the
+  // stored start, end and duration must be rewritten from the root span.
+  #spanRevised = false;
+
   constructor({
     sessionId,
     startTime,
@@ -35,7 +46,8 @@ export class Session {
     finalized = false,
     provisional = false, // Real but sub-5-min, not-yet-finalized session (resumable). Junk is kept out by shared/junkSession.mjs, not this flag. See PersistenceManager Stage 3.
     timelapse = null, // Session time-lapse recap status/record
-    strength = null // Strength runs performed in this session: { runs: [...] }. Absent on a session with no strength work.
+    strength = null, // Strength runs performed in this session: { runs: [...] }. Absent on a session with no strength work.
+    extensions = null // Root fields of the stored record this entity does not model. Carried as they are.
   }) {
     // Normalize sessionId to SessionId value object
     this.sessionId = sessionId instanceof SessionId ? sessionId : new SessionId(sessionId);
@@ -61,6 +73,30 @@ export class Session {
     this.provisional = !!provisional;
     this.timelapse = timelapse;
     this.strength = strength;
+    this.extensions = extensions && typeof extensions === 'object' && !Array.isArray(extensions) ? { ...extensions } : {};
+  }
+
+  /** Whether the span was revised on this instance (see setSpan). */
+  get spanRevised() {
+    return this.#spanRevised;
+  }
+
+  /**
+   * Revise the session span. The root startTime and endTime (epoch ms) are the
+   * one span of a session, and this is the one place its duration is derived
+   * from them. A side that is not given keeps its value.
+   *
+   * @param {Object} span
+   * @param {number} [span.startTime] Epoch ms
+   * @param {number} [span.endTime] Epoch ms
+   */
+  setSpan({ startTime = this.startTime, endTime = this.endTime } = {}) {
+    this.startTime = startTime;
+    this.endTime = endTime;
+    const start = toEpochMs(startTime);
+    const end = toEpochMs(endTime);
+    if (start != null && end != null) this.durationMs = Math.max(0, end - start);
+    this.#spanRevised = true;
   }
 
   /**
@@ -194,7 +230,7 @@ export class Session {
   /**
    * End the session.
    *
-   * Sets endTime, computes durationMs, and marks the session `finalized`
+   * Sets endTime, derives durationMs from the new span, and marks the session `finalized`
    * so it won't be offered for resume or auto-merged into a later
    * workout. A "finalized" session is a clean split — subsequent HR
    * readings belong to a new session.
@@ -205,8 +241,7 @@ export class Session {
     if (endTime == null) {
       throw new ValidationError('endTime required', { code: 'MISSING_END_TIME', field: 'endTime' });
     }
-    this.endTime = endTime;
-    this.durationMs = this.getDurationMs();
+    this.setSpan({ endTime });
     this.finalized = true;
   }
 

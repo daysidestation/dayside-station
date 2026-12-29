@@ -615,6 +615,45 @@ can never be filed as performance. Bailing and restarting therefore reads as two
 the day's total is the sum. Shape pinned by
 `tests/unit/domains/fitness/sessionStoredShape.char.test.mjs`.
 
+#### Session span, units and extension fields
+
+A session has one span: the root `startTime` and `endTime` of the `Session` entity, both
+epoch milliseconds. `durationMs` is derived from them in `Session.setSpan`, which is the
+only code that changes the span (`Session.end` and the session merge both go through it).
+
+| Where | Start and end | Duration |
+|---|---|---|
+| `Session` entity, API responses | `startTime`, `endTime`: epoch ms | `durationMs`: milliseconds |
+| v3 file, nested block | `session.start`, `session.end`: local time text in the record's `timezone` | `session.duration_seconds`: whole seconds |
+| v2 file | root `startTime`, `endTime`: epoch ms | root `durationMs`: milliseconds |
+| Ended event (`endedPayloadFor`) | `startMs`, `endMs`: epoch ms | none |
+| List row (`findByDate`) | `startTime`: epoch ms | `durationMs`: milliseconds |
+
+The kiosk writes the v3 text as `YYYY-MM-DD HH:mm:ss.SSS` (24 hour). Older files hold
+`YYYY-MM-DD h:mm:ss a`. The store reads both, to the whole second. `startMs` on a
+time-lapse record is a different value: the session instant of the recap's first frame.
+
+`POST /api/v1/fitness/sessions/:sessionId/end` takes `endTime` in epoch ms. The entity
+sets the new span, and the YAML store (`dehydrateSessionRecord`) writes the nested v3
+block from it: `session.end` as `YYYY-MM-DD HH:mm:ss` in the record's timezone and
+`session.duration_seconds` as the new span in seconds. That is the one place milliseconds
+become seconds for storage. A v3 file keeps whole seconds, so `endSession` returns the
+session as stored, and the HTTP response and the ended event carry that stored end.
+
+The store rewrites a side of the nested block only when the span was revised and that
+side's instant changed. Every other save (autosave, a snapshot, a strength run, a recap
+status) leaves `session.start`, `session.end` and `session.duration_seconds` exactly as
+they are. Some finalized sessions in history hold a `duration_seconds` that disagrees
+with their start and end. Those are left alone until they are reviewed; nothing
+recalculates them on read or on an unrelated save.
+
+**Extension fields.** A root field of the stored record that the `Session` entity does not
+model is an extension field. `reconstituteSession` carries it on `session.extensions`, and
+the store writes it back at the root, so a load, edit and save by the server keeps it. A
+whole-session save from the kiosk keeps the extension fields already in the file and takes
+none from the request body. The legacy root `id` and the `integrity` stamp are not
+extension fields: the first is read as `sessionId`, the second is recomputed on every save.
+
 **Storage paths:**
 - Session YAML: `household/history/fitness/{YYYY-MM-DD}/{sessionId}.yml`
 - Screenshots: `{mediaRoot}/apps/fitness/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/`

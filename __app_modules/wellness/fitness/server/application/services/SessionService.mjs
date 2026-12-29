@@ -8,9 +8,8 @@
 import { Session } from "../../domain/entities/Session.mjs";
 import { mergeTimelines } from "../../domain/services/TimelineService.mjs";
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
-import { formatLocalTimestamp } from '#domains/core/utils/time.mjs';
 import { SESSION_RESUME_MERGE_WINDOW_MS } from "../sessionConsolidationPolicy.mjs";
-import { reconstituteSession, serializeSession } from "../sessionRecords.mjs";
+import { reconstituteSession, serializeSession, extensionFieldsOf } from "../sessionRecords.mjs";
 
 /**
  * Parse a timestamp string into Unix milliseconds.
@@ -280,14 +279,17 @@ export class SessionService {
       });
     }
 
-    // Normalize to Session entity
-    const session = reconstituteSession({
+    const existing = await this.sessionStore.findById(sanitizedId, hid);
+
+    // Normalize to Session entity. Extension fields come from the stored record
+    // only: a client payload carries many keys that are not part of the record.
+    const session = new Session({
       ...normalized,
-      sessionId: sanitizedId
+      sessionId: sanitizedId,
+      extensions: extensionFieldsOf(existing)
     });
 
     // Merge with existing file to preserve snapshots
-    const existing = await this.sessionStore.findById(sanitizedId, hid);
     if (existing?.snapshots) {
       session.replaceSnapshots(existing.snapshots);
     }
@@ -301,6 +303,7 @@ export class SessionService {
    * @param {string} sessionId - Session ID
    * @param {string} householdId - Household ID
    * @param {number} endTime - End timestamp in milliseconds (required)
+   * @returns {Promise<Session>} The session as stored after the edit
    */
   async endSession(sessionId, householdId, endTime) {
     if (endTime == null) {
@@ -316,7 +319,9 @@ export class SessionService {
 
     session.end(endTime);
     await this.sessionStore.save(session, this.resolveHouseholdId(householdId));
-    return session;
+    // Return what was stored, so the caller's response and the ended event carry
+    // the stored end (a v3 record keeps whole seconds).
+    return (await this.getSession(sessionId, householdId, { decodeTimeline: false })) ?? session;
   }
 
   /**
@@ -474,9 +479,10 @@ export class SessionService {
     // later-ending session).
     const mergedStart = earlier.startTime;
     const mergedEnd = Math.max(earlier.endTime || 0, later.endTime || 0) || (target.endTime || Date.now());
-    target.startTime = mergedStart;
-    target.endTime = mergedEnd;
-    target.durationMs = mergedEnd - mergedStart;
+    // The store rewrites the readable v3 session block from this span. The
+    // start and end are re-derived from that block on the next load, so a merge
+    // that left it stale would revert on reload and corrupt chained merges.
+    target.setSpan({ startTime: mergedStart, endTime: mergedEnd });
     target.replaceTimeline(merged);
 
     // Fold the SOURCE's aggregates into the (surviving) target. NOTE: use `source`,
@@ -517,18 +523,6 @@ export class SessionService {
         + (source.treasureBox.totalRings || 0);
     } else if (source.treasureBox && !target.treasureBox) {
       target.treasureBox = source.treasureBox;
-    }
-
-    // Update the human-readable session block to match the merged span. CRITICAL:
-    // startTime/endTime are re-derived from session.start/end on the next load
-    // (parseTimestamp(session.start) wins over root startTime), so failing to
-    // rewrite these strings silently reverts the merge on reload and corrupts
-    // chained merges (each later fragment re-reads the stale original start).
-    if (target.session) {
-      const tz = target.timezone || target.session.timezone || 'America/Los_Angeles';
-      target.session.start = formatLocalTimestamp(new Date(mergedStart), tz);
-      target.session.end = formatLocalTimestamp(new Date(mergedEnd), tz);
-      target.session.duration_seconds = Math.round(target.durationMs / 1000);
     }
 
     // Merge strava (target wins; fold in the source's when target has none)

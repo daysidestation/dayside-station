@@ -34,10 +34,41 @@ export function serializeSession(session) {
   if (session.metadata && Object.keys(session.metadata).length > 0) result.metadata = session.metadata;
   if (session.timelapse) result.timelapse = session.timelapse;
   if (session.strength?.runs?.length > 0) result.strength = session.strength;
+  for (const [key, value] of Object.entries(session.extensions || {})) {
+    if (!(key in result)) result[key] = value;
+  }
   return result;
 }
 
-/** Reconstitute a Session from an adapter record, including the legacy `id` key. */
+// Root keys of a stored record that the Session entity models, plus two that
+// are never carried: the legacy `id` (read as sessionId) and the `integrity`
+// stamp (recomputed on every save).
+const MODELED_RECORD_FIELDS = new Set([
+  'sessionId', 'id', 'startTime', 'endTime', 'durationMs', 'timezone', 'roster', 'timeline',
+  'snapshots', 'metadata', 'version', 'events', 'participants', 'entities', 'treasureBox',
+  'session', 'summary', 'strava', 'strava_notes', 'finalized', 'provisional', 'timelapse',
+  'strength', 'integrity',
+]);
+
+/** The root fields of a stored record that the Session entity does not model. */
+export function extensionFieldsOf(record) {
+  const extensions = {};
+  if (!record || typeof record !== 'object') return extensions;
+  for (const [key, value] of Object.entries(record)) {
+    if (!MODELED_RECORD_FIELDS.has(key)) extensions[key] = value;
+  }
+  return extensions;
+}
+
+/**
+ * Reconstitute a Session from an adapter record, including the legacy `id` key.
+ * Root fields the entity does not model are carried as extension fields, so a
+ * load, edit and save by the server never drops them.
+ */
 export function reconstituteSession(record) {
-  return new Session({ ...record, sessionId: record.sessionId || record.id });
+  return new Session({
+    ...record,
+    sessionId: record.sessionId || record.id,
+    extensions: extensionFieldsOf(record),
+  });
 }

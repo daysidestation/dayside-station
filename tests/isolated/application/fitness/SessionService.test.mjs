@@ -395,8 +395,21 @@ describe('SessionService', () => {
   });
 
   describe('endSession', () => {
+    // endSession returns the session as stored, so the store has to hold what was saved.
+    const holdSaves = (record) => {
+      let stored = record;
+      mockStore.findById.mockImplementation(async () => stored);
+      mockStore.save.mockImplementation(async (session) => {
+        stored = {
+          sessionId: session.sessionId.toString(), startTime: session.startTime, endTime: session.endTime,
+          durationMs: session.durationMs, roster: session.roster, timeline: session.timeline,
+          finalized: session.finalized,
+        };
+      });
+    };
+
     test('ends session with provided time', async () => {
-      mockStore.findById.mockResolvedValue({
+      holdSaves({
         sessionId: '20260111120000',
         startTime: 1736596800000,
         endTime: null,
@@ -410,7 +423,7 @@ describe('SessionService', () => {
     });
 
     test('marks session finalized (clean split) after endSession', async () => {
-      mockStore.findById.mockResolvedValue({
+      holdSaves({
         sessionId: '20260111120000',
         startTime: 1736596800000,
         endTime: null,

@@ -9,6 +9,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { SessionService } from "./SessionService.mjs";
+import { dehydrateSessionRecord } from "../../adapters/persistence/YamlSessionDatastore.mjs";
 
 const parseTs = (s) => Date.parse(String(s).replace(' ', 'T'));
 const TZ = 'America/Los_Angeles';
@@ -33,7 +34,8 @@ function mkSession(id, startStr, endStr) {
 
 // Fake store that mimics the prod mapper: on read it RE-DERIVES the numeric
 // startTime/endTime from the session.start/end strings (this is what makes the
-// stale-string bug observable). On save it persists the entity's session block.
+// stale-string bug observable). On save it persists the session block the real
+// store's serializer derives from the entity.
 function makeStore(seed) {
   const db = new Map(seed.map((s) => [s.id, s]));
   return {
@@ -54,7 +56,8 @@ function makeStore(seed) {
         sessionId: id,
         version: 3,
         timezone: session.timezone,
-        session: { ...session.session },
+        // The real store writes the readable block from the entity's span.
+        session: { ...dehydrateSessionRecord(session).session },
         timeline: session.timeline,
         participants: session.participants,
         events: session.events,
