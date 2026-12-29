@@ -234,3 +234,26 @@ it('offers only the earned successor in an open repeat and preserves original at
   validateRun(saved);
   expect(replay(saved).decisions).toEqual(saved.decisions);
 });
+
+it('limits participant receipt access to verified evidence for the signed-in assignment', async () => {
+  const f = await fixture();
+  const allowed = ['admin.enter', 'instruct.assignments.read', 'instruct.sessions.write', 'instruct.observe.read', 'instruct.direct.write'];
+  f.iam.accessService.authorize = async (_, action) => ({
+    policyRevision: 1, effect: allowed.includes(action) ? 'allow' : 'deny',
+  });
+  const participant = { ...ctx, participantId: 'sam', assignmentId: second,
+    identity: { ...identity, membership: { ...identity.membership, storageKey: 'sam' } } };
+  const record = (receipt, who = participant) => f.service.recordOutcome(who, receipt, f.run.revision);
+  const denied = { code: 'instruct_denied' };
+  await expect(f.service.bind(participant).list()).rejects.toMatchObject(denied);
+  await expect(f.service.bind(participant).resolve({ runId: 'run' })).rejects.toMatchObject(denied);
+  await expect(record(f.result('other', third))).rejects.toMatchObject(denied);
+  await expect(record(f.result('unrelated', second, { participantId: 'alex' }))).rejects.toMatchObject(denied);
+  await expect(record(f.result('wrong'), { ...participant, participantId: 'alex' })).rejects.toMatchObject(denied);
+  await expect(record(f.result('guest'), { ...participant,
+    identity: { ...participant.identity, membership: { ...participant.identity.membership, roles: ['member'] } },
+  })).rejects.toMatchObject(denied);
+  expect(f.store.compareAndSwap).not.toHaveBeenCalled();
+  expect((await record(f.result('own'))).credit).toBe(true);
+  expect(f.store.compareAndSwap).toHaveBeenCalledOnce();
+});

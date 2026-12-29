@@ -40,7 +40,7 @@ export class AdjustSessionGrade {
 
   async execute({
     sessionId, percent, correctCount, totalCount, missedItemIds, itemVerdicts,
-    reason, adjustedBy = null, baseSeq, adjustmentId = null, apply = false,
+    reason, adjustedBy = null, verifiedActorId, baseSeq, adjustmentId = null, apply = false,
   } = {}) {
     this.#teacherGate.assert({ userId: adjustedBy,
       action: apply === true ? 'sessions.grade-adjust' : 'sessions.grade-adjust.preview', context: { sessionId } });
@@ -61,10 +61,10 @@ export class AdjustSessionGrade {
     const prior = events.find((event) => event?.type === 'grade_adjusted' && event.adjustmentId === id);
     if (prior) {
       const sameRequest = JSON.stringify({
-        adjustedBy: prior.adjustedBy, reason: prior.reason, percent: prior.percent,
+        adjustedBy: prior.adjustedBy, verifiedActorId: prior.verifiedActorId, reason: prior.reason, percent: prior.percent,
         correctCount: prior.correctCount, totalCount: prior.totalCount,
         missedItemIds: prior.missedItemIds, itemVerdicts: prior.itemVerdicts,
-      }) === JSON.stringify({ adjustedBy, reason: reason.trim(), ...normalized });
+      }) === JSON.stringify({ adjustedBy, verifiedActorId, reason: reason.trim(), ...normalized });
       if (!sameRequest) throw new DomainInvariantError(`adjustment id ${id} was already used for another correction`, {
         code: 'IDEMPOTENCY_CONFLICT',
       });
@@ -99,7 +99,7 @@ export class AdjustSessionGrade {
       type: 'grade_adjusted', at: this.#clock().toISOString(), sessionId,
       adjustmentId: id, ...normalized,
       ...(typeof passingPercent === 'number' ? { passingPercent } : {}),
-      reason: reason.trim(), adjustedBy, baseSeq: currentSeq, seq: currentSeq + 1,
+      reason: reason.trim(), adjustedBy, verifiedActorId, baseSeq: currentSeq, seq: currentSeq + 1,
     });
     if (built.errors.length) throw new ValidationError(built.errors.join('; '));
     const preview = reduceSession([...events, built.event]);
@@ -300,7 +300,7 @@ export class RetractSessionGradeAdjustment {
     this.#realtime = realtime;
   }
 
-  async execute({ sessionId, adjustmentId, reason, retractedBy = null, baseSeq, apply = false } = {}) {
+  async execute({ sessionId, adjustmentId, reason, retractedBy = null, verifiedActorId, baseSeq, apply = false } = {}) {
     this.#teacherGate.assert({ userId: retractedBy,
       action: apply === true ? 'sessions.grade-adjustment.retract' : 'sessions.grade-adjustment.retract-preview',
       context: { sessionId, adjustmentId } });
@@ -315,7 +315,7 @@ export class RetractSessionGradeAdjustment {
     if (target.retracted) {
       const prior = [...events].reverse().find((event) => event?.type === 'grade_adjustment_retracted'
         && event.adjustmentId === adjustmentId);
-      if (prior?.reason !== reason.trim() || prior?.retractedBy !== retractedBy) {
+      if (prior?.reason !== reason.trim() || prior?.retractedBy !== retractedBy || prior?.verifiedActorId !== verifiedActorId) {
         throw new DomainInvariantError(`adjustment ${adjustmentId} was already retracted by another request`, {
           code: 'IDEMPOTENCY_CONFLICT',
         });
@@ -332,7 +332,7 @@ export class RetractSessionGradeAdjustment {
       throw new DomainInvariantError(`session ${sessionId} changed after this preview`, { code: 'STALE_SAVE' });
     }
     const built = createEvent({ type: 'grade_adjustment_retracted', at: this.#clock().toISOString(), sessionId,
-      adjustmentId, reason: reason.trim(), retractedBy, baseSeq: currentSeq, seq: currentSeq + 1 });
+      adjustmentId, reason: reason.trim(), retractedBy, verifiedActorId, baseSeq: currentSeq, seq: currentSeq + 1 });
     if (built.errors.length) throw new ValidationError(built.errors.join('; '));
     const preview = reduceSession([...events, built.event]);
     let reconciliation = await this.#rewardReconciler.previewReward(state, preview);

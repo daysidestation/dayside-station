@@ -2,7 +2,7 @@ import { createFitnessProvider } from '../../../__app_modules/wellness/fitness/b
 import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
 import { lazy } from 'react';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
-import { InstructApp, lessonProtocol } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
+import { InstructApp, lessonProtocol, ParticipantAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
 
 const SchoolWorkspace = lazy(() => import('./school/teacher.jsx'));
 
@@ -55,4 +55,8 @@ const api = {
 
 export default function Instruct() {
   return <InstructApp api={api} SchoolWorkspace={SchoolWorkspace} />;
+}
+
+export function Assignments({ host }) {
+  return <ParticipantAssignments host={host} api={api} />;
 }

@@ -15,7 +15,11 @@ export function lessonConnection(sessions) {
         const { type, ...input } = message;
         const { sessionId, generation } = input;
         if (typeof sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(sessionId)) return deny();
-        if (type === 'observe' && !observed && Object.keys(input).length === 1) {
+        if (type === 'observe' && !observed) {
+          if (Object.keys(input).length !== 1) {
+            if (Object.keys(input).length !== 2 || typeof input.assignmentId !== 'string' || !input.assignmentId) return deny();
+            ctx.assignmentId = input.assignmentId;
+          }
           observed = sessionId;
           await sessions.observe(ctx, sessionId, snapshot => send({ type: 'snapshot', ...snapshot }));
           return;

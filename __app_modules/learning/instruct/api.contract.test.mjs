@@ -4,7 +4,7 @@ import { AccessService } from '#apps/auth/AccessService.mjs';
 import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
 import { watchRoutes } from '#composition/access/accessWarningMode.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { createInstructRouter } from '#composition/instruct.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 
@@ -573,7 +573,7 @@ it('registers separate score permissions and projects no Admin learner or storag
   expect(upload).toHaveBeenCalledOnce();
 });
 
-it('installs Piano through publish, enrollment, private direction, restart and native attempt review', async ({ onTestFinished }) => {
+it.each(['instructor-led', 'participant'])('installs Piano through publish, enrollment, private direction, restart and native attempt review with %s launch', async launch => {
   const { createInstruct } = await import('#composition/instruct.mjs');
   const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
   const { tmpdir } = await import('node:os');
@@ -590,7 +590,15 @@ it('installs Piano through publish, enrollment, private direction, restart and n
     },
     get: (user, id) => bank.get(id),
   };
-  const install = () => createInstruct({ scopedAuth, pianoAttemptStore, householdId: 'home', clock: () => 1,
+  let participantOnly = false;
+  const participantActions = ['admin.enter', 'instruct.assignments.read', 'instruct.launch.write', 'instruct.sessions.write',
+    'instruct.observe.read', 'instruct.direct.write'];
+  const auth = { ...scopedAuth, accessService: { authorize: async (_, action) => ({
+    effect: !participantOnly || participantActions.includes(action) ? 'allow' : 'deny', policyRevision: 1,
+  }) } };
+  let connect;
+  const eventBus = { registerPrivateProtocol: (_, create) => { connect = create; } };
+  const install = () => createInstruct({ scopedAuth: auth, eventBus, pianoAttemptStore, householdId: 'home', clock: () => 1,
     programPath: dir + '/programs.json', runPath: dir + '/runs.json', sessionPath: dir + '/sessions.json',
     schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }] } });
   const { router, sessions } = install();
@@ -610,11 +618,32 @@ it('installs Piano through publish, enrollment, private direction, restart and n
   await post('library/adopt', { ref, expectedRevision: 1 });
   const { runId } = await post('enrollments/enroll', { ref, participantId: 'sam',
     term: { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '00:00' }, range: { count: 1 } } });
-  const { sessionId } = await post('sessions', { assignmentId: runId + ':step:1', expectedRevision: 1, mode: 'instructor-led' });
+  participantOnly = true;
+  await request(app).get('/api/v1/instruct/sessions').expect(403);
+  await request(app).get('/api/v1/instruct/enrollments').expect(403);
+  const assignmentId = runId + ':step:1';
+  const input = { assignmentId, expectedRevision: 1, mode: 'supervised', participant: true };
+  ctx.identity.membership.storageKey = 'another';
+  await request(app).post('/api/v1/instruct/sessions').set('Sec-Fetch-Site', 'same-origin').send(input).expect(403);
+  participantOnly = launch === 'participant';
   ctx.identity.membership.storageKey = 'sam';
+  const { sessionId } = await post('sessions', participantOnly ? input : { assignmentId, expectedRevision: 1, mode: 'instructor-led' });
+  const deny = vi.fn();
+  const streamed = [];
+  const connection = () => connect({ identity: ctx.identity, endpointId: 'observer', current: () => true,
+    send: frame => streamed.push(frame), deny });
+  await connection().receive({ type: 'observe', sessionId, assignmentId: 'other:step:1' });
+  expect(deny).toHaveBeenCalledOnce();
+  expect(streamed).toHaveLength(0);
+  const room = connection();
+  await room.receive({ type: 'observe', sessionId, assignmentId });
+  expect(streamed[0]).toMatchObject({ type: 'snapshot', sessionId, canDirect: true });
+  room.close();
+  if (participantOnly) ctx.assignmentId = assignmentId;
   const host = '/api/v1/instruct/assignments?host=';
   const projected = await request(app).get(host + 'piano').expect(200);
-  expect(projected.body).toMatchObject({ participantId: 'sam', assignments: [{ assignmentId: runId + ':step:1', rows: [] }] });
+  expect(projected.body).toMatchObject({ participantId: 'sam', assignments: [{ assignmentId: runId + ':step:1', rows: [],
+    continuation: { sessionId, provider: 'piano.exercise', state: 'ready', handoff: false } }] });
   expect(projected.body.assignments).toHaveLength(1);
   expect((await request(app).get(host + 'school').expect(200)).body.assignments).toEqual([]);
   await request(app).get(host + 'piano&participantId=sam').expect(403);
@@ -633,6 +662,7 @@ it('installs Piano through publish, enrollment, private direction, restart and n
   await send(5, 'repeat');
   await send(6, 'activity', check);
   expect(bank.size).toBe(2);
+  participantOnly = false;
   sessions.disconnect(ctx.endpointId);
   const frames = [];
   await install().sessions.observe(ctx, sessionId, frame => frames.push(frame));

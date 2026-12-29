@@ -50,6 +50,9 @@ const isStudyDay = (v) => {
 const stringField = (field) => (raw, push) => {
   if (!isNonEmptyString(raw[field])) push(`${field}: must be a non-empty string`);
 };
+const verifiedActorIfPresent = (raw, push) => {
+  if (raw.verifiedActorId !== undefined) stringField('verifiedActorId')(raw, push);
+};
 const allOf = (...checks) => (raw, push) => { checks.forEach((c) => c(raw, push)); };
 const oneOfField = (field, allowed) => (raw, push) => {
   if (!allowed.includes(raw[field])) push(`${field}: must be one of ${allowed.join(', ')}`);
@@ -452,7 +455,7 @@ const SCHEMA = {
   // interpretation used by reports and progression. `adjustmentId` makes a
   // retriable HTTP/CLI command idempotent and is also the retraction target.
   grade_adjusted: {
-    fields: ['adjustmentId', 'percent', 'passingPercent', 'correctCount', 'totalCount', 'missedItemIds', 'itemVerdicts', 'reason', 'adjustedBy', 'baseSeq'],
+    fields: ['adjustmentId', 'percent', 'passingPercent', 'correctCount', 'totalCount', 'missedItemIds', 'itemVerdicts', 'reason', 'adjustedBy', 'verifiedActorId', 'baseSeq'],
     validate: allOf(stringField('adjustmentId'), stringField('reason'), stringField('adjustedBy'), percentIfPresent('percent'), (raw, push) => {
       if (raw.passingPercent !== undefined && (!Number.isFinite(raw.passingPercent)
           || raw.passingPercent < 1 || raw.passingPercent > 100)) push('passingPercent: must be a number from 1-100');
@@ -482,8 +485,8 @@ const SCHEMA = {
     }),
   },
   grade_adjustment_retracted: {
-    fields: ['adjustmentId', 'reason', 'retractedBy', 'baseSeq'],
-    validate: allOf(stringField('adjustmentId'), stringField('reason'), stringField('retractedBy'), (raw, push) => {
+    fields: ['adjustmentId', 'reason', 'retractedBy', 'verifiedActorId', 'baseSeq'],
+    validate: allOf(stringField('adjustmentId'), stringField('reason'), stringField('retractedBy'), verifiedActorIfPresent, (raw, push) => {
       if (raw.baseSeq !== undefined && !isSeq(raw.baseSeq)) push('baseSeq: must be an integer >= 1 when present');
     }),
   },
@@ -491,8 +494,8 @@ const SCHEMA = {
   // learner evidence. This is deliberately distinct from a grade adjustment:
   // when the wrong worksheet was bubbled there is no honest replacement score.
   evidence_invalidated: {
-    fields: ['invalidationId', 'attemptIds', 'reason', 'invalidatedBy', 'baseSeq'],
-    validate: allOf(stringField('invalidationId'), stringField('reason'), stringField('invalidatedBy'), (raw, push) => {
+    fields: ['invalidationId', 'attemptIds', 'reason', 'invalidatedBy', 'verifiedActorId', 'baseSeq'],
+    validate: allOf(stringField('invalidationId'), stringField('reason'), stringField('invalidatedBy'), verifiedActorIfPresent, (raw, push) => {
       if (!Array.isArray(raw.attemptIds) || raw.attemptIds.length === 0
           || !raw.attemptIds.every(isNonEmptyString)) {
         push('attemptIds: must be a non-empty array of attempt ids');

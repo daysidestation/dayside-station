@@ -81,8 +81,10 @@ function projectLibrary({ programs, materials, clips }) {
   };
 }
 
-function projectAssignment({ key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, rows, assignmentId, makeup }) {
+function projectAssignment({ key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, rows, assignmentId, makeup, continuation }) {
   return { key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, assignmentId, makeup,
+    continuation: continuation && { sessionId: continuation.sessionId, state: continuation.state,
+      provider: continuation.provider, handoff: continuation.handoff },
     rows: rows.map(({ slotId, selection, reason, stepKey, successor, config }) => ({
       slotId, selection, reason, stepKey, successor, config: config && projectConfig(config),
     })) };
@@ -184,7 +186,7 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
   router.post('/library/retire', library(async (service, { id, expectedRevision }) =>
     receipt(await service.retire(id, expectedRevision)), ['id', 'expectedRevision']));
   router.get('/enrollments', operation(enrollment, async (service, _, head) => projectRuns(await service.list(head))));
-  router.get('/assignments', operation(enrollment, async (service, _, head, req) => {
+  router.get('/assignments', operation(sessions, async (service, _, head, req) => {
     const { participantId, assignments } = await service.assignments(req.query.participantId, head, req.query.host);
     return { participantId, assignments: assignments.map(projectAssignment) };
   }, [], ['participantId', 'host']));
@@ -235,6 +237,6 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
   router.post('/sessions', operation(sessions, async (service, input) => {
     const { sessionId } = await service.openSession(input);
     return { sessionId };
-  }, ['instructions', 'mode', 'assignmentId', 'expectedRevision']));
+  }, ['instructions', 'mode', 'assignmentId', 'expectedRevision', 'participant']));
   return router;
 }

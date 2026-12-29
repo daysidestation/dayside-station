@@ -3,7 +3,10 @@ import { mayAccess } from './access.mjs';
 export function liveAccess({ iam, clock, householdId, school, activities }) {
   return async (ctx, session, write) => {
     if (ctx.householdId !== householdId || (session && session.householdId !== householdId)) return false;
-    const actions = ['instruct.sessions.read'];
+    const member = ctx.identity?.membership;
+    if (ctx.assignmentId && session && (session.assignmentId !== ctx.assignmentId
+      || session.participantId !== (member?.storageKey ?? member?.personId))) return false;
+    const actions = [ctx.assignmentId ? 'instruct.assignments.read' : 'instruct.sessions.read'];
     if (write) actions.push('instruct.sessions.write');
     if (ctx.endpointId) {
       actions.push('instruct.observe.read');
@@ -15,8 +18,10 @@ export function liveAccess({ iam, clock, householdId, school, activities }) {
       const provider = activities?.get(activity.provider);
       const read = provider?.materialAction;
       if (read) actions.push(read);
-      actions.push('instruct.enrollments.read', 'instruct.library.read', 'instruct.courses.read');
-      if (write && ctx.endpointId) actions.push('instruct.reviews.read', 'instruct.resolve.write');
+      if (!ctx.assignmentId) {
+        actions.push('instruct.enrollments.read', 'instruct.library.read', 'instruct.courses.read');
+        if (write && ctx.endpointId) actions.push('instruct.reviews.read', 'instruct.resolve.write');
+      }
       if (!await mayAccess(iam, ctx.identity, actions, { householdId, now: clock() })) return false;
       if ((provider?.safe && !provider.safe()) || (provider?.permitted && !await provider.permitted(ctx.identity, write, activity.config, session.participantId))) return false;
       const participant = (await school.learners(householdId)).find(row => row.id === session.participantId);

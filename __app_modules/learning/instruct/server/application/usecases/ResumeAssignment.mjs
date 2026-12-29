@@ -67,11 +67,16 @@ export class ResumeAssignment {
         || await service.enrollment.bind(ctx).continuation(session) !== offer.runRevision
         || !await service.authorize(offer.source, session, true)
         || !await service.authorize(ctx, session, true) || !valid()) return refused;
-      // No await between final validation, consumption and replacement. The
-      // native activity stays paused until a separate, explicit Resume.
-      const lease = leaseFor(ctx, service.newId(), sessionId, service.clock());
-      service.release(sessionId);
-      service.arm(sessionId, lease);
+      // The enrollment may change while permissions are checked. Keep its
+      // writer lock through token consumption, never through network delivery.
+      const lease = await service.enrollment.bind(ctx).withRevision(session.assignmentId, offer.runRevision, () => {
+        if (!valid() || !current(offer.source)) return null;
+        const replacement = leaseFor(ctx, service.newId(), sessionId, service.clock());
+        service.release(sessionId);
+        service.arm(sessionId, replacement);
+        return replacement;
+      });
+      if (!lease) return refused;
       await service.publish(session);
       return { status: 'accepted', generation: lease.generation, revision: session.revision };
     });

@@ -38,6 +38,20 @@ export class Sessions {
 
   bind(ctx) {
     return {
+      assignments: (participantId, head, host) => this.enrollment.bind(ctx).assignments(
+        participantId, head, host, async assignments => {
+          const own = new Map(assignments.map(entry => [entry.assignmentId, entry]));
+          for (const session of await this.store.list()) {
+            const entry = own.get(session.assignmentId);
+            if (!entry || session.participantId !== profileOf(ctx) || session.householdId !== ctx.householdId
+              || session.state === 'completed') continue;
+            entry.continuation = {
+              sessionId: session.sessionId, state: session.state,
+              provider: session.plan.activities[session.cursor.activity].provider,
+              handoff: Boolean(this.handoffs.active(session)),
+            };
+          }
+        }),
       list: async head => {
         if (!await this.authorize(ctx)) refuse();
         const sessions = [];
@@ -65,12 +79,16 @@ export class Sessions {
   }
 
   async openSession(ctx, source) {
-    if (!await this.authorize(ctx, null, true)) refuse();
     const { mode, instructions, assignmentId, expectedRevision } = source;
+    if (source.participant !== undefined) {
+      if (source.participant !== true || mode !== 'supervised' || typeof assignmentId !== 'string' || !assignmentId) invalid();
+      ctx = { ...ctx, assignmentId };
+    }
+    if (!await this.authorize(ctx, null, true)) refuse();
     if (typeof mode !== 'string' || !Object.hasOwn(modes, mode)) invalid();
     let plan, participantId = ctx.identity.membership.personId, launchRevision, enrolled, steps;
     if (assignmentId !== undefined) {
-      fields(source, ['mode', 'assignmentId', 'expectedRevision']);
+      fields(source, ['mode', 'assignmentId', 'expectedRevision', 'participant']);
       if (typeof assignmentId !== 'string' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) invalid();
       enrolled = this.enrollment.bind(ctx);
       const prepared = await enrolled.prepare(assignmentId, expectedRevision);
@@ -83,7 +101,8 @@ export class Sessions {
       ] };
       validateDefinition(plan);
     }
-    if (!participantId || (mode === 'independent' && participantId !== ctx.identity.membership.personId)) refuse();
+    if (!participantId || (mode === 'independent' && participantId !== ctx.identity.membership.personId)
+      || (ctx.assignmentId && participantId !== profileOf(ctx))) refuse();
     for (const activity of plan.activities) {
       const provider = this.providers.get(activity.provider);
       if (provider?.safe && !provider.safe()) refuse();
@@ -155,7 +174,7 @@ export class Sessions {
     const owner = this.leases.get(sessionId);
     const live = owner?.presentation;
     const view = session.state === 'active' && !session.pending && lease?.expiresAt > this.clock()
-      ? await cueView(this, ctx, activity, owner, mine) : {};
+      ? await cueView(this, ctx, activity, owner, mine && !ctx.assignmentId) : {};
     if (activity.cues?.length) {
       if (!await this.authorize(ctx, session, mine) || !current(ctx)) {
         this.disconnect(ctx.endpointId);
@@ -409,6 +428,7 @@ export class Sessions {
     if (owner.taps.has(id)) return owner.taps.get(id) === hash ? { ...accepted, revision } : conflict;
     if (session.pending || revision !== session.revision || sequence !== owner.lease.sequence + 1) return conflict;
     if (action === 'present' || action === 'dismiss') {
+      if (ctx.assignmentId) return denied;
       if (session.state !== 'active' || !canDirect(session, ctx.identity)) return conflict;
       if (action === 'present') {
         if (owner.presentation && owner.presentation.status !== 'failed') return conflict;

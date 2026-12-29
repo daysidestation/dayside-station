@@ -1,3 +1,4 @@
+import { AssignmentLauncher } from '@/lib/identity/AssignmentLauncher.jsx';
 import { NavRailSkeletonItems } from './NavRailSkeleton.jsx';
 import React, { useMemo, useEffect } from 'react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -84,7 +85,7 @@ const FitnessNavbar = ({
             );
           })
         )}
-        <a className="ds-touch ds-touch--secondary" href="/instruct?view=live&host=fitness">My assignments</a>
+        <AssignmentLauncher host="fitness" />
       </nav>
 
       <SidebarFooter onContentSelect={onNavigate} />

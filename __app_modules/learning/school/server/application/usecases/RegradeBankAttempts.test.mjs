@@ -99,10 +99,11 @@ describe('RegradeBankAttempts (admin advocacy #5)', () => {
         outcomeId: 'out_1', result: 'needs_remediation' },
     ] };
     const result = await make({ appended, sessions, sessionCorrection }).execute({
-      bankId: 'caps', fromDay: '2026-08-01', toDay: '2026-08-02', reason: 'key fixed', regradedBy: 'kckern', apply: true,
+      bankId: 'caps', fromDay: '2026-08-01', toDay: '2026-08-02', reason: 'key fixed', regradedBy: 'kckern', verifiedActorId: 'account', apply: true,
     });
 
-    expect(sessionCorrection).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'ses_1',
+    expect(appended[0].attempt.provenance).toMatchObject({ verifiedActorId: 'account', by: 'kckern' });
+    expect(sessionCorrection).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'ses_1', verifiedActorId: 'account',
       correctCount: 1, totalCount: 2, percent: 50, missedItemIds: ['q1'], apply: true }));
     expect(result.sessionCorrections).toEqual([expect.objectContaining({ sessionId: 'ses_1', status: 'corrected' })]);
   });

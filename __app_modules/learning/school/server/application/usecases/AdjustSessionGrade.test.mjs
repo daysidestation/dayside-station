@@ -549,3 +549,15 @@ describe('AdjustSessionGrade with a key-alignment-suspected queue entry (no work
     expect(result.effectiveGrade.missedItemIds).not.toContain('key-alignment');
   });
 });
+
+it('retains the selected profile and verified account on the native correction and retraction', async () => {
+  const f = fixture();
+  const args = { sessionId: 'ses_1', percent: 100, reason: 'reading', adjustedBy: 'profile',
+    verifiedActorId: 'account', apply: true };
+  const { adjustmentId } = await f.adjust.execute(args);
+  expect(f.events.at(-1)).toMatchObject({ adjustedBy: 'profile', verifiedActorId: 'account' });
+  await expect(f.adjust.execute({ ...args, adjustmentId, verifiedActorId: 'other' })).rejects.toThrow(/already used/);
+  await f.retract.execute({ sessionId: 'ses_1', adjustmentId, reason: 'mistake', retractedBy: 'profile',
+    verifiedActorId: 'account', apply: true });
+  expect(f.events.at(-1)).toMatchObject({ retractedBy: 'profile', verifiedActorId: 'account' });
+});

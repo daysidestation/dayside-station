@@ -10,10 +10,10 @@ export class Enrollment {
     Object.assign(this, { store, programs, school, providers, activities, householdId, iam, clock, newId });
   }
 
-  bind({ identity, householdId }) {
+  bind({ identity, householdId, assignmentId: ownAssignment }) {
     const denied = () => { throw new ApplicationError('Access denied', { code: 'instruct_denied' }); };
     const access = async action => {
-      const actions = action === 'assignments' ? ['instruct.assignments.read'] :
+      const actions = action === 'assignments' || (action === 'launch' && ownAssignment) ? ['instruct.assignments.read'] :
         ['instruct.enrollments.read', 'instruct.library.read', 'instruct.courses.read'];
       if (action && action !== 'assignments') actions.push('instruct.' + action + '.write');
       if (householdId !== this.householdId ||
@@ -29,6 +29,8 @@ export class Enrollment {
       checkId(id);
       const run = await this.store.read(id);
       if (!run) denied();
+      if (ownAssignment && (id !== ownAssignment.split(':')[0] ||
+          run.participantId !== (identity.membership.storageKey ?? identity.membership.personId))) denied();
       await checkLearner(run.participantId);
       return run;
     };
@@ -120,7 +122,7 @@ export class Enrollment {
         await access();
         return { learners: roster, runs: result };
       },
-      assignments: async (participantId, head, host) => {
+      assignments: async (participantId, head, host, includeContinuations) => {
         if (host !== undefined) {
           if (!['school', 'piano', 'fitness'].includes(host) || participantId !== undefined) denied();
           participantId = identity.membership?.storageKey ?? identity.membership?.personId;
@@ -145,6 +147,7 @@ export class Enrollment {
             }
           }
         }
+        if (host && assignments.length) await includeContinuations(assignments);
         await access('assignments');
         return { participantId, assignments };
       },
@@ -157,6 +160,8 @@ export class Enrollment {
       early: update('release', (run, input, actor, now) => releaseEarly(run, input.key, actor, now)),
       edit: update('edit', (run, input, actor, now) => editRun(run, input, now)),
       adjust: update('adjust', adjust),
+      withRevision: (assignmentId, revision, consume) =>
+        this.store.withRevision(assignmentId.split(':')[0], revision, consume),
       continuation: async ({ assignmentId, participantId, cursor, runs, plan }) => {
         const run = await read(assignmentId.split(':')[0], 'launch');
         const entry = entryFor(run, assignmentId, this.clock());

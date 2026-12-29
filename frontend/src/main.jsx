@@ -2,6 +2,7 @@ import { registeredRoutes, registeredStationRoutes } from './composition/generat
 import { loadForPath } from './composition/generated/loaders.mjs';
 import { RouteActivity } from '../../__capabilities/screen-host/browser/publishers.mjs';
 import { takeShareEntry } from './shareEntry.js';
+import { AssignmentContext } from './lib/identity/AssignmentLauncher.jsx';
 import React, { useEffect } from 'react';
 import {SupervisionHost} from '../../__app_modules/household/supervision/browser/index.js';
 import ReactDOM from 'react-dom/client';
@@ -90,6 +91,7 @@ preload?.().catch(() => { /* the route's own lazy import surfaces the failure (c
 if (!station) prefetchScreenConfig(window.location.pathname);
 // Lazy: Instruct is a browser surface — its module and
 // styles must not ride in the bundle every kiosk loads.
+const ParticipantAssignments = React.lazy(() => import('./composition/instruct.jsx').then(module => ({ default: module.Assignments })));
 const InstructApp = React.lazy(() => import('./composition/instruct.jsx'));
 const GamingApp = React.lazy(() => import('./Apps/GamingApp.jsx'));
 const GamePresentationHarness = React.lazy(() => import('./dev/GamePresentationHarness/GamePresentationHarness.jsx'));
@@ -223,6 +225,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
       <React.Suspense fallback={<RouteBootSurface />}>
       <SupervisedRoutes>
       <FeaturePages>
+      <AssignmentContext.Provider value={ParticipantAssignments}>
       <Routes>
         <Route element={<BrowserAppViewport />}>
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
@@ -259,6 +262,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/filter-poc" element={developmentRoute(<FilterPoc />)} />
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </AssignmentContext.Provider>
       </FeaturePages>
       </SupervisedRoutes>
       </React.Suspense>

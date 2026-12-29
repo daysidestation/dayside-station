@@ -8,6 +8,8 @@ import InstalledInstruct from '@/composition/instruct.jsx';
 import express from 'express';
 import request from 'supertest';
 
+import { AssignmentContext, AssignmentLauncher } from '@/lib/identity/AssignmentLauncher.jsx';
+import { ParticipantAssignments } from './Live.jsx';
 import { InstructApp } from './InstructApp.jsx';
 import { createInstructRouter } from '#composition/instruct.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
@@ -749,18 +751,21 @@ it('opens a pending native assignment once and waits for explicit handoff accept
   const snapshot = { type: 'snapshot', sessionId: 'lesson', title: 'Drawing', mode: 'supervised', participantId: 'sam',
     assignmentId: 'run:step:1', name: 'Sam', state: 'paused', revision: 3, control: 'busy', canDirect: true };
   const api = {
-    sessions: async () => ({ sessions: [{ ...snapshot, provider: 'school.lesson', handoff: true }] }),
+    sessions: vi.fn(), enrollments: vi.fn(),
     hostAssignments: async host => host === 'school' && { participantId: 'sam', assignments: [
-      { title: 'Drawing', assignmentId: snapshot.assignmentId, position: 1 },
+      { title: 'Drawing', assignmentId: snapshot.assignmentId, position: 1,
+        continuation: { sessionId: 'lesson', provider: 'school.lesson', handoff: true, state: 'paused' } },
     ] },
     lessonSocket: () => ws,
   };
-  render(<MemoryRouter initialEntries={['/instruct?view=live&host=school']}><InstructApp api={api} /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole('link', { name: 'Drawing · Step 1' }));
+  render(<MemoryRouter initialEntries={['/app/school']}><ParticipantAssignments api={api} host="school" /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Drawing · Step 1' }));
+  expect(api.sessions).not.toHaveBeenCalled();
+  expect(api.enrollments).not.toHaveBeenCalled();
   const frame = data => act(() => ws.onmessage({ data: JSON.stringify(data) }));
   act(() => ws.onopen());
   frame({ ...snapshot, handoff: { token: 'private' } });
-  expect(frames).toEqual([{ type: 'observe', sessionId: 'lesson' }]);
+  expect(frames).toEqual([{ type: 'observe', sessionId: 'lesson', assignmentId: snapshot.assignmentId }]);
   fireEvent.click(screen.getByText('Accept handoff'));
   expect(frames.at(-1)).toEqual({ type: 'redeem', sessionId: 'lesson', token: 'private' });
   frame({ ...snapshot, control: 'mine' });
@@ -768,4 +773,27 @@ it('opens a pending native assignment once and waits for explicit handoff accept
   expect(frames).toHaveLength(2);
   fireEvent.click(screen.getByText('Resume'));
   expect(frames.at(-1)).toMatchObject({ type: 'direct', action: 'resume', sequence: 1, revision: 3, generation: 'new' });
+});
+
+it.each(['school', 'piano', 'fitness'])('launches a new assignment inside %s with only the participant list', async host => {
+  const api = {
+    hostAssignments: vi.fn(async () => ({ participantId: 'sam', assignments: [
+      { title: 'Session', assignmentId: 'run:step:1', revision: 5, position: 1 },
+    ] })),
+    openSession: vi.fn(async () => ({ sessionId: 'new' })),
+    lessonSocket: vi.fn(() => ({ close: vi.fn() })),
+  };
+  const Panel = props => <ParticipantAssignments api={api} {...props} />;
+  render(<MemoryRouter initialEntries={['/app/' + host]}>
+    <AssignmentContext.Provider value={Panel}><AssignmentLauncher host={host} /></AssignmentContext.Provider>
+    <Destination />
+  </MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: 'My assignments' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Session · Step 1' }));
+  await screen.findByText('All assignments');
+  expect(screen.getByText('/app/' + host)).toBeTruthy();
+  expect(api.hostAssignments).toHaveBeenCalledWith(host, expect.anything());
+  expect(api.openSession).toHaveBeenCalledWith({ mode: 'supervised', participant: true, assignmentId: 'run:step:1',
+    expectedRevision: 5 }, expect.anything());
+  expect(api.lessonSocket).toHaveBeenCalledOnce();
 });

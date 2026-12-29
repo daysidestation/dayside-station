@@ -1,3 +1,4 @@
+import { AssignmentLauncher } from '@/lib/identity/AssignmentLauncher.jsx';
 import { useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/activity.mjs';
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -240,7 +241,7 @@ export function PianoMenu() {
               );
             })}
           </ul>
-          {!pending && !curfew && <a className="ds-touch ds-touch--secondary" href="/instruct?view=live&host=piano">My assignments</a>}
+          {!pending && !curfew && <AssignmentLauncher host="piano" />}
           </>
         )}
         {curfew && (

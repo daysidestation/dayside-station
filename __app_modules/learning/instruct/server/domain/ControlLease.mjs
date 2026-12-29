@@ -13,12 +13,17 @@ export function holds(lease, ctx, generation, now) {
     ctx.identity.session.id === lease.principal);
 }
 
+function participates(session, identity) {
+  const { storageKey, personId } = identity.membership;
+  return (session.assignmentId ? storageKey ?? personId : personId) === session.participantId;
+}
+
 export function local(session, identity) {
-  return identity.membership.personId === session.participantId || identity.actor.id === session.ownerId;
+  return participates(session, identity) || identity.actor.id === session.ownerId;
 }
 
 export function canDirect(session, identity) {
-  return session.state !== 'completed' && (session.mode !== 'independent' || identity.membership.personId === session.participantId);
+  return session.state !== 'completed' && (session.mode !== 'independent' || participates(session, identity));
 }
 
 export function nextCursor(session) {

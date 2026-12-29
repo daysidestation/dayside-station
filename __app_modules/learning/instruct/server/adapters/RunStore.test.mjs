@@ -162,3 +162,20 @@ it('rejects a missing Pick disguised as a successor after another launch advance
   expect(io.writeFileAtomic).not.toHaveBeenCalled();
   expect(() => replay(saved)).toThrow(/adjustment/);
 });
+
+it('checks the run revision and consumes a handoff under the write lock without saving', async () => {
+  const { store, io } = fixture(JSON.stringify([initial()]));
+  let locked = false;
+  store.lock = async path => {
+    expect(path).toBe('home/runs.json.lock');
+    locked = true;
+    return { release() { locked = false; } };
+  };
+  const consume = vi.fn(() => locked);
+  expect(await store.withRevision('alpha', 1, consume)).toBe(true);
+  expect(locked).toBe(false);
+  expect(await store.withRevision('alpha', 2, consume)).toBeNull();
+  expect(await store.withRevision('missing', 1, consume)).toBeNull();
+  expect(consume).toHaveBeenCalledOnce();
+  expect(io.writeFileAtomic).not.toHaveBeenCalled();
+});

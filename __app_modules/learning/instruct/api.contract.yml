@@ -1088,6 +1088,15 @@ operations:
                           properties:
                             key: {type: string}
                             assignmentId: {type: string}
+                            continuation:
+                              type: object
+                              additionalProperties: false
+                              required: [sessionId, state, provider, handoff]
+                              properties:
+                                sessionId: {type: string}
+                                state: {enum: [ready, active, paused]}
+                                provider: {type: string}
+                                handoff: {type: boolean}
                             makeup: {type: boolean}
                             runId: {type: string}
                             revision: {type: integer}
@@ -1598,11 +1607,12 @@ operations:
             required: [mode]
             oneOf:
               - required: [instructions]
-                not: {anyOf: [{required: [assignmentId]}, {required: [expectedRevision]}]}
+                not: {anyOf: [{required: [assignmentId]}, {required: [expectedRevision]}, {required: [participant]}]}
               - required: [assignmentId, expectedRevision]
                 not: {required: [instructions]}
             properties:
               mode: *lessonMode
+              participant: {const: true, description: Open the current account's own supervised assignment.}
               instructions: {type: string, minLength: 1, maxLength: 2000}
               assignmentId: {type: string}
               expectedRevision: {type: integer, minimum: 1}

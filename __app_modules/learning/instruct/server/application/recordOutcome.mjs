@@ -19,15 +19,26 @@ export class RecordOutcome {
         !await mayAccess(this.iam, identity, actions, { householdId, now: this.clock() })) denied();
   }
 
-  async commit(ctx, runId, evaluate, retry) {
+  // Only a server-verified native receipt can use participant direction.
+  // Manual decisions and review projections always require instructor access.
+  async receiptAccess(ctx) {
+    if (!ctx.assignmentId) return this.access(ctx, true);
+    const { identity, householdId, participantId } = ctx;
+    const actions = ['instruct.assignments.read', 'instruct.sessions.write', 'instruct.observe.read', 'instruct.direct.write'];
+    if (householdId !== this.householdId || !participantId ||
+      participantId !== (identity.membership.storageKey ?? identity.membership.personId) ||
+      !await mayAccess(this.iam, identity, actions, { householdId, now: this.clock() })) denied();
+  }
+
+  async commit(ctx, runId, evaluate, retry, authorize = () => this.access(ctx, true)) {
     checkId(runId);
     for (let attempt = 0; ; attempt++) {
-      await this.access(ctx, true);
+      await authorize();
       const run = await this.store.read(runId);
       if (!run || !(await this.school.learners(this.householdId)).some(person => person.id === run.participantId)) denied();
       const now = this.clock();
       const { facts, duplicate } = evaluate(run, now);
-      await this.access(ctx, true);
+      await authorize();
       if (duplicate) return duplicate;
       const { next, receipt } = applyDecision(run, facts, ctx.identity.actor.id, now);
       try {
@@ -45,14 +56,15 @@ export class RecordOutcome {
   // Installed providers supply a server-side lookup. The browser receives
   // only bind(), and cannot supply participant evidence or claim a pass.
   async recordOutcome(ctx, receipt, revision) {
-    await this.access(ctx, true);
+    await this.receiptAccess(ctx);
     fields(receipt, ['provider', 'receiptId']);
     const { provider, receiptId } = receipt;
     checkId(receiptId);
     if (!this.lookupOutcome || typeof provider !== 'string') denied();
     const result = await this.lookupOutcome({ provider, receiptId }, ctx);
     if (!result || result.provider !== provider || result.receiptId !== receiptId) denied();
-    return this.commit(ctx, result.runId, run => verifiedResult(run, result, revision), 5);
+    if (ctx.assignmentId && (ctx.assignmentId !== result.key || ctx.participantId !== result.participantId)) denied();
+    return this.commit(ctx, result.runId, run => verifiedResult(run, result, revision), 5, () => this.receiptAccess(ctx));
   }
 
   bind(ctx) {

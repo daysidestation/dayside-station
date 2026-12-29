@@ -15,31 +15,55 @@ const open = (location, lesson) => instructLocation(location, { view: 'live', le
 
 const hosts = { school: 'School', piano: 'Piano', fitness: 'Fitness' };
 
-function NativeAssignments({ api, host, sessions, deny }) {
-  const location = useLocation();
+export function ParticipantAssignments({ api, host }) {
+  const [lesson, setLesson] = useState(null);
+  const [error, setError] = useState('');
+  const controller = useRef();
+  const { run, pending } = useKeyedSubmission();
+  useLayoutEffect(() => () => controller.current?.abort(), []);
   const load = useCallback(signal => api.hostAssignments(host, signal), [api, host]);
-  return <SchoolRead load={load} label="My assignments" onDenied={deny}>{({ participantId, assignments }) =>
-    <section>
+  function openAssignment({ assignmentId, revision, continuation }, deny) {
+    if (continuation) return setLesson({ assignmentId, sessionId: continuation.sessionId });
+    return run('launch', async () => {
+      const { signal } = controller.current = new AbortController();
+      setError('');
+      try {
+        const result = await api.openSession({ mode: 'supervised', participant: true, assignmentId, expectedRevision: revision }, signal);
+        if (signal.aborted) return;
+        if (!result) return deny();
+        if (result.error) return setError(result.error);
+        setLesson({ assignmentId, sessionId: result.sessionId });
+      } catch {
+        if (!signal.aborted) setError('Close and reopen assignments to check the latest lesson.');
+      }
+    });
+  }
+  return <section className="instruct-overview">
+    {lesson ? <>
+      <Button variant="secondary" onClick={() => setLesson(null)}>All assignments</Button>
+      <Room api={api} {...lesson} />
+    </> : <SchoolRead load={load} label="My assignments">{({ assignments }, deny) => <>
       <h3>{hosts[host]} assignments</h3>
       {assignments.length ? <ul>{assignments.map(item => {
-        const live = sessions.find(row => row.assignmentId === item.assignmentId && row.participantId === participantId);
+        const live = item.continuation;
         const next = live?.provider?.split('.')[0];
         return <li key={item.assignmentId} className="instruct-line">
-          <Link state={location.state} to={live ? open(location, live.sessionId)
-            : instructLocation(location, { liveAssignment: item.assignmentId, lesson: null })}>
+          <Button disabled={pending.size > 0} onClick={() => openAssignment(item, deny)}>
             {item.title} · {item.effectiveDate || 'Step ' + item.position}
-          </Link>
+          </Button>
+          {!live && <span>Supervised lesson</span>}
           {live && <Status state="incomplete">{live.handoff ? 'Handoff offered' : live.state}
             {Object.hasOwn(hosts, next) && ' · ' + hosts[next]}</Status>}
         </li>;
       })}</ul> : <p>No released assignments for this account.</p>}
-    </section>}</SchoolRead>;
+      {error && <p role="alert">{error}</p>}
+    </>}</SchoolRead>}
+  </section>;
 }
 
 export function Live({ api }) {
   const location = useLocation();
   const query = new URLSearchParams(location.search);
-  const host = query.get('host');
   const lesson = query.get('lesson');
   const assignmentId = query.get('liveAssignment');
   return <ReadingPosition>
@@ -50,9 +74,7 @@ export function Live({ api }) {
     </header>
     {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
       <SchoolRead load={api.sessions} label="Live lessons">{({ sessions }, deny) =>
-        Object.hasOwn(hosts, host) && !assignmentId
-          ? <NativeAssignments {...{ api, host, sessions, deny }} />
-          : <>
+        <>
         {assignmentId && !sessions.some(row => row.assignmentId === assignmentId) ? <SchoolRead load={api.enrollments} onDenied={deny} label="Assignment">{({ runs, learners }) => {
           const run = runs.find(row => row.entries.some(item => item.assignmentId === assignmentId));
           const entry = run?.entries.find(row => row.assignmentId === assignmentId);
@@ -114,7 +136,7 @@ function Prepare({ api, assignment, learner, deny }) {
   </section>;
 }
 
-function Room({ api, sessionId }) {
+function Room({ api, sessionId, assignmentId }) {
   const [cueHost, setCueHost] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
   const [status, setStatus] = useState('Connecting');
@@ -130,7 +152,7 @@ function Room({ api, sessionId }) {
         if (ended || ws !== socket || ws.readyState !== 1) return;
         ws.send(JSON.stringify({ ...input, sessionId }));
       };
-      ws.onopen = () => write({ type: 'observe' });
+      ws.onopen = () => write({ type: 'observe', assignmentId });
       ws.onclose = event => {
         if (ended || socket !== ws) return;
         clearInterval(heartbeat);
@@ -200,7 +222,7 @@ function Room({ api, sessionId }) {
       socket.close();
       send.current = null;
     };
-  }, [api, sessionId]);
+  }, [api, sessionId, assignmentId]);
   if (!snapshot) return status.endsWith('.') ? <p role="alert">{status}</p> : <LoadingState label="Lesson" text={status + '…'} />;
   const { title, participantId, mode, state, instructions, cue, next, control, local, canDirect, pending } = snapshot;
   const provider = api.activities?.get(snapshot.provider);

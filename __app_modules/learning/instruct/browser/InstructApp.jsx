@@ -72,5 +72,6 @@ export function InstructApp({ api, SchoolWorkspace }) {
   </AppThemeProvider>;
 }
 
+export { ParticipantAssignments } from './Live.jsx';
 export { lessonProtocol } from '../portable/activity.mjs';
 export default InstructApp;

@@ -1,3 +1,4 @@
+import { AssignmentLauncher } from '@/lib/identity/AssignmentLauncher.jsx';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { SUBJECTS, subjectHasContent } from "./subjects.js";
@@ -33,9 +34,7 @@ export default function SchoolHome({ grouped, onOpen, bankTitles }) {
             <span className="school-home2__subject-label"><Icon name="print" className="school-home2__library-icon" /> Print</span>
             <span className="school-home2__subject-hint">Worksheets you can print</span>
           </SchoolButton>
-          <a className="school-home2__library" href="/instruct?view=live&host=school">
-            <span className="school-home2__subject-label">My assignments</span>
-          </a>
+          <AssignmentLauncher host="school" bare className="school-home2__library" />
         </nav>
         <section className="school-home2__subjects" aria-label="Subjects">
           {SUBJECTS.map((s) => {

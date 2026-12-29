@@ -46,12 +46,26 @@ export class RunStore extends IRunStore {
     return (await this.list()).find(run => run.runId === runId) ?? null;
   }
 
-  async compareAndSwap(runId, expectedRevision, next) {
+  async #locked(update) {
     let held;
     try {
       this.io.ensureDir(dirname(this.path));
       held = await this.lock(this.path + '.lock');
-      const runs = await this.list();
+      return update(await this.list());
+    } finally {
+      await held?.release();
+    }
+  }
+
+  async withRevision(runId, expectedRevision, consume) {
+    return this.#locked(runs => {
+      const run = runs.find(item => item.runId === runId);
+      return run && run.revision === expectedRevision ? consume() : null;
+    });
+  }
+
+  async compareAndSwap(runId, expectedRevision, next) {
+    return this.#locked(runs => {
       const index = runs.findIndex(run => run.runId === runId);
       const prior = runs[index];
       expectRevision(prior, expectedRevision);
@@ -78,11 +92,9 @@ export class RunStore extends IRunStore {
       runs[index < 0 ? runs.length : index] = next;
       uniqueEvidence(runs);
       this.io.writeFileAtomic(this.path, JSON.stringify(runs), { preserveMode: true });
-    } catch (error) {
+    }).catch(error => {
       if (error.code === 'enrollment_conflict' || error instanceof InfrastructureError) throw error;
       throw new InfrastructureError('Enrollment write failed', { cause: error });
-    } finally {
-      await held?.release();
-    }
+    });
   }
 }

@@ -13,7 +13,8 @@ async function paused() {
   const provider = { dispatch: vi.fn(() => ({})), open: vi.fn(() => ({})), close: vi.fn() };
   const deps = { clock: () => now, store, providers: new Map([['school.lesson', provider]]),
     newId: () => 'id-' + ++id, authorize: async ctx => !ctx.revoked, schedule: () => () => {},
-    enrollment: { bind: () => ({ continuation: async () => revision }) } };
+    enrollment: { bind: () => ({ continuation: async () => revision,
+      withRevision: (id, expected, commit) => expected === revision ? commit() : null }) } };
   const sessions = new Sessions(deps);
   const frames = [];
   await sessions.observe(target, 'lesson', frame => frames.push(frame));
@@ -99,3 +100,26 @@ it.each(['expired', 'revoked', 'source revoked', 'disconnect', 'takeover', 'curs
     }
   },
 );
+
+it('rechecks the run under lock after an authorization wait before consuming the lease', async () => {
+  const f = await paused();
+  await f.offer();
+  const token = f.token();
+  const waiting = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  f.sessions.authorize = async ctx => {
+    if (ctx === f.source) {
+      waiting.resolve();
+      await release.promise;
+    }
+    return true;
+  };
+  const redemption = f.redeem(token);
+  await waiting.promise;
+  f.change();
+  release.resolve();
+  expect(await redemption).toEqual({ status: 403 });
+  expect(f.session.state).toBe('paused');
+  expect(f.sessions.leases.get('lesson').lease.generation).toBe(f.generation);
+  expect(f.provider.open).not.toHaveBeenCalled();
+});

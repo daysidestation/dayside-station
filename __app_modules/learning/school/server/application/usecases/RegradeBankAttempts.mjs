@@ -43,7 +43,7 @@ export class RegradeBankAttempts {
     this.#logger = logger;
   }
 
-  async execute({ bankId, fromDay, toDay, reason, regradedBy = null, apply = false } = {}) {
+  async execute({ bankId, fromDay, toDay, reason, regradedBy = null, verifiedActorId, apply = false } = {}) {
     this.#teacherGate.assert({ userId: regradedBy,
       action: apply === true ? 'attempts.regrade' : 'attempts.regrade.preview', context: { bankId } });
     if (typeof reason !== 'string' || !reason.trim()) {
@@ -108,7 +108,7 @@ export class RegradeBankAttempts {
           at,
           correct: change.now,
           bankRev: currentRev,
-          provenance: { kind: 'regrade', of: change.attemptId, by: regradedBy, reason: reason.trim() },
+          provenance: { kind: 'regrade', of: change.attemptId, by: regradedBy, ...(verifiedActorId && { verifiedActorId }), reason: reason.trim() },
         });
       }
       this.#logger.info?.('school.attempts.regraded', {
@@ -118,7 +118,7 @@ export class RegradeBankAttempts {
       // immutable graded roster is available.  A partial guess would be worse
       // than an unchanged grade: it could rewrite a learner's result from a
       // subset of the questions they actually received.
-      sessionCorrections = await this.#reconcileSessions({ changes, bankId, currentRev, reason: reason.trim(), regradedBy });
+      sessionCorrections = await this.#reconcileSessions({ changes, bankId, currentRev, reason: reason.trim(), regradedBy, verifiedActorId });
     }
 
     const sessionsAffected = [...new Set(changes.map((c) => c.sessionId).filter(Boolean))].sort();
@@ -135,7 +135,7 @@ export class RegradeBankAttempts {
     };
   }
 
-  async #reconcileSessions({ changes, bankId, currentRev, reason, regradedBy }) {
+  async #reconcileSessions({ changes, bankId, currentRev, reason, regradedBy, verifiedActorId }) {
     if (!this.#sessions || typeof this.#sessionCorrection !== 'function') return [];
     const grouped = new Map();
     for (const change of changes) {
@@ -184,7 +184,7 @@ export class RegradeBankAttempts {
           ...(roster?.length ? { itemVerdicts: roster.map((itemId) => ({ itemId,
             verdict: byItem.get(itemId).correct ? 'correct' : 'incorrect' })) } : {}),
           reason: `Systematic regrade (${bankId}@${currentRev}): ${reason}`,
-          adjustedBy: regradedBy, baseSeq: events.reduce((max, event) => Math.max(max, Number(event.seq) || 0), 0), apply: true });
+          adjustedBy: regradedBy, verifiedActorId, baseSeq: events.reduce((max, event) => Math.max(max, Number(event.seq) || 0), 0), apply: true });
         results.push({ sessionId, status: adjusted.idempotent ? 'already_corrected' : 'corrected',
           adjustmentId, receiptArtifact: adjusted.receiptArtifact ?? null });
       } catch (error) {
