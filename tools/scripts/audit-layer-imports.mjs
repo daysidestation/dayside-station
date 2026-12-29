@@ -6,7 +6,9 @@
 // Usage:
 //   node tools/scripts/audit-layer-imports.mjs             # check against baseline
 //   node tools/scripts/audit-layer-imports.mjs --update    # rewrite baseline (only after a task legitimately lowers counts)
+//   node tools/scripts/audit-layer-imports.mjs --site-diff=<ref>  # sites added and removed since <ref>, per rule and file
 //   node tools/scripts/audit-layer-imports.mjs --list=<rule>  # print offending file:line for one rule
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync, lstatSync, existsSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,11 +26,13 @@ const SOURCE_ROOT = '/__backend/src/';
 
 // Decision D6: every domain belongs to a dependency level. Feature domains
 // may depend on shared/foundation domains; aggregators may also depend on
-// features. A source may never import a higher-numbered level.
+// features. A source may never import a higher-numbered level, and one shared
+// domain folder may not import another on its own level. Every folder in
+// 2_domains must be listed: an unlisted one fails instead of being skipped.
 const DOMAIN_LEVELS = Object.freeze({
   core: 0,
   access: 1, content: 1, common: 1, messaging: 1, notification: 1, scheduling: 1, entropy: 1, 'state-gates': 1,
-  ambient: 2, art: 2, automotive: 2, barcode: 2, camera: 2, concierge: 2, 'content-filter': 2, cost: 2,
+  ambient: 2, art: 2, automotive: 2, barcode: 2, camera: 2, concierge: 2, 'content-filter': 2, cost: 2, devices: 2,
   donow: 2, economy: 2, exercise: 2, feed: 2, finance: 2, fitness: 2, gaming: 2,
   gratitude: 2, 'home-automation': 2, journaling: 2, lifeplan: 2, livestream: 2,
   measures: 2, media: 2, midi: 2, nutrition: 2, piano: 2, pianoaudio: 2,
@@ -40,6 +44,8 @@ function domainFromPath(filePath) {
   const destination = destinationServerPath(filePath);
   return destination?.layer === 'domain' ? destination.owner : filePath?.match(/\/2_domains\/([^/]+)\//)?.[1] ?? null;
 }
+
+const sharedDomainFolder = (filePath) => filePath?.match(/(?:^|\/)2_domains\/([^/]+)\//)?.[1] ?? null;
 
 function domainFromSpecifier(specifier, resolved) {
   const alias = specifier.match(/^#domains\/([^/]+)/)?.[1];
@@ -227,6 +233,8 @@ export const CONTENT_RULES = [
 ];
 
 const DOMAIN_HIERARCHY_RULE = 'domains-no-upward-domain-imports';
+const DOMAIN_PEER_RULE = 'domains-no-peer-domain-imports';
+const DOMAIN_LEVEL_RULE = 'domains-level-listed';
 
 // A VENDOR IS AN ADAPTER DETAIL. A product name in domain/, application/ or
 // api/ means the inner layers know which outside system is connected, so
@@ -234,8 +242,19 @@ const DOMAIN_HIERARCHY_RULE = 'domains-no-upward-domain-imports';
 // the count by one whatever it held. Words and excuses: vendor-names.mjs.
 export const VENDOR_NEUTRAL_RULE = 'inner-layers-vendor-neutral';
 const VENDOR_NEUTRAL_LAYERS = ['2_domains/', '3_applications/', '4_api/'];
-export function scanVendorNames(filePath, content) {
-  if (!VENDOR_NEUTRAL_LAYERS.some((layer) => matchesAuditLayer(filePath, layer))) return [];
+/** The source with every comment blanked, keeping line numbers. Unparsable source is returned whole. */
+function withoutComments(content) {
+  let ast;
+  try { ast = parse(content, { sourceType: 'unambiguous', errorRecovery: true, plugins: ['jsx', 'dynamicImport', 'importAttributes', 'topLevelAwait'] }); }
+  catch { return content; }
+  let out = content;
+  for (const { start, end } of ast.comments ?? []) out = out.slice(0, start) + out.slice(start, end).replace(/[^\n]/g, ' ') + out.slice(end);
+  return out;
+}
+
+export function scanVendorNames(filePath, source) {
+  if (!VENDOR_NEUTRAL_LAYERS.some((layer) => matchesAuditLayer(filePath, layer)) || !vendorNamesIn(filePath, source).length) return [];
+  const content = withoutComments(source);
   const names = vendorNamesIn(filePath, content);
   if (!names.length) return [];
   const line = content.split('\n').findIndex((text) => vendorNamesIn(filePath, text).length > 0) + 1;
@@ -423,7 +442,11 @@ export function scanAstViolations(filePath, content) {
  * imports. */
 export function scanDomainHierarchyViolations(filePath, content) {
   const sourceDomain = domainFromPath(filePath);
-  if (!sourceDomain || DOMAIN_LEVELS[sourceDomain] === undefined) return [];
+  if (!sourceDomain) return [];
+  const sourceFolder = sharedDomainFolder(filePath);
+  const sourceLevel = DOMAIN_LEVELS[sourceDomain];
+  const unlisted = (folder, line, spec) => ({ rule: DOMAIN_LEVEL_RULE, file: filePath, line, spec: `2_domains/${folder} has no level${spec}` });
+  if (sourceFolder && sourceLevel === undefined) return [unlisted(sourceFolder, 1, '')];
   const references = [];
   const ast = parse(content, { sourceType: 'unambiguous', plugins: ['dynamicImport', 'importAttributes', 'topLevelAwait'] });
   const add = (node, specifier) => {
@@ -446,11 +469,20 @@ export function scanDomainHierarchyViolations(filePath, content) {
     },
   });
   return references.flatMap((reference) => {
-    const targetDomain = domainFromSpecifier(reference.specifier, reference.resolved);
-    if (!targetDomain || targetDomain === sourceDomain || DOMAIN_LEVELS[targetDomain] === undefined) return [];
-    return DOMAIN_LEVELS[targetDomain] > DOMAIN_LEVELS[sourceDomain]
-      ? [{ rule: 'domains-no-upward-domain-imports', file: filePath, line: reference.line, spec: `${sourceDomain} -> ${targetDomain} (${reference.specifier})` }]
-      : [];
+    const { specifier, resolved, line } = reference;
+    const targetDomain = domainFromSpecifier(specifier, resolved);
+    if (!targetDomain) return [];
+    const targetFolder = /^#domains\//.test(specifier) ? targetDomain : sharedDomainFolder(resolved);
+    const targetLevel = DOMAIN_LEVELS[targetDomain];
+    if (targetFolder && targetLevel === undefined) return [unlisted(targetFolder, line, ` (${specifier})`)];
+    if (targetDomain === sourceDomain) return [];
+    const spec = `${sourceDomain} -> ${targetDomain} (${specifier})`;
+    // Which owner may import which is the owner policy's question, so an owner's
+    // domain is held to a level only when it is one the table names.
+    if (sourceLevel === undefined || targetLevel === undefined) return [];
+    if (targetLevel > sourceLevel) return [{ rule: DOMAIN_HIERARCHY_RULE, file: filePath, line, spec }];
+    if (sourceFolder && targetFolder && targetLevel === sourceLevel) return [{ rule: DOMAIN_PEER_RULE, file: filePath, line, spec }];
+    return [];
   });
 }
 
@@ -562,6 +594,27 @@ function portModuleMetadata(filePath, content) {
 /** Analyze D7 and dead-port governance across the complete production module
  * graph. Zero-importer findings are discovery-only because a public extension
  * point can be intentionally consumed outside this repository. */
+/** One finding as a site: where and what, without the line, so moving code is no change. */
+const siteOf = ({ rule, file, spec }) => `${rule}  ${file}  ${String(spec).replace(/\s+/g, ' ')}`;
+
+/** Per-file findings of the rules that count sites. */
+export function scanFile(filePath, content) {
+  return [...scanAstViolations(filePath, content), ...scanContent(filePath, content), ...scanVendorNames(filePath, content)];
+}
+
+/**
+ * Sites that came and went between two sets of findings. A count alone hides a
+ * new site behind a removed one.
+ * @returns {{ added: string[], removed: string[] }}
+ */
+export function diffSites(before, after) {
+  const tally = new Map();
+  for (const finding of after) tally.set(siteOf(finding), (tally.get(siteOf(finding)) ?? 0) + 1);
+  for (const finding of before) tally.set(siteOf(finding), (tally.get(siteOf(finding)) ?? 0) - 1);
+  const pick = (sign) => [...tally].filter(([, n]) => n * sign > 0).flatMap(([site, n]) => Array(Math.abs(n)).fill(site)).sort();
+  return { added: pick(1), removed: pick(-1) };
+}
+
 export function analyzePortGovernance(modules) {
   const metadata = modules
     .filter(({ file }) => !isTest(file))
@@ -667,6 +720,29 @@ function isLayerSource(file) {
     (file.startsWith('__backend/src/') || file.startsWith('shared/') || file.startsWith('tools/cli/')) && file.endsWith('.mjs'));
 }
 
+/** Sites added and removed since `ref`, read from the files that changed. `staged` reads the index, else the working tree. */
+function siteChangesSince(ref, { staged, readSource }) {
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+  const changed = git('diff', '--name-status', '--no-renames', '-z', ...(staged ? ['--cached'] : []), ref, '--', ...SOURCE_ROOTS).split('\0').filter(Boolean);
+  const before = [], after = [];
+  for (let i = 0; i < changed.length; i += 2) {
+    const [status, file] = [changed[i], changed[i + 1]];
+    if (!isLayerSource(file)) continue;
+    if (status !== 'A') before.push(...scanFile(file, git('show', `${ref}:${file}`)));
+    if (status !== 'D') after.push(...scanFile(file, readSource(file)));
+  }
+  return diffSites(before, after);
+}
+/** A repository before its first commit has nothing to compare with. */
+function hasCommit() {
+  try { execFileSync('git', ['rev-parse', '--verify', '-q', 'HEAD'], { stdio: 'ignore' }); return true; } catch { return false; }
+}
+function printSiteChanges({ added, removed }) {
+  for (const site of added) console.log(`+ ${site}`);
+  for (const site of removed) console.log(`- ${site}`);
+  console.log(`Layer sites: ${added.length} added, ${removed.length} removed.`);
+}
+
 const isMain = process.argv[1] === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = process.argv.slice(2);
@@ -682,6 +758,11 @@ if (isMain) {
     : (existsSync('tools/cli') ? walk('tools/cli') : []))];
   const indexSnapshot = staged ? readIndexFiles([...new Set([...portGraphFiles, 'tools/scripts/audit-baseline.json'])]) : null;
   const readSource = staged ? (file) => indexSnapshot.get(file) ?? readIndexFile(file) : (file) => readFileSync(file, 'utf8');
+  const siteDiff = args.find((arg) => arg.startsWith('--site-diff='))?.slice('--site-diff='.length);
+  if (siteDiff) {
+    printSiteChanges(siteChangesSince(siteDiff, { staged, readSource }));
+    process.exit(0);
+  }
   const useAstReport = args.includes('--ast-report');
   const useDomainHierarchyReport = args.includes('--domain-hierarchy-report');
   // AST is authoritative in both modes. --ast-report remains useful because it
@@ -697,7 +778,9 @@ if (isMain) {
     counts[rule] = portGovernance.filter((finding) => finding.rule === rule).length;
   }
   for (const r of CONTENT_RULES) counts[r.rule] = allContent.filter(v => v.rule === r.rule).length;
-  counts[DOMAIN_HIERARCHY_RULE] = domainHierarchy.length;
+  for (const rule of [DOMAIN_HIERARCHY_RULE, DOMAIN_PEER_RULE, DOMAIN_LEVEL_RULE]) {
+    counts[rule] = domainHierarchy.filter((finding) => finding.rule === rule).length;
+  }
   counts[VENDOR_NEUTRAL_RULE] = allContent.filter(v => v.rule === VENDOR_NEUTRAL_RULE).length;
 
   const listArg = args.find(a => a.startsWith('--list='));
@@ -753,24 +836,14 @@ if (isMain) {
     process.exit(0);
   }
   const baseline = JSON.parse(staged ? readIndexFile(baselinePath) : readFileSync(baselinePath, 'utf8'));
-  // Temporary development exception. Keep the zero baselines and full findings
-  // so --strict still shows what must be repaired before restoring enforcement.
-  const advisory = new Set(args.includes('--strict') ? [] : ['api-no-apps', 'apps-no-global-timers']);
-  const warnings = [];
   let regressed = false;
   for (const [rule, n] of Object.entries(counts)) {
     const base = baseline[rule] ?? 0;
     const mark = n > base ? 'REGRESSION' : n < base ? 'improved' : 'ok';
-    if (n > base && advisory.has(rule)) {
-      warnings.push(rule);
-      console.log(`${rule.padEnd(36)} ${String(n).padStart(4)} (baseline ${base}) WARNING`);
-      continue;
-    }
     if (n > base) regressed = true;
     console.log(`${rule.padEnd(36)} ${String(n).padStart(4)} (baseline ${base}) ${mark}`);
   }
-  if (warnings.length) {
-    console.log(`::warning::Advisory layer findings: ${warnings.join(', ')}. Run npm run audit:layers -- --strict for enforcement.`);
-  }
+  // A count can stay level while one site replaces another, so a commit also names its sites.
+  if (staged && hasCommit()) printSiteChanges(siteChangesSince('HEAD', { staged, readSource }));
   process.exit(regressed ? 1 : 0);
 }

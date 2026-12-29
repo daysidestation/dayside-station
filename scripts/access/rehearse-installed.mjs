@@ -2,13 +2,14 @@
 import { randomBytes } from 'node:crypto';
 import { configureMeal, prepareMeal } from './preflight/meal.mjs';
 import { captureUnscoped } from './preflight/unscoped.mjs';
+import { joinAssemblies } from './preflight/assemblies.mjs';
 import { configureEverything } from './preflight/configured.mjs';
 import { prepareStations } from './preflight/stations.mjs';
 import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseArgs, isDeepStrictEqual } from 'node:util';
+import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { install, withBackend } from './preflight/install.mjs';
@@ -77,23 +78,11 @@ async function captureInstalled(out) {
   }
   configureEverything(env);
   const configured = await capture();
-  const operation = row => JSON.stringify([row.channel, row.operation, row.variant ?? '']);
-  const everything = new Set(configured.mounted.map(operation));
-  const lost = reviewed.mounted.map(operation).filter(row => !everything.has(row));
-  if (lost.length) throw new Error('Setting features up removed operations: ' + lost.slice(0, 5).join(', '));
   const single = await captureUnscoped();
-  configured.mounted.push(...single.mounted);
-  configured.opaque.push(...single.opaque);
-  configured.registrations.surfaces.push(...single.registrations.surfaces);
-  configured.registrations.contracts.push(...single.registrations.contracts);
-  for (const action of single.registrations.actions) {
-    const existing = configured.registrations.actions.find(row => row.id === action.id);
-    if (!existing) configured.registrations.actions.push(action);
-    else if (!isDeepStrictEqual(existing, action)) throw new Error('Conflicting access action ' + action.id);
-  }
-  writeFileSync(out, JSON.stringify(configured, null, 2) + '\n');
-  process.stdout.write(JSON.stringify({ starter: owners(starter), reviewed: owners(reviewed), configured: owners(configured),
-    mounted: configured.mounted.length, singleHousehold: single.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length - single.mounted.length }) + '\n');
+  const joined = joinAssemblies({ disabled, starter, reviewed, configured, single });
+  writeFileSync(out, JSON.stringify(joined, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ starter: owners(starter), reviewed: owners(reviewed), configured: owners(joined),
+    mounted: joined.mounted.length, singleHousehold: single.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length }) + '\n');
 }
 
 async function installed() {

@@ -26,7 +26,7 @@
   "no-deep-relative-layer-cross": 0,
   "domains-no-ambient-clock": 0,
   "domains-nondeterminism": 0,
-  "apps-no-ambient-clock": 367,
+  "apps-no-ambient-clock": 365,
   "apps-no-global-fetch": 0,
   "apps-no-global-process": 0,
   "apps-no-global-timers": 0,
@@ -47,5 +47,7 @@
   "domains-fromjson": 0,
   "no-storage-paths": 0,
   "domains-no-upward-domain-imports": 0,
-  "inner-layers-vendor-neutral": 433
+  "domains-no-peer-domain-imports": 0,
+  "domains-level-listed": 0,
+  "inner-layers-vendor-neutral": 172
 }

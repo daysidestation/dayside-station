@@ -24,9 +24,9 @@ node scripts/access/rehearse-installed.mjs --capture-only "$work/capture.json"
 npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
 ```
 
-The harness saves the last of four captures. It checks disabled, starter and reviewed NFC startup, then starts once more with [every optional feature set up](../../scripts/access/preflight/configured.mjs) in the synthetic household, because many routes exist only when a feature is configured. It removes the installation afterward. When you add a feature that needs a setting before its routes appear, set it up in that file too. A capture takes about two minutes.
+The harness starts the server four times: contracts disabled, starter, reviewed NFC, and once more with [every optional feature set up](../../scripts/access/preflight/configured.mjs) in the synthetic household, because many routes exist only when a feature is configured. It then adds the few routers that only a one-household server mounts, which it assembles without starting a server. The saved capture is this union, so a row alone does not prove that your kind of installation has the operation. `assemblies` names the servers that mounted each one: `disabled`, `starter`, `reviewed`, `configured` or `single`. The harness removes the installation afterward. When you add a feature that needs a setting before its routes appear, set it up in that file too. A capture takes about two minutes.
 
-Inspect the inventory's `rows`, `issues`, `coverage` and `ownerIndex`. Each row identifies a surface, channel, literal operation, variant, action, source and owner. Use the registered owner root rather than deriving directory names from route labels. Review duplicate, opaque, unmounted and unmapped observations.
+Inspect the inventory's `rows`, `issues`, `coverage`, `ownerIndex` and `counts`. `counts.distinct` gives separate totals for operations, variants, owners and mounts, and for operations only a one-household server has. Each row identifies a surface, channel, literal operation, variant, action, source and owner. Use the registered owner root rather than deriving directory names from route labels. Review duplicate, opaque, unmounted and unmapped observations.
 
 ## 2. Scaffold the owner
 

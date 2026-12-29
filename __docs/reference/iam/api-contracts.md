@@ -11,7 +11,7 @@ For a new installation or public demo, leave the backend setting unset. The repo
 | Backend process environment, read at startup | Skip new contract installation unless NFC activation has persisted | Install the IAM catalog and Zoom meeting contracts in scoped composition and evaluate NFC migration eligibility |
 | GitHub Actions repository variable | Skip the Architecture workflow's `api-contracts` job | Build, capture a disposable installation and compare against the reviewed baseline |
 
-Restart the backend after an environment change. Existing authentication, ACLs, household policy, device eligibility and proof checks remain active. This setting does not change the [browser policy switch](browser-policy.md), deploy the frontend or disable decision telemetry. The separate layer audit warnings for `api-no-apps` and `apps-no-global-timers` can be enforced locally with `npm run audit:layers -- --strict`.
+Restart the backend after an environment change. Existing authentication, ACLs, household policy, device eligibility and proof checks remain active. This setting does not change the [browser policy switch](browser-policy.md), deploy the frontend or disable decision telemetry.
 
 ### Routes without a contract
 
