@@ -557,7 +557,7 @@ enum ReaderChecks {
         precondition(presence[0]["deviceId"] as? String == identity.id && presence[0]["ts"] is String)
         let capabilities = presence[0]["capabilities"] as? [String: [String]]
         precondition(capabilities?["load"] == ["display"] && capabilities?["transport"] == [])
-        precondition(capabilities?["reading"] == ["turn", "goTo", "zoom", "fit", "pan", "layout", "close"])
+        precondition(capabilities?["reading"] == ["turn", "goTo", "zoom", "fit", "pan", "view", "layout", "close"])
         let state = bench.socket.frames("device-state")
         precondition(state.count == 1 && state[0]["deviceId"] as? String == identity.id && state[0]["reason"] as? String == "initial")
         precondition((state[0]["snapshot"] as? [String: Any])?["state"] as? String == "idle")
@@ -818,7 +818,7 @@ enum ReaderChecks {
 
     /// A screen's activities with a document open in it, beside something else that is on.
     static func reading(_ pages: ClosedRange<Int> = 126...126, of total: Int = 128, title: String? = "Sample Monthly",
-                        actions: [String] = ["turn", "goTo", "zoom", "fit", "pan", "layout", "close", "move"]) -> String {
+                        actions: [String] = ["turn", "goTo", "zoom", "fit", "pan", "view", "layout", "close", "move"]) -> String {
         let words = actions.map { "\"\($0)\"" }.joined(separator: ",")
         let named = title.map { #","title":"\#($0)""# } ?? ""
         return #"{"version":1,"deviceId":"den","revision":4,"activities":["#
@@ -837,7 +837,7 @@ enum ReaderChecks {
         func screen(_ id: String, _ device: String?, _ capabilities: String, online: Bool? = true) -> String {
             #"{"id":"\#(id)","screenId":\#(device.map { "\"\($0)\"" } ?? "null"),"name":"Den","online":\#(online.map { "\($0)" } ?? "null"),"capabilities":\#(capabilities)}"#
         }
-        let all = #"{"reading":["turn","goTo","zoom","fit","pan","layout","close"]}"#
+        let all = #"{"reading":["turn","goTo","zoom","fit","pan","view","layout","close"]}"#
         var time = Date(timeIntervalSince1970: 0)
         let control = ReadingControl(client: client, now: { time }, pause: { _ in try await Task.sleep(for: .seconds(3600)) })
         await control.refresh()

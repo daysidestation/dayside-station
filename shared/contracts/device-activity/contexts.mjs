@@ -4,6 +4,7 @@ import { validateAudience } from '../media/shapes.mjs';
 export const object = v => !!v && typeof v === 'object' && !Array.isArray(v);
 export const text = v => typeof v === 'string' && !!v.trim();
 export const number = v => Number.isFinite(v) && v >= 0;
+const fraction = v => number(v) && v <= 1;
 export const count = v => Number.isSafeInteger(v) && v >= 0;
 export const ordinal = v => count(v) && v > 0;
 export const bool = v => typeof v === 'boolean';
@@ -46,7 +47,7 @@ export const contexts = [
   context('controlTarget',{activityId:text,actions:list(text)},{deviceId:text},many),
   context('controls',{activityId:text,items:controls}),
   context('origin',{kind:oneOf('local','remote','scheduled','inherited')},{dispatchId:text,moveId:text,handoffId:text}),
-  context('view',{zoom:v => number(v) && v > 0,fit:oneOf('page','width'),layout:oneOf('single','double')}),
+  context('view',{zoom:v => number(v) && v > 0,fit:oneOf('page','width'),layout:oneOf('single','double')},{x:fraction,y:fraction}),
   context('observation',{method:oneOf('direct','inferred','unknown')},{sampledAt:count},{units:{sampledAt:'utcMs'}}),
   context('attention',{activityId:text,reason:text},{deadline:count,response:text},{...many,units:{deadline:'utcMs'}}),
   context('completion',{kind:oneOf('natural','loop','live','indefinite','dismissal','goal','budget')}),

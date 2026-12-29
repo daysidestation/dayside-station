@@ -12,7 +12,8 @@ Do not duplicate these shapes in consumer code.
 ## Reading commands
 
 `reading.mjs` holds what a `reading` command may say to a screen that is showing a
-document: `turn`, `goTo`, `zoom`, `fit`, `pan`, `layout` and `close`
+document: `turn`, `goTo`, `zoom`, `fit`, `pan`, `view`, `layout` and `close`
 (`validateReadingParams`). `pan` names a direction and the receiver chooses the
-distance; scrolling is `pan` up or down. The same words are the `reading` list a
+distance; scrolling is `pan` up or down. `view` shows one exact part
+of the open pages (`page`, `zoom`, `x`, `y`), for a remote that shows the pages itself. The same words are the `reading` list a
 screen advertises in its capabilities (`capabilities.mjs`).

@@ -1,6 +1,7 @@
 import { YamlNoteRepository } from './adapters/YamlNoteRepository.mjs';
 import { JoplinNoteRepository } from './adapters/joplin/JoplinNoteRepository.mjs';
 import { resolveJoplinConfig } from './adapters/joplin/joplinConfig.mjs';
+import { publicWebPage } from './adapters/PublicWebPage.mjs';
 import { NotesService } from './application/NotesService.mjs';
 
 /** Finds a person's own file notes, or null when they have none. */
@@ -17,17 +18,17 @@ export function createPersonalNotes({ dataService }) {
  * first. Without them, the household's one connected account is used, for its
  * owner only. This is the one place that knows which services are connected.
  */
-export function createNotesAccess({ personal = () => null, shared = null, owner = null, missing = [] }) {
+export function createNotesAccess({ personal = () => null, shared = null, owner = null, missing = [], openPage = publicWebPage() }) {
   const refuse = (status, body) => ({ refusal: { status, body } });
   return (username) => {
     const mine = personal(username);
-    if (mine) return { service: new NotesService({ repository: mine }) };
+    if (mine) return { service: new NotesService({ repository: mine, openPage }) };
     if (!shared || !owner) {
       const names = missing.length ? missing : ['data_api_url', 'data_api_token', 'owner'];
       return refuse(503, { error: `Notes is not configured: missing ${names.join(', ')} (household auth joplin.yml)`, missing: names });
     }
     if (username !== owner) return refuse(403, { error: 'These notes belong to another user' });
-    return { service: new NotesService({ repository: shared }) };
+    return { service: new NotesService({ repository: shared, openPage }) };
   };
 }
 

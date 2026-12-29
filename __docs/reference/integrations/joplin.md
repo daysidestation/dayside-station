@@ -130,13 +130,13 @@ to create the note. Text sent through the shortcut travels in a URL and
 may appear in host access logs.
 
 The [Dayside Dispatch extension](../../../__platforms/chromium/shell/README.md) opens its share window
-for `ds` and any text, and its **Note** tab saves to the Inbox. It adds **Save page as note**, **Save selected
-text as note** and **Save selected text and page link as note**. These keep the title, address and quoted text, not
-the whole article.
+for `ds` and any text, and its **Note** tab saves to the Inbox. Its button on a page, or **Save page as article** in the context menu, shows the page's article
+and saves it to the Inbox with a **Source** link ([how](../core/share.md)). With words selected, the button makes a note of them with the
+same link. **Save selected text as note** and **Save selected text and page link as note** open a draft in Notes instead.
 
-## Save a full article
+## Save an article with its pictures
 
-Enable the [Joplin Web Clipper](https://joplinapp.org/help/apps/clipper/) in
+Dispatch keeps an article's pictures as links to the site they came from. To keep copies of them, enable the [Joplin Web Clipper](https://joplinapp.org/help/apps/clipper/) in
 the desktop Joplin application and install its Chrome extension. Choose a
 page-clipping mode that saves readable article content. Sync the desktop
 profile to the same Joplin account used by DaysideStation’s Data API

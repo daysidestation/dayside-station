@@ -299,7 +299,7 @@ describe('DocumentReader: a place, a pinch and a bad image', () => {
     serve({ ...manifest(), contents: [{ title: 'Wolves', page: 2 }, { title: 'Lost Giants', page: 5 }] });
     await mount({ page: 2 });
     expect(useReadingActivity.mock.lastCall[0].open).toEqual({ nearby: [], title: 'August 2010', to: 3, label: 'Wolves', next: 'Lost Giants',
-      view: { zoom: 1, fit: 'page', layout: 'double' } });
+      view: { zoom: 1, fit: 'page', layout: 'double', x: 0.5, y: 0.5 } });
     key('ArrowRight');
     expect(useReadingActivity.mock.lastCall[0].open).toMatchObject({ to: 5, label: 'Lost Giants', next: undefined });
   });
@@ -329,6 +329,27 @@ describe('from across the room', () => {
     expect(transform()).toMatch(/^translate\((-?0)px, 9\d\d(\.\d+)?px\) scale\(1\)$/);
     key('-');
     expect(shown()).toEqual([2, 3]);
+  });
+
+  it('shows the exact part a remote asks for, stays inside the picture, and never turns a page', async () => {
+    const control = { current: null };
+    await mount({ page: 2, controlRef: control });
+    const view = (more) => act(() => { control.current({ action: 'view', page: 2, zoom: 2, x: 0.5, y: 0.5, ...more }); });
+    view();
+    expect(shown()).toEqual([2, 3]);
+    expect(transform()).toMatch(/^translate\(-?0px, -?0px\) scale\(2\)$/);
+    view({ y: 0 });
+    expect(transform()).toMatch(/^translate\(-?0px, 540px\) scale\(2\)$/);
+    view({ y: 1, zoom: 2.35 });
+    expect(transform()).toMatch(/, -729px\) scale\(2\.35\)$/);
+    const before = transform();
+    let took;
+    act(() => { took = control.current({ action: 'view', page: 4, zoom: 3, x: 0.5, y: 0.5 }); });
+    expect([took, transform(), shown()]).toEqual([false, before, [2, 3]]);
+    key('+');
+    expect(transform()).toMatch(/scale\(3\)$/);
+    view({ zoom: 1 });
+    expect(transform()).toMatch(/^translate\(-?0px, -?0px\) scale\(1\)$/);
   });
 
   it('reads on with Down alone: foot of the page, then the top of the next, and Up is the reverse', async () => {

@@ -34,7 +34,7 @@ export function fakeJoplinApi({ token = 'test-token', clock = Date.now } = {}) {
     if (!id && method === 'GET') return page([...notes].sort((a, b) => b.updated_time - a.updated_time), url);
     if (!id && method === 'POST') {
       const now = clock();
-      const note = { id: nextId(), parent_id: sent.parent_id ?? '', title: sent.title, body: sent.body, created_time: now, updated_time: now, source_url: '' };
+      const note = { id: nextId(), parent_id: sent.parent_id ?? '', title: sent.title, body: sent.body, created_time: now, updated_time: now, source_url: sent.source_url ?? '' };
       notes.push(note);
       return Response.json(note);
     }

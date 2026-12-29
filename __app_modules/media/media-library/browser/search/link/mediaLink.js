@@ -49,7 +49,9 @@ function offerOf({ url, controllerFor, ...asked }, answer, screens) {
 
 /** Anything the station can play. Which service it is, and how it plays, is the server's answer. */
 export default {
-  find({ url, text }) {
+  find({ url, text, source }) {
+    // Words from a page (`source`) are kept as words, whatever links are among them. A link alone is a link.
+    if (source && /\s/.test(text.trim())) return null;
     const found = url || linkCandidate(text)?.url;
     return found ? { url: found } : null;
   },

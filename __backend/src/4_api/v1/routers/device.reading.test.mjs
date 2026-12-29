@@ -27,7 +27,7 @@ describe('POST /device/:id/reading (a command for the document on a screen)', ()
 
   it.each([
     [{ action: 'turn', to: 'prev' }], [{ action: 'goTo', page: 12 }], [{ action: 'zoom', to: 'reset' }], [{ action: 'fit', to: 'width' }],
-    [{ action: 'pan', direction: 'down' }], [{ action: 'layout', to: 'double' }], [{ action: 'close' }],
+    [{ action: 'pan', direction: 'down' }], [{ action: 'view', page: 48, zoom: 2.35, x: 0.25, y: 0.6 }], [{ action: 'layout', to: 'double' }], [{ action: 'close' }],
   ])('accepts %j and sends only the command fields', async (command) => {
     const s = service();
     const res = await post(appWith(s), { ...command, commandId: 'c1', stray: 'x' });

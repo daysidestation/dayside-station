@@ -2,19 +2,27 @@
 // Anywhere else, or with a Dispatch that does not answer, there is no such page and nothing waits for it.
 // A busy computer can take a good part of a second to answer; the tap already shows "Sending…" meanwhile.
 const ANSWER_MS = 2000;
+// A whole page takes longer to hand over than one number.
+const READ_MS = 8000;
 const framed = () => window.parent !== window;
 
-/** How far that page has played `url`: `{ seconds, length }`, or null. */
-export function pagePosition(url) {
+/** Asks that page one thing. The answer to `question` comes as `answer`, about the same address; null when none does. */
+function askPage(url, question, answer, patience = ANSWER_MS) {
   if (!framed()) return Promise.resolve(null);
   return new Promise(done => {
-    const finish = position => { clearTimeout(timer); window.removeEventListener('message', hear); done(position); };
-    const hear = ({ source, data }) => { if (source === window.parent && data?.dayside === 'at' && data.about === url) finish(data.position ?? null); };
-    const timer = setTimeout(finish, ANSWER_MS, null);
+    const finish = data => { clearTimeout(timer); window.removeEventListener('message', hear); done(data); };
+    const hear = ({ source, data }) => { if (source === window.parent && data?.dayside === answer && data.about === url) finish(data); };
+    const timer = setTimeout(finish, patience, null);
     window.addEventListener('message', hear);
-    window.parent.postMessage({ dayside: 'where', about: url }, '*');
+    window.parent.postMessage({ dayside: question, about: url }, '*');
   });
 }
+
+/** How far that page has played `url`: `{ seconds, length }`, or null. */
+export const pagePosition = async url => (await askPage(url, 'where', 'at'))?.position ?? null;
+
+/** The page at `url` as the person sees it, in HTML, or null. */
+export const pageHtml = async url => (await askPage(url, 'read', 'page', READ_MS))?.html || null;
 
 /** A screen has it, so that page can stop playing it. */
 export const pagePlaysOn = url => { if (framed()) window.parent.postMessage({ dayside: 'playing', about: url }, '*'); };

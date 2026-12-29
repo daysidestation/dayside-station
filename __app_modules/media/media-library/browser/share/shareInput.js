@@ -16,12 +16,15 @@ function mapped({ play = [], name = '', cover = '', author = '', length = '', mi
   return { play: ids, details, ...(missed && { missed: missed.split(',').filter(name => /^[a-z]+$/.test(name)) }) };
 }
 
-export function shareProposal({ url = '', text = '', title = '', ...rest }) {
+/** The page that words were taken from, where it is a web address. */
+const from = source => (/^https?:\/\//i.test(source) && URL.canParse(source) ? new URL(source).href : null);
+
+export function shareProposal({ url = '', text = '', title = '', source = '', to = '', ...rest }) {
   const words = [...new Set([title, text, url].map(s => s.trim()).filter(Boolean))].join('\n');
   if (!words) return { kind: 'empty' };
   if (words.length > 16384) return tooLong;
-  const found = findLink({ url, text, words });
-  if (!found) return { kind: 'text', text: words };
+  const found = findLink({ url, text, words, source });
+  if (!found) return { kind: 'text', text: words, ...(from(source) && { source: from(source) }) };
   if (found.problem) return { kind: 'unsupported', problem: found.problem };
   try {
     const parsed = new URL(found.url);
@@ -30,7 +33,7 @@ export function shareProposal({ url = '', text = '', title = '', ...rest }) {
     // Sharing a share means what it shares: a tab that shows Dispatch must not be wrapped in another one.
     if (parsed.origin === globalThis.location?.origin && parsed.pathname === '/share' && parsed.hash) return readShare(parsed.href);
     const sent = mapped(rest);
-    return { kind: 'link', url: parsed.href, text: words, ...(title.trim() && { title: title.trim() }), ...(sent && { sent }) };
+    return { kind: 'link', url: parsed.href, text: words, ...(title.trim() && { title: title.trim() }), ...(sent && { sent }), ...(to === 'note' && { to }) };
   } catch { return invalid; }
 }
 
@@ -44,7 +47,7 @@ export function readShare(href) {
     }
     const params = new URLSearchParams(location.hash ? location.hash.slice(1) : location.search);
     const input = { play: params.getAll('play') };
-    for (const field of ['url', 'text', 'title', 'name', 'cover', 'author', 'length', 'missed']) {
+    for (const field of ['url', 'text', 'title', 'name', 'cover', 'author', 'length', 'missed', 'source', 'to']) {
       if (params.getAll(field).length > 1) return invalid;
       input[field] = params.get(field) ?? '';
     }
