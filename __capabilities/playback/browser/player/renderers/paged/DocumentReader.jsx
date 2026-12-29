@@ -6,7 +6,7 @@ import { holdOwnControls } from '../../../../../../frontend/src/lib/ui/ownContro
 import { validatePageManifest } from '@shared-contracts/reading/pageManifest.mjs';
 import { getDeviceId } from '../../../../../../frontend/src/lib/deviceIdentity.js';
 import { useReadingActivity } from '../../useReadingActivity.js';
-import { aspectOf, columnsFor, drawnSizes, groupOf, groupPages } from './pageLayout.js';
+import { aspectOf, columnsFor, drawnSizes, groupOf, groupPages, nearbyPages } from './pageLayout.js';
 import { initialView, pageView } from './pageView.js';
 import PageBrowser from './PageBrowser.jsx';
 import { readerKey } from './readerKey.js';
@@ -275,7 +275,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   useReadingActivity({
     workId: contentId, page: firstShown ?? undefined, pageCount,
     open: place && {
-      title: manifest.title, cover: manifest.cover, to: lastShown, label: article?.title,
+      title: manifest.title, cover: manifest.cover, nearby: nearbyPages(manifest.pages, firstShown), to: lastShown, label: article?.title,
       next: articles.find((entry) => entry.page > lastShown)?.title,
       view: { zoom: place.zoom, fit: place.fit, layout: place.layout },
     },

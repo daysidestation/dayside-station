@@ -92,6 +92,9 @@ function present(e,principal,detail,ids,deviceId,visible) {
   if (e.schema === 'media.slideshow' && principal.fullQueue !== true) {
     for (const key of ['ordinal','count','photoOrdinal','photoCount','cover']) delete payload[key];
   }
+  if (e.schema === 'reading.session' && detail && Array.isArray(e.payload.nearby)) {
+    payload.nearby = e.payload.nearby.slice(0,8).map(p => pick(p,['page','picture']));
+  }
   // The player that holds a document knows its cover; the document says it, so every reader finds it in one place.
   if (e.schema === 'reading.session' && !payload.cover) {
     const held = visible.find(row => media(row) && [payload.workId,payload.contentId].includes(row.payload.currentItem?.contentId));

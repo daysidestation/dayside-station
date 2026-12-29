@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { normalizeImageUrl } from '../../../../frontend/src/lib/api.mjs';
 import { activityTitle } from '../../../../frontend/src/lib/deviceActivity/activityTitle.js';
 import { clock, currentAt, progressText } from '../../../../frontend/src/lib/deviceActivity/progress.js';
+import { NearbyPages } from './NearbyPages.jsx';
 import { ScoreBoard, scoresOf } from './ScoreBoard.jsx';
 import { listAround } from './useOtherScreen.js';
 
@@ -69,10 +70,11 @@ export function UpNextView({ activity, items, readAt }) {
   const shown = covers ? near.slice(0, ROWS_WITH_ART) : near;
   const credits = [item?.artist, item?.album].filter((line, index, all) => line && line !== item.title && all.indexOf(line) === index);
   const teams = rows.length ? null : scoresOf(activity);
+  const pages = !rows.length && !teams && activity.payload?.nearby?.length > 1 ? activity.payload.nearby : null;
   const title = item ? item.title ?? activity.label : activityTitle(activity);
 
   return (
-    <section className={`companion-next${rows.length || teams ? '' : ' companion-next--alone'}`}>
+    <section className={`companion-next${rows.length || teams || pages ? '' : ' companion-next--alone'}`}>
       <div className="companion-next__now">
         {art && <img className="companion-next__art" src={normalizeImageUrl(art)} alt="" onError={() => setBrokenArt(art)} />}
         <div className="companion-next__about">
@@ -89,6 +91,7 @@ export function UpNextView({ activity, items, readAt }) {
         {progress?.next && !rows.length && <p className="companion-next__place">Next: {progress.next}</p>}
         </div>
       </div>
+      {pages && <NearbyPages pages={pages} progress={progress} />}
       {teams && <ScoreBoard teams={teams} />}
       {rows.length > 0 && (
         <div className={`companion-next__list${covers ? ' companion-next__list--covers' : ''}`}>

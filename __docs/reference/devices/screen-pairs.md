@@ -101,3 +101,8 @@ page vanishes without letting go, the next page waits those 12 seconds.
 Beside a game that reports two or more `scores`, the monitor shows them all as Team 1, Team 2 and so on, with the leader's
 points in the accent color and the team whose `turn` it is marked. The scores are in the detailed view of the activity, so
 the monitor reads that view for a game. A game reports no names, so the board has none.
+
+## The pages of a document
+
+Beside an open document the monitor shows its cover, title and place, and small pictures of up to eight pages around the
+open ones, which are lit. They come from the `nearby` pages in the detailed view of its activity.

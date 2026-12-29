@@ -298,7 +298,7 @@ describe('DocumentReader: a place, a pinch and a bad image', () => {
     box = { width: 1920, height: 1080 };
     serve({ ...manifest(), contents: [{ title: 'Wolves', page: 2 }, { title: 'Lost Giants', page: 5 }] });
     await mount({ page: 2 });
-    expect(useReadingActivity.mock.lastCall[0].open).toEqual({ title: 'August 2010', to: 3, label: 'Wolves', next: 'Lost Giants',
+    expect(useReadingActivity.mock.lastCall[0].open).toEqual({ nearby: [], title: 'August 2010', to: 3, label: 'Wolves', next: 'Lost Giants',
       view: { zoom: 1, fit: 'page', layout: 'double' } });
     key('ArrowRight');
     expect(useReadingActivity.mock.lastCall[0].open).toMatchObject({ to: 5, label: 'Lost Giants', next: undefined });

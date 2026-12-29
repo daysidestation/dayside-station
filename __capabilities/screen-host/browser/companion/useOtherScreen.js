@@ -13,10 +13,11 @@ const QUEUE_MS = 30_000;
 const LIST_AGAIN_MS = 1000;
 const LIST_TRIES = 6;
 
-/** What is on. The scores of a game are in the detailed view alone; without it the short one still says what it is. */
+const DETAILED = ['game.session', 'reading.session'];
+/** What is on. A game's scores and a document's pages are in the detailed view alone; the short one still says what it is. */
 async function primaryOf(snapshot, reader) {
   const entry = snapshot.activities.find(row => row.primary);
-  if (entry?.schema !== 'game.session') return entry;
+  if (!DETAILED.includes(entry?.schema)) return entry;
   try {
     const { rows, last } = await reader.rows('detail', snapshot.revision);
     return readSnapshot({ ...last, activities: rows }).activities.find(row => row.id === entry.id) ?? entry;

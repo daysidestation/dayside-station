@@ -34,6 +34,13 @@ export function groupPages(pages, columns) {
 /** The position of the group that holds a page, or -1. */
 export const groupOf = (groups, index) => groups.findIndex((group) => group.includes(index));
 
+const NEARBY = 8;
+/** Small pictures of the pages around the open one, two before it and the rest after, as `{ page, picture }`. */
+export function nearbyPages(pages, open) {
+  const start = Math.max(0, Math.min(open - 3, pages.length - NEARBY));
+  return pages.slice(start, start + NEARBY).filter((entry) => entry.thumbnail).map(({ index, thumbnail }) => ({ page: index, picture: thumbnail }));
+}
+
 const PAGE_ASPECT = 0.7;
 /** Width over height of a page; the usual page shape when a manifest does not say. */
 export const aspectOf = (page) => (page?.width > 0 && page?.height > 0 ? page.width / page.height : PAGE_ASPECT);
