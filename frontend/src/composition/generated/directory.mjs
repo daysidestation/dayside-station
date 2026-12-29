@@ -330,6 +330,10 @@ import { "IconNotes" as Icon9 } from "@tabler/icons-react";
 import { "IconMovie" as Icon10 } from "@tabler/icons-react";
 import { "IconBooks" as Icon11 } from "@tabler/icons-react";
 import { "IconLayoutGrid" as Icon12 } from "@tabler/icons-react";
+import { "IconDeviceDesktop" as Icon13 } from "@tabler/icons-react";
+import { "IconBarbell" as Icon14 } from "@tabler/icons-react";
+import { "IconPiano" as Icon15 } from "@tabler/icons-react";
+import { "IconSchool" as Icon16 } from "@tabler/icons-react";
 const destinations = [
   { ...{"id":"home","label":"Home","href":"/home","description":"See what’s happening today.","order":0}, icon: Icon0 },
   { ...{"id":"admin","label":"Admin","href":"/admin","description":"Manage household settings.","order":1}, icon: Icon1 },
@@ -347,5 +351,11 @@ const destinations = [
 ];
 export const station = destinations.find(app => app.href === '/');
 export const launcherRows = destinations.filter(app => app !== station);
+export const stationRows = [
+  { ...{"id":"screen","label":"Screen","href":"/screen","description":"Open a screen in this browser"}, icon: Icon13 },
+  { ...{"id":"fitness","label":"Fitness","href":"/fitness","description":"Start a workout."}, icon: Icon14 },
+  { ...{"id":"piano","label":"Piano","href":"/piano","description":"Practice with a MIDI keyboard."}, icon: Icon15 },
+  { ...{"id":"school","label":"School","href":"/school","description":"Start a school session."}, icon: Icon16 },
+];
 const routes = webApps.flatMap(app => app.routes.map(({path}) => ({path, app})));
 export const matchWebApp = path => matchRoutes(routes, path)?.[0].route.app;

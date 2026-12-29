@@ -1,4 +1,4 @@
-import { parse } from '@babel/parser';
+import { isAlias, isMap, isScalar, isSeq, LineCounter, parseDocument } from 'yaml';
 import { lstatSync, readdirSync, realpathSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
@@ -14,7 +14,7 @@ const launch = {
 const route = {path: str, 'redirectTo?': str, 'activityId?': str, 'feature?': nullable(str)};
 const experience = {
   id: str, label: str, feature: nullable(str), 'description?': str, 'icon?': entry, 'order?': num,
-  'home?': str, 'routes?': [route], 'kind?': str, 'entry?': entry, 'provides?': strings,
+  'stationOrder?': num, 'home?': str, 'routes?': [route], 'kind?': str, 'entry?': entry, 'provides?': strings,
   'configuration?': str, 'launch?': launch, 'widget?': {...presentation, key: str, inputs: strings, 'dataSources?': strings},
 };
 const feature = {
@@ -24,38 +24,35 @@ const feature = {
 const manifest = {owner: str, experiences: [experience], features: [feature]};
 
 export function parseManifest(source, path) {
-  let program;
-  try {
-    program = parse(source, {sourceType: 'module'}).program;
-  } catch (error) {
-    throw new SyntaxError(path + ':' + error.loc?.line + ':' + ((error.loc?.column ?? 0) + 1) + ' ' + error.message);
-  }
+  const lineCounter = new LineCounter();
+  const doc = parseDocument(source, {
+    lineCounter, prettyErrors: false, strict: true, uniqueKeys: true, resolveKnownTags: false,
+  });
   function fail(node, message) {
-    throw new SyntaxError(path + ':' + node.loc.start.line + ':' + (node.loc.start.column + 1) + ' ' + message);
+    const {line, col} = lineCounter.linePos(node?.range?.[0] ?? node?.pos?.[0] ?? 0);
+    throw new SyntaxError(path + ':' + line + ':' + col + ' ' + message);
   }
+  const problem = doc.errors[0] ?? doc.warnings[0];
+  if (problem) fail(problem, problem.message);
+
   function read(node, schema) {
-    if (schema.nullable) return node.type === 'NullLiteral' ? null : read(node, schema.nullable);
+    if (isAlias(node) || node?.tag) fail(node, 'Aliases and tags are forbidden');
+    if (schema.nullable) return isScalar(node) && node.value === null ? null : read(node, schema.nullable);
     if (Array.isArray(schema)) {
-      if (node.type !== 'ArrayExpression') fail(node, 'Expected an array');
-      return node.elements.map(element => {
-        if (!element) fail(node, 'Array holes are forbidden');
-        return read(element, schema[0]);
-      });
+      if (!isSeq(node)) fail(node, 'Expected an array');
+      return node.items.map(element => read(element, schema[0]));
     }
     if (typeof schema === 'string') {
-      const expected = {string:'StringLiteral', boolean:'BooleanLiteral', number:'NumericLiteral'}[schema];
-      if (node.type !== expected || (schema === num && !Number.isFinite(node.value))) fail(node, 'Expected literal ' + schema);
+      if (!isScalar(node) || typeof node.value !== schema || (schema === num && !Number.isFinite(node.value)))
+        fail(node, 'Expected ' + schema);
       return node.value;
     }
-    if (node.type !== 'ObjectExpression') fail(node, 'Expected a literal object');
+    if (!isMap(node)) fail(node, 'Expected a mapping');
     const result = {};
-    for (const prop of node.properties) {
-      if (prop.type !== 'ObjectProperty' || prop.computed || prop.shorthand ||
-          !['Identifier', 'StringLiteral'].includes(prop.key.type)) fail(prop, 'Expected a plain property');
-      const key = prop.key.name ?? prop.key.value;
-      if (['__proto__', 'constructor', 'prototype'].includes(key) || Object.hasOwn(result, key)) fail(prop, 'Forbidden or duplicate key ' + key);
+    for (const prop of node.items) {
+      const key = read(prop.key, str);
       const field = Object.hasOwn(schema, key) && !key.endsWith('?') ? key : key + '?';
-      if (!Object.hasOwn(schema, field)) fail(prop, 'Unknown field ' + key);
+      if (!Object.hasOwn(schema, field)) fail(prop.key, 'Unknown field ' + key);
       result[key] = read(prop.value, schema[field]);
     }
     for (const key of Object.keys(schema)) {
@@ -63,10 +60,7 @@ export function parseManifest(source, path) {
     }
     return result;
   }
-  const [statement] = program.body;
-  if (program.interpreter || program.directives.length || program.body.length !== 1 || statement.type !== 'ExportDefaultDeclaration')
-    fail(program, 'Expected one default export');
-  return read(statement.declaration, manifest);
+  return read(doc.contents, manifest);
 }
 
 export function discover(root) {
@@ -82,13 +76,17 @@ export function discover(root) {
     const actual = checked(path);
     return actual ? readdirSync(actual, {withFileTypes:true}).filter(item => item.isDirectory()).map(item => item.name) : [];
   }
-  const candidates = ['frontend/src/composition/manifest.mjs', '__backend/src/5_composition/manifest.mjs'];
+  const candidates = ['frontend/src/composition/manifest.yaml', '__backend/src/5_composition/manifest.yaml'];
   const modules = join(root, '__app_modules');
   for (const category of directories(modules)) {
-    for (const app of directories(join(modules, category))) candidates.push(join('__app_modules', category, app, 'manifest.mjs'));
+    for (const app of directories(join(modules, category))) candidates.push(join('__app_modules', category, app, 'manifest.yaml'));
   }
   const records = [];
   for (const path of candidates.sort()) {
+    for (const extension of ['mjs', 'yml']) {
+      const alternate = path.replace(/yaml$/, extension);
+      if (checked(join(root, alternate))) throw new Error(alternate + ' is unsupported, use only ' + path);
+    }
     const actual = checked(join(root, path));
     if (actual) {
       if (!statSync(actual).isFile()) throw new Error(path + ' must be a regular file');
