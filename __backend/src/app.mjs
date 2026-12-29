@@ -5389,7 +5389,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
   v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests,
-    operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(), identify: pairAhead?.identify }),
+    operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(),
+      enforced: rollout.required, scopedAuth: scopedAuthRuntime, identify: pairAhead?.identify }),
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });
   agentsServices?.scheduler?.registerTask('hardware:device-registry', '*/5 * * * *', () => deviceRegistry.refresh());
 
