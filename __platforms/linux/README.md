@@ -125,7 +125,7 @@ Put `module.yml` in `<owner>/linux/<module>/` beside its code, and a profile in 
 
 A module needs at least one entry in `units` or `userUnits`. A timer needs a service with the same name: the timer starts it, so the installer leaves that service alone and only checks the timer.
 
-A display part has a `display.sh` that defines `DISPLAY_FLAGS` for Electron and the functions `display_env`, `display_wait`, `display_prepare` and `display_capture FILE`. The kiosk calls nothing else. For `second-screen` it also has `display_place TITLE OUTPUT`, `display_focus TITLE` and `display_power OUTPUT on|off`, which fail when they could not do it.
+A display part has a `display.sh` that defines `DISPLAY_FLAGS` for Electron and the functions `display_env`, `display_wait`, `display_prepare` and `display_capture FILE`. The kiosk calls nothing else. For `second-screen` it also has `display_place TITLE OUTPUT`, `display_focus TITLE` and `display_power OUTPUT on|off`, which fail when they could not do it. `display_place` leaves the window as it is while its output is off.
 
 A part that checks something says what it found in `/run/dayside-health/<name>.json`, as `{"checked_at": time, "health": {"id", "state": "ok", "warn" or "failed", "detail"}}`. The kiosk sends it to the station with its own report. Give its service `RuntimeDirectory=dayside-health` and `RuntimeDirectoryPreserve=yes`.
 

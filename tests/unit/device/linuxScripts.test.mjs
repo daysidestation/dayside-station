@@ -106,13 +106,16 @@ case "$*" in *get_outputs*) cat "$ROOT/outputs";; *get_version*) ;; *) echo "$@"
 })
 
 it('places, focuses and sleeps by title and output, and fails for an output that is not there', () => {
-  const { env, calls } = box({ swaymsg: 'echo "$@" >> "$ROOT/calls"; case "$*" in *NONE*) exit 2;; esac' })
+  // Sway carries out the rest of a chain when one part of it fails.
+  const { env, calls } = box({ swaymsg: `case "$*" in *get_outputs*) echo '[{"name":"DESK","active":true},{"name":"OFF","active":false}]'; exit;; esac; echo "$@" >> "$ROOT/calls"; case "$*" in *NONE*) exit 2;; esac` })
   const run = (...args) => spawnSync('bash', ['-c', '. "$1"; shift; "$@"', '_', '__capabilities/screen-host/linux/display-sway/display.sh', ...args], { env }).status
   expect(run('display_place', 'dayside-second', 'DESK')).toBe(0)
   expect(run('display_focus', 'dayside-second')).toBe(0)
   expect(run('display_power', 'DESK', 'off')).toBe(0)
   expect(calls()).toEqual(['[title="^dayside-second$"] move to output DESK, fullscreen enable', '[title="^dayside-second$"] focus', 'output DESK power off'])
-  expect(run('display_place', 'dayside-second', 'NONE')).not.toBe(0)
+  // A television that is off has no output. Full screen where the window is now would cover the monitor's.
+  for (const missing of ['NONE', 'OFF']) expect(run('display_place', 'dayside-main', missing)).not.toBe(0)
+  expect(calls()).toHaveLength(3)
   expect(run('display_power', 'NONE', 'on')).not.toBe(0)
 })
 

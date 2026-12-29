@@ -22,7 +22,16 @@ export function ScreenRefresh({ enabled = false, deviceId = null, home = null, b
     if (enabled !== true || !running) return undefined;
     const log = getLogger().child({ component: 'screen-refresh', deviceId });
     let touched = Date.now();
-    const touch = () => { touched = Date.now(); };
+    let at = null;
+    const touch = ({ type, screenX, screenY }) => {
+      if (type === 'pointermove') {
+        // The browser sends one when something moves under a pointer that nobody touched.
+        const was = at;
+        at = `${screenX},${screenY}`;
+        if (was === null || was === at) return;
+      }
+      touched = Date.now();
+    };
     for (const type of TOUCHES) window.addEventListener(type, touch, { capture: true, passive: true });
     const refresher = createRefresher({
       running, log,
