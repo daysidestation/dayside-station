@@ -102,10 +102,12 @@ describe('standings and Gem Board read cost', () => {
     const s = await standings.standings();
     const board = await gemBoard.board();
     for (const l of s.learners) {
-      const held = board.categories.reduce((n, row) => n + (Number(board.cells?.[row.id]?.[l.learnerId]?.held ?? board.cells?.[row.id]?.[l.learnerId]?.week) || 0), 0);
-      expect(l.gems.reduce((n, g) => n + g.held, 0)).toBe(held);
+      const wins = board.rewards.personal[l.learnerId].gems;
+      expect(l.gems.reduce((n, g) => n + g.held, 0)).toBe(wins.length);
     }
-    // The contest leader holds a gem, so the comparison is not vacuous.
-    expect(s.learners.some((l) => l.gems.length > 0)).toBe(true);
+    // A Wednesday leader is visible on the board but hasn't won the competition.
+    expect(board.rewards.gems[0]).toMatchObject({ state: 'leading' });
+    expect(s.learners.some(l => l.gem === 'leading')).toBe(true);
+    expect(s.learners.every(l => l.gems.length === 0)).toBe(true);
   });
 });

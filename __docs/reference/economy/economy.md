@@ -442,21 +442,32 @@ edits rules in the **Coins** tab (`CoinsPanel`) and section (`CoinsRosterPanel`)
 
 ### Gem Board
 
-One view of every learner against every gem, for one week: one table, rows
-under section headings, a column per learner. Design:
-`ops:docs/superpowers/specs/2026-11-04-achievement-gems-design.md`.
+The Rewards board uses a shared weekly read. Fitness shows the competition winners
+together on one card, with a learner selector for personal progress. School opens
+a prepared snapshot of the selected child without standings or sibling names.
+See [School rewards](../school/agenda-and-completion.md#the-status-board-card).
 
-School preloads this response into page memory for its individual rewards modal, filtering to
-the selected learner's cells and own progress. Its resting board shows identical
-icon-only treasure chests, with no family Gem Board door, sibling standings, or
-automatic reward-total announcements. The shared board on other surfaces is
-unchanged. See [School rewards](../school/agenda-and-completion.md#the-status-board-card).
+| Reward | Source and counting rule |
+|---|---|
+| Silver | Earned in the selected week, before spending |
+| Gold | Current bank balance, including fractions, even when viewing a past week |
+| Gems | One whole gem per decided contest. A joint win appears for each winner under one contest ID. A lead is provisional. |
+| Pearls | Individual weekly standards, including fractional amounts. Progress is separate from the amount earned. |
+| Medallions | Bronze, silver and gold sheet music certifications dated within the study week |
+| Trophies | Dated milestone evidence with a distinct activity and achievement key, subject to the rule's cap |
+
+Medallions and trophies are records of achievement. They have no ledger delta or
+spending value. A milestone rule that pays a pearl counts toward that personal
+goal instead of a second trophy. In weeks before `awardsFrom`, the board marks
+legacy pricing and shows the number of goals met without issuing pearls.
+The board never rewrites a historical payout.
 
 **Response** (`GET /api/v1/earnings/gems`):
 
 | Field | Holds |
 |---|---|
 | `mode` | the catalog mode; `off` → an empty board |
+| `rewards` | The active board's `gems` contest list, `personal` summaries by learner ID, and `legacy` pricing flag. Older clients can still read the category grid. |
 | `week` | the school week's Monday |
 | `windows` | the week's windows, as the preview gives them (`windows.school.{from, to}`) |
 | `today` | the current study day |

@@ -59,21 +59,21 @@ describe('FitnessMomentum', () => {
     expect(chips.every((c) => c.querySelector('.gem-icon.fitness-momentum__gem'))).toBe(true);
     expect(rail.querySelector('.area-icon')).toBeNull();
     expect(rail.querySelector('.gem-glyph')).toBeNull();
-    expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Move: 2 gems this week. School: 3 gems this week. Games: 1 gem this week. Open the gem board');
+    expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Move: 2 gems this week. School: 3 gems this week. Games: 1 gem this week. Open weekly rewards');
   });
 
   it('the Gems chip is the legend: one gem per area with its name', () => {
     const chip = render(<FitnessMomentum />).container.querySelector('.fitness-momentum__gems-chip');
     expect([...chip.querySelectorAll('[data-area]')].map((n) => n.textContent)).toEqual(['Move', 'School', 'Games']);
     expect(chip.querySelectorAll('.gem-icon')).toHaveLength(3);
-    expect(chip.getAttribute('aria-label')).toBe('Open the gem board');
+    expect(chip.getAttribute('aria-label')).toBe('Open weekly rewards');
   });
 
   it('a child with nothing earned shows silver only', () => {
     standings = { ...STANDINGS, learners: [{ ...STANDINGS.learners[0], gems: [] }] };
     const rail = render(<FitnessMomentum />).container.querySelector('button.fitness-momentum__rail');
     expect([...rail.children].map((el) => el.className)).toEqual(['fitness-momentum__silver']);
-    expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Open the gem board');
+    expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Open weekly rewards');
     standings = { ...STANDINGS, learners: [{ ...STANDINGS.learners[0], gems: undefined }] };
     const bare = render(<FitnessMomentum />).container.querySelectorAll('button.fitness-momentum__rail')[0];
     expect(bare.querySelector('.fitness-momentum__chip')).toBeNull();

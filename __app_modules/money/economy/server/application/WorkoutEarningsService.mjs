@@ -97,6 +97,10 @@ export class WorkoutEarningsService {
       const linesOf = new Map((roster?.learners ?? []).map((l) => [l.learnerId, l.lines ?? []]));
       return (learnerId) => ({
         gems: byArea('gems', (row) => {
+          if (board.rewards) {
+            const ids = new Set(row.parts.map(p => p.ruleId));
+            return board.rewards.gems.filter(g => ids.has(g.id) && g.state === 'won' && g.holders.includes(learnerId)).length;
+          }
           const cell = board.cells?.[row.id]?.[learnerId];
           return Number(cell?.held ?? cell?.week) || 0;
         }),

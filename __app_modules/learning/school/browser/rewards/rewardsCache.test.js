@@ -119,3 +119,18 @@ describe('a preload during a server restart', () => {
     expect(await preload(Object.assign(new Error('HTTP 503'), { status: 503, transient: true, restart: false }))).toHaveLength(1);
   });
 });
+
+it('keeps other learners, shared winner IDs and contest scores out of the School snapshot', async () => {
+  const api = fixture();
+  const board = (await api.gems()).data;
+  board.rewards = {
+    personal: { one: { gems: ['race'] }, other: { gold: 42 } },
+    gems: [{ id: 'race', label: 'Race', holders: ['one', 'other'], state: 'won', standings: [{ learnerId: 'other', value: 99 }] }],
+  };
+  board.cells.read.one.sharedWith = ['other'];
+  api.gems.mockResolvedValue(ok(board));
+  const cache = createRewardsCache(api);
+  await cache.refresh(['one']);
+  expect(cache.getLearner('one').rewards.contests[0]).toMatchObject({ mine: true, shared: true });
+  expect(JSON.stringify(cache.getLearner('one'))).not.toContain('other');
+});
