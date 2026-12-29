@@ -60,6 +60,10 @@ def _utc(value):
         return None
 
 
+def light_epoch(arm):
+    return _utc((arm or {}).get('light_on_since'))
+
+
 class Light:
     """One speaker's. `log(who, event, **details)` records an event."""
 
@@ -87,7 +91,7 @@ class Light:
             arm = self._arms.read(self._slot)
             if not arm or self._arms.cast_id(arm) != cast:
                 return 'ended'
-        original = _utc(arm.get('light_on_since'))
+        original = light_epoch(arm)
         if not original:
             return 'unknown'
         return 'ok' if original == since else 'changed'
@@ -105,7 +109,7 @@ class Light:
                 return result
         return 'off'
 
-    def turn_on(self, entity, cast, connected, asking=lambda: None):
+    def turn_on(self, entity, cast, connected, asking=lambda: None, *, observed=lambda since: None):
         """Power the speaker for a play. 'on', 'failed', or 'ended' when that play is over.
 
         The claim is written before the light comes on, so a play that is stopped or cut
@@ -116,6 +120,7 @@ class Light:
             before = 'off' if self._switched_off != offs else self.verify(entity, cast, initialize=True)
             if before == 'ended':
                 return 'ended'
+            observed(light_epoch(self._arms.read(self._slot)) if before == 'ok' else None)
             if before != 'off':
                 self._log(self._who, 'cast.light', before='on' if before == 'ok' else before)
                 return 'on' if before == 'ok' else 'failed'

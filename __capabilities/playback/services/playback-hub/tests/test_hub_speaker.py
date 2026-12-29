@@ -236,6 +236,30 @@ class LightStop(Case):
         self.assertFalse(self.speaker.check_light(self.cast))
         self.assertFalse(self.arms.is_armed(1))
 
+    def test_failed_replacement_cannot_keep_the_previous_power_cycle_playing(self):
+        self.home.changed = '2026-12-29T03:44:05Z'
+        self.lists.works = False
+        self.lists.meanwhile = lambda: self.assertFalse(self.player.pid)
+        self.speaker.deliver(self.speaker.cast('300'))
+        self.speaker.watch_light()
+        self.speaker.look()
+        self.assertFalse(self.player.pid)
+        self.assertEqual('300', self.arms.read(1)['queue'])
+
+    def test_replacement_stops_previous_player_before_waking_light(self):
+        self.home.now = 'off'
+        self.home.before_set = lambda on: self.assertFalse(self.player.pid)
+        self.speaker.deliver(self.speaker.cast('300'))
+        self.assertEqual(['on'], self.home.did)
+        self.assertTrue(self.player.pid)
+
+    def test_same_power_cycle_reuses_player_after_superseded_request(self):
+        self.speaker.cast('300')
+        self.home.changed = '2026-12-28T19:30:00-08:00'
+        self.speaker.deliver(self.speaker.cast('400'))
+        self.assertIn('load 0', self.player.did)
+        self.assertNotIn('kill', self.player.did)
+
     def test_late_off_cannot_stop_replacement(self):
         old = self.cast
         read = self.home.snapshot

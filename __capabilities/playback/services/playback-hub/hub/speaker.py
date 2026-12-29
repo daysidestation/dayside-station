@@ -16,6 +16,7 @@ import time
 from session_policy import apply_policy
 from . import resume, selection
 from .health import Health
+from .light import light_epoch
 from .player import Player
 from .playlists import is_shuffled
 
@@ -77,6 +78,7 @@ class Speaker:
         self._gate = threading.RLock()      # held only for moments: a turn cannot end while its player is launched
         self._turn, self._linked, self._pause_until, self._buttons = 0, False, 0, None
         self._playing = None  # the play in the player, by its id
+        self._player_light_since = None
         self._pending_light = None
 
     def _log(self, event, **details):
@@ -220,6 +222,7 @@ class Speaker:
             if not wanted():
                 return False
             self.player.spawn(output, self._volume(plan.arm), track, position, **options)
+            self._player_light_since = light_epoch(plan.arm)
         status = self.player.settle()
         if not wanted():
             return False
@@ -314,6 +317,14 @@ class Speaker:
     def watch_light(self) -> None:
         self.check_light()
 
+    def _check_player_power(self, cast, since):
+        # A new arm can outlive a failed playlist replacement. It cannot renew the old player's power.
+        with self._gate:
+            if self._pending_light != cast or not self._hub.arms.is_current(self.slot, cast):
+                return
+            if self.player.pid and (not since or since != self._player_light_since):
+                self.halt(at_once=True)
+
     def deliver(self, cast):
         """Power the speaker for a fresh request, then play if it still stands."""
         entity, arms = self._power_switch(), self._hub.arms
@@ -322,7 +333,8 @@ class Speaker:
                 return 'ended'
             try:
                 light = self._light.turn_on(entity, cast, self._hub.bluetooth.is_connected(self.address) is True,
-                                            lambda: arms.progress(self.slot, cast, 'connecting'))
+                                            lambda: arms.progress(self.slot, cast, 'connecting'),
+                                            observed=lambda since: self._check_player_power(cast, since))
                 if light == 'ended' or not arms.is_current(self.slot, cast):
                     return 'ended'
                 result = self._light.confirm(entity, cast) if light == 'on' else 'unknown'
@@ -462,6 +474,7 @@ class Speaker:
         with self._gate:
             self._turn += 1
             self._playing = None
+            self._player_light_since = None
             if at_once:
                 self.player.stop(at_once=True)  # before anything else: see Player.stop
             self._hub.lists.cancel(self.slot)
