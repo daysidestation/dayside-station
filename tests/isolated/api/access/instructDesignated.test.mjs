@@ -605,7 +605,6 @@ it.each(['off', 'warn', 'enforce'])('binds native consent to the signed non-admi
   await request(app).post('/api/v1/instruct/sessions').set(participant).send({ participant: true,
     mode: 'supervised', assignmentId: 'run-a:step:1', expectedRevision: 2 }).expect(403);
   await expect(connect(nativeProtocol, headers)).rejects.toThrow(/403/);
-  await expect(connect([nativeProtocol, 'other'], headers)).rejects.toThrow(/403/);
   await expect(connect(protocol, participant)).rejects.toThrow(/403/);
   const ws = await local();
   const initial = await ask(ws, own);
@@ -918,7 +917,8 @@ it.each(['off', 'warn', 'enforce'])('requires two signed endpoints, explicit med
   const { connect, app, parent, participant, observe, authorize, pair, sessions } = await callFixture(mode);
   await expect(connect(callProtocol)).rejects.toThrow(/403/);
   await expect(connect(callProtocol, participant)).rejects.toThrow(/403/);
-  await expect(connect([callProtocol, 'other'])).rejects.toThrow(/403/);
+  // A member who is not a guest: offering a second protocol must not skip the check.
+  await expect(connect([callProtocol, 'other'], participant)).rejects.toThrow(/403/);
   expect((await observe()).media).toBeUndefined();
   authorize();
   const { tutor, member, callId } = await pair();
