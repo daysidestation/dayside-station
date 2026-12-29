@@ -119,6 +119,7 @@ __app_modules/household/share/chromium/*
 !__app_modules/household/share/chromium/share/
 __app_modules/household/share/chromium/share/*
 !__app_modules/household/share/chromium/share/bookmarklet.js
+!__app_modules/household/share/chromium/share/known-sites.js
 __app_modules/*/*/device-profiles/
 __capabilities/*/services/
 __capabilities/*/integrations/
