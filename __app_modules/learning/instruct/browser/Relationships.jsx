@@ -165,19 +165,19 @@ function Relationship({ api, row, busy, change, instructors, generation, snapsho
       <p>{name} can {direction ? 'guide this lesson' : 'see lesson status'} for up to two minutes while you stay here.
         Camera, microphone and screen stay off.</p>
       <div className="instruct-line">
-        <Button disabled={busy || connection.state !== state} onClick={() => change(row, initiate ? 'initiate' : 'accept', connection.token)}>
+        <Button density="compact" disabled={busy || connection.state !== state} onClick={() => change(row, initiate ? 'initiate' : 'accept', connection.token)}>
           {initiate ? 'Invite instructor' : condition === 'per-action' ? 'Allow ' + prompts[state] + ' once'
             : direction ? 'Allow direction' : 'Allow observation'}
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={() => change(row, 'stop')}>Decline</Button>
+        <Button density="compact" variant="secondary" disabled={busy} onClick={() => change(row, 'stop')}>Decline</Button>
       </div>
     </>}
     <div className="instruct-line">
-      {(approved || row.calling) && row.canStop && <Button variant="secondary" disabled={busy} onClick={() => change(row, 'stop')}>Stop access</Button>}
+      {(approved || row.calling) && row.canStop && <Button density="compact" variant="secondary" disabled={busy} onClick={() => change(row, 'stop')}>Stop access</Button>}
       {row.canRevoke && (confirm ? <>
-        <Button disabled={busy} onClick={() => change(row, 'revoke')}>Confirm revoke</Button>
-        <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
-      </> : <Button variant="secondary" disabled={busy} onClick={() => setConfirm(true)}>Revoke access</Button>)}
+        <Button density="compact" disabled={busy} onClick={() => change(row, 'revoke')}>Confirm revoke</Button>
+        <Button density="compact" variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
+      </> : <Button density="compact" variant="secondary" disabled={busy} onClick={() => setConfirm(true)}>Revoke access</Button>)}
     </div>
   </li>;
 }

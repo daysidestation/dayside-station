@@ -73,7 +73,7 @@ export class GuardianOversight {
       const canAccept = Boolean(!unsupportedObservation && local && active && sessionId && effect === 'allow' && row.accountId !== ctx.identity.actor.id
         && actions.includes('activity') && (actions.includes('direct')
           ? row.discipline === 'instruct' && session.mode !== 'independent' : !['standing', 'scheduled'].includes(condition)));
-      return { id, personId, instructorId: member?.storageKey, name, title, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active, approved, canStop,
+      return { id, personId, instructorId: member?.storageKey ?? member?.personId, name, title, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active, approved, canStop,
         observationApproved, directionApproved, directorPresent, calling, unsupportedObservation,
         effective, sessionId, canAccept, canRevoke: canRevoke && effect === 'allow',
         state: sessionId ? session.state : undefined };

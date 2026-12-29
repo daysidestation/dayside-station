@@ -241,7 +241,7 @@ function ActivityStatus({ api, sessionId, onDenied }) {
     link.current.send(JSON.stringify({ type: 'guide', id: crypto.randomUUID(), sessionId, action, revision: guide.revision }));
   }
   return <div className="instruct-line">
-    <Button variant="secondary" onClick={() => {
+    <Button density="compact" variant="secondary" onClick={() => {
       setMedia(null);
       setGuide(null);
       setSent(null);
@@ -251,7 +251,7 @@ function ActivityStatus({ api, sessionId, onDenied }) {
     }}>{watching ? 'Stop observing' : 'Observe lesson'}</Button>
     <span role="status">{text}</span>
     {watching && media && <MediaControls api={api} key={media} token={media} />}
-    {guide && guideLabels[guide.state] && <Button disabled={Boolean(sent)} onClick={direct}>{guideLabels[guide.state]}</Button>}
+    {guide && guideLabels[guide.state] && <Button density="compact" disabled={Boolean(sent)} onClick={direct}>{guideLabels[guide.state]}</Button>}
     {sent && <span role="status">Sending…</span>}
     {problem && <p role="alert">{problem}</p>}
   </div>;

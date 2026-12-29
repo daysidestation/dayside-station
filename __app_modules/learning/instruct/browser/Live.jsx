@@ -44,7 +44,7 @@ export function ParticipantAssignments({ api, host }) {
   }
   return <section className="instruct-overview">
     {lesson ? <>
-      <Button variant="secondary" onClick={() => setLesson(null)}>All assignments</Button>
+      <Button density="compact" variant="secondary" onClick={() => setLesson(null)}>All assignments</Button>
       <Room api={api} {...lesson} />
     </> : <SchoolRead load={load} label="My assignments">{({ assignments }, deny) => <>
       <h3>{hosts[host]} assignments</h3>
@@ -52,7 +52,7 @@ export function ParticipantAssignments({ api, host }) {
         const live = item.continuation;
         const next = live?.provider?.split('.')[0];
         return <li key={item.assignmentId} className="instruct-line">
-          <Button disabled={pending.size > 0} onClick={() => openAssignment(item, deny)}>
+          <Button density="compact" disabled={pending.size > 0} onClick={() => openAssignment(item, deny)}>
             {item.title} · {item.effectiveDate || 'Step ' + item.position}
           </Button>
           {!live && <span>Supervised lesson</span>}
@@ -272,7 +272,7 @@ function Room({ api, sessionId, assignmentId }) {
   const retry = () => { setStatus('Connecting'); reconnect(value => value + 1); };
   const offline = !snapshot && ([lost, closedHere].includes(status) ? <div>
     <p role="alert">{status}</p>
-    <Button onClick={retry}>Reconnect</Button>
+    <Button density="compact" onClick={retry}>Reconnect</Button>
   </div> : <LoadingState label="Lesson" text={status + '…'} />);
   if (offline) return call ? <section className="instruct-library">{offline}<section>{call}</section></section> : offline;
   const { title, participantId, mode, state, instructions, cue, next, control, local, canDirect, pending } = snapshot;
@@ -353,7 +353,7 @@ function Overlay({ live, dismiss, cueHost, setOverlayHost }) {
     <div className="instruct-overlay">
       <div ref={setOverlayHost} />
       <ClipPlayer args={live.args} />
-      <Button onClick={close}>Dismiss clip</Button>
+      <Button density="compact" onClick={close}>Dismiss clip</Button>
     </div>
   </Sheet>;
   return cueHost ? createPortal(overlay, cueHost) : overlay;

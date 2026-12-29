@@ -18,7 +18,7 @@ function Remote({ track, label, audio = false }) {
   }, [track]);
   return <>
     {audio ? <audio ref={element} aria-label={label} /> : <video muted playsInline ref={element} aria-label={label} />}
-    {blocked && <Button onClick={play}>Play {label}</Button>}
+    {blocked && <Button density="compact" onClick={play}>Play {label}</Button>}
   </>;
 }
 
@@ -37,17 +37,17 @@ export function MediaControls({ api, token, host, onVoice, coach, canShare = tru
   }, [onVoice, voice, remote.voice]);
   if (phase === 'ready' && guest && !message) return null;
   const controls = <section aria-label="Lesson call" className="instruct-call">
-    {phase === 'ready' && !guest && <Button variant="secondary" onClick={call.invite}>Invite to call</Button>}
+    {phase === 'ready' && !guest && <Button density="compact" variant="secondary" onClick={call.invite}>Invite to call</Button>}
     {phase === 'incoming' && <>
       <p role="status">Guest instructor {name} invites you to a call. Your microphone, camera and screen stay off until you choose.</p>
-      <Button onClick={call.accept}>Accept call</Button>
-      <Button variant="secondary" onClick={call.decline}>Decline call</Button>
+      <Button density="compact" onClick={call.accept}>Accept call</Button>
+      <Button density="compact" variant="secondary" onClick={call.decline}>Decline call</Button>
     </>}
     {(live || phase === 'connecting' || phase === 'ringing') && <>
       <div className="instruct-line">
         <strong role="status">{guest ? 'Guest instructor ' + name + ' · ' : ''}
           {live ? 'Call connected' : phase === 'ringing' ? 'Waiting for an answer…' : 'Connecting call…'}</strong>
-        <Button variant="secondary" onClick={call.leave}>Leave call</Button>
+        <Button density="compact" variant="secondary" onClick={call.leave}>Leave call</Button>
       </div>
       {remote.voice && <Remote audio track={remote.voice} label="call audio" />}
       {(remote.screen || remote.camera) && <div className="instruct-call-picture">
@@ -55,12 +55,12 @@ export function MediaControls({ api, token, host, onVoice, coach, canShare = tru
         {remote.camera && <Remote track={remote.camera} label={coach ? 'coach camera' : 'call camera'} />}
       </div>}
       {live && <nav aria-label="My call devices">
-        {microphone ? <Button variant={voice ? 'primary' : 'secondary'} onClick={call.voice}>
+        {microphone ? <Button density="compact" variant={voice ? 'primary' : 'secondary'} onClick={call.voice}>
           {voice ? 'Turn off microphone' : pending.voice ? 'Cancel microphone' : 'Turn on microphone'}</Button> : <span>Microphone off for this call.</span>}
         {overlay && visual && <>
-          <Button variant={camera ? 'primary' : 'secondary'} onClick={call.camera}>
+          <Button density="compact" variant={camera ? 'primary' : 'secondary'} onClick={call.camera}>
             {camera ? 'Turn off camera' : pending.camera ? 'Cancel camera' : 'Turn on camera'}</Button>
-          {canShare ? <Button variant={screen ? 'primary' : 'secondary'} onClick={screen || pending.screen ? call.stopShare : call.share}>
+          {canShare ? <Button density="compact" variant={screen ? 'primary' : 'secondary'} onClick={screen || pending.screen ? call.stopShare : call.share}>
             {screen ? 'Stop sharing' : pending.screen ? 'Cancel sharing' : 'Share screen'}</Button>
             : <span>Screen sharing is off for this clip.</span>}
         </>}

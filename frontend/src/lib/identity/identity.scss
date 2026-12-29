@@ -185,3 +185,10 @@
 .piano-userpicker__countdown {
   margin: 0 0 0.5rem; text-align: center; color: rgba(255, 255, 255, 0.75); font-weight: 700;
 }
+
+.assignment-sheet {
+  height: 100%; overflow-y: auto; box-sizing: border-box;
+  padding: calc(4rem + var(--browser-safe-area-top, 0px)) var(--ds-space-md) calc(var(--ds-space-lg) + var(--browser-safe-area-bottom, 0px));
+  background: var(--ds-surface);
+  > * { max-width: 60rem; margin-inline: auto; }
+}
