@@ -127,6 +127,56 @@ describe('YamlAssignmentStore', () => {
     expect(await assignments.history('kid9')).toEqual([]);
   });
 
+  describe('a history write that fails after the plan landed (DS4)', () => {
+    const plan = (over = {}) => ({ learnerId: 'kid3', courses: ['math-fractions'], assignedBy: 'adult', updatedAt: AT, ...over });
+    const reopen = () => new YamlAssignmentStore({ configService: { getHouseholdPath: (rel) => `${tmp}/${rel}` }, logger });
+    const failHistoryWrite = async (record) => {
+      const blocked = historyUnder('kid3.yml');
+      const dir = path.dirname(blocked);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.chmodSync(dir, 0o555);
+      try { await expect(assignments.put(record)).rejects.toThrow(); } finally { fs.chmodSync(dir, 0o755); }
+    };
+    const notRoot = process.getuid?.() !== 0;
+
+    it.skipIf(!notRoot)('a retry after a restart completes one history entry at the first time', async () => {
+      await failHistoryWrite(plan());
+      const store = reopen();
+      expect((await store.history('kid3')).map((row) => row.recordedAt)).toEqual([AT]);
+      await store.put(plan({ updatedAt: '2026-08-15T10:00:00.000Z' }));
+      const rows = yaml.load(fs.readFileSync(historyUnder('kid3.yml'), 'utf8'));
+      expect(rows.map((row) => row.recordedAt)).toEqual([AT]);
+      expect(await store.history('kid3')).toHaveLength(1);
+    });
+
+    it.skipIf(!notRoot)('a different plan after the failure keeps both changes in order', async () => {
+      await failHistoryWrite(plan());
+      const store = reopen();
+      await store.put(plan({ courses: ['reading-basics'], updatedAt: '2026-08-15T10:00:00.000Z' }));
+      expect((await store.history('kid3')).map((row) => [row.courses[0].courseId, row.recordedAt])).toEqual([
+        ['math-fractions', AT], ['reading-basics', '2026-08-15T10:00:00.000Z'],
+      ]);
+    });
+
+    it('two deliberate puts of the same plan are still two entries', async () => {
+      await assignments.put(plan());
+      await assignments.put(plan({ updatedAt: '2026-08-15T10:00:00.000Z' }));
+      expect(await assignments.history('kid3')).toHaveLength(2);
+    });
+
+    it('a learner with a hand-written plan and no history still has none', async () => {
+      write(assignmentsUnder('kid3.yml'), 'courses: [math-fractions]\n');
+      expect(await assignments.history('kid3')).toEqual([]);
+    });
+
+    it.each([['current', (name) => assignmentsUnder(name)], ['history', (name) => historyUnder(name)]])('refuses a %s file of the wrong shape', async (_label, at) => {
+      const file = at('kid3.yml');
+      write(file, 'just text\n');
+      await expect(assignments.put(plan())).rejects.toMatchObject({ code: 'ASSIGNMENTS_CORRUPT' });
+      expect(fs.readFileSync(file, 'utf8')).toBe('just text\n');
+    });
+  });
+
   describe('corrupt-file refusal', () => {
     it('put() refuses a corrupt current file, leaves its bytes untouched, and get() logs + returns null', async () => {
       const file = assignmentsUnder('kid1.yml');

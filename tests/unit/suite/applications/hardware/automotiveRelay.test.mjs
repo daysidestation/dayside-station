@@ -239,6 +239,55 @@ describe('automotiveRelay', () => {
     expect(dayLog.filter((r) => r.kind === 'trip' && r.trip_id === 'abc1')).toHaveLength(1);
   });
 
+  // DS5: the trip file and its day summary are two writes.
+  it('a retry after a failed summary writes the summary before it acks', async () => {
+    const dayLog = new YamlDayLogDatastore({ root: historyRoot(), timezone: TZ, eventPrefix: 'automotive' });
+    const appendAt = dayLog.appendAt.bind(dayLog);
+    let failures = 1;
+    dayLog.appendAt = async (...args) => { if (failures-- > 0) throw new Error('disk full'); return appendAt(...args); };
+    relay = createAutomotiveRelay({
+      relayGateway: new AutomotiveFirmwareGateway({ eventBus: bus, config: {}, timezone: TZ, now: () => clock }),
+      dayLog, tripStore: new YamlAutomotiveTripStore({ root: historyRoot() }), logger, timezone: TZ,
+      minTripSamples: 1,
+    });
+    bus.ingest('c9', tripMsg());
+    await relay.flush();
+    expect(bus.clientSends).toEqual([]);
+
+    clock += 24 * 3600_000; // the device is next home a day later
+    bus.ingest('c9', tripMsg());
+    await relay.flush();
+    bus.ingest('c9', tripMsg());
+    await relay.flush();
+
+    expect(bus.clientSends).toHaveLength(2);
+    const rows = (await readDayLog()).filter((r) => r.kind === 'trip');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ trip_id: 'abc1', file: 'trips/2026-08/2026-08-11_1730_abc1.yml', samples: 2 });
+  });
+
+  it('a boot-relative trip retried in another minute stays one trip; other samples under its id do not', async () => {
+    relay = make();
+    const stale = (samples) => tripMsg({
+      trip_id: 'stale2', samples,
+      meta: { started_epoch_ms: 0, ended_boot_ms: 900_000, upload_boot_ms: 30_000, upload_epoch_ms: EVENING },
+    });
+    const first = [[899_000, 0, 0, 10, 0, 0, -1, 13.9], [900_000, 0, 0, 12, 0, 0, -1, 13.9]];
+    bus.ingest('c1', stale(first));
+    await relay.flush();
+    clock += 5 * 60_000;
+    bus.ingest('c1', stale(first));
+    await relay.flush();
+    const trips = () => fs.readdir(path.join(historyRoot(), VEHICLE, 'trips', '2026-08'));
+    expect(await trips()).toEqual(['unknown_2026-08-11_1730_stale2.yml']);
+    expect((await readDayLog()).filter((r) => r.kind === 'trip')).toHaveLength(1);
+
+    bus.ingest('c1', stale([[899_000, 0, 0, 55, 0, 0, -1, 12.1], [900_000, 0, 0, 60, 0, 0, -1, 12.2]]));
+    await relay.flush();
+    expect(await trips()).toHaveLength(2);
+    expect(bus.clientSends).toHaveLength(3);
+  });
+
   it('rebases boot-relative times when uploaded in the same power session', async () => {
     relay = make();
     bus.ingest('c1', tripMsg({

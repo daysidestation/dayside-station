@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  appendTextFile, createTempDir, deleteDir, fileExists, readTextFromPath,
+  appendTextFile, createTempDir, deleteDir, fileExists, readTextFromPath, truncateFile,
 } from '#system/utils/FileIO.mjs';
 import { YamlJournal } from './YamlJournal.mjs';
 import { isJournal } from '../../application/ports/IJournal.mjs';
@@ -107,6 +107,18 @@ describe('YamlJournal', () => {
     appendTextFile(file('2030-01'), '{"opId":"op-1","ind');
     await journal.append(record('op-1', 0, 'applied'));
     expect((await journal.find('op-1')).map((entry) => entry.state)).toEqual(['pending', 'applied']);
+  });
+
+  it('a whole last record that lost only its newline is returned and survives the next append (DS3)', async () => {
+    await journal.append(record('op-1', 0, 'pending'));
+    const path = file('2030-01');
+    const text = readTextFromPath(path);
+    truncateFile(path, Buffer.byteLength(text, 'utf8') - 1);
+    expect((await journal.find('op-1')).map((entry) => entry.state)).toEqual(['pending']);
+    expect(await journal.unfinished()).toEqual(['op-1']);
+    await journal.append(record('op-1', 0, 'applied'));
+    expect((await journal.find('op-1')).map((entry) => entry.state)).toEqual(['pending', 'applied']);
+    expect(readTextFromPath(path).startsWith(text)).toBe(true);
   });
 
   it('a malformed line that is not the torn last one fails loudly, naming the file', async () => {

@@ -158,6 +158,8 @@ failure is reaching for a forgiving reader in a place that needs a strict one:
 | Read text where absent and unreadable both mean "nothing" | `readFile` | — |
 | Replace a file so readers never observe a partial write | `saveYaml`, `saveYamlToPath`, `writeFile`, `writeFileAtomic`, `saveYamlToPathAtomic`, `writeBinaryAtomic` (all stage beside the target and rename; the first three keep an existing file's mode) | — |
 | Read YAML where a missing file means "empty" but unreadable or corrupt must not | `loadYaml` (throws on `EACCES` and on malformed YAML) | `loadYamlSafe` for ledgers, wallets, anything that is later rewritten |
+| Read a YAML document that will be amended and written back | `loadYamlForUpdate(path, isValid)` (only a verified absence is "nothing yet"; unreadable, malformed, empty or wrong-shaped throws) | `loadYamlSafe`, or `loadYaml(path) \|\| {}` |
+| Replace a file whose content could not be used | `keepUnreadableCopy` first (keeps the bytes as `<file>.unreadable-<hash>`), then an atomic write | writing over it |
 | Read YAML where malformed content may be treated as absent (caches, optional config) | `loadYamlSafe` (null for missing or malformed; still throws when unreadable) | — |
 | Create only if absent, preserving `EEXIST` | `writeFileExclusive` | `writeFile` |
 | Read a small owner-only control file that must not be a link, shared or swapped mid-read | `readOwnedPrivateFile` | `readFile` |
@@ -166,6 +168,15 @@ A ledger read with `readFile` turns a permissions failure into silent data loss,
 a ledger read with `loadYamlSafe` turns a corrupt file into an empty one that the
 next append then overwrites. `resolveYamlPath` and `loadYaml` treat only
 `ENOENT`/`ENOTDIR` as absent; anything else throws.
+
+**Before a read-modify-write.** One file often holds many records, so amending one rewrites them all. Check the shape
+of the whole document before changing it, build a new document instead of editing a cached one, and let a refused read
+fail the save. Choose per store what an unusable file does: refuse the write (approvals, School plans, finance notes),
+or keep the bytes aside and go on (relay day logs, Device Mixes).
+
+**When one change is two writes,** a failure can fall between them. Give the change an identity both files carry, so a
+retry or the next read can tell that the second write is missing and finish it. School plan history and vehicle trips
+work this way. In SQLite, use one transaction.
 
 ---
 

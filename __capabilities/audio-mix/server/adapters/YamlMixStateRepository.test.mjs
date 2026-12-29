@@ -26,23 +26,38 @@ describe('YamlMixStateRepository', () => {
     expect(await new YamlMixStateRepository({ basePath: base }).load('screen-b')).toBeNull();
   });
 
-  it('a corrupt device file loads as no record and warns (the caller re-seeds over it)', async () => {
+  it('a corrupt device file loads as unreadable and warns; a save keeps its bytes aside (DS2)', async () => {
     const logger = { warn: vi.fn(), info: vi.fn() };
     const repo = new YamlMixStateRepository({ basePath: base, logger });
     mkdirSync(join(base, 'devices'), { recursive: true });
     writeFileSync(join(base, 'devices', 'screen-a.yml'), 'channels: [unclosed\n  : : bad');
-    expect(await repo.load('screen-a')).toBeNull();
+    expect(await repo.load('screen-a')).toEqual({ unreadable: true });
+    expect(readdirSync(join(base, 'devices'))).toEqual(['screen-a.yml']);
     expect(logger.warn).toHaveBeenCalledWith('audio-mix.state.unreadable', { deviceId: 'screen-a' });
     await repo.save(record);
     expect(await repo.load('screen-a')).toEqual(record);
+    const kept = readdirSync(join(base, 'devices')).filter((name) => name.includes('.unreadable-'));
+    expect(kept).toHaveLength(1);
+    expect(readFileSync(join(base, 'devices', kept[0]), 'utf8')).toBe('channels: [unclosed\n  : : bad');
   });
 
-  it('a device file that is not a mapping loads as no record and warns', async () => {
+  it('trims stored as a list are never replaced (DS2)', async () => {
+    mkdirSync(base, { recursive: true });
+    const file = join(base, 'content-trims.yml');
+    writeFileSync(file, '- plex:1\n- -4\n');
+    const repo = new YamlMixStateRepository({ basePath: base, logger: { warn: vi.fn() } });
+    expect(await repo.loadContentTrims()).toEqual({});
+    expect(await repo.setContentTrim('plex:2', -3)).toEqual({ ok: false, code: 'TRIMS_UNREADABLE' });
+    expect(await repo.mergeContentTrims({ 'plex:2': -3 })).toEqual({ added: 0 });
+    expect(readFileSync(file, 'utf8')).toBe('- plex:1\n- -4\n');
+  });
+
+  it('a device file that is not a mapping loads as unreadable and warns', async () => {
     const logger = { warn: vi.fn(), info: vi.fn() };
     const repo = new YamlMixStateRepository({ basePath: base, logger });
     mkdirSync(join(base, 'devices'), { recursive: true });
     writeFileSync(join(base, 'devices', 'screen-a.yml'), '- 1\n- 2\n');
-    expect(await repo.load('screen-a')).toBeNull();
+    expect(await repo.load('screen-a')).toEqual({ unreadable: true });
     expect(logger.warn).toHaveBeenCalledWith('audio-mix.state.unreadable', { deviceId: 'screen-a' });
   });
 

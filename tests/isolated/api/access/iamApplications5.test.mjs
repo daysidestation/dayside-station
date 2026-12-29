@@ -73,9 +73,16 @@ it('Keep shared activities and personal credit separate', async () => {
   closed = [];
   const rows = table => db.prepare('SELECT * FROM ' + table).all();
   expect(rows('activity_group')).toHaveLength(0);
-  vi.spyOn(receipts, 'personal').mockImplementationOnce(() => { throw Error('interrupted'); });
+  // SD05.6: a failure between the linked receipts leaves neither behind.
+  const prepare = db.prepare.bind(db);
+  const interrupted = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+    if (sql.includes('INTO activity_personal')) throw Error('interrupted');
+    return prepare(sql);
+  });
   await post('fitness', seat).expect(503);
-  expect(rows('activity_group')).toHaveLength(1);
+  interrupted.mockRestore();
+  expect(rows('activity_group')).toHaveLength(0);
+  expect(rows('activity_personal')).toHaveLength(0);
   const result = await post('fitness', seat).expect(200);
   await post('fitness', seat).expect(200, result.body);
   expect(result.body.heartRate).toBe(110);

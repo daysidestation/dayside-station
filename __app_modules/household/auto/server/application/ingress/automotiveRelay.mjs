@@ -202,29 +202,35 @@ export function createAutomotiveRelay({
       return;
     }
 
-    // Persist FULL trip, then summary to the day log, then ack the device.
+    // Persist FULL trip, then summary to the day log, then ack the device. The
+    // device re-uploads until it is acked, so a retry finishes whichever step
+    // failed: the summary belongs to the day the stored trip was received, and
+    // it is written there unless that day already lists the trip's file.
     enqueue('trip', id, async () => {
       const existing = await tripStore.inspect(id, trip, timezone);
-      if (existing.exists) {
-        relayGateway.acknowledgeTrip(clientId, tripId);
-        logger.info?.('automotive.trip.duplicate', { id, tripId, file: existing.reference });
-        return;
+      const file = existing.exists ? existing.reference : await tripStore.save(id, trip, timezone);
+      const meta = existing.meta ?? trip.meta;
+      const receivedAt = Date.parse(meta.received);
+      const summaryAt = Number.isFinite(receivedAt) ? receivedAt : at;
+      const listed = existing.exists
+        && await dayLog.hasRowAt(id, summaryAt, (row) => row.kind === 'trip' && row.file === file);
+      if (!listed) {
+        await dayLog.appendAt(id, summaryAt, {
+          id, kind: 'trip', trip_id: tripId, ts: meta.received ?? ts,
+          file,
+          started: meta.started,
+          ended: meta.ended,
+          time_source: meta.time_source,
+          duration_s: meta.duration_s,
+          distance_km: meta.distance_km,
+          max_speed_kph: meta.max_speed_kph,
+          ecu: meta.ecu,
+          samples: meta.samples ?? count,
+        });
       }
-      const tripReference = await tripStore.save(id, trip, timezone);
-      await dayLog.appendAt(id, at, {
-        id, kind: 'trip', trip_id: tripId, ts,
-        file: tripReference,
-        started: trip.meta.started,
-        ended: trip.meta.ended,
-        time_source: trip.meta.time_source,
-        duration_s: trip.meta.duration_s,
-        distance_km: trip.meta.distance_km,
-        max_speed_kph: trip.meta.max_speed_kph,
-        ecu: trip.meta.ecu,
-        samples: count,
-      }, at, timezone);
       const acked = relayGateway.acknowledgeTrip(clientId, tripId);
-      logger.info?.('automotive.trip.persisted', { id, tripId, samples: count, file: tripReference, acked: Boolean(acked) });
+      logger.info?.(existing.exists ? 'automotive.trip.duplicate' : 'automotive.trip.persisted',
+        { id, tripId, samples: count, file, summaryRestored: existing.exists && !listed, acked: Boolean(acked) });
     });
     relayGateway.publish(id, { id, kind: 'trip', trip_id: tripId, meta: trip.meta, ts });
   };
