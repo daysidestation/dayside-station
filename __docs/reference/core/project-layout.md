@@ -105,6 +105,36 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
    `node_modules/.bin/vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/unit/registration frontend/api.contract.test.mjs`.
    Review any deliberate compatibility changes against the observed baseline.
 
+## Give a child a capability
+
+Declare the service name in the owner's launch or widget `requires` or `optional`
+array and regenerate the registry. Declare named widget data sources in
+`dataSources` for built-ins or `inputs` for Fitness dashboard widgets.
+Supply a narrow binding from the host and read it through `usePresentation()`
+from `__capabilities/screen-host/browser/runtime.mjs`. Reuse station input,
+settings and activity ownership. Keep device handles, credentials and the queue
+in the host. Missing required services prevent mounting. Test optional services
+both present and absent. A binding cannot grant access or resolve a pending check.
+
+Register child subscriptions and track cleanup with `lifecycle.own(stop)`.
+The returned function releases early. The scope also disposes services with a
+`dispose` method, so pass a child-specific wrapper around shared resources.
+Use `lifecycle.signal` to ignore late responses after teardown.
+
+For an ordinary exit, including Back, dismissal or remote replacement, call
+`lifecycle.close(result)`. An applet can register a save check with
+`lifecycle.guard` and return `{allow, persisted}`. A fixed widget has no close
+action. A dismissible widget can request removal of its own placement. Only the
+host can revoke a scope on access loss or teardown. Revocation aborts immediately
+and skips guards. Keep recoverable drafts before shutdown.
+
+Migrate one child at a time to a single exit path. Retire AppContainer's `clear`
+prop and the item launch `onExit` bridge when their respective last consumers
+use scoped close. In Fitness, replace `onClose` with scoped close and
+`registerCloseGuard` with scoped guard, then remove each adapter after its last
+consumer migrates. Weekly Review already uses scoped exit in both presentations.
+Use `tests/unit/registration/handoff.test.jsx` to check ownership across hosts.
+
 ## Configure a StationApp
 
 Mount `StationApp` from `__capabilities/screen-host/browser/station.mjs` inside

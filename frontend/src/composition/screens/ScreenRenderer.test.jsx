@@ -161,6 +161,8 @@ it('applies each volume action once across nested Screen renderers', async () =>
     marker: () => <span>inner mounted</span>,
   };
   const registry = getWidgetRegistry();
+  const meta = registry.getMeta.bind(registry);
+  vi.spyOn(registry, 'getMeta').mockImplementation(id => widgets[id] ? { requires: [], optional: [] } : meta(id));
   const get = registry.get.bind(registry);
   vi.spyOn(registry, 'get').mockImplementation(id => widgets[id] ?? get(id));
   const view = render(<MemoryRouter><ScreenRenderer screenId="outer" /></MemoryRouter>);

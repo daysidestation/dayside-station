@@ -42,7 +42,7 @@ const seen = () => (screen.queryByTestId('film') ? 'film' : document.querySelect
 beforeEach(() => {
   drawn = {}; film = null; sessionStorage.clear(); resetActionBus();
   api.mockReset(); api.mockResolvedValue({ music: { queue: 'x' } });
-  getWidgetRegistry().register('art', Picture);
+  getWidgetRegistry().register('art', Picture, { requires: [], optional: [] });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 

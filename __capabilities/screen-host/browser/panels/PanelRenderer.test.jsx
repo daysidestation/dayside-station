@@ -35,7 +35,7 @@ vi.mock('../widgets/registry.js', () => {
   return {
     getWidgetRegistry: () => ({
       get: (name) => fixtures.widgets.get(name) || widgets.get(name) || null,
-      getMeta: name => fixtures.meta.get(name),
+      getMeta: name => ({ requires: [], optional: [], ...fixtures.meta.get(name) }),
       has: (name) => widgets.has(name),
     }),
   };
@@ -306,4 +306,13 @@ it.each(['direct', 'provider', 'nested'])('keeps anonymous scopes with their wid
   expect(await original.second.close()).toBe('closed');
   expect(second.props.dismiss).toHaveBeenCalledTimes(1);
   expect(third.props.dismiss).not.toHaveBeenCalled();
+});
+
+it('keeps a widget with incomplete capability metadata unavailable', () => {
+  const load = vi.fn(() => null);
+  fixtures.widgets.set('incomplete', load);
+  fixtures.meta.set('incomplete', {requires: undefined});
+  render(<PanelRenderer node={{widget:'incomplete'}} />);
+  expect(screen.getByRole('status').textContent).toBe('Unavailable');
+  expect(load).not.toHaveBeenCalled();
 });

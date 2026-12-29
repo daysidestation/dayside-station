@@ -77,7 +77,7 @@ vi.mock('../../../../../__capabilities/screen-host/browser/widgets/registry.js',
     if (props.collection === 'throw-on-mount') throw new Error('mount failed');
     return <button data-testid="art-scene" data-collection={props.collection || ''} onClick={props.onExit}>art</button>;
   };
-  return { ...(await importOriginal()), getWidgetRegistry: () => ({get: () => MockArt}) };
+  return { ...(await importOriginal()), getWidgetRegistry: () => ({get: () => MockArt, getMeta: () => ({ requires: [], optional: [] })}) };
 });
 
 vi.mock('../../../../../__app_modules/household/agenda/browser/screen.mjs', () => ({ default: ({contentId}) => <div data-testid="agenda-host">{contentId}</div>, createAgendaMenuController: vi.fn() }));
@@ -1751,7 +1751,7 @@ it.each(['display:content','media:queue-op'])('preserves a nested app on refused
     return <button onClick={() => navigation.launch({id:'nested', mode:'agenda', params:{}})}>Launch nested</button>;
   }});
   const entries = {
-    caller:{component:load,launch:{requires:['navigation'], optional:[], modes:['remote']}},
+    caller:{component:load},
     nested:{component:async()=>({default:()=> <span>Nested app</span>})}
   };
   const spy = vi.spyOn(registry,'getApp').mockImplementation(id => entries[id]);
@@ -1787,4 +1787,12 @@ it.each(['display:content','media:queue-op'])('preserves a nested app on refused
     offApplied();
     spy.mockRestore();
   }
+});
+
+vi.mock('../../../../../shared/registration/generated/catalog.mjs', async importOriginal => {
+  const catalog = await importOriginal();
+  const capabilities = { ...catalog.capabilities };
+  capabilities.nested = { launch: { key: 'nested', modes: ['agenda'], requires: [], optional: [] } };
+  capabilities.caller = { launch: { key: 'caller', modes: ['remote'], requires: ['navigation'], optional: [] } };
+  return { ...catalog, capabilities };
 });

@@ -170,7 +170,7 @@ it('limits capabilities, restores a nested caller and delivers one guarded exit'
     return <button onClick={() => clear('result')}>{params.name}</button>;
   };
   const entries = {
-    parent:{component: async()=>({default:Parent}),launch:{requires:['navigation','demo'],optional:[],modes:['agenda']}},
+    parent:{component: async()=>({default:Parent})},
     child:{component: async()=>({default:Child})},
   };
   vi.spyOn(registry,'getApp').mockImplementation(id=>entries[id]);
@@ -303,4 +303,21 @@ it.each(['cancel','unmount','admit'])('settles the pending root once after Stric
     await act(async () => view.unmount());
   }
   expect(decision).toHaveBeenCalledExactlyOnceWith(result === 'admit' ? 'ready' : 'unavailable');
+});
+
+vi.mock('../../../../shared/registration/generated/catalog.mjs', async importOriginal => {
+  const catalog = await importOriginal();
+  const capabilities = { ...catalog.capabilities };
+  for (const key of ['aware', 'ordinary', 'probe', 'child', 'old', 'next', 'third']) {
+    capabilities[key] = { launch: { key, modes: ['standalone', 'agenda', 'remote'], requires: [], optional: [] } };
+  }
+  capabilities.parent = { launch: { key: 'parent', modes: ['agenda'], requires: ['navigation','demo'], optional: [] } };
+  return { ...catalog, capabilities };
+});
+
+it('does not load an entry without a generated declaration', async () => {
+  const onDecision = vi.fn();
+  const run = await renderEntry({open:'undeclared', onDecision});
+  expect(onDecision).toHaveBeenCalledWith('invalid');
+  expect(run.load).not.toHaveBeenCalled();
 });

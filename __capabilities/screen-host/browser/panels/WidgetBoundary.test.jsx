@@ -12,7 +12,7 @@ vi.mock('../widgets/registry.js', () => {
     chart: () => { if (state.broken) throw new ReferenceError('unit is not defined'); return <p>Chart</p>; },
     clock: () => <p>Clock</p>,
   };
-  return { getWidgetRegistry: () => ({ get: (name) => widgets[name] }) };
+  return { getWidgetRegistry: () => ({ get: (name) => widgets[name], getMeta: () => ({ requires: [], optional: [] }) }) };
 });
 
 const node = { children: [{ children: [{ widget: 'chart', grow: 1 }, { widget: 'clock' }] }] };

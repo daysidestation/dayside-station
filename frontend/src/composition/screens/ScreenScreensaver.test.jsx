@@ -34,7 +34,7 @@ describe('ScreenScreensaver', () => {
     vi.useFakeTimers();
     window.history.replaceState({}, '', '/');
     resetWidgetRegistry();
-    getWidgetRegistry().register('art', DummyArt);
+    getWidgetRegistry().register('art', DummyArt, { requires: [], optional: [] });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -125,7 +125,7 @@ describe('ScreenScreensaver', () => {
       captured = onExit;
       return <button data-testid="dummy-exit" onClick={onExit}>x</button>;
     }
-    getWidgetRegistry().register('art', DummyInteractive);
+    getWidgetRegistry().register('art', DummyInteractive, { requires: [], optional: [] });
 
     const { queryByTestId, getByTestId } = renderWithProviders({
       widget: 'art', idle: 99, showOnLoad: true, interactive: true,
@@ -144,7 +144,7 @@ describe('ScreenScreensaver', () => {
 
   it('dismisses a shown screensaver when the config changes mid-cycle', () => {
     function DummyArt2() { return <div data-testid="dummy-art-2">art2</div>; }
-    getWidgetRegistry().register('art2', DummyArt2);
+    getWidgetRegistry().register('art2', DummyArt2, { requires: [], optional: [] });
 
     const { queryByTestId, rerender } = render(
       <MenuNavigationProvider>

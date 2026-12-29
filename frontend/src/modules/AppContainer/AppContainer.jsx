@@ -53,7 +53,6 @@ export function appPropsFromOpen(entry, open) {
 
 const declarations = new Map(Object.values(capabilities).filter(a => a.launch).map(a => [a.launch.key, a.launch]));
 const empty = {};
-const defaults = {requires: [], optional: [], modes: ['standalone','agenda','remote','layout']};
 
 function requestFor(open, mode) {
   const {app, param} = parseAppInput(open);
@@ -219,17 +218,20 @@ export function createAppHost() {
 function AppFrame({frame, host, visible, clear, standalone, preview, participantLaunch, bindings}) {
   const {id:app, mode, params, param, open} = frame.request;
   const entry = getApp(app);
-  const needs = entry?.launch ?? declarations.get(app) ?? defaults;
+  const needs = declarations.get(app);
   const allowed = useRoomApp(app);
   const featureOff = useFeatureOff(feature => feature.screenApps.includes(app));
   const activityId = app === 'school' ? 'school:workspace' : `app:${app}`;
   const supervision = useActivityScope();
   const services = useMemo(() => ({...bindings, navigation: frame.navigation}), [bindings, frame.navigation]);
-  const decision = decide(needs, {
+  // Navigation is provided by the slot as soon as it admits the frame.
+  const available = Object.keys(bindings).filter(key => bindings[key] != null);
+  available.push('navigation');
+  const decision = !needs ? 'invalid' : decide(needs, {
     valid: Boolean(entry && isAppParams(params) && (!param || typeof param === 'string')),
     access: needs.modes.includes(mode), room: allowed, enabled: !featureOff,
     supervised: !supervision?.restricted || supervision.activityId === activityId,
-  }, Object.keys(services));
+  }, available);
   useLayoutEffect(() => { frame.decision = decision; }, [decision, frame]);
   useEffect(() => { void host.admit(frame); }, [decision, host, frame]);
   useLayoutEffect(() => {
@@ -265,10 +267,10 @@ function AppFrame({frame, host, visible, clear, standalone, preview, participant
       </Suspense>
     </Presentation>
   );
-  const navigable = needs.requires.includes('navigation') || needs.optional.includes('navigation');
+  const navigable = needs?.requires.includes('navigation') || needs?.optional.includes('navigation');
   return (
     <SupervisedActivity activityId={activityId}>
-      {decision === 'unavailable' ? <div role="alert">Missing services: {needs.requires.filter(k => !(k in services)).join(', ')}</div>
+      {decision === 'unavailable' ? <div role="alert">Missing services: {needs.requires.filter(k => !available.includes(k)).join(', ')}</div>
         : decision !== 'ready' ? <div role="alert">This launch is unavailable.</div>
         : standalone || navigable ? <div hidden={!visible} className={standalone ? 'app-container-page' : undefined}>{mounted}</div> : mounted}
     </SupervisedActivity>

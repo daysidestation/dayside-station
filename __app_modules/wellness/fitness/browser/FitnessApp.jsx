@@ -1899,6 +1899,7 @@ const FitnessApp = () => {
                     deviceId={FLEET_DEVICE_ID}
                     config={activeModule.config ?? {}}
                     key={activeModule.instance}
+                    bindings={moduleBindings.current}
                     scope={activeModule.scope}
                   />
                 )}
@@ -1915,6 +1916,7 @@ const FitnessApp = () => {
                   deviceId={FLEET_DEVICE_ID}
                   config={activeModule.config ?? {}}
                   key={activeModule.instance}
+                  bindings={moduleBindings.current}
                   scope={activeModule.scope}
                 />
               </div>

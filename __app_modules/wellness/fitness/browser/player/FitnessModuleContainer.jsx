@@ -21,12 +21,12 @@ function StandaloneModule({ onClose, ...props }) {
   return scope && <AuthorizedFitnessModule {...props} scope={scope} />;
 }
 
-const AuthorizedFitnessModule = ({ moduleId, mode = 'standalone', deviceId = null, scope, config = {} }) => {
+const AuthorizedFitnessModule = ({ moduleId, mode = 'standalone', deviceId = null, scope, bindings: hostBindings, config = {} }) => {
   const fitnessCtx = useOptionalFitnessContext();
   const supported = Boolean(fitnessCtx);
   const active = Boolean(fitnessCtx?.isSessionActive);
   const workout = useMemo(() => supported && Object.freeze({ active }), [supported, active]);
-  const bindings = fitnessBindings({ workout });
+  const bindings = { ...hostBindings, ...fitnessBindings({ workout }) };
   const [, setLoading] = useState(true);
   const unregister = useRef(null);
   const registerCloseGuard = useCallback(guard => {

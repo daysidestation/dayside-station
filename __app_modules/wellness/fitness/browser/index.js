@@ -118,9 +118,12 @@ const bindings = [
     const mod = presentations[name];
     const launch = capabilities[key].launch;
     // Legacy session flags share a name with the layout capability array.
-    const meta = mod.manifest?.requires
-      ? { ...mod.manifest, sessionRequirements: mod.manifest.requires, requires: launch.requires }
-      : launch.requires.length ? { ...mod.manifest, requires: launch.requires } : mod.manifest;
+    const meta = {
+      ...mod.manifest,
+      ...(mod.manifest?.requires && { sessionRequirements: mod.manifest.requires }),
+      requires: launch.requires,
+      optional: launch.optional,
+    };
     return [key, gameComponent(mod), meta];
   }),
   ...Object.entries(dashboard).map(([key, name]) => {

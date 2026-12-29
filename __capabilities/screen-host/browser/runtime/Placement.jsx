@@ -9,12 +9,13 @@ const noSources = [];
 const allowed = {valid:true, enabled:true, access:true, supervised:true, room:true};
 
 export function WidgetPlacement({name, meta, host = {}, sole, dismiss, children}) {
-  const disabled = host.featureOff?.(meta?.feature, name);
+  if (!Array.isArray(meta?.requires) || !Array.isArray(meta?.optional)) return unavailable;
+  const disabled = host.featureOff?.(meta.feature, name);
   if (disabled) return sole && host.recovery ? host.recovery(disabled) : unavailable;
-  const sources = meta?.dataSources ?? noSources;
+  const sources = meta.dataSources ?? noSources;
   const needs = {
-    requires: meta?.requires ?? [],
-    optional: [...(meta?.optional ?? []), ...(sources.length ? ['data'] : [])],
+    requires: meta.requires,
+    optional: [...meta.optional, ...(sources.length ? ['data'] : [])],
   };
   // Never pass through an unfiltered host data service.
   const {data: _data, ...bindings} = host.bindings ?? {};
@@ -26,7 +27,7 @@ export function WidgetPlacement({name, meta, host = {}, sole, dismiss, children}
     needs={needs} bindings={bindings} sources={sources} configured={configured} dismiss={dismiss}>
     {children}
   </Placement>;
-  return host.RoomPlacement && meta?.launchKey
+  return host.RoomPlacement && meta.launchKey
     ? <host.RoomPlacement app={meta.launchKey}>{placement}</host.RoomPlacement>
     : placement;
 }

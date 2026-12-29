@@ -269,7 +269,7 @@ it('tvToMonitor', async () => {
 
 it('resumes after an unrelated overlay leaves', async () => {
   notice = true;
-  getWidgetRegistry().register('test-notice', () => <div className="test-notice" />);
+  getWidgetRegistry().register('test-notice', () => <div className="test-notice" />, { requires: [], optional: [] });
   await setup();
   expect(document.querySelector('.test-notice')).toBeTruthy();
   expect(run()).toBeNull();

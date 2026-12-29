@@ -10,7 +10,7 @@ afterEach(()=>resetWidgetRegistry());
 it('M2 embedding: published Piano keyboard shares the host registry and releases MIDI listeners on unmount',()=>{
  const noteEvent=vi.fn(); let stopped=0;
  function PianoWidget(){const midi=useMidiSubscription();useEffect(()=>{const remove=midi.subscribe(noteEvent);return()=>{remove();stopped++;};},[midi.subscribe]);return <PianoKeyboard activeNotes={midi.activeNotes} startNote={60} endNote={62}/>;}
- const registry=getWidgetRegistry();expect(registry).toBe(privateRegistry());registry.register('piano-proof',PianoWidget);
+ const registry=getWidgetRegistry();expect(registry).toBe(privateRegistry());registry.register('piano-proof',PianoWidget,{ requires: [], optional: [] });
  const {container,unmount}=render(<PanelRenderer node={{widget:'piano-proof'}}/>);
  const key=()=>container.querySelector('[data-note="60"]');expect(key()).not.toBeNull();
  act(()=>transport.receive({topic:'midi',type:'note',data:{event:'note_on',note:60,velocity:90}}));expect(key().classList.contains('active')).toBe(true);expect(noteEvent).toHaveBeenCalledWith(expect.objectContaining({type:'note_on',note:60}));
