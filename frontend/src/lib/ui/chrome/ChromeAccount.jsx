@@ -60,7 +60,7 @@ export function ChromeAccount({ account }) {
   }, [target]);
   const retryMember = members.find(member => member.id === failed && member.id !== currentId);
   const avatar = name && <span aria-hidden="true" style={{ display: 'inline-flex' }}>
-    <ProfileAvatar id={currentId} name={name} size={64} showInitialsWhileLoading />
+    <ProfileAvatar id={currentId} name={name} size={64} />
   </span>;
   if (!settings && !canSwitch) {
     return <span className="ds-chrome-account">

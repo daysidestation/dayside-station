@@ -253,10 +253,6 @@
   }
   li a:hover { color: var(--ds-accent); }
   .piano-avatar { width: 40px; height: 40px; }
-  .piano-avatar--fallback {
-    background: color-mix(in srgb, var(--ds-accent) 20%, var(--ds-surface));
-    color: var(--ds-text-high);
-  }
 }
 
 .ds-sheet__panel:has(.launcher-settings) {
