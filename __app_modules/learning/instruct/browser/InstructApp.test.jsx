@@ -625,3 +625,53 @@ it('offers an explicit logged switch to the confirmed successor on a launched ma
   expect(enrollmentAction.mock.calls[0].slice(0, 2)).toEqual(['adjust', { key, slotId: 'piece', runId: 'run', input: 1, expectedRevision: 4 }]);
   expect(screen.queryByRole('button', { name: 'Switch to Piece B' })).toBeNull();
 });
+
+it('prepares a lesson without a call, locks double taps and drops controls on lost lesson access', async () => {
+  const sockets = [];
+  class Socket {
+    readyState = 1;
+    frames = [];
+    constructor(url, protocol) {
+      expect(protocol).toBe('instruct.v1');
+      expect(url).toMatch(/\/ws$/);
+      sockets.push(this);
+      queueMicrotask(() => this.onopen?.());
+    }
+    close() { this.readyState = 3; }
+    send(message) { this.frames.push(JSON.parse(message)); }
+    receive(frame) { this.onmessage({ data: JSON.stringify(frame) }); }
+  }
+  vi.stubGlobal('WebSocket', Socket);
+  const submitted = [];
+  mount(['admin', 'instruct'], async (url, options) => {
+    expect(url).toBe('/api/v1/instruct/sessions');
+    if (options.method === 'POST') {
+      submitted.push(JSON.parse(options.body));
+      return Response.json({ sessionId: 'lesson' });
+    }
+    return Response.json({ sessions: [] });
+  }, '/instruct?view=live');
+  fireEvent.change(await screen.findByLabelText('Instructions'), { target: { value: 'Draw a circle' } });
+  fireEvent.click(screen.getByText('Prepare lesson'));
+  await vi.waitFor(() => expect(sockets.length).toBe(1));
+  expect(submitted).toEqual([{ mode: 'instructor-led', instructions: 'Draw a circle' }]);
+  const [ws] = sockets;
+  expect(ws.frames).toEqual([{ type: 'observe', sessionId: 'lesson' }]);
+  const snapshot = { type: 'snapshot', sessionId: 'lesson', title: 'Local lesson', state: 'ready', revision: 1,
+    participantId: 'sam', name: 'You', cue: 'Draw a circle', mode: 'instructor-led', control: 'available', canDirect: true };
+  act(() => ws.receive(snapshot));
+  fireEvent.click(screen.getByText('Take control'));
+  act(() => {
+    ws.receive({ ...snapshot, control: 'mine' });
+    ws.receive({ type: 'acquire', status: 'accepted', generation: 'lease' });
+  });
+  const start = screen.getByText('Start');
+  fireEvent.click(start);
+  fireEvent.click(start);
+  expect(ws.frames.filter(row => row.type === 'direct')).toEqual([expect.objectContaining({
+    action: 'start', sessionId: 'lesson', generation: 'lease', sequence: 1, revision: 1,
+  })]);
+  act(() => ws.onclose({ code: 1008 }));
+  expect(screen.getByRole('alert').textContent).toMatch(/denied/);
+  expect(screen.queryByText('Draw a circle')).toBeNull();
+});

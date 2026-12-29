@@ -19,7 +19,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
   const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 25,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -78,7 +78,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 25,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -195,7 +195,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
   const base = '/api/v1/instruct/library';
   const materials = vi.fn(async () => [{ unitId: 'u1', revision: 'first', title: 'Drawing', answers: 'private' }]);
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 25,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1,
@@ -287,11 +287,11 @@ it('gates the installed enrollment commands and projects one released assignment
   const work = '/api/v1/instruct/assignments';
   const listLearners = () => [{ id: 'sam', name: 'Sam', note: 'private' }, { id: 'alex', name: 'Alex' }];
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 25,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1, schoolLearnerDirectory: { listLearners },
-        programPath: dir + '/programs.json', runPath: dir + '/runs.json',
+        programPath: dir + '/programs.json', runPath: dir + '/runs.json', sessionPath: dir + '/sessions.json',
       }));
     },
   });
@@ -345,6 +345,17 @@ it('gates the installed enrollment commands and projects one released assignment
   await post('launch', target);
   await post('launch', target);
   await post('adjust', { ...target, expectedRevision: 2, slotId: 'color', input: 0 });
+  const live = '/api/v1/instruct/sessions';
+  grant('instruct.sessions.read', 'admin');
+  grant('instruct.sessions.write', 'admin');
+  const selection = { mode: 'instructor-led', assignmentId: first.key, expectedRevision: 3 };
+  await requestPost(live, { ...selection, expectedRevision: 2 }).expect(409);
+  await requestPost(live, { ...selection, mode: 'independent' }).expect(403);
+  await requestPost(live, selection).expect(200);
+  await requestPost(live, selection).expect(409);
+  expect((await as('admin').get(live).expect(200)).body.sessions).toMatchObject([
+    { name: 'Sam', participantId: 'sam', assignmentId: first.key, state: 'ready', title: 'Drawing' },
+  ]);
   const edit = { key: second.key, move: '1970-01-03' };
   await post('edit', { runId, key: second.key, expectedRevision: 3, scope: 'one', edit });
   await post('release', { runId, key: second.key, expectedRevision: 4 });
@@ -481,4 +492,37 @@ it('consumes only server-confirmed native evidence through installed composition
   results.set('next', { ...attempt, runId: weekly, key: repeat, receiptId: 'next', attemptId: 'next', stepKey: successor });
   expect(await install().record('next', 5)).toMatchObject({ credit: true, position: 2 });
   expect(await install().queue()).toEqual([]);
+});
+
+it('gates lesson preparation, rejects forged participants and projects only unfinished lesson summaries', async ({ onTestFinished }) => {
+  const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const dir = await createTempDir(tmpdir() + '/instruct-session-');
+  onTestFinished(() => deleteDir(dir));
+  const base = '/api/v1/instruct/sessions';
+  const { grant, as, valid, revoke } = await routerFixture({
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
+    mount(app) {
+      app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home',
+        clock: () => 1, sessionPath: dir + '/sessions.json' }));
+    },
+  });
+  const body = { instructions: 'Play a scale', mode: 'independent' };
+  const post = (account, input) => as(account).post(base).set('Sec-Fetch-Site', 'same-origin').send(input);
+  await as('admin').get(base).expect(403);
+  await post('admin', body).expect(403);
+  for (const action of ['instruct.sessions.read', 'instruct.sessions.write']) {
+    grant(action, 'member');
+    grant(action, 'admin');
+  }
+  await post('member', body).expect(403);
+  await as('member').get(base).expect(403);
+  await post('admin', { ...body, participantId: 'other' }).expect(400);
+  await as('admin').post(base).send(body).expect(403);
+  await as('admin').head(base).expect(200);
+  const { sessionId } = valid('post', base, await post('admin', body).expect(200));
+  const { sessions } = valid('get', base, await as('admin').get(base).expect(200));
+  expect(sessions).toEqual([{ sessionId, state: 'ready', participantId: 'admin', name: 'You', title: 'Local lesson', mode: 'independent' }]);
+  revoke('instruct.sessions.read', 'admin');
+  await as('admin').head(base).expect(403);
 });

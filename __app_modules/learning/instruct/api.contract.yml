@@ -1,6 +1,8 @@
 version: 1
 owner: __app_modules/learning/instruct
 permissions:
+- {"id": "instruct.sessions.read", "label": "See unfinished lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.sessions.write", "label": "Prepare a live lesson", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - id: instruct.courses.read
   label: See School courses, enrollment and lesson completion
   serviceId: instruct
@@ -1410,3 +1412,114 @@ operations:
       '403': {description: Household administrator access and verified learner required}
       '409': {description: Stale or ineligible decision}
       '500': {description: Reviews unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/sessions
+  variant: ""
+  operationId: instruct.sessions.get
+  action: instruct.sessions.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.sessions.read.response}
+  http:
+    description: Resume or observe an unfinished lesson.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Unfinished lessons
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sessions]
+              properties:
+                sessions:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [sessionId, title, mode, state, participantId, name]
+                    properties:
+                      sessionId: {type: string}
+                      title: {type: string}
+                      participantId: {type: string}
+                      assignmentId: {type: string}
+                      name: {type: string}
+                      mode: &lessonMode {enum: [independent, supervised, instructor-led]}
+                      state: {enum: [ready, active, paused]}
+            examples:
+              sample:
+                value: {sessions: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Sessions unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/sessions
+  variant: ""
+  operationId: instruct.sessions.head
+  action: instruct.sessions.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.sessions.read.response}
+  http:
+    description: Verify lesson access.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Sessions unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/sessions
+  variant: ""
+  operationId: instruct.sessions.post
+  action: instruct.sessions.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.sessions.write}
+  http:
+    description: Freeze a manual lesson or launch an authorized assignment.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [mode]
+            oneOf:
+              - required: [instructions]
+                not: {anyOf: [{required: [assignmentId]}, {required: [expectedRevision]}]}
+              - required: [assignmentId, expectedRevision]
+                not: {required: [instructions]}
+            properties:
+              mode: *lessonMode
+              instructions: {type: string, minLength: 1, maxLength: 2000}
+              assignmentId: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+          examples:
+            sample:
+              value: {mode: instructor-led, instructions: Count to ten}
+    responses:
+      '200':
+        description: Prepared lesson
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sessionId]
+              properties:
+                sessionId: {type: string}
+            examples:
+              sample:
+                value: {sessionId: sample}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '409': {description: Assignment changed or already in use}
+      '422': {description: Activity unavailable}
+      '500': {description: Session unavailable}

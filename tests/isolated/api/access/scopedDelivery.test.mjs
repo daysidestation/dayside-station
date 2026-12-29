@@ -35,6 +35,7 @@ it('authorizes each live broker projection against current membership and policy
     accountSessions: { authenticate: () => identity }, resolveScope: () => ({}) };
   const access = createScopedSocketAccess({ domainConfig: { domain_mapping: { 'home.test': householdId } },
     scopedAuth: { catalog, accessService, policies, tokenOptions, sessionStore: { resolve: () => session }, routes: { now: () => 100 } } });
+  access.installProtocol('instruct.v1');
   const [backend] = loadContractManifests(['__backend']);
   const operations = backend.operations.filter(row => row.channel === 'ws' && !row.operation.includes('media:'));
   const permissions = backend.permissions.filter(row => operations.some(op => op.action === row.id));

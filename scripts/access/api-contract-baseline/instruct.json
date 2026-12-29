@@ -54,6 +54,19 @@
     "authority": "admin"
   },
   {
+    "id": "instruct.direct.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"publish instruct.v1","variant":"","operationId":"socket.publish.instruct"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.draft.write",
     "resourceType": "router",
     "scope": "household",
@@ -128,6 +141,20 @@
       {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/library","variant":"","operationId":"instruct.library.get"},
       {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/library","variant":"","operationId":"instruct.library.head"},
       {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/preview","variant":"","operationId":"instruct.library.preview.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.observe.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe instruct.v1","variant":"","operationId":"socket.subscribe.instruct"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver instruct.v1","variant":"","operationId":"socket.deliver.instruct"}
     ],
     "sensitive": true,
     "effects": ["read"],
@@ -211,6 +238,33 @@
     ],
     "sensitive": true,
     "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.sessions.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/sessions","variant":"","operationId":"instruct.sessions.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/sessions","variant":"","operationId":"instruct.sessions.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.sessions.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/sessions","variant":"","operationId":"instruct.sessions.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
     "serviceId": "instruct",
     "authority": "admin"
   },

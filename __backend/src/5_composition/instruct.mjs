@@ -16,6 +16,11 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, ...deps
     }
   }
   return compose({
+    schedule: (task, delay) => {
+      const timer = setTimeout(task, delay);
+      timer.unref();
+      return () => clearTimeout(timer);
+    },
     newId: () => crypto.randomUUID(), ...deps, clock, studyDay: now => studyDayForInstant(now, { timezone }),
     iam: scopedAuth && {
       accessService: scopedAuth.accessService,

@@ -1,0 +1,37 @@
+// One private endpoint, one session. There is no addressable public topic.
+export function lessonConnection(sessions) {
+  return ({ identity, endpointId, current, send, deny }) => {
+    const ctx = { identity, householdId: identity.householdId, endpointId, current, deny };
+    let observed;
+    return {
+      async receive(message) {
+        try { await this.process(message); } catch (error) {
+          if (['instruct_denied', 'invalid_program'].includes(error.code)) return deny();
+          throw error;
+        }
+      },
+      async process(message) {
+        if (!message || typeof message !== 'object' || Array.isArray(message)) return deny();
+        const { type, ...input } = message;
+        const { sessionId, generation } = input;
+        if (typeof sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(sessionId)) return deny();
+        if (type === 'observe' && !observed && Object.keys(input).length === 1) {
+          observed = sessionId;
+          await sessions.observe(ctx, sessionId, snapshot => send({ type: 'snapshot', ...snapshot }));
+          return;
+        }
+        if (sessionId !== observed) return deny();
+        if (type === 'refresh' && Object.keys(input).length === 1) return sessions.refresh(ctx, sessionId);
+        let result;
+        if (type === 'direct') result = await sessions.direct(ctx, input);
+        else if (type === 'renew' && Object.keys(input).length === 2) result = await sessions.renew(ctx, sessionId, generation);
+        else if (['acquire', 'takeover'].includes(type) && Object.keys(input).length === 1) {
+          result = await sessions.acquire(ctx, sessionId, type === 'takeover');
+        } else return deny();
+        if (result.status === 'denied') return deny();
+        send({ type, status: result.status, generation: result.generation, revision: result.revision });
+      },
+      close: () => sessions.disconnect(endpointId),
+    };
+  };
+}

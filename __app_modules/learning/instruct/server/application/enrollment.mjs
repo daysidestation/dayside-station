@@ -1,7 +1,7 @@
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { mayAccess } from './access.mjs';
 import { checkId, fields, pinned, plansOf } from '../domain/Program.mjs';
-import { adjust, createRun, editRun, entryFor, expectRevision, freeze, invariant, releaseEarly, schedule, unallocatedLessons } from '../domain/Occurrence.mjs';
+import { adjust, createRun, editRun, entryFor, expectRevision, freeze, invariant, releaseEarly, schedule, selectedPlan, unallocatedLessons } from '../domain/Occurrence.mjs';
 import { choices } from '../../portable/term.mjs';
 
 export class Enrollment {
@@ -125,6 +125,14 @@ export class Enrollment {
       early: update('release', (run, input, actor, now) => releaseEarly(run, input.key, actor, now)),
       edit: update('edit', (run, input, actor, now) => editRun(run, input, now)),
       adjust: update('adjust', adjust),
+      prepare: async (assignmentId, revision) => {
+        const run = await read(assignmentId.split(':')[0], 'launch');
+        expectRevision(run, revision);
+        const entry = entryFor(run, assignmentId, this.clock());
+        invariant(['ready', 'launched'].includes(entry.state), 'Assignment unavailable.');
+        await checkMaterials(run.program, entry);
+        return { participantId: run.participantId, plan: selectedPlan(run, entry) };
+      },
       launch: async (assignmentId, actor, expectedRevision) => {
         if (typeof assignmentId !== 'string' || actor?.id !== identity?.actor?.id || actor?.kind !== 'account') denied();
         const run = await read(assignmentId.split(':')[0], 'launch');

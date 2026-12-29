@@ -1,11 +1,12 @@
 import { Suspense, useContext } from 'react';
-import { IconBooks, IconCalendar, IconUsers, IconTools } from '@tabler/icons-react';
+import { IconBooks, IconCalendar, IconUsers, IconTools, IconBroadcast } from '@tabler/icons-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AppChrome, AppThemeProvider, LoadingState } from '@/lib/ui';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
 import { AssignmentList } from './Enrollment.jsx';
 import { Schedule } from './Schedule.jsx';
+import { Live } from './Live.jsx';
 import { Library } from './Library.jsx';
 import { Courses } from './Courses.jsx';
 import { Today } from './Today.jsx';
@@ -16,7 +17,7 @@ import './instruct.scss';
 
 const destinations = [
   ['courses', 'Courses', IconBooks], ['people', 'People', IconUsers],
-  ['today', 'Today', IconCalendar], ['tools', 'Tools', IconTools],
+  ['today', 'Today', IconCalendar], ['live', 'Live', IconBroadcast], ['tools', 'Tools', IconTools],
 ];
 
 // A learner record owns its day picker and open folds. Keep those drafts
@@ -37,7 +38,7 @@ export function InstructApp({ api, SchoolWorkspace }) {
   const panelTab = route?.courseId || route?.section === 'curriculum' ? 'courses'
     : route?.kind === 'learner' ? 'people'
       : route?.section === 'queue' || route?.kind === 'session' ? 'today' : 'tools';
-  const view = native ? panelTab : ['people', 'today'].includes(query.get('view')) ? query.get('view') : 'courses';
+  const view = native ? panelTab : ['people', 'today', 'live'].includes(query.get('view')) ? query.get('view') : 'courses';
   const day = route?.studyDay || query.get('studyDay') || query.get('day');
   const participantId = route?.learnerId || query.get('participantId');
   // Global paths have no learner or date segment. Carry those selections
@@ -45,6 +46,7 @@ export function InstructApp({ api, SchoolWorkspace }) {
   const schedule = !native && query.get('view') === 'schedule';
   const library = !native && query.get('view') === 'library';
   const selected = instructLocation(location, {
+    ...(view === 'live' && { lesson: null, liveAssignment: null }),
     ...(library && { libraryId: null, libraryNew: null }),
     ...(route?.learnerId && { participantId }), ...(route?.studyDay && { studyDay: day }),
   });
@@ -63,10 +65,12 @@ export function InstructApp({ api, SchoolWorkspace }) {
         </SchoolRead> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
           : view === 'today' ? <Roster api={api}>{(data, deny) => <Today {...data} api={api} deny={deny} />}</Roster>
+            : view === 'live' ? <Live api={api} key={query.get('lesson') || query.get('liveAssignment')} />
             : schedule ? <Schedule api={api} /> : library ? <Library api={api} key={query.get('libraryId')} /> : <Courses api={api} />}
       </div>
     </AppChrome>
   </AppThemeProvider>;
 }
 
+export { lessonProtocol } from '../portable/activity.mjs';
 export default InstructApp;

@@ -168,8 +168,11 @@ export function policyForHttp(method, path) {
   const [, , , family, group, route, detail] = path.split('/');
 
   if (read && ['/api/v1/instruct/courses', '/api/v1/instruct/today', '/api/v1/instruct/people', '/api/v1/instruct/library',
-    '/api/v1/instruct/enrollments', '/api/v1/instruct/assignments', '/api/v1/instruct/reviews'].includes(path)) {
+    '/api/v1/instruct/enrollments', '/api/v1/instruct/assignments', '/api/v1/instruct/reviews', '/api/v1/instruct/sessions'].includes(path)) {
     return policy(family, kind, { action: 'instruct.' + group, authority: 'admin' });
+  }
+  if (method === 'POST' && path === '/api/v1/instruct/sessions') {
+    return policy(family, 'command', { action: 'instruct.sessions', authority: 'admin' });
   }
   if (method === 'POST' && path === '/api/v1/instruct/reviews/resolve') {
     return policy(family, 'command', { action: 'instruct.resolve', authority: 'admin' });

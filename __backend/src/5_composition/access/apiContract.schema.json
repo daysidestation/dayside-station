@@ -155,7 +155,7 @@
             "workloadAuthority": {"enum": ["operator", "recovery", "operator-inventory", "delegated-cli", "scheduler", "agent_scheduler", "ambient"]},
             "source": {"$ref": "#/definitions/ownerPath"},
             "workloadExecutor": {"$ref": "#/definitions/id"},
-            "socketPolicy": {"enum": ["session", "interest", "projection", "queue-delivery", "queue-command"]},
+            "socketPolicy": {"enum": ["session", "interest", "projection", "queue-delivery", "queue-command", "lesson-interest", "lesson-delivery", "lesson-command"]},
             "projectionId": {"$ref": "#/definitions/id"},
             "effectTarget": {"$ref": "#/definitions/id"}
           },

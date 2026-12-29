@@ -87,6 +87,7 @@
     color: var(--ds-text-mid); font-size: var(--ds-type-detail); font-weight: 500;
     &::before { content: ''; width: .6rem; height: .6rem; flex: none; border-radius: 50%; background: var(--ds-text-low); }
     &[data-state='incomplete']::before { background: var(--ds-info); }
+    &[data-state='paused']::before { background: var(--ds-danger); }
     &[data-state='complete']::before { background: var(--ds-success); }
   }
   .instruct-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-lg); }
@@ -128,6 +129,7 @@
 
 .instruct-library {
   max-width: 49rem;
+  textarea { min-height: 5rem; max-width: 100%; box-sizing: border-box; resize: vertical; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
   fieldset, section, .instruct-activity {
     display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-md); justify-items: start;

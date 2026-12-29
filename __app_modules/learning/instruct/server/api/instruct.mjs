@@ -100,7 +100,7 @@ function projectRuns({ learners, runs }) {
   };
 }
 
-export function instructRouter({ readCourses, readToday, readPerson, programs, enrollment, reviews, logger }) {
+export function instructRouter({ readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, logger }) {
   const router = express.Router();
   const read = (operation, project) => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -200,5 +200,13 @@ export function instructRouter({ readCourses, readToday, readPerson, programs, e
     const { runId, revision, action, reason } = await service.resolve(input);
     return { runId, revision, action, reason };
   }, decisionFields));
+  router.get('/sessions', operation(sessions, async (service, _, head) => ({
+    sessions: (await service.list(head)).map(({ sessionId, title, mode, state, participantId, name, assignmentId }) =>
+      ({ sessionId, title, mode, state, participantId, name, assignmentId })),
+  })));
+  router.post('/sessions', operation(sessions, async (service, input) => {
+    const { sessionId } = await service.openSession(input);
+    return { sessionId };
+  }, ['instructions', 'mode', 'assignmentId', 'expectedRevision']));
   return router;
 }

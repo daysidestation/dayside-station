@@ -115,6 +115,51 @@ export class WebSocketEventBus {
   #connectionHandlers = [];
   #disconnectionHandlers = [];
   #messageHandlers = [];
+  #privateProtocols = new Map();
+
+  // Purpose-specific authenticated connections never join the broadcast pool
+  // or pass through legacy identification, subscription or relay handling.
+  registerPrivateProtocol(name, connect) {
+    if (this.#privateProtocols.has(name)) throw new Error('Duplicate WebSocket protocol');
+    this.#socketAccess?.installProtocol?.(name);
+    this.#privateProtocols.set(name, connect);
+  }
+
+  #privateConnection(ws, identity, endpointId) {
+    const deny = () => ws.close(1008);
+    const current = () => {
+      try {
+        return ws.readyState === ws.OPEN && this.#socketAccess.active(identity) === true
+          && this.#socketAccess.protocolCurrent(ws.protocol);
+      } catch { return false; }
+    };
+    if (!current()) return deny();
+    const send = frame => {
+      if (!current()) return deny();
+      ws.send(JSON.stringify(frame));
+    };
+    const endpoint = this.#privateProtocols.get(ws.protocol)({ identity, endpointId, current, send, deny });
+    // The private pool has no public heartbeat. Readers refresh their
+    // snapshot and directors renew. Retire abandoned observers as well.
+    const idle = setTimeout(() => ws.terminate(), 45_000);
+    idle.unref();
+    ws.on('close', () => {
+      clearTimeout(idle);
+      endpoint.close();
+    });
+    ws.on('error', deny);
+    ws.on('message', async (raw, binary) => {
+      if (!current() || binary || raw.length > 4096) return deny();
+      idle.refresh();
+      try {
+        await endpoint.receive(JSON.parse(raw.toString()));
+      } catch (error) {
+        if (error instanceof SyntaxError) return deny();
+        this.#logger.warn?.('eventbus.private.unavailable', { endpointId });
+        ws.close(1011);
+      }
+    });
+  }
   #subscriptionHandlers = [];
   #subscriptionAuthorizer = null;
   #messageAuthorizer = null;
@@ -226,7 +271,8 @@ export class WebSocketEventBus {
         this.#observeUpgrade?.({ host: info.req.headers.host, ingress: 'websocket' });
         const origin = this.#verifyOrigin(info.req);
         if (origin[0] && this.#refuseUpgrade?.(info.req)) return accept(false, 409, 'Conflict');
-        if (!origin[0] || !this.#guard) return accept(...origin);
+        const protocol = info.req.headers['sec-websocket-protocol']?.split(',')[0].trim();
+        if (!origin[0] || (!this.#guard && !this.#privateProtocols.has(protocol))) return accept(...origin);
         let identity;
         try { identity = await this.#socketAccess.connect(info.req); } catch { /* Fail closed. */ }
         if (!identity) return accept(false, 403, 'Forbidden');
@@ -316,6 +362,7 @@ export class WebSocketEventBus {
       this.#pingInterval = null;
     }
 
+    for (const ws of this.#wss.clients ?? []) if (this.#privateProtocols.has(ws.protocol)) ws.close();
     // Close all client connections
     for (const [clientId, { ws }] of this.#clients) {
       try {
@@ -1059,6 +1106,7 @@ export class WebSocketEventBus {
     };
 
     const identity = this.#upgrades.get(req);
+    if (this.#privateProtocols.has(ws.protocol)) return this.#privateConnection(ws, identity, clientId);
     if (this.#guard && !identity) return ws.close(1008);
     this.#clients.set(clientId, { ws, meta, identity });
     this.#metrics.clientsConnected++;

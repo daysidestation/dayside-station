@@ -1,4 +1,6 @@
 import { matchesRegisteredDispatch, registeredBindingDTO } from './registeredDispatch.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { permissionRecord } from './contractCatalog.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 
 import { mqttDeliveryTopics, registerMqttProjections } from './householdMqttInputs.mjs';
@@ -20,7 +22,7 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
   const installed = new Map();
   function register(operation, action, socketPolicy, socketResourceType, projectionId, effectTarget = null) {
     const binding = catalog.registerSurface({ ...keyFor(operation), action, projectionId, effectTarget,
-      owner: effectTarget ? 'media' : 'eventbus', kind: effectTarget ? 'command' : 'data' });
+      owner: socketPolicy.startsWith('lesson-') ? 'instruct' : effectTarget ? 'media' : 'eventbus', kind: effectTarget ? 'command' : 'data' });
     installed.set(operation, { binding, socketPolicy, socketResourceType });
   }
   if (media) {
@@ -117,6 +119,23 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
     // Asked by the bus before each decision, so the switch works without a restart.
     enforced: () => live?.enforced() !== false,
     canDeliver, deliveryCurrent, revisionFor,
+    installProtocol(protocol) {
+      if (protocol !== 'instruct.v1') throw new Error('Unknown private protocol');
+      const [manifest] = loadContractManifests(['__backend']);
+      for (const action of ['instruct.observe.read', 'instruct.direct.write']) {
+        const permission = manifest.permissions.find(item => item.id === action);
+        if (permission?.authority !== 'admin') throw new Error('Missing live lesson permission');
+        if (!catalog.action(action)) catalog.registerAction(permission);
+        catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, permission.authority));
+      }
+      const read = 'instruct.observe.read';
+      catalog.registerProjection({ id: 'instruct.live.snapshot', action: read, audience: 'actor' });
+      register('subscribe instruct.v1', read, 'lesson-interest', 'router', 'instruct.live.snapshot');
+      register('deliver instruct.v1', read, 'lesson-delivery', 'router', 'instruct.live.snapshot');
+      register('publish instruct.v1', 'instruct.direct.write', 'lesson-command', 'router', null, 'instruct.direct.write');
+    },
+    protocolCurrent: name => name === 'instruct.v1' && current('subscribe instruct.v1')
+      && current('deliver instruct.v1') && current('publish instruct.v1'),
     async publish(actor, message, live) {
       if (!media || message.topic !== 'media:command' || !current('publish media:command') || actor.householdId !== media.ownerId
           || !active(actor) || !live()) return;

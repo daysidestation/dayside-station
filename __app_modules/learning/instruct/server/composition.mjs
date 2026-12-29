@@ -1,3 +1,10 @@
+import { Sessions } from './application/session.mjs';
+import { liveAccess } from './application/liveAccess.mjs';
+import { SessionStore } from './adapters/SessionStore.mjs';
+import { manualActivity } from './adapters/ManualActivity.mjs';
+import { activityProvider } from './application/ports/IActivityProvider.mjs';
+import { lessonConnection } from './api/lessonConnection.mjs';
+import { lessonProtocol } from '../portable/activity.mjs';
 import { RecordOutcome } from './application/recordOutcome.mjs';
 import { RunStore } from './adapters/RunStore.mjs';
 import { Enrollment } from './application/enrollment.mjs';
@@ -11,11 +18,12 @@ import { instructRouter } from './api/instruct.mjs';
 
 export { authorize } from './application/access.mjs';
 
-export function createInstruct({ lookupOutcome, householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger }) {
+export function createInstruct({ eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome, householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger }) {
   const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
   const deps = { school, householdId, clock, iam };
   const providers = new Map([
-    ['instruct.prompt', config => Boolean(config.instructions) && !config.material],
+    ...activityValidators,
+    ['instruct.prompt', manualActivity.validate],
     ['school.lesson', config => config.material?.owner === 'school'],
   ]);
   const library = new ProgramStore({ path: programPath });
@@ -23,8 +31,14 @@ export function createInstruct({ lookupOutcome, householdId, iam, schoolLearnerD
   const store = new RunStore({ path: runPath });
   const enrollment = new Enrollment({ ...deps, providers, newId, programs: library, store });
   const reviews = new RecordOutcome({ ...deps, store, lookupOutcome, manualProviders: new Set(['instruct.prompt']) });
-  const router = instructRouter({ reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
-  return { router, recordOutcome: reviews.recordOutcome.bind(reviews) };
+  const recordOutcome = reviews.recordOutcome.bind(reviews);
+  const sessions = new Sessions({ ...deps, enrollment, recordOutcome, newId, schedule, logger,
+    store: new SessionStore({ path: sessionPath }), authorize: liveAccess(deps),
+    providers: new Map([['instruct.prompt', manualActivity], ...activities].map(([name, provider]) => [name, activityProvider(provider)])),
+  });
+  if (eventBus) eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
+  const router = instructRouter({ sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
+  return { router, recordOutcome, sessions };
 }
 
 export const createInstructRouter = deps => createInstruct(deps).router;

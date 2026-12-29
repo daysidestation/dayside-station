@@ -123,6 +123,7 @@ function Manage({ api, programs, preview, adopted, deny, initial }) {
 }
 
 function Opportunity({ item, active, definition, submit, linked }) {
+  const location = useLocation();
   const anchor = useRef(null);
   useLayoutEffect(() => { if (linked) anchor.current?.focus(); }, [linked]);
   const { runId, revision: expectedRevision, term } = active;
@@ -157,6 +158,8 @@ function Opportunity({ item, active, definition, submit, linked }) {
       </div>;
     })}
     <nav>
+      {item.assignmentId && ['ready', 'launched'].includes(state) && <Link state={location.state}
+        to={instructLocation(location, { view: 'live', lesson: null, liveAssignment: item.assignmentId })}>Open in Live</Link>}
       {state === 'ready' && <Button density="compact" onClick={() => submit('launch', target)}>Launch lesson</Button>}
       {reason === 'window' && <Button density="compact" onClick={() => submit('release', target)}>Release early</Button>}
       {canReschedule && <Button density="compact" variant="secondary" onClick={() => edit({ ...original,

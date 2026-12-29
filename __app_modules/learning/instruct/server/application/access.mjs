@@ -13,7 +13,7 @@ export function authorize(ctx, action, target) {
     'instruct.library.read', 'instruct.draft.write', 'instruct.publish.write', 'instruct.adopt.write', 'instruct.retire.write',
     'instruct.assignments.read', 'instruct.enrollments.read', 'instruct.enroll.write',
     'instruct.release.write', 'instruct.edit.write', 'instruct.launch.write', 'instruct.adjust.write',
-    'instruct.reviews.read', 'instruct.resolve.write'].includes(action) ? 'allow' : 'deny';
+    'instruct.observe.read', 'instruct.direct.write', 'instruct.sessions.read', 'instruct.sessions.write', 'instruct.reviews.read', 'instruct.resolve.write'].includes(action) ? 'allow' : 'deny';
 }
 
 // The SPA decision and the specific operation must both be current. The handler

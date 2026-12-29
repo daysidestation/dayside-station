@@ -1,0 +1,199 @@
+import { it, expect, vi } from 'vitest';
+import { Sessions } from './session.mjs';
+
+function fixture() {
+  let time = 1, id = 0, authorized = true;
+  const clock = { advance: ms => { time += ms; } };
+  const actor = { kind: 'account', id: 'adult' };
+  const ctx = { identity: { actor, session: { id: 'sid' }, membership: { personId: 'sam' } }, householdId: 'sample', endpointId: 'connection' };
+  const records = new Map();
+  const store = {
+    list: async () => structuredClone([...records.values()]),
+    read: async key => structuredClone(records.get(key)),
+    save: async value => records.set(value.sessionId, structuredClone(value)),
+  };
+  const provider = {
+    validate: vi.fn(() => true),
+    open: vi.fn(() => ({ secretHandle: 'must-never-leave' })),
+    dispatch: vi.fn(async () => ({ resumeRef: 'place-1', attemptId: 'performance' })),
+    close: vi.fn(), observe: vi.fn(() => vi.fn()),
+  };
+  const callStart = vi.fn();
+  const services = { store, newId: () => 'id-' + ++id, clock: () => time, callStart, authorize: async () => authorized,
+    providers: new Map([['instruct.prompt', provider]]), schedule: () => () => {} };
+  const sessions = new Sessions(services);
+  const open = async (mode = 'instructor-led') => {
+    const { sessionId } = await sessions.openSession(ctx, { instructions: 'Practice rhythm', mode });
+    const { generation } = await sessions.acquire(ctx, sessionId);
+    const command = (action, sequence = 1) => ({ sessionId, action, sequence, generation, revision: sequence, id: 'cmd-' + sequence });
+    return { sessionId, generation, command };
+  };
+  return { ctx, sessions, services, provider, clock, store, open, callStart, revoke: () => { authorized = false; } };
+}
+
+it('expires at thirty seconds', async () => {
+  const { ctx, sessions, open, provider, clock, callStart } = fixture();
+  const { command } = await open();
+  clock.advance(30000);
+  expect((await sessions.direct(ctx, command('start'))).status).toBe('denied');
+  expect(provider.dispatch).not.toHaveBeenCalled();
+  expect(callStart).not.toHaveBeenCalled();
+});
+
+it('deduplicates concurrent taps and conflicts on changed arguments with one native dispatch', async () => {
+  const { ctx, sessions, open, provider } = fixture();
+  const { command } = await open();
+  const start = command('start');
+  const first = await Promise.all([sessions.direct(ctx, start), sessions.direct(ctx, start)]);
+  expect(first[0].status).toBe('accepted');
+  expect(first[1]).toEqual(first[0]);
+  expect((await sessions.direct(ctx, { ...start, action: 'repeat' })).status).toBe('conflict');
+  expect(provider.dispatch).toHaveBeenCalledTimes(1);
+});
+
+it.each(['independent', 'supervised', 'instructor-led'])('runs an unscheduled %s lesson, keeping attempt separate from cursor and releasing once', async mode => {
+  const { ctx, sessions, open, provider, store } = fixture();
+  const { sessionId, command } = await open(mode);
+  const frames = [];
+  const stop = await sessions.observe(ctx, sessionId, snapshot => frames.push(snapshot));
+  expect(frames[0].state).toBe('ready');
+  const actions = ['start', 'repeat', 'hold', 'resume', 'finish'];
+  for (const [index, action] of actions.entries()) {
+    expect((await sessions.direct(ctx, command(action, index + 1))).status).toBe('accepted');
+  }
+  expect(frames.map(frame => frame.state)).toEqual(['ready', 'active', 'active', 'paused', 'active', 'completed']);
+  const record = await store.read(sessionId);
+  expect(record.attempts).toHaveLength(1);
+  expect(record.decisions.map(item => item.action)).toEqual(actions);
+  expect(JSON.stringify([frames, record])).not.toContain('must-never-leave');
+  expect(provider.close).toHaveBeenCalledTimes(1);
+  stop();
+});
+
+it('recovers only by snapshot after a restart and opens the native resume reference on new direction', async () => {
+  const { ctx, sessions, open, provider, services } = fixture();
+  const { sessionId, command, generation } = await open();
+  await sessions.direct(ctx, command('start'));
+  const next = new Sessions(services);
+  const stream = vi.fn();
+  await next.observe(ctx, sessionId, stream);
+  expect(stream).toHaveBeenCalledWith(expect.objectContaining({ state: 'active', revision: 2 }));
+  expect((await next.direct(ctx, command('repeat', 2))).status).toBe('denied');
+  const lease = await next.acquire(ctx, sessionId);
+  expect(lease.generation).not.toBe(generation);
+  await next.direct(ctx, { ...command('repeat', 2), generation: lease.generation, sequence: 1 });
+  expect(provider.open.mock.lastCall[0].resumeRef).toBe('place-1');
+  expect(provider.dispatch).toHaveBeenCalledTimes(2);
+});
+
+it.each(['takeover', 'revocation', 'disconnect', 'expiry'])('invalidates queued work immediately on %s', async change => {
+  const { ctx, sessions, open, provider, revoke, clock } = fixture();
+  const { sessionId, command } = await open();
+  const running = Promise.withResolvers();
+  provider.dispatch.mockImplementationOnce(() => running.promise);
+  const first = sessions.direct(ctx, command('start'));
+  await vi.waitFor(() => expect(provider.dispatch).toHaveBeenCalledOnce());
+  const queued = sessions.direct(ctx, command('repeat', 2));
+  if (change === 'takeover') expect((await sessions.acquire({ ...ctx, endpointId: 'local' }, sessionId, true)).generation).toBeTruthy();
+  if (change === 'revocation') revoke();
+  if (change === 'disconnect') sessions.disconnect(ctx.endpointId);
+  if (change === 'expiry') clock.advance(30000);
+  running.resolve({});
+  await first;
+  expect((await queued).status).toBe('denied');
+  expect(provider.dispatch).toHaveBeenCalledOnce();
+});
+
+it('denies other endpoints and principals, refuses sequence gaps and checks revisions before dispatch', async () => {
+  const { ctx, sessions, open, provider } = fixture();
+  const { sessionId, command } = await open();
+  const foreign = { ...ctx, identity: { ...ctx.identity, session: { id: 'different' } } };
+  const other = { ...ctx, endpointId: 'other' };
+  expect(await sessions.acquire(other, sessionId)).toEqual({ status: 'conflict' });
+  for (const viewer of [foreign, other]) expect(await sessions.direct(viewer, command('start'))).toEqual({ status: 'denied' });
+  for (const patch of [{ sequence: 2 }, { revision: 2 }, { action: 'finish' }]) {
+    expect(await sessions.direct(ctx, { ...command('start'), ...patch })).toEqual({ status: 'conflict' });
+  }
+  expect(provider.dispatch).not.toHaveBeenCalled();
+});
+
+it('delivers no further private snapshots on revocation and releases a held activity', async () => {
+  const { ctx, sessions, open, provider, revoke } = fixture();
+  const { command, sessionId } = await open();
+  const stream = vi.fn();
+  await sessions.observe(ctx, sessionId, stream);
+  await sessions.direct(ctx, command('start'));
+  revoke();
+  await sessions.refresh(ctx, sessionId);
+  expect(stream).toHaveBeenCalledTimes(2);
+  expect(provider.close).toHaveBeenCalledOnce();
+  await expect(sessions.observe(ctx, sessionId, stream)).rejects.toMatchObject({ code: 'instruct_denied' });
+});
+
+it('checks confirmation before resolving an uncertain provider write after restart and never resends it', async () => {
+  const { ctx, sessions, open, provider, services, store } = fixture();
+  const { sessionId, command } = await open();
+  provider.dispatch.mockRejectedValueOnce(new Error('lost acknowledgement'));
+  await expect(sessions.direct(ctx, command('start'))).rejects.toThrow('lost acknowledgement');
+  expect((await store.read(sessionId)).pending.key).toBe(sessionId + ':cmd-1');
+  provider.lookup = vi.fn(async () => ({ resumeRef: 'resumed' }));
+  const restarted = new Sessions(services);
+  await restarted.acquire(ctx, sessionId);
+  expect(provider.lookup).toHaveBeenCalledWith(sessionId + ':cmd-1');
+  expect(provider.dispatch).toHaveBeenCalledOnce();
+  expect(await store.read(sessionId)).toMatchObject({ pending: null, state: 'active', revision: 2, runs: [{ resumeRef: 'resumed' }] });
+});
+
+it('checks an enrollment before launch, preserves its selections across cues and forwards only native receipt references', async () => {
+  const { ctx, services, provider, store } = fixture();
+  const plan = { id: 'art', revision: 1, title: 'Drawing', activities: [
+    { provider: 'instruct.prompt', slotId: 'shape', config: { instructions: 'Sketch' },
+      cues: [{ operation: 'prompt', args: { text: 'Draw a line' } }, { operation: 'practice' }] },
+    { provider: 'instruct.prompt', slotId: 'color', config: { instructions: 'Shade' } },
+  ] };
+  const prepare = vi.fn(async () => ({ participantId: 'student', plan }));
+  const launch = vi.fn(async () => ({ launchRevision: 3, plan }));
+  const recordOutcome = vi.fn();
+  const sessions = new Sessions({ ...services, recordOutcome, enrollment: { bind: () => ({ prepare, launch }) } });
+  const input = { mode: 'supervised', assignmentId: 'sample:step:1', expectedRevision: 2 };
+  provider.validate.mockReturnValueOnce(false);
+  await expect(sessions.openSession(ctx, input)).rejects.toMatchObject({ code: 'material_unavailable' });
+  expect(launch).not.toHaveBeenCalled();
+  const { sessionId } = await sessions.openSession(ctx, input);
+  expect(launch).toHaveBeenCalledWith(input.assignmentId, ctx.identity.actor, 2);
+  const { generation } = await sessions.acquire(ctx, sessionId);
+  provider.dispatch.mockResolvedValueOnce({ receiptId: 'native', revision: 5, private: 'secret' });
+  const send = (action, sequence) => sessions.direct(ctx, { action, sequence, generation, sessionId, revision: sequence, id: 'id-' + sequence });
+  await send('start', 1);
+  await send('next', 2);
+  expect(provider.open).toHaveBeenCalledOnce();
+  expect(provider.dispatch.mock.lastCall[1].expectedRevision).toBe(5);
+  expect((await store.read(sessionId)).cursor).toEqual({ activity: 0, cue: 1 });
+  await send('next', 3);
+  await send('repeat', 4);
+  expect(provider.open).toHaveBeenCalledTimes(2);
+  expect(provider.close).toHaveBeenCalledOnce();
+  expect(recordOutcome).toHaveBeenCalledWith(ctx, { provider: 'instruct.prompt', receiptId: 'native' }, 3);
+  expect(JSON.stringify(await store.read(sessionId))).not.toContain('secret');
+});
+
+it('safely disposes an activity on the renewed deadline even without another command', async () => {
+  const { sessions, provider, ctx, clock, open } = fixture();
+  const tasks = [];
+  sessions.schedule = (fn, delay) => {
+    expect(delay).toBe(30000);
+    tasks.push(fn);
+    return vi.fn();
+  };
+  const { command, sessionId, generation } = await open();
+  await sessions.direct(ctx, command('start'));
+  clock.advance(20000);
+  expect((await sessions.renew(ctx, sessionId, generation)).status).toBe('accepted');
+  clock.advance(10000);
+  tasks[0]();
+  expect(provider.close).not.toHaveBeenCalled();
+  clock.advance(20000);
+  tasks[1]();
+  expect(provider.close).toHaveBeenCalledOnce();
+  expect((await sessions.direct(ctx, command('repeat', 2))).status).toBe('denied');
+});

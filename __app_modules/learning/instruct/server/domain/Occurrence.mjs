@@ -165,7 +165,7 @@ export function releaseEarly(run, key, actorId, now) {
   return next;
 }
 
-function selectedPlan(run, entry) {
+export function selectedPlan(run, entry) {
   const plan = resolvePlan(run.program, { planId: entry.planId });
   plan.activities = plan.activities.flatMap(({ alternatives, fallback, ...activity }, index) => {
     const { config } = entry.rows[index];
