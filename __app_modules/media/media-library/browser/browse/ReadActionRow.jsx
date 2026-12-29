@@ -17,7 +17,7 @@ export function ReadActionRow({ item, contentId, playRef = null, children = null
   return (
     <>
       {reading === 'ebook' && <Text size="sm" data-testid="detail-no-ebooks">{NO_EBOOKS_YET}</Text>}
-      <Group className="detail-actions detail-row-one" gap="sm" data-testid="detail-read-row">
+      <Group className="detail-actions" gap="sm" data-testid="detail-read-row">
         {reading === 'pages' && (
           <>
             <Button ref={playRef} data-testid="detail-read" className="detail-play-primary" leftSection={<IconBook size={18} />}
