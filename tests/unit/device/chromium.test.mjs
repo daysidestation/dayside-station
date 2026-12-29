@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { registry } from '../../../tools/device/registry.mjs'
 import { build } from '../../../tools/device/build.mjs'
 import { expect, it } from 'vitest'
-import { extensionManifest } from '../../../tools/device/adapters/chromium.mjs'
+import { extensionManifest, numbered } from '../../../tools/device/adapters/chromium.mjs'
 import { chromiumPackage } from '../../../__platforms/chromium/shell/package.mjs'
 import { discover } from '../../../tools/device/discover.mjs'
 import { resolve } from '../../../tools/device/resolve.mjs'
@@ -51,6 +51,19 @@ it('removes optional files and registration on rebuild and detects a changed wor
   writeFileSync(join(dirname(reduced.path), 'features.js'), '')
   execFileSync('zip', ['-q', reduced.path, 'features.js'], { cwd: dirname(reduced.path) })
   expect(() => adapter.inspectArtifact(reduced.path)).toThrow(/Invalid extension file/)
+})
+
+it('numbers a build by its commits, says when it has changes of its own, and does without Git', ctx => {
+  const root = mkdtempSync(join(tmpdir(), 'mv3-'))
+  ctx.onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const shell = { version: '0.0.2' }
+  expect(numbered(shell, root)).toEqual(shell)
+  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'user.name=a', '-c', 'user.email=a@example.org', '-c', 'core.hooksPath=/dev/null', ...args])
+  git('init', '-q')
+  for (const text of ['one', 'two']) { writeFileSync(join(root, 'a'), text); git('add', 'a'); git('commit', '-qm', text) }
+  expect(numbered(shell, root)).toEqual({ version: '0.0.2.2' })
+  writeFileSync(join(root, 'a'), 'three')
+  expect(numbered(shell, root)).toEqual({ version: '0.0.2.2', version_name: '0.0.2.2 with local changes' })
 })
 
 const icons = { 16: 'icon-16.png', 32: 'icon-32.png', 48: 'icon-48.png', 128: 'icon-128.png' }

@@ -19,6 +19,7 @@ h2 { font-size: 1.25rem; font-weight: 600; margin: 0 }
 p { margin: .15rem 0 }
 [hidden], [role=status]:empty, [role=alert]:empty { display: none !important }
 section { margin-top: 2.25rem }
+#version { margin-top: 2.25rem; font-size: .875rem }
 .row { display: grid; grid-template-columns: 10.5rem 1fr; padding: .5rem 0; border-top: 1px solid var(--line) }
 form.row { border: 0; padding: 0 }
 form.row p { margin-top: .4rem }
