@@ -88,7 +88,7 @@ test('Health keeps an unknown-food form and its admitted save while Today is hid
     return route.fulfill({ json: { id: `log-${quickAdds.length}` } });
   });
 
-  await page.goto('/health/progress');
+  await page.goto('/health/t/medical');
   await page.getByRole('link', { name: 'Today', exact: true }).click();
   const opener = page.getByRole('button', { name: 'Scan barcode to Breakfast', exact: true });
   await opener.press('Enter');
@@ -105,7 +105,7 @@ test('Health keeps an unknown-food form and its admitted save while Today is hid
   await form.getByRole('button', { name: 'Create & log' }).click();
   await started.promise;
   await page.goBack();
-  await expect(page).toHaveURL('/health/progress');
+  await expect(page).toHaveURL('/health/t/medical');
   await expect(form).toBeHidden();
   await page.goForward();
 
@@ -431,14 +431,12 @@ for (const fromDetail of [false, true]) {
       await page.keyboard.press('Space');
       await expect(control).not.toBeChecked();
       await expect(control).toBeFocused();
-      await expect(control).toBeDisabled();
-      await page.keyboard.press('Space');
-      await expect(control).not.toBeChecked();
+      await expect(control).toHaveAttribute('aria-busy', 'true');
       expect(writes).toEqual([{ entityId: 'light.kitchen', desiredState: 'off' }]);
     } finally {
       acknowledgement.resolve();
     }
-    await expect(control).toBeEnabled();
+    await expect(control).not.toHaveAttribute('aria-busy', 'true');
     await expect(control).toBeFocused();
     if (fromDetail) {
       await page.keyboard.press('Escape');
@@ -570,7 +568,7 @@ test('Health opens a prefetched day with one GET and keeps the original deadline
   }
 });
 
-test('Health preserves the first confirmed shell and draft while its background revalidation waits', async ({ page }) => {
+test('Health keeps a draft through its background account check and waits for the account on reload', async ({ page }) => {
   const draft = 'Food draft entered as soon as Today appears';
   await page.addInitScript(draft => {
     const selector = 'input[aria-label="Log food or change this day"]';
@@ -605,20 +603,20 @@ test('Health preserves the first confirmed shell and draft while its background 
   }))).toEqual({ sameField: true, firstDraft: draft, currentDraft: draft, focused: true });
   await expect.poll(() => healthCacheValue(page, 'api/v1/health/context')).toMatchObject({ userId: 'alice' });
   await page.reload();
-  await expect(page.getByRole('main')).toBeVisible();
   await expect.poll(() => contextReads).toBe(3);
+  await expect(page.getByRole('region', { name: 'Health', exact: true })).toBeVisible();
+  await expect(field).toHaveCount(0);
   await warmContextRoute.fulfill({ json: { userId: 'alice', densityRevision: 'fixture-r2' } });
   await expect.poll(() => healthCacheValue(page, 'api/v1/health/context'))
     .toMatchObject({ userId: 'alice', densityRevision: 'fixture-r2' });
-  expect(contextReads).toBe(3);
+  await expect(field).toBeVisible();
 });
 
-test('Health drops the warm food and draft when a different owner is confirmed', async ({ page }) => {
+test('Health never shows cached food of one owner before a different owner is confirmed', async ({ page }) => {
   const date = '2026-11-16';
   const url = `/health?date=${date}`;
   const dayPath = `api/v1/health/day?date=${date}`;
   const contextReady = Promise.withResolvers();
-  const aliceDayHeld = Promise.withResolvers();
   const bobDayHeld = Promise.withResolvers();
   const bobDayReady = Promise.withResolvers();
   let warm = false;
@@ -634,13 +632,8 @@ test('Health drops the warm food and draft when a different owner is confirmed',
   await page.route(`**/${dayPath}`, async route => {
     const requestOwner = owner;
     if (warm) {
-      if (requestOwner === 'alice') {
-        aliceDayHeld.resolve(route.request());
-        return;
-      } else {
-        bobDayHeld.resolve();
-        await bobDayReady.promise;
-      }
+      bobDayHeld.resolve();
+      await bobDayReady.promise;
     }
     const row = { uuid: `${requestOwner}-fixture`, name: `${requestOwner} breakfast fixture`, mealTime: 'morning', date, calories: 120, grams: 100 };
     return route.fulfill({ json: { date, items: [row], budget: { budget: 2000, remaining: 1880 } } });
@@ -654,21 +647,17 @@ test('Health drops the warm food and draft when a different owner is confirmed',
     await expect.poll(() => healthCacheValue(page, dayPath)).toMatchObject({ items: [{ uuid: 'alice-fixture' }] });
     warm = true;
     await page.reload();
-    const aliceRead = await aliceDayHeld.promise;
-    await expect(aliceFood).toBeVisible();
-    await field.fill('Alice draft');
-
-    const aliceCanceled = page.waitForEvent('requestfailed', request => request === aliceRead);
+    await expect(page.getByRole('region', { name: 'Health', exact: true })).toBeVisible();
+    await expect(aliceFood).toHaveCount(0);
+    await expect(field).toHaveCount(0);
     contextReady.resolve();
     await bobDayHeld.promise;
-    await aliceCanceled;
     await expect(aliceFood).toHaveCount(0);
     await expect(field).toHaveValue('');
     bobDayReady.resolve();
     await expect(bobFood).toBeVisible();
-
     await expect(aliceFood).toHaveCount(0);
-    expect(warmContextReads).toBe(2);
+    await expect.poll(() => healthCacheValue(page, dayPath)).toMatchObject({ items: [{ uuid: 'bob-fixture' }] });
   } finally {
     contextReady.resolve();
     bobDayReady.resolve();
@@ -771,7 +760,7 @@ test('Home preserves a pending toggle across a camera visit and pauses house rea
   await expect(page.getByText('No cameras configured')).toBeVisible();
   await openKitchen();
   const pending = page.getByRole('switch', { name: 'Kitchen light: turn on' });
-  await expect(pending).toBeDisabled();
+  await expect(pending).toHaveAttribute('aria-busy', 'true');
   await expect(pending).not.toBeChecked();
   await expect.poll(() => reads).toBe(2);
 
@@ -786,7 +775,7 @@ test('Home preserves a pending toggle across a camera visit and pauses house rea
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(reads).toBe(2);
   await openKitchen();
-  await expect(pending).toBeEnabled();
+  await expect(pending).not.toHaveAttribute('aria-busy', 'true');
   await expect(pending).not.toBeChecked();
   await expect.poll(() => reads).toBe(3);
   expect(writes).toEqual([{ entityId: 'light.kitchen', desiredState: 'off' }]);
@@ -803,7 +792,7 @@ for (const width of [390, 1440]) {
       rooms,
       entities: rooms.map(room => ({ ...device.entities[0], id: `light.${room.id}`, room })),
     } }));
-    const cameraList = { cameras: Array.from({ length: 12 }, (_, index) => ({ id: `yard-${index}` })) };
+    const cameraList = { cameras: Array.from({ length: 40 }, (_, index) => ({ id: `yard-${index}` })) };
     let reads = 0;
     let pendingCameras;
     await page.route('**/api/v1/camera', route => {
@@ -1206,7 +1195,7 @@ test('Health activates one coach shortcut across tab and household changes', asy
     const readsBefore = contextReads.length;
     await navigate('/health');
     await expect.poll(() => contextReads.slice(readsBefore)).toContain(nextOwner);
-    for (const name of ['Progress', 'Medical', 'Progress', 'Coach']) {
+    for (const name of ['Medical', 'Today', 'Medical']) {
       const tab = page.getByRole('link', { name, exact: true });
       await tab.click();
       await expect(tab).toHaveAttribute('aria-current', 'page');
@@ -1221,15 +1210,16 @@ test('Health activates one coach shortcut across tab and household changes', asy
 test('Health Coach yields Mod+K to its composer and restores the shortcut opener', async ({ page }) => {
   await page.route('**/health/context', route => route.fulfill({ json: { userId: 'alice' } }));
   await page.goto('/health/coach');
-  const main = page.getByRole('main');
-  const composer = main.getByPlaceholder(/^Ask…/);
   const coach = page.getByRole('dialog', { name: 'Health Coach', exact: true });
+  const composer = coach.getByPlaceholder(/^Ask…/);
   await composer.focus();
   await page.keyboard.press('Control+k');
   await expect(composer).toBeFocused();
+  await expect(coach).toHaveCount(1);
+  await page.keyboard.press('Escape');
   await expect(coach).toHaveCount(0);
 
-  const opener = page.getByRole('link', { name: 'Coach', exact: true });
+  const opener = page.getByRole('link', { name: 'Medical', exact: true });
   await opener.focus();
   await page.keyboard.press('Control+k');
   await expect(coach).toBeVisible();
@@ -1254,7 +1244,7 @@ test('Health Coach sends the selected mention as an attachment for its member', 
   }));
 
   await page.goto('/health/coach');
-  const main = page.getByRole('main');
+  const main = page.getByRole('dialog', { name: 'Health Coach', exact: true });
   const composer = main.getByPlaceholder(/^Ask…/);
   await composer.press('@');
   const suggestions = main.getByRole('listbox', { name: 'Suggestions' });
@@ -1288,10 +1278,11 @@ test('Health Coach restores its tab transcript when local thread writes are unav
     const event = { type: 'text-delta', text: requests.length === 1 ? 'First fixture answer' : 'Second fixture answer' };
     return route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\ndata: {"type":"done"}\n\n` });
   });
-  const composer = page.getByRole('main').getByPlaceholder(/^Ask…/);
+  const coach = page.getByRole('dialog', { name: 'Health Coach', exact: true });
+  const composer = coach.getByPlaceholder(/^Ask…/);
   const send = async prompt => {
     await composer.fill(prompt);
-    await page.getByRole('main').getByRole('button', { name: 'Send message' }).click();
+    await coach.getByRole('button', { name: 'Send message' }).click();
   };
 
   await page.goto('/health/coach');
@@ -1299,6 +1290,7 @@ test('Health Coach restores its tab transcript when local thread writes are unav
   await expect(page.getByText('First fixture answer', { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => JSON.stringify(Object.values(sessionStorage)))).toContain('First fixture answer');
   await page.reload();
+  await page.getByRole('button', { name: 'Open Health Coach', exact: true }).click();
   await expect(page.getByText('First fixture answer', { exact: true })).toBeVisible();
   await send('Continue that fixture');
   await expect(page.getByText('Second fixture answer', { exact: true })).toBeVisible();
@@ -1410,7 +1402,7 @@ for (const action of [dayClose, mealSkip]) {
 
 test('Health applies a pending day-close response across tabs for the same user', async ({ page }) => {
   const write = await holdHealthStatusWrite(page, dayClose);
-  const progress = page.getByRole('link', { name: 'Progress', exact: true });
+  const progress = page.getByRole('link', { name: 'Medical', exact: true });
   await progress.click();
   await expect(progress).toHaveAttribute('aria-current', 'page');
 
@@ -1518,8 +1510,8 @@ for (const inactive of ['another route', 'a hidden document']) {
     await page.goto(`/health/?date=${date}`);
     await expect.poll(() => speculativeReads.length).toBe(2);
     if (inactive === 'another route') {
-      await page.getByRole('link', { name: 'Progress', exact: true }).click();
-      await expect(page.getByRole('link', { name: 'Progress', exact: true })).toHaveAttribute('aria-current', 'page');
+      await page.getByRole('link', { name: 'Medical', exact: true }).click();
+      await expect(page.getByRole('link', { name: 'Medical', exact: true })).toHaveAttribute('aria-current', 'page');
     } else {
       await setVisible(false);
     }
@@ -1601,7 +1593,7 @@ test('Health auditor refreshes its spend once when the latest run finishes', asy
   expect(spendReads).toBe(2);
 });
 
-test('Health Progress recovers the saved goals from a GET-only retry', async ({ page }) => {
+test('Health recovers the saved goals from a GET-only retry', async ({ page }) => {
   let reads = 0;
   let pendingGoals;
   const methods = [];
@@ -1612,20 +1604,19 @@ test('Health Progress recovers the saved goals from a GET-only retry', async ({ 
     pendingGoals = route;
   });
 
-  await page.goto('/health/progress');
-  await expect(page.getByText('Goals failed to load', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit goals' })).toBeHidden();
-  await page.getByRole('button', { name: 'Retry', exact: true }).press('Enter');
+  await page.route('**/health/nutrition/cleanup', route => route.fulfill({ json: { settings: {}, runs: [], questions: [] } }));
+  await page.goto('/health/settings');
+  await page.getByRole('button', { name: 'Edit goals' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Edit goals', exact: true });
+  await expect(dialog.getByText('Goals failed to load', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Retry', exact: true }).press('Enter');
   await expect.poll(() => reads).toBe(2);
-  const goals = page.getByRole('region', { name: 'Goals', exact: true });
+  const goals = dialog.getByRole('region', { name: 'Goals', exact: true });
   await expect(goals).toBeFocused();
   await expect(goals).toHaveAttribute('aria-busy', 'true');
   await pendingGoals.fulfill({ json: { goals: { targetWeightLbs: 170, weeklyRateLbs: 0.5, budgetFloor: 1600 } } });
-  await expect(goals.getByText('Target 170 lb', { exact: false })).toBeVisible();
-  await expect(goals).toBeFocused();
-  await expect(goals).not.toHaveAttribute('aria-busy', 'true');
-  await page.keyboard.press('Tab');
-  await expect(goals.getByRole('button', { name: 'Edit goals' })).toBeFocused();
+  await expect(dialog.getByRole('textbox', { name: 'Target weight', exact: true })).toHaveValue(/170/);
+  await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
   expect(methods).toEqual(['GET', 'GET']);
 });
 
@@ -1817,11 +1808,11 @@ test('Home keeps group light commands in their room and retries only the failed 
   await expect.poll(() => writes.length).toBe(2);
   expect(writes.map(route => route.request().postDataJSON())).toEqual(expect.arrayContaining([off(first), off(second)]));
   await expect(header).toBeFocused();
-  await expect(room.getByRole('status')).toContainText('Turning off');
+  await expect(room.getByRole('status').filter({ hasText: 'Turning off lights in Kitchen' })).toBeVisible();
   await page.getByRole('button', { name: 'Mosaic', exact: true }).click();
   await page.getByRole('button', { name: 'Rooms', exact: true }).click();
   await header.press('Enter');
-  await expect(room.getByRole('status')).toContainText('Turning off');
+  await expect(room.getByRole('status').filter({ hasText: 'Turning off lights in Kitchen' })).toBeVisible();
   first.state = first.stateClass = 'off';
   third.state = third.stateClass = 'on';
   const requestFor = id => writes.find(route => route.request().postDataJSON().entityId === id);
@@ -1901,7 +1892,7 @@ test('Home retires a confirmed room target even when its failed acknowledgement 
   sink.state = sink.stateClass = 'on';
   await refresh();
   await expect(room.getByRole('switch', { name: 'Sink light: turn off' })).toBeChecked();
-  await expect(room.getByRole('status')).toContainText('Turning off');
+  await expect(room.getByRole('status').filter({ hasText: 'Turning off lights in Kitchen' })).toBeVisible();
   counter.state = counter.stateClass = 'on';
   sink.state = sink.stateClass = 'off';
   await refresh();

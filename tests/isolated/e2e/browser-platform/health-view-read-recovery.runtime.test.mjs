@@ -87,7 +87,7 @@ for (const width of [390, 1440]) {
           await expect(settings).toHaveCount(0);
         } else {
           await expect(settings).toBeEnabled();
-          for (const tab of ['Today', 'Progress', 'Medical', 'Coach']) {
+          for (const tab of ['Today', 'Medical']) {
             await expect(page.getByRole('link', { name: tab, exact: true })).toBeVisible();
           }
         }
@@ -178,6 +178,7 @@ test('Focused Food review Retry remains available when the food day poll also fa
   await expect(retry).toBeVisible();
   await expect(region).not.toHaveAttribute('aria-busy', 'true');
   await expect(region).toBeFocused();
+  await page.keyboard.press('Tab'); // the error's Details
   await page.keyboard.press('Tab');
   await expect(retry).toBeFocused();
   await page.getByRole('textbox', { name: 'Log food or change this day', exact: true }).focus();

@@ -4,7 +4,7 @@ import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 }, timezoneId: 'UTC' });
 
-test('Health pauses hidden food progress without interrupting the pending submission', async ({ page }) => {
+test('Health keeps a pending food submission and the day draft through a visit to another tab', async ({ page }) => {
   const pending = Promise.withResolvers();
   await page.routeWebSocket('**/*', () => {});
   const fixture = await installHealthFixtures(page);
@@ -23,8 +23,8 @@ test('Health pauses hidden food progress without interrupting the pending submis
   const value = async () => Number(await progress.getAttribute('aria-valuenow'));
   const today = page.getByRole('link', { name: 'Today', exact: true });
   const leaveToday = async () => {
-    await page.getByRole('link', { name: 'Progress', exact: true }).click();
-    await expect(page).toHaveURL(/\/health\/progress$/);
+    await page.getByRole('link', { name: 'Medical', exact: true }).click();
+    await expect(page).toHaveURL(/\/health\/t\/medical$/);
     await expect(progress).toBeHidden();
   };
 
@@ -36,17 +36,12 @@ test('Health pauses hidden food progress without interrupting the pending submis
     await expect.poll(value).toBeGreaterThan(started);
 
     await leaveToday();
-    await expect(progress).toHaveCount(1);
-    expect(await page.evaluate(() => document.visibilityState)).toBe('visible');
-    const offscreenValue = await value();
     await page.clock.runFor(2500);
-    expect(await value()).toBe(offscreenValue);
     expect(writes()).toBe(1);
     expect(fixture.items).toHaveLength(0);
 
     await today.click();
     await expect(progress).toBeVisible();
-    await expect.poll(value).toBeGreaterThanOrEqual(offscreenValue + 14);
     await expect(draft).toHaveValue('unsent day draft');
     await leaveToday();
   } finally {

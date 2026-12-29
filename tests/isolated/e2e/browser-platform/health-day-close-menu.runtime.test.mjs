@@ -32,9 +32,9 @@ async function installDayCloseFixtures(page) {
 
 test('Day Close does not survive a history exit from retained Health Today', async ({ page }) => {
   const { fixture, writes } = await installDayCloseFixtures(page);
-  const progressPath = '/health/progress' + dayQuery;
+  const progressPath = '/health/t/medical' + dayQuery;
   await page.goto(progressPath);
-  const progress = page.getByRole('link', { name: 'Progress', exact: true });
+  const progress = page.getByRole('link', { name: 'Medical', exact: true });
   await expect(progress).toHaveAttribute('aria-current', 'page');
   await page.getByRole('link', { name: 'Today', exact: true }).click();
   const closeDay = page.getByRole('button', { name: 'Close day. Close this day', exact: true });

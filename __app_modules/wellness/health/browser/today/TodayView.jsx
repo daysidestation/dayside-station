@@ -7,7 +7,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { isISODate } from "../../portable/contracts/health/isoDate.mjs";
 import { useMediaQuery } from '@mantine/hooks';
 import { ActionIcon, Button, Menu } from '@mantine/core';
-import { DateStepper, ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion } from '@/lib/ui';
+import { DateStepper, ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion, ViewOverlays } from '@/lib/ui';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
@@ -219,6 +219,8 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   const dayActive = active && (!tab || needs.day);
   const logActive = active && (!tab || visible('mealLog'));
   const inputActive = active && (!tab || visible('dayInput'));
+  // One session draws every tab. Its sheets belong to the diary, not to a tab without one.
+  const hasDiary = !tab || Object.values(tab.tiles).some(tile => ['mealLog', 'dayInput'].includes(tile.type));
   const needsStepper = tab && !visible('week') && !visible('budget')
     && (needs.day || needs.recent || needs.weight || needs.composition || visible('medicalTrend'));
 
@@ -1100,9 +1102,11 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
       </>}
       {/* Follow-ups arrive on their own schedule (a 15 s poll, a scale), so they
           take no room on the page: a bell in the header (followUpTarget). */}
+      <ViewOverlays active={hasDiary}>
       <FollowUpTray date={date} entries={day.items} loading={coldLoading} active={logActive} target={followUpTarget} observations={unmatched}
         bellRegionProps={{ ...measurementsRegion, role: 'group', 'aria-label': 'Measurements' }}
         onObservationsChanged={() => observations.reload()} onChanged={day.reload} />
+      </ViewOverlays>
       <TodayToasts pageRef={pageRef} captureNotice={captureNotice} captureRetry={captureRetry} retryBusy={nutrition.busy}
         onRetryCapture={retryVoiceCapture} onDismissCapture={() => { setCaptureNotice(null); setCaptureRetry(null); }}
         orphanRetry={orphanRetry} onRetryOrphan={retryOrphanedRecording} onDismissOrphan={() => setOrphanRetry(null)}
@@ -1114,10 +1118,12 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         dayNotice={dayNotice} onDismissDayNotice={() => setDayNotice(null)} menuMoveSettled={menuMoveSettled} handedBackMove={handedBackMove}
         scannerOpen={quickScanOpen}
         onDismissOffer={shown => setCaptureToasts(state => ({ ...state, offers: state.offers.filter(item => item.offer !== shown.offer) }))} />
+      <ViewOverlays active={hasDiary}>
       <ConfirmDialog open={Boolean(active && pendingDelete?.date === date)} title={pendingDelete ? `Delete ${entryLabel(pendingDelete.row)}?` : ''}
         body={pendingDelete ? deleteConfirmBody(pendingDelete.row) : ''}
         busy={deleteBusy && deleteBusyOwner.current === deleteOwner.current} confirmDisabled={deleteBusy} error={deleteError}
         onConfirm={confirmDelete} onCancel={() => { deleteOwner.current += 1; setPendingDelete(null); setDeleteError(null); }} />
+      </ViewOverlays>
       {/* A refresh that fails (the 15 s poll while the backend restarts) keeps
           what is on screen and says so in one line. A panel only when there
           is nothing to show, and one per outage: when the day itself failed,
@@ -1170,6 +1176,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
           const row = (result.items || []).find(item => String(entryId(item)) === result.entryIds[0]);
           if (row) { if (row.date !== date) setDate(row.date); setEditing({ row, date: row.date || date }); }
         }} />
+      <ViewOverlays active={hasDiary}>
       <CustomFoodSheet upc={unknownUpc} open={Boolean(unknownUpc)}
         bucketId={barcodeTargetBucket} date={barcodeDate}
         onClose={() => setUnknownUpc(null)}
@@ -1193,6 +1200,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         date={templateVisit?.date} focusTemplateId={templateVisit?.focusTemplateId}
         onLogged={logged => offerAddedFood(logged, date, { added: true })}
         onClose={() => setTemplateVisit(null)} />
+      </ViewOverlays>
     </div></PortionContext.Provider>
     </RecordingContext.Provider>
   );

@@ -89,8 +89,8 @@ test('Weekly Review recovers a local recording after its first database open fai
     }
     return route.fulfill({ json });
   });
-  await page.goto('/app/fixture-start');
-  await expect(page.getByRole('heading', { name: 'App Container' })).toBeVisible();
+  await page.goto('/fixture-start');
+  await expect(page.getByText('There is nothing at this address')).toBeVisible();
   await seedDraftAndFailFirstOpen(page);
   await page.evaluate(() => {
     history.pushState(null, '', '/app/weekly-review');

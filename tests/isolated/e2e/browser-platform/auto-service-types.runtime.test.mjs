@@ -123,6 +123,7 @@ test('Auto keeps keyboard traversal in the service sheet while Retry waits', asy
   const region = dialog.getByRole('region', { name: 'Service types', exact: true });
   try {
     await expect(close).toBeFocused();
+    await page.keyboard.press('Tab'); // the error's Details
     await page.keyboard.press('Tab');
     await expect(retry).toBeFocused();
     await page.keyboard.press('Enter');
