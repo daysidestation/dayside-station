@@ -274,3 +274,21 @@ it('distinguishes inconsistent lesson totals from a confirmed empty review queue
   await screen.findByRole('link', { name: 'Needs review 0' });
   expect(screen.getByRole('link', { name: 'Sam Progress unavailable' })).toBeTruthy();
 });
+
+it('keeps keyboard focus and scroll while filtering, then restores the prior scroll on Back', async () => {
+  render(courseView('/instruct'));
+  const select = await screen.findByRole('combobox', { name: 'Learners' });
+  const main = screen.getByRole('main');
+  select.focus();
+  main.scrollTop = 48;
+  fireEvent.keyDown(select, { key: 'ArrowDown' });
+  // The DOM test environment does not implement native select keyboard actions.
+  fireEvent.change(select, { target: { value: 'sam' } });
+  expect(select.value).toBe('sam');
+  expect(document.activeElement).toBe(select);
+  expect(main.scrollTop).toBe(48);
+  main.scrollTop = 12;
+  fireEvent.click(screen.getByText('Back'));
+  expect(select.value).toBe('');
+  expect(main.scrollTop).toBe(48);
+});

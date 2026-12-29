@@ -65,7 +65,7 @@ function Catalog({ courses, api, onDenied }) {
     ...Array.from(learners.values(), ({ id, name, courseIds }) => ({ id, name, count: courseIds.size }))];
   const visible = selected ? courses.filter(course => learners.get(selected).courseIds.has(course.courseId)) : courses;
 
-  return <ReadingPosition>
+  return <ReadingPosition unfilteredSearch={target(null).search}>
     <header>
       <h2 tabIndex={-1}>Courses</h2>
       <Link to={teacherLink(location, { section: 'curriculum' })}>Manage curriculum<IconChevronRight size={16} aria-hidden /></Link>

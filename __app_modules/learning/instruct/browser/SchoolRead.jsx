@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ErrorState, LoadingState } from '@/lib/ui';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 
 export function Roster({ api, children }) {
@@ -45,8 +45,10 @@ export function SchoolRead({ load, children, navigation, onDenied }) {
 // AppChrome scrolls its main element independently of the document. Keep
 // scroll and link positions by browser history entry, never a learner response.
 const positions = new Map();
-export function ReadingPosition({ children }) {
-  const { key, hash } = useLocation();
+export function ReadingPosition({ children, unfilteredSearch }) {
+  const { key, hash, search } = useLocation();
+  const navigation = useNavigationType();
+  const last = useRef(null);
   const article = useRef(null);
   useLayoutEffect(() => {
     const root = article.current;
@@ -58,17 +60,24 @@ export function ReadingPosition({ children }) {
       if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey) positions.set(key, { href: link.href });
     };
     root.addEventListener('click', remember);
-    const heading = root.querySelector('h2');
-    const target = hash && document.getElementById(hash.slice(1));
-    const anchor = root.contains(target || null) ? target : null;
-    if (anchor || position != null || key !== 'default') (anchor || previous || heading)?.focus({ preventScroll: true });
-    if (main) main.scrollTop = position ?? 0;
-    if (position == null) anchor?.scrollIntoView?.({ block: 'start' });
+    // A filter push changes the list in place. Back and Forward still restore their own entries.
+    const filtering = navigation === 'PUSH' && unfilteredSearch != null
+      && last.current?.unfilteredSearch === unfilteredSearch
+      && last.current.hash === hash && last.current.search !== search;
+    last.current = { unfilteredSearch, hash, search };
+    if (!filtering) {
+      const heading = root.querySelector('h2');
+      const target = hash && document.getElementById(hash.slice(1));
+      const anchor = root.contains(target || null) ? target : null;
+      if (anchor || position != null || key !== 'default') (anchor || previous || heading)?.focus({ preventScroll: true });
+      if (main) main.scrollTop = position ?? 0;
+      if (position == null) anchor?.scrollIntoView?.({ block: 'start' });
+    }
     return () => {
       root.removeEventListener('click', remember);
       if (main) positions.set(key, { ...positions.get(key), position: main.scrollTop });
       if (positions.size > 50) positions.delete(positions.keys().next().value);
     };
-  }, [key, hash]);
+  }, [key, hash, search, navigation, unfilteredSearch]);
   return <article ref={article}>{children}</article>;
 }
