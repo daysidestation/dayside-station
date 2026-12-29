@@ -37,7 +37,7 @@ export function createNotesAccess({ personal = () => null, shared = null, owner 
  * person's notes, and the connected account's repository and owner for
  * another owner that reads them (Life's review).
  */
-export function createNotes({ dataService, getHouseholdAuth, env, fetch, logger }) {
+export function createNotes({ dataService, getHouseholdAuth, env, fetch, openPage, logger }) {
   const config = resolveJoplinConfig({ getHouseholdAuth, env });
   logger?.info?.('notes.config.loaded', {
     source: config.source, hasUrl: !!config.url, hasToken: !!config.token, owner: config.owner || null,
@@ -46,7 +46,7 @@ export function createNotes({ dataService, getHouseholdAuth, env, fetch, logger 
     ? new JoplinNoteRepository({ baseUrl: config.url, token: config.token, ...(fetch && { fetch }) })
     : null;
   const notesFor = createNotesAccess({
-    personal: createPersonalNotes({ dataService }), shared, owner: config.owner || null, missing: config.missing,
+    personal: createPersonalNotes({ dataService }), shared, owner: config.owner || null, missing: config.missing, openPage,
   });
   return { notesFor, repository: shared, owner: config.owner || null };
 }
