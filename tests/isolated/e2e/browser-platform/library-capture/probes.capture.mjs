@@ -2,8 +2,8 @@
 // A broken probe would pass every collection it failed to find, so the capture
 // runs this first and does not measure if it fails.
 import { expect, test } from '@playwright/test';
-import { judgeCollection, judgePhoneHeader } from './judgements.mjs';
-import { collectArt, countPictures, forceTopBarOverflow, measurePhoneHeader, measureTopBar, observeConditions, recordBrokenPictures, watchConditions } from './pageProbes.mjs';
+import { judgeCollection, judgePhoneHeader, judgeRightEdges } from './judgements.mjs';
+import { collectArt, countPictures, forceTopBarOverflow, measurePhoneHeader, measureRightEdges, measureTopBar, observeConditions, recordBrokenPictures, watchConditions } from './pageProbes.mjs';
 import { judgeOverflow } from './judgements.mjs';
 
 const svg = (width, height) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#345"/></svg>`)}`;
@@ -101,6 +101,28 @@ test('probe · a phone header that wraps is measured as two rows', async ({ page
   expect(await judged()).toEqual({ ok: true, height: 56, failures: [] });
   await browserPage.evaluate(() => { document.querySelector('[data-testid="where"]').style.width = '260px'; });
   expect((await judged()).failures.map((failure) => failure.code)).toContain('second-row');
+});
+
+test('probe · a button or label past its box or the window is found; one cut with an ellipsis is not', async ({ page: browserPage }) => {
+  await browserPage.setViewportSize({ width: 360, height: 400 });
+  const past = async (html) => {
+    await browserPage.setContent(`<body style="margin:0;font:16px monospace">${html}</body>`);
+    return judgeRightEdges(await browserPage.evaluate(measureRightEdges)).failures.map((failure) => `${failure.name} > ${failure.within}`);
+  };
+  const words = 'Play on a device with a very long name';
+  const tile = (inside, style = '') => `<div data-testid="tile" style="width:200px;${style}">${inside}</div>`;
+  const button = (style, inside = words) => `<button data-testid="play" style="white-space:nowrap;padding:0;border:0;font:inherit;${style}">${inside}</button>`;
+  expect(await past(tile(button('')))).toEqual(['play > tile', `"${words}" in play > tile`]);
+  expect(await past(tile(button(''), 'overflow:hidden'))).toHaveLength(2);
+  expect(await past(button('position:absolute;left:100px'))).toContain('play > (window)');
+  // The button fits and its words run out of it, or are cut with nothing to say so.
+  expect(await past(tile(button('width:200px;overflow:hidden')))).toEqual([`"${words}" in play > play`]);
+  expect(await past(tile(button('width:200px;overflow:hidden;text-overflow:ellipsis')))).toEqual([]);
+  // A box that cuts its words is itself held to the edge.
+  expect(await past(tile(`<p style="width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${words}</p>`))).toEqual([`"${words}" in p in tile > tile`]);
+  // A row that scrolls sideways, and a button set into the gutter.
+  expect(await past(`<p>Beside it</p>${tile(button(''), 'overflow-x:auto')}`)).toEqual([]);
+  expect(await past(tile('<div style="display:flex;justify-content:flex-end"><button data-testid="more" style="margin-right:-8px;padding:0;border:0">More</button></div>'))).toEqual([]);
 });
 
 test('probe · a screen in use for something that does not play is not taken for one that plays', async ({ page }) => {

@@ -107,15 +107,9 @@
       margin-right: -12px;
     }
 
-    // Large text: the name takes two lines, and the caret gives it its room.
+    // Large text: the caret gives the name its room.
     @container (max-width: 17rem) {
       .media-destination-control-caret { display: none; }
-      .media-destination-control .media-destination-control-name {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
-      }
     }
 
     // The full-screen search (SearchMode) takes its place.
@@ -1038,7 +1032,8 @@
   .detail-view .detail-row-one {
     flex-wrap: wrap;
     > .mantine-Button-root { flex: 0 0 auto; margin-left: auto; padding-inline: var(--mantine-spacing-xs); }
-    > .detail-play-split { flex: 1 1 0; }
+    // Large text leaves it no room beside More: then it has the line.
+    > .detail-play-split { flex: 1 1 min(100%, 12rem); }
     &:has(.detail-shuffle-switch) > .detail-play-split { flex: 1 0 100%; }
   }
 }

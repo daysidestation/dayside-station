@@ -66,6 +66,8 @@ describe('ActionMenu', () => {
     const menu = (await screen.findByRole('menuitem', { name: 'First' })).closest('[role="menu"]');
     expect(menu.style.overflowY).toBe('auto');
     expect(menu.style.maxHeight).toContain('100dvh');
+    // Long words wrap.
+    expect(menu.style.maxWidth).toContain('100vw');
   });
 
   it('a disabled menu never opens', () => {

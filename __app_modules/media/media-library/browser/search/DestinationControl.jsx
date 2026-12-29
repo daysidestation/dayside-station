@@ -193,7 +193,6 @@ export function DestinationControl({
         onPick={(ids) => pick(ids)}
         heading="Plays on"
         via="header"
-        compact={compact}
         returnFocusRef={returnFocusRef ?? ownRef}
       />
       <span className="media-sr-only" role="status" aria-live="polite" data-testid="search-destination-announcement">

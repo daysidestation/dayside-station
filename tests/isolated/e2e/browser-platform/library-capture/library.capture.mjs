@@ -5,9 +5,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { judgeCollection, judgeOverflow, judgePhoneHeader, layoutShiftScore, overflowGrew } from './judgements.mjs';
+import { judgeCollection, judgeOverflow, judgePhoneHeader, judgeRightEdges, layoutShiftScore, overflowGrew } from './judgements.mjs';
 import {
-  collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, filtersInTopBar, measurePhoneHeader, measureTopBar, observeConditions, picturesSettled,
+  collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, filtersInTopBar, measurePhoneHeader, measureRightEdges, measureTopBar, observeConditions, picturesSettled,
   recordBrokenPictures, recordLayoutShifts, watchConditions,
 } from './pageProbes.mjs';
 import { CONDITION_SETS, PHONE_BELOW, SCREENSHOT_MARKS_MS, SWEEP, VIEWPORTS, pagesFor } from './plan.mjs';
@@ -66,6 +66,8 @@ for (const conditions of CONDITION_SETS) {
         // Only a phone's header is held to one row; the control it must hold is named, so the long name was there to be cut.
         const header = viewport.width < PHONE_BELOW ? judgePhoneHeader(await page.evaluate(measurePhoneHeader)) : null;
         if (conditions.longNames) await expect(page.getByTestId('search-destination-chip')).toHaveAccessibleName(new RegExp(LONG_DEVICE_NAME));
+        // The long names are the ones that push a button past its edge.
+        const edges = conditions.longNames ? judgeRightEdges(await page.evaluate(measureRightEdges)) : null;
 
         const shifts = await page.evaluate(() => window.__libraryCaptureShifts);
         const layoutShift = {
@@ -96,7 +98,7 @@ for (const conditions of CONDITION_SETS) {
           signedIn: delivered.signedIn, firstUseCard: seen.firstUseCard,
           playing: seen.playing,
           connectionLost: delivered.socketClosed, lostTouch: seen.lostTouch,
-          header, layoutShift, art: { collections, failures, covers: pictures.covers }, shots, unanswered: [...unanswered].sort(),
+          header, edges, layoutShift, art: { collections, failures, covers: pictures.covers }, shots, unanswered: [...unanswered].sort(),
         });
       });
     }

@@ -2014,7 +2014,7 @@ Paths are under `B/` unless they start elsewhere.
 **Home · Carry on** (`browse/HomeView.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
 - Art shape, C1: shape is guessed from the item's type (`tilePresentation.js:16-26`, `HomeTile.jsx:62`) and a square tile turns into a poster after its image loads (`HomeTile.jsx:58-63,142-145`).
 - Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
-- Length: two-line clamp with `title` (`Home.scss:635-644`, `HomeTile.jsx:170`).
+- Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
 - Outcome, A2: loading has a skeleton and a failed read has a line with Try again (`HomeView.jsx:374-376`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
 - Kind, C3: the lead's words are "Play" for every kind (`HomeView.jsx:231`) and the meta line counts time (`HomeView.jsx:98-111`).
@@ -2025,7 +2025,7 @@ Paths are under `B/` unless they start elsewhere.
 **Home · Occasions** (`browse/OccasionTiles.jsx`)
 - Art shape: lines of words; no covers (`:130-150`).
 - Presence: the name falls back to the list's title, then "Occasion" (`:113`); the screen is left out when none is usual (`:114,135`); a tile exists only when its list resolves to at least one item (`:160`).
-- Length: the line wraps between facts (`Home.scss:789-793`).
+- Length: the line wraps between facts (`Home.scss:798-802`).
 - Count, C2: none, no section (`:171`); every occasion the server sends is drawn, with no cap or See all.
 - Outcome, A2: nothing while loading, when empty or when failed (`HomeView.jsx:388-392`, `:171`).
 - Kind: `occasion.mode` chooses Start or Pick and its line (`:50-61`, `:128-148`).
@@ -2044,7 +2044,7 @@ Paths are under `B/` unless they start elsewhere.
 **Home · Find** (`browse/FindSection.jsx`)
 - Art shape: words and a sign per kind; no covers.
 - Presence: an unknown kind gets a folder sign and the name "Other" (`:52-55`).
-- Length: the areas wrap (`Home.scss:449-451`).
+- Length: the areas wrap (`Home.scss:451-453`).
 - Count: with no areas the heading and "Browse everything" remain (`:66-74`).
 - Outcome, A2: the areas come from a read with no placeholder and no failed state (`HomeView.jsx:178,202`).
 - Kind, Target ability: an area is a place to open; nothing plays and nothing is sent (`:39-44`).
@@ -2059,7 +2059,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Home · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
 - Art shape, C1: the page's column widths follow the lead tile's guessed shape (`Home.scss:160-161,231-232`).
-- Presence, A3; Length (three lines on a phone, `Home.scss:761`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
+- Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
 - Count, C2: empty has its own words (`HomeView.jsx:297-331,355-361`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
 - Outcome, A2: a skeleton while loading (`HomeView.jsx:366`); a failed read shows the empty words ("Nothing to carry on").
 
@@ -2111,9 +2111,9 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
-- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:730-733`).
+- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:724-727`).
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork has its own placeholder (`ResultRow.jsx:352`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:761-785`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:755-779`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:476-480`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:388`). Skeleton rows and a failed line exist (`SearchMode.jsx:585,666-668`).
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
@@ -2165,7 +2165,7 @@ Paths are under `B/` unless they start elsewhere.
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
 - Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:556-570`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:550-564`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
 - Outcome: the Remote says offline, out of date or unavailable and disables its controls (`shell/PeekPanel.jsx:165-168,248-249`, `:384-411`); the local queue has no read to wait for.
 - Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
@@ -2204,9 +2204,9 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Mini player** (`shell/MiniPlayer.jsx`)
-- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:362-365`).
+- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:356-359`).
 - Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
-- Length: one line with an ellipsis (`MediaShell.scss:431-444`).
+- Length: one line with an ellipsis (`MediaShell.scss:425-438`).
 - Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).
 - Outcome: a stopped load is named (`:57`); hidden while the full controls show (`:149`).
 - Kind: video and sound are told apart by format (`:113-115`).

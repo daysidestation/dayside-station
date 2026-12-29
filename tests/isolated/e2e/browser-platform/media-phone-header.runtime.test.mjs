@@ -43,8 +43,10 @@ for (const width of [360, 390]) {
     // It may be taller; it may not be two rows, or lose a control.
     expect(failures.filter((failure) => failure.code !== 'too-tall')).toEqual([]);
     expect(await overflowing(page)).toEqual([]);
-    // Room for at least a short word of the name.
-    expect(await destination(page).locator('.media-destination-control-name').evaluate((element) => element.clientWidth)).toBeGreaterThan(80);
+    // Room for at least a short word of the name, on one line.
+    const name = destination(page).locator('.media-destination-control-name');
+    expect(await name.evaluate((element) => element.clientWidth)).toBeGreaterThan(80);
+    expect(await name.evaluate((element) => element.clientHeight / parseFloat(getComputedStyle(element).lineHeight))).toBeLessThan(1.5);
   });
 }
 

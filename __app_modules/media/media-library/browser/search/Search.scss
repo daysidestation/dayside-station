@@ -356,6 +356,7 @@
   &:focus-visible { outline: 2px solid var(--media-accent); outline-offset: 2px; }
   &[aria-expanded="true"] { background: chalk(0.08); }
 
+  svg { flex: none; }
   .media-destination-control-text {
     min-width: 0;
     overflow: hidden;
@@ -390,7 +391,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  svg { flex: none; }
 }
 
 // Narrower docks: the control gives way before the search box does.
@@ -403,13 +403,13 @@
 // input's row in a fixed slot, so the input keeps one width whatever the name.
 .search-mode-header .media-destination-group {
   flex: 0 0 auto;
-  max-width: 9rem;
+  max-width: min(9rem, 40vw);
 }
 
 // ---- Destination list (header control, a Play control's ▾, a ▶'s right-click) ----
 // Portaled out of the app root on desktop, so Mantine tokens, not --media-*.
 .media-dest-list {
-  min-width: 17rem;
+  min-width: min(17rem, calc(100vw - 32px));
   max-width: min(22rem, calc(100vw - 32px));
 
   .media-dest-list-row { min-height: 44px; }
@@ -444,8 +444,6 @@
     &[data-tone="active"] { color: var(--mantine-color-dark-0); }
   }
 }
-
-.media-dest-list--compact { min-width: min(17rem, calc(100vw - 32px)); }
 
 // Everything-search failures: one quiet line after the results
 // (.search-failure-note lives in ContentCombobox.scss with the status line).

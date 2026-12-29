@@ -101,6 +101,18 @@ export function judgeOverflow({ parent, children }) {
 }
 
 /**
+ * The buttons and labels on a page: fails each that reaches past the right
+ * edge it must stay inside (`measureRightEdges` finds that edge).
+ * @param {Array<{name: string, right: number, within: string, limit: number}>} items
+ */
+export function judgeRightEdges(items) {
+  if (!items.length) return { ok: false, measured: 0, failures: [{ name: '(nothing measured)', within: '(page)', by: null }] };
+  const failures = items.filter(({ right, limit }) => right - limit > 1)
+    .map(({ name, right, within, limit }) => ({ name, within, by: Math.round((right - limit) * 10) / 10 }));
+  return { ok: failures.length === 0, measured: items.length, failures };
+}
+
+/**
  * The phone's header: one row, no taller than the limit, with its three
  * controls. A control whose middle is outside the first one's height has a
  * row of its own.

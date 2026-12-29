@@ -29,7 +29,8 @@ export const SWEEP = Object.freeze({ from: 1500, to: 340, step: 10 });
  * open on one screen: that is known only from the screen's activities, which
  * arrive after every screen's state. `long-names` plays the 90-character title
  * on one screen and has a device with a long name as the destination: the
- * header must still be one row, and nothing in it may pass its edge.
+ * header must still be one row, and no button or label on the page may pass
+ * the right edge of its box or the window.
  */
 export const CONDITION_SETS = Object.freeze([
   { id: 'signed-out', signedIn: false, firstUseCard: false, playing: false, sweep: true },
@@ -38,7 +39,7 @@ export const CONDITION_SETS = Object.freeze([
   { id: 'screen-playing', signedIn: true, firstUseCard: false, playing: true, sweep: false },
   { id: 'signed-out-reversed', signedIn: false, firstUseCard: false, playing: false, sweep: false, answerOrder: 'reversed', pages: ['devices', 'home', 'browse-root'] },
   { id: 'signed-in-reversed', signedIn: true, firstUseCard: false, playing: false, inUse: true, sweep: false, answerOrder: 'reversed', pages: ['devices', 'home', 'browse-root'] },
-  { id: 'long-names', signedIn: true, firstUseCard: false, playing: true, longNames: true, sweep: true, pages: ['home', 'browse-root'] },
+  { id: 'long-names', signedIn: true, firstUseCard: false, playing: true, longNames: true, sweep: true, pages: ['home', 'browse-root', 'item'] },
 ]);
 
 /** The pages one condition set loads: all of them unless it names its own. */

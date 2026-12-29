@@ -51,7 +51,10 @@ export function summarise({ rows, sweeps, controls = [], expected, runnerFailed 
   // Only a phone load has a header row to judge.
   const headers = rows.filter((row) => row.header);
   const headersOver = headers.filter((row) => !row.header.ok);
-  const measuredOk = headersOver.length === 0 && over.length === 0 && artFailures === 0 && widths.length === 0 && falseAlarms.length === 0;
+  // Only a long-names load has its buttons and labels held to their edges.
+  const edged = rows.filter((row) => row.edges);
+  const edgesOver = edged.filter((row) => !row.edges.ok);
+  const measuredOk = edgesOver.length === 0 && headersOver.length === 0 && over.length === 0 && artFailures === 0 && widths.length === 0 && falseAlarms.length === 0;
   const ruled = rows.filter(inDoneRule);
 
   return {
@@ -69,6 +72,7 @@ export function summarise({ rows, sweeps, controls = [], expected, runnerFailed 
         codes: row.header.failures.map((failure) => [failure.code, failure.name].filter(Boolean).join(' ')),
       })),
     },
+    rightEdges: { ok: edgesOver.length === 0, measured: edged.length, over: edgesOver.map((row) => ({ set: row.set, page: row.page, width: row.width, failures: row.edges.failures })) },
     doneRule: {
       layoutShift: ruled.every((row) => row.layoutShift.total < LAYOUT_SHIFT_LIMIT),
       raggedArt: artFailures === 0,
@@ -116,6 +120,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
     out.push('- False "lost touch" warning: not judged');
     out.push('- Top bar: not judged');
     out.push('- Phone header: not judged');
+    out.push('- Buttons and labels inside their right edge: not judged');
     out.push('');
     return out.join('\n');
   }
@@ -125,6 +130,10 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
   out.push(`- False "lost touch" warning: ${passFail(summary.lostTouch.ok)} (${summary.lostTouch.rows.length} of ${rows.length} loads)`);
   out.push(`- Top bar, 1500 down to 340 px: ${passFail(summary.topBar.ok)}${summary.topBar.widths.length ? ` (past its edge at ${ranges(summary.topBar.widths)} px)` : ''}`);
   out.push(`- Phone header, one row of ${PHONE_HEADER_LIMIT_PX} px or less: ${passFail(summary.phoneHeader.ok)} (${summary.phoneHeader.over.length} of ${summary.phoneHeader.measured} phone loads over)`);
+  out.push(`- Buttons and labels inside their right edge, long names: ${passFail(summary.rightEdges.ok)} (${summary.rightEdges.over.length} of ${summary.rightEdges.measured} loads over)`);
+  for (const over of summary.rightEdges.over) {
+    out.push(`  - ${over.page} at ${over.width} px: ${over.failures.map((failure) => `${failure.name} passes ${failure.within} by ${failure.by} px`).join('; ')}`);
+  }
   out.push(`- Controls (loads that must fail): ${summary.controls.tripped} of ${summary.controls.expected} tripped`);
   out.push(`- Latest screenshot: ${summary.latestShotMs} ms after its mark`);
   out.push('');
@@ -140,6 +149,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
       row.art.failures.length ? 'art' : null,
       falseLostTouch(row) ? 'lost touch' : null,
       row.header && !row.header.ok ? 'header' : null,
+      row.edges && !row.edges.ok ? 'right edge' : null,
     ].filter(Boolean);
     out.push(line([
       row.commit, row.pageName, row.width, yesNo(row.signedIn),

@@ -56,6 +56,18 @@ describe('summarise', () => {
     expect(one({ width: 360, header: { ok: true, height: 57, failures: [] } }).phoneHeader.ok).toBe(true);
   });
 
+  it('reports a button past its right edge as over the limit, with the page and what it was', () => {
+    const edges = { ok: false, measured: 40, failures: [{ name: 'play', within: 'tile', by: 126.5 }] };
+    const run = { rows: [row(), row({ page: 'home', pageName: 'Home', set: 'long-names', width: 360, edges })], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false };
+    const result = summarise(run);
+    expect(result.exitCode).toBe(EXIT.overLimit);
+    expect(result.rightEdges).toEqual({ ok: false, measured: 1, over: [{ set: 'long-names', page: 'home', width: 360, failures: edges.failures }] });
+    const table = renderMarkdown({ commit: 'abc1234', build: 'fresh', takenAt: 'now', rows: run.rows, sweeps: run.sweeps, summary: result });
+    expect(table).toMatch(/Buttons and labels inside their right edge, long names: FAIL \(1 of 1 loads over\)/);
+    expect(table).toMatch(/home at 360 px: play passes tile by 126.5 px/);
+    expect(table).toMatch(/FAIL \(right edge\)/);
+  });
+
   it('says the harness broke when rows are missing or the runner failed, whatever was measured', () => {
     const missing = summarise({ rows: [row()], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false });
     expect(missing.harness).toBe('broke');
@@ -186,7 +198,7 @@ describe('renderMarkdown', () => {
     expect(text).toMatch(/Harness: broke/);
     // Nothing was measured, so nothing may read as a pass.
     expect(text).not.toMatch(/: pass/);
-    expect(text.match(/not judged/g)).toHaveLength(6);
+    expect(text.match(/not judged/g)).toHaveLength(7);
     expect(text).toMatch(/abc1234 \(with uncommitted changes\)/);
   });
 });

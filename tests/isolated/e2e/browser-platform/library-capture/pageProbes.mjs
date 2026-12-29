@@ -197,6 +197,66 @@ export function filtersInTopBar() {
     .filter((element) => element.getBoundingClientRect().width > 0).map((element) => element.dataset.testid);
 }
 
+/**
+ * Every button and piece of text drawn on the page: how far right it reaches,
+ * and the nearest right edge it must stay inside: a box around it, or the
+ * window. Text that is cut with an ellipsis reaches as far as the box that
+ * cuts it. Left out: what is inside something that scrolls sideways, and the
+ * words only a screen reader gets.
+ */
+export function measureRightEdges() {
+  const describe = (element) => {
+    const named = element.closest('[data-testid]');
+    const own = `${element.tagName.toLowerCase()}${typeof element.className === 'string' && element.className ? `.${element.className.trim().split(/\s+/)[0]}` : ''}`;
+    return named === element ? element.dataset.testid : named ? `${own} in ${named.dataset.testid}` : own;
+  };
+  const styles = new Map();
+  const styleOf = (element) => styles.get(element) ?? styles.set(element, getComputedStyle(element)).get(element);
+  const cuts = (style) => style.overflowX !== 'visible' && (style.textOverflow === 'ellipsis' || !['none', ''].includes(style.webkitLineClamp));
+  const rightOf = (element) => element.getBoundingClientRect().right;
+  // From the thing itself outwards: the nearest edge of any box around it.
+  const reach = (element, start, { text = false } = {}) => {
+    let right = start;
+    let within = '(window)';
+    let limit = document.documentElement.clientWidth;
+    let outdent = 0;
+    for (let box = element; box && box !== document.body; box = box.parentElement) {
+      const style = styleOf(box);
+      const isItself = box === element && !text;
+      if (!isItself) {
+        if (['auto', 'scroll'].includes(style.overflowX) && box.scrollWidth > box.clientWidth + 1) return null;
+        if (text && cuts(style)) { right = rightOf(box); within = '(window)'; limit = document.documentElement.clientWidth; }
+        else if (!['inline', 'contents'].includes(style.display) && rightOf(box) + outdent < limit) { limit = rightOf(box) + outdent; within = describe(box); }
+      }
+      // What is placed by hand answers to the window, not to the boxes around it.
+      if (['absolute', 'fixed'].includes(style.position)) break;
+      // A button set into the gutter on purpose, so its icon ends at the edge.
+      outdent += Math.max(0, -parseFloat(style.marginRight) || 0);
+    }
+    return { right: Math.round(right * 10) / 10, within, limit: Math.round(limit * 10) / 10 };
+  };
+  const drawn = (element, box) => box.width > 1 && box.height > 1
+    && (element.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true) && !element.closest('[aria-hidden="true"], svg');
+  const items = [];
+  for (const button of document.querySelectorAll('button, a[href], [role="button"]')) {
+    const box = button.getBoundingClientRect();
+    if (!drawn(button, box)) continue;
+    const found = reach(button, box.right);
+    if (found) items.push({ name: describe(button), ...found });
+  }
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+    const holder = text.parentElement;
+    if (!text.data.trim() || !holder || ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(holder.tagName)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    if (!drawn(holder, holder.getBoundingClientRect())) continue;
+    const found = reach(holder, range.getBoundingClientRect().right, { text: true });
+    if (found) items.push({ name: `"${text.data.trim().slice(0, 40)}" in ${describe(holder)}`, ...found });
+  }
+  return items;
+}
+
 /** The header's height and where each control drawn in it sits, or null when there is none. */
 export function measurePhoneHeader() {
   const bar = document.querySelector('[data-testid="media-dock"]');

@@ -83,6 +83,7 @@ if (summary.harness === 'broke') {
   console.log(`  False "lost touch" warning: ${summary.lostTouch.ok ? 'pass' : `FAIL, drawn on ${summary.lostTouch.rows.length} loads whose connection was never lost`}`);
   console.log(`  Top bar ${EXPECTED.sweeps} sweeps: ${summary.topBar.ok ? 'pass' : `FAIL at ${summary.topBar.widths.length} widths`}`);
   console.log(`  Phone header, one row: ${summary.phoneHeader.ok ? `pass on ${summary.phoneHeader.measured} loads` : `FAIL, ${summary.phoneHeader.over.length} of ${summary.phoneHeader.measured} loads over`}`);
+  console.log(`  Buttons and labels inside their right edge: ${summary.rightEdges.ok ? `pass on ${summary.rightEdges.measured} loads` : `FAIL, ${summary.rightEdges.over.length} of ${summary.rightEdges.measured} loads over`}`);
   console.log(`  Controls: ${summary.controls.tripped} of ${summary.controls.expected} tripped. Latest screenshot ${summary.latestShotMs} ms after its mark.`);
   console.log(summary.exitCode === EXIT.pass ? '  MEASURED: everything inside its limit.' : '  MEASURED: over a limit (exit 1). The harness itself ran.');
 }

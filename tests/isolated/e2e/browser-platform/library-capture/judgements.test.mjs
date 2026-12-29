@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ART_TOLERANCE, LAYOUT_SHIFT_LIMIT, artMix, overflowGrew, distortion, judgeCollection, judgeOverflow, layoutShiftScore, sameShape, judgePhoneHeader } from './judgements.mjs';
+  ART_TOLERANCE, LAYOUT_SHIFT_LIMIT, artMix, overflowGrew, distortion, judgeCollection, judgeOverflow, layoutShiftScore, sameShape, judgePhoneHeader, judgeRightEdges } from './judgements.mjs';
 
 const poster = { naturalWidth: 400, naturalHeight: 600 };
 const wide = { naturalWidth: 640, naturalHeight: 360 };
@@ -166,6 +166,22 @@ describe('judgeOverflow', () => {
 
   it('cannot pass with no top bar measured', () => {
     expect(judgeOverflow({ parent: null, children: [] })).toEqual({ ok: false, failures: [{ name: '(top bar not found)', by: null }] });
+  });
+});
+
+describe('judgeRightEdges', () => {
+  const button = (over = {}) => ({ name: 'play', right: 344, within: 'tile', limit: 344, ...over });
+
+  it('passes what ends inside its box, a rounded pixel included', () => {
+    expect(judgeRightEdges([button(), button({ right: 345 })])).toEqual({ ok: true, measured: 2, failures: [] });
+  });
+
+  it('fails what reaches past it, and says by how much', () => {
+    expect(judgeRightEdges([button({ right: 470.5 })])).toEqual({ ok: false, measured: 1, failures: [{ name: 'play', within: 'tile', by: 126.5 }] });
+  });
+
+  it('fails a page where nothing was measured', () => {
+    expect(judgeRightEdges([]).ok).toBe(false);
   });
 });
 

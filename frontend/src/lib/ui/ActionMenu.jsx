@@ -10,9 +10,9 @@ function focusFirstAction(dropdown) {
 }
 
 // A menu too tall for either side of its button slides over it, and one taller than the window
-// scrolls: no entry is ever outside the window.
+// scrolls; one too wide wraps its words: no entry is ever outside the window.
 const IN_WINDOW = { flip: true, shift: { crossAxis: true, padding: 8 } };
-const FITS = { maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' };
+const FITS = { maxHeight: 'calc(100dvh - 16px)', maxWidth: 'calc(100vw - 16px)', overflowY: 'auto' };
 
 /** Enter a transient action menu and return to the trigger for Escape or Tab traversal. */
 export function ActionMenu({ trigger, dropdownProps, children, disabled, ...positioning }) {

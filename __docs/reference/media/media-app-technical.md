@@ -4667,6 +4667,7 @@ backend and never reads a real household's data. About seven minutes.
 | Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. A picture that did not load fails. |
 | Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in, signed out and with the long names. Fails where a child's right edge passes its parent's, anywhere inside the bar. Text cut with an ellipsis is inside its box; the box itself is judged. A search filter drawn in the bar at rest fails too. |
 | Phone header | Every load at 390 and 360 px. Fails when the header is over 57 px, when a control is on a second row, or when one of its three controls (brand, destination, gear) is missing. |
+| Right edges | Home, Browse root and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
 
 Every result row carries its conditions: commit, width, signed in or out,
 whether the first-use card was showing, whether something was playing, and

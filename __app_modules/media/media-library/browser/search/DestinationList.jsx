@@ -165,7 +165,7 @@ function focusCurrentRow(dropdown) {
  */
 export function DestinationMenu({
   opened, onOpenChange, target, item = null, checkedId = null, onPick, onChooseSeveral = null,
-  heading = 'Plays on', via, openOnTargetClick = true, returnFocusRef = null, compact = false,
+  heading = 'Plays on', via, openOnTargetClick = true, returnFocusRef = null,
   testId = 'dest-list', position = 'bottom-end',
 }) {
   const fleet = useContext(FleetContext);
@@ -266,7 +266,7 @@ export function DestinationMenu({
       <Menu.Target>{target}</Menu.Target>
       <Menu.Dropdown
         data-testid={testId}
-        className={`media-dest-list${compact ? ' media-dest-list--compact' : ''}`}
+        className="media-dest-list"
         ref={attachDropdown}
         onKeyDownCapture={onDropdownKeys}
         // A press in the list is inside whatever surface opened it (an open search stays open).

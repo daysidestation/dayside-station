@@ -123,6 +123,6 @@ describe('the sample household', () => {
     expect(reversed).toMatchObject({ signedIn: false, firstUseCard: false, playing: false, answerOrder: 'reversed', sweep: false });
     expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'home', 'browse-root']);
     expect(pagesFor(CONDITION_SETS[0])).toHaveLength(PAGES.length);
-    expect(EXPECTED.rows).toBe((4 * PAGES.length + 6 + 2) * VIEWPORTS.length);
+    expect(EXPECTED.rows).toBe((4 * PAGES.length + 6 + 3) * VIEWPORTS.length);
   });
 });

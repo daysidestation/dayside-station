@@ -399,10 +399,12 @@
 
 .home-now-progress {
   display: flex;
+  // Large text: the time left goes under the bar.
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--mantine-spacing-xs);
+  gap: 0 var(--mantine-spacing-xs);
   min-width: 0;
-  .home-now-bar { flex: 1 1 auto; min-width: 48px; max-width: 320px; }
+  .home-now-bar { flex: 1 1 48px; min-width: 48px; max-width: 320px; }
 }
 
 .home-now-left {
@@ -607,7 +609,8 @@
   .home-tile-more {
     flex: 0 0 auto;
     margin-right: -8px;
-    .mantine-ActionIcon-root { color: var(--home-dim); }
+    // The theme sizes the box inline, in text units; large text needs that room for words.
+    .mantine-ActionIcon-root { width: 44px !important; min-width: 44px !important; color: var(--home-dim); }
   }
 
   &:hover .home-tile-more .mantine-ActionIcon-root,
@@ -717,6 +720,11 @@
     font-size: 0.9375rem;
     font-weight: 600;
     white-space: nowrap;
+    // Never wider than its column with ⋯ (44px) beside it: a long device
+    // name is cut at its end, the sign and "Play on" stay whole.
+    max-width: calc(100% - 48px);
+    svg { flex: none; }
+    .home-tile-play-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     &:hover, &:focus-visible, &.home-tile-play--on { color: $on-accent; }
     &:hover { background: var(--mantine-primary-color-filled-hover); }
   }
@@ -742,6 +750,7 @@
   .home-grid-lead .home-tile--as-lead {
     .home-tile-head { position: relative; }
     .home-tile-head .home-tile-body { padding-right: 36px; }
+    .home-tile-play { max-width: 100%; }
     .home-tile-more { position: absolute; top: -10px; right: 0; margin: 0 -8px 0 0; }
     .home-tile-head:has(.home-tile-context) .home-tile-more { top: 10px; }
   }
