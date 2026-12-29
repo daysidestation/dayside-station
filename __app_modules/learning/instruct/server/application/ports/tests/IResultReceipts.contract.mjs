@@ -12,6 +12,7 @@ export const receiptContract = {
     expect(await make({ cancelled: true }).lookup('run:save')).toEqual({ cancelled: true });
     for (const reply of [undefined, null, {}, { status: 'unknown' }, { status: 'accepted' }, { attemptId: 5 },
       { status: 'denied', resumeRef: 'a' }, { cancelled: true, receiptId: 'one' },
+      { cancelled: 'true', receiptId: 'one' }, { cancelled: 1, resumeRef: 'a' }, { cancelled: false, resumeRef: 'a' },
       { revision: 2, resumeRef: 'a' }, { attemptId: 'a', idempotencyKey: 'run:other' }]) {
       expect(await make(reply).lookup('run:save')).toBeNull();
     }

@@ -132,7 +132,7 @@ function Relationship({ api, row, busy, change, instructors, generation, snapsho
 
   return <li>
     <div className="instruct-line">
-      <Identity id={instructor?.id || personId} name={name} />
+      <Identity id={row.instructorId || instructor?.id || personId} name={name} />
       <Status state={denied ? 'paused' : row.effective.length ? 'complete' : 'incomplete'}>{status}</Status>
     </div>
     <div className="instruct-line">

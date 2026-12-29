@@ -552,6 +552,8 @@ export class Sessions {
           if (error.code === 'invalid_program') throw error;
           live = { status: 'failed', code: 'UNAVAILABLE' };
         }
+        // A selection that is not a clip cue changes nothing: direction stays.
+        if (!live && await allowed() && valid()) return conflict;
         if (!live || !await allowed() || !valid()) {
           if (valid()) this.release(sessionId, true);
           return denied;

@@ -45,3 +45,17 @@ it.each([
   await expect(store.save(lesson)).rejects.toMatchObject({ name: 'InfrastructureError' });
   expect(io.writeFileAtomic).not.toHaveBeenCalled();
 });
+
+it('checks unchanged bytes once, checks changed bytes again and never trusts bytes that failed', async () => {
+  let raw = JSON.stringify([lesson]);
+  const io = { ensureDir: vi.fn(), readTextFromPath: () => raw, writeFileAtomic: vi.fn() };
+  const store = new SessionStore({ path: 'sample/sessions', io, lock: async () => ({ release() {} }) });
+  const first = await store.list();
+  first[0].state = 'completed';
+  expect((await store.list())[0].state).toBe('ready');
+  raw = JSON.stringify([{ ...lesson, state: 'completed' }]);
+  await expect(store.list()).rejects.toMatchObject({ name: 'InfrastructureError' });
+  await expect(store.list()).rejects.toMatchObject({ name: 'InfrastructureError' });
+  raw = JSON.stringify([lesson]);
+  expect(await store.list()).toEqual([lesson]);
+});

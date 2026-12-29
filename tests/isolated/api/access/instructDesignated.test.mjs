@@ -605,13 +605,14 @@ it.each(['off', 'warn', 'enforce'])('binds native consent to the signed non-admi
   await request(app).post('/api/v1/instruct/sessions').set(participant).send({ participant: true,
     mode: 'supervised', assignmentId: 'run-a:step:1', expectedRevision: 2 }).expect(403);
   await expect(connect(nativeProtocol, headers)).rejects.toThrow(/403/);
+  await expect(connect([nativeProtocol, 'other'], headers)).rejects.toThrow(/403/);
   await expect(connect(protocol, participant)).rejects.toThrow(/403/);
   const ws = await local();
   const initial = await ask(ws, own);
   expect(initial.assignments).toHaveLength(1);
   const [item] = initial.assignments;
   expect(item).toMatchObject({ title: 'Drawing', instructions: 'Private text', state: 'ready',
-    guidance: [{ instructor: 'person', approved: false, directorPresent: false }] });
+    guidance: [{ instructor: 'person', instructorId: 'person', approved: false, directorPresent: false }] });
   expect(JSON.stringify(initial)).not.toMatch(/run-b|grade|grantId|session-b|ownerId|privateNotes|revision|lease/);
   const { token } = item.guidance[0];
   expect(token).toBeTruthy();
@@ -917,6 +918,7 @@ it.each(['off', 'warn', 'enforce'])('requires two signed endpoints, explicit med
   const { connect, app, parent, participant, observe, authorize, pair, sessions } = await callFixture(mode);
   await expect(connect(callProtocol)).rejects.toThrow(/403/);
   await expect(connect(callProtocol, participant)).rejects.toThrow(/403/);
+  await expect(connect([callProtocol, 'other'])).rejects.toThrow(/403/);
   expect((await observe()).media).toBeUndefined();
   authorize();
   const { tutor, member, callId } = await pair();

@@ -33,9 +33,13 @@ export class RunStore extends IRunStore {
     }
     try {
       const runs = JSON.parse(raw);
-      runs.forEach(validate);
-      uniqueEvidence(runs);
-      if (new Set(runs.map(run => run.runId)).size !== runs.length) throw new Error('Duplicate enrollment');
+      // The same bytes are replayed and checked once, not on every read.
+      if (raw !== this.checked) {
+        runs.forEach(validate);
+        uniqueEvidence(runs);
+        if (new Set(runs.map(run => run.runId)).size !== runs.length) throw new Error('Duplicate enrollment');
+        this.checked = raw;
+      }
       return runs;
     } catch (error) {
       throw new InfrastructureError('Enrollments corrupted', { cause: error });

@@ -85,7 +85,7 @@ export class ParticipantAssignments {
             approvalId || [revision, run.revision, session.revision]]);
           const token = ctx.offers.get(signature)?.token ?? this.newId();
           offers.set(signature, { token, row, session, approved, approvalId });
-          guidance.push({ token, instructor, condition: row.condition, approved,
+          guidance.push({ token, instructor, instructorId: member.storageKey, condition: row.condition, approved,
             directorPresent: approved && oversight.present(row, session.sessionId) });
         }
       }

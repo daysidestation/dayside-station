@@ -3,6 +3,7 @@ import * as FileIO from '#system/utils/FileIO.mjs';
 import { acquireExclusiveFileLock } from '#system/utils/exclusiveFileLock.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { canonical } from '#system/utils/canonicalJson.mjs';
+import { ISessionStore } from '../application/ports/ISessionStore.mjs';
 import { checkId, validateDefinition } from '../domain/Program.mjs';
 import { transition } from '../domain/ControlLease.mjs';
 import { invariant } from '../domain/Occurrence.mjs';
@@ -32,8 +33,9 @@ function validate(row) {
   }
 }
 
-export class SessionStore {
+export class SessionStore extends ISessionStore {
   constructor({ path, io = FileIO, lock = acquireExclusiveFileLock }) {
+    super();
     Object.assign(this, { path, io, lock });
   }
 
@@ -48,8 +50,12 @@ export class SessionStore {
     }
     try {
       const sessions = JSON.parse(raw);
-      sessions.forEach(validate);
-      if (new Set(sessions.map(item => item.sessionId)).size !== sessions.length) throw new Error('Duplicate session');
+      // Live reads this on every frame: the same bytes are checked once.
+      if (raw !== this.checked) {
+        sessions.forEach(validate);
+        if (new Set(sessions.map(item => item.sessionId)).size !== sessions.length) throw new Error('Duplicate session');
+        this.checked = raw;
+      }
       return sessions;
     } catch (error) {
       throw new InfrastructureError('Session history corrupted', { cause: error });

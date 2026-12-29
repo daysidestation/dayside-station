@@ -1910,6 +1910,7 @@ operations:
                     properties:
                       id: {type: string}
                       personId: {type: string}
+                      instructorId: {type: string}
                       name: {type: string}
                       title: {type: string}
                       canStop: {type: boolean}

@@ -36,7 +36,7 @@ export class ReconcileSession {
           return null;
         });
         if (!await permitted()) denied();
-        if (receipt?.cancelled) {
+        if (receipt?.cancelled === true) {
           // A timed-out write could still land after a negative lookup.
           if (!outstanding) {
             const restored = { ...session, pending: null };

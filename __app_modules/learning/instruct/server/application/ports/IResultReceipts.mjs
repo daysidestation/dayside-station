@@ -9,7 +9,7 @@ export function resultReceipts(provider, snapshot, actors, current) {
         ? await provider.reconcile(idempotencyKey, snapshot, actors, current)
         : await provider?.lookup?.(idempotencyKey);
       if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return null;
-      if (receipt.cancelled === true) return Object.keys(receipt).length === 1 ? receipt : null;
+      if ('cancelled' in receipt) return receipt.cancelled === true && Object.keys(receipt).length === 1 ? receipt : null;
       if (receipt.status !== undefined && receipt.status !== 'accepted') return null;
       if (receipt.idempotencyKey !== undefined && receipt.idempotencyKey !== idempotencyKey) return null;
       const refs = [receipt.resumeRef, receipt.attemptId, receipt.receiptId].filter(ref => ref !== undefined);

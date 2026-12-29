@@ -121,7 +121,7 @@ export function NativeAssignments({ host, api }) {
           {item.media && <MediaControls api={api} key={item.media} token={item.media} coach={host === 'fitness'} />}
           {item.guidance.map((offer, index) => <section key={index} aria-label={'Guidance from ' + offer.instructor}>
             <div className="instruct-line">
-              <Identity name={offer.instructor} />
+              <Identity id={offer.instructorId} name={offer.instructor} />
               {offer.approved && <span role="status">{offer.directorPresent ? 'Guest director connected' : 'Guest director disconnected'}</span>}
             </div>
             {offer.approved ? <Button variant="secondary"

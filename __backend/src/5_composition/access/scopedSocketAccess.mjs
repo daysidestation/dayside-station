@@ -188,12 +188,14 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       if (!req.authIdentity) return null;
       const identity = { ...req.authIdentity, surface: 'browser' };
       const designated = identity.membership?.roles?.includes('instruct-only') === true;
-      const observer = headers['sec-websocket-protocol'] === 'instruct.activity.v1';
-      if (headers['sec-websocket-protocol'] === 'instruct.media.v1') {
+      // The same reading as the socket server, which selects the first offered protocol.
+      const protocol = headers['sec-websocket-protocol']?.split(',')[0].trim();
+      const observer = protocol === 'instruct.activity.v1';
+      if (protocol === 'instruct.media.v1') {
         if (live?.enforced() !== true || !await routes.instructionAccess?.mediaEndpoint(identity)) return null;
       } else if (observer !== designated || (observer && (live?.enforced() === false
           || !await routes.instructionAccess?.enter(identity)))) return null;
-      if (headers['sec-websocket-protocol'] === 'instruct.participant.v1'
+      if (protocol === 'instruct.participant.v1'
           && (live?.enforced() === false || !await routes.instructionAccess?.participant(identity))) return null;
       bindings.set(identity, { householdId, householdBinding:req.householdBinding,
         policyRevision:revisionFor(householdId), headers:{host, origin:headers.origin} });

@@ -64,6 +64,13 @@ it('publishes only the pinned overlay and keeps the pending native question and 
   expect(provider.dispatch).not.toHaveBeenCalled();
 });
 
+it('keeps direction when the selection is not a clip cue', async () => {
+  const { send, sessions, other } = await fixture();
+  expect((await send('present', { index: 7, target: 'overlay' })).status).toBe('conflict');
+  expect(sessions.leases.get('one')?.lease).toBeTruthy();
+  expect(other.at(-1).presentation).toBeFalsy();
+});
+
 it('refuses caller-supplied playback commands and unsupported TV options without an external load', async () => {
   const { send, gateway } = await fixture();
   await expect(send('present', { index: 1, target: 'hall', content: 'other' })).rejects.toMatchObject({ code: 'invalid_program' });
