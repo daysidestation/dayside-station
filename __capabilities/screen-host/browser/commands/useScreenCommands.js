@@ -7,6 +7,7 @@ import { reportActivity } from '../../../../frontend/src/lib/kioskBridge.js';
 import { useDeviceCommandReceiver } from './DeviceCommandReceiver.jsx';
 import { runActivityControl } from '../activity.mjs';
 import { screenHandlerTable } from './screenCapabilities.js';
+import { noteCommand } from '../refresh/lastCommand.js';
 
 let _logger;
 function logger() {
@@ -103,6 +104,8 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
     // an idle window that is being told to do something (a move silences the
     // screen while the new item loads). No-op outside the Android WebView.
     reportActivity('command', true);
+    // And the page does not update itself before what the command opens is up.
+    noteCommand();
     const withOrigin = (payload) => (origin ? { ...payload, origin } : payload);
     const ctl = controlsRef.current;
 
