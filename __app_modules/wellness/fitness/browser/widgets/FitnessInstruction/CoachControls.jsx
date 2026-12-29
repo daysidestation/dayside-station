@@ -54,7 +54,7 @@ function LogSet({ step, direct, busy, video }) {
   </div>;
 }
 
-export default function CoachControls({ view, direct, contribute, refresh, busy, paused, presenting }) {
+export default function CoachControls({ view, direct, contribute, refresh, busy, paused, presenting, narrating }) {
   if (view.kind === 'unavailable') return <p role="alert">Workout changed or unavailable. Restore it in Fitness to continue.</p>;
   const { step, count, total, playlist, playlists, duck, saved, remainingMs } = view;
   const resting = step?.kind === 'rest';
@@ -89,10 +89,10 @@ export default function CoachControls({ view, direct, contribute, refresh, busy,
             onChange={event => direct({ type: 'duck', enabled: event.target.checked })} />Lower music for narration</label>
         </div>
         {playlist && !paused && playlists.some(p => p.id === playlist) &&
-          <Music key={playlist} id={playlist} duck={duck || presenting} />}
+          <Music key={playlist} id={playlist} duck={duck || presenting || narrating} />}
       </>}
     </>}
-    <small>Capture off · Only performed work counts.</small>
+    <small>Workout capture off · Only performed work counts.</small>
     {view.reading && <p role="status">Shared pulse · {view.reading.pulse} bpm</p>}
     {view.canShare && contribute && <Pulse key={view.contributionToken} {...{ contribute, busy }} sharing={view.sharing} />}
   </section>;

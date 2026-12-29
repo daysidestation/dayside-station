@@ -53,6 +53,10 @@ export function clipService({ authorizePlayback, clock, iam, householdId, presen
 
   return {
     verify,
+    async mayCapture(identity, { id, revision }) {
+      const { items: [item] } = await lookup(identity, id.slice(6), id);
+      return item?.revision === revision && !item.captureDisabled;
+    },
     async search(identity, text) {
       const { items, policy } = await lookup(identity, text);
       const allowed = [];

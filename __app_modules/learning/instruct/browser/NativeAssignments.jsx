@@ -1,3 +1,4 @@
+import { MediaControls } from './MediaControls.jsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, ErrorState, LoadingState } from '@/lib/ui';
 import { subscribeToken } from '@/lib/auth.js';
@@ -117,6 +118,7 @@ export function NativeAssignments({ host, api }) {
             <Status state={item.state === 'active' ? 'complete' : 'incomplete'}>{item.state}</Status>
           </div>
           {item.instructions && <p>{item.instructions}</p>}
+          {item.media && <MediaControls api={api} key={item.media} token={item.media} coach={host === 'fitness'} />}
           {item.guidance.map((offer, index) => <section key={index} aria-label={'Guidance from ' + offer.instructor}>
             <div className="instruct-line">
               <Identity name={offer.instructor} />

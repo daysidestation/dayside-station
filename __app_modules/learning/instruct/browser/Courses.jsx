@@ -1,3 +1,4 @@
+import { MediaControls } from './MediaControls.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -171,6 +172,7 @@ function AssignedCourse({ course, api, onDenied }) {
 function ActivityStatus({ api, sessionId, onDenied }) {
   const [watching, setWatching] = useState(false);
   const [text, setText] = useState('');
+  const [media, setMedia] = useState();
   const [guide, setGuide] = useState(null);
   const link = useRef();
   useEffect(() => {
@@ -183,6 +185,7 @@ function ActivityStatus({ api, sessionId, onDenied }) {
     socket.onmessage = event => {
       const frame = JSON.parse(event.data);
       if (active && frame.type === 'snapshot' && frame.sessionId === sessionId) {
+        setMedia(frame.media);
         setGuide(frame.guidance ? frame : null);
         setText('Activity ' + frame.activity + ' of ' + frame.total + ' · ' + frame.state);
       }
@@ -201,11 +204,13 @@ function ActivityStatus({ api, sessionId, onDenied }) {
   }, [watching, api, sessionId, onDenied]);
   return <div className="instruct-line">
     <Button variant="secondary" onClick={() => {
+      setMedia(null);
       setGuide(null);
       setText(watching ? '' : 'Connecting…');
       setWatching(!watching);
     }}>{watching ? 'Stop observing' : 'Observe lesson'}</Button>
     <span role="status">{text}</span>
+    {watching && media && <MediaControls api={api} key={media} token={media} />}
     {guide && <Button onClick={() => {
       const action = { ready: 'start', active: 'hold', paused: 'resume' }[guide.state];
       if (link.current.readyState === 1 && action) link.current.send(JSON.stringify({

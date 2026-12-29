@@ -4,6 +4,7 @@ export const modes = {
 
 export const activityProtocol = 'instruct.activity.v1';
 export const participantProtocol = 'instruct.participant.v1';
+export const mediaProtocol = 'instruct.media.v1';
 export const lessonProtocol = 'instruct.v1';
 
 export const controls = {

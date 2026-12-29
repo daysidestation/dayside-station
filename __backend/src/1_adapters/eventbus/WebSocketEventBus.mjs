@@ -119,10 +119,10 @@ export class WebSocketEventBus {
 
   // Purpose-specific authenticated connections never join the broadcast pool
   // or pass through legacy identification, subscription or relay handling.
-  registerPrivateProtocol(name, connect) {
+  registerPrivateProtocol(name, connect, { maxBytes = 4096 } = {}) {
     if (this.#privateProtocols.has(name)) throw new Error('Duplicate WebSocket protocol');
     this.#socketAccess?.installProtocol?.(name);
-    this.#privateProtocols.set(name, connect);
+    this.#privateProtocols.set(name, { connect, maxBytes });
   }
 
   #privateConnection(ws, identity, endpointId) {
@@ -138,7 +138,8 @@ export class WebSocketEventBus {
       if (!current()) return deny();
       ws.send(JSON.stringify(frame));
     };
-    const endpoint = this.#privateProtocols.get(ws.protocol)({ identity, endpointId, current, send, deny, retry: () => ws.close(1011) });
+    const { connect, maxBytes } = this.#privateProtocols.get(ws.protocol);
+    const endpoint = connect({ identity, endpointId, current, send, deny, retry: () => ws.close(1011) });
     // The private pool has no public heartbeat. Readers refresh their
     // snapshot and directors renew. Retire abandoned observers as well.
     const idle = setTimeout(() => ws.terminate(), 45_000);
@@ -149,7 +150,7 @@ export class WebSocketEventBus {
     });
     ws.on('error', deny);
     ws.on('message', async (raw, binary) => {
-      if (!current() || binary || raw.length > 4096) return deny();
+      if (!current() || binary || raw.length > maxBytes) return deny();
       idle.refresh();
       try {
         await endpoint.receive(JSON.parse(raw.toString()));

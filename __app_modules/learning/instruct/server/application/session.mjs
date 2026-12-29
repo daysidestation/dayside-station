@@ -158,6 +158,7 @@ export class Sessions {
       ctx.deny?.();
       return;
     }
+    const media = this.calls && session?.assignmentId ? await this.calls.project(ctx, session) : {};
     // A write grant includes all read checks. Fall back to observation
     // independently, even when this endpoint previously held direction.
     const direction = canDirect(session, ctx.identity) && await this.authorize(ctx, session, true);
@@ -172,7 +173,7 @@ export class Sessions {
       observer.revision = session.revision;
       observer.guidance = Boolean(direction);
       this.oversight?.presenceChanged(sessionId, ctx.identity.actor.id);
-      return stream({ sessionId, state: session.state, revision: session.revision,
+      return stream({ ...media, sessionId, state: session.state, revision: session.revision,
         activity: session.cursor.activity + 1, total: session.plan.activities.length,
         ...(direction && { guidance: true }) });
     }
@@ -200,6 +201,10 @@ export class Sessions {
     const live = owner?.presentation;
     const view = session.state === 'active' && !session.pending && lease?.expiresAt > this.clock()
       ? await cueView(this, ctx, activity, owner, mine && !ctx.assignmentId) : {};
+    if (media.media && view.presentation?.args) {
+      const resource = view.presentation.args.resource;
+      view.captureDisabled = !await this.clips.mayCapture(ctx.identity, resource).catch(() => false);
+    }
     if (activity.cues?.length) {
       if (!await this.authorize(ctx, session, mine) || !current(ctx)) {
         this.disconnect(ctx.endpointId);
@@ -234,7 +239,7 @@ export class Sessions {
       }
     }
     const handoff = direction && this.handoffs.projection(ctx, session);
-    await stream({ ...description(session), ...(handoff && { handoff }), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
+    await stream({ ...media, ...description(session), ...(handoff && { handoff }), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
       cue: cueText(activity, cursor.cue), next: next && cueText(plan.activities[next.activity], next.cue),
       ...(provider?.project && { provider: activity.provider, activity: native, started: Boolean(resume) }),
       slotId: activity.slotId, pending: Boolean(session.pending),
@@ -303,6 +308,7 @@ export class Sessions {
   invalidate(grant) {
     // Fence the actor's whole projection. Other, independently authorized
     // targets can be reacquired only through a new admission.
+    this.calls?.stop(grant);
     this.oversight?.retire(grant);
     for (const { ctx } of [...this.observers]) {
       if (ctx.householdId !== grant.householdId || ctx.identity.actor.id !== grant.accountId) continue;
@@ -319,6 +325,7 @@ export class Sessions {
   }
 
   disconnect(endpointId) {
+    this.calls?.disconnect(endpointId);
     this.oversight?.disconnect(endpointId);
     for (const observer of this.observers) if (observer.ctx.endpointId === endpointId) {
       this.removeObserver(observer);
@@ -650,6 +657,7 @@ export class Sessions {
       delete lease.offer;
     }
     if (next.state === 'completed') {
+      this.calls?.finish(sessionId);
       this.oversight?.endSession(sessionId);
       this.release(sessionId);
     } else if (next.cursor.activity !== cursor.activity) {

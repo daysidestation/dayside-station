@@ -881,3 +881,112 @@ it.each([false, true])('rejects a delayed Stop for a consumed per-action grant w
     expect((await sessions.store.read(sessionId)).state).toBe('paused');
   }
 });
+
+const callProtocol = 'instruct.media.v1';
+async function callFixture(mode) {
+  const setup = await nativeFixture(mode);
+  const { connect, state, grant, change, allow, participant, local } = setup;
+  const media = { ...grant, id: 'conversation', actions: ['identify', 'enrollment', 'activity', 'invite', 'call', 'listen', 'watch', 'present'] };
+  change([grant, media]);
+  const authorize = () => {
+    for (const action of ['instruct.media.read', 'instruct.media.write']) {
+      state.grants.push(allow(action), new Grant({ ...allow(action), id: 'local.' + action, grantee: { kind: 'account', id: 'learner' } }));
+    }
+  };
+  const observe = async () => ask(await connect(protocol), { type: 'observe', sessionId });
+  const learner = async () => (await ask(await local(), own)).assignments[0];
+  const join = async (credentials, token) => {
+    const socket = await connect(callProtocol, credentials);
+    expect(await ask(socket, { type: 'join', token, overlay: true })).toEqual({
+      type: 'ready', role: credentials === participant ? 'participant' : 'instructor',
+    });
+    return socket;
+  };
+  const pair = async () => {
+    const tutor = await join(setup.headers, (await observe()).media);
+    const member = await join(participant, (await learner()).media);
+    const incoming = once(member, 'message');
+    const { callId } = await ask(tutor, { type: 'invite' });
+    expect(JSON.parse((await incoming)[0])).toEqual({ type: 'incoming', callId, name: 'person' });
+    return { tutor, member, callId };
+  };
+  return { ...setup, media, authorize, observe, learner, pair };
+}
+
+it.each(['off', 'warn', 'enforce'])('requires two signed endpoints, explicit media grants and acceptance in %s', async mode => {
+  const { connect, app, parent, participant, observe, authorize, pair, sessions } = await callFixture(mode);
+  await expect(connect(callProtocol)).rejects.toThrow(/403/);
+  await expect(connect(callProtocol, participant)).rejects.toThrow(/403/);
+  expect((await observe()).media).toBeUndefined();
+  authorize();
+  const { tutor, member, callId } = await pair();
+  const before = await sessions.store.read(sessionId);
+  const accepted = once(tutor, 'message');
+  expect(await ask(member, { type: 'accept', callId })).toMatchObject({ type: 'accepted', callId });
+  expect(JSON.parse((await accepted)[0])).toMatchObject({ type: 'accepted', callId });
+  const oversight = await request(app).get(endpoint + '?participantId=a').set(parent).expect(200);
+  projected('instruct.relationships.get', oversight);
+  expect(oversight.body.relationships.find(item => item.id === 'conversation').calling).toBe(true);
+  const offer = { type: 'offer', callId, sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' };
+  const received = once(member, 'message');
+  send(tutor, offer);
+  expect(JSON.parse((await received)[0])).toEqual(offer);
+  const closed = [once(member, 'close'), once(tutor, 'close')];
+  await request(app).post(endpoint + '/revoke').set(parent).send({ grantId: 'conversation' }).expect(200);
+  for (const event of closed) expect((await event)[0]).toBe(1008);
+  expect(await sessions.store.read(sessionId)).toEqual(before);
+});
+
+it('refuses pre-consent signaling, spoofed endpoints and media without complete scope', async () => {
+  const { change, grant, media, connect, authorize, pair, learner, observe } = await callFixture('warn');
+  authorize();
+  change([grant, { ...media, actions: media.actions.filter(action => action !== 'watch') }]);
+  expect((await observe()).media).toBeUndefined();
+  change([grant, media]);
+  const socket = await connect(callProtocol);
+  const ended = once(socket, 'close');
+  send(socket, { type: 'join', token: (await learner()).media, overlay: true });
+  expect((await ended)[0]).toBe(1008);
+  const { tutor, member, callId } = await pair();
+  const frames = [];
+  member.on('message', data => frames.push(JSON.parse(data)));
+  const rejected = once(tutor, 'close');
+  send(tutor, { type: 'offer', callId, sdp: 'private' });
+  expect((await rejected)[0]).toBe(1008);
+  expect(JSON.stringify(frames)).not.toContain('private');
+});
+
+it('keeps declined calls silent, rejects stale consent and cannot route messages to a topic', async () => {
+  const { authorize, pair, sessions } = await callFixture('off');
+  authorize();
+  const { tutor, member, callId } = await pair();
+  const declined = once(tutor, 'message');
+  expect(await ask(member, { type: 'decline', callId })).toMatchObject({ type: 'ended', reason: 'decline' });
+  expect(JSON.parse((await declined)[0])).toMatchObject({ type: 'ended', reason: 'decline' });
+  const stale = once(member, 'close');
+  send(member, { type: 'accept', callId });
+  expect((await stale)[0]).toBe(1008);
+  const rejected = once(tutor, 'close');
+  send(tutor, { type: 'invite', topic: 'other' });
+  expect((await rejected)[0]).toBe(1008);
+  expect((await sessions.store.read(sessionId)).state).toBe('ready');
+});
+
+it.each(['expiry', 'participant', 'isolation'])('ends both call paths on %s before relaying another frame', async reason => {
+  const { state, change, authorize, pair, grant, media } = await callFixture('warn');
+  authorize();
+  const { tutor, member, callId } = await pair();
+  const accepted = once(tutor, 'message');
+  await ask(member, { type: 'accept', callId });
+  await accepted;
+  const frames = [];
+  member.on('message', data => frames.push(JSON.parse(data)));
+  const closed = [once(member, 'close'), once(tutor, 'close')];
+  if (reason === 'expiry') change([grant, { ...media, expiresAt: Date.now() - 1 }]);
+  if (reason === 'participant') state.grants = state.grants.filter(item => item.id !== 'local.instruct.media.write');
+  if (reason === 'isolation') state.isolated = false;
+  send(tutor, { type: 'offer', callId, sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' });
+  if (reason === 'isolation') send(member, { type: 'ping' });
+  for (const event of closed) expect((await event)[0]).toBe(1008);
+  expect(frames).toEqual([]);
+});

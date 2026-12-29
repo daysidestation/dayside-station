@@ -11,10 +11,12 @@ import { liveAccess } from './application/liveAccess.mjs';
 import { SessionStore } from './adapters/SessionStore.mjs';
 import { manualActivity } from './adapters/ManualActivity.mjs';
 import { activityProvider } from './application/ports/IActivityProvider.mjs';
+import { InstructionCalls } from './application/usecases/InstructionCalls.mjs';
+import { mediaConnection } from './api/mediaConnection.mjs';
 import { participantConnection } from './api/participantConnection.mjs';
 import { ParticipantAssignments } from './application/usecases/ParticipantAssignments.mjs';
 import { lessonConnection } from './api/lessonConnection.mjs';
-import { lessonProtocol, activityProtocol, participantProtocol } from '../portable/activity.mjs';
+import { lessonProtocol, activityProtocol, participantProtocol, mediaProtocol } from '../portable/activity.mjs';
 import { RecordOutcome } from './application/recordOutcome.mjs';
 import { RunStore } from './adapters/RunStore.mjs';
 import { Enrollment } from './application/enrollment.mjs';
@@ -64,6 +66,9 @@ export function createInstruct({
   if (eventBus) {
     const participant = new ParticipantAssignments({ ...deps, activities: installed, store, sessions, oversight,
       access, relationships, instructorName, newId, logger });
+    const calls = new InstructionCalls({ ...deps, store, sessions, participant, access, newId, schedule, instructorName, logger });
+    sessions.calls = calls;
+    eventBus.registerPrivateProtocol(mediaProtocol, mediaConnection(calls), { maxBytes: 32768 });
     eventBus.registerPrivateProtocol(participantProtocol, participantConnection(participant));
     eventBus.registerPrivateProtocol(activityProtocol, lessonConnection(sessions, true));
     eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));

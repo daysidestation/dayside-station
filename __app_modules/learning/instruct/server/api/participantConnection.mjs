@@ -3,7 +3,7 @@
 export function participantConnection(participant) {
   return ({ identity, endpointId, current, send, deny, retry }) => {
     let host, closed = false, pending = Promise.resolve();
-    const ctx = { identity, endpointId, version: 0, offers: new Map(), current: () => !closed && current(),
+    const ctx = { native: true, identity, endpointId, version: 0, offers: new Map(), current: () => !closed && current(),
       refresh: () => enqueue(() => project()) };
     function failed(error) {
       closed = true;

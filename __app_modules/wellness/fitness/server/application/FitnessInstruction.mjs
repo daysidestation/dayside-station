@@ -111,6 +111,8 @@ export function fitnessInstruction({ householdId, clock, exerciseLibrary, workou
   }
 
   return {
+    // A coach may demonstrate without enabling video capture on the workout device.
+    participantVideo: false,
     classifyClip(labels) {
       const config = loadFitnessConfig(householdId);
       const content = contentSettings(config);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { boundParticipant, instructionFamilies, instructionScope, validRelationships } from './InstructionScope.mjs';
+import { boundAdministrator, boundParticipant, instructionFamilies, instructionScope, validRelationships } from './InstructionScope.mjs';
 
 const actor = { householdId: 'home', actor: { id: 'teacher' }, membership: { personId: 't' } };
 const scope = { householdId: 'home', participantId: 'learner', resourceId: 'run', discipline: 'piano' };
@@ -57,5 +57,18 @@ it('requires one current adult participant account including its exact storage o
   for (const patch of [{ ageClass: 'child' }, { active: false }, { roles: ['instruct-only'] }, { roles: ['admin'] },
     { storageKey: 'another' }, { personId: 'another' }, { revision: 3 }]) {
     expect(boundParticipant(identity, 'home', [{ ...member, ...patch }], 9)).toBe(false);
+  }
+});
+
+it('admits only a uniquely bound signed adult administrator to the administrative media path', () => {
+  const member = { householdId: 'home', personId: 'a', accountId: 'account', active: true,
+    ageClass: 'adult', revision: 1, storageKey: 'profile', roles: ['admin'] };
+  const identity = { householdId: 'home', actor: { id: 'account', kind: 'account' }, membership: member,
+    session: { id: 's' }, evidence: [{ kind: 'session', ref: 's', expiresAt: 10 }] };
+  expect(boundAdministrator(identity, 'home', [member], 1)).toBe(true);
+  expect(boundAdministrator(identity, 'home', [member], 10)).toBe(false);
+  expect(boundAdministrator(identity, 'home', [member, { ...member, personId: 'other', accountId: 'other' }], 1)).toBe(false);
+  for (const patch of [{ ageClass: 'child' }, { revision: 2 }, { roles: ['instruct-only', 'admin'] }, { roles: ['member'] }]) {
+    expect(boundAdministrator(identity, 'home', [{ ...member, ...patch }], 1)).toBe(false);
   }
 });

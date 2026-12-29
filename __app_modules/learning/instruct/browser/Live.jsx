@@ -1,3 +1,4 @@
+import { MediaControls } from './MediaControls.jsx';
 import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -137,6 +138,9 @@ function Prepare({ api, assignment, learner, deny }) {
 }
 
 function Room({ api, sessionId, assignmentId }) {
+  const [previewing, setPreviewing] = useState(false);
+  const [voice, setVoice] = useState(false);
+  const [overlayHost, setOverlayHost] = useState(null);
   const [cueHost, setCueHost] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
   const [status, setStatus] = useState('Connecting');
@@ -241,11 +245,13 @@ function Room({ api, sessionId, assignmentId }) {
       {!snapshot.cues && <strong>{cue}</strong>}
       {instructions && cue !== instructions && <p>{instructions}</p>}
       {next && !snapshot.cues && <p>Next · {next}</p>}
+      {snapshot.media && <MediaControls api={api} key={snapshot.media} token={snapshot.media}
+        canShare={!previewing && !snapshot.captureDisabled} onVoice={setVoice} host={overlayHost || cueHost} coach={snapshot.provider === 'fitness.workout'} />}
       {provider && state !== 'completed' && state !== 'ready' && (snapshot.started
-        ? <Activity key={snapshot.slotId} {...{ snapshot, provider, send, directing, setCueHost }} busy={busy || Boolean(snapshot.presentation)} />
+        ? <Activity key={snapshot.slotId} {...{ snapshot, provider, send, directing, setCueHost, voice }} busy={busy || Boolean(snapshot.presentation)} />
         : directing && !pending && state === 'active' && button('repeat', 'Begin activity'))}
-      {snapshot.cues && directing && <CueControls key={'cues:' + snapshot.slotId} {...{ snapshot, busy, send, cueHost }} findClips={api.findClips} />}
-      {snapshot.presentation?.args && <Overlay key={'overlay:' + snapshot.presentation.index} live={snapshot.presentation} cueHost={cueHost}
+      {snapshot.cues && directing && <CueControls key={'cues:' + snapshot.slotId} {...{ snapshot, busy, send, cueHost, setPreviewing }} findClips={api.findClips} />}
+      {snapshot.presentation?.args && <Overlay key={'overlay:' + snapshot.presentation.index} live={snapshot.presentation} cueHost={cueHost} setOverlayHost={setOverlayHost}
         dismiss={directing ? () => send.current?.('dismiss') : undefined} />}
       {snapshot.assignmentId && state === 'paused' && !pending && directing &&
         (snapshot.handoff ? <p role="status">Waiting for the learner to accept on another screen. Resuming here cancels the offer.</p>
@@ -271,7 +277,7 @@ function Room({ api, sessionId, assignmentId }) {
   </section>;
 }
 
-function Activity({ snapshot, provider, send, busy, directing, setCueHost }) {
+function Activity({ snapshot, provider, send, busy, directing, setCueHost, voice }) {
   const handle = useRef();
   const { sessionId, slotId, name, activity, state, pending } = snapshot;
   const active = directing && state === 'active' && !pending;
@@ -284,7 +290,7 @@ function Activity({ snapshot, provider, send, busy, directing, setCueHost }) {
   if (!activity) return null;
   return <Suspense fallback={<LoadingState label="Activity" text="Loading activity…" />}>
     <provider.Lesson view={activity} name={name} busy={busy} presentationHost={setCueHost}
-      paused={state === 'paused'} presenting={Boolean(snapshot.presentation)}
+      paused={state === 'paused'} presenting={Boolean(snapshot.presentation)} narrating={voice}
       contribute={(input, { withdraw = false } = {}) => send.current?.('contribute', input, {
         slotId, contributionToken: activity.contributionToken, withdraw,
       })}
@@ -294,11 +300,12 @@ function Activity({ snapshot, provider, send, busy, directing, setCueHost }) {
   </Suspense>;
 }
 
-function Overlay({ live, dismiss, cueHost }) {
+function Overlay({ live, dismiss, cueHost, setOverlayHost }) {
   const [closed, setClosed] = useState(false);
   const close = dismiss ?? (() => setClosed(true));
   const overlay = closed ? null : <Sheet open placement="fullscreen" title={live.args.text || 'Lesson clip'} onClose={close}>
     <div className="instruct-overlay">
+      <div ref={setOverlayHost} />
       <ClipPlayer args={live.args} />
       <Button onClick={close}>Dismiss clip</Button>
     </div>
@@ -306,10 +313,14 @@ function Overlay({ live, dismiss, cueHost }) {
   return cueHost ? createPortal(overlay, cueHost) : overlay;
 }
 
-function CueControls({ snapshot, busy, send, findClips, cueHost }) {
+function CueControls({ snapshot, busy, send, findClips, cueHost, setPreviewing }) {
   const { presentation, cues, cursor, next, targets = [] } = snapshot;
   const { index, preview, inspect } = usePresentationPreview(cues, cursor.cue, (_cue, i) => i);
   const [privateIndex, setPrivate] = useState(null);
+  useLayoutEffect(() => {
+    setPreviewing(privateIndex !== null);
+    return () => setPreviewing(false);
+  }, [privateIndex, setPreviewing]);
   const [screen, choose] = useState(null);
   const [confirm, ask] = useState(null);
   const clip = preview?.operation === 'clip';
@@ -357,7 +368,7 @@ function CueControls({ snapshot, busy, send, findClips, cueHost }) {
         </>}
         {presentation && !presentation.args && <>
           {presentation.status === 'pending' ? <p role="status">Waiting for the screen…</p> : presentation.status === 'failed'
-            ? <p role="alert">{presentation.code === 'IN_CALL' ? 'That screen is in a call.' : 'Clip unavailable.'} Try the overlay or continue the lesson.</p>
+            ? <p role="alert">{presentation.code === 'IN_CALL' ? 'That screen is in a call.' : 'Clip unavailable.'} Try the overlay, choose a second screen or continue by voice.</p>
             : <p role="status">{presentation.status === 'on' ? 'Confirmed on screen.' : 'Sent. Playback unconfirmed.'} Waiting for instructor.</p>}
           <Button density="compact" onClick={() => send.current?.('dismiss')} disabled={busy && presentation.status !== 'pending'}>
             {presentation.status === 'pending' ? 'Stop' : presentation.status === 'failed' ? 'Continue lesson' : 'Dismiss clip'}

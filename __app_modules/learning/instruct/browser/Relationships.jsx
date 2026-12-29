@@ -130,6 +130,7 @@ function Relationship({ api, row, busy, change, instructors, generation, snapsho
       <Link to={instructLocation(location, { view: 'live', lesson: sessionId })}>Join lesson</Link>
       <span role="status"><Status state={state === 'active' ? 'complete' : state}>{state}</Status></span>
     </div>}
+    {row.calling && <p role="status">{name} is in a lesson call.</p>}
     {direction && row.directionApproved && <p role="status">
       <Status state={directorPresent ? 'complete' : 'paused'}>
         {directorPresent ? 'Guest director connected' : 'Guest director disconnected'}
@@ -156,7 +157,7 @@ function Relationship({ api, row, busy, change, instructors, generation, snapsho
       </div>
     </>}
     <div className="instruct-line">
-      {approved && row.canStop && <Button variant="secondary" disabled={busy} onClick={() => change(row, 'stop')}>Stop access</Button>}
+      {(approved || row.calling) && row.canStop && <Button variant="secondary" disabled={busy} onClick={() => change(row, 'stop')}>Stop access</Button>}
       {row.canRevoke && (confirm ? <>
         <Button disabled={busy} onClick={() => change(row, 'revoke')}>Confirm revoke</Button>
         <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>

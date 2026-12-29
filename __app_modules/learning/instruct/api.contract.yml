@@ -1925,6 +1925,7 @@ operations:
                       observationApproved: {type: boolean}
                       directionApproved: {type: boolean}
                       directorPresent: {type: boolean}
+                      calling: {type: boolean}
                       unsupportedObservation: {type: boolean}
                       effective: {type: array, items: {type: string}}
                       sessionId: {type: string}

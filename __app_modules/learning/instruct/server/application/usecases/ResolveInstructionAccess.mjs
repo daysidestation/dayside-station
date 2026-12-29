@@ -1,9 +1,11 @@
-import { boundInstructor, boundParticipant, instructionScope } from '../../domain/InstructionScope.mjs';
+import { boundAdministrator, boundInstructor, boundParticipant, instructionScope } from '../../domain/InstructionScope.mjs';
 
 const deny = Object.freeze({ effect: 'deny' });
 // No standing authority for person records, controls, media or native writes.
 // Grade eligibility discloses no submissions and cannot dispatch a grade.
+const mediaActions = ['invite', 'call', 'listen', 'watch', 'present'];
 const operations = new Map([
+  ...mediaActions.map(action => [action, 'instruct.media.write']),
   ...['identify', 'enrollment', 'schedule', 'progress'].map(action => [action, 'instruct.assigned.read']),
   ['direct', 'instruct.guidance.write'], ['activity', 'instruct.activity.read'], ['grade', 'instruct.assessment.read'],
 ]);
@@ -11,6 +13,40 @@ const operations = new Map([
 export class ResolveInstructionAccess {
   constructor({ iam, relationships, householdId, clock, oversight, designatedEnabled = false }) {
     Object.assign(this, { iam, relationships, householdId, clock, oversight, designatedEnabled });
+  }
+
+  // A signed browser with an explicit media grant is still only a possible
+  // endpoint. A separate relationship check and local acceptance must follow.
+  async mediaEndpoint(identity) {
+    const { householdId, iam, designatedEnabled } = this;
+    const { membership, actor } = identity;
+    const permissions = ['instruct.media.read', 'instruct.media.write'];
+    if ((typeof designatedEnabled === 'function' ? designatedEnabled() : designatedEnabled) !== true
+        || !permissions.every(action => iam.grants(householdId)?.some(row =>
+          row.grantee.kind === 'account' && row.grantee.id === actor.id && row.action === action
+          && row.effect === 'allow' && row.scope === 'household' && !row.resource))) return false;
+    const revision = iam.revision(householdId);
+    const members = iam.members(householdId);
+    if (membership.roles.includes('instruct-only')) {
+      if (!boundInstructor(identity, householdId, members, this.clock()) || !await this.enter(identity)) return false;
+    } else if (membership.roles.some(role => ['admin', 'owner'].includes(role))) {
+      if (!boundAdministrator(identity, householdId, members, this.clock())) return false;
+    } else if (!await this.participant(identity, true)) return false;
+    for (const action of permissions) {
+      const result = await iam.accessService.authorize({ ...identity, surface: 'browser' }, action,
+        { type: 'router', id: 'instruct', householdId });
+      if (result.effect !== 'allow' || !Number.isSafeInteger(revision) || result.policyRevision !== revision) return false;
+    }
+    return await iam.current(identity) === true && iam.revision(householdId) === revision;
+  }
+
+  async mediaScope(identity, target, session) {
+    const required = ['identify', 'enrollment', 'activity', ...mediaActions];
+    if (identity.membership.roles.includes('instruct-only')) {
+      return (await this.resolveInstructionAccess(identity, required, target, session)).effect === 'allow';
+    }
+    // Administrative entry never implies permission to call.
+    return instructionScope(identity, (await this.relationships.read()).grants, required, target, this.clock());
   }
 
   participantCurrent(identity, write = false) {
@@ -120,6 +156,7 @@ export class ResolveInstructionAccess {
     const actor = { householdId: row.householdId, actor: { id: row.accountId }, membership: { personId: row.personId } };
     const candidates = grants.filter(item => item === row || item.effect === 'deny');
     return permissions.filter(action => {
+      if (mediaActions.includes(action)) return false; // Call eligibility is endpoint-specific.
       const required = action === 'grade' ? ['grade'] : ['identify', 'enrollment', action];
       if (action === 'direct') {
         if (!session || session.mode === 'independent'
@@ -179,6 +216,9 @@ export class ResolveInstructionAccess {
   async resolveInstructionAccess(identity, action, target, session) {
     const required = Array.isArray(action) ? [...action] : [action];
     if (!required.length || !required.every(name => operations.has(name)) || target?.householdId !== this.householdId) return deny;
+    if (required.some(name => mediaActions.includes(name))
+        && (!['identify', 'enrollment', 'activity', ...mediaActions].every(action => required.includes(action))
+          || !await this.mediaEndpoint(identity))) return deny;
     const snapshot = await this.#snapshot(identity, required.map(name => operations.get(name)));
     if (!snapshot || !this.#permits(identity, snapshot.grants, required, target, session)) return deny;
     return { effect: 'allow', policyRevision: snapshot.policyRevision, revision: snapshot.revision };

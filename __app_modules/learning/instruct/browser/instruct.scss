@@ -219,3 +219,30 @@
     &:focus-visible { outline: var(--ds-focus-width) solid var(--ds-accent); }
   }
 }
+
+.instruct-call {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm);
+  min-width: 0; width: 100%; color: var(--ds-text-high);
+  &:not(:empty) { margin-block: var(--ds-space-sm); }
+  > .instruct-line, > nav {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm);
+    width: 100%; min-width: 0;
+  }
+  button { min-height: 44px; max-width: 100%; }
+  .instruct-call-picture {
+    position: relative; width: 100%;
+    video { display: block; width: 100%; max-height: 45dvh; object-fit: contain; background: var(--ds-surface-alt); }
+    video:only-of-type[aria-label$="camera"] { width: min(14rem, 100%); max-height: 25dvh; }
+    video ~ video { position: absolute; bottom: 0; right: 0; width: 30%; max-height: 35%; }
+  }
+}
+
+.instruct-overlay:has(.instruct-call) {
+  position: relative;
+  .instruct-call-picture:has(video:only-of-type[aria-label$="camera"]) {
+    position: absolute; z-index: 1; right: var(--ds-space-md); width: min(26%, 14rem);
+    top: 100%; transform: translateY(var(--ds-space-sm));
+    video { max-height: 20dvh; }
+  }
+  .instruct-call { position: relative; }
+}

@@ -216,3 +216,14 @@ it('stops a pending presentation immediately, allowing a new cue before a late w
   expect(load).not.toHaveBeenCalled();
   expect(frames.at(-1).presentation.target).toBe('overlay');
 });
+
+it('blocks capture of a protected or changed library clip without blocking playback', async () => {
+  const iam = { current: () => true, accessService: { authorize: () => ({ effect: 'allow', policyRevision: 1 }) } };
+  const catalog = { search: vi.fn(async () => [{ ...resource, captureDisabled: true }]) };
+  const clips = clipService({ iam, catalog, householdId: 'home' });
+  expect(await clips.mayCapture({}, resource)).toBe(false);
+  expect(await clips.verify({}, { resource })).toBe(true);
+  catalog.search.mockResolvedValue([resource]);
+  expect(await clips.mayCapture({}, resource)).toBe(true);
+  expect(await clips.mayCapture({}, { ...resource, revision: 'prior' })).toBe(false);
+});

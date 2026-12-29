@@ -14,6 +14,7 @@ export class ParticipantAssignments {
   constructor(deps) { Object.assign(this, deps); }
 
   disconnect(endpointId) {
+    this.sessions.calls?.disconnect(endpointId);
     this.oversight.disconnect(endpointId);
   }
 
@@ -64,7 +65,8 @@ export class ParticipantAssignments {
         const guidance = [];
         const state = session?.state ?? entry.state;
         const prompt = host === 'school' && activity.provider === 'instruct.prompt';
-        assignments.push({ assignmentId, title, position, effectiveDate, state, guidance,
+        const media = session && canWrite && !checking && await this.sessions.calls?.project(ctx, session);
+        assignments.push({ ...media, assignmentId, title, position, effectiveDate, state, guidance,
           ...(prompt && { instructions: activity.config.instructions }) });
         if (!prompt || !session || session.mode === 'independent' || targetFor(householdId, run)?.discipline !== 'instruct'
             || !plan.activities.every(item => item.provider === 'instruct.prompt')) continue;

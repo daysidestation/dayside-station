@@ -38,6 +38,7 @@ it('authorizes each live broker projection against current membership and policy
   access.installProtocol('instruct.v1');
   access.installProtocol('instruct.activity.v1');
   access.installProtocol('instruct.participant.v1');
+  access.installProtocol('instruct.media.v1');
   const [backend] = loadContractManifests(['__backend']);
   const operations = backend.operations.filter(row => row.channel === 'ws' && !row.operation.includes('media:'));
   const permissions = backend.permissions.filter(row => operations.some(op => op.action === row.id));

@@ -235,6 +235,33 @@
     "authority": "admin"
   },
   {
+    "id": "instruct.media.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe instruct.media.v1","variant":"","operationId":"socket.subscribe.instruct.media"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver instruct.media.v1","variant":"","operationId":"socket.deliver.instruct.media"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.media.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"publish instruct.media.v1","variant":"","operationId":"socket.publish.instruct.media"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
     "id": "instruct.observe.read",
     "resourceType": "router",
     "scope": "household",

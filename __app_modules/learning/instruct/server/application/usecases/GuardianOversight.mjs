@@ -65,12 +65,14 @@ export class GuardianOversight {
       const directionApproved = Boolean(sessionId && actions.includes('direct') && this.proof(row, sessionId, true, session));
       const approved = observationApproved || directionApproved;
       const directorPresent = directionApproved && effective.includes('direct') && this.present(row, sessionId);
+      const calling = Boolean(sessionId && active && effect === 'allow' && actions.includes('call')
+        && this.sessions.calls?.present(row, sessionId));
       const unsupportedObservation = unsupported(row);
       const canAccept = Boolean(!unsupportedObservation && local && active && sessionId && effect === 'allow' && row.accountId !== ctx.identity.actor.id
         && actions.includes('activity') && (actions.includes('direct')
           ? row.discipline === 'instruct' && session.mode !== 'independent' : !['standing', 'scheduled'].includes(condition)));
       return { id, personId, name, title, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active, approved, canStop,
-        observationApproved, directionApproved, directorPresent, unsupportedObservation,
+        observationApproved, directionApproved, directorPresent, calling, unsupportedObservation,
         effective, sessionId, canAccept, canRevoke: canRevoke && effect === 'allow',
         state: sessionId ? session.state : undefined };
     }));

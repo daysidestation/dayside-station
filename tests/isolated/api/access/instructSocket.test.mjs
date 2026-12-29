@@ -138,8 +138,13 @@ it('registers distinct administrator, observer and participant selectors on the 
   expect(participant.flatMap(row => row.operations.map(item => item.operation)).sort()).toEqual([
     'deliver instruct.participant.v1', 'publish instruct.participant.v1', 'subscribe instruct.participant.v1',
   ]);
-  expect(permissions.filter(row => row !== status && row !== guidance && !participant.includes(row)).map(row => row.authority)).toEqual(['admin', 'admin']);
-  expect(permissions.flatMap(row => row.operations)).toHaveLength(9);
+  const media = permissions.filter(row => row.id.startsWith('instruct.media.'));
+  expect(media.map(row => row.authority)).toEqual([null, null]);
+  expect(media.flatMap(row => row.operations.map(item => item.operation)).sort()).toEqual([
+    'deliver instruct.media.v1', 'publish instruct.media.v1', 'subscribe instruct.media.v1',
+  ]);
+  expect(permissions.filter(row => row !== status && row !== guidance && !participant.includes(row) && !media.includes(row)).map(row => row.authority)).toEqual(['admin', 'admin']);
+  expect(permissions.flatMap(row => row.operations)).toHaveLength(12);
   const client = await connect();
   client.send({ type: 'observe', sessionId });
   expect((await client.receive('snapshot')).control).toBe('available');

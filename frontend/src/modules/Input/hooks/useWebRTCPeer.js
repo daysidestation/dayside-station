@@ -42,6 +42,7 @@ export const useWebRTCPeer = (localStream) => {
     setRemoteStream(remote);
 
     pc.ontrack = (event) => {
+      if (pcRef.current !== pc) return;
       // Use event.track directly — event.streams[0] can be empty when the
       // remote sender has no track yet (e.g. TV answered sendrecv before
       // its camera started, so the SDP has no a=msid attribute).
@@ -58,7 +59,7 @@ export const useWebRTCPeer = (localStream) => {
     };
 
     pc.onicecandidate = (event) => {
-      if (event.candidate && iceCandidateCallbackRef.current) {
+      if (pcRef.current === pc && event.candidate && iceCandidateCallbackRef.current) {
         iceCandidateCallbackRef.current(event.candidate);
       }
     };
@@ -69,6 +70,7 @@ export const useWebRTCPeer = (localStream) => {
     // invisible in production. There are a handful of these per call, and a
     // `failed`/`disconnected` is by definition worth a warn.
     pc.onconnectionstatechange = () => {
+      if (pcRef.current !== pc) return;
       const state = pc.connectionState;
       setConnectionState(state);
       const detail = { state, ice: pc.iceConnectionState, signaling: pc.signalingState, gathering: pc.iceGatheringState };
@@ -79,10 +81,11 @@ export const useWebRTCPeer = (localStream) => {
     return pc;
   }, [localStream]);
 
-  const createOffer = useCallback(async ({ revision = revisionRef.current, iceRestart = false } = {}) => {
+  const createOffer = useCallback(async ({ revision = revisionRef.current, iceRestart = false, channels = [] } = {}) => {
     revisionRef.current = revision;
     pendingCandidatesRef.current = pendingCandidatesRef.current.filter(item => item.revision === revision);
     const pc = createPC();
+    for (const { kind, direction } of channels) pc.addTransceiver(kind, { direction });
     const offer = await pc.createOffer({ iceRestart });
     await pc.setLocalDescription(offer);
     return offer;
@@ -93,6 +96,7 @@ export const useWebRTCPeer = (localStream) => {
     pendingCandidatesRef.current = pendingCandidatesRef.current.filter(item => item.revision === revision);
     const pc = createPC();
     await pc.setRemoteDescription(new RTCSessionDescription(offer));
+    if (pcRef.current !== pc) return;
 
     // If local tracks aren't ready yet (e.g. TV webcam still starting),
     // upgrade recvonly transceivers to sendrecv so the SDP answer
@@ -131,6 +135,7 @@ export const useWebRTCPeer = (localStream) => {
     const pc = pcRef.current;
     if (!pc) return;
     await pc.setRemoteDescription(new RTCSessionDescription(answer));
+    if (pcRef.current !== pc) return;
     // Flush any ICE candidates that arrived before remote description was set
     const queued = pendingCandidatesRef.current.splice(0);
     if (queued.length > 0) {
