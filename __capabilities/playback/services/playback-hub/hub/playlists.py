@@ -12,7 +12,7 @@ import random
 import re
 import threading
 
-from cache_keys import queue_rows
+from cache_keys import cache_key_for_content, queue_rows
 from . import resume
 from .station import Unavailable
 
@@ -69,7 +69,7 @@ class Playlists:
         return self._slots / str(slot)
 
     def prepare(self, slot, who, url, *, shuffle=False, bumper='', start='', fresh=False, wind_down=None,
-                wanted=lambda: True):
+                wanted=lambda: True, on_error=None):
         """Fetch a queue and write its playlist. False when there is nothing to play.
 
         `wind_down` is the profile's phase for a wind-down speaker: it gets every track
@@ -81,7 +81,7 @@ class Playlists:
         try:
             queue = self._station.queue(url)
         except Unavailable as problem:
-            usable = not fresh and (folder / 'playlist.m3u').exists() and (wind_down is None or self._source(slot) == url)
+            usable = not fresh and self._usable(folder) and (wind_down is None or self._source(slot) == url)
             self._log(who, 'queue.unavailable', slot=slot, reason=str(problem), using='cached' if usable else 'nothing')
             return usable
         rows, order = list(queue_rows(queue)), None
@@ -90,8 +90,9 @@ class Playlists:
             items = queue['items']
             rows = list(queue_rows({'items': items[place:] + items[:place]}))
             self._log(who, 'playlist.start_rotated', index=place)
+        required = fresh or bool(start and rows and rows[0][0] == cache_key_for_content(start))
         if not self._build(slot, who, rows, order=order, shuffle=shuffle, bumper=bumper, wind_down=wind_down, wanted=wanted,
-                           baseline=membership(queue, is_shuffled(url))):
+                           required=required, on_error=on_error, baseline=membership(queue, is_shuffled(url))):
             return False
         (folder / '.playlist_queue').write_text(url)
         return True
@@ -125,7 +126,7 @@ class Playlists:
         return queue
 
     def _build(self, slot, who, rows, *, baseline, order=None, shuffle=False, bumper='', lead='', wind_down=None,
-               wanted=lambda: True):
+               wanted=lambda: True, required=False, on_error=None):
         folder = self.folder(slot)
         if not rows:
             return False
@@ -136,12 +137,13 @@ class Playlists:
             order = [row[0] for row in rows]
             rows = rows[place:] + rows[:place]
             self._log(who, 'playlist.lead', plex_id=lead, index=place)
+        selected = rows[0][0] if required else None
         way_in = self._bumper(slot, who, bumper)
         if way_in:
             rows = [way_in, *(row for row in rows if row[0] != way_in[0])]
         count = len(rows) if wind_down is not None else min(len(rows), PRIMED + bool(way_in))
         try:
-            ready, rest = self._prime(who, rows, count, wind_down not in (None, 'fallback'), wanted)
+            ready, rest = self._prime(who, rows, count, wind_down not in (None, 'fallback'), wanted, selected, on_error)
         except Superseded:
             return False
         if not ready:
@@ -160,18 +162,19 @@ class Playlists:
         self._log(who, 'playlist.primed', primed=len(ready), total=len(rows))
         return True
 
-    def _prime(self, who, rows, count, whole, wanted):
+    def _prime(self, who, rows, count, whole, wanted, selected, on_error):
         ready = []
         for place, (key, path, title) in enumerate(rows):
             if len(ready) == count:
                 return ready, rows[place:]
             if not wanted():
                 raise Superseded
-            if file := self._cache.get(key, self._station.address(path), who):
+            options = {'on_error': on_error} if key == selected and on_error else {}
+            if file := self._cache.get(key, self._station.address(path), who, **options):
                 ready.append((title, str(file)))
                 continue
             self._log(who, 'prime.skip', plex_id=key, reason='cache_fail')
-            if whole:
+            if whole or key == selected:
                 return [], []
         if not wanted():
             raise Superseded
@@ -267,10 +270,17 @@ class Playlists:
         except OSError:
             return None
 
+    def _usable(self, folder):
+        entries = resume.entries(folder / 'playlist.m3u')
+        return bool(entries) and all(
+            self._cache.path(resume.track_id(entry)) == Path(entry) and self._cache.is_valid(resume.track_id(entry))
+            for entry in entries
+        )
+
     def is_warm(self, slot, url, now):
         """A speaker back within two minutes, for the same queue, plays on from the list it had."""
         folder = self.folder(slot)
-        if not (folder / '.bg_done').exists() or self._source(slot) != url or not resume.entries(folder / 'playlist.m3u'):
+        if not (folder / '.bg_done').exists() or self._source(slot) != url or not self._usable(folder):
             return False
         try:
             left = int((folder / '.last_teardown').read_text())

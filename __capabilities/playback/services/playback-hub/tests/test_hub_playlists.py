@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """The new player's downloads, audio cache and playlists. Uses a web server on this machine only."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import wave
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -17,7 +20,19 @@ from hub.cache import Cache  # noqa: E402
 from hub.playlists import Playlists  # noqa: E402
 from hub.station import Station, Unavailable, _Redirects  # noqa: E402
 
-AUDIO = b'a' * 5000
+
+def audio(samples=2400):
+    result = io.BytesIO()
+    with wave.open(result, 'wb') as out:
+        out.setparams((1, 2, 8000, 0, 'NONE', ''))
+        out.writeframes(b'\x00\x10\x00\xf0' * (samples // 2))
+    return result.getvalue()
+
+
+AUDIO = audio()
+MANIFEST = b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nrelative/index.m3u8\n'.ljust(159)
+RENDITION = '/api/v1/proxy/audio/plex/7?stream=audio'
+
 
 
 def queue(*ids, **more):
@@ -58,7 +73,7 @@ class Case(unittest.TestCase):
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), FakeStation)
         self.server.daemon_threads = True
         self.server.answers, self.server.asked = {}, []
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.events, self.now = [], 1000
@@ -138,6 +153,56 @@ class Store(Case):
     def get(self, key='7'):
         return self.cache.get(key, f'{self.url}/media/{key}', 'test')
 
+    def test_manifest_is_not_audio(self):
+        for body in (MANIFEST, b'\xef\xbb\xbf  \n' + MANIFEST.ljust(32768), b'<html>Error', b'{"error":1}',
+                     AUDIO[:100], b'not media'.ljust(5000)):
+            with self.subTest(prefix=body[:16]):
+                self.events.clear()
+                self.server.answers['/media/7'] = body
+                self.assertIsNone(self.get())
+                self.assertFalse(self.cache.path('7').exists())
+                self.assertFalse(self.named('cache.download'))
+                self.assertEqual(['unsupported-media'], [e['reason'] for e in self.named('cache.download_fail')])
+        self.assertFalse(any('relative' in path for _, path, _ in self.server.asked))
+
+    def test_short_audio_without_length(self):
+        self.server.answers['/media/7'] = (200, {'Content-Length': None}, audio(160))
+        self.assertEqual(audio(160), self.get().read_bytes())
+
+    def test_legacy_manifest_is_not_left_as_audio_on_failed_repair(self):
+        self.cache.folder.mkdir()
+        self.cache.path('7').write_bytes(MANIFEST)
+        self.cache._record('7', len(MANIFEST), '', self.url + '/media/7')
+        self.server.answers['/media/7'] = MANIFEST
+        self.assertIsNone(self.get())
+        self.assertFalse(self.cache.path('7').exists())
+        self.assertFalse(self.cache.facts('7'))
+
+    def test_single_repair(self):
+        self.cache.folder.mkdir()
+        self.cache.path('7').write_bytes(MANIFEST)
+        self.cache._record('7', len(MANIFEST), '', self.url + '/media/7')
+        self.server.answers['/media/7'] = AUDIO
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual([AUDIO] * 8, list(pool.map(lambda _: self.get().read_bytes(), range(8))))
+        self.assertEqual([('GET', '/media/7', None)], self.server.asked)
+
+    def test_manifest_retries_only_the_same_items_audio(self):
+        self.server.answers.update({'/media/7': MANIFEST, RENDITION: AUDIO})
+        self.assertEqual(AUDIO, self.get().read_bytes())
+        self.assertEqual(['/media/7', RENDITION], [path for _, path, _ in self.server.asked])
+        self.assertEqual(self.url + RENDITION, self.cache.facts('7')['source_url'])
+
+    def test_failed_replacement_keeps_verified_file(self):
+        self.server.answers['/media/7'] = AUDIO
+        path = self.get()
+        self.server.answers['/media/7'] = MANIFEST
+        self.assertFalse(self.cache.replace('7', self.url + '/media/7', 'test'))
+        self.assertEqual(AUDIO, path.read_bytes())
+        self.assertTrue(self.cache.is_valid('7'))
+        path.write_bytes(MANIFEST.ljust(len(AUDIO)))
+        self.assertFalse(self.cache.is_valid('7'))
+
     def test_a_file_is_fetched_once(self):
         self.server.answers['/media/7'] = AUDIO
         workers = [threading.Thread(target=self.get) for _ in range(8)]
@@ -165,9 +230,9 @@ class Store(Case):
         self.get()
         self.cache.check_source('7', self.url + '/media/7', 'test')
         self.assertEqual([], self.named('cache.content_changed'))
-        self.server.answers['/media/7'] = AUDIO + b'b'
+        self.server.answers['/media/7'] = audio(3000)
         self.cache.check_source('7', self.url + '/media/7', 'test')
-        self.assertEqual(AUDIO + b'b', self.cache.path('7').read_bytes())
+        self.assertEqual(audio(3000), self.cache.path('7').read_bytes())
 
     def fill(self, *ids, used):
         self.cache.folder.mkdir(exist_ok=True)
@@ -260,6 +325,25 @@ class Lists(Case):
         self.assertFalse(self.lists.prepare(1, 'test', url, wind_down='primary'))
         self.assertTrue(self.lists.prepare(1, 'test', url, wind_down='fallback'))
         self.assertEqual(['1', '3'], self.ids())
+
+    def test_explicit_start_reports_unsupported_media_without_skipping(self):
+        url = self.serve('7', '8')
+        self.server.answers.update({'/media/7': MANIFEST, RENDITION: MANIFEST})
+        errors = []
+        self.assertFalse(self.lists.prepare(1, 'test', url, fresh=True, on_error=errors.append))
+        self.assertEqual(['unsupported-media'], errors)
+        self.assertEqual([], self.ids())
+        self.assertEqual(['/queue', '/media/7', RENDITION], [path for _, path, _ in self.server.asked])
+
+    def test_warm_and_offline_lists_reject_stale_manifests(self):
+        url = self.serve('7')
+        self.lists.prepare(1, 'test', url)
+        self.lists.finish(1, 'test')
+        (self.folder / '.last_teardown').write_text('1000\n')
+        self.cache.path('7').write_bytes(MANIFEST.ljust(len(AUDIO)))
+        self.server.answers.clear()
+        self.assertFalse(self.lists.is_warm(1, url, 1001))
+        self.assertFalse(self.lists.prepare(1, 'test', url))
 
     def test_without_the_station_the_last_list_plays(self):
         url = self.serve('1', '2')
