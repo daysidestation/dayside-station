@@ -325,7 +325,7 @@ struct Cover: View {
     let height: CGFloat
 
     var body: some View {
-        Picture(house: house, path: session.cover, symbol: session.currentItem?.format == "audio" ? "music.note" : "film", height: height, isFilled: height <= 60)
+        Picture(house: house, path: session.cover, symbol: session.currentItem?.symbol ?? "film", height: height, isFilled: height <= 60)
     }
 }
 

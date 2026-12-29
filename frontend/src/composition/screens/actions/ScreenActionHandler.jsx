@@ -372,7 +372,8 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       delete next.meta.queueOwner;
       delete next.controls;
       next.queue.items = next.queue.items.map(item => ({ ...item, format: formatOf(item) }));
-      if (next.currentItem) next.currentItem.format ??= next.queue.items[next.queue.currentIndex]?.format ?? formatOf(next.currentItem);
+      if (next.currentItem) next.currentItem.format = formatOf({ ...next.currentItem,
+        format: next.currentItem.format ?? next.queue.items[next.queue.currentIndex]?.format });
       const result = sessionSource?.adopt?.(next, { operationId: `restore-${requestId ?? Date.now()}`, autoplay: !!autoplay })
         ?? { ok: false, code: 'UNSUPPORTED' };
       return result?.ok === false ? { ok: false, code: result.code ?? 'RESTORE_FAILED' } : { ok: true };

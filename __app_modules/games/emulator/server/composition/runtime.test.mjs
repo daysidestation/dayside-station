@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import express from 'express';
+import request from 'supertest';
 import { createEmulatorRuntime, emulatorLibraryLinks } from './runtime.mjs';
 
 // EV2: the runtime hands the detection's own time to the access policy.
@@ -35,6 +37,23 @@ describe('emulator runtime identity feed', () => {
     detect({ matched: true, userId: 'player_1', at: Date.now() - 11 * 60_000 });
     detect({ matched: true, userId: 'player_1' });
     expect(JSON.stringify(saved())).not.toContain('player_1');
+  });
+});
+
+describe('emulator runtime config', () => {
+  it('logs a manifest that is not valid YAML', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'emulator-runtime-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'emulation', 'gb'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'emulation', 'gb', 'gameboy.yml'), 'games: [');
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => logger };
+      const app = express().use(createEmulatorRuntime({
+        configService: { getMediaDir: () => dir }, rootLogger: logger, ticketSecret: 'synthetic',
+        eventBus: { subscribe() {}, broadcast() {} },
+      }));
+      await request(app).get('/library');
+      expect(logger.warn).toHaveBeenCalledWith('emulator.config.file_unreadable', expect.objectContaining({ file: 'gb/gameboy.yml' }));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
 

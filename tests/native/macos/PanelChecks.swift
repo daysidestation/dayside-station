@@ -129,6 +129,11 @@ enum PanelChecks {
         lamp = on("Lamp")
         precondition(abs(lamp.session.position(at: .now.addingTimeInterval(10)) - 50) < 1 && lamp.session.position(at: .now.addingTimeInterval(900)) == 200)
         precondition(lamp.takes(.rate(2)))
+        // A game has no speed, also when the screen names no format for it or an old wrong one.
+        for more in [#""format":"game""#, #""contentId":"retroarch:gb/sample-usa""#, #""contentId":"retroarch:gb/sample-usa","format":"video""#] {
+            let session = try JSONDecoder().decode(PlayingSession.self, from: Data(#"{"state":"playing","currentItem":{"title":"Sample",\#(more)},"config":{"playbackRate":1}}"#.utf8))
+            precondition(!Playing(screen: lamp.screen, session: session).takes(.rate(2)) && session.currentItem?.symbol == "gamecontroller", more)
+        }
         Station.seen = []; Station.bodies = []
         let moving = house.queue(.move(before: lamp.session.queue!.items[0]), lamp.session.queue!.items[2], on: lamp)
         precondition(on("Lamp").session.queue!.items.map(\.id) == ["c", "a", "b"] && on("Lamp").session.current?.id == "b", "What plays stays marked")

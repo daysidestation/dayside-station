@@ -916,6 +916,16 @@ describe('RemoteSessionController', () => {
     expect(ctl.capabilities.speed).toEqual({ available: false, reason: "This screen doesn't report its speed" });
   });
 
+  it('offers no speed for a game, also one that names no format or an old wrong one', () => {
+    const { fleetStore, ctl } = setup();
+    for (const format of [undefined, 'game', 'video']) {
+      fleetStore.receive({ deviceId: 'tv', snapshot: {
+        state: 'playing', currentItem: { contentId: 'retroarch:gb/sample-usa', duration: null, format }, config: { playbackRate: 1 },
+      } });
+      expect(ctl.capabilities.speed).toEqual({ available: false, reason: "Playback speed can't change for this item" });
+    }
+  });
+
   it('offers no speed where the snapshot locks the rate (a playback-hub speaker)', () => {
     const { fleetStore, ctl } = setup();
     const off = { available: false, reason: 'This speaker plays at normal speed' };

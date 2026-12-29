@@ -13,10 +13,18 @@ struct PlayingSession: Decodable, Equatable {
         var terms: Terms?
         var isLive: Bool?
 
-        init(_ entry: Entry) { title = entry.title; thumbnail = entry.thumbnail; duration = entry.duration; format = entry.format }
+        /// A game is known by its id too, whatever format it names: the rule of `formatOf` in
+        /// shared/contracts/media/itemFormat.mjs.
+        var isGame: Bool { format == "game" || contentId?.wholeMatch(of: #/(retroarch|arcade):[^\s/:]+/[^\s/:]+/#) != nil }
+
+        /// What stands in for a missing picture.
+        var symbol: String { isGame ? "gamecontroller" : format == "audio" ? "music.note" : "film" }
+
+        init(_ entry: Entry) { contentId = entry.contentId; title = entry.title; thumbnail = entry.thumbnail; duration = entry.duration; format = entry.format }
     }
     struct Entry: Decodable, Equatable, Identifiable {
         let queueItemId: String
+        let contentId: String?
         let title: String?
         let thumbnail: String?
         let duration: Double?
@@ -167,10 +175,10 @@ struct Playing: Identifiable, Equatable {
         }
     }
 
-    /// Never music, and only where the screen says how fast it plays.
+    /// Never music or a game, and only where the screen says how fast it plays.
     private var takesRate: Bool {
         let item = session.currentItem
-        return transport("rate") && !locks("rate") && !isLive && item?.terms?.kind != "music" && session.config?.playbackRate != nil
+        return transport("rate") && !locks("rate") && !isLive && item?.terms?.kind != "music" && item?.isGame != true && session.config?.playbackRate != nil
             && ["video", "audio", "dash_video", "hls_video"].contains(item?.format ?? "video")
     }
     var takesVolume: Bool { screen.allows(\.config, "volume") && session.config?.volume != nil && !locks("volume") }

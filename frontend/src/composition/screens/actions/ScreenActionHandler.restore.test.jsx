@@ -87,6 +87,26 @@ describe('ScreenActionHandler — media:restore-snapshot', () => {
     expect(adopted.queue.items.map(item => item.format)).toEqual(['game', 'video']);
   });
 
+  it('a game stored as a video is restored as a game, on the queue and as the current item', async () => {
+    const { source, results } = setup();
+    const stored = { ...snapshot.currentItem, contentId: 'retroarch:gb/sample-usa', format: 'video' };
+    act(() => getActionBus().emit('media:restore-snapshot', { requestId: 'r-old-game', snapshot: { ...snapshot, currentItem: stored,
+      queue: { ...snapshot.queue, items: [stored, snapshot.queue.items[1]] } } }));
+    await waitFor(() => expect(results).toHaveBeenCalledWith({ requestId: 'r-old-game', ok: true }));
+    const [adopted] = source.adopt.mock.calls[0];
+    expect(adopted.currentItem.format).toBe('game');
+    expect(adopted.queue.items.map(item => item.format)).toEqual(['game', 'video']);
+  });
+
+  it('a current item without a format takes the one of its queue entry', async () => {
+    const { source, results } = setup();
+    const { format: _format, ...unnamed } = snapshot.currentItem;
+    act(() => getActionBus().emit('media:restore-snapshot', { requestId: 'r-audio', snapshot: { ...snapshot, currentItem: unnamed,
+      queue: { ...snapshot.queue, items: [{ ...unnamed, format: 'audio' }, snapshot.queue.items[1]] } } }));
+    await waitFor(() => expect(results).toHaveBeenCalledWith({ requestId: 'r-audio', ok: true }));
+    expect(source.adopt.mock.calls[0][0].currentItem.format).toBe('audio');
+  });
+
   it('reports a failed adoption', async () => {
     const { source, results } = setup();
     source.adopt.mockReturnValue({ ok: false, code: 'INVALID_SNAPSHOT' });

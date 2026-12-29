@@ -12,6 +12,7 @@
 //    both reason about the band, never about a global upNext count.
 
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { withInitiation } from "../../../../../__capabilities/playback/browser/play-context.mjs";
 
@@ -23,16 +24,18 @@ function uid() {
 }
 
 function toQueueItem(input, { priority = 'queue' } = {}) {
+  // A game, by its type or its id, is queued as one. Any other item that names no format stays unnamed
+  // here: what plays it finds that out.
+  const isGame = formatOf(input) === 'game';
   if (input && input.queueItemId && input.contentId) {
-    return { ...input, priority: input.priority ?? priority };
+    return { ...input, ...(isGame ? { format: 'game' } : {}), priority: input.priority ?? priority };
   }
   return {
     queueItemId: uid(),
     ...normalizePlaybackQuality(input),
     contentId: input.contentId,
     title: input.title ?? input.contentId,
-    // A game says it is one, so no later reader takes it for a video.
-    format: input.format ?? (input.type === 'game' ? 'game' : null),
+    format: isGame ? 'game' : input.format ?? null,
     duration: input.duration ?? null,
     thumbnail: input.thumbnail ?? null,
     addedAt: new Date().toISOString(),

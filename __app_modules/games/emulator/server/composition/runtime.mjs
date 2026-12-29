@@ -35,7 +35,8 @@ const LINKS_HELD_MS = 5000;
 /**
  * A reader of which catalog games the web library also has, for the content catalog. Like
  * `emulatorSettingsReader` it reads the files when called, so an edited manifest needs no restart; one reading
- * serves the calls of the next few seconds. The runtime's own config reads log what is wrong in a manifest.
+ * serves the calls of the next few seconds. What is wrong in a manifest is logged by the runtime's own reads
+ * (`createEmulatorRuntime`), a file that is not valid YAML included, so it is not logged here a second time.
  * @returns {(catalogId: string) => null | {system: string, gameId: string, saveMode: string, savesHere: boolean, saveOwner: string|null}}
  */
 export function emulatorLibraryLinks({ configService, logger }) {
@@ -73,7 +74,7 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
     const emulationDir = path.join(configService.getMediaDir(), 'emulation');
     const engineDir = path.join(emulationDir, '_engine');
     const emuLogger = rootLogger.child({ module: 'emulator-api' });
-    const configRepository = new FilesystemEmulatorConfigRepository({ emulationDir });
+    const configRepository = new FilesystemEmulatorConfigRepository({ emulationDir, logger: emuLogger });
     const loadConfig = () => loadEmulatorConfig({ emulationDir, configRepository, logger: emuLogger });
     const assetRepository = new FilesystemEmulatorAssetRepository({ emulationDir, engineDir, loadCatalog: loadConfig });
     const saveRepository = new FilesystemEmulatorSaveRepository({ emulationDir });

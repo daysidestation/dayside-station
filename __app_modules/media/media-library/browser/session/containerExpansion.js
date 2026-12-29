@@ -17,6 +17,7 @@
 /** Metadata types that mark a container in search/browse rows. */
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 
 export const CONTAINER_TYPES = new Set([
@@ -59,11 +60,11 @@ export function isContainerInput(input) {
   return typeof childCount === 'number' && childCount > 0;
 }
 
-function formatForChild(item, inheritedFormat) {
+function formatForChild(item, contentId, inheritedFormat) {
   const type = typeOf(item);
+  if (formatOf({ contentId, type }) === 'game') return 'game';
   if (type && AUDIO_TYPES.has(type)) return 'audio';
   if (type && VIDEO_TYPES.has(type)) return 'video';
-  if (type === 'game') return 'game';
   const mediaType = item?.mediaType;
   if (mediaType === 'audio' || mediaType === 'video') return mediaType;
   return inheritedFormat ?? null;
@@ -85,7 +86,7 @@ function childToQueueInput(item, { containerTitle, containerContentId, inherited
     title: item.title ?? item.label ?? contentId,
     thumbnail: item.thumbnail ?? item.image ?? null,
     duration: typeof item.duration === 'number' ? item.duration : null,
-    format: formatForChild(item, inheritedFormat),
+    format: formatForChild(item, contentId, inheritedFormat),
     // Preserved for display: which show/album this child came from.
     containerTitle: containerTitle ?? null,
     // The container that was played (the root, never a nested season), so the

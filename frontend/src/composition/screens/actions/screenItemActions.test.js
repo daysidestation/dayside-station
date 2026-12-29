@@ -44,6 +44,24 @@ describe('screen item actions', () => {
     expect(adopted.at(-1).currentItem.format).toBe('game');
     expect(adopted.at(-1).queue.items.map(item => item.format)).toEqual(['game']);
   });
+  it('a game stored as a video becomes a game when the screen queue is changed', async () => {
+    const stored = { contentId: 'retroarch:gb/sample-usa', queueItemId: 'q1', title: 'Sample', format: 'video' };
+    const c = createLocalSessionController({ clientId: 'screen' });
+    c.store.replace({ ...c.getSnapshot(), state: 'playing', currentItem: { ...stored },
+      queue: { items: [{ ...stored }, { ...stored, queueItemId: 'q2', contentId: 'plex:2' }], currentIndex: 0, upNextCount: 0 } });
+    const adopted = [];
+    const actions = createScreenItemActions({ targetId: 'screen', source: {
+      capture: c.portability.capture,
+      applyQueue: queue => { c.store.replace({ ...c.getSnapshot(), queue }); return { ok: true }; },
+      adopt: (snapshot) => { adopted.push(structuredClone(snapshot)); c.store.replace(snapshot); return { ok: true }; },
+    } });
+    await actions.execute({ kind: 'add', operationId: 'add-op', tappedAt: Date.now(), item: { contentId: 'plex:3', format: 'video' } });
+    expect(c.getSnapshot().queue.items.map(item => item.format)).toEqual(['game', 'video', 'video']);
+    // Undo of a Play now puts the held game back.
+    await actions.execute({ kind: 'playNow', clearRest: true, operationId: 'play-op', tappedAt: Date.now(), item: { contentId: 'plex:4', format: 'video' } });
+    await actions.undo('play-op');
+    expect(adopted.at(-1).currentItem).toMatchObject({ contentId: 'retroarch:gb/sample-usa', format: 'game' });
+  });
   it('a course sent to the screen as a shuffle plays in its order', async () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     try {

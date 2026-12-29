@@ -18,6 +18,7 @@ import { playbackRateLabel } from "../shell/stateCopy.js";
 import { addResultFromSnapshot } from "../session/queueOps.js";
 import mediaLog from "../logging/mediaLog.js";
 import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '@shared-contracts/media/playbackQuality.mjs';
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { hasNativePlaybackRenderer } from '@shared-contracts/media/playback-owner.mjs';
 import { lockedControls } from "../controller/lockedControls.js";
 
@@ -899,7 +900,7 @@ export function createRemoteSessionController({
       // A screen that does not report its rate could never confirm a change.
       const speed = lockedControls(snapshot()).has('rate')
         ? { available: false, reason: 'This speaker plays at normal speed' }
-        : !hasNativePlaybackRenderer(item.format ?? 'video')
+        : !hasNativePlaybackRenderer(formatOf(item))
         ? { available: false, reason: "Playback speed can't change for this item" }
         : !Number.isFinite(snapshot()?.config?.playbackRate)
         ? { available: false, reason: "This screen doesn't report its speed" }
