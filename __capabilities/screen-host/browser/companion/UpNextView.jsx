@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { normalizeImageUrl } from '../../../../frontend/src/lib/api.mjs';
-import { activityTitle } from '../../../../frontend/src/lib/deviceActivity/activityTitle.js';
+import { activityTitle } from '../../../../shared/contracts/device-activity/title.mjs';
 import { clock, currentAt, progressText } from '../../../../frontend/src/lib/deviceActivity/progress.js';
 import { NearbyPages } from './NearbyPages.jsx';
 import { ScoreBoard, scoresOf } from './ScoreBoard.jsx';

@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import cases from '../../../shared/contracts/device-activity/reader-cases.json';
 import { controlsOf } from '../../../shared/contracts/device-activity/contexts.mjs';
 import { pictureOf, readSnapshot } from '../../../shared/contracts/device-activity/registry.mjs';
-import { activityLine, activityNext, activityTitle } from '../../../frontend/src/lib/deviceActivity/activityTitle.js';
+import { activityTitle } from '../../../shared/contracts/device-activity/title.mjs';
+import { activityLine, activityNext } from '../../../frontend/src/lib/deviceActivity/activityLine.js';
 import { offeredActions } from '../../../frontend/src/lib/deviceActivity/activityActions.js';
 
 // The phone runs the same cases (DeviceActivitiesTest.java): both must say and offer the same.

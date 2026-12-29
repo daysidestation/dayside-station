@@ -3,7 +3,8 @@ import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { progressOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
 import { isScreenItself, pictureOf } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { currentAt } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
-import { activityLine, activityNext, activityTitle as title, joinParts as join } from '../../../../../frontend/src/lib/deviceActivity/activityTitle.js';
+import { activityTitle as title, joinParts as join } from '../../../../../shared/contracts/device-activity/title.mjs';
+import { activityLine, activityNext } from '../../../../../frontend/src/lib/deviceActivity/activityLine.js';
 
 const measure = (value, unit) => Number.isFinite(value) ? value + ' ' + unit : null;
 
