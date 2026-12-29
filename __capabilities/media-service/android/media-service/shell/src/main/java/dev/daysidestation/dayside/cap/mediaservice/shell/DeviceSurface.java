@@ -377,9 +377,17 @@ final class DeviceSurface {
         final float zoom;
         final String fit;
         final List<String> actions;
+        /** The point of the pages at the middle of the screen, from 0 to 1; the middle when it does not say. */
+        final float x, y;
+        /** "single", "double", or "" when not said; and which document it is. */
+        final String layout, contentId;
 
-        private Reading(int page, int to, int pageCount, float zoom, String fit, List<String> actions) {
+        private Reading(int page, int to, int pageCount, float zoom, String fit, List<String> actions, float x, float y, String layout, String contentId) {
             this.actions = actions;
+            this.x = x;
+            this.y = y;
+            this.layout = layout;
+            this.contentId = contentId;
             this.page = page;
             this.to = Math.max(page, to);
             this.pageCount = pageCount;
@@ -399,7 +407,23 @@ final class DeviceSurface {
             String fit = o.optString("fit", "");
             return new Reading(page, o.optInt("to", 0), Math.max(0, o.optInt("pageCount", 0)),
                     zoom > 0 && !Double.isInfinite(zoom) ? (float) zoom : 1f,
-                    fit.equals("page") || fit.equals("width") ? fit : "", words(o.optJSONArray("actions")));
+                    fit.equals("page") || fit.equals("width") ? fit : "", words(o.optJSONArray("actions")), share(o, "x"), share(o, "y"), o.optString("layout", ""), o.optString("contentId", ""));
+        }
+
+        private static float share(org.json.JSONObject o, String key) {
+            double at = o.optDouble(key, 0.5);
+            return at >= 0 && at <= 1 ? (float) at : 0.5f;
+        }
+
+        /** Two pages share the screen where there are two to show. */
+        boolean pairs() { return layout.equals("double") || to > page; }
+
+        /** The phone may show the pages itself and have the screen follow (reading.mjs, "view"). */
+        boolean follows() { return !contentId.isEmpty() && actions != null && actions.contains("view") && actions.contains("goTo"); }
+
+        /** The same part of the pages, whatever page it is. */
+        boolean sameView(Reading other) {
+            return Math.abs(zoom - other.zoom) < 0.01f && Math.abs(x - other.x) < 0.011f && Math.abs(y - other.y) < 0.011f;
         }
 
         private static List<String> words(org.json.JSONArray list) {
@@ -414,6 +438,8 @@ final class DeviceSurface {
 
         String encode() {
             return "{\"page\":" + page + ",\"to\":" + to + ",\"pageCount\":" + pageCount + ",\"zoom\":" + zoom + ",\"fit\":\"" + fit + "\""
+                    + ",\"x\":" + x + ",\"y\":" + y + (layout.isEmpty() ? "" : ",\"layout\":" + org.json.JSONObject.quote(layout))
+                    + (contentId.isEmpty() ? "" : ",\"contentId\":" + org.json.JSONObject.quote(contentId))
                     + (actions == null ? "" : ",\"actions\":" + new org.json.JSONArray(actions)) + "}";
         }
 

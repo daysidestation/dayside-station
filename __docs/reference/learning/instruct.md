@@ -84,10 +84,25 @@ catalog permissions, local time zone and scoped IAM sessions. Configure
 day, time and title. An unavailable schedule differs from a configured empty list.
 Calendar names and selected profiles supply no authority.
 
-Instruct opens only with [scoped sign-in](../../runbooks/identity-access-rollout.md). On a
-station without it, `/instruct` and the old Teacher addresses open School's instructor
-tools instead, under School's own teacher rules. Courses, People, Today, Live and the
-Instruct API stay closed, and other apps show no **My assignments** button.
+What opens depends on how the station signs people in:
+
+| Sign-in | Opens |
+| --- | --- |
+| [Scoped sign-in](../../runbooks/identity-access-rollout.md) | All of Instruct, by each person's permissions |
+| [Live browser policy](../iam/browser-policy.md) on, no scoped sign-in | The parent side, for an adult household administrator |
+| Neither | School's instructor tools only |
+
+The parent side is Courses, People, Today, Tools, Library, Schedule, enrollment and
+review. Each request checks the session, the administrator role and the policy again,
+and each change is audited. Live lessons, lesson launch, clips, consent and restricted
+instructors stay closed, because they need each learner's or instructor's own sign-in.
+Lessons can be planned and enrolled, but not started. No live connection is registered,
+and other apps show no **My assignments** button. The permissions are listed in
+[`householdInstruct.mjs`](../../../__backend/src/5_composition/access/householdInstruct.mjs).
+
+Without scoped sign-in, the old Teacher addresses still open School's instructor tools
+for anyone School's own teacher rules allow. `/instruct` asks for the administrator
+sign-in while the policy is on, and otherwise leads to those tools.
 
 Keep restricted access disabled pending installation review. The household auth
 setting `iam.households.<householdId>.instructDesignated` defaults to closed.

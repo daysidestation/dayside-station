@@ -95,6 +95,11 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect((await call(path)).status, path).toBe(/admin|finance/.test(path) ? 401 : 200);
       expect((await call(path, { cookie })).status, path).toBe(200);
     }
+    // Instruct's parent side opens with the administrator sign-in alone. Live lessons do not.
+    expect((await call('/instruct/enrollments')).status).toBe(401);
+    expect((await call('/instruct/enrollments', { cookie: member.cookie })).status).toBe(403);
+    expect((await call('/instruct/enrollments', { cookie })).status).toBe(200);
+    expect((await call('/instruct/sessions', { cookie })).status).toBe(403);
     // The mode names this state on the installed Admin router, behind the same sign-in.
     expect((await call('/admin/access/mode')).status).toBe(401);
     expect(JSON.parse((await call('/admin/access/mode', { cookie })).raw)).toMatchObject({ mode: 'warn', live: 'on', enforce: { ready: false } });

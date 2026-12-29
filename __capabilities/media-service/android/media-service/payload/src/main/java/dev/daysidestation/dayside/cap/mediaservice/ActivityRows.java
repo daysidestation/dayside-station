@@ -201,7 +201,8 @@ final class ActivityRows {
             case "controls": return text(p,"activityId") && controls(p.optJSONArray("items"));
             case "origin": return oneOf(p,"kind","local remote scheduled inherited") && optional(p,"dispatchId moveId handoffId","text");
             case "view": return number(p,"zoom",0,false) && p.optDouble("zoom") > 0
-                    && oneOf(p,"fit","page width") && oneOf(p,"layout","single double");
+                    && oneOf(p,"fit","page width") && oneOf(p,"layout","single double")
+                    && optional(p,"x y","number") && p.optDouble("x",0) <= 1 && p.optDouble("y",0) <= 1;
             case "observation": return oneOf(p,"method","direct inferred unknown") && optional(p,"sampledAt","count");
             case "attention": return text(p,"activityId","reason") && optional(p,"deadline","count") && optional(p,"response","text");
             case "completion": return oneOf(p,"kind","natural loop live indefinite dismissal goal budget");

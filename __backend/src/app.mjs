@@ -283,6 +283,7 @@ import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceI
 import { checkCliDispatch } from '#composition/access/workloadPolicies.mjs';
 import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
+import { createHouseholdInstruct } from '#composition/access/householdInstruct.mjs';
 import { liveActionAllowed, liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
@@ -1019,6 +1020,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   const activity = createAccessActivity({ householdId: configService.getDefaultHouseholdId(), clock: installationClock.epoch });
+  // Instruct's checks while the household has no scoped sign-in.
+  let householdInstruct = null;
   if (scopedAuthRuntime) {
     const { catalog, accessService, delegation, routes } = scopedAuthRuntime;
     for (const id of ['media.play', 'media.queue', 'media.history', 'media.progress']) {
@@ -1085,8 +1088,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // Before the policy: it may grant a named screen one read (devices.yml screen_reads).
     app.use('/api/v1', markHttpMiddleware(identifyScreen));
     const logger = rootLogger.child({ module: 'live-browser-access' });
+    const policy = createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger, clock: installationClock.epoch });
+    householdInstruct = createHouseholdInstruct({ policy, clock: installationClock.epoch, logger });
     app.use('/api/v1', liveBrowserAccess({
-      policy: createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger, clock: installationClock.epoch }),
+      policy, instruct: true,
       appRoutes: authConfig?.app_routes, logger, fromHome,
       screenMayRead: (id, householdId, grant) => {
         const reads = configService.getDeviceConfig(id, householdId)?.screen_reads;
@@ -3974,8 +3979,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     authorizePlayback: input => playbackPolicy().authorizePlayback(input),
     contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,
     pianoAttemptStore, sheetMusicAdminService, mediaBasePath,
-    schoolReads, learning, schoolLearningEvidence, schoolService, flashcardStudy, scopedAuth: scopedAuthRuntime,
-    eventBus, sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
+    schoolReads, learning, schoolLearningEvidence, schoolService, flashcardStudy, scopedAuth: scopedAuthRuntime ?? householdInstruct,
+    // Live lessons need every participant's own sign-in: without it no live connection exists.
+    eventBus: scopedAuthRuntime ? eventBus : null, sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
     programPath: configService.getHouseholdPath('instruct/library.json', householdId),
     runPath: configService.getHouseholdPath('instruct/runs.json', householdId),
     relationshipPath: configService.getHouseholdPath('instruct/relationships.json', householdId),

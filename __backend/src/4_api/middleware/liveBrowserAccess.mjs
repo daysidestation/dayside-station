@@ -16,12 +16,13 @@ export const liveActionAllowed = (req, action) => allowed.get(req) === action;
 const SCREEN_READS = { '/finance/data/daytoday': 'finance.daytoday' };
 
 export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () => false,
-  fromHome = req => arrivesFromHome(req), logger }) {
+  fromHome = req => arrivesFromHome(req), instruct = false, logger }) {
   const apps = { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] };
   function actionFor(req) {
     const path = canonicalRoutePath(req.path);
     if (routePathWithin(path, '/auth/sessions')) return 'access.sessions.manage';
     if (req.method === 'POST' && path === '/auth/invite') return 'access.invite.manage';
+    if (routePathWithin(path, '/instruct')) return 'instruct.enter';
     const app = resolveRouteApp(path, apps);
     if (app === 'admin' || ['/admin', '/pressure-mats', '/home-assistant/admin', '/automotive'].some(prefix => routePathWithin(path, prefix))) return 'admin.enter';
     if (app === 'finance' || routePathWithin(path, '/finance') || routePathWithin(path, '/cost')) return 'finance.enter';
@@ -48,6 +49,8 @@ export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () =
             }
           }
         }
+        // Instruct asks for the proof Admin does, and only while it answers this sign-in.
+        if (instruct && apps.includes('admin')) apps.push('instruct');
         req.browserAccess = { signedIn: Boolean(req.user?.sid), apps };
         return next();
       }
@@ -61,8 +64,10 @@ export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () =
         admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
         return next();
       }
-      await policy.run({ action, user: req.user, householdId: req.householdId }, () => {
+      const entry = action === 'instruct.enter' ? 'admin.enter' : action;
+      await policy.run({ action: entry, user: req.user, householdId: req.householdId }, () => {
         allowed.set(req, action);
+        if (action === 'instruct.enter') req.authIdentity = policy.identify(req.user, req.householdId);
         if (action === 'finance.enter') {
           if ([req.query.household, req.body?.household].some(id => id !== undefined && id !== req.householdId)) {
             return res.status(403).json({ code: 'forbidden' });

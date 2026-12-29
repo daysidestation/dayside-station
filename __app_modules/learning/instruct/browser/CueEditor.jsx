@@ -62,9 +62,9 @@ export function CueEditor({ activity, onSave, findClips, suggestion, favorites =
     })}
     <nav aria-label="Cues">
       <Button density="compact" variant="plain" onClick={() => setCues([...cues, { operation: 'prompt', waitFor: 'participant' }])}>Add cue</Button>
-      <Button density="compact" variant="secondary" onClick={() => setCues([...cues, {
+      {findClips && <Button density="compact" variant="secondary" onClick={() => setCues([...cues, {
         operation: 'clip', waitFor: 'instructor', display: 'overlay', args: { start: 0, speed: 1, loop: false, mix: 'muted' },
-      }])}>Add clip</Button>
+      }])}>Add clip</Button>}
       {favorites.length > 0 && <Select density="compact" aria-label="Copy favorite cue" value="" onChange={event => {
         const { favorite, ...copy } = favorites[Number(event.target.value)];
         setCues([...cues, structuredClone(copy)]);
