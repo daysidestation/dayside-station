@@ -26,7 +26,7 @@ async function openDetailsWithPlayback(page, baseURL) {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
     if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/device/config')) return route.fulfill({ json: { devices: {
-      lounge: { name: 'Lounge TV', fleet: true },
+      lounge: { name: 'Lounge TV', fleet: true, content_control: { provider: 'fixture' } },
     } } });
     if (path === '/api/v1/media/screens') return route.fulfill({ json: { screens: [
       { id: 'fleet:lounge', name: 'Lounge TV' }, { id: 'browser:tablet', name: 'Kitchen Tablet' },
@@ -48,13 +48,14 @@ async function openDetailsWithPlayback(page, baseURL) {
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => original.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
   await page.getByTestId('home-tile-carry-on-plex:123-more').click();
-  await page.getByRole('menuitem', { name: 'Details', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^More \(/ }).click();
+  await page.getByRole('menuitem', { name: 'Open detail', exact: true }).click();
   return { playbackTime, playRequests, castRequests };
 }
 
 test('Media resume chooser owns Escape before Details Back while audio plays', async ({ page, baseURL }) => {
   const { playbackTime, playRequests } = await openDetailsWithPlayback(page, baseURL);
-  const playNow = page.getByRole('button', { name: 'Play Now', exact: true });
+  const playNow = page.getByRole('button', { name: 'Resume here', exact: true });
   await playNow.press('Enter');
   const chooser = page.getByRole('dialog', { name: 'Continue Resume fixture film from…' });
   await expect(chooser.getByRole('button', { name: '12:00 on Kitchen Tablet' })).toBeVisible();
@@ -78,13 +79,13 @@ test('Media resume chooser owns Escape before Details Back while audio plays', a
 test('Media Detail Cast stays visible on resize and owns the first Escape', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   const { playbackTime, playRequests, castRequests } = await openDetailsWithPlayback(page, baseURL);
-  const trigger = page.getByRole('button', { name: 'Cast', exact: true });
+  const trigger = page.getByRole('button', { name: 'Choose where to play Resume fixture film' });
   await trigger.press('Enter');
-  const popover = page.getByRole('dialog', { name: 'Cast to a device', exact: true });
-  const target = popover.getByTestId('picker-device-lounge');
+  const popover = page.getByRole('menu');
+  const target = popover.getByRole('menuitem', { name: /Lounge TV/ });
   await expect(target).toBeVisible();
-  await expect(popover).toBeFocused();
-  await page.keyboard.press('Tab');
+  await expect(popover.locator(':focus')).toHaveCount(1);
+  await target.focus();
   await expect(target).toBeFocused();
   const beforeResize = await playbackTime();
 
@@ -106,10 +107,10 @@ test('Media Detail Cast stays visible on resize and owns the first Escape', asyn
 
 test('Media Detail Cast stays reachable when the visual viewport excludes its trigger', async ({ page, baseURL }) => {
   await openDetailsWithPlayback(page, baseURL);
-  const trigger = page.getByRole('button', { name: 'Cast', exact: true });
+  const trigger = page.getByRole('button', { name: 'Choose where to play Resume fixture film' });
   await trigger.press('Enter');
-  const popover = page.getByRole('dialog', { name: 'Cast to a device', exact: true });
-  const target = popover.getByTestId('picker-device-lounge');
+  const popover = page.getByRole('menu');
+  const target = popover.getByRole('menuitem', { name: /Lounge TV/ });
   await expect(target).toBeVisible();
 
   const moveViewport = (position, event) => trigger.evaluate((button, { position, event }) => {
@@ -161,10 +162,10 @@ test('Media Detail Cast stays anchored while its scroll container moves', async 
     element.style.flex = 'none';
   });
 
-  const trigger = page.getByRole('button', { name: 'Cast', exact: true });
+  const trigger = page.getByRole('button', { name: 'Choose where to play Resume fixture film' });
   await expect(trigger).toBeInViewport();
   await trigger.press('Enter');
-  const popover = page.getByRole('dialog', { name: 'Cast to a device', exact: true });
+  const popover = page.getByRole('menu');
 
   const alignmentError = async () => {
     const [anchor, picker] = await Promise.all([

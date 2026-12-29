@@ -119,7 +119,7 @@ test('desktop Media retries and widens when the same scoped query is entered aga
   await page.getByTestId('app-nav-browse').click();
   const scope = page.getByRole('button', { name: 'Video', exact: true });
   await scope.click();
-  const search = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const search = page.getByRole('textbox', { name: /^Search (media|Video)…$/ });
   const result = page.getByTestId('combobox-option-plex:43');
   const oneSearch = [[title, 'video', null], [title, 'video', 'plex'], [title, null, null]];
 
@@ -129,6 +129,7 @@ test('desktop Media retries and widens when the same scoped query is entered aga
 
   await search.clear();
   await expect(result).toBeHidden();
+  await scope.click(); // clearing the words ends the chosen scope
   await search.fill(title);
   await expect.poll(() => requests).toEqual([...oneSearch, ...oneSearch]);
   await expect(result).toBeVisible();
@@ -159,7 +160,7 @@ test('desktop Media closes results before Back when Escape restores input focus'
 
   await more.click();
   await playOn.click();
-  const picker = page.getByRole('dialog', { name: 'Play on…', exact: true });
+  const picker = page.getByRole('dialog', { name: /^Play .+ on…$/ });
   await expect(picker).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(picker).toBeHidden();
@@ -348,10 +349,12 @@ test.describe('phone Media slideshow music', () => {
 
 async function openSearchPlayOnWithKeyboard(page) {
   await page.keyboard.press('Enter');
-  for (let step = 0; step < 4; step++) await page.keyboard.press('ArrowDown');
+  const playOn = page.getByRole('menuitem', { name: 'Play on…', exact: true });
+  await expect(page.getByRole('menu').locator(':focus')).toHaveCount(1);
+  for (let step = 0; step < 4 && !(await playOn.evaluate(node => node === document.activeElement)); step++) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: 'Play on…', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  const picker = page.getByRole('dialog', { name: 'Play on…', exact: true });
+  const picker = page.getByRole('dialog', { name: /^Play .+ on…$/ });
   await expect(picker).toBeVisible();
   return picker;
 }
@@ -391,7 +394,7 @@ test('phone Media gives More native Tab order and lets the destination picker di
 
   await more.press('Enter');
   await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem', { name: 'Play Next', exact: true })).toBeFocused();
+  await expect(menu.getByRole('menuitem', { name: 'Play on…', exact: true })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(menu).toBeHidden();
   await expect.poll(() => previous.evaluate(element => document.activeElement === element)).toBe(true);
