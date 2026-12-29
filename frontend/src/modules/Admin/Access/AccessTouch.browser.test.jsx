@@ -738,6 +738,50 @@ async function expectVisibleKeyboardFocus(control) {
   expect(bounds.below).toBeLessThanOrEqual(1);
 }
 
+async function expectPhoneOutline(link) {
+  await expectVisibleKeyboardFocus(link);
+  const outline = await link.evaluate(el => {
+    const style = getComputedStyle(el);
+    const extent = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const box = el.getBoundingClientRect();
+    const main = el.closest('.ds-chrome__main').getBoundingClientRect();
+    return {
+      style: style.outlineStyle, width: parseFloat(style.outlineWidth),
+      left: box.left - extent - main.left, right: main.right - box.right - extent,
+      top: box.top - extent - main.top, bottom: main.bottom - box.bottom - extent,
+    };
+  });
+  expect(outline.style).toBe('solid');
+  expect(outline.width).toBeGreaterThanOrEqual(2);
+  for (const edge of ['left', 'right', 'top', 'bottom']) {
+    expect.soft(outline[edge], edge).toBeGreaterThanOrEqual(0);
+  }
+}
+
+it.each([320, 390])('Actions phone outline stays inside the pane on an NFC method at %i px', async width => {
+  const page = await openMap('/apis?q=nfc/admin', width, 'dark');
+  try {
+    const methods = page.locator('.access-map__api').getByRole('link');
+    await methods.first().focus();
+    await page.keyboard.press('ArrowDown');
+    await expectPhoneOutline(methods.and(page.locator('[data-focus="tags~read"]')));
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([320, 390])('Actions phone outline stays inside the pane on both role links at %i px', async width => {
+  const page = await open('/roles', width, false, 'light', true, true);
+  try {
+    const table = page.getByRole('table');
+    const name = table.getByRole('link', { name: 'Helper', exact: true });
+    const edit = table.getByRole('link', { name: 'Edit Helper', exact: true });
+    await name.focus();
+    await page.keyboard.press('Tab');
+    await expectPhoneOutline(edit);
+    await page.keyboard.press('Shift+Tab');
+    await expectPhoneOutline(name);
+  } finally { await page.close(); }
+}, 60000);
+
 it.each([1440, 390])('Actions restores frame focus when Open pages changes the Permissions address at %i px', async width => {
   const page = await openCatalog('/permissions', width);
   try {

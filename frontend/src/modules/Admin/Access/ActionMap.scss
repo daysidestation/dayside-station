@@ -730,6 +730,14 @@
   .access.access-map .access--entity > .access__page { padding-inline: var(--ds-space-lg); }
   // Keep the 2px outline and its 2px offset inside the clipped main pane.
   .access-map__controls { padding: 4px; row-gap: 6px; }
+  // Full-width links and the outer role cells meet the clipped pane edge.
+  .access-map__api .access-map__pair > a:focus-visible,
+  .access-map__entry > a:focus-visible,
+  .access-map .access-index--role :is(a, .access-index__sort):focus-visible {
+    outline-offset: -2px;
+  }
+  .access-map__entry > a, .access-map .access-index--role a { padding-inline: 4px; }
+  .access-map .access-index--role th:not(.access-index__number) .access-index__sort { padding-inline-start: 4px; }
   .access-map__group {
     padding-block: 5px;
     small { grid-column: 1 / -1; text-wrap: pretty; }
