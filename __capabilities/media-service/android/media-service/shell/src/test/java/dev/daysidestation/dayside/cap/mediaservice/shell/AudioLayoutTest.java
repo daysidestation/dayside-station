@@ -120,7 +120,7 @@ public class AudioLayoutTest {
         String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
                 "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(src.contains("dp(NowPlayingFrame.MUSIC_UNDER_COVER_DP) - deck.getPaddingTop()"));
-        assertTrue(src.contains("int seekTop = audio ? 0 :"));
+        assertTrue(src.contains("int seekTop = dp(NowPlayingFrame.seekMarginDp(audio,"));
     }
 
     /**

@@ -301,6 +301,10 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
 
     boolean isPlaying() { return player.isPlaying() || player.getPlayWhenReady(); }
     void pause() { player.pause(); }
+    boolean canResumeMove() {
+        return !isPlaying() && player.getPlaybackState() == Player.STATE_READY
+                && player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE);
+    }
     /** A Move's Back to this phone: the item it was handed off from plays on from its paused place. */
     void play() { PlaySource.mark(PlaySource.UI); player.play(); }
     boolean ended() { return player.getPlaybackState() == Player.STATE_ENDED; }

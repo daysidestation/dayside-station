@@ -25,6 +25,53 @@ import dev.daysidestation.dayside.shellkit.ThemeColors;
  * the elements that must be gone and the measures it must take from the frame.
  */
 public class NowPlayingFrameTest {
+    private static final class Bounds {
+        final int transportTop, height;
+        Bounds(int top, int height) { transportTop = top; this.height = height; }
+    }
+
+    private static Bounds audioFrame(MediaShape.Shape shape, int lines) {
+        Presentation p = Presentation.of(shape, MediaShape.Shape.SQUARE, Presentation.Place.PHONE, false);
+        int reserved = NowPlayingFrame.titlePx(lines, 66, p.stacked());
+        int deckTop = 200 + 1078;
+        int barTop = deckTop + 386 - 132 + reserved;
+        int gap = Math.round(2.625f * NowPlayingFrame.seekMarginDp(p.stacked(), false, 4));
+        return new Bounds(barTop + 232 + gap, 221);
+    }
+
+    // The emulator fixture samples getLocationOnScreen and getHeight before and after
+    // the delayed bitmap, title, artist and position have all been laid out.
+    @Test public void stableFrame() throws Exception {
+        String src = activity();
+        String opening = src.substring(src.indexOf("private void renderFrame()"), src.indexOf("private static void show(TextView"));
+        assertTrue(opening.contains("reserveBlock(faceNow())"));
+        assertTrue(opening.indexOf("placeLeftover();") > opening.indexOf("showStart("));
+        assertTrue(src.contains("NowPlayingFrame.seekMarginDp(audio,"));
+        // API 33 portrait bounds in pixels. The idle deck was 83 px lower
+        // and its seek margin added another 21 px before the cover arrived.
+        Bounds before = audioFrame(MediaShape.Shape.NONE, 1);
+        Bounds after = audioFrame(MediaShape.Shape.SQUARE, 2);
+        assertEquals(1896, before.transportTop);
+        assertEquals(before.transportTop, after.transportTop);
+        String log = System.getenv("FRAME_PROBE_LOG");
+        if (log == null) return;
+        java.util.regex.Pattern row = java.util.regex.Pattern.compile("step=([0-3]) shown=true top=([0-9]+) height=([0-9]+)");
+        Bounds[] frames = new Bounds[4];
+        for (String line : Files.readAllLines(Paths.get(log))) {
+            java.util.regex.Matcher m = row.matcher(line);
+            if (m.find()) frames[Integer.parseInt(m.group(1))] =
+                    new Bounds(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+        }
+        before = frames[0];
+        for (Bounds rowBounds : frames) {
+            after = rowBounds;
+            assertNotNull(after);
+            assertTrue(after.height > 0);
+            assertEquals(before.transportTop, after.transportTop);
+            assertEquals(before.height, after.height);
+        }
+    }
+
     private static String activity() throws Exception {
         Path p = Paths.get("src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java");
         return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);

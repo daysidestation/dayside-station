@@ -679,7 +679,7 @@ public class NowPlayingActivity extends Activity {
         if (saved == null) takePullAsked(getIntent());
         render();
         openStageAsked(getIntent());
-        Log.i(TAG, "now playing opened, target " + target + (frame != null ? ", first frame from " + frame.why : ""));
+        Log.i(TAG, "now playing opened, target " + targetCategory(target) + (frame != null ? ", first frame from " + frame.why : ""));
     }
 
     /**
@@ -1592,13 +1592,13 @@ public class NowPlayingActivity extends Activity {
 
     /** @param snapshot the screen's answer the picker read (ScreenMemory's encoding), or null */
     private void switchTo(String id, String name, String snapshot) {
-        Log.i(TAG, "now playing target " + id);
+        Log.i(TAG, "now playing target " + targetCategory(id));
         closeSpeedSheet();
         // The Sound sheet shows the screen it opened on: another target closes it.
         if (soundSheet != null) { soundSheet.dismiss(); soundSheet = null; }
         speakerLevel = -1;
         if (!id.equals(target)) targetIntent.ask(name);
-        note("player.target", "to", LOCAL.equals(id) ? "local" : id);
+        note("player.target", "to", targetCategory(id));
         disconnect();
         target = id;
         padTucked = false;
@@ -1628,7 +1628,7 @@ public class NowPlayingActivity extends Activity {
         if (padShown && padAuto) showPad(false);
         padAuto = false;
         wasBare = false;
-        clock.reset();
+        resetPosition();
         pickedSnapshot = snapshot;
         // From the first frame, what that target is playing (the picker's answer, the mini player's entry).
         ScreenMemory.Record picked = ScreenMemory.decode(snapshot);
@@ -2504,6 +2504,7 @@ public class NowPlayingActivity extends Activity {
         int[] size = videoSize();
         VideoLayout.Mode m = VideoLayout.of(picture ? MediaKind.VIDEO : MediaKind.MUSIC, isLandscape(), fullscreenFlag, inPip, size[0], size[1]);
         if (m != layoutMode) {
+            frameSeen.clear();
             layoutMode = m;
             applyMode();
         }
@@ -3655,6 +3656,7 @@ public class NowPlayingActivity extends Activity {
             frameLogged = false;
         }
         if (leftoverMode == mode) return;
+        frameSeen.clear();
         leftoverMode = mode;
         boolean under = mode == 1;
         leftoverUnder = under;
@@ -3690,7 +3692,7 @@ public class NowPlayingActivity extends Activity {
         status.setGravity(audio ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
         // Audio: the 20 dp status slot is the whole artist-to-bar gap; the seek row adds none (it added 8).
         LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) seekRow.getLayoutParams();
-        int seekTop = audio ? 0 : layoutMode.overlaysControls() ? dp(Space.XS) : dp(NowPlayingFrame.GAP_STATUS_DP);
+        int seekTop = dp(NowPlayingFrame.seekMarginDp(audio, layoutMode.overlaysControls(), Space.XS));
         if (sl.topMargin != seekTop) { sl.topMargin = seekTop; seekRow.setLayoutParams(sl); }
         placeMedia();
         fitDescription();
@@ -3936,7 +3938,7 @@ public class NowPlayingActivity extends Activity {
         long nowMs = SystemClock.elapsedRealtime();
         if (starting != null && !starting.target.equals(target)) starting = null;
         notePrevious(c);
-        moveCheck(c, hasItem);
+        moveCheck();
         if (speakerTimer != starting) {
             cancelSpeakerTimers();
             if (starting != null && starting.speaker != null) watchSpeaker(starting);
@@ -4317,6 +4319,10 @@ public class NowPlayingActivity extends Activity {
         wave.setVisibility(View.VISIBLE);
         art.setAlpha(live ? 1f : 0.6f);
         renderArtwork(e.artworkUrl.isEmpty() ? null : Uri.parse(e.artworkUrl), true);
+        // The idle deck may still have its video margins and a weighted stage.
+        // Size the artwork and control slots on the opening frame too.
+        reserveBlock(faceNow());
+        placeLeftover();
         renderTargets();
         tickPosition();
     }
@@ -4990,7 +4996,7 @@ public class NowPlayingActivity extends Activity {
         if (moveHolds()) {
             MoveState m = move;
             // The target answered the hand-off (or the clock ran out): the render's move check acts on it.
-            if (m.untilTimeout() == 0 && m.moving() || moveReport(c, m)) { renderLoop.postRender(); return; }
+            if (m.untilTimeout() == 0 && m.moving()) { renderLoop.postRender(); return; }
             checkLateStart(m);
             // The place the phone already had, held still (the target has not started it yet).
             long d = m.durationMs, at = d > 0 ? Math.min(m.startMs, d) : m.startMs;
@@ -5035,7 +5041,7 @@ public class NowPlayingActivity extends Activity {
         boolean known = duration != C.TIME_UNSET && duration > 0;
         boolean any = c != null && c.getMediaItemCount() > 0;
         String item = any && c.getCurrentMediaItem() != null ? c.getCurrentMediaItem().mediaId : "";
-        if (!item.equals(clockItem)) { clock.reset(); clockItem = item; }
+        if (!item.equals(clockItem)) { resetPosition(); clockItem = item; }
         long now = SystemClock.elapsedRealtime();
         boolean compare = c != null && remote() && clock.known();
         long estimate = compare ? clock.at(now) : 0;
@@ -5328,7 +5334,7 @@ public class NowPlayingActivity extends Activity {
     private void seekText(MediaController c, long ms) {
         if (!remote()) localSeek.ask(ms);
         c.seekTo(ms);
-        clock.reset();
+        resetPosition();
         textStage.follow("seek");
         tickPosition();
     }
@@ -5846,6 +5852,11 @@ public class NowPlayingActivity extends Activity {
 
     private final PositionDrift drift = new PositionDrift();
 
+    private void resetPosition() {
+        clock.reset();
+        drift.forget();
+    }
+
     /**
      * For a screen or a speaker, each tick: the clock's estimate before the player's report against the report,
      * and whether the drawn position stepped back. One summary per PositionDrift.WINDOW_MS while it plays.
@@ -5855,7 +5866,7 @@ public class NowPlayingActivity extends Activity {
         drift.sample(estimate, Math.max(0, c.getCurrentPosition()), shown, true, now);
         PositionDrift.Summary d = drift.take(now);
         if (d == null) return;
-        note("player.position.drift", "device", target, "windowMs", d.windowMs, "ticks", d.ticks, "landings", d.landings,
+        note("player.position.drift", "windowMs", d.windowMs, "ticks", d.ticks, "landings", d.landings,
                 "meanAbsMs", d.meanAbsMs, "maxAbsMs", d.maxAbsMs, "snaps", d.snaps, "behind", d.behind,
                 "backward", d.backward, "maxBackMs", d.maxBackMs, "speaker", speakerTarget(prefs().getString("type:" + target, ""), target));
     }
@@ -5928,7 +5939,7 @@ public class NowPlayingActivity extends Activity {
         if (c == null || chapter < 0 || chapter >= chapters.count() || !can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return;
         note("player.chapter-rail", "to", chapter, "of", chapters.count());
         c.seekTo(chapters.starts[chapter]);
-        clock.reset();
+        resetPosition();
         tickPosition();
     }
 
@@ -6010,7 +6021,7 @@ public class NowPlayingActivity extends Activity {
                 if (controller == null) return;
                 controller.seekTo(chapters.starts[index]);
                 note("chapters.row", "to", index + 1);
-                clock.reset();
+                resetPosition();
             });
             queueList.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -6279,12 +6290,16 @@ public class NowPlayingActivity extends Activity {
             main.postDelayed(this::render, mine.giveUpMs + 50);
         }
         render();
+        MoveSource source = moveFrom.isEmpty() || move == null ? null : move.source;
         note("player.start", "how", load[0], "start", !EpisodeContext.item(load).isEmpty(), "shuffle", shuffle);
         startIo.execute(() -> {
             String line;
             try {
                 long remaining = loadBudget(mine);
                 if (remaining == 0) return;
+                if (!moveId.isEmpty() && (starting != mine || !device.equals(target))) return;
+                java.util.function.BooleanSupplier current = () -> starting == mine && device.equals(target)
+                        && !isFinishing() && !isDestroyed();
                 String[] sent = load;
                 if (EpisodeContext.asks(load)) {
                     try {
@@ -6296,7 +6311,19 @@ public class NowPlayingActivity extends Activity {
                     if (sent != load) Log.i(TAG, "start on screen: an episode goes in its show's queue " + sent[1] + " from " + sent[2]);
                 }
                 JSONObject request = ScreenCommands.load(device, sent[0], sent[1], shuffle, sent[2]);
-                if (atMs >= 0) request = ScreenCommands.handedOff(request, atMs, rate, paused);
+                if (!moveFrom.isEmpty()) {
+                    if (source == null || !source.pause(current)) {
+                        JSONObject refused = new JSONObject().put("accepted", false).put("code", "pause_failed");
+                        main.post(() -> moveAnswered(moveId, 1, device, name, refused));
+                        return;
+                    }
+                    main.post(() -> {
+                        if (move != null && move.source == source) {
+                            move.startMs = source.positionMs();
+                            note("move.source-paused", "moveId", moveId, "ok", true);
+                        }
+                    });
+                } else if (atMs >= 0) request = ScreenCommands.handedOff(request, atMs, rate, paused);
                 else if (startAt >= 0) request = ScreenCommands.startingAt(request, startAt);
                 request = ScreenCommands.moveLoad(request, moveId, moveFrom, moveFromName, title, art);
                 if (asks) request = replaceYes ? ScreenCommands.replaceConfirmed(request) : ScreenCommands.askingIfBusy(request);
@@ -6313,7 +6340,9 @@ public class NowPlayingActivity extends Activity {
                 if (mine.speaker != null) request.put("speakerDispatchId", mine.speaker.dispatch);
                 remaining = loadBudget(mine);
                 if (remaining == 0) return;
-                JSONObject reply = new JSONObject(media.screenCommand(request, remaining));
+                if (!moveId.isEmpty() && (starting != mine || !device.equals(target))) return;
+                JSONObject reply = source == null ? new JSONObject(media.screenCommand(request, remaining))
+                        : source.send(request, rate, current);
                 if (!moveId.isEmpty()) {
                     main.post(() -> moveAnswered(moveId, 1, device, name, reply));
                     return;
@@ -6460,6 +6489,7 @@ public class NowPlayingActivity extends Activity {
 
     /** The Move in progress, or null: from the tap until the target plays it, or Back. */
     private MoveState move;
+    private Runnable restorePhone;
     /** The hand-off as sent (Try again sends it again, its moveId on it); null until built. */
     private JSONObject moveRequest;
     /** The Starting frame the Move holds (the handed item's names, cover and place); null with no Move. */
@@ -6472,6 +6502,7 @@ public class NowPlayingActivity extends Activity {
     /** A Move starts: its state from the tap, its 20 s from the send. */
     private void beginMove(String moveId, String from, String fromName, String to, String toName,
                            String contentId, long atMs, long durationMs, boolean paused) {
+        resetPosition();
         move = new MoveState(moveId, from, fromName, to, toName, contentId, atMs, durationMs, paused, SystemClock::elapsedRealtime);
         moveRequest = null;
         move.sending();
@@ -6498,43 +6529,17 @@ public class NowPlayingActivity extends Activity {
         if (m == null) return;
         Log.i(TAG, "move " + m.moveId + " dropped: " + why);
         move = null;
+        restorePhone = null;
         moveRequest = null;
         moveStart = null;
     }
 
-    /** What the target's session says now, as the Move reads it; true when it confirms the Move. */
-    private boolean moveReport(MediaController c, MoveState m) {
-        if (c == null || !c.isConnected() || c.getMediaItemCount() == 0 || c.getCurrentMediaItem() == null) return false;
-        if (!readFromTarget(c, m)) return false;
-        return m.confirms(moveContent(c.getCurrentMediaItem().mediaId), moveStateWord(c), Math.max(0, c.getCurrentPosition()));
-    }
-
-    /** The item is the target's own, not the source's still held from before the view changed (it is the same item). */
-    private static boolean readFromTarget(MediaController c, MoveState m) {
-        return ScreenPlayer.isOn(c.getCurrentMediaItem().mediaMetadata.station, m.targetId);
-    }
-
-    /** A media id as the Move compares it: the content id the target reports ("plex:1"). */
-    private static String moveContent(String mediaId) { return TextIds.leafCanonical(BrowseActivity.contentIdOf(mediaId)); }
-
-    /** The target's state as a word: playing, paused (ready, not playing), or anything else. */
-    private static String moveStateWord(MediaController c) {
-        if (c.isPlaying()) return "playing";
-        if (c.getPlaybackState() == Player.STATE_READY && !c.getPlayWhenReady()) return "paused";
-        return "other";
-    }
-
     /** Each render: the Move lands, times out, or goes (the view or the start changed under it). */
-    private void moveCheck(MediaController c, boolean hasItem) {
+    private void moveCheck() {
         MoveState m = move;
         if (m != null) {
-            if (!target.equals(m.viewTarget())) dropMove("the view went to " + target);
+            if (!target.equals(m.viewTarget())) dropMove("the view went to " + targetCategory(target));
             else if (moveStart != null && starting != moveStart) dropMove("another start");
-        }
-        m = move;
-        if (m != null && hasItem && c != null && c.getCurrentMediaItem() != null
-                && readFromTarget(c, m) && m.report(moveContent(c.getCurrentMediaItem().mediaId), moveStateWord(c), Math.max(0, c.getCurrentPosition()))) {
-            finishMove(m, Math.max(0, c.getCurrentPosition()));
         }
         m = move;
         if (m != null && m.tick()) noteMoveTimeout(m);
@@ -6544,7 +6549,8 @@ public class NowPlayingActivity extends Activity {
     private MoveState pollingMove;
     private long nextMovePoll;
 
-    // Normal starts use the live controller. Only a missed confirmation needs a second read.
+    // The controller may still show an occupied target's seed or a read from before dispatch.
+    // Only home can correlate a start with the move and this particular load attempt.
     private void checkLateStart(MoveState m) {
         if (!started || !m.canPollStatus() || pollingMove != null || SystemClock.elapsedRealtime() < nextMovePoll) return;
         pollingMove = m;
@@ -6558,7 +6564,7 @@ public class NowPlayingActivity extends Activity {
                 pollingMove = null;
                 nextMovePoll = SystemClock.elapsedRealtime() + 2_000;
                 if (!started || isFinishing() || move != m || !moveHolds() || attempt != m.attempts() || status == null) return;
-                if (m.reportStart(status.optString("moveId"), status.optString("dispatchId"), status.optString("phase"))) {
+                if (!status.optBoolean("stale") && m.reportStart(status.optString("moveId"), status.optString("dispatchId"), status.optString("phase"))) {
                     finishMove(m, -1);
                     render();
                 }
@@ -6567,30 +6573,36 @@ public class NowPlayingActivity extends Activity {
     }
 
     private void finishMove(MoveState m, long positionMs) {
-        note("move.confirmed", "moveId", m.moveId, "ms", m.confirmedMs(), "to", m.targetId, "attempt", m.attempts(),
+        note("move.confirmed", "moveId", m.moveId, "ms", m.confirmedMs(), "attempt", m.attempts(),
                 "atMs", positionMs);
         if (starting == moveStart) starting = null;
         handOffStart = null;
         move = null;
+        restorePhone = null;
         moveRequest = null;
         moveStart = null;
     }
 
     private void noteMoveTimeout(MoveState m) {
-        note("move.timeout", "moveId", m.moveId, "ms", m.sinceTap(), "to", m.targetId, "why", m.why(), "attempt", m.attempts());
+        note("move.timeout", "moveId", m.moveId, "ms", m.sinceTap(), "why", m.why(), "attempt", m.attempts());
     }
 
-    /** Home answered a Move's load (null: not reached). Accepted, the Move waits; refused, it shows its two ways out. */
+    /** An explicit refusal can release our pause. An uncertain reply may still land. */
     private void moveAnswered(String moveId, int attempt, String device, String name, JSONObject reply) {
         MoveState m = move;
-        if (isFinishing() || m == null || !m.targetId.equals(device) || !m.acceptsReply(moveId, attempt)) return;
+        if (isFinishing() || isDestroyed() || m == null || !m.targetId.equals(device) || !m.acceptsReply(moveId, attempt)) return;
         handOffStart = null;
         boolean ok = reply != null && reply.optBoolean("accepted", false);
         String code = reply == null ? "unreachable" : reply.optString("code", "");
-        note("move.sent", "moveId", m.moveId, "to", m.targetId, "accepted", ok, "code", code, "attempt", m.attempts(), "ms", m.sinceTap());
-        if (!ok) Log.w(TAG, "move " + m.moveId + " refused by " + device + ": " + (code.isEmpty() ? "?" : code)
-                + (reply == null ? "" : " " + startLine(reply, name)));
-        if (m.sent(ok, code.isEmpty() ? "refused" : code, reply == null ? "" : reply.optString("commandId")) && !ok) noteMoveTimeout(m);
+        note("move.sent", "moveId", m.moveId, "accepted", ok, "code", code, "attempt", m.attempts(), "ms", m.sinceTap());
+        if (!ok) Log.w(TAG, "Move was not accepted");
+        if (m.sent(ok, code.isEmpty() ? "refused" : code, reply == null ? "" : reply.optString("commandId")) && !ok) {
+            noteMoveTimeout(m);
+            if (reply != null && Boolean.FALSE.equals(reply.opt("accepted")) && !m.canPollStatus() && moveHolds()) {
+                m.handleRefusal(restorePhone, this::backFromMove, this::snack);
+                return;
+            }
+        }
         render();
     }
 
@@ -6600,11 +6612,19 @@ public class NowPlayingActivity extends Activity {
         JSONObject request = moveRequest;
         if (m == null || request == null || !moveHolds() || !m.retry()) return;
         int attempt = m.attempts();
-        note("move.retry", "moveId", m.moveId, "to", m.targetId, "attempt", m.attempts());
+        note("move.retry", "moveId", m.moveId, "attempt", m.attempts());
         String device = m.targetId, name = m.targetName, moveId = m.moveId;
+        Starting owner = starting;
         startIo.execute(() -> {
             JSONObject reply;
-            try { reply = new JSONObject(media.screenCommand(request, PlayBudget.SCREEN_MS)); }
+            try {
+                if (m.source != null && !m.source.stillPaused()) {
+                    reply = new JSONObject().put("accepted", false).put("code", "pause_failed");
+                } else {
+                    if (starting != owner || !device.equals(target) || isFinishing() || isDestroyed()) return;
+                    reply = new JSONObject(media.screenCommand(request, PlayBudget.SCREEN_MS));
+                }
+            }
             catch (Exception failed) { reply = null; Log.w(TAG, "move " + moveId + ": try again failed: " + failed.getClass().getSimpleName()); }
             JSONObject answer = reply;
             main.post(() -> moveAnswered(moveId, attempt, device, name, answer));
@@ -6613,28 +6633,18 @@ public class NowPlayingActivity extends Activity {
         render();
     }
 
-    /** Back to the source: it plays on from its paused place (it was never stopped) and the view goes back to it. */
+    /** An unconfirmed destination may already be audible. Back changes the view only. */
     private void backFromMove() {
         MoveState m = move;
         if (m == null || !moveHolds() || !m.back()) return;
-        note("move.back", "moveId", m.moveId, "to", LOCAL.equals(m.sourceId) ? "local" : m.sourceId, "ms", m.sinceTap());
+        note("move.back", "moveId", m.moveId, "ms", m.sinceTap());
         if (starting == moveStart) starting = null;
         handOffStart = null;
         move = null;
+        restorePhone = null;
         moveRequest = null;
         moveStart = null;
-        if (LOCAL.equals(m.sourceId)) {
-            QueueController q = QueueController.live();
-            if (q != null) q.play();
-            switchTo(LOCAL, "This phone", null);
-            return;
-        }
-        String moveId = m.moveId, source = m.sourceId;
-        io.execute(() -> {
-            try { media.screenCommand(ScreenCommands.playWhenReady(source, true, moveId), PlayBudget.SCREEN_MS); }
-            catch (Exception failed) { Log.w(TAG, "move " + moveId + ": resuming " + source + " failed: " + failed.getClass().getSimpleName()); }
-        });
-        switchTo(m.sourceId, m.sourceName, null);
+        switchTo(m.sourceId, LOCAL.equals(m.sourceId) ? "This phone" : m.sourceName, null);
     }
 
     /**
@@ -7140,13 +7150,23 @@ public class NowPlayingActivity extends Activity {
                     ScreenMemory.Record held = ScreenMemory.decode(snapshot);
                     boolean toSpeaker = speakerTarget(typeOf(id), id);
                     SpeakerBusy.Decision there = toSpeaker ? SpeakerBusy.decide(held == null ? null : held.snapshot()) : SpeakerBusy.Decision.SEND;
-                    Runnable go = () -> move(act, id, label, snapshot);
+                    MediaController source = controller;
+                    if (source == null || source.getCurrentMediaItem() == null) return;
+                    String item = source.getCurrentMediaItem().mediaId;
+                    int index = source.getCurrentMediaItemIndex();
+                    MoveState.Offer go = new MoveState.Offer(() -> {
+                        if (source != controller || !source.isConnected() || !movable() || isFinishing() || isDestroyed()
+                                || source.getCurrentMediaItem() == null || source.getCurrentMediaItemIndex() != index
+                                || !item.equals(source.getCurrentMediaItem().mediaId) || moveHolds()) return;
+                        move(act, id, label, snapshot);
+                    });
                     if (!DeviceSurface.moveAsks(toSpeaker, there)) { go.run(); return; }
-                    note("device.move-asked", "to", id);
+                    note("device.move-asked", "to", targetCategory(id));
                     View host = findViewById(android.R.id.content);
-                    if (!(host instanceof FrameLayout)) { go.run(); return; }
+                    if (!(host instanceof FrameLayout)) return;
                     dev.daysidestation.dayside.shellkit.Snack.show((FrameLayout) host, theme, DeviceSurface.moveAsksLine(label),
                             DeviceSurface.MOVE_ANYWAY, go, SpeakerBusy.OFFER_MS);
+                    main.postDelayed(go::cancel, SpeakerBusy.OFFER_MS);
                 });
     }
 
@@ -7189,6 +7209,10 @@ public class NowPlayingActivity extends Activity {
     }
 
     /** A device's registry type ("speaker", "shield-tv"; "" for this phone or one not known). */
+    private String targetCategory(String id) {
+        return LOCAL.equals(id) ? "local" : speakerTarget(typeOf(id), id) ? "speaker" : "screen";
+    }
+
     private String typeOf(String id) {
         for (Screen sc : screens) if (sc.id.equals(id)) return sc.type;
         return prefs().getString("type:" + id, "");
@@ -7198,7 +7222,7 @@ public class NowPlayingActivity extends Activity {
     private void move(DeviceSurface.Act act, String id, String label, String snapshot) {
         MediaController c = controller;
         if (c == null || !c.isConnected() || c.getMediaItemCount() == 0) return;
-        note("device.move", "act", act.name().toLowerCase(Locale.ROOT), "to", LOCAL.equals(id) ? "local" : id);
+        note("device.move", "act", act.name().toLowerCase(Locale.ROOT), "to", targetCategory(id));
         switch (act) {
             case HAND_OFF: {
                 // This phone to a screen: the screen gets the source where it was here, at its speed; this phone pauses.
@@ -7206,18 +7230,27 @@ public class NowPlayingActivity extends Activity {
                 moveJustItem = false;
                 boolean longItem = longForm();
                 String moveId = MoveState.newId();
-                note("move.tap", "moveId", moveId, "act", "hand_off", "from", "local", "to", id);
+                note("move.tap", "moveId", moveId, "act", "hand_off");
+                QueueController phone = QueueController.live();
+                if (phone == null || phone.model().nowEntry() == null || !can(Player.COMMAND_PLAY_PAUSE)) return;
+                Object entry = phone.model().nowEntry();
+                int revision = phone.model().rev();
                 QueueVerbs.Handed handed = QueueVerbs.handOff(this, id, media, justItem, moveId,
                         reply -> main.post(() -> moveAnswered(moveId, 1, id, label, reply)));
-                if (handed != null) note("move.source-paused", "moveId", moveId, "from", "local", "ok", true);
+                if (handed == null) { snack("Could not move playback"); return; }
+                note("move.source-paused", "moveId", moveId, "from", "local", "ok", true);
                 // The view goes to the target at once, in this same turn: the header never shows the source again.
                 switchTo(id, label, snapshot);
-                if (handed != null) {
-                    beginMove(moveId, LOCAL, THIS_PHONE_IN_LINE, id, label, handed.contentId, handed.positionMs, handed.durationMs, handed.paused);
-                    moveRequest = handed.request;
-                    startHandOff(id, handed, snapshot, longItem);
-                    holdForMove();
-                }
+                beginMove(moveId, LOCAL, THIS_PHONE_IN_LINE, id, label, handed.contentId, handed.positionMs, handed.durationMs, handed.paused);
+                restorePhone = () -> {
+                    MoveState m = move;
+                    if (m != null && m.mayRestore(phone == QueueController.live() && phone.model().nowEntry() == entry
+                            && phone.model().rev() == revision && Math.abs(phone.position() - handed.positionMs) < 500,
+                            phone.canResumeMove())) phone.play();
+                };
+                moveRequest = handed.request;
+                startHandOff(id, handed, snapshot, longItem);
+                holdForMove();
                 return;
             }
             case PULL: {
@@ -7229,10 +7262,22 @@ public class NowPlayingActivity extends Activity {
                 keepScreenPlace(c, c.getMediaMetadata());
                 ScreenOff.Place p = screenPlace;
                 if (own == null || p == null) return;
-                long at = c.getCurrentPosition();
-                pauseScreen(target);
-                switchTo(LOCAL, "This phone", null);
-                playHereAt(p.playId(), p.title, p.art, p.longForm, p.textKind, at, false, ScreenOff.resumesAsVideo(p, placeContext));
+                String from = target;
+                boolean paused = !c.getPlayWhenReady();
+                if (!paused && !can(Player.COMMAND_PLAY_PAUSE)) return;
+                boolean video = ScreenOff.resumesAsVideo(p, placeContext);
+                String moveId = MoveState.newId();
+                MoveSource source = moveSource(own, from, moveId, LOCAL, "This phone", paused);
+                io.execute(() -> {
+                    boolean took = source.pause(() -> from.equals(target) && !isFinishing() && !isDestroyed());
+                    main.post(() -> {
+                        if (isFinishing() || isDestroyed() || controller != c || !from.equals(target)
+                                || c.getCurrentMediaItem() == null || !own.mediaId.equals(c.getCurrentMediaItem().mediaId)) return;
+                        if (!took) { snack("Could not pause playback"); return; }
+                        switchTo(LOCAL, "This phone", null);
+                        playHereAt(p.playId(), p.title, p.art, p.longForm, p.textKind, source.positionMs(), paused, video);
+                    });
+                });
                 return;
             }
             case RELAY: {
@@ -7251,11 +7296,11 @@ public class NowPlayingActivity extends Activity {
                 String from = target, fromName = targetName;
                 String moveId = MoveState.newId();
                 carriedVolume = c.getDeviceVolume();
-                note("move.tap", "moveId", moveId, "act", "relay", "from", from, "to", id);
-                pauseScreen(from, moveId, id, label);
+                note("move.tap", "moveId", moveId, "act", "relay");
                 // The view goes to the target at once, in this same turn: the header never shows the source again.
                 switchTo(id, label, snapshot);
                 beginMove(moveId, from, fromName, id, label, TextIds.leafCanonical(content), at, duration, paused);
+                move.source = moveSource(own, from, moveId, id, label, paused);
                 if (fitByScreen.get(from) != null) fitByScreen.put(id, fitByScreen.get(from));
                 startOnScreen(new String[] { "play", content, "" }, false, title, art, longItem, at, rate, paused, moveId, from, fromName);
                 holdForMove();
@@ -7265,30 +7310,20 @@ public class NowPlayingActivity extends Activity {
         }
     }
 
-    /** A Move's source paused, with the Move's id on the pause; move.source-paused says whether the screen took it. */
-    private void pauseScreen(String device, String moveId, String toId, String toName) {
-        io.execute(() -> {
-            boolean ok = false;
-            String code = "";
-            try {
-                JSONObject reply = new JSONObject(media.screenCommand(ScreenCommands.movePause(device, moveId, toId, toName), PlayBudget.SCREEN_MS));
-                ok = reply.optBoolean("accepted", false);
-                code = reply.optString("code", "");
-            } catch (Exception failed) {
-                code = failed.getClass().getSimpleName();
-                Log.w(TAG, "move: pausing " + device + " failed: " + code);
+    private MoveSource moveSource(MediaItem own, String device, String moveId, String toId, String toName, boolean paused) {
+        Bundle extras = own.mediaMetadata.extras;
+        String session = extras == null ? "" : extras.getString(MoveSource.SESSION, "");
+        String occurrence = extras == null ? "" : extras.getString(MoveSource.OCCURRENCE, "");
+        String dispatch = extras == null ? "" : extras.getString(MoveSource.DISPATCH, "");
+        return new MoveSource(moveId, device, toId, toName, session, occurrence, dispatch, own.mediaId, paused, new MoveSource.Link() {
+            public long now() { return SystemClock.elapsedRealtime(); }
+            public void waitForReport() throws InterruptedException { Thread.sleep(200); }
+            public JSONObject read() throws Exception {
+                return new JSONObject(media.screenSession(device, SpeakerBusy.READ_MS));
             }
-            boolean took = ok;
-            String why = code;
-            main.post(() -> note("move.source-paused", "moveId", moveId, "from", device, "ok", took, "code", why));
-        });
-    }
-
-    /** Pauses a screen's session (a move's source stops there); fire and forget, its own status says the rest. */
-    private void pauseScreen(String device) {
-        io.execute(() -> {
-            try { media.screenCommand(ScreenCommands.playWhenReady(device, false), PlayBudget.SCREEN_MS); }
-            catch (Exception failed) { Log.w(TAG, "move: pausing " + device + " failed: " + failed.getClass().getSimpleName()); }
+            public JSONObject command(JSONObject request) throws Exception {
+                return new JSONObject(media.screenCommand(request, PlayBudget.SCREEN_MS));
+            }
         });
     }
 
@@ -8261,7 +8296,7 @@ public class NowPlayingActivity extends Activity {
         note("player.scrub-undo", "toSec", back / 1000);
         if (!remote()) localSeek.ask(back);
         c.seekTo(back);
-        clock.reset();
+        resetPosition();
         textStage.follow("seek");
         sayBriefly("Back at " + jumpClock(back), 3000);
     }
@@ -9051,7 +9086,7 @@ public class NowPlayingActivity extends Activity {
         stageBox.addView(artFrame, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         lyricsView = new LyricsView(this);
         lyricsView.setSeek(ms -> {
-            if (can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) { controller.seekTo(ms); clock.reset(); note("player.lyrics-seek"); }
+            if (can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) { controller.seekTo(ms); resetPosition(); note("player.lyrics-seek"); }
         });
         lyricsView.setVisibility(View.GONE);
         clipToOwnBounds(lyricsView);
@@ -9201,7 +9236,7 @@ public class NowPlayingActivity extends Activity {
                     note("player.scrub", "fromPct", Math.round(100f * from / d), "toPct", Math.round(100f * fraction));
                     if (!remote()) localSeek.ask(to);
                     c.seekTo(to);
-                    clock.reset();
+                    resetPosition();
                     textStage.follow("seek");
                     offerJumpUndo(from, to, d);
                 }
@@ -9210,7 +9245,7 @@ public class NowPlayingActivity extends Activity {
                 if (controller == null) return;
                 if (direction > 0 && can(Player.COMMAND_SEEK_FORWARD)) controller.seekForward();
                 else if (direction < 0 && can(Player.COMMAND_SEEK_BACK)) controller.seekBack();
-                clock.reset();
+                resetPosition();
             }
         });
         // Its own height: the bars, the axis under them, and the time scale's band above for an item of 10 min or more.
@@ -9564,7 +9599,7 @@ public class NowPlayingActivity extends Activity {
         root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             if (isFinishing() || layoutMode != VideoLayout.Mode.PORTRAIT_STAGE || dismissDragging) { frameSeen.clear(); return; }
             boolean item = (controller != null && controller.getMediaItemCount() > 0) || starting != null || frame != null;
-            if (!item) return;
+            if (!item) { frameSeen.clear(); return; }
             java.util.LinkedHashMap<String, int[]> now = frameNow();
             if (!frameLogged) {
                 frameLogged = true;
@@ -9617,18 +9652,18 @@ public class NowPlayingActivity extends Activity {
             if (previousByCommand()) controller.sendCustomCommand(new SessionCommand(CarControls.PREV_ACTION, Bundle.EMPTY), Bundle.EMPTY);
             else controller.seekToPrevious();
         }
-        clock.reset();
+        resetPosition();
     }
 
     private void nextTapped() {
         skipNext();
-        clock.reset();
+        resetPosition();
     }
 
     /** ±10 s; the text follows the reading again (spec 5.3). */
     private void jump(boolean forward) {
         if (forward) controller.seekForward(); else controller.seekBack();
-        clock.reset();
+        resetPosition();
         textStage.follow("seek");
     }
 
@@ -9647,7 +9682,7 @@ public class NowPlayingActivity extends Activity {
                 if (c == null || !can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return;
                 if (!remote()) localSeek.ask(ms);
                 c.seekTo(ms);
-                clock.reset();
+                resetPosition();
                 note("player.scrub", "from", "text");
                 textStage.follow("seek");
             }
@@ -9739,7 +9774,7 @@ public class NowPlayingActivity extends Activity {
                         view.animate().translationX(out).alpha(0f).setDuration(160).withEndAction(() -> {
                             if (controller == null) return;
                             if (forward) skipNext(); else controller.seekToPrevious();
-                            clock.reset();
+                            resetPosition();
                             if (incoming != null) showIncoming(incoming);
                             view.setTranslationX(-out * 0.35f);
                             view.animate().translationX(0).alpha(1f).setDuration(220).start();

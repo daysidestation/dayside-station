@@ -15,6 +15,179 @@ import org.junit.Test;
  * Try again (the same id) or Back. The clock is a counter, so 20 s pass in a line.
  */
 public class MoveStateTest {
+    private static final class Source implements MoveSource.Link {
+        int polls, pauses, resumes, loads, notices;
+        long now, pauseAfter = 3200;
+        String session = "session", occurrence = "slot", stamp = "2026-12-28T12:00:03.200Z", dispatch = "run";
+        String initialStamp = "2026-12-28T12:00:00.000Z";
+        boolean accepted = true, authorized = true;
+        JSONObject destination;
+        public long now() { return now; }
+        public void waitForReport() { now += 200; }
+        public JSONObject read() throws Exception {
+            polls++;
+            boolean paused = pauses > 0 && now >= pauseAfter;
+            JSONObject snapshot = new JSONObject().put("sessionId", session)
+                    .put("lane", new JSONObject().put("dispatchId", dispatch))
+                    .put("state", paused ? "paused" : "playing")
+                    .put("position", 10 + Math.min(now, pauseAfter) / 1000.0)
+                    .put("meta", new JSONObject().put("updatedAt", paused ? stamp : initialStamp))
+                    .put("currentItem", new JSONObject().put("contentId", "clip").put("queueItemId", occurrence));
+            if (!authorized) snapshot.put("actions", new org.json.JSONArray());
+            return new JSONObject().put("ok", true).put("status", 200).put("snapshot", snapshot);
+        }
+        public JSONObject command(JSONObject request) throws Exception {
+            if ("pause".equals(request.optString("action"))) pauses++;
+            else if ("play".equals(request.optString("action"))) resumes++;
+            else { loads++; destination = request; }
+            return new JSONObject().put("commandId", "accepted-command").put("accepted", destination == null || accepted);
+        }
+    }
+
+    private MoveSource fixture(Source f) {
+        return new MoveSource("move", "source", "target", "Target", "session", "slot", "run", "clip", false, f);
+    }
+
+    @Test public void occupiedTransfer() throws Exception {
+        assertTrue(DeviceSurface.moveAsks(true, SpeakerBusy.Decision.OFFER_BUSY));
+        Source f = new Source();
+        MoveSource source = fixture(f);
+        MoveState.Offer dismissed = new MoveState.Offer(() -> f.pauses++);
+        dismissed.cancel();
+        dismissed.run();
+        assertEquals(0, f.pauses);
+        MoveState.Offer confirm = new MoveState.Offer(() -> {
+            try {
+                assertTrue(source.pause(() -> true));
+                source.send(ScreenCommands.load("target", "play", "clip", false), 1f, () -> true);
+            } catch (Exception e) { throw new AssertionError(e); }
+        });
+        confirm.run();
+        confirm.run();
+        assertEquals(1, f.pauses);
+        assertEquals(1, f.loads);
+        assertEquals(0, f.resumes);
+        assertEquals(3200, f.now);
+        assertEquals(13.2, f.destination.getDouble("startSeconds"), .001);
+        assertTrue(f.destination.getBoolean("replace"));
+        double afterOneSecond = f.destination.getDouble("startSeconds") + f.destination.getDouble("playbackRate");
+        assertEquals(14.2, afterOneSecond, 2);
+    }
+
+    @Test public void ignoredPauseNeverStartsTarget() throws Exception {
+        Source f = new Source();
+        f.pauseAfter = Long.MAX_VALUE;
+        MoveSource source = fixture(f);
+        assertFalse(source.pause(() -> true));
+        assertNull(source.send(new JSONObject(), 1f, () -> true));
+        assertEquals(0, f.loads);
+    }
+
+    @Test public void onlyANewerPausedObservationCanReleaseTheLoad() throws Exception {
+        for (String invalid : new String[]{null, "", "bad", "2026-12-28T11:59:59.999Z",
+                "2026-12-28T12:00:00Z", "2026-12-28T14:00:00+02:00"}) {
+            Source f = new Source();
+            f.stamp = invalid;
+            MoveSource source = fixture(f);
+            assertFalse(invalid, source.pause(() -> true));
+            assertNull(source.send(new JSONObject(), 1f, () -> true));
+            assertEquals(0, f.loads);
+        }
+        Source missing = new Source();
+        missing.initialStamp = null;
+        assertFalse(fixture(missing).pause(() -> true));
+        assertEquals(0, missing.pauses);
+    }
+
+    @Test public void anIndependentPauseIsNeverResumedOnRejection() throws Exception {
+        Source f = new Source();
+        f.accepted = false;
+        MoveSource source = fixture(f);
+        // The command was accepted, but another controller produced the newer pause.
+        // The matching session, occurrence, dispatch and stamp do not prove ownership.
+        assertTrue(source.pause(() -> true));
+        JSONObject response = source.send(new JSONObject(), 1f, () -> true);
+        MoveState m = officeToTablet(10000, false);
+        m.sending();
+        assertTrue(m.sent(response.getBoolean("accepted"), "busy"));
+        assertFalse(m.mayRestore(true, true));
+        for (int duplicate = 0; duplicate < 2; duplicate++) {
+            m.handleRefusal(() -> f.resumes++, () -> assertTrue(m.back()), words -> {
+                assertEquals(m.sourceId, m.viewTarget());
+                assertTrue(words.contains(m.sourceName));
+                assertTrue(words.contains("Tap Play"));
+                f.notices++;
+            });
+        }
+        assertEquals(1, f.notices);
+        assertEquals(0, f.resumes);
+    }
+
+    @Test public void retryRequiresTheSamePausedObservation() throws Exception {
+        for (String change : new String[]{"session", "occurrence", "stamp", "authority", "dispatch"}) {
+            Source f = new Source();
+            MoveSource source = fixture(f);
+            assertTrue(source.pause(() -> true));
+            if ("session".equals(change)) f.session = "later";
+            if ("occurrence".equals(change)) f.occurrence = "other";
+            if ("dispatch".equals(change)) f.dispatch = "replacement";
+            if ("stamp".equals(change)) f.stamp = "2026-12-28T12:00:04.000Z";
+            if ("authority".equals(change)) f.authorized = false;
+            assertFalse(change, source.stillPaused());
+        }
+    }
+
+    @Test public void confirmedLocalPauseRestoresOnceOnRefusal() {
+        MoveState m = localTransfer();
+        m.sending();
+        assertTrue(m.sent(false, "busy"));
+        Source f = new Source();
+        for (int i = 0; i < 2; i++)
+            m.handleRefusal(() -> f.resumes++, m::back, words -> f.notices++);
+        assertEquals(1, f.resumes);
+        assertEquals(1, f.notices);
+    }
+
+    private MoveState localTransfer() {
+        return new MoveState("move", "local", "This phone", "target", "Target", "clip",
+                10000, 60000, false, () -> now);
+    }
+
+    @Test public void resumedSourcePreventsRetry() throws Exception {
+        Source f = new Source();
+        MoveSource source = fixture(f);
+        assertTrue(source.pause(() -> true));
+        assertTrue(source.stillPaused());
+        f.pauseAfter = Long.MAX_VALUE;
+        assertFalse(source.stillPaused());
+    }
+
+    @Test public void aSeedCannotConfirmTheDestination() {
+        MoveState m = officeToTablet(10000, false);
+        m.sending();
+        m.sent(true, "", "new-dispatch");
+        assertTrue(m.canPollStatus());
+        assertFalse(m.reportStart(m.moveId, "old-dispatch", "started"));
+        assertTrue(m.reportStart(m.moveId, "new-dispatch", "started"));
+    }
+
+    @Test public void refusalIsHandledOnceAndOnlyResumesAnAuthorizedCurrentSource() {
+        MoveState m = localTransfer();
+        m.sending();
+        assertTrue(m.sent(false, "busy"));
+        assertFalse(m.sent(false, "busy"));
+        assertFalse(m.mayRestore(false, true));
+        assertFalse(m.mayRestore(true, false));
+        assertTrue(m.mayRestore(true, true));
+        m.retry();
+        m.sent(false, "busy");
+        assertFalse(m.mayRestore(true, true));
+        MoveState uncertain = localTransfer();
+        uncertain.sending();
+        uncertain.sent(false, "unreachable");
+        assertFalse(uncertain.mayRestore(true, true));
+    }
+
     @Test public void lateStartMustBelongToThisMoveAndAttempt() {
         MoveState m = officeToTablet(0, false);
         m.sending();
@@ -224,9 +397,10 @@ public class MoveStateTest {
         // Both moves carry it in the activity: the hand-off (QueueVerbs) and the relay (startOnScreen + pauseScreen).
         String src = activity();
         assertTrue(src.contains("QueueVerbs.handOff(this, id, media, justItem, moveId,"));
-        assertTrue(src.contains("pauseScreen(from, moveId, id, label);"));
+        int pauseAt = src.indexOf("!source.pause(current)");
+        assertTrue(pauseAt > 0 && src.indexOf("source.send(request, rate, current)", pauseAt) > pauseAt);
         assertTrue(src.contains("request = ScreenCommands.moveLoad(request, moveId, moveFrom, moveFromName, title, art);"));
-        assertTrue(src.contains("ScreenCommands.movePause(device, moveId, toId, toName)"));
+        assertFalse(src.contains("moveReport(c, m)"));
         String verbs = new String(Files.readAllBytes(Paths.get(SRC + "QueueVerbs.java")), StandardCharsets.UTF_8);
         assertTrue(verbs.contains("ScreenCommands.moveLoad(ScreenCommands.handedOff("));
     }
@@ -275,7 +449,7 @@ public class MoveStateTest {
     /** After a Move tap the view is the target's at once, in the same turn: never the old device's header. */
     @Test public void nowPlayingNeverShowsTheSourcesHeaderAfterAMoveTap() throws Exception {
         String src = activity();
-        String body = between(src, "private void move(DeviceSurface.Act act,", "private void pauseScreen(String device, String moveId, String toId, String toName)");
+        String body = between(src, "private void move(DeviceSurface.Act act,", "private MoveSource moveSource(");
         for (String act : new String[] { "case HAND_OFF:", "case RELAY:" }) {
             String c = between(body, act, "return;\n            }");
             int view = c.indexOf("switchTo(id, label, snapshot);");

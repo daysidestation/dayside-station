@@ -77,6 +77,11 @@ final class NowPlayingFrame {
     /** An episode's context line under the media. */
     static final int GAP_UNDER_MEDIA_DP = 12;
 
+    /** Stacked audio already reserves the status slot above the bar. */
+    static int seekMarginDp(boolean stackedAudio, boolean overlay, int overlayMargin) {
+        return stackedAudio ? 0 : overlay ? overlayMargin : GAP_STATUS_DP;
+    }
+
     // ── touch targets (dp) ──
 
     /** Every tappable element, the course and season lines included. */
