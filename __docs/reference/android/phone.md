@@ -7,8 +7,7 @@ routes (which the phone registers and serves to nobody), settings and the fleet 
 `__docs/reference/android/README.md`; the web view and its page bridge are in
 `__docs/reference/android/kiosk.md`.
 
-Build 49 was observed on Android 17 with Apex as the active launcher. Build 50 is
-a signed debug checkpoint for testing the upgrade with a private draft. The acceptance
+The acceptance
 runbook records setup and actual use separately for each launcher and identifies
 which steps need the paired web and backend build, a physical fixture, or another
 person. See [phone acceptance](../../runbooks/android/phone-acceptance.md).
@@ -29,7 +28,7 @@ under "What the phone does not have".
 
 The home is laid out by the [design system](design-system.md): a bottom bar on a phone and
 a navigation rail from 600 dp up (the tablet in either orientation), Continue
-listening as a shelf of covers with Show all, rows and shortcuts in grids whose column count
+as a paged grid of cards, rows and shortcuts in grids whose column count
 follows the window, and sheets that become centred dialogs on a wide screen.
 
 The app icon opens setup. The app's name where Android shows it (the launcher,
@@ -372,8 +371,7 @@ build. A duplicate id is left out and reported; the payload still starts.
 |---|---|---|
 | GET | `/bookmarks` | `{bookmarks: [{id, label, icon, path, uri}], problems: [...]}` |
 
-The phone has two, Media and Call. Feed was removed at the owner's word: its
-bookmark, its action and its place among the shortcuts and widget buttons.
+The phone has two, Media and Call.
 
 ## `one-tap-actions`
 
@@ -524,8 +522,8 @@ files there unowned; delete them by hand.
 
 ### "On my way" (a placeholder)
 
-`actions.8: "omw|On my way|bolt|location:share"`. The owner asked for the slot
-now and the feature later. The action is listed everywhere an action can be placed
+`actions.8: "omw|On my way|bolt|location:share"`. The slot exists
+before the feature. The action is listed everywhere an action can be placed
 (the action list, the long-press and tile lists if its id is added to them, the
 one-action button's chooser, and the car list), and a tap answers "Location
 sharing is not built yet" and nothing more: no request is sent, nothing is
@@ -591,9 +589,7 @@ Play on reads, off the main thread, 6 s) and replaces both the chooser's list an
 cache with it: a renamed speaker takes its new name, a removed one goes, a new one
 appears. A destination list already open is not redrawn under the finger: the next open
 shows the new list, and a pick from the open one is checked against it (a speaker that
-left the list picks This phone; `WidgetTarget.pickable`). The cache is only a first paint;
-before this it was refreshed only when Browse's Play on picker opened, so an old phone
-could list a speaker under a name it no longer had. If the read does not answer, the
+left the list picks This phone; `WidgetTarget.pickable`). The cache is only a first paint. If the read does not answer, the
 cached list stays. Its list is **This phone** (checked by default), then each speaker by
 name; a speaker whose session read answers 503 or 404 is marked **Off** (still listed);
 the speakers are read in parallel within 3 s and an open list is redrawn once, after
@@ -720,11 +716,10 @@ staging and placement.
 
 ## `media-service`
 
-Native audio playback of household media: lock-screen and headset controls, a media
-notification, and browsing from a car. The car and the library browse stay audio only.
-Video is a third kind of item (a film, an episode or a clip) that the payload now
-resolves and the shell queues; it is shown in Now playing once the video stage lands
-(phone video plan, Phase A), and nowhere else yet.
+Native playback of household media: lock-screen and headset controls, a media
+notification, and browsing from a car. Video is a third kind of item beside music and spoken
+word (a film, an episode or a clip): the phone's search and library list it, and Now playing
+shows it. The car stays audio only.
 
 **Video items.** `QueueMapper` accepts `audio`, `video` and `hls_video`; any other
 media type (`dash_video`, a web view) is still not playable. A `Track` carries `video`,
@@ -732,14 +727,13 @@ media type (`dash_video`, a web view) is still not playable. A `Track` carries `
 MIME type `application/x-mpegURL`, a progressive `video` none (the player infers it
 from the URL). The shell sets it on the `MediaItem`
 (`media3-exoplayer-hls`) and marks the item with the `video` extra. A container is asked
-for with `profile=audio-only` first, exactly as before, and only its audio is mapped (a clip
+for with `profile=audio-only` first, and only its audio is mapped (a clip
 among songs is left out); the unfiltered queue is asked only when that holds nothing audible
 or is not found (a show's episodes), and when it cannot be had the original answer stands.
-A resolve request with `video: true` asks the unfiltered queue directly and keeps video
-(Phase B passes it from the library kind). Known gap until then: a show whose audio-only
-answer has extras but not the episodes plays only the extras. The saved queue keeps each
+A resolve request with `video: true`, or for an id a video level listed, asks the unfiltered
+queue directly and keeps video. The saved queue keeps each
 item's `vd` and `mime`, so a restored HLS item still plays and is still known to be video.
-**A restored item is the same item** (`QualityFields`, phone 361): the saved queue also keeps
+**A restored item is the same item** (`QualityFields`): the saved queue also keeps
 the quality it played at (`q`, absent for Auto), its quality request and rungs (`qr`, `qo`),
 the answer's own address, MIME and stream flag (`au`, `am`, `as`) and a stream request
 without its session (`sr`). A restored video at Audio only or a rung is planned again from
@@ -789,7 +783,7 @@ queue-add event's `kind` follows the same rule. What it changes:
   or a 30-second clip), `KeepStore.autoKeep(video, ...)` returns without asking home, and
   Now playing's item sheet has no Keep row for a video (`MediaKind.keepable`,
   `KeepRules.mayKeep`; the words `KeepRules.VIDEO_NOT_KEPT` are for a path that reaches the
-  store anyway). Browse rows take no keep until the library shows video (Phase B).
+  store anyway).
 - **Audio attributes** (`AudioKind`): the player's content type is `MOVIE` while a video is
   current and `MUSIC` otherwise, set on each item transition only when it changes; usage
   stays `MEDIA` and focus handling stays on. (A spike found playback is the same with
@@ -911,8 +905,8 @@ queue-add event's `kind` follows the same rule. What it changes:
     unless a `phone-emulator` (or `tablet-emulator`) entry is added to `devices.yml`. The
     phone configures no `api:` action; one would reach its route as the emulator;
   - bookmarks, notifications and car actions call no backend route of their own.
-  Why: from 2026-11-27 an emulator on a laptop sent `fleet:phone` and `phone-` session ids, so its
-  plays (the owner's book among them) read as a second engine playing beside the owner's phone.
+  Why: an emulator that sent `fleet:phone` and `phone-` session ids had its plays read as a second
+  engine playing beside the owner's phone.
   `ProgressGuard` is the other switch, and stops more: in a debuggable build only it keeps the
   player from handing the payload any position at all (`noProgress` true in the `dayside.player`
   prefs, or the file `files/noprogress`); a release build ignores both.
@@ -925,7 +919,7 @@ queue-add event's `kind` follows the same rule. What it changes:
   `COMMAND_SET_VIDEO_SURFACE`. It is cleared (`clearVideoSurfaceView`) in `disconnect()` before the
   controller is released (so `onStop` detaches it; the item goes on playing as audio), and when the
   item stops being a video or the target becomes a screen. A surface binds to one controller at a
-  time. A rotation no longer recreates Now playing (see **Landscape and fullscreen**), but a
+  time. A rotation does not recreate Now playing (see **Landscape and fullscreen**), but a
   recreation for another reason (process death) builds a new activity and controller, so the new
   surface attaches again after each connect. If the first-frame event is missed, a poster over a playing, sized video
   gives way after 2 s (`VideoStage.ASSUME_FRAME_MS`).
@@ -938,7 +932,7 @@ queue-add event's `kind` follows the same rule. What it changes:
 A scripture chapter, a General Conference talk, a poem or a hymn plays on the phone (and the
 tablet) with its text in Now playing: the text follows the reading, a tap plays from a
 block, and the text is there offline, in search, in the library, in the car's lists and when a
-screen is the target (ops:docs/superpowers/specs/2026-12-01-phone-readalong-design.md; home's
+screen is the target (home's
 side is `__docs/reference/media/media-app-technical.md` §2.12 **Text routes**). School
 companions are not played here: a chapter that is also part of a child's companion plays as
 any chapter and earns no school credit (spec 13).
@@ -1144,8 +1138,8 @@ book is a page with a **number grid** of chapters (`ChapterGrid`: 56 dp cells, f
 to 90 %, ringed while started; a cell plays that chapter with the rest of the book queued after
 it). A conference lists its talks (under session headings only when home sends `session`); a tap
 plays the talk with the rest of the conference queued. Hymns are rows "5 · High on the Mountain
-Top · 4 min" under a **Hymn number** field (now the songbook's search field, below) that scrolls to the typed number, loading later pages
-as needed (`HymnNumber`); a hymn plays alone. **Songbooks** (2026-12-15): the Hymns & Songs
+Top · 4 min" under a **Hymn number** field (the songbook's search field, below) that scrolls to the typed number, loading later pages
+as needed (`HymnNumber`); a hymn plays alone. **Songbooks**: the Hymns & Songs
 shelf lists its songbooks (`singalong:hymn`, `singalong:primary`, `singalong:sacred`) as albums,
 and a songbook opens as one: its cover once in the header, the Hymn number field under it, and
 its songs as one compact line each in home's order (number order), the number column being the
@@ -1157,7 +1151,7 @@ There is no version picker: home's default text and recording per volume. Offlin
 lists what is kept, the text among it under the Read along heading (`Lookup.offlineLibrary`),
 and a kept text collection opens from the phone when its level was never read.
 
-**Play from the start on a screen.** The screen chosen on the Play button gets it, from the long-press and from the ⋮ menu: Browse hands Now playing `Starting.EXTRA_AT` (0 = from the start), and the load carries `startSeconds` (`ScreenCommands.startingAt`: only the place, none of a hand-off's replace, speed or pause). Without a place the screen resumes where home says the item was left. The ⋮ "Play from the start" used to start on this phone whatever screen was chosen.
+**Play from the start on a screen.** The screen chosen on the Play button gets it, from the long-press and from the ⋮ menu: Browse hands Now playing `Starting.EXTRA_AT` (0 = from the start), and the load carries `startSeconds` (`ScreenCommands.startingAt`: only the place, none of a hand-off's replace, speed or pause). Without a place the screen resumes where home says the item was left.
 
 **Search** (spec 10; `Lookup.groups`, `TextRows`, `StreamedSearch`). The phone's `lookup` is one
 streamed request to home, `GET /api/v1/content/query/search/stream` with
@@ -1297,7 +1291,7 @@ targets are Media3 sessions behind one `MediaController` (see **The device surfa
 
 | Piece | Installed (shell half) | Payload |
 |---|---|---|
-| `NowPlayingActivity` (not exported) | Laid out after Plexamp (ops:docs/superpowers/specs/2026-11-26-phone-player-parity-design.md). Top: the device header (close, the target pill: its kind icon, its name and what it is doing, then search, or for a screen the **D-pad** toggle in search's place; a tap anywhere on the pill switches; see **The device surface**). The **stage** holds the media, full bleed straight under the header (the cover square, a video or its still at its own shape; swipe it left for next, right for previous, with a haptic tick), or the **lyrics** or the **queue** in its place (Back returns to the cover). Under it the **context block**, start-aligned at the page margin for every kind: music's title (bold), artist and album (year), then the audio quality ("FLAC · 24-bit · 96 kHz", "MP3 · 256 kbps · 44.1 kHz") when the backend knows it; a film's title and "1990 · 1 h 43 min"; an episode's course, title and place; a book's part, book and author (see **The frame (2026-12-11)** below). Then the status line. Then the **control zone**: the **seek bar is the track's loudness** (Plex's analysis, as bars; a plain line when there is none), played in ink and the rest in the line's grey, with faint round-time ticks on it and one row of times under it: "1:06" on the left and "−2:31" on the right ("−2:31 at 2×" off 1×). One transport row: previous, play/pause in a disc of the app's accent, next (hidden, its place kept, when nothing follows); an item of 20 minutes or more adds back 10 / forward 10 at its ends. One icon row: queue, lyrics (enabled only when the track has lyrics), shuffle, ⋮ (the item sheet: Sleep timer, Progress bar for a book with chapters, Keep on this phone or its state, Crossfade on this phone, Stop; then Clear queue and Remove from this phone; the queue itself is in sections, see **The queue** below), repeat. For a screen the zone's other face is the D-pad, in the same box; the header's toggle (an icon: the D-pad, or the play mark while the pad is up) chooses the face, and Vol − / Vol + show under the context block while the pad is up (see **The device surface**). A long item or a video (a book, a talk, a course, a film: `MediaKind.controls`, not a text item) has no repeat, lyrics or crossfade, and its bottom row is **Queue · 2× · Quality · More**, Quality only where it can change (see **The frame (2026-12-11)**). The seek bar of an item of 10 minutes or more shows a time scale while it is touched (see **The seek bar's time scale**). The page and the status bar take a subtle tint of the cover's colour (at most 12 %); the controls keep the app's own colours. With a screen or speaker as the target the volume keys set its session volume and show the level for a moment. The status line shows only when something is wrong, a press was answered (the D-pad, power, volume), or a sleep timer is set. A control is enabled only when the target's player makes its command available. It opens as a sheet rising from the bottom, and the down chevron, Back or a **swipe down** drops it. The swipe starts anywhere (the cover, the titles, empty space) except a control that drags by itself (the seek bar, a queue row's handle, the D-pad); on the queue, lyrics or chapters it starts only while that list is at its top, so scrolling back up a list never closes the player. The page collapses into the mini player under the finger, with the screen below showing through (Android 11+): let go past 30 % of the way, or with a fast downward fling, and it completes; short of that it springs back. A tap on the mini player runs the reverse (see **Minimize/maximize** in design-system.md). Sideways on the cover still skips (`DismissGesture`). The name opens the target picker (the bottom sheet described under **Lookup and browse**), which says what each player is doing (Off, Nothing playing, the title); off players are folded under **Off · N** and can't be picked. A screen with nothing on it shows **Play something on <screen>** in the stage: Continue listening and your playlists, one tap starting it there (the payload's `screen-command` `load`, i.e. `GET /api/v1/device/<id>/load?play|queue=…&deferredRetry=0`, as the web's Play on). An off screen offers this phone or another screen instead. While the start panel is up (nothing loaded) the deck keeps only its title (none at all for a ready screen, whose header already says Ready) and a status repeating the title is hidden; on this phone or a speaker the empty seek row, transport and icon row are hidden too, so the panel has their height, while a screen's control zone keeps its height and turns to the D-pad. A failure or a volume change still shows its line. **Chapters** (a long item whose chapters the backend or the kept copy knows): a line under the album (with the bar on the chapter, "Canto 7 of 33 · 2 h 46 min left in book"; on the whole book "Chapter 4 of 12 · 9 min left in chapter", or "4/12 · The Return · 9 min left" for a named one; time left at 1×, whatever the speed (see **Time left** under Lookup and browse); the line's place is kept while the chapters are asked for and goes when the answer is none, and a tap opens the list), the seek bar on the current chapter or, by choice, the whole book with chapter notches only when they are 24 dp apart (see **The seek bar's time scale**; numbered in the press-and-hold zoom), a **chapter rail** under a chapter-scoped bar (`ChapterRail`, `ChapterRailView`: one small segment per chapter, a rounded rectangle 6 dp tall and at least 8 dp wide with a 2 dp radius (wider than tall, so never a pill), all the same width, finished ones filled at 70 % ink, the current one in the accent, the rest outlined; chapters too many for 8 dp segments with 3 dp gaps at the rail's width are grouped by the smallest number that fits (on a phone's rail of about 267 dp, 24 segments fit: Paradise's 33 cantos go two to a segment in 17 segments, 45 chapters two in 23, 242 chapters eleven in 22), and the highlight always rests on exactly the one segment holding the current chapter, sliding over 200 ms when that segment changes; a plain tap on another segment goes to its first chapter with a haptic tick, a tap on the current one does nothing (a grouped rail never jumps back to its group's start); **press and slide scrubs**: past the touch slop the finger's x maps linearly across each segment to the chapters it holds (`ChapterRail.Layout.chapterAt`), so a grouped rail still reaches every chapter (Paradise's even cantos too), with a tick per chapter, the highlight following the finger's segment and the description saying the chapter under it, and the release goes to that chapter (past either end of the rail is the first or last chapter; a release far off the rail does nothing); TalkBack reads "Chapter 24 of 33" and offers **Previous chapter** and **Next chapter**, and a double-tap is Next chapter (none on the last chapter); hidden in Whole book mode, its place kept while the chapters are asked for), Next / Previous by chapter (Previous restarts the chapter when more than 3 s in), the queue's place shows **Chapters · N** for a single-file book (number, name, length; a tap goes there), the sleep timer offers **End of chapter** (pauses at that chapter's end, fading over its last minute), and the session subtitle names the chapter (notification, lock screen, Android Auto). No chapters means none of this shows | Opens it on a `media/now-playing?target=` link (a `player:` action); `track-levels`, `track-lyrics` and `track-chapters` read `GET /api/v1/track/levels/<source>/<id>?samples=N`, `GET /api/v1/track/lyrics/<source>/<id>` and `GET /api/v1/track/chapters/<source>/<id>` (chapters: without home, the ones kept with the track, then the ones seen this session) (none, or an older backend's 404, is "none": the strip is a line and the button is off) |
+| `NowPlayingActivity` (not exported) | Laid out after Plexamp (ops:docs/superpowers/specs/2026-11-26-phone-player-parity-design.md). Top: the device header (close, the target pill: its kind icon, its name and what it is doing, then search, or for a screen the **D-pad** toggle in search's place; a tap anywhere on the pill switches; see **The device surface**). The **stage** holds the media, full bleed straight under the header (the cover square, a video or its still at its own shape; swipe it left for next, right for previous, with a haptic tick), or the **lyrics** or the **queue** in its place (Back returns to the cover). Under it the **context block**, start-aligned at the page margin for every kind: music's title (bold), artist and album (year), then the audio quality ("FLAC · 24-bit · 96 kHz", "MP3 · 256 kbps · 44.1 kHz") when the backend knows it; a film's title and "1990 · 1 h 43 min"; an episode's course, title and place; a book's part, book and author (see **The frame** below). Then the status line. Then the **control zone**: the **seek bar is the track's loudness** (Plex's analysis, as bars; a plain line when there is none), played in ink and the rest in the line's grey, with faint round-time ticks on it and one row of times under it: "1:06" on the left and "−2:31" on the right ("−2:31 at 2×" off 1×). One transport row: previous, play/pause in a disc of the app's accent, next (hidden, its place kept, when nothing follows); an item of 20 minutes or more adds back 10 / forward 10 at its ends. One icon row: queue, lyrics (enabled only when the track has lyrics), shuffle, ⋮ (the item sheet: Sleep timer, Progress bar for a book with chapters, Keep on this phone or its state, Crossfade on this phone, Stop; then Clear queue and Remove from this phone; the queue itself is in sections, see **The queue** below), repeat. For a screen the zone's other face is the D-pad, in the same box; the header's toggle (an icon: the D-pad, or the play mark while the pad is up) chooses the face, and Vol − / Vol + show under the context block while the pad is up (see **The device surface**). A long item or a video (a book, a talk, a course, a film: `MediaKind.controls`, not a text item) has no repeat, lyrics or crossfade, and its bottom row is **Queue · 2× · Quality · More**, Quality only where it can change (see **The frame**). The seek bar of an item of 10 minutes or more shows a time scale while it is touched (see **The seek bar's time scale**). The page and the status bar take a subtle tint of the cover's colour (at most 12 %); the controls keep the app's own colours. With a screen or speaker as the target the volume keys set its session volume and show the level for a moment. The status line shows only when something is wrong, a press was answered (the D-pad, power, volume), or a sleep timer is set. A control is enabled only when the target's player makes its command available. It opens as a sheet rising from the bottom, and the down chevron, Back or a **swipe down** drops it. The swipe starts anywhere (the cover, the titles, empty space) except a control that drags by itself (the seek bar, a queue row's handle, the D-pad); on the queue, lyrics or chapters it starts only while that list is at its top, so scrolling back up a list never closes the player. The page collapses into the mini player under the finger, with the screen below showing through (Android 11+): let go past 30 % of the way, or with a fast downward fling, and it completes; short of that it springs back. A tap on the mini player runs the reverse (see **Minimize/maximize** in design-system.md). Sideways on the cover still skips (`DismissGesture`). The name opens the target picker (the bottom sheet described under **Lookup and browse**), which says what each player is doing (Off, Nothing playing, the title); off players are folded under **Off · N** and can't be picked. A screen with nothing on it shows **Play something on <screen>** in the stage: Continue listening and your playlists, one tap starting it there (the payload's `screen-command` `load`, i.e. `GET /api/v1/device/<id>/load?play|queue=…&deferredRetry=0`, as the web's Play on). An off screen offers this phone or another screen instead. While the start panel is up (nothing loaded) the deck keeps only its title (none at all for a ready screen, whose header already says Ready) and a status repeating the title is hidden; on this phone or a speaker the empty seek row, transport and icon row are hidden too, so the panel has their height, while a screen's control zone keeps its height and turns to the D-pad. A failure or a volume change still shows its line. **Chapters** (a long item whose chapters the backend or the kept copy knows): a line under the album (with the bar on the chapter, "Canto 7 of 33 · 2 h 46 min left in book"; on the whole book "Chapter 4 of 12 · 9 min left in chapter", or "4/12 · The Return · 9 min left" for a named one; time left at 1×, whatever the speed (see **Time left** under Lookup and browse); the line's place is kept while the chapters are asked for and goes when the answer is none, and a tap opens the list), the seek bar on the current chapter or, by choice, the whole book with chapter notches only when they are 24 dp apart (see **The seek bar's time scale**; numbered in the press-and-hold zoom), a **chapter rail** under a chapter-scoped bar (`ChapterRail`, `ChapterRailView`: one small segment per chapter, a rounded rectangle 6 dp tall and at least 8 dp wide with a 2 dp radius (wider than tall, so never a pill), all the same width, finished ones filled at 70 % ink, the current one in the accent, the rest outlined; chapters too many for 8 dp segments with 3 dp gaps at the rail's width are grouped by the smallest number that fits (on a phone's rail of about 267 dp, 24 segments fit: Paradise's 33 cantos go two to a segment in 17 segments, 45 chapters two in 23, 242 chapters eleven in 22), and the highlight always rests on exactly the one segment holding the current chapter, sliding over 200 ms when that segment changes; a plain tap on another segment goes to its first chapter with a haptic tick, a tap on the current one does nothing (a grouped rail never jumps back to its group's start); **press and slide scrubs**: past the touch slop the finger's x maps linearly across each segment to the chapters it holds (`ChapterRail.Layout.chapterAt`), so a grouped rail still reaches every chapter (Paradise's even cantos too), with a tick per chapter, the highlight following the finger's segment and the description saying the chapter under it, and the release goes to that chapter (past either end of the rail is the first or last chapter; a release far off the rail does nothing); TalkBack reads "Chapter 24 of 33" and offers **Previous chapter** and **Next chapter**, and a double-tap is Next chapter (none on the last chapter); hidden in Whole book mode, its place kept while the chapters are asked for), Next / Previous by chapter (Previous restarts the chapter when more than 3 s in), the queue's place shows **Chapters · N** for a single-file book (number, name, length; a tap goes there), the sleep timer offers **End of chapter** (pauses at that chapter's end, fading over its last minute), and the session subtitle names the chapter (notification, lock screen, Android Auto). No chapters means none of this shows | Opens it on a `media/now-playing?target=` link (a `player:` action); `track-levels`, `track-lyrics` and `track-chapters` read `GET /api/v1/track/levels/<source>/<id>?samples=N`, `GET /api/v1/track/lyrics/<source>/<id>` and `GET /api/v1/track/chapters/<source>/<id>` (chapters: without home, the ones kept with the track, then the ones seen this session) (none, or an older backend's 404, is "none": the strip is a line and the button is off) |
 | `RemoteControlService`, a Media3 `MediaSessionService` (not exported, session id `screen-remote`) | A second session beside `DaysideMediaService`, holding a `ScreenPlayer`. Its notification and lock-screen card drive the screen; it reports remote playback (0–100), so the phone's volume keys set the screen's volume while it is the active session | — |
 | `ScreenPlayer`, a `SimpleBasePlayer` | The screen's snapshot as a Media3 player: its queue by `queueItemId`, its position carried forward while it plays. Every call becomes one command (`ScreenCommands`); its future completes after the session is read again, so the controls settle on what the screen did | `screens`, `screen-session`, `screen-command` (`ScreenRemote`): `GET /api/v1/device/config`, `GET /api/v1/device/<id>/session`, and the transport, queue, shuffle, repeat and volume routes of `__docs/reference/media/media-app-technical.md` §4 |
 
@@ -1309,14 +1303,14 @@ lyrics, the queue) clips to its own box. A hand-off from this phone to a screen 
 playback here** after a Switch pick, or the queue's **Move to…**) shows the handed item starting there until the screen reports an
 item, or until the command's budget (`PlayBudget.SCREEN_MS` + 1 s) runs out; a refusal says why
 in the status line. A Move (the bottom row's WHERE) holds that frame by its own rule instead: see **A Move in
-progress (2026-12-11)**. The queue snackbar on Now playing sits above the transport (deck, strip
+progress**. The queue snackbar on Now playing sits above the transport (deck, strip
 or the text stage's compact transport: `QueueSnackbar.Anchor`), its Undo takes a tap only
 (a swipe across it does nothing), and a new source that replaced the item just handed to a
 screen offers no Undo. Shuffle on a hub speaker (`config.locked` has `shuffle`) stays dimmed,
 and a tap says why in the status line: the hub cannot reshuffle what it plays; start the
 playlist again with Shuffle.
 
-**A start on a screen holds "Starting on <screen>…" until the screen reports the item (CU-14ymvzxfja2).**
+**A start on a screen holds "Starting on <screen>…" until the screen reports the item.**
 A screen that keeps playing what it played before the tap has not taken the start: `Starting.landed` never counts
 "playing for a while" as landing for a screen (only for this phone); the screen has to hold the tapped id, change its
 item after the tap, or carry its name. While the old item plays on, the line adds what is playing there
@@ -1327,8 +1321,8 @@ command handler is mounted; home refuses without waiting for the ack) reads "<sc
 Open the app there.", `DEVICE_OFFLINE` "<screen> is off", `DEVICE_REFUSED` "<screen> refused it"; a sentence home
 wrote for a person still wins.
 
-**Play anyway and "Replace it?" (CU-14ymvzxfja2; owner decisions: a fingerprint is required, the override lasts until
-that video ends or is replaced, ask "Replace it?" before interrupting).** The phone only asks; home and the screen
+**Play anyway and "Replace it?" (a fingerprint is required, and the override lasts until
+that video ends or is replaced).** The phone only asks; home and the screen
 decide (`fitness/fingerprint-unlock.md`, "Play anyway").
 - *Replace it?* `NowPlayingActivity.startOnScreen` (any start that is not a Move, and not a hub speaker, whose own start
   already asks) sends the load with `askIfBusy` (`ScreenCommands.askingIfBusy`; the payload adds `ifBusy=ask`). A screen
@@ -1358,8 +1352,7 @@ show rolls into the next season. Search results, Continue watching's Play on… 
 season page all take this path. With no answer within 3 s the load goes as it was.
 
 **The context line.** In the context block, here and on a screen, an episode's context line
-names the show first, then the season and the episode, whenever there is a parent or grandparent
-(phone 381: the living room TV's "Log Fireplace" said "Season 1 · Episode 2 of 11" with no show):
+names the show first, then the season and the episode, whenever there is a parent or grandparent:
 "Ambient · Season 1 · Episode 2 of 11 ›". A season named only by its number collapses into the
 episode, "Ambient · S1 E2 of 11 ›", when that fits the line whole (measured with the line's paint at
 its width, the window's inside the margins before layout); otherwise the long form, with the show's
@@ -1377,9 +1370,7 @@ screen's session snapshot (`currentItem.showId` / `seasonId`, with `showTitle` /
 `seasonTitle`: `ShowContext`, passed from `ScreenPlayer` to Now playing as the `context`
 session extra), and on this phone the track's `context` (the payload's `Series.context`, from
 the `/queue` or `/play` item's `showId` / `seasonId` and their titles, carried as the media
-item extra `showContext` and saved with the queue). Until 2026-12-11 two chips under the block
-("How to Talk to Kids ›", "Finlayson-Fife Courses ›") did this; they repeated the two lines
-above them and were removed.
+item extra `showContext` and saved with the queue).
 
 **Shuffle.** An episode (an item with a show or series context, here or on a screen) is
 watched in order and has no shuffle at all (`ShuffleControl`: `Slot.NONE`). Music keeps
@@ -1391,7 +1382,7 @@ the existing session command (`screen-command shuffle`: `PUT
 the row says there is nothing to shuffle. A speaker's snapshot read again between its heartbeats (the same
 `meta.updatedAt`, state, item and position) does not re-base the position (`ScreenSnapshot.sameReport`).
 
-### The frame (2026-12-11, second round)
+### The frame
 
 Now playing looks the same for every kind of item, on this phone and on a screen it controls: a flat
 header, the media full bleed under it, the context block, the bar, the transport and the bottom row,
@@ -1400,8 +1391,7 @@ the rows of each kind with the space above each row.
 
 #### What, how, where: one entry point each (the A to E model)
 
-Everything on the page belongs to one of five concerns, and each has exactly one way in
-(owner-approved brief, 2026-12-11):
+Everything on the page belongs to one of five concerns, and each has exactly one way in:
 
 | | Concern | What it covers | Its one entry point |
 |---|---|---|---|
@@ -1413,7 +1403,7 @@ Everything on the page belongs to one of five concerns, and each has exactly one
 
 - A view pick never moves anything, and a move pick never only changes the view
   (`DeviceSurface.act`: `Picker.VIEW` gives `SHOW` or nothing; `Picker.MOVE` gives `HAND_OFF`, `PULL`
-  or `RELAY`, never `SHOW`). The old "Move playback here / Just control it" question is gone everywhere.
+  or `RELAY`, never `SHOW`).
 - The header's view decides where search starts: ⋮'s **Search on Office Screen** while it shows a
   screen, the ordinary search on this phone.
 - With no session there is no WHERE chip and no C controls; the view switcher still works.
@@ -1430,9 +1420,8 @@ no close chevron (Back and the swipe down close Now playing), no search icon (se
 A tap on the switcher opens the device list titled **Show what's playing on** (`TargetPicker`,
 `TargetPicker.Purpose`): the same tiles and the same order as Move (`PickerOrder`: the device in view
 first, then playing, then paused, then idle), the device in view checked. A pick only switches the
-view (`device.view`): nothing moves, stops or is asked. Since phone 381 the header opens nothing else;
-the device sheet it opened on a screen (Stop and go home, power, volume, Move, Show another device) is
-gone, its rows now ⋮'s. Two long presses remain on
+view (`device.view`): nothing moves, stops or is asked. The header opens nothing else; what can be
+done to the device (Stop and go home, power, volume) is in ⋮. Two long presses remain on
 Now playing: Next (stop after this) and either volume button (the screen's Sound sheet).
 
 #### The bottom row and WHERE
@@ -1456,10 +1445,10 @@ It asks first only when the move would take a busy hub speaker from someone (`De
 `SpeakerBusy`'s rule): a snackbar "Kitchen is already playing" with **Move here anyway**. Nothing else
 asks. The source is paused, not stopped: it keeps its queue and place.
 
-#### A Move in progress (2026-12-11)
+#### A Move in progress
 
-A Move from the office screen to the tablet took about 21 s before the video showed, and nothing on any
-surface said a transfer was happening. Slowness is accepted; every surface reacts at once. The phone's side
+A Move from one screen to another can take about 20 s before the video shows. Slowness is accepted;
+every surface reacts at once. The phone's side
 is `MoveState` (pure, its clock passed in) for `HAND_OFF` and `RELAY` (a pull to this phone plays here and
 needs none):
 
@@ -1505,7 +1494,7 @@ needs none):
 
 #### More (⋮)
 
-Every action for the device in view, in the owner's order (phone 381; `NowPlayingFrame.moreRows(More)`):
+Every action for the device in view, in this order (`NowPlayingFrame.moreRows(More)`):
 **Stop and go home on <screen>** (screens only, always first there), **Turn off <screen>…** (a screen
 with power; it confirms, naming the screen), **Volume down** / **Volume up** (where home steps its
 volume, or a speaker's session), **Quality** (when it can be chosen and the bottom row does not already
@@ -1522,8 +1511,7 @@ header's) and never moves (the bottom row's Move); each action has one place
 The header; the media, straight under it with no gap; the leftover; the context block; the bar and its
 times; the transport; the bottom row. The stack from the block down is anchored to the bottom of the
 screen for thumb reach; the leftover height goes between the media and the block, never between the
-block and the bar (`NowPlayingFrame.rows`; on phone 366 about 70 dp sat empty between the episode line
-and the bar). The rows of each kind:
+block and the bar (`NowPlayingFrame.rows`). The rows of each kind:
 
 - a film: header, media, leftover (status at its foot), +16 title, detail, +8 bar, times, +16
   transport, +24 bottom row;
@@ -1539,10 +1527,10 @@ The status line is not a row of the stack: it sits over the foot of the leftover
 asserts the block meets the bar at 8 dp with no row between. The text stage in one column (a read-along) has its
 own compact transport at the stage's foot and no leftover, so there the line is the compact transport's: one 13 sp
 line straight under the text's times, taking room only while it has words (`NowPlayingFrame.statusPlace`,
-`CompactTransport.setStatus`); phone 369 had it laid over the stage's foot, on the play button. The line never
+`CompactTransport.setStatus`). The line never
 intersects the transport row in any frame (`NowPlayingFrameTest.theStatusLineNeverCoversTheTransport`). The frame
 log (`np.frame`) names the text stage and its transport (`text`, `text transport`) and leaves out a stage view
-fading out (369 logged the cover, `media 86+360`, under the text fading in).
+fading out.
 
 #### The media: full bleed, the baked-in border cropped
 
@@ -1566,7 +1554,7 @@ each part's top and height in dp at the first draw and 2 s later (`settled`); `n
 part whose top or height changes with no touch in the last second (the status line excepted), with
 the element and the change. The number to drive to zero is the `np.layout-shift` count.
 
-#### An episode's block: parent to child (phone 370)
+#### An episode's block: parent to child
 
 Top to bottom, straight under the media:
 
@@ -1577,7 +1565,7 @@ Why Talking to Kids About Sex Is Challenging   title: 22 sp bold, 2 lines at mos
 and How This Course Will Help
 ```
 
-- **The show first** (phone 381; until then the parent only). The context line names the show, the
+- **The show first.** The context line names the show, the
   season, then the place from `SeriesLine` (the Lexicon's ordinal); see **The context line**.
 - **The section** is `TitleParts.split(title, siblings)`. When this title and at least one other in
   the queue (the screen's or this phone's timeline) share the words before " - " or ": ", those
@@ -1588,11 +1576,11 @@ and How This Course Will Help
   (`NowPlayingFrame.rows`). The activity's `placeLeftover` does it with weights alone, in one pass:
   the stage wraps the media at its own shape, the deck takes the rest, and a spacer with weight 1
   between the block and the control zone takes what the deck's rows leave. It measures nothing and
-  sets params only when the mode flips. Phone 371: the first version read the views' places and
-  sized the spacer in px, which fed back through the stage's weight and shook every frame. The context line is 12 dp under the media (`GAP_UNDER_MEDIA_DP`), and the status
+  sets params only when the mode flips. (Reading the views' places and sizing the spacer in px
+  feeds back through the stage's weight and shakes every frame.) The context line is 12 dp under the media (`GAP_UNDER_MEDIA_DP`), and the status
   line lies over the spacer's foot, 8 dp over the bar. `np.frame` logs "context", "section" and
   "title" for an episode. Other faces keep the leftover above the block.
-- **The description** (phone 371) fills that leftover. It is the episode's summary from home's
+- **The description** fills that leftover. It is the episode's summary from home's
   video about, asked once per item and never in a loop; with none, nothing shows. It sits at the
   leftover's top, 8 dp under the title, 15 sp muted, ending in an ellipsis. Its line count is what
   fits the leftover's height (its weight's, never its content's) over the status line's slot,
@@ -1603,9 +1591,6 @@ and How This Course Will Help
 - **The bottom row's WHERE chip** does not repeat the header. The header is the VIEW (whose session
   this is), so on a screen's view the chip reads **Move ▾** with the cast icon and opens the grouped
   where picker (`NowPlayingFrame.whereChipName`). This phone's own player keeps "This phone" there.
-  The other option, making the third chip Quality and moving Move into ⋮, was not taken: Move is
-  the more frequent action on a screen, and quality already has the HOW sheet and the badge on the
-  times row.
 
 A line opens its page when the block says so (`ContextBlock.contextTap`). A line left over
 from the last item while the next one starts loses its " ›" (`ContextBlock.unmarked`), so no " ›" is
@@ -1614,12 +1599,12 @@ ever shown without a page behind it. `ContextBlockTest.everyMarkedLineNavigates`
 
 #### Measures, type, colour, times, transport, speed
 
-Unchanged from the first round: one 20 dp margin; gaps on the 4 dp grid; every tappable thing at least
+One 20 dp margin; gaps on the 4 dp grid; every tappable thing at least
 48 × 48 dp; play the one 84 dp disc; the title 22 sp bold (up to three lines for a film or an episode),
 the course, episode line and names 15 sp, the year and length, the status, chapter, quality and speed
 lines 13 sp, the bottom row's labels 12 sp; every line start-aligned; the disc in the app's accent, the
 page tinted at most 12 % by night; elapsed and "−2:31 at 2×"; Next hidden (never greyed) with nothing
-after; the speed's amber mismatch line and **Retry 2×**; the speed and quality sheets as before; a
+after; the speed's amber mismatch line and **Retry 2×**; the speed and quality sheets; a
 screen that is off keeps its item with **Resume on this phone** and **Choose device**.
 
 #### The queue
@@ -1636,12 +1621,10 @@ swipe left removes with Undo. Sections: History (collapsed), **Added by you** (o
 What plays now has no row: the strip under the queue shows it with its progress and play/pause, and
 a row for it said the same thing twice (a book keeps its one row, which says its part and time left).
 
-### The media's shape (phone 371)
+### The media's shape
 
 The media box's shape comes from what is shown and the item's kind (`MediaShape`), never from the layout
-mode, and it is fixed before the picture loads. Phone 371's music page was laid out as video: the cover was
-full bleed and cropped to the window, the title was a marquee, and the album, artist and format were
-separate lines with Next missing. Full bleed (`fullBleed()`) is now `oneColumn() && MediaShape.fullBleed(content)`.
+mode, and it is fixed before the picture loads. Full bleed (`fullBleed()`) is `oneColumn() && MediaShape.fullBleed(content)`.
 
 What the stage shows (exactly one): live video (S1), a video's still on a screen's view or before the
 stream starts (S2), a cover (S3), a poster (S4), the text stage (S5), or a placeholder (S6). Only S1 and S2
@@ -1707,7 +1690,7 @@ Music, as built:
 - Under it, 12 dp down: "Album · Track 3 of 12" (14 sp muted, one line, taps to the album;
   `NowPlayingFrame.musicContext`), the classical work (12 sp caps, accent), the title (22 sp bold, two
   lines, always: a one-line title keeps the second line empty under it, `NowPlayingFrame.titleBoxLines`,
-  so a track change never moves the context line; phone 397 moved it 26 dp at six track changes), the artist (16 sp, one line, taps to the artist). The ordinal shows only when the item carries
+  so a track change never moves the context line), the artist (16 sp, one line, taps to the artist). The ordinal shows only when the item carries
   `trackNumber`; home's items do not yet, so today the line is the album alone.
 - `TitleParts.split` splits a classical movement on its own: "Piano Concerto No. 1 in E Minor, Op. 11:
   II. Romance. Larghetto" is the work over "II. Romance. Larghetto". "Song: Remix" splits only when a
@@ -1717,31 +1700,24 @@ Music, as built:
   (or a text item's Text). No device button on this phone's own player: the header is its WHERE. A screen's
   view has Move as the fourth when there are no lyrics, else ⋮'s "Move to another device". Shuffle and
   repeat that are on are tinted and carry a 4 dp dot.
-- **Phone 372 (the owner: "centered", "the cover could be larger").** The first cut gave the cover 164 dp
-  of a 328 dp width: the leftover under the words was weighted and won over the stage, and the deck was
-  measured with that weight in it. Audio in one column is now a fixed stack with no leftover anywhere: the
+- **Centred, with the largest cover that fits.** Audio in one column is a fixed stack with no leftover anywhere: the
   cover 12 dp under the header, centred; 16 dp to the context line, 4 to the work, 2 to the title, 4 to the
   artist, then a 20 dp slot (the status line, centred) to the bar. Every line is centred. The block keeps
   context + work + two title lines + artist (`NowPlayingFrame.musicStackPx`) from the first frame, its words
-  on its foot, so an absent or late line leaves room above the context line and the bar never moves (the
-  +20 dp shift). The cover's side is min(width − 32 dp, what the deck leaves), decided in the same measure
+  on its foot, so an absent or late line leaves room above the context line and the bar never moves. The cover's side is min(width − 32 dp, what the deck leaves), decided in the same measure
   pass; past the width cap the player centres, so the slack is split above the cover and under the bottom
   row. On a 360 x 780 dp phone the cover is about 227 dp. The music lines are tappable at their text's
   height, not 48 dp rows. The "settled" frame is not logged while the sheet is being dragged down.
-- **Phone 373.** The cover was still 160 dp with 34 dp and 45 dp of slack round it: the deck measured
-  inside the cover's own measure was not the deck as laid out, and other children of the stage added
-  height. Now the player's measure (`fitCover`) measures the deck as it will be laid out (no weights in
-  it), sets the cover's side (`NowPlayingFrame.coverSide`) and the stage to exactly that box, then lays out.
-  On 373's frame that is 227 dp with no slack. The block is reserved with the face it will have from the
-  first frame (by the item's kind before its names land), from the lines' real `getLineHeight()`; the
-  first draw had a 128 dp guess that shrank to 111 and moved the deck 22 dp.
+- **The measure.** The player's measure (`fitCover`) measures the deck as it will be laid out (with no
+  weights in it), sets the cover's side (`NowPlayingFrame.coverSide`) and the stage to exactly that box,
+  then lays out. The block is reserved with the face it will have from the first frame (by the item's kind
+  before its names land), from the lines' real `getLineHeight()`: a guessed height moves the deck.
 - `np.frame` names the box "cover" (not "media") for an inset picture, adds "cover square", and logs the
   music lines: context, work, title, artist.
 
-### One audio layout (phone 374)
+### One audio layout
 
-The owner, on 373's poem player: "your design abstraction is poor". The music work had been gated on
-`kind == music`, so a poem, a book, a talk or scripture fell through to the video-era layout. Now the
+The
 **presentation** decides the layout: every item without a moving picture (`!isVideo()`) has the same
 centred fixed stack, the same cover box (`fitCover`, `NowPlayingFrame.coverSide`), the same reserved block (by
 place: context, section, title, person, from the lines' real heights), the same waveform bar and the same
@@ -1757,18 +1733,16 @@ only the slots and the words. `AudioLayoutTest` is the table; an unmapped kind f
 | scripture | Queue · Speed · Text · Move | yes | book · none · chapter · none |
 | audio-only episode | Queue · Speed · Move | yes | show or course · section · episode · none |
 
-- No pill over the art: the Text badge and the lyrics badge are gone; Text is its slot, lyrics a ⋮ row.
+- No pill over the art: Text is its slot, lyrics a ⋮ row.
 - A text item opens on its cover (`TextStage.Rules.opening`); the text is opened from its slot. A talk keeps
   its own mode. A recreate with the text up still reopens it.
 - Art: the cover box shows the item's art when it has one, fitted, with a blurred fill when it is not square
-  (a tall book poster sits inside the same box); the kind's glyph only when there is none. 373's poem had
-  no `artworkUri` on the phone at all (the preloader's `cover=true` means "nothing to wait for" when there is
-  no URI), so the glyph was right for what it had; the poem's art has to come with the item from home.
+  (a tall book poster sits inside the same box); the kind's glyph only when there is none. A
+  poem's art has to come with the item from home.
 - Between items the waveform holds (`WaveformBar.hold`): the last peaks dimmed, the playhead at the start,
-  the same frame, then one swap when the next item's peaks land. Before, every skip went flat (samples
-  cleared) and back up to three times, as the detail loaded for each item the player passed.
+  the same frame, then one swap when the next item's peaks land.
 
-### Move to…'s scope and the pickers' grid (phone 374)
+### Move to…'s scope and the pickers' grid
 
 - **Scope.** Over Move to…'s devices, "Whole queue" / "Just this <item>" (the Lexicon's unit: track, poem,
   episode, lesson, chapter). Whole queue is the default and today's path (the list source from the item
@@ -1787,7 +1761,7 @@ only the slots and the words. `AudioLayoutTest` is the table; an unmapped kind f
 ### The device surface
 
 Connecting to a device and playing on it are one screen: Now playing, about one target at a
-time (ops spec 2026-12-07, phone device surface). The rules are in `DeviceSurface`; a speaker
+time. The rules are in `DeviceSurface`; a speaker
 and a screen use the same layout, and the only difference is what sits under the deck.
 
 Top to bottom: the header; the stage (the only part that takes what height is left; on a screen
@@ -1800,8 +1774,7 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   on the status line. See **The frame**.
 - **Viewing and moving.** Two pickers, never one question: the header's switcher only changes what
   this phone shows; the bottom row's WHERE (**Move to…**) moves the session and the view follows
-  (`DeviceSurface.act`). Until 2026-12-11 a pick asked **Move playback here** or **Just control it**
-  (`DeviceSurface.switchChoices`); that question and its code are gone.
+  (`DeviceSurface.act`).
 - **What a hand-off carries.** The load (`ScreenCommands.handedOff`) names the list and the
   item playing (`startItem`), and what the phone was doing with it, read before the phone
   pauses: `startSeconds` (its position, in tenths; left out at the very start), `playbackRate`
@@ -1810,10 +1783,8 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   the same rule as a speed change sent to a screen), and `paused` when the phone was paused, so
   the screen holds the item paused at that place. The payload (`ScreenRemote.load`) refuses a
   position below 0 or a speed outside 0.5 to 3, and puts them on `/device/<id>/load` as
-  `startSeconds`, `playbackRate` and `paused=1`. Before 2026-12-10 none of this was sent: a
-  lecture at 2× and 978 s started near its top at 1× on the office screen, and a paused phone
-  could not hand off at all. `queue.handoff` logs {with, paused}.
-- **Move to…** is the bottom row's WHERE only (the queue's ⋮ no longer has it).
+  `startSeconds`, `playbackRate` and `paused=1`. `queue.handoff` logs {with, paused}.
+- **Move to…** is the bottom row's WHERE only.
 - **Search on the device.** ⋮'s **Search on <name>** opens Browse's search scoped to the
   target (`BrowseActivity.searchOn`, extras `browse.on` and `browse.onName`; the field says
   "Play on <name>"). A result tapped there, or Play or Shuffle on a page opened from it, opens
@@ -1870,10 +1841,9 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
     player, `ScreenCommands.VOLUME_STEP` from its level), and are dimmed until its player
     offers volume.
 - **The toggle.** For a screen, the header's D-pad toggle is the way to change face. It is an icon
-  in a 48 dp target (phone 371; until then the words "D-pad" / "Player"): the D-pad glyph
+  in a 48 dp target: the D-pad glyph
   (`dayside_np_dpad`) while the player shows, the play mark (`dayside_np_play`) while the pad is
-  up (`NowPlayingFrame.padToggle`). TalkBack: "Show the D-pad for <name>" / "Show the player". Until 2026-12-11 this was a large two-segment
-  switch under the context block; it was removed for the toggle. A sideways swipe on the zone does the same (`ZoneSwipe`): to the left
+  up (`NowPlayingFrame.padToggle`). TalkBack: "Show the D-pad for <name>" / "Show the player". A sideways swipe on the zone does the same (`ZoneSwipe`): to the left
   for the D-pad, to the right for the player. It starts only on the zone's own background (never
   on a key: a ring key takes its touch on touch-down to repeat while held, nor on the seek bar
   or a button), is taken only once it is at least 24 dp across and twice as far across as up or
@@ -1885,9 +1855,9 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   so opening them puts the zone back to the player.
 - **The D-pad.** The pad is one ring, as on a TV remote: up, down, left and right on its rim and
   OK in the middle; Back is outside it on the left and **Home** (a house, the same size, style and
-  tick) on the right (phone 371). A press's answer is said on the status line. These are the keys
+  tick) on the right. A press's answer is said on the status line. These are the keys
   the screen's input route takes (`ScreenRemote` `input`: `navigate`, `select`, `escape`, and
-  `home`, which the screen side takes in a separate change).
+  `home`).
   TalkBack: "Home on <screen's short name>"; telemetry `device.pad.home`. The colour keys and a
   screen's input are not on the pad.
 - **A magazine's pages in the hand** (`PageRemote`). While a magazine is open on a screen that can follow (its
@@ -1939,8 +1909,7 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
     "Close document"; an arrow says what it does now ("Pan left", "Next page"). Telemetry:
     `device.reading.*` for the keys, `remote.reading` for each answer. The volume keys are unchanged.
 
-There is no separate remote-control mode, no **Browse on <screen>** row on the idle panel and
-no **Play on** button in the icon row any more. The idle panel's own rows (**Play on another
+There is no separate remote-control mode. The idle panel's own rows (**Play on another
 screen** for an off screen, **Play on a screen** for this phone with nothing loaded) stay.
 
 ### The play path
@@ -1985,10 +1954,8 @@ from the phone, under 2 s from home).
   the tapped item: its title and cover, or "Starting…" for a start known only by its id
   (`Starting.bare`; every intent with a `starting.id` makes one, title or not). The item
   the player held at the tap is noted (`Starting.previous`) and, while it is still the
-  current one, the start has not landed, however long it plays or whatever event fires
-  (2026-11-27: a track tapped while another played showed the old cover, title, time and
-  waveform for 3 s, because "playing for 1.5 s" counted as landed and a tapped track's
-  `p:id|parent` never matched the player's id). `Starting.suppresses` and `landed` hold
+  current one, the start has not landed, however long it plays or whatever event fires.
+  `Starting.suppresses` and `landed` hold
   the rule: a tapped list matches its own id, a tapped track its own id, never its
   parent's other tracks. The previous item is recorded **at the tap**: a browse page
   passes what this phone's player holds as `starting.previous` (its own controller's
@@ -2000,9 +1967,7 @@ from the phone, under 2 s from home).
   saw from before the tap
   (`Starting.notePrevious` with the time it saw it): a controller that connected after
   the tap may already see the tapped item, since a kept album resolves on the phone at
-  once, and that is the start landing, never the previous item (2026-11-27: it was, and
-  the album showed "Starting…" with a blank cover over its own playing track until the
-  track changed or the start "failed"). With the previous item unknown, a change after
+  once, and that is the start landing, never the previous item. With the previous item unknown, a change after
   the tap, a matching name or playing for 1.5 s counts as landed. A change is another item
   id or another playlist (`Starting.itemChanged`): words, art or a length that come late for
   the same item are none, though the controller raises an item transition for them. Nor do they close an open speed sheet
@@ -2117,7 +2082,7 @@ of your queued items, so queued music never plays inside a book. Spec:
 - **What plays is never also queued.** When a Play-next or queued item becomes the one
   playing (its turn came, or it was tapped in its list as a new source) it leaves Queued
   by you; Undo of that new source puts the row back at its place.
-- **The queue screen** (Now playing → Queue; layout as of 2026-12-11 in **The frame → The queue**):
+- **The queue screen** (Now playing → Queue; its layout is in **The frame → The queue**):
   ‹ Queue and ⋮; History collapsed ("History · 12", Show), **Added by you** (the model's
   Queued region), Next from <source> with what is left, Radio, and the end card; what plays
   now is the strip, not a row. Drag the handle (only in Added by you) to reorder within it;
@@ -2151,9 +2116,8 @@ of your queued items, so queued music never plays inside a book. Spec:
   ("Skipped 2 that need a connection"), never in a loop; with nothing left that plays,
   the player pauses and says so.
 - **Play on a screen.** Picking a screen while this phone plays sends the screen the
-  source (its list through `load?queue=`, else the item through `load?play=`) and pauses
-  this phone with its queue as it was. The screen starts the list from its own start or
-  saved place: the load route has no start item.
+  source (its list from the item playing, else the item) and pauses this phone with its queue
+  as it was. What the load carries is under **The device surface**.
 - **Save as playlist** makes a household list from Now playing, Queued by you and the
   source, in that order, named "Queue <date>" (renamable in the sheet): payload
   `save-playlist` → `POST /api/v1/media/household/playlists` `{title, items:[{id, title}]}`
@@ -2425,8 +2389,7 @@ and the screen remote.
   answers. Home not reachable (connection failed or timed out), or home answering a 5xx,
   401, 403, 408 or 429: the player stays on the item at its position, Now playing's status
   line reads "Lost connection to home · will resume" when nothing came back, or "Home
-  couldn't send this · trying again" when home answered with an HTTP status (it is there;
-  phone 361 said Lost connection for a 502 home sent), and the item is prepared again after 2 and
+  couldn't send this · trying again" when home answered with an HTTP status (it is there), and the item is prepared again after 2 and
   5 s, every 10 s for five minutes, then every 30 s while the session lives, and at once
   when the network comes back; it plays on where it was if it was playing. A web page in
   place of the item (a sign-in page away from home) is a lost connection too (`MediaHttp`). The item itself will not play (a decode or format error, a 404 or 410 for it):
@@ -2465,7 +2428,7 @@ and the screen remote.
   `crossfade.skipped{reason}`, `crossfade.ended_early{reason}`. Known limit: an audio
   duck during a fade lowers only the incoming song. Spec:
   ops:docs/superpowers/specs/2026-11-26-phone-crossfade.md.
-- **The phone home's Play tab** is not a library to browse. **Continue listening**: home's
+- **The phone home's Play tab** opens on **Continue** (see **Choosing playlists on the phone**). Its audio rows are home's
   one answer (payload op `continue` over `GET /api/v1/media/household/continue`, lookup
   spec §13): one row per book or series heard for at least the household's
   `continue.minListenedMin` (default 5), never one per part; the row is the book (Remove
@@ -2511,8 +2474,7 @@ and the screen remote.
   (HIGH), "Shown while connected" for "Connected to home" when on (Android raises a foreground
   service's category to LOW, so its card is there while the link runs), and "Off, except while
   downloading" for Downloads off (the running download's own card belongs to Media3's
-  `DownloadService` and still shows). The old "Silent", "Sound" and "Urgent" are gone: "Silent" read
-  as hidden while the category showed. The switch is the app's (shell-kit `NotificationChoices`,
+  `DownloadService` and still shows). The switch is the app's (shell-kit `NotificationChoices`,
   preferences `dayside_notification_choices`): every place that posts asks it first (setup notices,
   household pushes and their approval outcomes, Android Auto messages, keep and undo notices), a
   category switched off is not posted and what it shows is cleared, and a household push left out
@@ -2531,14 +2493,13 @@ and the screen remote.
   `PushBootReceiver`'s after a reboot or an update, and Android's sticky restart, is a
   `startForegroundService`, so `onStartCommand` enters the foreground (Android ends an app that does
   not) and, with the switch off, leaves it at once. Android 12+ defers a foreground notice by up to
-  about 10 s, and a deferred notice posted after the cancel stays as a plain card (seen on phone 367:
-  the card on `dayside_push_link_2` with `flags=0` while the service ran in the background). So, off:
+  about 10 s, and a deferred notice posted after the cancel stays as a plain card. So, off:
   the start's notice is built with `FOREGROUND_SERVICE_DEFERRED`, the cancel is repeated on a
   main-thread Handler at about 1 s and 11 s while the switch is still off, and `onCreate` clears a
   leftover notice with that id (`PushLinkNotice`). Each step logs `push.link.notice` with
   `action` shown, removed or recancelled. The choice lives in the app's preferences, so it survives a reboot and an
   update. A category created off cannot hide a foreground service's card instead: Android raises it
-  to low importance (tried on build 353). To check the link still runs with the card off:
+  to low importance. To check the link still runs with the card off:
   `adb -s <phone> shell dumpsys activity services dev.daysidestation.dayside.phone` lists
   `PushLinkService` with `isForeground=false`, and `dumpsys notification` shows nothing on
   `dayside_push_link_2`. **Privacy & permissions:** the statement, then the permission,
@@ -2644,8 +2605,7 @@ and the screen remote.
   and where, play/pause and next (they act on that player through `NowPlayingNote`), on
   a tint of the cover's color. A tap opens Now playing on that target.
 - **Not here.** Adding to a screen's queue, countdowns, audio and subtitle tracks, and
-  Put it back stay in the Media web app's Remote. Video still does not play natively
-  on the phone.
+  Put it back stay in the Media web app's Remote.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -2793,8 +2753,8 @@ home is a new file (lifecycle spec §3.5). Contract:
 - **Widgets.** Apex cannot be asked to pin a widget, so there the sheet shows the real steps
   (hold an empty spot on Home, Widgets, Dayside playlist, choose the playlist) instead of an
   "Add widget" button. A launcher that can pin gets the button.
-- **Home sections.** A bottom navigation bar (design sweep D2, `HomeSections`): **Play,
-  Capture, Devices, Services**, each an icon and its name, Play first and the section a cold
+- **Home sections.** A bottom navigation bar (`HomeSections`): **Play,
+  Capture, Devices, Services** (with **Games** after Play where `games.placement` shows the tab), each an icon and its name, Play first and the section a cold
   start opens on; the selected one is ink on a soft indicator, the others muted. There is no
   app header: the top bar holds the section's icon (24 dp, muted), its name and its actions
   (Play: Search). The mini player sits directly above the bar. A flick sideways moves to the
@@ -2804,43 +2764,11 @@ home is a new file (lifecycle spec §3.5). Contract:
   `pin-<id>` shortcuts; the placement records stand in when that list cannot be read). A placement
   banner shows only when it needs an answer (confirm, not confirmed, extra widget); a refused one is a line that goes away. Each step of a
   placement is logged (see Telemetry: `placement.*`).
-- **Continue** (owner, phones 391 to 393): one grid, audio and video together, newest first by
-  when each was last played (`ContinueList`, `ContinueGrid`; both payload reads carry
-  `lastPlayed`). 16:9 cards, 3 across and 2 rows to a page, 8 dp between columns and rows
-  inside the 16 dp page margins: 104 x 59 dp at 360 dp, 121 x 68 dp at 412 dp; on a wide
-  screen (600 dp and up) still 3 across, each card at most 200 dp, the grid centred. Pages
-  swipe sideways and snap one at a time (`SnapPager`, shell-kit): the pager claims a drag
-  only once it is past the touch slop and 1.5 times more sideways than down, so a vertical
-  drag always scrolls the page. Every page is two rows tall, even a last page of one card,
-  so a swipe never changes the height; a part page fills left to right, top row first. Dots
-  (5 dp, 6 dp apart, the current one at 70 % of the text colour, the rest at 25 %) in a 16 dp
-  strip under the grid, only for 2 or more pages; decorative. The grid opens on page 1 (the
-  newest) whenever the Play tab is built. No cap but paging: every row home sends is shown.
-  The card is the whole thing: the picture fills it, rounded; a scrim over the whole card
-  (35 % black at the top, 60 % a third down, 85 % at the foot: white words are at least
-  4.5:1 over a white sky wherever the title starts; phone 394), the words sitting 4 dp above
-  the bar with 6 dp side padding; the title (12 sp, medium, white, one line, ellipsized) and
-  under it the time left in the short form ("43m left", "1h 29m left", "<1m left", 11 sp,
-  white at 80 %), dropped first when the font scale leaves no room (the title is never
-  clipped); the progress bar (3 dp, the accent on a dim track) on the picture's bottom edge,
-  rounded by the card's clip; a 14 dp cast glyph top right when the item is playing on
-  another device. The part, episode and place are the long-press sheet's, not the card's.
-  The picture, in order: the item's own landscape still (an episode's or a clip's, checked
-  wider than tall once it loads); else the film's or show's landscape background art (the
-  payload's `backdrop`: home's `grandparentArt` or `art` when sent, else the Plex proxy's
-  `/library/metadata/<film or show key>/art`, which answers 404 when there is none; a picture
-  that comes back square or tall, a collage, does not count); else the cover whole at the
-  card's full height, centred, on a copy of itself scaled to fill it, blurred (about 24 dp)
-  and darkened (45 % black). Never stretched; the chosen picture is kept per item. The
-  ripple and long-press tint take the card's rounded shape. TalkBack reads the card as
-  "Godzilla, 43 min left, 55 % watched" and the pager as "Page 1 of 2", with scroll actions,
-  and a card focused on another page brings that page in. Video only with a connection. The
-  list is drawn once both reads' cached answers are in (never the audio half alone). Logged
-  as `home.continue {count, pages, layout: grid3-paged, kinds}`, `home.continue.page {page,
-  pages}` on a settled swipe, and once every picture is chosen `home.continue.art {kind,
-  count}` per kind (`still`, `backdrop`, `blurred`).
-- **The Play section** (D4, D5, D9): Continue listening and On this phone are flat 72 dp
-  rows (cover, title, by-line, a progress line under Continue's), no box around them;
+- **Continue**: one paged grid of what the household is in the middle of, audio and video
+  together, newest first. Its layout, pictures, words and telemetry are in the
+  [design system](design-system.md#the-phone-home-on-the-system).
+- **The Play section**: On this phone is flat 72 dp
+  rows (cover, title, by-line), no box around them;
   "On this phone" in a by-line is muted with the offline glyph, never the accent. Your
   playlists are tiles of just a cover and its name. A missing or loading cover is its kind's
   glyph on the tile colour (shell-kit `CoverGlyph`: book, album, playlist, person, track),
@@ -2900,9 +2828,9 @@ notice. When the player starts, Media3 moves the media service itself into the
 foreground; once it has, the play service stops. If Android refuses the media
 service that start, Media3 1.1.1 catches the refusal itself and tells the
 service's listener; the play service then keeps its own foreground state for as
-long as the audio plays (`PlayStart`, tested). With no payload within eight
-seconds, or a refused action, or a player error, it says "Could not start
-playback" and stops; it gives up after fifteen seconds in all.
+long as the audio plays (`PlayStart`, tested). A refused action, a player error or the end
+of the start's one budget (`PlayBudget.giveUpMs`: 24 s, plus the loader's own wait on a cold
+start) ends it with "Could not start <name>" and the cause.
 
 What each platform statement rests on:
 
@@ -2970,7 +2898,7 @@ pinned the same way). Below Android 9 no third-party controller can be pinned.
 
 ### Backend endpoints
 
-Read from the backend's code; the app has never called them.
+The routes the app reads, with the fields it uses.
 
 | Call | Used for | Fields read |
 |---|---|---|
@@ -3067,7 +2995,7 @@ admitted by `ControllerPolicy` (see "Who may connect").
 
 Read from the backend's code (`__capabilities/content-catalog/server/api/content.mjs`,
 the router mounted at `/api/v1/content`; `ContentQueryService.search`; the `Item`,
-`PlayableItem` and `ListableItem` entities), never called by the app. Not sent:
+`PlayableItem` and `ListableItem` entities). Not sent:
 `mediaType` and `capability` (the route's `capability=playable` filter drops
 containers, and `mediaType` is handed to the adapters, which may not support it).
 **Unverified:** which `mediaType` values the household's sources give an audio
@@ -3216,7 +3144,7 @@ and `online` from Android. It omits the hostname, request path, item, headers an
 response text. Check the station's HTTP log at the time of the event before
 attributing a refusal to its access policy.
 
-**Search failover** (shell 208, `SearchRetry`, pure and clock-injected): a search whose
+**Search failover** (`SearchRetry`, pure and clock-injected): a search whose
 answer did not come is never drawn as "No results" (that line is only a real empty answer
 from home). It says why ("Home isn't answering · trying again", or "Offline · will try
 again when you're back online"), keeps kept matches under it with **Try again** above
@@ -3293,8 +3221,8 @@ phone". An offline answer is never written into Browse's cache of home's answers
 
 ### Lookup and browse
 
-Lookup, not discovery (ops:docs/superpowers/specs/2026-11-26-phone-lookup-and-browse.md):
-anything the household has can be found in two taps; nothing is proposed. Audio only.
+Lookup, not discovery:
+anything the household has can be found in two taps; nothing is proposed.
 One screen, `BrowseActivity` (not exported), in three modes:
 
 - **Search**: the box at the top of the Play tab. The search screen's field is its top bar,
