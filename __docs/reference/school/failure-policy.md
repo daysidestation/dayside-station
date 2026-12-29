@@ -96,7 +96,7 @@ into a logged `error` that degrades the one course, never the process.
 
 ## No filesystem or network I/O at module scope
 
-Nothing under `__backend/src` reads a file, opens a socket, or otherwise
+No server module (`__backend/src` or a module's `server/`) reads a file, opens a socket, or otherwise
 touches the outside world at the top level of a module — only inside a
 function, constructor, or lazily-invoked initializer. A static `import`
 cannot be wrapped in a try/catch by the code that imports it; by the time
@@ -145,12 +145,10 @@ recorded on a Saturday is not stale on Monday morning because a weekend went
 by; with weekday enrollment it is held from Thursday. A standalone unit has no
 enrollment schedule, so only the household calendar thins its days.
 
-**Why.** On 2026-09-26 a learner scored 16.67% on a mastery quiz. The failure
-sat at depth 0 and was never retried. The agenda printed TRY AGAIN at the top
-of the subject every school day from 9/29 to 10/02, and he never took it. While
-it was owed the day could not complete, so his games stayed locked behind work
-he was plainly not going to do alone. The idle-days rule is what would have
-caught that. The cap catches the other way the same loop runs forever: retries
+**Why.** A learner who fails a quiz and never takes the retry would otherwise
+see TRY AGAIN every school day. While it is owed the day cannot complete, so
+games stay locked behind work the child is not going to do alone. The idle-days
+rule ends that. The cap catches the other way the same loop runs forever: retries
 taken and failed, one after another.
 
 What a hold does:
@@ -217,17 +215,13 @@ a correction that fails again forms the hold as usual. The lane's own guards
 still apply past the cap. An identical re-feed is a duplicate, and a row only
 the eraser rule would credit goes to a grown-up's review instead of scoring.
 
-Before this (2026-11-03) a final-round 1/2 corrected to 2/2 was refused
-`remediation_capped`, the 50% stood, and the child sat on a hold.
-
 ### Hold push
 
 `CloseSessionOutcome` returns `teacherHold: {retries}` when a result forms a
 cap hold. The scan consumer passes it on the graded push as `held`, and
 `composeSchoolPush` then sends 🙋 `{score} — retries used up, needs you for this
 one` on the School needs you channel, never the 🔁 retake copy: there is no
-retake to point at. The receipt already said a grown-up would help; until this
-change the phone contradicted it.
+retake to point at, and the receipt says a grown-up will help.
 
 The hold push and the corrected-sheet lane can both happen to one sheet. A
 final-round failure pushes 🙋, and the child may still fix the marks on that

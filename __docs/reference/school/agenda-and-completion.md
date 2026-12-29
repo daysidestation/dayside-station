@@ -260,8 +260,7 @@ the check mark when that state is `complete` or `no_work_today`, and never shows
 "0 left" while it says `incomplete`. The discs stay the board's own reading of
 sessions; a settled retry the planner has moved past (remediation capped, next
 unit served) is not a disc. When `dayCompletion` is null or `indeterminate` the
-card falls back to its own count. Before 2026-11-03 the board recounted alone and
-read "6 of 7" for a learner every other surface showed done.
+card falls back to its own count.
 
 **The discs: one per assignment.** `summarize` (`agendaStatusModel.js`) draws
 one disc per assignment from PLAN ∪ EVIDENCE: every session today, every
@@ -275,9 +274,8 @@ programs still owed today: non-elective, not done today, not held, not
 unavailable/terminal/weekly-satisfied, and meeting today by their own
 `schedule` (a Tue/Thu program is not listed on a Friday). `next` is never
 repeated in it, and an excused or served section lists none. It exists because
-a shelf can owe two programs on one day: before 2026-11-13 a learner with piano
-and a printed coloring page both due on `arts` saw one arts disc until piano
-was done. Curriculum is left out on purpose: a normal subject is served after
+a shelf can owe two programs on one day, such as piano and a printed coloring
+page both due on `arts`. Curriculum is left out on purpose: a normal subject is served after
 one pass, so a second curriculum unit on the shelf is not owed today. The
 printed agenda is unchanged: it still prints one scannable action per subject.
 
@@ -293,43 +291,26 @@ registry does not know falls back to the shelf icon and logs
 `school.surface.assignment-icon-missing` once per name. Curriculum entries carry no
 icon yet. The printed agenda still draws the subject icon.
 
-**Rewards.** Each School board card has the same large treasure chest SVG,
-filling its reward cell without amounts, badges or a visible label. Mouse-down
-or touch/pen-down starts the 480ms opening immediately; keyboard activation is
-preserved and synthesized release clicks do not repeat an action. Reduced
-motion opens immediately. The accessible name is "Open <name>'s rewards".
+**Rewards.** Each card has the Economy module's treasure chest
+(`rewards/RewardsChest.jsx` wraps `RewardChest`), with the learner's available
+silver beside it when the server authorizes that figure. The accessible name is
+"Open <name>'s rewards", plus the silver. A tap, or Enter or Space, plays the
+480 ms opening (none under reduced motion) and then opens the rewards modal.
+Only one chest opens at a time.
 
-**Preloaded memory.** `rewards/useRewardsCache.js` starts while School loads,
-using one roster earnings preview, one shared gem read, weekly ring gates and
-one gold balance per learner (`GET /api/v1/school/status-board/coins?learnerId=`,
-never the wallet). The board and rewards share the surface-scoped
-authoritative ring-gate resource. Common invalidation coalesces relevant school
-and state-gate events, and repairs missed updates on visibility and reconnect.
-Reads have a 15-second deadline. Chests become available after their first preload batch settles.
-Failed reads retain good memory; unknown values stay unknown, and a new week's
-silver is never combined with an old gem board or a failed old ring total.
-Each field exposes its last successful verification time, stale flag, and error;
-a failed refresh never restamps retained values as freshly verified. The complete
-snapshot timestamp advances only when every field is verified. This is memory
-owned by the surface, not browser-persisted reward balances.
-
-**One prepared view.** Opening performs no data requests. The modal receives
-and locks a personal snapshot: background refreshes can update memory without
-changing its numbers, categories or size. A later opening sees newer memory.
-The header features the selected child's existing profile avatar, reusing the
-same portrait URL as the day board. The six totals are silver earned, current gold, contest wins,
-personal pearls, sheet music medallions and milestone trophies. The goals show
-progress and the medallions are grouped by metal. The view scrolls on small panels.
-School keeps only the selected learner's results. It omits other winners' names,
-standings and sibling navigation. Fitness rings appear separately as activity.
+The modal (`rewards/RewardsModal.jsx`) shows one learner's rewards through
+`useRewards` and `RewardCollection`, for this week or the previous one. Economy
+owns the reads, the shared cache, who may see which amount, and the layout: see
+[weekly rewards](../economy/rewards.md#shared-response). On a personal device
+with nobody signed in, the modal offers a sign-in when the rewards cannot be
+read.
 
 Close, Escape, backdrop, 45 seconds idle or leaving the resting view dismisses
-the panel and returns focus to its chest. Escape is consumed before app/screen
+the modal and returns focus to its chest. Escape is consumed before app/screen
 shortcuts. Screen sleep and the resting-pane flip yield while it is open.
-Human opening/activity events remain visible to the Portal idle gate, with
-activity logging throttled to once per 30 seconds. Viewing does not claim a
-learner. School's header has no shared Rewards Board entry or public reward-total
-ceremony.
+Opening is logged as `board.rewards-opening` and activity as
+`board.rewards-activity`, at most once per 30 seconds. Viewing does not claim a
+learner.
 
 **Days.** Last week (dimmer) above this week, seven squares each, today
 outlined, weekday letters above. The ring count with its ring icon sits
@@ -341,17 +322,20 @@ A pinned `day` anchors the two rows on that day, not on the term read's own
 
 ## The coin window
 
-The personal rewards modal's **Bank log** button opens the existing
-bank screen through the panel's checked bank door (`bank/BankDoor.jsx`,
-`POST /school/bank/open`). The learner is already known, so no face picker is
-needed. Opening details closes the rewards modal and starts no tracked work.
-A refused bank open shows the existing "Whose bank?" sheet. Returning from the
-bank goes to the resting board. The door retains its opened/failed logging.
+The personal rewards modal's **Bank log** button opens the bank screen through
+the panel's checked bank door (`bank/BankDoor.jsx`, `POST /school/bank/open`).
+The button appears only when the signed-in account is that learner
+(`earnings.history` in the rewards view). `useBankAccess` checks the same thing
+again before the screen mounts, and a shared display never passes it. Opening
+the bank closes the rewards modal and starts no tracked work. A refused open
+shows the "Whose bank?" sheet with the reason; choosing a face there opens that
+learner's rewards. Returning from the bank goes to the resting board.
 
 The bank screen (`bank/BankScreen.jsx`) has three tabs, History (the default),
 How to earn and How to spend; Back returns to the board. History shows:
 
-1. The balances: silver (with when it becomes gold), gold and gems.
+1. The balances: silver (with when it becomes gold), gold and gems, then the
+   **Sunday deposit** estimate when the server sends one.
 2. The ledger as a table grouped by day, newest first, with the columns time,
    icon, amount, description and the balance after (`bank/BankLedger.jsx`,
    `LedgerTable`). The description is the label, then what the line was for:
@@ -378,70 +362,31 @@ path. Contract: [School runbook](../../runbooks/school/README.md#opening-a-progr
 
 ## The coin ceremony
 
-The personal-rewards School resting screen suppresses public coin and gem
-ceremonies so totals stay inside the child’s modal. The legacy coin ceremony
-below remains available to other board consumers without `onOpenRewards`.
+Each chest mounts Economy's `RewardCeremonies` for its own learner
+(`surfaceId: school-board`, toast presentation). It announces that learner's
+confirmed reward events: silver, gold, gems, pearls, medallions, trophies and
+the week's settlement. Economy owns the event feed, the queue, the grouping and
+the wording; see [weekly rewards](../economy/rewards.md#shared-response). The
+first read of the feed is a baseline, so a reload replays nothing. A toast lasts
+2.8 seconds and cards show one at a time. Ceremonies wait while a rewards modal,
+a term popup or a scan ceremony is up.
 
-When enabled, a minted earning produces a short "+N" pop over the board.
+The cue is `school/_ux/coin.mp3` on the media mount, once per card. Provisional
+news (a lead, pearl progress) is shown without sound. The browser refuses sound
+until the page has had a touch or a key.
 
-**What is celebrated.** Silver actually minted, read from the learner's bank
-history (the ledger), not the week's projection and not a bare balance (owner
-ruling 2026-11-09, superseding 2026-10-21). The pop reads `+N` large,
-`<total> silver` smaller, the child's face and name, and the standard silver
-`CoinIcon`. The coin column's projected figure still moves with the week, but
-never triggers a pop.
+The screen YAML's optional `school.coinCeremony` block is read with the rest of
+the screen config. Three settings have an effect:
 
-**What counts as a rise.** Earning entries in `GET /api/v1/economy/users/:id/bank`
-`history` that no earlier network read held (`coinCeremonyModel.observeMinted`;
-the one predicate is `earnedSilver`: a silver gain whose line `source` is
-`payout`, `earn` or `prize`). `+N` is the sum of those entries. A deposit, a
-correction (adjust), a pass refund, a conversion, a spend or a gold entry moves
-the balance but is never news, and a spend landing between two reads does not
-hide a mint. A mint arrives as `coins-changed`, so one mint is one pop. Not
-celebrated: a projected-but-unminted amount; the first network read per learner
-since the page loaded (a baseline, so a reload never replays an old pop); a
-learner off the roster. A learner missing from one read keeps their
-baseline. The baseline advances even while the ceremony is disabled. It lives
-for the life of the page, not the board: the board unmounts while a code, runner,
-section or bank screen is open, and coins earned there pop when the board comes
-back.
+| Setting | Effect |
+| --- | --- |
+| `enabled: false` | No ceremony and no sound |
+| `sound: none`, `''` or `false` | The ceremony shows without sound |
+| `volume: 0` | Same as `sound: none` |
 
-**Bursts.** A rise waits `coalesceWindowMs` before it shows, and further rises
-for that learner merge into it (the gains add). A rise for the child already on
-screen updates that pop in place and restarts its clock. Different children
-queue and show one at a time.
-
-**Where and how long.** Over the board pane only, never the keypad, so a child
-typing a code is never blocked; below the narrow breakpoint the board pane is
-hidden and so is the ceremony. It auto-dismisses after `durationMs`; a tap, or
-OK once tabbed to, dismisses it early. It never takes focus. Motion is one enter
-and one exit, with none under `prefers-reduced-motion`; the cards themselves
-still do not move.
-
-**Sound.** The coin cue plays once per pop (not per merge): `coin.mp3` on the
-media mount at `school/_ux/coin.mp3` by default, resolved through
-`DaysideMediaPath`. It rides the screen's master volume (volume times
-`getEffectiveMaster()`), a muted master plays nothing, and the audio element is
-primed muted from the first touch or key on the page, because a kiosk browser
-refuses sound before a gesture. See the School runbook, "Coin ceremony sound".
-
-**Config.** The screen YAML's optional `school.coinCeremony` block, read by
-the Portal with the rest of the screen config:
-
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `enabled` | `true` | `false` turns the pop and its sound off |
-| `sound` | `school/_ux/coin.mp3` | media-relative path; `''` or `none` is silent |
-| `volume` | `0.8` | 0 to 1, before the master volume |
-| `durationMs` | `3500` | 1000 to 15000 |
-| `coalesceWindowMs` | `1500` | 0 to 10000 |
-
-**Logs.** `status-board.coin-rise`, `status-board.coin-ceremony.shown`,
-`.dismissed` (reason `tap` or `timeout`), `.dropped` (learner left the roster),
-and the sound's `school.coin_cue.play` / `.rejected` / `.muted` / `.threw`
-(setting up the element failed) / `.unlock_rejected` (the first-gesture prime
-was refused; only `NotAllowedError` re-arms it for the next tap) /
-`.unlock_threw`. The bank door logs `economy.bank.door-opened` and
+Any other `sound` or `volume` value is ignored: the file and its loudness are
+fixed in `RewardCeremonies`. The sound logs `school.coin_cue.play`, `.rejected`,
+`.muted` or `.threw`. The bank door logs `economy.bank.door-opened` and
 `economy.bank.door-open-failed`.
 
 ## Electives on the status board
@@ -488,9 +433,9 @@ and that learner's card on that gate's events.
 When every planned section is excused and at least one because the day is off
 (`not_a_school_day`, `household_calendar` or `day_off`), `summarize` returns
 `restDay: {optionalCount}`. An unnamed rest day (a weekend) shows **nothing**
-in the day cell: never "No plan to show", and since 2026-11-21 no "No school
-today" and no extra-work hint either. Optional work needs no signal on the
-board; a child who wants it scans their card, and the agenda that prints
+in the day cell: no "No plan to show" (a child reads that as "nothing to do"),
+no "No school today" and no extra-work hint. Optional work needs no signal on
+the board; a child who wants it scans their card, and the agenda that prints
 carries every optional lesson with its code.
 
 A household day off **names itself**. `summarize` also carries the preview's
@@ -513,14 +458,10 @@ line sits under them, solid, so a child sees why the day is short. See
 - A failed plan read keeps "No plan to show": the board can't tell a day
   off from missing data.
 
-Added 2026-09-26, after a child at the Portal on a Saturday read "No plan to
-show" as "nothing to do" while flashcards were waiting. The "No school today" /
-"Scan your card for extra work" copy that replaced it was removed 2026-11-21.
-
 ## How the status board loads and refreshes
 
 The board paints from a localStorage snapshot of the last board it showed
-(`status/boardCache.js`, key `dayside.school.status-board.v1`), then re-reads
+(`status/boardCache.js`, key `dayside.school.status-board.v2`), then re-reads
 everything. The snapshot is a paint cache, not a source of truth: each card is
 replaced in place as its read lands, and a card that has data never goes back
 to a skeleton. Skeletons appear only on a cold browser, and at the study-day
@@ -541,14 +482,13 @@ Refreshes are scoped to what changed:
 `assessment-changed` is what every session settled away from the tablet sends
 (fitness, a TV launch, a language day, the review queue), so the circle turns
 green at once rather than on the poll. The events in `DAY_SCOPED_EVENTS`
-(`story-read`, `printed-activity-complete`, `assessment-changed`) name one piece
-of work on one study day; the board ignores one whose `studyDay` is not the day
+(`story-read`, `printed-activity-complete`, `media-lesson-complete`,
+`assessment-changed`) name one piece of work on one study day; the board ignores one whose `studyDay` is not the day
 it shows. A backdated `book-log-changed` still re-reads, because it changes
 today's reading circle.
 
-**The event is painted first, the re-read confirms it** (2026-12-01). A
-learner's fresh recompute took 0.5-1 s on the loaded host, and the disc waited
-for it. Where an event names a disc and what happened to it, the board paints
+**The event is painted first, the re-read confirms it.** A learner's fresh
+recompute takes 0.5-1 s on a loaded host, and the disc should not wait for it. Where an event names a disc and what happened to it, the board paints
 that in the same render (`rereadForEvent`; `boardChangeFromSchoolEvent`,
 `boardChangeFromGateEvent` and `applyBoardChange` in `agendaStatusModel.js`),
 then re-reads as before:
@@ -564,9 +504,7 @@ then re-reads as before:
 
 A disc is never lowered, an event for another study day or a unit not on the
 card paints nothing, and nothing is guessed: an event without these fields only
-re-reads. The `unitId` on `story-read`, `printed-activity-complete` and
-`piano-lesson-complete`, and the `result` on `assessment-changed`, were added
-to the broadcasts for this. The re-read's answer replaces the whole card; when
+re-reads. The re-read's answer replaces the whole card; when
 it disagrees with the paint the board logs `status-board.reconcile-mismatch`
 (`learnerId`, `event`, `unitId`, `applied`, `server`). Display only: no credit,
 gate or payout reads the board.
@@ -593,7 +531,8 @@ roster once. Sources (`kind`): `attestation`, `enrichment`, `retract`,
 `reassign` (both learners), `invalidate`, `pass-override` and `calendar`
 (household-wide), `curriculum-exception` (on apply; household-wide when it
 names no learner), `abandon`, `assignments` (enroll, unenroll, set
-assignments), `piano-excused` and `printed-activity-issued`. Each is sent after
+assignments), `piano-excused`, `subject-excusal` and
+`printed-activity-issued`. Each is sent after
 the change is stored, through `announceRecordChanged`; a failure logs
 `school.record.broadcast-failed` and the change stands. `record-changed` and
 `book-log-changed` are completion inputs, so a correction that finishes or
@@ -606,12 +545,6 @@ re-reads that learner (not the rings) and the Portal plays **School done!**
 ("Every circle is green for today."). It plays once per learner per day: a
 replayed change for the same learner and period is quiet.
 
-**Gems look on news.** The Portal's gem ceremony (`useGemCeremony`, resting
-view) still polls every minute, and also looks when the board fires the
-`school:gems-look` window event: once per coalesced `coins-changed` burst (a
-payout mints line by line, and each look is a fresh read), and when a day
-turns complete.
-
 **A card tap that prints says so.** When a card tap prints the agenda
 (`agenda_printed`) or a learner's marked sheets (`activity_printed`), the
 `omr` topic carries `card-printed` (`learnerId`, `what`: `agenda`|`sheets`,
@@ -619,8 +552,7 @@ turns complete.
 the printer." or "Your page is coming out of the printer."). A repeat tap
 inside the cooldown keeps its own `agenda-suppressed` ("Already printed").
 
-The coin read (`refreshCoins`) also feeds the coin ceremony; the cache seed never
-does. A failed re-read keeps what the card already shows; only a card with nothing on
+A failed re-read keeps what the card already shows; only a card with nothing on
 it falls back to the plan-less summary or no day squares. A per-learner
 generation counter drops a slow read that a newer one has overtaken.
 
@@ -631,10 +563,8 @@ painted from the snapshot) exactly as it is, logs `status-board.reread-failed`
 (`learnerId`, `read: plan|digest`, `status`, `kind`), and reads that learner
 again on a backoff of 15 s, 30 s, 60 s, then every 120 s until a read lands
 (`REREAD_RETRY_MS`, `status-board.reread-retry`), rather than waiting for the
-five-minute poll. Added 2026-11-30: a child finished his last language sitting,
-the server marked the day complete, the board's re-read timed out on a starved
-backend, and the card was redrawn from the plan-less fallback instead of
-turning green.
+five-minute poll. Redrawing the card from the plan-less fallback would hide a
+finished day whenever a busy backend timed out.
 
 ## Learner-day completion
 
