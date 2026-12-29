@@ -73,6 +73,31 @@ describe('profile-scoped coaching outbox', () => {
     expect(h.calls.filter((call) => call.path.endsWith('/coach') && call.method === 'POST')).toHaveLength(1);
   });
 
+  it('a resend beside an open lesson stores each take once, and the learner sees nothing change', async () => {
+    let offline = true; const gate = deferred();
+    const h = setup({ intercept: async (path) => { if (!path.endsWith('/attempts')) return; if (offline) throw new Error('offline'); await gate.promise; } });
+    await h.client.load(scope, h.f.plan);
+    await h.client.enqueue(scope, h.event('attempt-one'), h.f.plan);
+    const seen = [];
+    const at = { storage: h.storage, request: h.request, now: () => new Date('2026-10-26T18:00:00Z'), dayKey: () => '2026-10-26' };
+    const lesson = createLearnCoachClient({ ...at, onChange: (_scope, view) => seen.push(view.state?.evidence?.map(({ id }) => id) ?? []) });
+    offline = false;
+    const opened = lesson.load(scope, h.f.plan);
+    const resent = createLearnCoachClient(at).resendAll(); // both hold the first take now
+    await new Promise((done) => { setTimeout(done, 0); });
+    const next = lesson.enqueue(scope, h.event('attempt-two'), h.f.plan); // and one more is played meanwhile
+    seen.length = 0;
+    gate.resolve();
+    await Promise.all([opened, resent, next]);
+    expect(await createLearnCoachClient(at).resendAll()).toBe(0);
+    expect(JSON.parse(h.storage.getItem('piano.learn.coach.outbox.v1'))).toEqual({});
+    expect([...h.f.attempts.keys()].filter((id) => id !== 'unused').sort()).toEqual(['attempt-one', 'attempt-two']);
+    expect((await h.service.get(scope.profileId, scope.scoreKey)).state.evidence.map(({ id }) => id)).toEqual(['attempt-one', 'attempt-two']);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const view of seen) expect(view).toEqual(['attempt-one', 'attempt-two']);
+    expect(lesson.get(scope)).toMatchObject({ saveStatus: 'saved', pendingCount: 0, recoveryError: null });
+  });
+
   it('does not downgrade acknowledged progress when an older load response arrives late', async () => {
     const gate = deferred();let first = true;const h = setup();
     const request = async (path, options) => {
