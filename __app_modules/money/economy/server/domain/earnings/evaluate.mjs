@@ -129,8 +129,7 @@ function schoolActivity(rule, facts, ctx) {
 }
 
 function sectionVerdicts(rule, facts) {
-  const rows = facts.sectionDays.filter(f => f.subject === rule.match.subject && inEffect(rule.effective, f.day));
-  return [...new Map(rows.map(row => [row.day, row])).values()].sort(byDay);
+  return facts.sectionDays.filter(f => f.subject === rule.match.subject && inEffect(rule.effective, f.day)).sort(byDay);
 }
 
 function sectionDay(rule, facts, ctx) {
@@ -683,13 +682,15 @@ export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = 
   const schoolDates = windowDates(windows?.school);
   // A daily verdict is a snapshot, not an increment. Replaying a source
   // row replaces the previous verdict for that learner and study day.
-  const inWeek = row => (row.learnerId == null || row.learnerId === learnerId) && inEffect(schoolDates, row.day);
-  const daily = rows => [...new Map(rows.filter(inWeek).map(row => [row.day, row])).values()];
+  const forLearner = row => row.learnerId == null || row.learnerId === learnerId;
+  if (f.week && (!forLearner(f.week) || (schoolDates && f.week.weekId !== schoolDates.from))) f.week = null;
+  const inWeek = row => forLearner(row) && inEffect(schoolDates, row.day);
+  const daily = (rows, key = row => row.day) => [...new Map(rows.filter(inWeek).map(row => [key(row), row])).values()];
   f.days = daily(f.days);
   f.debriefs = daily(f.debriefs);
   if (Array.isArray(f.ringDays)) f.ringDays = daily(f.ringDays);
   f.units = f.units.filter(inWeek);
-  f.sectionDays = f.sectionDays.filter(inWeek);
+  f.sectionDays = daily(f.sectionDays, row => JSON.stringify([row.subject, row.day]));
   const isOpen = (day) => today != null && day >= today;
   // A week's verdict is final only once its Friday has passed (or the week
   // has closed). A row DATED Friday is not a Friday that is over: today's row

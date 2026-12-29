@@ -130,3 +130,31 @@ it('rejects overlapping certification payouts under different rule and category 
   const second = { ...first, id: 'certs-again', award: { category: 'another' } };
   expect(() => earnings.validateRuleset({ ...rules, rules: [first, second], users: {} })).toThrow(/certifications/);
 });
+
+it.each([
+  ['another week', { weekId: '2026-12-21' }],
+  ['another learner', { learnerId: 'b' }],
+])('ignores a closed verdict from %s before settling weekly goals', (_, mismatch) => {
+  const result = earnings.evaluateEarnings({
+    ruleset: rules, learnerId: 'a', windows: { school }, today: dates[1],
+    facts: { week: { ...facts.week, ...mismatch }, days: [facts.days[0]],
+      sectionDays: [{ day: week, subject: 'scripture', state: 'served' }] },
+  });
+  expect(find(result.lines, 'green-week')).toMatchObject({
+    status: 'indeterminate', amount: { silver: 0, pearls: 0 }, evidence: [],
+  });
+  expect(result.lines.find(line => line.ruleId === 'scripture-week').status).toBe('pending');
+});
+
+it('replaces the served fallback and stale makeup penalty with the corrected program snapshot', () => {
+  const section = { day: week, subject: 'language', state: 'served' };
+  const result = evaluate({ sectionDays: [
+    { ...section, timeliness: 'makeup' },
+    { ...section, subject: 'math' },
+    { ...section, timeliness: 'on-time', programsDone: ['read'] },
+  ] }, earnings.validateRuleset({ ...rules, makeup: { silver: 1 } }));
+  expect(result.lines.find(line => line.ruleId === 'activity-language')).toMatchObject({
+    count: 1, amount: { silver: 2 }, evidence: [{ program: 'read' }],
+  });
+  expect(result.totals.silver).toBe(3);
+});
