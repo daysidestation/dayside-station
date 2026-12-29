@@ -74,6 +74,31 @@ for (const { name, trigger, choice, path, parameters, before, after } of options
     const opener = panel.getByTestId(trigger);
     const menu = page.getByRole('menu');
     const peekUrl = page.url();
+    // The sleep timer sits in the More menu; its choices open in place.
+    const sleeps = path === 'sleep-timer';
+    if (sleeps) {
+      const more = panel.getByTestId('np-more');
+      const entry = page.getByTestId(trigger);
+      await more.press('Enter');
+      await expect(entry).toHaveText(before);
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+      await expect(page).toHaveURL(peekUrl);
+      await expect(more).toBeFocused();
+      expect(commands).toEqual([]);
+
+      await more.press('Enter');
+      publish(16, null);
+      await expect(entry).toBeDisabled();
+      publish(18);
+      await expect(entry).toBeEnabled();
+      await entry.click();
+      await page.getByTestId(choice).click();
+      await expect.poll(() => commands).toEqual([{ command: path, parameters }]);
+      if (!(await entry.isVisible())) await more.press('Enter');
+      await expect(entry).toHaveText(after);
+      return;
+    }
     await expect(opener).toHaveText(before);
 
     await opener.press('Enter');
@@ -84,18 +109,6 @@ for (const { name, trigger, choice, path, parameters, before, after } of options
     await expect(opener).toBeFocused();
     await expect(opener).toHaveText(before);
     expect(commands).toEqual([]);
-
-    if (path === 'sleep-timer') {
-      await opener.press('Enter');
-      await expect(menu).toBeVisible();
-      publish(16, null);
-      await expect(opener).toBeDisabled();
-      await expect(menu).toBeHidden();
-      publish(18);
-      await expect(opener).toBeEnabled();
-      await expect(menu).toBeHidden();
-      expect(commands).toEqual([]);
-    }
 
     await opener.press('Enter');
     await menu.getByTestId(choice).click();

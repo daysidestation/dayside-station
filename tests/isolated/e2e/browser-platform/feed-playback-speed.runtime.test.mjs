@@ -5,7 +5,7 @@ import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
 const tracks = ['41', '42'].map(id => ({
-  id: 'plex:' + id, contentId: 'plex:' + id, source: 'plex', type: 'track',
+  id: 'plex:' + id, contentId: 'plex:' + id, source: 'plex', type: 'episode',
   title: 'Track ' + id, image: '/icon-192.png', meta: { playable: true, duration: 30 },
 }));
 

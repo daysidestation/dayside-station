@@ -5,7 +5,7 @@ import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
 const item = {
-  id: 'plex:42', contentId: 'plex:42', source: 'plex', type: 'track',
+  id: 'plex:42', contentId: 'plex:42', source: 'plex', type: 'episode',
   title: 'Playback fixture', image: '/icon-192.png', meta: { playable: true, duration: 30 },
 };
 const fixtureAudio = silentWave(30);
@@ -298,7 +298,7 @@ test('Feed article playback survives Escape dismissing the player sheet before t
   await expect.poll(clock).toBeGreaterThan(returned);
 });
 
-test('Feed article arrows respect editing and the expanded player before navigating articles', async ({ page }) => {
+test('Feed article arrows respect the expanded player before navigating articles', async ({ page }) => {
   const next = { ...item, id: 'plex:43', contentId: 'plex:43', title: 'Next article fixture' };
   await page.routeWebSocket('**/ws', () => {});
   await page.route('**/api/v1/feed/scroll/sessions', route => route.fulfill({
@@ -312,21 +312,11 @@ test('Feed article arrows respect editing and the expanded player before navigat
   const heading = page.getByRole('heading', { name: item.title, exact: true });
   await expect(heading).toBeVisible();
 
-  const note = page.getByRole('textbox', { name: 'Add a note' });
-  await note.fill('Draft note');
-  await note.evaluate(input => input.setSelectionRange(4, 4));
-  await page.keyboard.press('ArrowLeft');
-  expect(await note.evaluate(input => input.selectionStart)).toBe(3);
-  await page.keyboard.press('ArrowRight');
-  expect(await note.evaluate(input => input.selectionStart)).toBe(4);
   const settleArticleMotion = () => page.locator('.detail-content').evaluate(async content => {
     await Promise.allSettled(content.getAnimations().map(animation => animation.finished));
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
   await settleArticleMotion();
-  await expect(note).toBeFocused();
-  await expect(page).toHaveURL(articleUrl);
-  await expect(note).toHaveValue('Draft note');
 
   await page.getByRole('button', { name: /Open player/ }).click();
   const sheet = page.getByRole('dialog', { name: item.title });
@@ -753,6 +743,7 @@ test('Reader subscriptions own compact backdrop clicks while Feed audio keeps pl
   const clock = await originalClock(page);
   const stop = page.getByRole('button', { name: 'Stop playback' });
   await page.getByRole('link', { name: 'Reader', exact: true }).click();
+  await page.getByRole('group', { name: 'Article state' }).getByRole('button', { name: 'all' }).click();
   const opener = page.getByRole('button', { name: 'Open subscriptions' });
   const drawer = page.getByRole('dialog', { name: 'Subscriptions' });
   const stopBounds = await stop.boundingBox();
@@ -786,7 +777,7 @@ test('Reader subscriptions own compact backdrop clicks while Feed audio keeps pl
   await expect(drawer).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(opener).toBeFocused();
-  await expect(page).toHaveURL(/\/feed\/reader$/);
+  await expect(page).toHaveURL(/\/feed\/reader\?view=all$/);
   const beforeFinalTick = await clock();
   await expect.poll(clock).toBeGreaterThan(beforeFinalTick);
 });

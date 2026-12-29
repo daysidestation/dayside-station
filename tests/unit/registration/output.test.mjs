@@ -1,3 +1,4 @@
+import { stringify } from 'yaml';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,7 +26,7 @@ const records = ['demo', 'second'].map(name => {
   manifest.features[0].api = ['/server-only'];
   for (const file of ['WebApp', 'StationApp', 'DemoLaunch', 'DemoWidget'])
     options.exports.set(dir + '/' + file + '.jsx', ['default']);
-  return {path: dir + '/manifest.mjs', manifest};
+  return {path: dir + '/manifest.yaml', manifest};
 });
 
 it('is reproducible and removes stale owned artifacts', async () => {
@@ -54,8 +55,8 @@ it('validates public exports without evaluating owner code or touching earlier o
   const app = fixture().experiences[0];
   app.entry.file = './browser/kiosk.mjs';
   app.icon = {file:'@tabler/icons-react', exported:'IconPhone'};
-  const save = () => writeFileSync(join(owner,'manifest.mjs'),
-    'export default ' + JSON.stringify({...fixture(), experiences:[app]}));
+  const save = () => writeFileSync(join(owner,'manifest.yaml'),
+    stringify({...fixture(), experiences:[app]}));
   save();
   writeFileSync(join(owner,'browser/kiosk.mjs'), "throw Error('must not execute'); export default () => <div/>;");
   await main(root,{check:false});
@@ -114,8 +115,8 @@ it('keeps the Fitness facade local and retires its generated bindings with its o
   const launch = {...fixture().experiences[2].launch, entry:{file:'./browser/index.js', exported:'Game'},
     key:'fitness:game', modes:['fitness'], aliases:['demo-item'], appContainer:false};
   const app = {id:'fitness:game', label:'Game', feature:null, launch};
-  const save = () => writeFileSync(join(owner, 'manifest.mjs'),
-    'export default ' + JSON.stringify({owner:'fitness', experiences:[app], features:[]}));
+  const save = () => writeFileSync(join(owner, 'manifest.yaml'),
+    stringify({owner:'fitness', experiences:[app], features:[]}));
   save();
   await main(root, {check:false});
   const local = join(owner, 'browser/generated/fitness.mjs');
@@ -125,7 +126,7 @@ it('keeps the Fitness facade local and retires its generated bindings with its o
   launch.appContainer = true;
   save();
   await expect(main(root, {check:false})).rejects.toThrow(/unapproved entry/);
-  rmSync(join(owner, 'manifest.mjs'));
+  rmSync(join(owner, 'manifest.yaml'));
   await main(root, {check:false});
   expect(existsSync(local)).toBe(false);
 });
@@ -140,7 +141,7 @@ it.each(['icon', 'participant'])('refuses a cached app entry as an eager %s impo
   const web = {...fixture().experiences[0], entry:app.launch.entry};
   if (role === 'icon') app.icon = app.launch.entry;
   else app.launch.participant = app.launch.entry;
-  writeFileSync(join(owner, 'manifest.mjs'),
-    'export default ' + JSON.stringify({...fixture(), experiences:[web, app]}));
+  writeFileSync(join(owner, 'manifest.yaml'),
+    stringify({...fixture(), experiences:[web, app]}, {aliasDuplicateObjects:false}));
   await expect(main(root, {check:false})).rejects.toThrow(new RegExp(role + '.*unapproved entry'));
 });

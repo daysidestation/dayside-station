@@ -25,7 +25,7 @@ async function openMedia(page, baseURL, { firstUse = false } = {}) {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
     if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/device/config')) {
-      return route.fulfill({ json: { devices: { fixture: { name: 'Fixture screen', fleet: true, device_control: { driver: 'fixture' } } } } });
+      return route.fulfill({ json: { devices: { fixture: { name: 'Fixture screen', fleet: true, content_control: { provider: 'fixture' }, device_control: { driver: 'fixture' } } } } });
     }
     if (path.endsWith('/device/fixture/off')) playbackCommands.push(path);
     if (path.endsWith('/play/plex:42')) return route.fulfill({ json: {
@@ -98,8 +98,8 @@ test('Media dismisses first-use and cast settings before Browse Back', async ({ 
 
   const cast = page.getByRole('button', { name: /Change where things play/ });
   await cast.press('Enter');
-  const preferences = page.getByTestId('cast-popover');
-  await preferences.getByRole('radio', { name: 'Keep playing here too' }).focus();
+  const preferences = page.getByRole('menu', { name: /Change where things play/ });
+  await preferences.getByRole('menuitem', { name: /Fixture screen/ }).focus();
   await page.keyboard.press('Escape');
   await expect(preferences).toBeHidden();
   await expect(cast).toBeFocused();
