@@ -9,6 +9,8 @@ package dev.daysidestation.dayside.shellkit;
  * <li>A status to say ("Off", "Status unavailable"): the icon, the name, the status.</li>
  * <li>Playing or paused: the item's thumbnail in the icon's box, the name, a hairline progress bar when the
  *     duration is known (none otherwise: never a made-up bar), and the title (" · paused" when paused).</li>
+ * <li>Something that neither plays nor pauses (a document, a game): its picture and title, with a bar and its place
+ *     ("104\u2013105") as they were last said, when it has a measure.</li>
  * <li>A document open: the same, with the page before the title ("Page 91 · August 2010").</li>
  * </ul>
  *
@@ -39,6 +41,20 @@ public final class DeviceTileModel {
             this.playing = playing;
             this.receivedAtMs = receivedAtMs;
             this.rate = rate > 0 && !Float.isNaN(rate) && !Float.isInfinite(rate) ? rate : 1f;
+        }
+
+        /** It neither plays nor pauses. */
+        boolean still;
+        /** How far it is, 0..1, and its place in few characters; -1 and "" with no measure. */
+        float done = -1f;
+        String place = "";
+
+        /** Something that does not move on by itself: where it is, as last said. */
+        public NowPlaying still(float done, String place) {
+            still = true;
+            this.done = done;
+            this.place = place == null ? "" : place;
+            return this;
         }
 
         public NowPlaying onPage(int page) {
@@ -73,6 +89,7 @@ public final class DeviceTileModel {
     public String secondLine() {
         if (now == null) return status;
         if (now.page > 0) return "Page " + now.page + (now.title.isEmpty() ? "" : " · " + now.title);
+        if (now.still) return now.title;
         if (now.title.isEmpty()) return now.playing ? "Playing" : "Paused";
         return now.playing ? now.title : now.title + " · paused";
     }
@@ -80,12 +97,14 @@ public final class DeviceTileModel {
     /** The thumbnail replaces the icon: only while something plays and it has one. */
     public boolean showsThumbnail() { return now != null && !now.thumbnail.isEmpty(); }
 
-    /** A bar only with a real duration and position. */
-    public boolean hasBar() { return now != null && now.durationMs > 0 && now.positionMs >= 0; }
+    /** A bar only with a real duration and position, or a measure of its own. */
+    public boolean hasBar() { return timed() || now != null && now.done >= 0; }
+
+    private boolean timed() { return now != null && !now.still && now.durationMs > 0 && now.positionMs >= 0; }
 
     /** Where playback is at {@code atMs}: moved on from the answer only while playing; -1 with no bar. */
     public long positionAt(long atMs) {
-        if (!hasBar()) return -1;
+        if (!timed()) return -1;
         long p = now.positionMs;
         if (now.playing && atMs > now.receivedAtMs) p += Math.round((atMs - now.receivedAtMs) * (double) now.rate);
         return Math.max(0, Math.min(now.durationMs, p));
@@ -94,13 +113,14 @@ public final class DeviceTileModel {
     /** The played part of the bar at {@code atMs}, 0..1; -1 for no bar. */
     public float fraction(long atMs) {
         if (!hasBar()) return -1f;
+        if (!timed()) return Math.min(1f, now.done);
         float f = positionAt(atMs) / (float) now.durationMs;
         return Math.max(0f, Math.min(1f, f));
     }
 
-    /** The trailing time on the name's line ("12:04" elapsed), "" with no bar. */
+    /** The trailing time or place on the name's line ("12:04" elapsed, "104\u2013105"), "" with no bar. */
     public String trailing(long atMs) {
-        return hasBar() ? clock(positionAt(atMs)) : "";
+        return timed() ? clock(positionAt(atMs)) : hasBar() ? now.place : "";
     }
 
     /** "4:05", "1:02:09". */

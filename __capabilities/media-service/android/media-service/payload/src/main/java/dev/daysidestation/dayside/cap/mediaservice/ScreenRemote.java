@@ -476,16 +476,23 @@ final class ScreenRemote {
             Http.Reply fleet = activityRead("", "/activities?version=1");
             if (fleet.ok()) {
                 JSONArray pages = new JSONObject(fleet.body).getJSONArray("devices");
-                JSONObject labels = new JSONObject();
+                JSONObject labels = new JSONObject(), cards = new JSONObject();
                 for (int i = 0; i < pages.length(); i++) {
                     JSONObject page = pages.optJSONObject(i);
                     if (page == null || !(page.opt("deviceId") instanceof String)) continue;
                     String id = page.getString("deviceId");
-                    String label = DeviceActivities.read(page).summary();
-                    if (!label.isEmpty() && !id.equals(self.get()) && !id.equals(activityDevice.get())
-                            && (ID.matcher(id).matches() || BROWSER.matcher(id).matches())) labels.put(id,label);
+                    DeviceActivities doing = DeviceActivities.read(page);
+                    String label = doing.summary();
+                    if (label.isEmpty() || id.equals(self.get()) || id.equals(activityDevice.get())
+                            || !(ID.matcher(id).matches() || BROWSER.matcher(id).matches())) continue;
+                    labels.put(id,label);
+                    JSONObject card = doing.card();
+                    if (card == null) continue;
+                    String shown = picture(card.optString("picture"));
+                    if (shown == null) card.remove("picture"); else card.put("picture",shown);
+                    cards.put(id,card);
                 }
-                reply.put("activities",labels);
+                reply.put("activities",labels).put("cards",cards);
             }
         } catch (Exception unavailable) { /* Legacy badge remains available. */ }
         if (legacyFailure != null && !reply.has("activities")) throw legacyFailure;

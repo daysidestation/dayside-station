@@ -13,3 +13,5 @@ devices/*auth*
 /*/build/
 
 /.kotlin/
+# Written by the unit tests.
+/shell-kit/telemetry/

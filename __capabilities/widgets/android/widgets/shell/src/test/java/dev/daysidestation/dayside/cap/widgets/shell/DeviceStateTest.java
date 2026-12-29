@@ -49,7 +49,7 @@ public class DeviceStateTest {
     @Test public void anOpenDocumentSaysItsPage() throws Exception {
         JSONObject open = snap("paused", true).put("reading", new JSONObject().put("page", 91));
         JSONObject reply = new JSONObject().put("status", 200).put("snapshot", open);
-        assertEquals("Page 91 · Flows", new DeviceState.Card("Mac", false).render(reply, "", false, 100).secondLine());
+        assertEquals("Page 91 · Flows", new DeviceState.Card("Mac", false).render(reply, "", null, 100).secondLine());
     }
 
     @Test public void revokedActivityRestoresLegacyTileAfterFailedCheck() throws Exception {
@@ -61,10 +61,10 @@ public class DeviceStateTest {
             JSONObject success = new JSONObject().put("status",200).put("snapshot",snapshot);
             boolean playing = "playing".equals(state);
             String label = "Private";
-            assertEquals(label,card.render(success,"Private",playing,100).secondLine());
-            assertEquals(label,card.render(failed,"Private",playing,200).secondLine());
+            assertEquals(label,card.render(success,"Private",null,100).secondLine());
+            assertEquals(label,card.render(failed,"Private",null,200).secondLine());
             assertEquals(true,card.usesActivity);
-            dev.daysidestation.dayside.shellkit.DeviceTileModel restored = card.render(failed,"",playing,300);
+            dev.daysidestation.dayside.shellkit.DeviceTileModel restored = card.render(failed,"",null,300);
             assertEquals(false,card.usesActivity);
             assertEquals("Flows",restored.now.title);
             assertEquals("cover",restored.now.thumbnail);
@@ -72,8 +72,32 @@ public class DeviceStateTest {
             assertEquals("playing".equals(state),restored.now.playing);
         }
         DeviceState.Card unknown = new DeviceState.Card("Speaker",false);
-        assertEquals("Private",unknown.render(failed,"Private",false,100).status);
-        assertEquals("Status unavailable",unknown.render(failed,"",false,200).status);
+        assertEquals("Private",unknown.render(failed,"Private",null,100).status);
+        assertEquals("Status unavailable",unknown.render(failed,"",null,200).status);
+    }
+
+    /** The older session answer may still be of the item before: nothing of it shows beside the activity. */
+    @Test public void aCardShowsTheActivityAndNothingOfAnOlderSession() throws Exception {
+        JSONObject snapshot = snap("playing",true).put("position",12);
+        snapshot.getJSONObject("currentItem").put("title","temples").put("duration",100).put("thumbnail","old");
+        JSONObject older = new JSONObject().put("status",200).put("snapshot",snapshot);
+        JSONObject doc = new JSONObject().put("title","August 2010").put("picture","cover").put("fraction",0.82).put("place","104\u2013105");
+        dev.daysidestation.dayside.shellkit.DeviceTileModel m = new DeviceState.Card("Office",false).render(older,"August 2010 \u00b7 Pages 104\u2013105 of 128",doc,100);
+        assertEquals("August 2010",m.secondLine());
+        assertEquals("cover",m.now.thumbnail);
+        assertEquals(0.82f,m.fraction(5000),1e-4);
+        assertEquals("104\u2013105",m.trailing(5000));
+
+        JSONObject song = new JSONObject().put("title","Flows").put("picture","art").put("state","playing").put("position",13).put("duration",100).put("rate",1);
+        m = new DeviceState.Card("Office",false).render(older,"Flows \u00b7 playing \u00b7 0:13 of 1:40",song,1000);
+        assertEquals("Flows",m.secondLine());
+        assertEquals("0:15",m.trailing(3000));
+
+        JSONObject plain = new JSONObject().put("title","Fitness");
+        m = new DeviceState.Card("Garage",false).render(older,"Fitness",plain,100);
+        assertEquals("Fitness",m.secondLine());
+        assertEquals(false,m.showsThumbnail());
+        assertEquals(false,m.hasBar());
     }
 
     @Test public void aFailedCheckKeepsWhatWasShown() {
