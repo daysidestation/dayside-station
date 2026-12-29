@@ -126,6 +126,7 @@ class Hub:
 
     def _start_jobs(self):
         for slot, speaker in self.speakers.items():  # each has its own, so a slow start holds up no other speaker
+            self._every(1, speaker.watch_light, first=0)
             self._every(5, speaker.look)
             self._every(5, self.rescues[slot].check)
             self._every(60, speaker.refresh)

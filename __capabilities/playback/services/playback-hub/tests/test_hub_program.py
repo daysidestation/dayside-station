@@ -3,6 +3,7 @@
 
 Bluetooth, the sound service and slot_link.py are stand-ins, so this never touches this machine's own.
 """
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
@@ -33,6 +34,7 @@ def tone(seconds):
 
 
 class Station(BaseHTTPRequestHandler):
+    changed = datetime.now(timezone.utc).isoformat()
     queues, light, media, alerts = {}, 'off', b'', []
 
     def log_message(self, *_words):
@@ -50,7 +52,7 @@ class Station(BaseHTTPRequestHandler):
         if path.startswith('/media/'):
             self._send(self.media)
         elif '/ha/state/' in path:
-            self._send(json.dumps({'state': Station.light}).encode())
+            self._send(json.dumps({'state': Station.light, 'lastChanged': Station.changed}).encode())
         elif (names := self.queues.get(path.rpartition('/')[2])) is not None:
             self._send(json.dumps({'items': [{'contentId': f'plex:{n}', 'mediaUrl': f'/media/{n}', 'title': n} for n in names]}).encode())
         else:
@@ -61,7 +63,9 @@ class Station(BaseHTTPRequestHandler):
     def do_POST(self):
         said = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if said.get('domain') == 'switch':
-            Station.light = 'on' if said['service'] == 'turn_on' else 'off'
+            state = 'on' if said['service'] == 'turn_on' else 'off'
+            if state != Station.light:
+                Station.light, Station.changed = state, datetime.now(timezone.utc).isoformat()
         elif said.get('domain') == 'notify':
             self.alerts.append(said['data']['message'])
         self._send(b'{"ok":true}')
