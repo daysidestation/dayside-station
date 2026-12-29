@@ -276,32 +276,39 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
   const lastMediaRef = useRef(null);
   const MEDIA_DEDUP_WINDOW_MS = 3000;
 
-  const isMediaDuplicate = useCallback((contentId) => {
+  // All three idle starts share one suppression window. A pending guard
+  // is not acceptance. Duplicates must observe the same transition result.
+  const startMedia = useCallback((kind, payload) => {
+    const { contentId } = payload;
+    const previous = lastMediaRef.current;
     const now = Date.now();
-    if (contentId && contentId === lastMediaRef.current?.contentId
-        && now - lastMediaRef.current.ts < MEDIA_DEDUP_WINDOW_MS) {
+    if (contentId && previous?.contentId === contentId
+        && (previous.pending || now - previous.ts < MEDIA_DEDUP_WINDOW_MS)) {
       logger().debug('media.duplicate-suppressed', { contentId, windowMs: MEDIA_DEDUP_WINDOW_MS });
-      return true;
+      return { duplicate: true, pending: previous.pending };
     }
-    lastMediaRef.current = { contentId, ts: now };
-    return false;
-  }, []);
-
-  const handleMediaPlay = useCallback((payload) => {
-    if (isMediaDuplicate(payload.contentId)) return;
-    showOverlay(Player, {
-      play: { contentId: payload.contentId, ...payload },
+    const attempt = { contentId, ts: now };
+    lastMediaRef.current = attempt;
+    const transition = showOverlay(Player, {
+      [kind]: { contentId, ...payload },
       clear: () => dismissOverlay(),
     }, { priority:'high', chrome: 'media', suspendsNavStack: true });
-  }, [showOverlay, dismissOverlay, isMediaDuplicate]);
+    if (transition) {
+      attempt.pending = transition.catch(() => 'unavailable').then(outcome => {
+        attempt.pending = null;
+        if (outcome === 'ready') {
+          attempt.ts = Date.now();
+          return { ok: true };
+        }
+        if (lastMediaRef.current === attempt) lastMediaRef.current = null;
+        return { ok:false, code:'LAUNCH_REJECTED', error:outcome };
+      });
+    }
+    return { duplicate: false, pending: attempt.pending };
+  }, [showOverlay, dismissOverlay]);
 
-  const handleMediaQueue = useCallback((payload) => {
-    if (isMediaDuplicate(payload.contentId)) return;
-    showOverlay(Player, {
-      queue: { contentId: payload.contentId, ...payload },
-      clear: () => dismissOverlay(),
-    }, { priority:'high', chrome: 'media', suspendsNavStack: true });
-  }, [showOverlay, dismissOverlay, isMediaDuplicate]);
+  const handleMediaPlay = useCallback(payload => { startMedia('play', payload); }, [startMedia]);
+  const handleMediaQueue = useCallback(payload => { startMedia('queue', payload); }, [startMedia]);
 
   // Register an idle playback owner when none is mounted. It holds a queue
   // without starting media and lets a later adoption start (or not) exactly
@@ -582,20 +589,10 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
         answerQueueStart(payload, { ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'The screen\'s player is not ready to take this' });
         return;
       }
-      if (isMediaDuplicate(payload.contentId)) {
-        if (moving) abandonMove('duplicate');
-        // The same item was started a moment ago: this screen is already taking it.
-        answerQueueStart(payload, { ok: true });
-        return;
-      }
-      const replacement = showOverlay(Player, {
-        queue: { contentId: payload.contentId, ...payload },
-        clear: () => dismissOverlay(),
-      }, { priority:'high', chrome: 'media', suspendsNavStack: true });
-      if (replacement) {
-        replacement.then(outcome => answerQueueStart(payload, outcome === 'ready'
-          ? {ok:true} : {ok:false, code:'LAUNCH_REJECTED', error:outcome}));
-      } else answerQueueStart(payload, { ok: true });
+      const {duplicate, pending} = startMedia('queue', payload);
+      if (duplicate && moving) abandonMove('duplicate');
+      if (pending) pending.then(outcome => answerQueueStart(payload, outcome));
+      else answerQueueStart(payload, { ok: true });
       return;
     }
 
@@ -607,7 +604,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       code: 'QUEUE_OP_UNSUPPORTED',
       error: `This screen cannot apply the queue op "${op}"`,
     });
-  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId, answerQueueStart]);
+  }, [startMedia, itemActions, sessionSource, ensurePlaybackOwner, deviceId, answerQueueStart]);
 
   // --- Remote shuffle / repeat / volume / playback speed / shader (`config` command -> media:config-set) ---
   // Only the playback-config settings are handled here; the session-control settings

@@ -1743,7 +1743,7 @@ it('remounts an art scene when the same preset is displayed again',async()=>{
   spy.mockRestore();
 });
 
-it('preserves a nested app on player replacement refusal and reports the outcome', async () => {
+it.each(['display:content','media:queue-op'])('preserves a nested app on refused %s replacement and allows a retry', async event => {
   const { usePresentation } = await import('../../../../../__capabilities/screen-host/browser/runtime.mjs');
   const registry = await import('../../../lib/appRegistry.js');
   const load = async () => ({default:function Caller() {
@@ -1759,20 +1759,28 @@ it('preserves a nested app on player replacement refusal and reports the outcome
   const applied = vi.fn();
   const bus = getActionBus();
   const offError = bus.subscribe('command-handler-error',rejected);
-  const offApplied = bus.subscribe('display:applied',applied);
+  const queue = event === 'media:queue-op';
+  const offApplied = bus.subscribe(queue ? 'media:queue-op-applied' : 'display:applied',applied);
+  const start = commandId => bus.emit(event, queue
+    ? {op:'play-now',contentId:'book:one',commandId}
+    : {id:'book:one',commandId});
   const view = render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
   try {
     await act(async () => {bus.emit('display:content',{id:'app:caller'});});
     fireEvent.click(await view.findByText('Launch nested'));
     await view.findByText('Nested app');
-    await act(async () => {bus.emit('display:content',{id:'book:one', commandId:'nested-book'});});
+    await act(async () => {
+      start('nested-book');
+      if (queue) start('duplicate-book');
+    });
     expect(view.queryByText('Nested app')).toBeTruthy();
     expect(applied).not.toHaveBeenCalled();
     expect(rejected).toHaveBeenCalledWith(expect.objectContaining({commandId:'nested-book'}));
     await act(async () => {bus.emit('escape',{});});
-    await act(async () => {bus.emit('display:content',{id:'book:one', commandId:'single-book'});});
+    if (queue) expect(rejected).toHaveBeenCalledWith(expect.objectContaining({commandId:'duplicate-book', error:'blocked'}));
+    await act(async () => {start('single-book');});
     expect(view.queryByTestId('player')).toBeTruthy();
-    expect(applied).toHaveBeenCalledExactlyOnceWith({commandId:'single-book'});
+    expect(applied).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({commandId:'single-book'}));
   } finally {
     view.unmount();
     offError();
