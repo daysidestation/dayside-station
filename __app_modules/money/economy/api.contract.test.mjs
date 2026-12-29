@@ -521,12 +521,10 @@ it('validates each restricted display response against its registered schema', a
   for (const [path, template = path] of [
     [earnings + '/preview'], [earnings + '/preview/kid', earnings + '/preview/{learnerId}'],
     [earnings + '/standings'], [earnings + '/workout/session/paid', earnings + '/workout/{sessionId}/paid'],
-    [economy + '/users/kid/bank', economy + '/users/{userId}/bank'],
   ]) {
     const { body } = await get(path).expect(200);
     const schema = document.paths[template].get.responses['200'].content['application/json'].schema;
     expect(validateApiPayload(schema, body, document), path).toEqual([]);
-    if (path.endsWith('/bank')) expect(body).toEqual({ balances: { silver: 0 } });
     const display = schema.anyOf[1];
     expect(validateApiPayload(display, body, document), path).toEqual([]);
     expect(validateApiPayload(display, { ...body, history: [] }, document), path).not.toEqual([]);
@@ -544,6 +542,7 @@ it('validates each restricted display response against its registered schema', a
   expect(roster.learners).toContainEqual({ learnerId: 'kid', name: 'Kid', available: 0 });
   expect(roster.goals).toEqual([]);
   await get(path + '?week=2026-02-30').expect(400);
+  await get(economy + '/users/kid/bank').expect(403);
   await get(economy + '/users/parent/bank').expect(403);
   f.actor('kid');
   const bank = await f.invoke('get', economy + '/users/kid/bank', economy + '/users/{userId}/bank');
