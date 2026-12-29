@@ -74,10 +74,10 @@ export default function StationSettings({ station, onChange }) {
   return (
     <SectionCard variant="form" title="Station settings">
       <Stack gap="sm">
-        <NativeSelect size="sm" label="Preview station type" data={previewTypes} value={kind}
+        <NativeSelect maw="18rem" size="sm" label="Preview station type" data={previewTypes} value={kind}
           onChange={event => setKind(event.currentTarget.value)} />
         <Text size="sm" c="dimmed">
-          Overrides apply to every station on this device. Each field shows the policy value and its source.
+          Overrides apply to every station on this device. Active stations check for changes every 30 seconds.
           Fleet and type limits still apply. Layout and runtime settings may change the result.
           Clear a number to inherit it.
         </Text>

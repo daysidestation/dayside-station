@@ -1,7 +1,16 @@
 const boolean = value => typeof value === 'boolean';
 const level = value => Number.isFinite(value) && value >= 0 && value <= 1;
 const dimension = value => Number.isSafeInteger(value) && value > 0;
-const inputType = value => ['keyboard', 'numpad', 'remote', 'touch', 'gamepad'].includes(value);
+export const STATION_INPUT_TYPES = Object.freeze(['keyboard', 'numpad', 'remote', 'touch', 'gamepad', 'mouse', 'pointer']);
+export const STATION_SIGNALS = Object.freeze({
+  sources: Object.freeze([...STATION_INPUT_TYPES, 'pen']),
+  actions: Object.freeze(['navigate', 'select', 'escape', 'home', 'menu:open', 'media:play',
+  'media:queue', 'media:playback', 'media:rate', 'display:volume', 'display:shader',
+  'display:sleep', 'display:overlay', 'pip:doorbell']),
+  phases: Object.freeze(['received', 'mapped', 'delivered', 'connected', 'disconnected', 'repeats']),
+  dispositions: Object.freeze(['captured', 'dispatched', 'unhandled', 'unmapped', 'suppressed', 'failed']),
+});
+const inputType = value => STATION_INPUT_TYPES.includes(value);
 const schema = {
   diagnostics: boolean,
   input: {
@@ -34,6 +43,14 @@ function apply(value, target, fields, layer, sources, issues, prefix = '') {
     } else if (!rule || !rule(item)) {
       issues.push({ layer, path });
     } else {
+      // A higher layer replaces the entire device list. Within one layer
+      // prefer a valid list over the legacy scalar, regardless of key order.
+      if (path === 'input.type' || path === 'input.types') {
+        if (key === 'type' && sources['input.types'] === layer) continue;
+        const other = key === 'type' ? 'types' : 'type';
+        delete target[other];
+        delete sources['input.' + other];
+      }
       if (path === 'audio.ceiling' && item > target[key]) continue;
       if (prefix === 'controls' && target[key] === false) continue;
       target[key] = Array.isArray(item) ? [...item] : item;

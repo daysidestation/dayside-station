@@ -24,12 +24,14 @@
  *   - `info(now, reading)` answers `[{ label, value }]` for its drill-down (may be async).
  *   - `logs` is a LogsQL filter selecting its own events in the log store, or a function of `{ searching }`
  *     answering one (the app shows its warnings and errors until a search asks for everything).
+ *   - Screen sources also check each returned row with acceptsLog and supply a healthLogs filter for busy pages.
  * A source whose read throws or takes too long is reported 'unknown' with why: one broken source never hides the
  * rest.
  *
  * What was last heard is kept in `store`, so a deploy forgets nobody: a source not heard since the start answers
  * 'quiet' with the saved time, and its last known build stays, marked with when it was said.
  */
+import { isStationEvent, stationEvent } from './stationLogs.mjs';
 import { parseBuild, parseVitals } from '#shared-contracts/devices/deviceReport.mjs';
 import { connectionState, recentUse, softwareState, USE_SLOT_MS } from '#domains/devices/deviceState.mjs';
 
@@ -250,12 +252,23 @@ export class DeviceRegistryService {
     const n = Math.max(1, Math.min(200, Number(limit) || 40));
     const words = searchFilter(search);
     const filter = typeof m.logs === 'function' ? m.logs({ searching: Boolean(words) }) : m.logs;
-    const query = `_time:${window}h AND (${filter})${words ? ` AND ${words}` : ''} | sort by (_time desc) | limit ${n}`;
+    const query = (scope, count) => `_time:${window}h AND (${scope})${words ? ` AND ${words}` : ''} | sort by (_time desc) | limit ${count}`;
     try {
-      const rows = await this.#queryLogs(query);
+      const read = async (scope, count) => {
+        const found = await this.#queryLogs(query(scope, count));
+        return m.acceptsLog ? found.filter(m.acceptsLog) : found;
+      };
+      const rows = await read(filter, n);
+      // A burst of key presses can otherwise push the latest health reading off the page.
+      if (m.healthLogs && rows.length === n && !rows.some(row => row._msg === 'station.health')) {
+        const [health] = await read(m.healthLogs, 1).catch(() => []);
+        if (health?._msg === 'station.health') rows[n - 1] = health;
+      }
       return { available: true, hours: window, events: rows.map(logEvent) };
     } catch (err) {
-      return { available: false, reason: `Could not read the log store: ${err.message}`, events: [] };
+      // JSON parse errors can include raw fragments of a malformed log row.
+      const reason = m.acceptsLog ? 'Could not read station logs' : `Could not read the log store: ${err.message}`;
+      return { available: false, reason, events: [] };
     }
   }
 }
@@ -288,6 +301,7 @@ export function searchFilter(search) {
 
 /** A log row as the phone shows it: when, how bad, the event, and its data as short `key=value` pairs. */
 export function logEvent(row) {
+  if (isStationEvent(row._msg)) return stationEvent(row);
   const data = Object.entries(row)
     .filter(([k, v]) => k.startsWith('data.') && v !== '' && v !== 'null')
     .slice(0, 6)

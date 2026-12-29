@@ -1,11 +1,7 @@
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
+import { STATION_SIGNALS } from '../../portable/stationConfig.mjs';
 
-const sources = new Set(['keyboard', 'remote', 'numpad', 'gamepad', 'touch', 'mouse', 'pen']);
-const actions = new Set(['navigate', 'select', 'escape', 'home', 'menu:open', 'media:play',
-  'media:queue', 'media:playback', 'media:rate', 'display:volume', 'display:shader',
-  'display:sleep', 'display:overlay', 'pip:doorbell']);
-const dispositions = new Set(['captured', 'dispatched', 'unhandled', 'unmapped', 'suppressed', 'failed']);
-const phases = new Set(['received', 'mapped', 'delivered', 'connected', 'disconnected', 'repeats']);
+const { sources, phases, actions, dispositions } = STATION_SIGNALS;
 const traces = new WeakMap();
 let sequence = 0;
 const nextId = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + (++sequence);
@@ -18,22 +14,22 @@ export function bindInputTrace(bus, trace) {
   };
 }
 
-export function createInputTrace({ logger, stationId, appId, enabled, now = () => performance.now() }) {
+export function createInputTrace({ logger, stationId, appId, deviceId, enabled, now = () => performance.now() }) {
   const pending = new Map();
   const repeats = new Map();
   let active = enabled === true;
 
   function record(id, phase, action, outcome) {
     const press = pending.get(id);
-    if (!press || !phases.has(phase)) return;
+    if (!press || !phases.includes(phase)) return;
     const fields = { id, stationId, appId, deviceClass: press.source, phase,
       elapsedMs: Math.max(0, Math.round(now() - press.start)) };
-    if (actions.has(action)) fields.action = action;
-    if (dispositions.has(outcome)) fields.disposition = outcome;
+    if (actions.includes(action)) fields.action = action;
+    if (dispositions.includes(outcome)) fields.disposition = outcome;
     if (phase === 'repeats') fields.count = press.count;
     if (phase !== 'received' && phase !== 'mapped') pending.delete(id);
     try {
-      logger ??= getLogger().child({ component: 'StationInput' });
+      logger ??= getLogger().child({ component: 'StationInput', ...(deviceId ? { deviceId } : {}) });
       logger.info('station.input', fields);
     } catch {
       // Diagnostics must never interrupt delivery.
@@ -41,7 +37,7 @@ export function createInputTrace({ logger, stationId, appId, enabled, now = () =
   }
 
   function begin(source, phase = 'received') {
-    if (!active || !sources.has(source) || !phases.has(phase)) return '';
+    if (!active || !sources.includes(source) || !phases.includes(phase)) return '';
     const id = nextId();
     pending.set(id, { source, start: now() });
     record(id, phase);
@@ -49,8 +45,8 @@ export function createInputTrace({ logger, stationId, appId, enabled, now = () =
   }
 
   function repeat(source, action) {
-    if (!active || !sources.has(source)) return;
-    const safeAction = actions.has(action) ? action : undefined;
+    if (!active || !sources.includes(source)) return;
+    const safeAction = actions.includes(action) ? action : undefined;
     const key = source + '/' + safeAction;
     if (!repeats.has(key)) {
       const id = nextId();

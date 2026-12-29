@@ -7,7 +7,7 @@ function logger() {
   return _logger;
 }
 
-const KEY_MAP = {
+export const KEY_MAP = {
   ArrowUp:    { action: 'navigate', payload: { direction: 'up' } },
   ArrowDown:  { action: 'navigate', payload: { direction: 'down' } },
   ArrowLeft:  { action: 'navigate', payload: { direction: 'left' } },

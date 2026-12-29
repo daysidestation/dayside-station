@@ -20,6 +20,7 @@ import { usePlayerSessionBinding } from "../../../../../__capabilities/playback/
 import AppContainer, { createAppHost } from '../../../modules/AppContainer/AppContainer.jsx';
 import { getApp } from '../../../lib/appRegistry.js';
 import { getWidgetRegistry } from "../../../../../__capabilities/screen-host/browser/public.mjs";
+import { useStationOwner } from '../../../../../__capabilities/screen-host/browser/station.mjs';
 import { useScreenVolume } from '../../../lib/volume/ScreenVolumeContext.js';
 import { handleMixConfig } from "../../../../../__capabilities/audio-mix/browser/public.js";
 import getLogger from '../../../lib/logging/Logger.js';
@@ -155,6 +156,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
   const pip = usePip();
   const hasMenuNav = useHasMenuNavigationContext();
   const nav=useOptionalMenuNavigationContext();const navContentRef=useRef(nav?.currentContent);navContentRef.current=nav?.currentContent;
+  const stationOwnsVolume = useStationOwner();
   const { step: stepVolume, toggleMute: toggleVolumeMute, stepSize: volumeStepSize } = useScreenVolume();
   const shaderRef = useRef(null);
   const prevShaderOpacity = useRef(null);
@@ -1400,7 +1402,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
   useScreenAction('media:set-rate', handleMediaSetRate);
   useScreenAction('media:playback', handleMediaPlayback);
   useScreenAction('media:rate', handleMediaRate);
-  useScreenAction(ownsVolume ? 'display:volume' : null, handleVolume);
+  useScreenAction(ownsVolume && !stationOwnsVolume ? 'display:volume' : null, handleVolume);
   useScreenAction('display:shader', handleShader);
   useScreenAction('display:sleep', handleSleep);
   useScreenAction('display:wake', handleWake);

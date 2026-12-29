@@ -1,3 +1,4 @@
+import { KEY_MAP } from './KeyboardAdapter.js';
 import { emitInput } from '../../station/inputTrace.js';
 // frontend/src/screen-framework/input/adapters/NumpadAdapter.js
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
@@ -19,7 +20,7 @@ export class NumpadAdapter {
     this.handler = null;
   }
 
-  async attach({ acceptKey, signal } = {}) {
+  async attach({ acceptKey, signal, navigation } = {}) {
     if (this.keyboardId) {
       try {
         this.keymap = await this.fetchFn(`/api/v1/home/keyboard/${this.keyboardId}`);
@@ -38,12 +39,13 @@ export class NumpadAdapter {
 
     this.handler = (event) => {
       if (acceptKey && !acceptKey(event)) return;
-      if (!this.keymap) return emitInput(this.actionBus, 'numpad', null, event.repeat);
+      const unmapped = () => emitInput(this.actionBus, navigation ?? 'numpad',
+        navigation && KEY_MAP[event.key], event.repeat);
       // Try event.key first ("4"), then last char of event.code ("Digit4" → "4")
-      const entry = this.keymap[event.key]
-        || this.keymap[event.code?.replace(/^(Digit|Numpad)/, '')]
+      const entry = this.keymap?.[event.key]
+        || this.keymap?.[event.code?.replace(/^(Digit|Numpad)/, '')]
         || null;
-      if (!entry) return emitInput(this.actionBus, 'numpad', null, event.repeat);
+      if (!entry) return unmapped();
 
       const result = translateAction(entry.function, entry.params);
       if (result) {
@@ -66,7 +68,7 @@ export class NumpadAdapter {
           return emitInput(this.actionBus, 'numpad', fallback, event.repeat);
         }
       }
-      emitInput(this.actionBus, 'numpad', null, event.repeat);
+      unmapped();
     };
     window.addEventListener('keydown', this.handler);
   }
