@@ -80,7 +80,7 @@ function Slides({ view, direct, name }) {
   </>;
 }
 
-export default function InstructLesson({ view, direct, name, busy, finish, presentationHost }) {
+export default function InstructLesson({ view, direct, name, busy, finish, presentationHost, paused }) {
   const [reference, setReference] = useState(false);
   const lesson = useRef();
   if (!view || view.kind === 'unavailable') return <p role="alert">Lesson unavailable. Check the material or resume in School.</p>;
@@ -89,6 +89,9 @@ export default function InstructLesson({ view, direct, name, busy, finish, prese
       for (const media of lesson.current.querySelectorAll('audio,video')) if (!media.paused) media.pause();
       setReference(true);
     }}>Open reference</Button>
+    {!direct && <p className="school-instruction__why" role="status">
+      {paused ? 'Lesson paused. Resume it to use these controls.' : 'Watching only. The person directing this lesson has the controls.'}
+    </p>}
     <fieldset ref={lesson} disabled={!direct || busy || reference}>
       {view.kind === 'room' && <Slides {...{ view, direct, name }} />}
       {view.kind === 'cards' && <Practice key={view.card?.id} {...{ view, direct, name }} />}

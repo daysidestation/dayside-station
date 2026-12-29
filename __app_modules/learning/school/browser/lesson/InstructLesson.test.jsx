@@ -58,3 +58,14 @@ it('leaves the card revealed without recording a rating when video playback fail
   click('Got it');
   expect(direct).toHaveBeenCalledWith({ type: 'rate', rating: 'good', cardId: 'c2' });
 });
+
+it('says why the slide buttons are off for an observer', () => {
+  const view = { kind: 'room', index: 0, total: 2, beat: { id: 'b1', use: 'text@1', with: { text: 'Ice' } } };
+  const { rerender } = render(<MantineProvider><InstructLesson view={view} name="Sam" /></MantineProvider>);
+  expect(screen.getByRole('button', { name: 'Next slide' }).closest('fieldset').disabled).toBe(true);
+  expect(screen.getByText('Watching only. The person directing this lesson has the controls.')).toBeTruthy();
+  rerender(<MantineProvider><InstructLesson view={view} name="Sam" paused /></MantineProvider>);
+  expect(screen.getByText('Lesson paused. Resume it to use these controls.')).toBeTruthy();
+  rerender(<MantineProvider><InstructLesson view={view} name="Sam" direct={() => {}} /></MantineProvider>);
+  expect(screen.queryByText(/Watching only|Lesson paused/)).toBeNull();
+});

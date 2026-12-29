@@ -9,6 +9,7 @@
   .lr-beat { padding: var(--ds-space-md); }
   .lr-beat :is(p, h2) { color: inherit; font-size: 1.25rem; }
   section.guided-lesson { display: block; height: auto; }
+  .school-instruction__why { margin: 0; color: var(--ds-text-mid); font-size: var(--ds-type-detail); }
 }
 .school-reference, .school-reference form, .school-reference label {
   display: grid;
