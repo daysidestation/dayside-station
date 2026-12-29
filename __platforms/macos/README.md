@@ -55,7 +55,7 @@ While listening is on, Home has a rail for the piano at the very bottom. Its key
 
 With TiMidity and FFmpeg from Homebrew installed, each saved take also gets an MP3 of the same name. A failed one is tried again every ten minutes and at the next start, and an MP3 that is already there is kept. Without the two tools only the MIDI files are made.
 
-To keep the recordings with the station's, choose a folder under its media `midi/piano/log`, such as `media/midi/piano/log/office`. The MP3 then goes to the matching folder under `media/audio/piano`, where the station looks before making one itself. It also draws a piano-roll picture of each take there.
+To keep the recordings with the station's, choose a folder under its media `midi/piano/log`, such as `media/midi/piano/log/office`. The MP3 then goes to the matching folder under `media/audio/piano`, where the station looks before making one itself. If that Mac has no copy of the `media/audio` folder, for example because it is left out of Dropbox sync, the app makes no MP3 and the station makes it in its nightly run. The station also draws a piano-roll picture of each take there.
 
 ## Add a feature
 

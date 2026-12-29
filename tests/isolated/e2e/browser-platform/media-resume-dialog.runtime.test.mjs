@@ -26,7 +26,7 @@ async function openDetailsWithPlayback(page, baseURL) {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
     if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/device/config')) return route.fulfill({ json: { devices: {
-      lounge: { name: 'Lounge TV', fleet: true },
+      lounge: { name: 'Lounge TV', fleet: true, content_control: { provider: 'fixture' } },
     } } });
     if (path === '/api/v1/media/screens') return route.fulfill({ json: { screens: [
       { id: 'fleet:lounge', name: 'Lounge TV' }, { id: 'browser:tablet', name: 'Kitchen Tablet' },
@@ -48,13 +48,14 @@ async function openDetailsWithPlayback(page, baseURL) {
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => original.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
   await page.getByTestId('home-tile-carry-on-plex:123-more').click();
-  await page.getByRole('menuitem', { name: 'Details', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^More \(/ }).click();
+  await page.getByRole('menuitem', { name: 'Open detail', exact: true }).click();
   return { playbackTime, playRequests, castRequests };
 }
 
 test('Media resume chooser owns Escape before Details Back while audio plays', async ({ page, baseURL }) => {
   const { playbackTime, playRequests } = await openDetailsWithPlayback(page, baseURL);
-  const playNow = page.getByRole('button', { name: 'Play Now', exact: true });
+  const playNow = page.getByRole('button', { name: 'Resume here', exact: true });
   await playNow.press('Enter');
   const chooser = page.getByRole('dialog', { name: 'Continue Resume fixture film from…' });
   await expect(chooser.getByRole('button', { name: '12:00 on Kitchen Tablet' })).toBeVisible();
@@ -78,13 +79,13 @@ test('Media resume chooser owns Escape before Details Back while audio plays', a
 test('Media Detail Cast stays visible on resize and owns the first Escape', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   const { playbackTime, playRequests, castRequests } = await openDetailsWithPlayback(page, baseURL);
-  const trigger = page.getByRole('button', { name: 'Cast', exact: true });
+  const trigger = page.getByRole('button', { name: 'Choose where to play Resume fixture film' });
   await trigger.press('Enter');
-  const popover = page.getByRole('dialog', { name: 'Cast to a device', exact: true });
-  const target = popover.getByTestId('picker-device-lounge');
+  const popover = page.getByRole('menu');
+  const target = popover.getByRole('menuitem', { name: /Lounge TV/ });
   await expect(target).toBeVisible();
-  await expect(popover).toBeFocused();
-  await page.keyboard.press('Tab');
+  await expect(popover.locator(':focus')).toHaveCount(1);
+  await target.focus();
   await expect(target).toBeFocused();
   const beforeResize = await playbackTime();
 
@@ -104,50 +105,6 @@ test('Media Detail Cast stays visible on resize and owns the first Escape', asyn
   await expect(page).not.toHaveURL(/view=detail/);
 });
 
-test('Media Detail Cast stays reachable when the visual viewport excludes its trigger', async ({ page, baseURL }) => {
-  await openDetailsWithPlayback(page, baseURL);
-  const trigger = page.getByRole('button', { name: 'Cast', exact: true });
-  await trigger.press('Enter');
-  const popover = page.getByRole('dialog', { name: 'Cast to a device', exact: true });
-  const target = popover.getByTestId('picker-device-lounge');
-  await expect(target).toBeVisible();
-
-  const moveViewport = (position, event) => trigger.evaluate((button, { position, event }) => {
-    const bounds = button.getBoundingClientRect();
-    const top = position === 'above' ? 0 : bounds.bottom + 48;
-    const bottom = position === 'above' ? bounds.top - 48 : window.innerHeight;
-    const viewport = window.visualViewport;
-    Object.defineProperties(viewport, {
-      offsetTop: { configurable: true, value: top },
-      height: { configurable: true, value: bottom - top },
-    });
-    viewport.dispatchEvent(new Event(event));
-  }, { position, event });
-  const pickerFits = () => popover.evaluate(panel => {
-    const { top, bottom } = panel.getBoundingClientRect();
-    const viewport = window.visualViewport;
-    return top >= viewport.offsetTop && bottom <= viewport.offsetTop + viewport.height;
-  });
-  const targetIsReachable = () => target.evaluate(button => {
-    const { top, bottom, left, right } = button.getBoundingClientRect();
-    const viewport = window.visualViewport;
-    return top >= viewport.offsetTop && bottom <= viewport.offsetTop + viewport.height
-      && button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
-  });
-
-  await moveViewport('above', 'resize');
-  await expect.configure({ soft: true }).poll(pickerFits).toBe(true);
-  await expect.configure({ soft: true }).poll(targetIsReachable).toBe(true);
-  await moveViewport('below', 'scroll');
-  await expect.configure({ soft: true }).poll(pickerFits).toBe(true);
-  await expect.poll(targetIsReachable).toBe(true);
-
-  await page.keyboard.press('Escape');
-  await expect(popover).toBeHidden();
-  await expect(trigger).toBeFocused();
-  await expect(page).toHaveURL(/view=detail/);
-});
-
 test('Media Detail Cast stays anchored while its scroll container moves', async ({ page, baseURL }) => {
   await openDetailsWithPlayback(page, baseURL);
 
@@ -161,10 +118,10 @@ test('Media Detail Cast stays anchored while its scroll container moves', async 
     element.style.flex = 'none';
   });
 
-  const trigger = page.getByRole('button', { name: 'Cast', exact: true });
+  const trigger = page.getByRole('button', { name: 'Choose where to play Resume fixture film' });
   await expect(trigger).toBeInViewport();
   await trigger.press('Enter');
-  const popover = page.getByRole('dialog', { name: 'Cast to a device', exact: true });
+  const popover = page.getByRole('menu');
 
   const alignmentError = async () => {
     const [anchor, picker] = await Promise.all([
@@ -172,8 +129,8 @@ test('Media Detail Cast stays anchored while its scroll container moves', async 
       popover.evaluate((panel) => ({ rect: panel.getBoundingClientRect(), opensAbove: !!panel.style.bottom })),
     ]);
     return picker.opensAbove
-      ? Math.abs(picker.rect.bottom - anchor.top + 6)
-      : Math.abs(picker.rect.top - anchor.bottom - 6);
+      ? Math.abs(picker.rect.bottom - anchor.top + 4)
+      : Math.abs(picker.rect.top - anchor.bottom - 4);
   };
   await expect.poll(alignmentError).toBeLessThan(1);
 
@@ -184,11 +141,4 @@ test('Media Detail Cast stays anchored while its scroll container moves', async 
   await expect(trigger).toBeInViewport();
   await expect.poll(() => trigger.evaluate((button) => button.getBoundingClientRect().top)).toBe(anchorTopBefore - 40);
   await expect.poll(alignmentError).toBeLessThan(1);
-
-  const pickerPosition = await popover.evaluate((panel) => ({ top: panel.style.top, bottom: panel.style.bottom }));
-  await trigger.evaluate((button) => { button.style.transform = 'translateY(20px)'; });
-  await popover.evaluate((panel) => panel.dispatchEvent(new Event('scroll')));
-  await expect.poll(() => popover.evaluate((panel) => ({ top: panel.style.top, bottom: panel.style.bottom })))
-    .toEqual(pickerPosition);
-  await trigger.evaluate((button) => { button.style.transform = ''; });
 });

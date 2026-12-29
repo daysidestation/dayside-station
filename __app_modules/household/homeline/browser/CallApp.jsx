@@ -1,13 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useCallDevices } from './call/useCallDevices.js';
-import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import getLogger, { configure as configureLogger } from "../../../../frontend/src/lib/logging/Logger.js";
 import { useWebRTCPeer } from "../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js";
 import { useIndependentMedia } from "../../../../frontend/src/modules/Input/hooks/useIndependentMedia.js";
 import { useCallController } from "./call/useCallController.js";
 import { deviceLabel } from "./call/deviceLabel.js";
 import { PhoneIcon, PowerIcon, HangupIcon, MicIcon, CameraIcon } from "./call/callIcons.jsx";
-import { AppThemeProvider } from '@/lib/ui';
 import { useViewportContent } from '@/lib/hooks/useViewportContent.js';
 import "./CallApp.scss";
 
@@ -121,14 +118,8 @@ const TargetRow = React.forwardRef(function TargetRow({ device, disabled, onClic
   );
 });
 
-export default function CallApp() {
-  useDocumentTitle('Call');
-  useViewportContent(fixedCallViewport);
-  const directory = useCallDevices();
-  return <AppThemeProvider pack="home"><CallPanel {...directory} /></AppThemeProvider>;
-}
-
 export function CallPanel({ devices, loadDevices, destination, onExit, onDial }) {
+  useViewportContent(fixedCallViewport);
   const viewportScale = useLayoutScale();
   const layoutScale = onExit && !window.DaysidePhoneShortcut ? 1 : viewportScale;
   const logger = useMemo(() => getLogger().child({ component: 'CallApp' }), []);

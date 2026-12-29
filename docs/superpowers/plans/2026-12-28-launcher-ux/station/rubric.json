@@ -1,0 +1,30 @@
+{
+  "page": "Station Apps",
+  "type": "landing",
+  "touch": true,
+  "job": "Start Fitness locally, return and open Screen in this browser.",
+  "references": [
+    "Apple TV Home",
+    "Google TV Apps"
+  ],
+  "page_rules": [
+    {
+      "id": "local",
+      "goal": "Understand the destination",
+      "law": "Jakob",
+      "rule": "One visible local-device cue remains with descriptions off. No device choice is required."
+    },
+    {
+      "id": "launch",
+      "goal": "Start an activity",
+      "law": "Hick",
+      "rule": "Each enabled standalone app opens in one activation from this tab. No embedded applets or widgets are offered."
+    },
+    {
+      "id": "return",
+      "goal": "Recover my place",
+      "law": "Postel",
+      "rule": "Browser Back from a local app restores Station Apps with the same visible choices."
+    }
+  ]
+}

@@ -59,16 +59,16 @@ const shellFiles = {
 };
 
 export function shellTarget(path, file, role) {
-  if (path === '__app_modules/learning/school/manifest.mjs') {
+  if (path === '__app_modules/learning/school/manifest.yaml') {
     if (role === 'launch.entry' && file === '@shell/participants/LessonApp.jsx')
       return 'frontend/src/composition/participants/LessonApp.jsx';
     if (role === 'launch.participant' && file === '@shell/lesson-participant')
       return '__capabilities/learning/portable/participantConsumer.mjs';
   }
-  if (path === '__app_modules/learning/piano/manifest.mjs' && role === 'widget.entry'
+  if (path === '__app_modules/learning/piano/manifest.yaml' && role === 'widget.entry'
       && file === '@shell/screens/widgets/OwnedPiano.jsx')
     return 'frontend/src/composition/screens/widgets/OwnedPiano.jsx';
-  if (path !== 'frontend/src/composition/manifest.mjs') return;
+  if (path !== 'frontend/src/composition/manifest.yaml') return;
   if (role === 'launch.entry' && file === '@shell/household-identity')
     return '__capabilities/household-identity/browser/public.mjs';
   if (shellFiles[role]?.some(name => file === '@shell/' + name))
@@ -85,7 +85,7 @@ function resolveEntries(app, path, field, allowed) {
     const {file, exported} = entry;
     const local = file.startsWith('./');
     const adapter = shellTarget(path, file, name);
-    if (path === 'frontend/src/composition/manifest.mjs' && local && !adapter)
+    if (path === 'frontend/src/composition/manifest.yaml' && local && !adapter)
       throw new Error(field + '.' + name + ' unapproved shell adapter ' + file);
     const target = adapter ?? (local ? posix.join(posix.dirname(path), file) : file);
     if ((!adapter && !local && file !== '@tabler/icons-react') || file.includes('\\') || file.split('/').includes('..') ||

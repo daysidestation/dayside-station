@@ -4,14 +4,14 @@
  * Reads one entity's current state through `haGateway.getState(entityId)`.
  *
  * Used by the `GET /ha/state/:entityId` API endpoint, which the playback hub
- * calls to learn whether a speaker's power light was already on before a cast
- * (so it switches the light off afterwards only when the cast turned it on).
+ * calls to check whether a speaker's power light has stayed on during a cast.
  *
  *   - `entityId` must look like `domain.object_id` (InvalidInputError otherwise),
  *     so nothing path-like reaches the gateway's URL.
  *   - An unknown entity answers `state: null`; the gateway's errors propagate.
  *
- * Returns `{ entityId, state }`, `state` being HA's state string (e.g. 'on').
+ * Preserve HA's raw lastChanged timestamp so clients can detect state changes
+ * between reads even when both reads return the same state.
  *
  * @module home-control/application/ReadHomeAssistantEntity
  */
@@ -24,7 +24,7 @@ export class ReadHomeAssistantEntity {
   #haGateway;
 
   /**
-   * @param {{ haGateway: { getState: (entityId: string) => Promise<{ state: string } | null> } }} deps
+   * @param {{ haGateway: { getState: (entityId: string) => Promise<{ state: string, lastChanged?: string | null } | null> } }} deps
    */
   constructor({ haGateway } = {}) {
     if (typeof haGateway?.getState !== 'function') {
@@ -35,7 +35,7 @@ export class ReadHomeAssistantEntity {
 
   /**
    * @param {{ entityId: string }} input
-   * @returns {Promise<{ entityId: string, state: string | null }>}
+   * @returns {Promise<{ entityId: string, state: string | null, lastChanged: string | null }>}
    * @throws {InvalidInputError} when `entityId` is not `domain.object_id`.
    */
   async execute({ entityId } = {}) {
@@ -46,7 +46,11 @@ export class ReadHomeAssistantEntity {
       });
     }
     const deviceState = await this.#haGateway.getState(entityId);
-    return { entityId, state: deviceState?.state ?? null };
+    return {
+      entityId,
+      state: deviceState?.state ?? null,
+      lastChanged: deviceState?.lastChanged ?? null,
+    };
   }
 }
 

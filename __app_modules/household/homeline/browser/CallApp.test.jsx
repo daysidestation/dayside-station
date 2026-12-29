@@ -21,7 +21,13 @@ vi.mock("./call/useCallController.js", () => ({ useCallController: () => ({
   dispatch: mocks.dispatch, retryMedia: mocks.retryMedia, sendMuteState: vi.fn(),
 }) }));
 
-import CallApp from "./CallApp.jsx";
+import { AppThemeProvider } from '@/lib/ui';
+import { CallPanel } from "./CallApp.jsx";
+import { useCallDevices } from './call/useCallDevices.js';
+
+function CallApp() {
+  return <AppThemeProvider pack="home"><CallPanel {...useCallDevices()} /></AppThemeProvider>;
+}
 
 // The call surface renders inside AppThemeProvider (design-system tokens), and
 // Mantine reads matchMedia on mount. jsdom has no implementation.
@@ -34,6 +40,19 @@ if (typeof window.matchMedia !== 'function') {
 }
 
 describe('CallApp presentation', () => {
+  it('holds the page zoom fixed while the call screen is up, and gives it back after', () => {
+    mocks.api.mockResolvedValue({ devices: [] });
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width';
+    document.head.append(meta);
+    const { unmount } = render(<CallApp />);
+    expect(meta.content).toContain('user-scalable=no');
+    unmount();
+    expect(meta.content).toBe('width=device-width');
+    meta.remove();
+  });
+
   beforeEach(() => {
     mocks.api.mockReset(); mocks.start.mockReset(); mocks.end.mockReset(); mocks.dismiss.mockReset(); mocks.dispatch.mockReset(); mocks.retryMedia.mockReset(); mocks.loggerConfigure.mockReset();
     mocks.state = { value: 'idle', media: { audio: false, video: false }, controlConnected: true };

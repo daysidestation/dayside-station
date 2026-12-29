@@ -3,6 +3,7 @@
 
 Bluetooth, the sound service and slot_link.py are stand-ins, so this never touches this machine's own.
 """
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
@@ -33,6 +34,7 @@ def tone(seconds):
 
 
 class Station(BaseHTTPRequestHandler):
+    changed = datetime.now(timezone.utc).isoformat()
     queues, light, media, alerts = {}, 'off', b'', []
 
     def log_message(self, *_words):
@@ -50,7 +52,7 @@ class Station(BaseHTTPRequestHandler):
         if path.startswith('/media/'):
             self._send(self.media)
         elif '/ha/state/' in path:
-            self._send(json.dumps({'state': Station.light}).encode())
+            self._send(json.dumps({'state': Station.light, 'lastChanged': Station.changed}).encode())
         elif (names := self.queues.get(path.rpartition('/')[2])) is not None:
             self._send(json.dumps({'items': [{'contentId': f'plex:{n}', 'mediaUrl': f'/media/{n}', 'title': n} for n in names]}).encode())
         else:
@@ -61,7 +63,9 @@ class Station(BaseHTTPRequestHandler):
     def do_POST(self):
         said = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if said.get('domain') == 'switch':
-            Station.light = 'on' if said['service'] == 'turn_on' else 'off'
+            state = 'on' if said['service'] == 'turn_on' else 'off'
+            if state != Station.light:
+                Station.light, Station.changed = state, datetime.now(timezone.utc).isoformat()
         elif said.get('domain') == 'notify':
             self.alerts.append(said['data']['message'])
         self._send(b'{"ok":true}')
@@ -71,9 +75,11 @@ class Bluetooth:
     """A shared speaker has power, and so connects, while its lamp is on."""
 
     def __init__(self):
-        self.near, self.called = set(), []
+        self.near, self.called, self.grey_link = set(), [], None
 
     def is_connected(self, address):
+        if address == GREY and self.grey_link is not None:
+            return self.grey_link
         return Station.light == 'on' if address == GREY else address in self.near
 
     def find(self, address):
@@ -247,6 +253,35 @@ class Running(unittest.TestCase):
         self.say('cmd', 'stop', 'grey')
         self.assertIsNone(self.arm(5))
         self.until(lambda: Station.light == 'off' and not self.hub.speakers[5].player.pid, 'the light goes off again')
+
+    def test_light_off_requires_new_play(self):
+        self.say('cmd', 'play', 'grey', '200')
+        self.playing(5, '4', 2)
+        grey = self.hub.speakers[5]
+        self.bluetooth.grey_link = True
+        Station.light = 'off'
+        self.until(lambda: not grey.player.pid and not self.arm(5), 'stop before Bluetooth drops')
+        self.bluetooth.grey_link = False
+        grey.left()
+        Station.changed = datetime.now(timezone.utc).isoformat()
+        Station.light = 'on'
+        self.bluetooth.grey_link = True
+        grey.came()
+        grey.look()
+        self.hub.rescues[5].check()
+        self.assertIsNone(self.arm(5))
+        self.assertFalse(grey.player.pid)
+        events = grey.folder / 'events.jsonl'
+
+        def playback():
+            records = [json.loads(line) for line in events.read_text().splitlines()]
+            return [record.get('reason', record['evt']) for record in records
+                    if record['evt'] in ('mpv.start', 'cast.ended')]
+
+        self.assertEqual(['mpv.start', 'light_off'], playback())
+        self.say('cmd', 'play', 'grey', '200')
+        self.playing(5, '4', 2)
+        self.assertEqual(['mpv.start', 'light_off', 'mpv.start'], playback())
 
     def test_from_outside(self):
         self.hub.settings()['alerts'] = {'on_test': 'notify', 'channels': {'ha_notify': {'service': 'notify.phone'}}}
