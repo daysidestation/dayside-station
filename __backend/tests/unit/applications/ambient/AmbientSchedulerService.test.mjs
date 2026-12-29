@@ -12,7 +12,8 @@ function makeDeps({ idle = true } = {}) {
   return {
     calls,
     loadSchedule: async () => ({ windows: [WIN], warnings: [] }),
-    tracker: { isPlaying: () => !idle },
+    // A fresh presence report showing the preset this schedule loads.
+    tracker: { isPlaying: () => !idle, current: () => ({ scene: { kind: 'art', ref: 'art:impressionism' }, playing: !idle, active: false }) },
     wakeAndLoadService: { execute: async (device, query) => { calls.load.push({ device, query }); } },
     deviceService: { get: () => ({ powerOff }) },
     stateStore: (() => {
@@ -45,7 +46,7 @@ describe('AmbientSchedulerService', () => {
     await svc.runOnce(new Date('2026-06-22T13:30:00Z')); // first tick, before start → nothing
     await svc.runOnce(AT_START);                          // start edge → load
     expect(deps.calls.load).toEqual([{ device: 'livingroom-tv', query: { display: 'art:impressionism' } }]);
-    expect(deps.stateStore.peek().owned).toMatchObject({ key: 'am' });
+    expect(deps.stateStore.peek().owned['livingroom-tv']).toMatchObject({ key: 'am' });
   });
 
   it('powers off at end when ambient owns the session and idle', async () => {
@@ -55,7 +56,7 @@ describe('AmbientSchedulerService', () => {
     await svc.runOnce(AT_START);                          // load + own
     await svc.runOnce(AT_END);                            // end → power off
     expect(deps.calls.powerOff).toEqual([true]);
-    expect(deps.stateStore.peek().owned).toBeNull();
+    expect(deps.stateStore.peek().owned).toEqual({});
   });
 
   it('drops ownership if the load throws (never powers off a TV it did not turn on)', async () => {
@@ -64,7 +65,7 @@ describe('AmbientSchedulerService', () => {
     const svc = new AmbientSchedulerService(deps);
     await svc.runOnce(new Date('2026-06-22T13:30:00Z'));
     await svc.runOnce(AT_START);
-    expect(deps.stateStore.peek().owned).toBeNull();
+    expect(deps.stateStore.peek().owned).toEqual({});
   });
 
   it('skips an overlapping tick while a previous runOnce is still in flight', async () => {
@@ -103,3 +104,88 @@ describe('AmbientSchedulerService', () => {
     expect(firstResult.skipped).toBeUndefined();
   });
 });
+
+/** AUD03 / L18.4 through the service, with fake screens only. */
+describe('AUD03: the tick powers off only a screen that still shows the schedule\'s own session', () => {
+  const BEFORE = new Date('2026-06-22T13:30:00Z');
+  const AFTER_END = new Date('2026-06-22T16:05:00Z');
+
+  function wire({ windows = [WIN], scenes = {}, load } = {}) {
+    const calls = { load: [], powerOff: [] };
+    let s = { owned: null, handled: {} };
+    const deps = {
+      loadSchedule: async () => ({ windows, warnings: [] }),
+      // `scenes[device]` undefined models presence that has expired.
+      tracker: {
+        isPlaying: () => false,
+        current: (device) => (scenes[device] ? { scene: scenes[device], playing: false, active: false } : null),
+      },
+      wakeAndLoadService: { execute: load ?? (async (device, query) => { calls.load.push({ device, query }); return { ok: true }; }) },
+      deviceService: { get: (device) => ({ powerOff: async () => { calls.powerOff.push(device); } }) },
+      stateStore: { load: async () => s, save: async (next) => { s = next; }, peek: () => s },
+      scheduler: { every: () => () => {} },
+      timeZone: 'America/Los_Angeles',
+      logger: { info() {}, warn() {}, error() {} },
+    };
+    return { svc: new AmbientSchedulerService(deps), calls, scenes, peek: deps.stateStore.peek };
+  }
+
+  it('an idle non-boot tick that first sees the window after its end does not load and does not power off', async () => {
+    const { svc, calls } = wire();
+    await svc.runOnce(BEFORE);
+    const { actions } = await svc.runOnce(AFTER_END);
+    expect(calls.load).toEqual([]);
+    expect(calls.powerOff).toEqual([]);
+    expect(actions.some(a => a.type === 'load' || a.type === 'powerOff')).toBe(false);
+  });
+
+  it('a load that throws leaves no ownership, so the end has no power-off', async () => {
+    const { svc, calls, peek } = wire({ load: async () => { throw new Error('load failed'); } });
+    await svc.runOnce(BEFORE);
+    await svc.runOnce(AT_START);
+    expect(peek().owned).toEqual({});
+    const { actions } = await svc.runOnce(AT_END);
+    expect(actions.some(a => a.type === 'powerOff')).toBe(false);
+    expect(calls.powerOff).toEqual([]);
+  });
+
+  it('a load that answers ok: false leaves no ownership either', async () => {
+    const { svc, calls, peek } = wire({ load: async () => ({ ok: false, error: 'Device not found' }) });
+    await svc.runOnce(BEFORE);
+    await svc.runOnce(AT_START);
+    expect(peek().owned).toEqual({});
+    await svc.runOnce(AT_END);
+    expect(calls.powerOff).toEqual([]);
+  });
+
+  it('stale presence at the end: no power-off', async () => {
+    const { svc, calls } = wire();
+    await svc.runOnce(BEFORE);
+    await svc.runOnce(AT_START);
+    await svc.runOnce(AT_END);
+    expect(calls.load).toHaveLength(1);
+    expect(calls.powerOff).toEqual([]);
+  });
+
+  it('a replacement scene at the end: no power-off', async () => {
+    const { svc, calls, scenes } = wire();
+    await svc.runOnce(BEFORE);
+    await svc.runOnce(AT_START);
+    scenes['livingroom-tv'] = { kind: 'art', ref: 'art:another-preset' };
+    await svc.runOnce(AT_END);
+    expect(calls.powerOff).toEqual([]);
+  });
+
+  it('the schedule\'s own scene still showing at the end: power off that screen only', async () => {
+    const other = { ...WIN, key: 'pm', device: 'second-screen', preset: 'harbor', endMin: 600 };
+    const { svc, calls, scenes } = wire({ windows: [WIN, other] });
+    await svc.runOnce(BEFORE);
+    await svc.runOnce(AT_START);
+    scenes['livingroom-tv'] = { kind: 'art', ref: 'art:impressionism' };
+    scenes['second-screen'] = { kind: 'art', ref: 'art:harbor' };
+    await svc.runOnce(AT_END);
+    expect(calls.load.map(l => l.device)).toEqual(['livingroom-tv', 'second-screen']);
+    expect(calls.powerOff).toEqual(['livingroom-tv']);
+  });
+});
+

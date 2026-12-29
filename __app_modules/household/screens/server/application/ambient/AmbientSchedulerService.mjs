@@ -1,7 +1,11 @@
-// __backend/src/3_applications/ambient/AmbientSchedulerService.mjs
-// Application service: the 60s ambient tick. Gathers inputs (schedule, local
-// time, per-device idle), calls the pure evaluator, executes the returned
-// actions via injected ports, and persists next state.
+// Application service: the 60s tick of the legacy ambient windows. Gathers
+// inputs (schedule, local time, per-device idle and current scene), calls the
+// pure evaluator, executes the returned actions via injected ports, and
+// persists next state.
+//
+// Power-off needs proof of ownership: the evaluator queues one only for a
+// device whose fresh presence report still shows the scene this schedule
+// loaded there. Expired presence is "unknown", never "idle and ours".
 import { resolveNowParts } from "../../domain/ambient/timeParts.mjs";
 import { evaluateAmbientSchedule } from "../../domain/ambient/evaluateAmbientSchedule.mjs";
 
@@ -61,20 +65,28 @@ export class AmbientSchedulerService {
 
       const devices = [...new Set(windows.map((w) => w.device))];
       const idleByDevice = {};
-      for (const d of devices) idleByDevice[d] = !this.#tracker.isPlaying(d);
+      const sceneByDevice = {};
+      for (const d of devices) {
+        idleByDevice[d] = !this.#tracker.isPlaying(d);
+        // null when presence has expired or carries no scene.
+        sceneByDevice[d] = this.#tracker.current?.(d)?.scene ?? null;
+      }
 
       const firstTick = this.#firstTick;
       this.#firstTick = false;
 
       const { actions, state: nextState } = evaluateAmbientSchedule({
-        windows, now, state, idleByDevice, firstTick,
+        windows, now, state, idleByDevice, sceneByDevice, firstTick,
       });
 
       for (const a of actions) {
         try {
           if (a.type === 'load') {
             this.#logger.info?.('ambient.load', { device: a.device, preset: a.preset });
-            await this.#wakeAndLoad.execute(a.device, { display: a.display });
+            // The load service answers { ok: false } for most failures and
+            // throws for the rest; both mean the screen is not ours.
+            const loaded = await this.#wakeAndLoad.execute(a.device, { display: a.display });
+            if (loaded?.ok === false) throw new Error(loaded.error || 'load was not delivered');
           } else if (a.type === 'powerOff') {
             this.#logger.info?.('ambient.powerOff', { device: a.device });
             const dev = this.#deviceService.get(a.device);
@@ -86,8 +98,8 @@ export class AmbientSchedulerService {
           this.#logger.error?.('ambient.action.failed', { type: a.type, device: a.device, error: String(err?.message ?? err) });
           // A failed load must not leave a phantom ownership (else we'd power off a
           // TV we never actually turned on).
-          if (a.type === 'load' && nextState.owned && nextState.owned.key === a.key) {
-            nextState.owned = null;
+          if (a.type === 'load' && nextState.owned[a.device]?.key === a.key) {
+            delete nextState.owned[a.device];
           }
         }
       }

@@ -26,9 +26,22 @@ DoNow with every surface degraded per-key, never a missing service.
 |---|---|---|
 | `notifyService` | none | Dotted Home Assistant notify target (e.g. `notify.mobile_app_parent_phones`). A real `HaApprovalNotifier` is only constructed when this AND a `haGateway` are both present; either alone logs a warning and leaves pending requests un-notified (still pend, never notified). |
 | `pianoKioskDeviceParam` | `null` | The Piano Kiosk tablet's `?device=` localStorage identity string (NOT a `devices.yml` id — see the screensaver shared-deviceId lesson). Required for the `piano-kiosk` surface to actually reach a tablet; absent, dispatch degrades to `{dispatched: false}`. |
-| `livingroomDeviceId` | `'livingroom-tv'` | The `devices.yml` id `WakeAndLoadService` targets for the `livingroom-tv` surface. |
+| `livingroomDeviceId` | `'livingroom-tv'` | The `devices.yml` id `WakeAndLoadService` targets for the `livingroom-tv` surface. The surface's occupancy is also read for this screen id only (see "Living-room TV occupancy"). |
 | `thermalPrinterLocation` | none (registry default) | Which entry of the house `ThermalPrinterRegistry` the `thermal` surface resolves. Absent uses the registry's own default printer. |
 | `approvalTtlSeconds` | `120` | How long a `pending_approval` request stays open before it reads as expired on the approvals queue. Also the window `DoNowApprovals#repend`'s fresh expiry reuses (same duration as the original request). |
+
+## Living-room TV occupancy
+
+`livingroom-tv` is "active" only on evidence from that TV:
+
+1. TV power off (the Home Assistant power sensor) → `idle`.
+2. Power on, and the screen `livingroomDeviceId` was seen playing within the last two minutes → `active`.
+3. Power on with no such activity → `idle` (a paused video or a menu does not block).
+4. The power sensor or the screen activity source cannot be read → `unknown`.
+
+"Seen playing" comes from the per-screen activity snapshot the screens report (the screen content tracker, passed to `createDonow` as `screenActivity`), read when occupancy is asked for. The two-minute window runs from the last time occupancy was asked and the screen was playing.
+
+The `playback.log` progress event is shared by every player in the house and carries no screen identity. `PlaybackPresenceTracker` accepts a progress event only when its `deviceId` equals `livingroomDeviceId`; an event without a screen identity, or naming another screen, is ignored. A video lesson on the piano tablet or the fitness player therefore never marks the TV occupied. The event itself is unchanged and still serves observers that count playback across the house.
 
 ## `auth/donow.yml` (household secret)
 

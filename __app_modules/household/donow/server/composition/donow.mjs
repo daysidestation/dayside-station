@@ -81,6 +81,8 @@ import { EventBusDoNowRealtimeAdapter } from "../adapters/EventBusDoNowRealtimeA
  * @param {object} [deps.schoolService] - `{activeSittings}` — `portal`'s
  *   occupancy source (the same in-memory quiz/drill sitting projection
  *   `PortalSurface`'s own doc names).
+ * @param {{isPlaying: (deviceId: string) => boolean}} [deps.screenActivity] - per-device
+ *   screen activity snapshot (the screen content tracker); `livingroom-tv` occupancy reads it.
  * @param {() => Date} [deps.clock]
  * @param {object} [deps.logger]
  * @returns {{
@@ -94,7 +96,7 @@ export async function createDonow({
   configService, householdId = null, eventBus = null,
   thermalPrinterRegistry = null, homeAutomationAdapters = null,
   wakeAndLoadService = null, playbackHubContainer = null,
-  schoolService = null, clock = () => new Date(), logger = console,
+  schoolService = null, screenActivity = null, clock = () => new Date(), logger = console,
   notificationService = null, resolveApprover = null, dispatchAuthority = null, resolveAccessContext = null,canRequestLegacyApproval = null,
 } = {}) {
   const cfg = configService.getHouseholdAppConfig?.(householdId, 'donow') || {};
@@ -106,7 +108,13 @@ export async function createDonow({
   // (a bare test harness) degrades every soft-occupancy surface to `unknown`
   // instead of this whole module throwing.
   const midiPresence = realtimeGateway ? new MidiPresenceTracker({ activitySource: realtimeGateway, logger }) : null;
-  const playbackPresence = realtimeGateway ? new PlaybackPresenceTracker({ activitySource: realtimeGateway, logger }) : null;
+  // Scoped to the living-room TV: it counts that screen's own activity
+  // (`screenActivity`, the per-device snapshot) and ignores playback progress
+  // that does not name that screen.
+  const livingroomDeviceId = cfg.livingroomDeviceId ?? 'livingroom-tv';
+  const playbackPresence = realtimeGateway
+    ? new PlaybackPresenceTracker({ activitySource: realtimeGateway, deviceId: livingroomDeviceId, screenActivity, logger })
+    : null;
   // No eventBus dependency at all (Task 7 discovery: `ingestFrontendLogs` has
   // no per-event hook of its own) — always constructed; `app.mjs` wires the
   // one-line tap into `ingestFrontendLogs`'s `onEvent` hook by calling
@@ -145,7 +153,6 @@ export async function createDonow({
 
   // --- living-room TV: tvState is a thin wrap over TVControlAdapter -----------
   const tvAdapter = homeAutomationAdapters?.tvAdapter ?? null;
-  const livingroomDeviceId = cfg.livingroomDeviceId ?? 'livingroom-tv';
   const tvState = tvAdapter ? new HomeAssistantTvState({ tvAdapter }) : null;
 
   // Launches the Portal has not ACKed yet, replayed when it (re)connects.

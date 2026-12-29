@@ -102,6 +102,38 @@ describe('createDonow — composed entirely from fakes', () => {
   });
 });
 
+describe('EV1: the composed living-room TV surface reads only that TV', () => {
+  const compose = async ({ playing }) => {
+    const handlers = new Map();
+    const eventBus = {
+      broadcast() {},
+      subscribe(topic, handler) { handlers.set(topic, handler); return () => {}; },
+    };
+    const donow = await createDonow({
+      configService: fakeConfigService({ livingroomDeviceId: 'tv-one' }),
+      eventBus,
+      homeAutomationAdapters: { tvAdapter: { getState: async () => ({ state: 'on' }) } },
+      screenActivity: { isPlaying: (deviceId) => playing.has(deviceId) },
+      logger: { info() {}, warn() {}, error() {}, debug() {} },
+    });
+    return { surface: donow.surfaces.get('livingroom-tv'), emitProgress: (payload) => handlers.get('playback.log')?.(payload) };
+  };
+
+  it('a progress event with no screen identity leaves the TV as it was', async () => {
+    const { surface, emitProgress } = await compose({ playing: new Set(['tablet-two']) });
+    const before = await surface.occupancy();
+    emitProgress({ contentId: 'files:lesson-3', type: 'video', percent: 40, playhead: 120, timestamp: 1 });
+    const after = await surface.occupancy();
+    expect(before.state).not.toBe('active');
+    expect(after).toEqual(before);
+  });
+
+  it('the configured TV playing marks it active', async () => {
+    const { surface } = await compose({ playing: new Set(['tv-one']) });
+    expect((await surface.occupancy()).state).toBe('active');
+  });
+});
+
 describe('createDonow — missing optional seams degrade, never throw', () => {
   // Every one of these actions is exactly what that surface's OWN
   // validateAction requires — the point is to reach occupancy/dispatch with
