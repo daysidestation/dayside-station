@@ -33,13 +33,17 @@ describe('fullscreen rider equipment', () => {
     expect(container.querySelectorAll('.vital-rpm')).toHaveLength(1);
   });
 
-  it('uses the roster primary when an inactive strap comes first and keeps guests and anonymous straps', () => {
+  it.each([
+    ['regular', false],
+    ['mapped Family/Friend', true],
+  ])('shows one portrait for a %s profile with two straps and keeps guests and anonymous straps', (_, isGuest) => {
     context = fixture();
     context.heartRateDevices.unshift({ deviceId: 'old', heartRate: 106, inactiveSince: 1 });
     context.heartRateDevices.push({ deviceId: 'anonymous', heartRate: 126 });
     context.getUserByDevice = id => id === 'anonymous' ? null : { id: 'owner', name: 'Owner' };
-    context.participantRoster = [{ id: 'owner', hrDeviceId: 'hr', hrDeviceIds: ['old', 'hr'] }];
+    context.participantRoster = [{ id: 'owner', isGuest, hrDeviceId: 'hr', hrDeviceIds: ['old', 'hr'] }];
     const { container, rerender } = render(<FullscreenVitalsOverlay visible />);
+    expect(container.querySelectorAll('img[alt="Owner"]')).toHaveLength(1);
     expect(container.querySelectorAll('.vital-rider')).toHaveLength(2);
     expect(container.querySelector('.equipment-reading').closest('.vital-rider').textContent).toContain('91');
     context.deviceAssignments = [{ deviceId: 'old', occupantId: 'friend', occupantName: 'Friend' }];

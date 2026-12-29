@@ -154,7 +154,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
   const secondary = new Set();
   for (const participant of participantRoster || []) {
     const primary = String(participant?.hrDeviceId);
-    if (!participant?.hrDeviceIds?.length || participant.isGuest ||
+    if (!participant?.hrDeviceIds?.length ||
         !visibleStraps.some(device => String(device.deviceId) === primary) || assignmentFor(primary)) continue;
     for (const id of participant.hrDeviceIds) {
       if (String(id) !== primary) secondary.add(String(id));
