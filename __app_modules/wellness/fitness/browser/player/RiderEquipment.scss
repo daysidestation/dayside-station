@@ -1,0 +1,41 @@
+@keyframes rider-wheel { to { transform: rotate(360deg); } }
+
+.equipment-reading {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #d3deeb;
+
+  strong { color: white; font-weight: 700; }
+  &__icon { display: flex; color: #86d9ff; }
+  svg { height: 1.35em; width: 1.35em; }
+  &__name { margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
+
+  &--sidebar {
+    box-sizing: border-box;
+    width: 100%;
+    justify-content: space-between;
+    padding: 0.45em 0.6em;
+    min-height: 2.65em;
+    font-size: clamp(10px, 3.8cqw, 16px);
+    strong { font-size: 1.22em; }
+    &[data-kind="ball"] {
+      font-size: clamp(10px, 3.5cqw, 16px);
+      flex-wrap: wrap;
+    }
+  }
+
+  &--fullscreen {
+    width: max-content;
+    border-radius: 2em;
+    padding: 0.22em 0.65em;
+    background: rgba(7, 13, 23, 0.92);
+    box-shadow: inset 0 0 0 1px #ffffff30;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &__wheel { animation: rider-wheel linear infinite; }
+  }
+}

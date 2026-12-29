@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { EquipmentReading } from "../../RiderEquipment.jsx";
 import PropTypes from 'prop-types';
 import { BaseRealtimeCard } from "./BaseRealtimeCard.jsx";
 import { UserPicker } from "./StepMatCard.jsx";
@@ -69,7 +70,7 @@ function ForceBar({ last, peak }) {
 
 ForceBar.propTypes = { last: PropTypes.number, peak: PropTypes.number };
 
-export function PunchingBallCard({ equipment, snapshot, participants = [], assignedUserId, onAssign }) {
+export function PunchingBallCard({ compact = false, equipment, snapshot, participants = [], assignedUserId, onAssign }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const name = equipment?.name || snapshot.deviceName || 'Punching Ball';
   const device = { deviceId: snapshot.equipmentId, lastSeen: snapshot.lastSeenAt };
@@ -100,37 +101,44 @@ export function PunchingBallCard({ equipment, snapshot, participants = [], assig
   };
   const closePicker = React.useCallback(() => setPickerOpen(false), []);
 
+  const ariaLabel = `${name}: ${punches} punches, ${rate} punches per minute, last force ${last ?? 'none'}, peak ${peak ?? 'none'}. ${status}. ${tapHint}.`;
   return (
     <>
-      <BaseRealtimeCard
-        device={device}
-        deviceName={name}
-        className={`punching-ball-card punching-ball-card--${state}${assignedUserId ? '' : ' punching-ball-card--unpicked'}`}
-        isInactive={!snapshot.active}
-        isClickable
-        onClick={openPicker}
-        avatar={<BallFace src={faceSrc} state={state} />}
-        progressBar={assignedUserId ? (
-          <ForceBar last={last} peak={peak} />
-        ) : (
-          // One row, never both: until someone is picked the row asks who is punching.
-          <div className="punching-ball-card__who">
-            <span className="punching-ball-card__who-text">Who's punching?</span>
-            <span className="punching-ball-card__who-hint">Tap to pick</span>
+      {compact ? (
+        <button type="button" className="rider-equipment__control" data-equipment-control={snapshot.equipmentId} aria-label={ariaLabel} onClick={openPicker}>
+          <EquipmentReading reading={{ kind: 'ball', name, snapshot, status }} />
+        </button>
+      ) : (
+        <BaseRealtimeCard
+          device={device}
+          deviceName={name}
+          className={`punching-ball-card punching-ball-card--${state}${assignedUserId ? '' : ' punching-ball-card--unpicked'}`}
+          isInactive={!snapshot.active}
+          isClickable
+          onClick={openPicker}
+          avatar={<BallFace src={faceSrc} state={state} />}
+          progressBar={assignedUserId ? (
+            <ForceBar last={last} peak={peak} />
+          ) : (
+            // One row, never both: until someone is picked the row asks who is punching.
+            <div className="punching-ball-card__who">
+              <span className="punching-ball-card__who-text">Who's punching?</span>
+              <span className="punching-ball-card__who-hint">Tap to pick</span>
+            </div>
+          )}
+          ariaLabel={ariaLabel}
+        >
+          <div className="punching-ball-card__state" data-state={state}>
+            <span className="punching-ball-card__state-dot" aria-hidden="true" />
+            {status}
           </div>
-        )}
-        ariaLabel={`${name}: ${punches} punches, ${rate} punches per minute, last force ${last ?? 'none'}, peak ${peak ?? 'none'}. ${status}. ${tapHint}.`}
-      >
-        <div className="punching-ball-card__state" data-state={state}>
-          <span className="punching-ball-card__state-dot" aria-hidden="true" />
-          {status}
-        </div>
-        <div className="punching-ball-card__stats">
-          <span className="punching-ball-card__stat"><strong>{punches}</strong><em>Punches</em></span>
-          <span className="punching-ball-card__stat punching-ball-card__stat--rate"><strong>{rate}</strong><em>PPM</em></span>
-          <span className="punching-ball-card__stat"><strong>{peak == null ? '–' : count(peak)}</strong><em>Peak</em></span>
-        </div>
-      </BaseRealtimeCard>
+          <div className="punching-ball-card__stats">
+            <span className="punching-ball-card__stat"><strong>{punches}</strong><em>Punches</em></span>
+            <span className="punching-ball-card__stat punching-ball-card__stat--rate"><strong>{rate}</strong><em>PPM</em></span>
+            <span className="punching-ball-card__stat"><strong>{peak == null ? '–' : count(peak)}</strong><em>Peak</em></span>
+          </div>
+        </BaseRealtimeCard>
+      )}
       <UserPicker
         open={pickerOpen}
         participants={participants}
@@ -148,6 +156,7 @@ export function PunchingBallCard({ equipment, snapshot, participants = [], assig
 }
 
 PunchingBallCard.propTypes = {
+  compact: PropTypes.bool,
   equipment: PropTypes.object,
   snapshot: PropTypes.object.isRequired,
   participants: PropTypes.array,
