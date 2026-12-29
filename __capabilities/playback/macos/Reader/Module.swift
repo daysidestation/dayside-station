@@ -138,6 +138,7 @@ public enum Registration {
         ThisScreen.signIn = { [pairing] in try await pairing.signIn().map { (session.server, $0) } }
         identify()
         receiver.start(session: session)
+        ThisScreen.read = { [receiver] in receiver.show(ReaderDocument(contentId: $0)) }
         checkPairing()
     }
 
@@ -171,6 +172,7 @@ public enum Registration {
         session = nil
         pairing.use(nil)
         ThisScreen.signIn = { nil }
+        ThisScreen.read = nil
         receiver.stop()
         window.forget()
         if let activity { ProcessInfo.processInfo.endActivity(activity) }

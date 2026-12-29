@@ -610,6 +610,16 @@ enum ReaderChecks {
         precondition(other.logs.contains("reader.command_stale"))
         other.command("c5", play, ts: "2029-12-31T23:59:11.000Z")
         precondition(other.opened.count == 2)
+
+        // Picked in the app's own search, it opens the same way, and the page is the screen from then on.
+        let own = Bench().connected()
+        let frames = own.socket.sent.count
+        precondition(own.receiver.show(ReaderDocument(contentId: "komga:7")) && own.opened.map(\.contentId) == ["komga:7"])
+        precondition(own.logs.contains("reader.document_requested") && own.socket.sent.count == frames)
+        own.accepts = false
+        precondition(!own.receiver.show(ReaderDocument(contentId: "komga:8")) && own.logs.contains("reader.open_failed"))
+        let signedOut = Bench()
+        precondition(!signedOut.receiver.show(ReaderDocument(contentId: "komga:7")) && signedOut.opened.isEmpty)
     }
 
     @MainActor static func checkHandover() {

@@ -8,7 +8,7 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { formatAge, proxyIcon, proxyImage, colorFromLabel, safeImage, cardExcerpt } from "../cards/utils.js";
 import { renderSection } from "./sections/index.jsx";
 import { feedLog } from "../feedLog.js";
-import { FeedReadOn, FeedVideo } from "../../players/FeedPlayback.jsx";
+import { FeedRead, FeedVideo } from "../../players/FeedPlayback.jsx";
 import { feedMedia, youtubeVideoId } from "../../players/feedMedia.js";
 import { noteDraftUrl } from '../../noteDraft.js';
 import SourceIcon from '../SourceIcon.jsx';
@@ -334,17 +334,10 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
           {!hasArticle && subtitle && <p className="detail-subtitle">{subtitle}</p>}
           <div className="detail-state-actions">
             {/* The one main action leads; the state toggles follow as plain text. */}
-            {reading && (
-              <Button bare type="button" className="detail-open-link" onClick={() => {
-                feedLog.interaction('read', { id: item.id, source: item.source, page: reading.page });
-                setReadingOpen(true);
-              }}>
-                <UiIcon name="notebook" size={16} />
-                Read
-              </Button>
-            )}
-            {reading && <FeedReadOn reading={reading} title={item.title}
-              onOpen={() => feedLog.interaction('read-on', { id: item.id, source: item.source, page: reading.page })} />}
+            {reading && <FeedRead reading={reading} title={item.title} onRead={(where) => {
+              feedLog.interaction(where === 'here' ? 'read' : 'read-on', { id: item.id, source: item.source, page: reading.page });
+              if (where === 'here') setReadingOpen(true);
+            }} />}
             {openUrl && (
               <a
                 href={openUrl}

@@ -19,8 +19,7 @@ import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { describeBusy } from "./castCopy.js";
 import mediaLog from "../logging/mediaLog.js";
 import { itemKind } from "../habits/mediaHabits.js";
-import { screenIdFor } from "../house/houseApi.js";
-import { canPlayOn, isAudioOnlyDevice } from "../habits/playDestination.js";
+import { canPlayOn, isAudioOnlyDevice, readsDocuments } from "../habits/playDestination.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { collectionItemsOf } from '@shared-contracts/media/item-action.mjs';
@@ -130,15 +129,8 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // Screens are what can play this and show a picture; sound-only devices
   // (speakers, headphones, the phone app) are their own list, offered after
   // the screens. For a film they are listed but cannot take it.
-  // A screen that says what it takes and does not name reading is left out; one that says nothing is offered,
-  // unless it is a browser: most are a tab of this app, which shows no documents, so a browser has to say so.
-  const readsDocuments = (device) => {
-    const words = fleet.registry?.byId?.get?.(screenIdFor(device.id))?.capabilities;
-    if (!words) return !(device.type === 'browser' || String(device.id).startsWith('browser:'));
-    return words.reading?.length > 0;
-  };
   const playable = fleetDevices.filter(device => canPlayOn(device, kind) && !isAudioOnlyDevice(device)
-    && (kind !== 'document' || readsDocuments(device)));
+    && (kind !== 'document' || readsDocuments(device, fleet.registry?.byId)));
   const soundOnly = kind === 'document' ? [] : fleetDevices.filter(device => isAudioOnlyDevice(device) && !isLocalDevice(device));
   const weights = screenWeightsFor(sourceItem);
   // Two live installs of a phone are two rows, by model; a play from one names it.

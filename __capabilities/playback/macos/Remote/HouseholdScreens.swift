@@ -5,7 +5,7 @@ import Foundation
 
 /// A screen or speaker as the station lists it.
 struct HouseholdScreen: Decodable, Identifiable, Equatable {
-    struct Capabilities: Decodable, Equatable { let transport, config, queue, input: [String]? }
+    struct Capabilities: Decodable, Equatable { let transport, config, queue, input, reading: [String]? }
     let id: String
     let screenId: String?
     let name: String?
@@ -31,6 +31,8 @@ struct HouseholdScreen: Decodable, Identifiable, Equatable {
     var isListed: Bool { online == true || !id.hasPrefix("browser:") }
     /// Whether something can be started on it.
     var takesPlay: Bool { allows(\.transport, "play") }
+    /// Whether it shows pages. A browser is mostly a tab that does not, so it has to say so.
+    var takesPages: Bool { capabilities.map { $0.reading?.isEmpty == false } ?? !(type == "browser" || id.hasPrefix("browser:")) }
     /// One that has never said what it takes, as a speaker, is not held back here: what it plays decides.
     func allows(_ kind: KeyPath<Capabilities, [String]?>, _ word: String) -> Bool { capabilities.map { $0[keyPath: kind]?.contains(word) ?? false } ?? true }
     /// Arrows, OK and Back.
@@ -70,17 +72,18 @@ private struct Accepted: Decodable {}
 
     /// Where something can be started: everything set up in the house, and browsers that are open now. Never this Mac.
     /// The last one used comes first, then those that are connected. One that is off can still be woken.
-    var targets: [HouseholdScreen] {
+    var targets: [HouseholdScreen] { targets(where: \.takesPlay) }
+    private func targets(where takes: KeyPath<HouseholdScreen, Bool>) -> [HouseholdScreen] {
         let last = defaults.string(forKey: Self.lastKey)
         func rank(_ screen: HouseholdScreen) -> Int { screen.id == last ? 0 : screen.online == true ? 1 : 2 }
-        return screens.filter { $0.takesPlay && $0.id != ThisScreen.id && $0.device != ThisScreen.id }
+        return screens.filter { $0[keyPath: takes] && $0.id != ThisScreen.id && $0.device != ThisScreen.id }
             .enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
     /// The screens that can play this. Films and music each have their own last one, which comes first.
     func targets(for item: MediaResult) -> [HouseholdScreen] {
-        if item.isEbook { return [] }
-        let able = targets.filter { item.medium == nil || item.medium == .audio || !["speaker", "phone"].contains($0.type) }
+        if item.closedFile != nil { return [] }
+        let able = targets(where: item.medium == .document ? \.takesPages : \.takesPlay).filter { item.medium == nil || item.medium == .audio || !["speaker", "phone"].contains($0.type) }
         guard let kind = item.medium, let last = defaults.string(forKey: "\(Self.lastKey).\(kind.rawValue)"), let first = able.first(where: { $0.id == last }) else { return able }
         return [first] + able.filter { $0.id != last }
     }

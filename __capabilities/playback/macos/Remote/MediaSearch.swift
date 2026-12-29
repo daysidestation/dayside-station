@@ -365,6 +365,18 @@ import Foundation
         }
     }
 
+    /// Whether it opens on this Mac: something to read, in an app that has the reader.
+    func readsHere(_ item: MediaResult) -> Bool { item.isReadable && ThisScreen.read != nil }
+
+    /// Opens it full screen on this Mac's reading monitor. The panel closes, and the search is still there afterwards.
+    func readHere(_ item: MediaResult) {
+        guard readsHere(item), let read = ThisScreen.read else { return }
+        chose(item)
+        guard read(item.id) else { sending = .failed("This Mac has no display to read on."); return }
+        sending = nil
+        Panel.close()
+    }
+
     /// Puts it in the queue of a screen that is playing: next, or at the end. The search stays, to add more.
     func enqueue(_ item: MediaResult, next: Bool, on screen: HouseholdScreen) async {
         struct Command: Encodable { let contentId: String; let commandId = UUID().uuidString }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  IconAdjustmentsHorizontal, IconArchive, IconArrowBackUp, IconBrain, IconCalendarEvent, IconCar, IconChartLine,
+  IconAdjustmentsHorizontal, IconArchive, IconArrowBackUp, IconBrain, IconCalendarEvent, IconCar, IconCast, IconChartLine,
   IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconCircle, IconCircleFilled, IconDiamond,
   IconDeviceTv, IconDoor, IconExternalLink, IconFolder, IconGasStation, IconHeart, IconLayoutGrid,
   IconMapPin, IconMaximize, IconMenu2, IconMessageCircle, IconMusic, IconNotebook, IconNotes,
@@ -16,6 +16,7 @@ const icons = {
   brain: IconBrain,
   calendar: IconCalendarEvent,
   car: IconCar,
+  cast: IconCast,
   chart: IconChartLine,
   check: IconCheck,
   chevronDown: IconChevronDown,

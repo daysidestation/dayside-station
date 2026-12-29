@@ -287,7 +287,7 @@ an item's own answer, says `mediaType: document`, and `contentFormat` says how i
 
 | | Tap | Verbs |
 |---|---|---|
-| Pages | Its page | Read (this device, the `read` view), Read on… (a screen that shows documents) |
+| Pages | Its page | Read (the screen it names, else this device in the `read` view), Read on… (asks which screen) |
 | A series | Its issues | Opens as a list |
 | An ebook (EPUB or PDF) | Its page | Read and Read on…, as pages have |
 | An ebook in another kind of file | Its page | None: it says which kind of file it is |
@@ -300,3 +300,9 @@ Every word has to be in the issue's title or its series' name. A series comes fi
 words, then the rest, newest first. `komga.libraryId` keeps to some libraries ([scopes](./search-scopes.md)).
 
 **Lists.** A long series or library is paged by its source (`getListPage`), with the whole count.
+
+**Where Read opens it.** By the rule a film follows: the chosen screen (Plays on), else the screen this browser last
+read on, else here. Before anything is learned, a person at a computer is offered their own Mac: the one connected
+`browser` device whose `owner` they are and whose app shows pages. A chosen screen that shows no pages is passed over,
+and so is a usual one that is not connected. The button names the screen, and **Read here** stays beside it; pressing
+that is remembered too. The feed's **Read** is the same code (`habits/useReadDestination.js`).

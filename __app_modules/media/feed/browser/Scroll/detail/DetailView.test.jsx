@@ -6,7 +6,7 @@ vi.mock("../../offline/OfflineEditionButton.jsx", () => ({ default: () => <butto
 vi.mock("./sections/index.jsx", () => ({ renderSection: () => null }));
 vi.mock("../../players/FeedPlayback.jsx", () => ({
   FeedVideo: () => null,
-  FeedReadOn: ({ reading, title }) => <button data-reading={JSON.stringify(reading)}>Read {title} on…</button>,
+  FeedRead: ({ reading, title, onRead }) => <><button onClick={() => onRead('here')}>Read</button><button data-reading={JSON.stringify(reading)} onClick={() => onRead('screen')}>Read {title} on…</button></>,
 }));
 vi.mock("./DocumentOverlay.jsx", () => ({
   default: ({ reading, title, onClose }) => <div role="dialog" aria-label={title}>
@@ -71,6 +71,8 @@ describe('DetailView: reading a page-based document', () => {
   test('offers to read the same pages on a screen, and only for a document', () => {
     const { rerender } = render(<DetailView item={magazine} sections={pages} loading={false} onBack={vi.fn()} />);
     expect(JSON.parse(screen.getByRole('button', { name: 'Read Kaziranga on…' }).dataset.reading)).toEqual(reading);
+    fireEvent.click(screen.getByRole('button', { name: 'Read Kaziranga on…' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     rerender(<DetailView item={magazine} sections={[]} loading={false} onBack={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /on…$/ })).toBeNull();
   });

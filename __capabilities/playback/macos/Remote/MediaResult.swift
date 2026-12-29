@@ -5,15 +5,16 @@ import Foundation
 /// A field that is missing or odd is left out, and the rest still counts.
 struct MediaResult: Decodable, Identifiable, Equatable {
     struct Metadata: Decodable, Equatable {
-        var type, artist, album, parentTitle, grandparentTitle, librarySectionTitle, textKind, librarySectionID: String?
+        var type, artist, album, parentTitle, grandparentTitle, librarySectionTitle, textKind, librarySectionID, fileFormat: String?
         var childCount: Int?
 
-        private enum CodingKeys: CodingKey { case type, artist, album, parentTitle, grandparentTitle, librarySectionTitle, textKind, librarySectionID, childCount }
+        private enum CodingKeys: CodingKey { case type, artist, album, parentTitle, grandparentTitle, librarySectionTitle, textKind, librarySectionID, fileFormat, childCount }
         init(from decoder: Decoder) throws {
             let box = try decoder.container(keyedBy: CodingKeys.self)
             func text(_ key: CodingKeys) -> String? { try? box.decodeIfPresent(String.self, forKey: key) }
             type = text(.type); artist = text(.artist); album = text(.album); parentTitle = text(.parentTitle)
             grandparentTitle = text(.grandparentTitle); librarySectionTitle = text(.librarySectionTitle); textKind = text(.textKind)
+            fileFormat = text(.fileFormat)
             // A number from some sources, words from others.
             librarySectionID = text(.librarySectionID) ?? (try? box.decodeIfPresent(Int.self, forKey: .librarySectionID)).map(String.init)
             childCount = try? box.decodeIfPresent(Int.self, forKey: .childCount)
@@ -69,8 +70,13 @@ struct MediaResult: Decodable, Identifiable, Equatable {
         }
     }
 
-    /// Text that flows, which no screen can open yet.
-    var isEbook: Bool { kind == "ebook" }
+    /// A magazine, comic or book that opens in the reader.
+    var isReadable: Bool { medium == .document && !isContainer && closedFile == nil }
+    /// The kind of file of an ebook that nothing here can open.
+    var closedFile: String? {
+        guard kind == "ebook", let file = metadata?.fileFormat?.lowercased(), !["epub", "pdf"].contains(file) else { return nil }
+        return file.uppercased()
+    }
 
     enum Shape { case poster, square, wide }
     var shape: Shape {

@@ -1,0 +1,80 @@
+import React from 'react';
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const dispatchToTarget = vi.fn(async () => ['d1']);
+let person = 'sam';
+vi.mock('@/lib/auth.js', async (original) => ({ ...(await original()), getUser: () => (person ? { sub: person } : null) }));
+vi.mock('../cast/useDispatch.js', () => ({ useDispatch: () => ({ dispatchToTarget }) }));
+
+import { CastTargetContext } from '../cast/CastTargetProvider.jsx';
+import { FleetContext } from '../fleet/FleetProvider.jsx';
+import { habitsStore } from './mediaHabits.js';
+import { useReadDestination } from './useReadDestination.js';
+
+const reads = { reading: ['turn', 'close'] };
+const DEVICES = [
+  { id: 'study-mac', name: 'Study Mac', type: 'browser', owner: 'sam', content_control: {} },
+  { id: 'den-tv', name: 'Den TV', type: 'tv', content_control: {} },
+  { id: 'lamp', name: 'Lamp', type: 'speaker', content_control: {} },
+];
+const article = { contentId: 'komga:book', page: 119, range: [119, 124] };
+let hover = true;
+
+function use({ aim = [], here = true, offline = false, mac = reads, entry = true } = {}) {
+  const fleet = {
+    devices: DEVICES, identity: { deviceId: 'browser:me' },
+    entries: new Map(entry ? [['study-mac', { offline }]] : []),
+    registry: { byId: new Map([['fleet:study-mac', { capabilities: mac }], ['fleet:den-tv', { capabilities: reads }]]) },
+  };
+  const wrapper = ({ children }) => (
+    <FleetContext.Provider value={fleet}>
+      <CastTargetContext.Provider value={{ targetIds: aim, here }}>{children}</CastTargetContext.Provider>
+    </FleetContext.Provider>
+  );
+  return renderHook(() => useReadDestination(), { wrapper }).result;
+}
+
+describe('where Read opens something', () => {
+  beforeEach(() => {
+    habitsStore().reset();
+    dispatchToTarget.mockClear();
+    person = 'sam';
+    hover = true;
+    window.matchMedia = (query) => ({ matches: query.includes('hover: hover') && hover, addEventListener() {}, removeEventListener() {} });
+  });
+
+  it('is my own Mac, at the article, with nothing chosen before', async () => {
+    const result = use();
+    expect(result.current.label).toBe('Read on Study Mac');
+    await act(() => result.current.send(article, 'Kaziranga'));
+    expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['study-mac'], document: article, mode: 'fork', title: 'Kaziranga' });
+  });
+
+  it('is here when the Mac is away, takes no pages, is not mine, or I hold a phone', () => {
+    expect(use({ offline: true }).current.label).toBe('Read');
+    expect(use({ entry: false }).current.label).toBe('Read');
+    expect(use({ mac: null }).current.label).toBe('Read');
+    person = 'alex';
+    expect(use().current.label).toBe('Read');
+    person = null;
+    expect(use().current.label).toBe('Read');
+    person = 'sam';
+    hover = false;
+    expect(use().current.elsewhere).toBe(false);
+  });
+
+  it('is the chosen screen when that shows pages, and passes over a speaker', () => {
+    expect(use({ aim: ['den-tv'], here: false }).current.label).toBe('Read on Den TV');
+    expect(use({ aim: ['lamp'], here: false }).current.label).toBe('Read on Study Mac');
+  });
+
+  it('follows where I read last, here included', () => {
+    habitsStore().recordScreen('document', ['den-tv']);
+    expect(use().current.label).toBe('Read on Den TV');
+    habitsStore().reset();
+    const result = use();
+    act(() => result.current.choseHere());
+    expect(result.current.label).toBe('Read');
+  });
+});

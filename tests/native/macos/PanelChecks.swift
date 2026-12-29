@@ -222,6 +222,7 @@ enum PanelChecks {
         precondition(!search.memory.recents.isEmpty, "The same person finds their searches again")
         search.sessionChanged(nil)
         checkSearchPieces()
+        checkReadingHere(search)
     }
 
     /// The rest of what the Media app's search does: parts of the library, what is unfinished, queues and links.
@@ -285,6 +286,28 @@ enum PanelChecks {
         precondition(search.problem == nil)
     }
 
+    /// Something to read opens on this Mac at one press. Without a reader it is sent to a screen like anything else.
+    @MainActor static func checkReadingHere(_ search: MediaSearch) {
+        func item(_ json: String) -> MediaResult { try! JSONDecoder().decode(MediaResult.self, from: Data(json.utf8)) }
+        let issue = item(#"{"id":"komga:b","title":"December 1985","itemType":"leaf","mediaType":"document","metadata":{"type":"issue"}}"#)
+        let film = item(#"{"id":"plex:1","title":"Film","mediaType":"video"}"#)
+        var read: [String] = [], closed = 0, works = true
+        let before = (ThisScreen.read, Panel.close)
+        defer { (ThisScreen.read, Panel.close) = before }
+        ThisScreen.read = nil
+        Panel.close = { closed += 1 }
+        precondition(!search.readsHere(issue))
+        ThisScreen.read = { read.append($0); return works }
+        precondition(search.readsHere(issue) && !search.readsHere(film))
+        search.readHere(film)
+        search.readHere(issue)
+        precondition(read == ["komga:b"] && closed == 1 && search.sending == nil)
+        works = false
+        search.readHere(issue)
+        precondition(closed == 1 && search.sending == .failed("This Mac has no display to read on."))
+        search.dismiss()
+    }
+
     static func checkSearchPieces() {
         precondition(PastedLink.find("look https://youtu.be/abc?t=4).") == .video("https://youtu.be/abc?t=4", isSure: true))
         precondition(PastedLink.find("dQw4w9WgXcQ") == .video("https://youtu.be/dQw4w9WgXcQ", isSure: false) && PastedLink.find("tabernacle songs") == nil)
@@ -293,11 +316,13 @@ enum PanelChecks {
         func item(_ json: String) -> MediaResult { try! JSONDecoder().decode(MediaResult.self, from: Data(json.utf8)) }
         let list = item(#"{"id":"query:songs","title":"Songs","type":"surround-segments","metadata":{"type":"surround-segments"}}"#)
         precondition(list.detail == "Saved query" && !list.isContainer && list.medium == nil)
-        // Pages go to a screen, an ebook to none yet, and a magazine opens to its issues.
+        // Pages and ebooks go to a screen that shows pages, a Kindle file to none, and a magazine opens to its issues.
         let issue = item(#"{"id":"komga:b","title":"December 1985","itemType":"leaf","mediaType":"document","metadata":{"type":"issue","parentTitle":"Sample Geographic"}}"#)
-        precondition(issue.medium == .document && !issue.isContainer && !issue.isEbook && issue.detail == "Issue. Sample Geographic" && issue.shape == .poster)
+        precondition(issue.medium == .document && !issue.isContainer && issue.isReadable && issue.detail == "Issue. Sample Geographic" && issue.shape == .poster)
         let ebook = item(#"{"id":"abs:e","title":"A Novel","type":"ebook","mediaType":"document"}"#)
-        precondition(ebook.isEbook && ebook.detail == "Ebook" && !item(#"{"id":"abs:a","title":"A","type":"audiobook","mediaType":"audio"}"#).isEbook)
+        precondition(ebook.isReadable && ebook.detail == "Ebook" && !item(#"{"id":"abs:a","title":"A","type":"audiobook","mediaType":"audio"}"#).isReadable)
+        let kindle = item(#"{"id":"abs:k","title":"K","mediaType":"document","metadata":{"type":"ebook","fileFormat":"mobi"}}"#)
+        precondition(kindle.closedFile == "MOBI" && !kindle.isReadable)
         precondition(item(#"{"id":"komga:series:s","title":"S","itemType":"container","mediaType":"document","metadata":{"type":"series"}}"#).isContainer)
         let program = item(#"{"id":"program:morning","title":"Morning","itemType":"leaf","childCount":8}"#)
         precondition(program.isContainer && program.detail == "Program. 8 items")

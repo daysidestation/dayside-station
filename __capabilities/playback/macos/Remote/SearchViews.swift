@@ -82,11 +82,11 @@ struct MediaSearchView: View {
         return .handled
     }
 
-    /// Return opens the marked row, or the first: a list opens, and anything else asks where to play.
+    /// Return opens the marked row, or the first: a list opens, something to read opens on this Mac, and anything else asks where to play.
     private func pick() {
         guard search.shelves.isEmpty || !isWide, let item = shown.first(where: { $0.id == search.marked }) ?? shown.first else { return }
         search.marked = item.id
-        if item.isContainer { MediaGrid.open(item, search, isWide: isWide) } else { search.asked = item.id }
+        if item.isContainer { MediaGrid.open(item, search, isWide: isWide) } else if search.readsHere(item) { search.readHere(item) } else { search.asked = item.id }
     }
 
     @ViewBuilder private var found: some View {
@@ -273,7 +273,7 @@ struct PlayOn<Label: View>: View {
     var body: some View {
         Menu { PlayOnItems(search: search, house: house, item: item, shuffled: shuffled) } label: { label }
             .menuStyle(.button).menuIndicator(.hidden)
-            .disabled(house.targets(for: item).isEmpty).help("\(verb) \(item.title) on a screen").accessibilityLabel("\(verb) \(item.title) on")
+            .disabled(house.targets(for: item).isEmpty && !search.readsHere(item)).help("\(verb) \(item.title) on a screen").accessibilityLabel("\(verb) \(item.title) on")
     }
 }
 
@@ -286,6 +286,7 @@ struct PlayOnItems: View {
 
     var body: some View {
         Section(title ?? (item.medium == .document ? "Read On" : "Play On")) {
+            if search.readsHere(item) { Button("This Mac") { search.readHere(item) } }
             ForEach(house.targets(for: item)) { screen in
                 Button(screen.online == true ? screen.title : "\(screen.title) (not connected)") { search.start(item, on: screen, shuffled: shuffled, in: house) }
             }
@@ -304,8 +305,8 @@ struct ResultActions: View {
             Button("Open the Remote for \(on.screen.title)") { house.picked = on.id; search.text = ""; Panel.open("media") }
         }
         if let next = search.next[item.id] { Menu("\(next.label) On") { PlayOnItems(search: search, house: house, item: next.item, title: next.item.title) } }
-        if item.isEbook {
-            Text("Ebooks can’t be opened yet")
+        if let file = item.closedFile {
+            Text("\(file) books can’t be opened yet")
         } else if !(item.isContainer && item.medium == .document) {
             Menu(item.medium == .document ? "Read On" : "Play On") { PlayOnItems(search: search, house: house, item: item, title: item.title) }
         }
@@ -377,14 +378,17 @@ struct MediaGrid: View {
         if !isWide { Panel.open("media") }
     }
 
-    /// What holds other things opens. Anything else lists the screens it can play on. The rest is under the dots.
+    /// What holds other things opens. Something to read opens on this Mac. Anything else lists the screens it can play on. The rest is under the dots.
     private func row(_ item: MediaResult) -> some View {
         HStack(spacing: 2) {
             if item.isContainer {
                 Button { Self.open(item, search, from: shelf, isWide: isWide) } label: { content(item, "chevron.right") }
                     .buttonStyle(.plain).help("Open \(item.title)").accessibilityLabel("Open \(item.title)")
+            } else if search.readsHere(item) {
+                Button { search.readHere(item) } label: { content(item, "book.fill") }
+                    .buttonStyle(.plain).help("Read \(item.title) on this Mac").accessibilityLabel("Read \(item.title) on this Mac")
             } else {
-                PlayOn(search: search, house: house, item: item) { content(item, item.isEbook ? "" : item.medium == .document ? "book.fill" : "play.fill") }.buttonStyle(.plain)
+                PlayOn(search: search, house: house, item: item) { content(item, item.closedFile != nil ? "" : item.medium == .document ? "book.fill" : "play.fill") }.buttonStyle(.plain)
             }
             Menu { ResultActions(search: search, house: house, item: item) } label: {
                 Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 22, height: 28).contentShape(Rectangle())
@@ -457,7 +461,7 @@ struct ShelfView: View {
                         if let next = search.next[shelf.item.id] {
                             PlayOn(search: search, house: house, item: next.item) { Label(next.label, systemImage: "play.fill") }
                         }
-                        PlayOn(search: search, house: house, item: shelf.item) { Label("Play All", systemImage: "play.fill") }
+                        if shelf.item.medium != .document { PlayOn(search: search, house: house, item: shelf.item) { Label("Play All", systemImage: "play.fill") } }
                         if shelf.item.isMusic {
                             PlayOn(search: search, house: house, item: shelf.item, shuffled: true) { Label("Shuffle", systemImage: "shuffle") }
                         }
