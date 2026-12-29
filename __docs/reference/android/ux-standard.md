@@ -5,10 +5,7 @@ The bar every native screen on the phone and the tablet must clear before it shi
 page says *how good* the result has to be, how to check it, and the mistakes that keep
 coming back.
 
-It was written from about 75 corrections the owner made during one stretch of phone
-playback work (2026-12), and extended with the browse and information-architecture rules
-from the owner's review of the phone Library (2026-12-15, §2.10 and §2.11). Each rule
-below exists because it was broken at least once.
+Each rule below comes from a correction the owner made, so each was broken at least once.
 
 Contents:
 
@@ -71,7 +68,7 @@ Contents:
   the controls.
 - **One Continue grid.** What the household is in the middle of is one grid, audio and video
   together, newest first: 16:9 cards, 3 across and 2 rows to a page, paged sideways with
-  dots for 2 or more pages, every page the same height. The card is the picture (the item's
+  dots for 2 or more pages, every page the same height (three cards or fewer take one row). The card is the picture (the item's
   still, else the film's or show's art, else the cover on a blurred copy of itself) with
   the title, the short time left and the bar inside it; the detail is on the long press.
   No More row: the grid pages. A sideways pager never takes a vertical drag.
@@ -303,7 +300,7 @@ each kind's natural order), or how the files happen to be stored?
 
 ### 2.12 Lists, pickers and detail pages
 
-From the owner's review of the NFC tag screens (2026-12-23), which are the worked example.
+The NFC tag screens are the worked example.
 
 - **Two columns of picture tiles.** A list or picker whose items have a cover or a face is
   a `TileGrid` of `PictureTile`: the picture at the start, the words beside it. Not one

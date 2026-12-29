@@ -25,7 +25,7 @@ see [room-recordings.md](./room-recordings.md).
   │  full-screen WebView · window.dayside page bridge           │
   │  ┌───────────────────────────────────────────────────────┐  │
   │  │  Piano SPA  (React, route = /piano)                    │  │
-  │  │   chrome · home menu · 8 modes · games                 │  │
+  │  │   chrome · home menu · 10 modes · games                │  │
   │  │   ▲ MIDI context     ▲ sound context   ▲ playback ctx  │  │
   │  └───┬───────────────────┬──────────────────┬────────────┘  │
   │      │ MIDI in + out (window.dayside.piano)│ WebSocket     │
@@ -45,7 +45,7 @@ Four layers cooperate:
    `window.dayside.piano` for MIDI, Bluetooth and the speaker. It is what makes a web app
    behave like a fixed-function appliance.
 2. **The SPA** — a React single-page app rooted at `/piano`. It owns routing, the persistent
-   chrome, the home menu, and the eight modes. It never unmounts; modes mount and unmount
+   chrome, the home menu, and the ten modes. It never unmounts; modes mount and unmount
    beneath it as the player navigates.
 3. **The MIDI + sound path** — the page reads the piano through the app's `midi-bridge`
    (BLE-MIDI to the JamCorder router; Web MIDI off the tablet), turns raw bytes into a live note stream every part
@@ -116,12 +116,11 @@ all-notes-off panic, and scheduled playback for replaying a recorded take back t
 instrument. On a development machine with no hardware attached, number-row keys stand in
 for MIDI notes so the UI can be exercised without a piano.
 
-> **The real transport is not "Web MIDI both ways."** On the kiosk, MIDI **IN** and **OUT**
-> both go through the Dayside Station Android app's `midi-bridge`, which owns the one BLE
-> link; the page reaches it through `window.dayside.piano`. Web MIDI is the fallback for
-> non-kiosk clients. For
-> the full topology, the reasoning behind every choice, the compromises, the resilience
-> risks, and the debugging playbook, see **[midi-architecture.md](./midi-architecture.md)**.
+> On the kiosk, MIDI **IN** and **OUT** both go through the Dayside Station Android app's
+> `midi-bridge`, which owns the one BLE link; the page reaches it through
+> `window.dayside.piano`. Web MIDI is the fallback for non-kiosk clients. For the topology,
+> the reasons, the compromises and the debugging playbook, see
+> **[midi-architecture.md](./midi-architecture.md)**.
 
 ---
 
@@ -172,8 +171,9 @@ remain outside musical assessment.
 
 ## The modes
 
-The home menu is a grid of eight modes. Each is a self-contained route subtree with its
-own data source; the chrome and the live keyboard are the only things they share.
+The home menu is a grid of ten modes (`PianoKiosk/pianoModes.js`). Each is a self-contained
+route subtree with its own data source; the chrome and the live keyboard are the only things
+they share.
 
 | Mode | What it is | Fed by |
 |------|------------|--------|
@@ -181,10 +181,12 @@ own data source; the chrome and the live keyboard are the only things they share
 | **Music** | A jukebox: browse albums and playlists in a cover-flow carousel, then a now-playing screen that can dim to a glow and slide up a play-along keyboard. | Plex albums and playlists |
 | **Sheet Music** | Browse scores through a Courses-style tab strip, one tab per configured collection; MusicXML files are engraved live and played along with (Listen/Learn/Polish/Perform, tap-to-seek, a moving cursor). Scanned page-image scores fall back to a page viewer. | Media folders of `.musicxml`/`.mxl` files, one per tab (e.g. `media/docs/sheet-music/video-games/`), listed by the generic content API; a Plex collection still works for page-image scores |
 | **Studio** | Free play that records the MIDI stream (notes and pedal) to a take and replays it back out the instrument; the Dayside Station app records and plays on its own clock, the page only draws ([MIDI architecture §2.1](midi-architecture.md#21-studio-playback-and-recording-run-on-the-apps-clock)); takes persist on the backend. | The live MIDI stream + saved takes |
-| **Producer** | A beat-and-loop launcher: keys below a split fire drum one-shots, keys above play melodically over a looping bed. | Local audio kits |
+| **Producer** | A loop-based song builder: stack chord, bass, drum and melody loops, record over them, and arrange the result into a song. Its tile is disabled ("Coming soon") in `pianoModes.js`; it opens only at the `producer/*` route. ([producer.md](./producer.md)) | The mounted MIDI loop library + saved loops, stacks and songs on the backend |
 | **Games** | A full-screen picker and host for note-driven games. | The MIDI stream + game engines |
-| **Composers** | A study reference for the masters. *(Planned.)* | — |
-| **Exercises** | Learning workspace and full [exercise-bank](./exercise-bank.md) catalog. Its home resumes the selected learner's next required/enrolled program step or video exit checkpoint; Hanon is a visible 30-step opt-in program with sequential gates and mastery tempos. Browse has URL-addressable musical and per-user progress filters. Detail and run views use real `MusicNotation` engraving, separate wait-for-correct Practice from criterion-bearing Pass challenges, and project progress from the shared attempt ledger. Teacher assignments use the teacher-gated Planning console. Replaced the hard-wired Lessons mode; `/piano/lessons` redirects. | Bank content at `data/content/music/`; learning state under per-user and household piano YAML |
+| **Composer** | A notation editor: write a melody with the piano for pitch and a number pad or the on-screen palette for note lengths ([composer.md](./composer.md)). | Saved compositions on the backend |
+| **Playalong** | Backing tracks to play over: the Karaoke mode's song browser on its own show (`playalong`). Every track starts at the beginning. | A backing-track video collection |
+| **Karaoke** | The `singalong` route: a song browser and the karaoke player, with a key change. The shared household gate can close it (schoolwork first, then a grown-up at home). | A karaoke video collection |
+| **Exercises** | Learning workspace and full [exercise-bank](./exercise-bank.md) catalog. Its home resumes the selected learner's next required/enrolled program step or video exit checkpoint; Hanon is a visible 30-step opt-in program with sequential gates and mastery tempos. Browse has URL-addressable musical and per-user progress filters. Detail and run views use real `MusicNotation` engraving, separate wait-for-correct Practice from criterion-bearing Pass challenges, and project progress from the shared attempt ledger. Teacher assignments use the teacher-gated Planning console. `/piano/lessons` redirects here. | Bank content at `data/content/music/`; learning state under per-user and household piano YAML |
 
 Games deserve their own note: they plug in through a registry and can be launched either
 by tapping a tile or by playing a configured chord combination on the keys. Both entrances
@@ -210,7 +212,7 @@ A few components appear across many modes because they are the kiosk's visual vo
 - **The keyboard** — a configurable-range visual keyboard (88 keys by default) that lights
   the notes being held. It memoizes individual keys so a single note press does not
   re-render the whole keyboard, supports target/wrong-note highlighting and rebuildable
-  keys for games, and an optional split zone for Producer.
+  keys for games.
 - **The waterfall** — falling-note bars driven entirely by CSS animation off the note
   history, so motion costs no per-frame JavaScript.
 - **The chord staff** — a live grand staff that shows the peak chord under the hands,
@@ -228,8 +230,8 @@ A few components appear across many modes because they are the kiosk's visual vo
   under it (children find the hold too: each recording is reviewed on its content and a
   silly one pauses the recorder, see `__docs/reference/core/feedback-recorder.md`); **Check the sound** (Play test note, Stop stuck notes); **Tools**, each of
   which opens its own view in place of the page (Piano & speaker, Diagnostics, Click
-  timing — one entry each in the `TOOLS` registry in `OperatorDrawer.jsx`, where Patch
-  finder slots in). Piano & speaker (`PianoLinkPanel.jsx`) shows a card for the piano link and one for the speaker, each with Fix and Test (`__docs/runbooks/piano-kiosk-midi.md` §7f); its Advanced section holds the device list (`BluetoothPanel.jsx`), where each control (audio and
+  timing, [Patch finder](./voice-patches.md) — one entry each in the `TOOLS` registry in
+  `OperatorDrawer.jsx`). Piano & speaker (`PianoLinkPanel.jsx`) shows a card for the piano link and one for the speaker, each with Fix and Test (`__docs/runbooks/piano-kiosk-midi.md` §7f); its Advanced section holds the device list (`BluetoothPanel.jsx`), where each control (audio and
   MIDI per device, Bluetooth power, scan, pair/forget, a pairing reply) holds its own intent
   under the shared settle rule (`shared/contracts/intent/settle.mjs`, the web counterpart of
   the phone's "Intent versus actual"): the pressed button shows the target ("Connecting
@@ -289,21 +291,19 @@ A few components appear across many modes because they are the kiosk's visual vo
   gives +60, but a held or mashed button cannot fly through a lesson. Back skips
   are never limited. On a sequential lecture a forward skip also stops at the
   furthest point watched; the scrubber already worked that way. Dropped presses
-  log `piano.video.skip-dropped` (sampled). In the 2026-10-28 incident a child
-  pressed +30 every 200–300 ms while the video was stalled, and the saved
-  lesson position jumped by minutes.
+  log `piano.video.skip-dropped` (sampled). Without the cap, pressing +30 every
+  200–300 ms on a stalled video moves the saved lesson position by minutes.
 - **Only a person's notes count for presence** (`PianoKiosk/humanNoteClassifier.js`,
   `PianoKiosk/useHumanNotes.js`). On a sequential lecture the "still there? play
   this note" prompt opens after `engagement_timeout_seconds` (90 s) with no note
   *a person played*, and the lecture's `engaged` flag is set only by such a note.
   The piano's rhythm/style button streams a drum pattern out of the same BLE-MIDI
-  port; before 2026-11-12 every one of those notes reset the timer, so the prompt
-  never appeared and lessons were credited with nobody at the piano. What the
+  port; counted as playing, those notes would hold the prompt off and credit a
+  lesson with nobody at the piano. What the
   piano sends (raw piano-port takes, which keep the channel): keys on channel 1,
   the rhythm on **channel 10** (GM kick 36, side-stick 37, hi-hat 42, congas
   62–64, triangle 80/81, shaker 82; other styles use 33–54), auto-accompaniment on
-  channels 5–9 and 11–13. The bridge forwards notes **without a channel** (payloads
-  up to p35), so the classifier drops a channel it is told about (any channel but
+  channels 5–9 and 11–13. The bridge forwards notes **without a channel**, so the classifier drops a channel it is told about (any channel but
   1–4) and otherwise recognises the loop by shape: a 10 s window of ≥20 notes,
   ≥40% core GM-percussion pitches and ≥70% percussion-range pitches, held 20 s
   (3 s when the same rhythm restarts within a minute). While it runs, notes on the
@@ -314,7 +314,7 @@ A few components appear across many modes because they are the kiosk's visual vo
   answers only from human-held keys and never asks for a pitch the loop is
   playing. Measured on every piano-port take Oct–Nov 2026 with the channel
   stripped: 99.0% of channel-1 notes kept, 97.6% of channel-10 notes dropped (the
-  rest are the 20 s arm-up); all 19 loop-only tablet takes since 2026-10-29 now
+  rest are the 20 s arm-up); all 19 loop-only tablet takes
   go ≥90 s without a human note, so the prompt fires. Child notes *on* a loop
   pitch (D4–E4 congas) are lost while the loop runs. Logs:
   `piano.presence.rhythm-loop` (on/off + pitches), `piano.presence.note-filtered`
@@ -413,7 +413,7 @@ recover from the rough edges of an aging WebView.
   and `end` are local `HH:MM` (start inclusive, end exclusive; `start > end` means an
   overnight window), and the kiosk re-evaluates on a 30s timer, so a wall tablet parked on
   the menu for days crosses the boundary without a reload.
-  **The day's assigned lesson is the exception** (owner, 2026-11-20): a child who still
+  **The day's assigned lesson is the exception:** a child who still
   owes today's School piano lesson (a video lesson or a PianoChallenge) sees that lesson
   alone under curfew, at any hour of the window, with the caption "Screen time is over for
   tonight, except today's lesson." The progress strip, the Sheet Music column and every
@@ -425,9 +425,8 @@ recover from the rough edges of an aging WebView.
   the household timezone (`system.yml` → `timezone`), which the backend serves beside the
   piano config as `householdTimezone` (`GET /api/v1/admin/apps/piano/config`) and the
   resolver exposes as `config.timezone`; the window math uses `Intl.DateTimeFormat` in that
-  zone (`timeWindow.js`). The tablet's own zone is a Settings toggle — on 2026-10-09 it was
-  switched to America/Chicago, the device clock ran two hours ahead, and curfew closed a
-  child's lesson at 17:00 Pacific. A missing or invalid zone falls back to the device clock
+  zone (`timeWindow.js`). The tablet's own zone is a Settings toggle anyone can change, and a zone two
+  hours ahead would close the evening two hours early. A missing or invalid zone falls back to the device clock
   (fail-open). `piano.curfew.change` logs the `timeZone` it used (`null` = device clock).
 - **Click timing.** The metronome click reaches the ear late on the tablet (Bluetooth
   A2DP), so timed runs anchor the click to the grading clock and play it early by
@@ -437,8 +436,8 @@ recover from the rough edges of an aging WebView.
 - **Reload guard.** During states where an accidental pull-to-refresh would lose work (a
   recording in progress), a guard intercepts the unload.
 - **Render watchdog.** A passive sensor measures frame-presentation rate and logs jank
-  episodes, giving visibility into compositor stalls on the tablet. It can also self-heal
-  by restarting the WebView, but that action is gated and currently disabled: on this
+  episodes, giving visibility into compositor stalls on the tablet. It can also
+  restart the WebView, but that action is switched off (`SELF_HEAL_RESTART`): on this
   hardware a restart does not recover a stalled frame clock and only churns the UI, so the
   watchdog runs as an instrument, not an actuator. See
   [performance.md](./performance.md) for what stalls on this device and why.
@@ -467,10 +466,10 @@ logging, so a backend outage degrades gracefully rather than breaking the surfac
 | Configuration | `__app_modules/learning/piano/browser/PianoKiosk/PianoConfig.jsx` · `data/household/piano/config.yml` (path from `shared/contracts/householdConfig.mjs`) |
 | MIDI pipeline | `__app_modules/learning/piano/browser/PianoKiosk/{useWebMidiBLE,PianoMidiContext,usePianoBridgeNotes,midiDecode}.js[x]` · `noteHistory.js` |
 | MIDI architecture, compromises & risks | [midi-architecture.md](./midi-architecture.md) |
-| Sound + device profiles | `__app_modules/learning/piano/browser/PianoKiosk/{PianoSoundContext,usePianoVoiceBridge,instrumentSpec}.js[x]` · `devices/` |
-| Modes | `__app_modules/learning/piano/browser/PianoKiosk/modes/{Videos,Music,SheetMusic,Studio,Producer,Games,Exercises,Composers}/` |
+| Sound + device profiles | `__app_modules/learning/piano/browser/PianoKiosk/{PianoSoundContext,instrumentSpec}.js[x]` · `devices/` |
+| Modes | `__app_modules/learning/piano/browser/PianoKiosk/modes/{Videos,Music,SheetMusic,Studio,Producer,Games,Exercises,Composer,Playalong,Singalong}/` |
 | Games | `__app_modules/learning/piano/browser/gameRegistry.js` · `__app_modules/learning/piano/browser/Piano*Game*/` |
-| Shared components | `__app_modules/learning/piano/browser/components/` · `PianoKiosk/icons/` |
+| Shared components | `__app_modules/learning/piano/browser/components/` · `browser/ui/icons/` |
 | Transport primitives | `__app_modules/learning/piano/browser/PianoKiosk/transport/` |
 | Kiosk runtime | `frontend/src/lib/kioskBridge.js` · `PianoKiosk/{useInactivityReturn,usePianoScreensaver,useReloadGuard,useRenderWatchdog,useVanishingControls}.js[x]` |
 | Backend | `__app_modules/learning/piano/server/api/piano.mjs` · `__backend/src/4_api/v1/routers/admin/apps.mjs` |
@@ -481,7 +480,7 @@ logging, so a backend outage degrades gracefully rather than breaking the surfac
 | Game platform (host, chrome kit, families) | [piano-game-platform.md](./piano-game-platform.md) |
 | Grid addressing (keys→squares: permutations, config, difficulty ladder) | [grid-addressing.md](./grid-addressing.md) |
 | Sheet music player | [sheet-music-player.md](./sheet-music-player.md) |
-| Composer (notation editor — spec, not yet built) | [composer.md](./composer.md) |
+| Composer (notation editor) | [composer.md](./composer.md) |
 | Performance + jank | [performance.md](./performance.md) |
 | Performance assessment and evidence | `__app_modules/learning/piano/browser/performance/{assessmentSession,attemptEvidence}.js` · [performance-assessment.md](./performance-assessment.md) |
 | Exercise bank (performable items, seeds and instances) | [exercise-bank.md](./exercise-bank.md) |

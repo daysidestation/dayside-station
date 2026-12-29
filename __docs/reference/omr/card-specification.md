@@ -140,7 +140,7 @@ the left for branding and yielding two cards per form.
 `__platforms/esp32/targets/omr-relay/tools/gen-test-strip.py` generates a spec-conforming
 strip as PDF, carrying a walking-diagonal mark pattern whose decode is
 self-evident — one mark per column stepping through all twelve rows, then two
-blank columns. This is the only card verified to work on this reader.
+blank columns. A generated strip rules out a bad card stock when a real card reads nothing.
 
 Print at **100% / actual size**. Any "fit to page" scaling breaks the 0.250 in
 pitch and the card becomes unreadable.
@@ -176,8 +176,8 @@ with pencil only OMR's (I.R.)"* — printed for infrared readers, so their
 background ink would be read as marks on this Visible Red unit.
 
 The `LP` prefix is Lincolnshire Printing's own, and the OMR-1102 datasheet
-credits them for card `2093-6`; they printed this line originally. See the
-sourcing section of [`README.md`](README.md).
+credits them for card `2093-6`; they printed this line originally and still stock
+some of it. See [sourcing cards](README.md#sourcing-cards).
 
 ## What does not fit
 

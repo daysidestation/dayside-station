@@ -57,12 +57,12 @@ The web manager uses the signed-in household administrator’s permissions. It n
 
 Every tab lists each physical tag once, **most recently used first**. Show relative time and the last reader on the row. Open History for local dates, times, reader, assignment type at the time and outcome, newest first. History follows the physical tag when its assignment changes.
 
-These proposed rules determine what counts as use.
+These rules decide what counts as use.
 
 - An ordinary phone preview or successful home-reader or trigger use moves the tag up. A trigger handled by both phone ingress and dispatch counts once.
 - Browsing, inspecting, editing, removing, cancelling, dry runs, duplicate deliveries and biometric retries do not promote a tag. Show authorized failures in history without changing its last successful use.
 - Keep the latest 20 events per tag and retain the last successful timestamp independently. Sort ties by title, then canonical UID. Never-used tags follow used tags.
-- Existing discovery records show that a tag was seen. They do not prove that it played, ran or identified a person successfully. Show “No recorded use” until a qualifying event is available.
+- Existing discovery records show that a tag was seen. They do not prove that it played, ran or identified a person successfully. Show “No recorded uses” until a qualifying event is available.
 
 ## Existing data and compatibility
 
@@ -76,6 +76,7 @@ Paths below are relative to the household data directory. The phone reads a tag 
 | `triggers/bindings/nfc/stickers.yml` | Action bindings, conditions and phone responses |
 | `triggers/bindings/nfc/unsorted.yml` | Unassigned tag records |
 | `triggers/nfc.observed.yml` | Discovery counts and first/last sightings |
+| `triggers/state/nfc-usage.yml` | Use history: the latest 20 events per tag |
 
 **Compatibility warning.** Older phone admin APIs can show an existing learner card as unmapped. Adding a media key can leave the learner field intact, and the reader resolves that field first. Avoid reassigning a person card in a media-only editor. The manager must replace incompatible fields together and verify the new assignment after reloading.
 

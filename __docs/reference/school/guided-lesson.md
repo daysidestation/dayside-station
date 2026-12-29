@@ -43,10 +43,11 @@ Every line the lesson chooses for the learner, written on screen or read aloud, 
 
 | Section | Keys |
 |---|---|
-| `feedback` | `near`, `form`, `unsure`, `openUnsure`, `empty`, `personal`, `recount`, `number` (a count that is not a number), `shape`, `effort`, `retry`, `other` |
+| `feedback` | `near`, `form`, `unsure`, `openUnsure`, `empty`, `personal`, `recount`, `number` (a count that is not a number), `shape`, `effort`, `junk`, `retry`, `other` |
 | `nearSlip` | any slip kind, for example `batchim`: the near-miss line that names that slip |
 | `correction` | `right` ("Right! In your book write:"), `try` ("Good try! In your book write:"), `example` ("Nice try! A good way to write it:") |
-| `notices` | `later`, `again`, `star`, `proveMiss` |
+| `notices` | `later`, `again`, `star`, `proveMiss`, `pause` |
+| `media` | `missing` (`{track}`): the line shown when a blank's recording is not installed |
 | `offer` | `question` |
 | `time` | `up`, `left` (`{minutes}` is replaced with the minutes left) |
 | `asks` | `write`, `personal`, `oral`, `draw`, `mark`, `match`, `count`: what a blank asks for, by the book's action |
@@ -131,7 +132,7 @@ The review spans 28 pages, 109 paper targets, seven skills and 31 practice items
 
 ## Media and support
 
-Install authorized original recordings as `guided-media/track-9.mp3`, `track-10.mp3` and `track-13.mp3` under the catalog. Check `pending` and listen to each recording. Missing tracks leave affected locations pending while other work proceeds. Reopen the lesson after adding tracks. The media command lists candidate sentences. Actual synthesized playback uses the shared speech service with separate English and Korean profiles and only the current authorized segments.
+Install authorized original recordings as `guided-media/track-9.mp3`, `track-10.mp3` and `track-13.mp3` under the catalog. Check `pending` and listen to each recording. `policy.missingMedia` decides what a missing track does. `open` (the default) still asks the question and tells the learner to use the CD or ask a grown-up. `hold` keeps those places pending while other work proceeds. Reopen the lesson after adding tracks. The media command lists candidate sentences. Actual synthesized playback uses the shared speech service with separate English and Korean profiles and only the current authorized segments.
 
 Without AI, use the reviewed hints and deterministic grading. If microphone permission is denied, the learner can type. School configuration under `guided_lesson` accepts `freeMs` and `progressionMs` for the free-input and rapid-action restrictions. Defaults are 60000 and 30000 milliseconds.
 

@@ -89,9 +89,8 @@ filters them out. For Plex scopes, omit `capability=playable` and rely on
   `SearchProvider.noteSearchWords(text)` (the desktop box through
   `ContentCombobox`'s `onSearchTextChange`). While a scope other than All is on,
   the box's placeholder names it ("Search Music…") and the chosen chip is
-  scrolled into view. Why: the desktop box lives as long as the page; on
-  2026-12-02 a Music scope picked at 00:10 was still on at 04:09 and a film
-  search ran in Music and found nothing.
+  scrolled into view. Why: the desktop box lives as long as the page, so a Music scope
+  left on overnight would make the next film search find nothing.
 - **A scope that finds nothing, or very little, looks elsewhere.** When a picked
   scope's search settles with 2 results or fewer, the same words run catalog-wide
   in the background on a second stream (`useContentCombobox`
@@ -117,14 +116,13 @@ filters them out. For Plex scopes, omit `capability=playable` and rely on
 
 ### Persistence (localStorage)
 
-Scope selection is not persisted. There is no localStorage key for it —
-the legacy `media-scope-last` key has been retired and, if present from an
-older session, is ignored.
+Scope selection is not persisted. There is no localStorage key for it.
 
 ## Code Pointers
 
 - Scope loading & state: `__app_modules/media/media-library/browser/search/SearchProvider.jsx`
 - Scope selector UI: `__app_modules/media/media-library/browser/search/ScopeChips.jsx`, mounted
   from `__app_modules/media/media-library/browser/search/MediaContentSearch.jsx`
+  and, on a phone, `__app_modules/media/media-library/browser/search/SearchMode.jsx`
 - Search endpoint: `GET /api/v1/content/query/search/stream` (see
   [`media-app-technical.md` §2.2](./media-app-technical.md))

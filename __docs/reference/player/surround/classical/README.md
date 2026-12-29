@@ -6,8 +6,8 @@ screen fills with modules synchronized to the playhead. This document covers the
 `classical` domain — the Slow TV concert library — and the workflow for adding a
 piece to it.
 
-For the framework itself (seams, ports, module contract), see the design and spec
-in `ops:docs/superpowers/{specs,plans}/2026-08-18-player-surround-*.md`.
+For the framework itself (seams, ports, module contract), see
+[design.md](../design.md).
 
 **The look is opt-in.** The surround frame is neutral layout; the concert-hall
 look (curtain, programme stock, mahogany, the Garamonds) is the `classical`
@@ -24,8 +24,7 @@ does. A new definition that omits it renders neutral. See
 Knowledge and performance live in **separate trees**, and the pixels in a third.
 The split is deliberate: the corpus is subject-neutral reference data that a future
 School music-appreciation projection reads on the same terms the player does, and
-one work commonly has more than one recording. See
-`ops:docs/superpowers/specs/2026-08-19-classical-library-corpus-design.md` for the rationale.
+one work commonly has more than one recording.
 
 ```text
 data/content/library/classical/            THE CORPUS — knowledge only
@@ -53,7 +52,7 @@ media/img/library/classical/<composer>/    corpus assets (portrait.jpg, <city>.j
 media/img/library/_maps/europe.geo.json    shared geodata
 ```
 
-- **Grouping folders are cosmetic.** 354 composers in one directory is unusable, so
+- **Grouping folders are cosmetic.** Hundreds of composers in one directory is unusable, so
   the corpus shelves them: `0_flagship/` for the composers with media in the house
   (these get fleshed-out catalogues rather than key works only), then one numbered
   folder per period so the shelves sort chronologically. The store finds composer
@@ -65,8 +64,8 @@ media/img/library/_maps/europe.geo.json    shared geodata
   breaks every sidecar that references it; moving it between shelves breaks nothing.
 - Two shelves claiming the same composer slug would silently merge, so the store
   logs `surround.composer.duplicate` naming both and keeps the first.
-- The performance tree is still flat (`<domain>/<composer>/<file>.yml`) — it holds
-  two composers, so it does not need shelving. Both trees share the rule that
+- The performance tree is flat (`<domain>/<composer>/<file>.yml`): it holds only
+  composers with recordings, so it needs no shelves. Both trees share the rule that
   `_`-prefixed files and folders are never walked as composer folders or as
   work/performance files. `_composer.yml` and `_surrounds/` are reserved by name.
 - **A work with no performance sidecar is valid.** Most works will be authored
@@ -262,7 +261,7 @@ Notes that save a debugging pass:
   `tier:` are not on the list.** They are corpus fields, authored now for the
   School projection. `piece` is exactly the store's `PIECE_FIELDS` (`title`,
   `short_title`, `opus`, `composed`, `year`, `period`, `period_note`, `city`,
-  `premiered`), plus
+  `premiered`, `aspectRatio`, `genre`, `setting`), plus
   `segments`, `facts` and an optional `composer:` override block. **Adding a
   work-level field and not adding it to that allowlist is silent** — the region
   simply renders without it. Segment-level fields need no allowlist.
@@ -281,8 +280,7 @@ Notes that save a debugging pass:
   corpus renamed to `segments:` resolves to nothing under it and every classical
   rail on the fleet goes blank. This tree is shared with production over
   Dropbox, so writing the file *is* the release; there is no staging step in
-  which to catch it. Renaming the key ahead of the deploy has already cost
-  twenty minutes of dark rails once. Same rule for the module name in
+  which to catch it. Same rule for the module name in
   `_surrounds/*.yml`.
 
 ### The composer file
@@ -479,8 +477,7 @@ value degrades to its default rather than reaching a module.
   performance sidecar is ignored.
 - `assetBase` is `library/<domain>`.
 
-The resolved payload shape is unchanged from before the corpus split, which is why
-the frontend modules needed no edits. The mtime watcher covers both trees, so
+The mtime watcher covers both trees, so
 edit-and-refresh authoring works on a work file exactly as it does on a sidecar.
 
 ### Authoring ahead of Plex
@@ -530,10 +527,9 @@ their surround when their authored id is current. This rule deliberately prefers
 no surround over a confident-looking wrong one.
 
 **Overlap is by whole words.** `Symphony No. 10 in G Major` does not contain
-`Symphony No. 1`: `no 10` and `no 1` are different words. Before 2026-11-24 the
-comparison was by characters, and a shuffled queue of Mozart symphonies on the
-living-room TV wore Sibelius's First Symphony over every Mozart title beginning
-`Symphony No. 1…` (and his Second over `Symphony No. 2…`).
+`Symphony No. 1`: `no 10` and `no 1` are different words. Comparing by
+characters would put one composer's First Symphony over every title beginning
+`Symphony No. 1…`.
 
 **The maker must be named on the live item.** A title is not identity for a
 numbered work — every symphonist wrote a `Symphony No. 1`. A rebind candidate's
@@ -725,7 +721,7 @@ date, which belong on the composer card.
 
 ### 2. Derive segment timings from the audio
 
-Neither PoC file had segment markers, so timings come from spectral analysis of
+Recordings rarely carry segment markers, so timings come from spectral analysis of
 the media itself. **Run this on the media host**, never on a workstation: the
 files live on a Dropbox mount and pulling a 54-minute video across it is
 expensive and slow.
@@ -833,7 +829,7 @@ The `concert-hall` definition's regions resolve to named modules from
 
 | Module | Region | Draws |
 |---|---|---|
-| `work-placard` | top | The floating stone plate: piece title, opus, composed, premiere — two thirds on the hall, a third on the picture (see design.md; tightened 2026-11-24 because it covered too much of the video). On a container it headlines the sounding segment and locates it in the set beneath (see "One programme across several media items"). The composer is never named here — the person lives on brass in the rail, and the plate is stone, which carries only the work. |
+| `work-placard` | top | The floating stone plate: piece title, opus, composed, premiere — two thirds on the hall, a third on the picture (see design.md). On a container it headlines the sounding segment and locates it in the set beneath (see "One programme across several media items"). The composer is never named here — the person lives on brass in the rail, and the plate is stone, which carries only the work. |
 | `composer-card` | right (rail) | The header row — portrait plate and brass nameplate — and, below it, the rotating composer fact. |
 | `place-carousel` | right (rail) | The foot of the rail, one slide at a time: the composer's city photograph, the country in continental context, the country at city zoom, and the era timeline. Each is captioned with what its plate CANNOT draw — see "What the other identity fields are FOR". |
 | `country-map` | right, bottom | The regional map component itself (see below). |
@@ -963,104 +959,43 @@ per-segment durations, and all four measured Eroica segments fell inside them.
 
 ## Scale
 
-The Slow TV classical library is roughly 100 pieces across seven composers (Bach
-31, Beethoven 41, Mozart 11, Sibelius 7, Wagner 5, Handel 4, Vivaldi 4). The
-composer folder is the natural unit of work: one command, one review pass, one
-commit per composer, rather than one 100-piece batch.
+The composer folder is the natural unit of work: one command, one review pass, one
+commit per composer.
 
-The corpus is sized for more than that. Only media-backed works get a performance
-sidecar; work files are written for the long tail too, so the composer count under
-`library/classical/` grows well past the seven with recordings. That asymmetry is
+Only media-backed works get a performance
+sidecar; work files are written for the long tail too, so
+`library/classical/` holds far more composers than there are recordings. That asymmetry is
 the point of the split — a composer folder with no video in the house is still
 worth authoring.
 
-### Current corpus
+### Adding works in bulk
 
-As of 2026-08-19 the tree holds **354 composers and 1,138 works**, spanning Guido
-d'Arezzo to Heiner Goebbels — Romantic 104, Modern 74, Contemporary 70, Baroque 37,
-Renaissance 30, Classical 28, Medieval 9. Every composer has a `_composer.yml`, at
-least one work file, and the full schema (`nationality`, `period`, `period_note`,
-`summary`, `map`, `facts`); every work carries `title`, `genre`, `composed`, `year`,
-`period`, `city`, `summary`, `scoring`, `facts` and `themes`.
+Every composer needs a `_composer.yml` with the full schema (`nationality`,
+`period`, `period_note`, `summary`, `map`, `facts`) and at least one work file.
+Every work carries `title`, `genre`, `composed`, `year`, `period`, `city`,
+`summary`, `scoring`, `facts` and `themes`.
 
-Coverage against the DK guide's own composer roster — the canonical "which
-composers matter" list, 309 entries — is **complete**. Only two works, Beethoven's
-Eroica and Vivaldi's Spring, have a performance sidecar; the other 520 are
-corpus-only and carry no timings, no `match:` and no Plex ID. That is the expected
-steady state: the knowledge tree runs far ahead of the media, and ingestion,
-timecoding and Plex matching happen later, per recording.
+**Finding what is missing.** Extract a two-column guide with `pdftotext -raw`;
+`-layout` mixes the columns. Compare on surname: any other name token collides
+(`Hugo Wolf` with *Wolfgang* Mozart). Do not drop short surnames (`Tan Dun`), and
+read the misses by hand (`Josquin Desprez` and `Josquin des Prez`).
 
-### Extracting the rosters (do it this way, not the obvious way)
+**Audit, author and verify as separate steps.** A model asked for missing key
+works invents some and gets metadata wrong. The author must be told to check each
+work, and a third pass must check every title, composer and date against the
+offline Wikipedia service.
 
-Two passes produced false "complete" verdicts before the method below settled.
-
-- **Use `pdftotext -raw`, not `-layout`.** The DK guide is two-column; `-layout`
-  interleaves the columns and destroys the name/dates adjacency. Raw reading order
-  puts each composer's name on the line directly above its `b 1234–1234 n NATION`
-  line, which makes extraction a three-line script and lifts the yield from ~200
-  mangled candidates to a clean **309**.
-- **Match on surname, not on any token.** Matching any name token makes common
-  forenames collide: `Luigi Nono` matched Boccherini and `Hugo Wolf` matched
-  *Wolfgang* Mozart, both reported present while absent.
-- **Drop the token-length filter for the final check.** A `len > 3` guard silently
-  passes short surnames — `Tan Dun` was reported missing while present.
-- **Expect residual false negatives and eyeball them.** `Josquin Desprez` (book) vs
-  `Josquin des Prez` (tree) will never match on surname. One line of output is
-  cheap to check by hand; a green "complete" is not.
-- **The epub is the better source for *works*.** Each spread carries an explicit
-  "Other key works" block; extracting those (151 entries) surfaces gaps in
-  composers already present — Così fan tutte, Don Carlos, Meistersinger, Eugene
-  Onegin, Rosenkavalier, Butterfly, Bluebeard's Castle and around forty more were
-  all missing while their composers were not.
-- **Smithsonian is a global music history, not a classical directory.** Of ~300
-  unmatched dated names in it, the overwhelming majority are jazz, pop, world music
-  or non-musicians. Filter by hand; roughly 25 real classical composers came out.
-
-### Filling per-composer work gaps with agents
-
-The 2026-08-19 expansion (522 → 1,138 works) ran as a three-stage agent pipeline.
-The staging is the point: **each stage catches the previous stage's errors**, and
-collapsing them into one step loses that.
-
-1. **Audit (cheap model, 12 batches × ~30 composers).** Given each composer and the
-   work titles already present, list the *key works* still missing, capped by the
-   composer's stature. Output JSON keyed by slug.
-2. **Author (capable model, 10 balanced batches × ~64 works).** Write the YAML.
-   Briefed explicitly that the audit says *which* works are missing and its metadata
-   is **not** to be trusted.
-3. **Verify (cheap model, 10 batches).** Independently fact-check every authored
-   title against the offline Wikipedia service: does this work exist, by this
-   composer, at roughly this date?
-
-**The audit fabricates.** Roughly 20 of ~640 proposed works did not exist — invented
-pieces credited to Shchedrin, Stenhammar, Smyth, Ferneyhough, Chávez, Farrenc,
-Saariaho, Gubaidulina, Bryars, Birtwistle, Turnage, Skalkottas and Palmgren; a
-Coleridge-Taylor movement under the wrong name; a phantom Benjamin opera duplicating
-*Written on Skin*; Geminiani concerti grossi filed under an opus holding violin
-sonatas. All were declined at stage 2 **because the authors were told to verify.**
-It also duplicated works already in the tree under variant titles, and misattributed
-an anthem by Samuel Sebastian Wesley to his father. Stage 3 then caught a further 22
-problems in 634 authored works (3.5%) — 20 metadata errors and 2 titles that could
-not be confirmed at all.
-
-**Write through a validate-on-write helper, and collapse whitespace in it.** Agents
-pass triple-quoted Python strings whose source indentation survives into a YAML
-folded scalar (`>`), which preserves more-indented lines literally — 64 files landed
-with newlines embedded in `summary` before this was caught. The helper must
-`" ".join(text.split())` every folded field. It should also refuse unknown composer
-slugs and skip files that already exist, so a re-run is idempotent and cannot clobber
-existing work.
+**Write through a validate-on-write helper, and collapse whitespace in it.**
+Indentation inside a generated string survives into a YAML folded scalar (`>`) as
+embedded newlines, so the helper must `" ".join(text.split())` every folded field.
+It should also refuse unknown composer slugs and skip files that already exist, so
+a re-run cannot clobber existing work.
 
 **Check for orphan directories after every agent pass.** An agent writing to a slug
 that does not match an existing composer directory creates a work with no
 `_composer.yml`. Assert `every directory has a composer file` as a post-condition.
 
-Sources for the authoring pass were the three reference books in
-`media/_inbox/classical music/` — DK's *The Classical Music Book* (one spread per
-key work, plus a 60-composer directory), DK's *The Complete Classical Music Guide*
-(244 composer entries with KEY WORKS blocks), and *Smithsonian Music*. Prose in
-those books is copyrighted: adapt, never copy. Dates, premieres and catalog numbers
-were checked against the local Wikipedia service.
+Prose in reference books is copyrighted: adapt, never copy.
 
 **Author with a validate-on-write guard.** YAML written by a generator script fails
 in two recurring ways — a trailing comma after a quoted list item, and an unescaped

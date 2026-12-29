@@ -34,7 +34,7 @@ export function kindOf(item) {
   if (source === 'retroarch') return 'game';
   if (source === 'query') return 'query';
   if (source === 'abs') return ['author', 'ebook'].includes(type) ? type : 'book';
-  if (source === 'komga') return type === 'series' ? 'periodical' : 'issue';
+  if (source === 'komga') return { series: 'periodical', document: 'document' }[type] ?? 'issue';
   if (meta.textKind) {
     if (meta.textKind === 'poem' && item.itemType === 'container') return 'textcollection';
     return meta.textKind;
@@ -82,6 +82,8 @@ function stepOf(item, kind, query, broad) {
 
 function exactOrder(kind) {
   const at = EXACT_ORDER.indexOf(kind);
+  // A document comes after anything to watch or hear of the same name.
+  if (kind === 'document') return EXACT_ORDER.length + 1;
   return at === -1 ? EXACT_ORDER.length : at;
 }
 
@@ -137,7 +139,7 @@ export function topOf(ranked, limit = TOP_RESULTS) {
 const DOMAIN_OF = {
   movie: 'watch', show: 'watch', season: 'watch', episode: 'watch', clip: 'watch', video: 'watch',
   artist: 'music', album: 'music', track: 'music', playlist: 'music',
-  book: 'book', author: 'book', ebook: 'book', periodical: 'book', issue: 'book',
+  book: 'book', author: 'book', ebook: 'book', periodical: 'book', issue: 'book', document: 'book',
   hymn: 'text', poem: 'text', talk: 'text', scripture: 'text', textcollection: 'text',
   program: 'list', query: 'list', watchlist: 'list',
 };
@@ -153,7 +155,7 @@ const GROUP_TITLES = {
   movie: 'Movies', show: 'Shows', season: 'Shows', episode: 'Episodes',
   artist: 'Artists', album: 'Albums', track: 'Songs', playlist: 'Playlists',
   book: 'Books', author: 'Books', ebook: 'Books',
-  periodical: 'Magazines and comics', issue: 'Magazines and comics',
+  periodical: 'Magazines and comics', issue: 'Magazines and comics', document: 'Documents',
   hymn: 'Hymns and poems', poem: 'Hymns and poems', textcollection: 'Hymns and poems', talk: 'Talks', scripture: 'Scripture',
   program: 'Our lists', query: 'Our lists', watchlist: 'Our lists', menu: 'Our lists',
   photo: 'Photos', game: 'Games', file: 'Files',
@@ -210,6 +212,7 @@ export function describe(item, kind = kindOf(item)) {
     case 'ebook': return line('Ebook', meta.author);
     case 'periodical': return line('Series', count(size, 'issue', 'issues'));
     case 'issue': return line('Issue', meta.parentTitle);
+    case 'document': return 'Document';
     case 'playlist': return line('Playlist', count(size, 'item', 'items'));
     case 'textcollection': return line('Poem collection', count(size, 'poem', 'poems'));
     case 'hymn': return 'Hymn';

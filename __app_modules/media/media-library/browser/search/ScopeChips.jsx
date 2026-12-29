@@ -1,4 +1,3 @@
-// frontend/src/modules/Media/search/ScopeChips.jsx
 // Tappable scope chips replacing the native scope select element (spec D5). A
 // 360px dock rendered the select at 96px/13px, and CSS hid it entirely
 // while the search field had focus — the one moment scope mattered. Chips

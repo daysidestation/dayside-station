@@ -1,27 +1,23 @@
 # Nutrition auditor
 
 The nutrition auditor is the AI agent behind nutrition cleanup: a read-only
-Mastra agent (`3_applications/agents/nutrition-auditor/NutritionAuditor.mjs`)
+Mastra agent (`__app_modules/wellness/health/server/application/agents/nutrition-auditor/NutritionAuditor.mjs`)
 that looks at the review window's food rows and proposes repairs and questions.
-`NutritionCleanup` (`3_applications/nutrition/NutritionCleanup.mjs`) decides
+`NutritionCleanup` (`__app_modules/wellness/health/server/application/nutrition/NutritionCleanup.mjs`) decides
 when it runs, what it may change, applies what it proposes through
 `NutritionRepairService`, and records every run. What a repair may do, the
 72-hour review window, questions and the artwork queue are in
 [nutrition-cleanup.md](nutrition-cleanup.md). This page covers when the agent
 runs, what it is allowed to do, what it cost, and where to see all of it.
 
-Status: implemented on branch `feat/nutrition-auditor-transparency`, pending
-deploy. Design and plan:
-`ops:docs/superpowers/specs/2026-09-25-nutrition-auditor-transparency-design.md` and `ops:docs/superpowers/plans/2026-09-25-nutrition-auditor-transparency-plan.md`.
+## Two rules that keep its cost visible
 
-## Why this exists
-
-Before this work the auditor ran on `gpt-4o` through Mastra's own SDK client,
-which never passed through `OpenAIAdapter`, so no agent turn reached the AI
-usage ledger. The provider's export for Sep 10–22 showed about $21 of gpt-4o
-that the ledger did not see, all of it auditor runs. It also re-audited its own
-repairs: after a run it stored the fingerprint of the snapshot *before* its
-repairs, so the repairs looked like a new change and started another run.
+- Agent turns run through Mastra's own client and never pass through
+  `OpenAIAdapter`, so each turn must reach the AI usage ledger through the usage
+  recorder (see [Cost path](#cost-path)). Without it the spend shows only on the
+  provider's bill.
+- After a run, the stored fingerprint is that of the snapshot *after* its repairs.
+  With the earlier one, its own repairs look like a new change and start another run.
 
 ## What starts a run
 
@@ -40,11 +36,11 @@ the run and its journal row as `trigger` (a list of kinds):
 | `dayRollover` | New day | the review window's dates moved |
 | `dailySweep` | Daily sweep | startup reconciliation, and the sweep at/after local 03:00 |
 | `manual` | Run manually | **Run now** (`POST /run`) |
-| `unclassified` | First check after update | no earlier digest to compare with (first check after deploy) |
-| `unknown` | Before tracking began | backfilled rows (see [Journal](#journal)) |
-| `answer` | Answered a question | backfilled turns that interpreted a free-text answer (runId `answer_<questionId>`) |
+| `unclassified` | First check after update | no earlier digest to compare with |
+| `unknown` | Before tracking began | rows rebuilt from before the journal (see [Journal](#journal)) |
+| `answer` | Answered a question | rebuilt turns that interpreted a free-text answer (runId `answer_<questionId>`) |
 
-Classification is `auditTrigger.classifyChange` (`2_domains/nutrition/services/`)
+Classification is `auditTrigger.classifyChange` (`__app_modules/wellness/health/server/domain/nutrition/services/`)
 over two snapshot digests. A digest keeps, per row, one hash of the content
 (bookkeeping such as `version`, timestamps and repair provenance excluded), one
 of the artwork, and the settlement fields, plus a hash of the observations and
@@ -82,7 +78,7 @@ An automatic run passes these in order. A manual run skips all of them.
    the status says when.
 3. **Daily cap** (`dailyCapUsd`, per local day, 0–50 or `null` for none). Spend
    is read from the AI usage ledger's `nutrition-auditor` rows (`spendSource` in
-   `5_composition/modules/nutritionCleanup.mjs`), so a turn billed before its
+   `__app_modules/wellness/health/server/composition/nutritionCleanup.mjs`), so a turn billed before its
    run failed still counts. Without a ledger the journal is the fallback. At or
    over the cap: one `skipped: cap` row is written, `state.capped` records the
    day and cap, and nothing automatic runs (and spend is not re-read) until the
@@ -200,28 +196,23 @@ nutrition ledger or the capture's metadata), and adds a view of the agent
 transcript while it is still kept: tool calls with results capped at 8 KB,
 rows in scope. `transcriptExpired` / `transcriptError` say why there is none.
 
-**Backfilled rows.** Runs from before the journal were rebuilt by the backfill
-CLI (below) from the cleanup state file's `runs` and the agent transcripts.
-For a run in both, the state's recorded `outcomes`, `summary`, `status`,
-`error`, `dryRun`, `manual`, `createdAt` (as `at`) and `completedAt` win, and
-the transcripts supply usage and cost (summed across retried turns), tool
-calls, model and questions. A state run whose transcripts are gone has `usage`
-and `costUsd` null. A transcript with no state run keeps its last turn's
-repairs as `proposals`, because its outcomes were not recorded. All carry
-`backfilled: true` and `trigger: ['unknown']` (`['answer']` for answer turns),
-and are written with writer `backfill`, never into a live writer's file.
+**Backfilled rows.** Runs from before the journal were rebuilt once from the
+cleanup state and the agent transcripts. They carry `backfilled: true` and
+`trigger: ['unknown']` (`['answer']` for answer turns) and sit in a file of
+their own (writer `backfill`). `usage` and `costUsd` are null where no transcript
+was left. A row with `proposals` instead of outcomes had a transcript but no
+recorded result. The tool that wrote them is gone.
 
-The state keeps only the newest 50 finished runs (`RUN_HISTORY_LIMIT`), so the
-first run completed after deploying the pruning build drops the older runs'
-outcomes. Run the backfill before that, or right after deploy.
+The cleanup state keeps only the newest 50 finished runs (`RUN_HISTORY_LIMIT`).
+The journal is the full history.
 
 ## Cost path
 
 1. `MastraAdapter` reads each turn's total usage (execute and stream, success
    or failure) and hands it to the
    `usageRecorder` it was built with. The recorder is built in composition
-   (`5_composition/agentUsageRecorder.mjs`) because adapters may not import each
-   other and pricing lives in `1_adapters/ai/aiPricing.mjs`.
+   (`__backend/src/5_composition/agentUsageRecorder.mjs`) because adapters may not import each
+   other and pricing lives in `__backend/src/1_adapters/ai/aiPricing.mjs`.
 2. The recorder prices the turn, logs `agent.usage`, and appends a row to the AI
    usage ledger with `agentId`, `runId`, `turnId`, tokens, `costUsd`, status,
    `app`/`feature` from `AGENT_ATTRIBUTION` (`nutrition-auditor` →
@@ -300,7 +291,7 @@ journal.
 the spend panel and the Health AI usage card) is counted in the user's
 timezone: `NutritionCleanup.timezoneFor(userId)`, the user's nutribot timezone,
 else the household timezone. The AI usage service reads that same function
-through `healthUserTimezone` (`5_composition/modules/healthApi.mjs`), so
+through `healthUserTimezone` (`__app_modules/wellness/health/server/composition/healthApi.mjs`), so
 "today" on the card and on the cap agree.
 
 The daily strip is one series on purpose: a dozen features exceed a
@@ -328,16 +319,8 @@ Query params must be single plain strings; a repeated or bracketed param is a
 400. `days` is 1–90. Averages (`avgUsd`) are over priced runs only and `null`
 when none were priced.
 
-## CLIs
+## CLI
 
-- `node cli/nutrition-auditor-backfill.cli.mjs [--since YYYY-MM-DD] [--user ID] [--state-file PATH] [--dry-run]`
-  rebuilds journal rows from the cleanup state file
-  (`users/{user}/agents/nutrition-cleanup.yml`, or `--state-file` with
-  `--user`) and `<mediaDir>/logs/agents/nutrition-auditor/` transcripts. The
-  summary counts rows from state and transcript, state only and transcript only.
-  Idempotent by `runId`: runs already in any writer's file are skipped. Run it
-  where the data tree is (inside `{env.docker_container}` on
-  `{env.prod_host}`), `--dry-run` first.
 - `node tools/cli/openai-usage.cli.mjs ledger --since YYYY-MM-DD --by agentId,model`
   shows the auditor's ledger rows; `--by app,feature` splits all spend by owner;
   `--untagged` lists rows no app claimed, grouped by `origin`. `reconcile`
@@ -355,9 +338,9 @@ Backend: `nutrition.cleanup.completed` (with `changed` and the triage verdict),
 ## Tests
 
 - Backend: `__app_modules/wellness/health/server/application/nutrition/NutritionCleanup.test.mjs`,
-  `2_domains/nutrition/services/{auditorPolicy,auditTrigger}.test.mjs`,
+  `__app_modules/wellness/health/server/domain/nutrition/services/{auditorPolicy,auditTrigger}.test.mjs`,
   `JsonlAuditJournalStore.test.mjs`, `agentUsageRecorder{,.wiring}.test.mjs`,
-  `4_api/v1/routers/health.{auditorJournal,aiUsage}.test.mjs`.
+  `__app_modules/wellness/health/server/api/routers/health.{auditorJournal,aiUsage}.test.mjs`.
 - Frontend: `__app_modules/wellness/health/browser/auditor/*.test.jsx`,
   `ai-usage/AiUsageCard.test.jsx`.
 - Playwright: `tests/live/flow/health/health-auditor.runtime.test.mjs`, against

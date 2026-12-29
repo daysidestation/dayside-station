@@ -2,8 +2,8 @@
 
 > **Current state:** whole-course enrollment is built. A teacher can enroll,
 > re-materialize, or unenroll a learner from the School matrix or lifecycle API.
-> Syllabi can be stored and archived through the API, but there is no syllabus
-> authoring UI; new syllabus YAML is authored by hand. A syllabus `passing` bar
+> Syllabi are written, edited and archived on the console's Manage page
+> (`browser/teacher/panels/SyllabiPanel.jsx`) or through the API. A syllabus `passing` bar
 > is copied onto the enrollment and grading honors it (see "The pass bar"
 > below). Module-subset enrollment and per-enrollment report-card rows remain
 > unbuilt.
@@ -119,9 +119,8 @@ weekends keep their verdicts. It needs a `dated_modules` course. See
 [Day-off tiers](./day-off-tiers.md#weekend-scripture). Any other value is
 refused.
 
-The current syllabus validator
-does not accept a `modules` subset or a term that creates a separate grading
-scope. Those are future model changes, not hidden YAML features.
+The syllabus validator refuses a `modules` subset. It keeps `term` as stored
+text, which does not create a separate grading scope. Those are future model changes, not hidden YAML features.
 
 ### The pass bar
 
@@ -188,11 +187,11 @@ CLI writes are dry-run unless `--apply` is present:
 ```bash
 node tools/cli/school.mjs ops enroll learner3 \
   --syllabus come-follow-me-ot-2026-lower \
-  --teacher kckern
+  --teacher {teacherId}
 
 node tools/cli/school.mjs ops rematerialize learner3 \
   --syllabus come-follow-me-ot-2026-lower \
-  --teacher kckern --apply
+  --teacher {teacherId} --apply
 ```
 
 ## Assignment history and reporting
@@ -210,7 +209,8 @@ future work.
 
 ## Known limitations
 
-- New syllabi require hand-authored YAML or direct API use.
+- The syllabus form edits the title, course, profile, three policy keys, the pass
+  bar and the term. Other fields are kept as they are and need the API or YAML.
 - The enrollment surface is whole-course; module-subset authoring is not live.
 - Course profiles are still constrained by the existing worksheet profile
   implementation.

@@ -14,6 +14,8 @@ export class HealthDashboardUseCase {
   #entropyService;
   #lifePlanRepository;
   #healthStore;
+  #timezone;
+  #clock;
   #logger;
 
   /**
@@ -23,17 +25,23 @@ export class HealthDashboardUseCase {
    * @param {Object} config.entropyService - EntropyService
    * @param {Object} config.lifePlanRepository - ILifePlanRepository
    * @param {Object} config.healthStore - IHealthDataDatastore
+   * @param {(userId: string) => string} config.timezone - The user's timezone, which decides what day it is
+   * @param {() => Date} [config.clock]
    * @param {Object} [config.logger]
    */
   constructor(config) {
     if (!config.healthService) throw new Error('HealthDashboardUseCase requires healthService');
     if (!config.healthStore) throw new Error('HealthDashboardUseCase requires healthStore');
 
+    if (typeof config.timezone !== 'function') throw new Error('HealthDashboardUseCase requires timezone');
+
     this.#healthService = config.healthService;
     this.#sessionService = config.sessionService || null;
     this.#entropyService = config.entropyService || null;
     this.#lifePlanRepository = config.lifePlanRepository || null;
     this.#healthStore = config.healthStore;
+    this.#timezone = config.timezone;
+    this.#clock = config.clock || (() => new Date());
     this.#logger = config.logger || console;
   }
 
@@ -43,8 +51,9 @@ export class HealthDashboardUseCase {
    * @returns {Promise<Object>} Dashboard data
    */
   async execute(userId) {
-    const now = new Date();
-    const today = now.toISOString().split('T')[0];
+    const today = this.#clock().toLocaleDateString('en-CA', { timeZone: this.#timezone(userId) });
+    // The aggregators read the UTC date of what they are given: noon UTC names this day.
+    const day = new Date(`${today}T12:00:00Z`);
 
     this.#logger.debug?.('health.dashboard.start', { userId, today });
 
@@ -56,7 +65,7 @@ export class HealthDashboardUseCase {
       lifePlan,
       coachingData,
     ] = await Promise.all([
-      this.#healthService.execute(userId, 730, now).catch(err => {
+      this.#healthService.execute(userId, 730, day).catch(err => {
         this.#logger.error?.('health.dashboard.healthData.error', { error: err.message });
         return {};
       }),
@@ -93,10 +102,7 @@ export class HealthDashboardUseCase {
 
     // Historical tiers
     const allDays = Object.values(healthData || {}).filter(d => d?.date);
-    // Sample at aggregation time, after the asynchronous loads, matching the
-    // domain service's former observation point without letting the domain read
-    // the ambient clock itself.
-    const history = rollUpHistory(allDays, { today: new Date() });
+    const history = rollUpHistory(allDays, { today: day });
 
     this.#logger.debug?.('health.dashboard.complete', {
       userId,

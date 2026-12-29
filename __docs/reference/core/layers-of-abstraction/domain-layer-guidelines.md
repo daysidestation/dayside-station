@@ -1,6 +1,6 @@
 # Domain Layer Guidelines
 
-> Guidelines for `__backend/src/2_domains/` - the pure business logic layer in DDD architecture.
+> Guidelines for the pure business logic layer: `server/domain/` of each owner (`__app_modules/<category>/<app>/`, `__capabilities/<capability>/`), and `__backend/src/2_domains/` for domains that several owners share.
 
 ---
 
@@ -8,7 +8,7 @@
 
 **The domain layer contains timeless business logic that would be true in ANY application using these concepts.**
 
-The Abstraction Test: If your domain logic would work identically in a completely different application (a competitor's fitness app, a different nutrition tracker), it belongs in `2_domains/`. If it's specific to how DaysideStation uses these concepts, it belongs in `3_applications/`.
+The Abstraction Test: If your domain logic would work identically in a completely different application (a competitor's fitness app, a different nutrition tracker), it belongs in the domain layer. If it's specific to how DaysideStation uses these concepts, it belongs in the application layer.
 
 | Layer | Contains | Example |
 |-------|----------|---------|
@@ -17,7 +17,7 @@ The Abstraction Test: If your domain logic would work identically in a completel
 
 **What the domain layer does NOT know:**
 - How entities are persisted (JSON, YAML, SQLite)
-- How to format dates (`toISOString()`, `formatLocalTimestamp()`)
+- How a stored record is laid out
 - What external services exist (Telegram, Plex, OpenAI)
 - What this application's use cases are
 - What time it is (`Date.now()`, `new Date()`)
@@ -28,61 +28,44 @@ The Abstraction Test: If your domain logic would work identically in a completel
 
 **Entities** have identity - two sessions with the same data are still different sessions.
 
-**Value Objects** have no identity - two "5 kilometers" are interchangeable.
+**Value Objects** have no identity - two positions with the same latitude and longitude are interchangeable.
 
 | Aspect | Entity | Value Object |
 |--------|--------|--------------|
 | Identity | Has unique ID | Identified by value |
 | Mutability | Controlled mutation via methods | Always immutable |
-| Examples | Session, NutriLog, Budget, Message | ConversationId, DateRange, Distance, Zone bounds |
+| Examples | `Session`, `NutriLog`, `Occurrence`, `Series` | `SessionId`, `ConversationId`, `LocalDate`, `GeoFix`, `OdometerReading` |
 
 ### Value Object Pattern
 
-```javascript
-class Distance {
-  #meters;
-
-  constructor(meters) {
-    if (meters < 0) throw new ValidationError('Distance cannot be negative');
-    this.#meters = meters;
-    Object.freeze(this);
-  }
-
-  get meters() { return this.#meters; }
-  get kilometers() { return this.#meters / 1000; }
-  get miles() { return this.#meters / 1609.344; }
-
-  add(other) { return new Distance(this.#meters + other.meters); }
-  equals(other) { return this.#meters === other.meters; }
-}
-```
+`GeoFix` (`__app_modules/household/auto/server/domain/value-objects/GeoFix.mjs`) checks its input, freezes itself and
+compares by value. The [DDD reference](./ddd-reference.md#value-objects) shows it.
 
 ### Entity Pattern
 
+`NutriLog` (`__app_modules/wellness/health/server/domain/nutrition/entities/NutriLog.mjs`), shortened:
+
 ```javascript
-class Session {
-  #id; #status; #startTime; #zones;
+export class NutriLog {
+  #id;
+  #status;
 
-  constructor({ id, status, startTime, zones }) {
-    if (!id) throw new ValidationError('Session id required');
-    this.#id = id;
-    this.#status = status || 'pending';
-    // ...
+  // A change of state is a method that keeps the rules. This entity returns a changed copy.
+  accept(timestamp) {
+    if (!this.isPending) throw new ValidationError(`Cannot accept log with status: ${this.#status}`);
+    return new NutriLog({ ...this.#state(), status: 'accepted', acceptedAt: this.#formatTimestamp(timestamp) });
   }
 
-  // Controlled mutation - enforces invariants
-  complete(completedAt) {
-    if (this.#status !== 'active') {
-      throw new DomainInvariantError('Cannot complete session that is not active');
-    }
-    this.#status = 'completed';
-    this.#endTime = completedAt;
-  }
+  // A new log. The id and the time come from the caller.
+  static create({ id, timestamp, userId, items }) { /* checks both, status 'pending' */ }
 
-  // Factory method with domain parameters (not JSON)
-  static create({ startTime, zones, participants }) { ... }
+  // A stored log, rebuilt.
+  static from(obj, timezone) { /* ... */ }
 }
 ```
+
+`Occurrence` in the [DDD reference](./ddd-reference.md#entities) changes in place instead. Either is fine. Assigning a field
+from outside is not.
 
 ---
 
@@ -92,40 +75,27 @@ class Session {
 
 | Question | If Yes → | Example |
 |----------|----------|---------|
-| Operates on THIS instance only? | Entity | `session.complete()`, `zone.contains(hr)` |
-| Spans multiple instances? | Service | `findByDateRange()`, `aggregateStats()` |
-| Needs data the entity doesn't have? | Service | `isOverBudget(budget, spending)` |
-| Complex factory logic? | Service | `createFromStravaActivity(data)` |
+| Operates on THIS instance only? | Entity | `session.end(endTime)`, `occurrence.close(outcome, facts)` |
+| Spans multiple instances? | Service | `zoneService.getGroupZone(heartRates)` |
+| Needs data the entity doesn't have? | Service | `AgendaCalendar.due({ recurrence, stored, now })` |
+| Complex factory logic? | Service | A function that builds the aggregate from several parts |
 
 ### Domain Service Pattern
 
 ```javascript
-class ZoneService {
-  /**
-   * Find which zone a heart rate falls into
-   * @param {number} heartRate - Current heart rate
-   * @param {Zone[]} zones - Available zones to check
-   * @returns {Zone|null}
-   */
-  findZoneFor(heartRate, zones) {
-    return zones.find(zone => zone.contains(heartRate)) || null;
-  }
+// __app_modules/wellness/fitness/server/domain/services/ZoneService.mjs (shortened)
+export class ZoneService {
+  constructor({ zoneConfig = null } = {}) { this.zoneConfig = zoneConfig; }
 
-  /**
-   * Calculate time spent in each zone
-   * @param {HeartRateSample[]} samples
-   * @param {Zone[]} zones
-   * @returns {Map<Zone, number>} Zone to duration in seconds
-   */
-  calculateZoneDistribution(samples, zones) {
-    // Cross-entity logic - doesn't belong in Zone or Sample
-  }
+  resolveZone(hr, thresholds = null) { /* the zone of one heart rate */ }
+
+  getGroupZone(heartRates, thresholds = null) { /* the highest zone among all participants */ }
 }
 ```
 
 ### Key Rules
 
-- Domain services are **stateless** - no instance variables holding data between calls
+- Domain services keep **no state between calls** - settings may arrive in the constructor
 - Domain services receive **entities as parameters** - they don't fetch data themselves
 - Domain services contain **timeless logic** - the same formulas/rules any app would use
 - If a service method takes one entity and only operates on it, the logic belongs in the entity
@@ -134,17 +104,17 @@ class ZoneService {
 
 ```javascript
 // BAD - service doing entity's job
-zoneService.setHeartRateBounds(zone, min, max);
+agendaService.closeOccurrence(occurrence, 'held');
 
 // GOOD - entity owns its state
-zone.setBounds(min, max);
+occurrence.close('held', { at, on, snapshot });
 ```
 
 ---
 
 ## Error Handling
 
-**Three shared error types cover 95% of domain errors:**
+**Three shared error types, from `#domains/core/errors/index.mjs`, cover most domain errors:**
 
 | Error Type | Meaning | When to Use |
 |------------|---------|-------------|
@@ -155,25 +125,9 @@ zone.setBounds(min, max);
 ### Error Structure
 
 ```javascript
-class ValidationError extends Error {
-  constructor(message, { code, field, value, details } = {}) {
-    super(message);
-    this.name = 'ValidationError';
-    this.code = code;       // Machine-readable: 'INVALID_DURATION'
-    this.field = field;     // Which field: 'duration'
-    this.value = value;     // What was passed: -5
-    this.details = details; // Additional context
-  }
-}
-
-class DomainInvariantError extends Error {
-  constructor(message, { code, details } = {}) {
-    super(message);
-    this.name = 'DomainInvariantError';
-    this.code = code;       // 'SESSION_NOT_ACTIVE'
-    this.details = details;
-  }
-}
+new ValidationError(message, { code, field, value, details });
+new DomainInvariantError(message, { code, details });
+new EntityNotFoundError(entityType, entityId, { details });
 ```
 
 ### Usage
@@ -189,13 +143,11 @@ if (duration < 0) {
 }
 
 // Invariant - business rule violation
-complete(completedAt) {
-  if (this.#status !== 'active') {
-    throw new DomainInvariantError('Cannot complete session that is not active', {
-      code: 'SESSION_NOT_ACTIVE',
-      details: { currentStatus: this.#status }
-    });
-  }
+if (this.#status !== 'active') {
+  throw new DomainInvariantError('Only an active run can finish', {
+    code: 'RUN_NOT_ACTIVE',
+    details: { currentStatus: this.#status }
+  });
 }
 ```
 
@@ -209,39 +161,29 @@ complete(completedAt) {
 
 ## Import Rules
 
-### ALLOWED imports in `2_domains/`
+### ALLOWED imports
 
-- Other domains (lower in hierarchy only - see Cross-Domain Dependencies)
-- Pure utilities that don't touch infrastructure (`uuid`, `lodash` for pure functions)
+- The same domain
+- `#domains/core/*`: shared errors and pure utilities (time zones, id checks)
+- Other domains on a lower level (see Cross-Domain Dependencies)
+- Another owner's entry whose role is `domain` (see [owner entry roles](./ddd-reference.md#owner-entry-roles))
+- Pure packages that touch no clock, randomness or I/O
 
-### FORBIDDEN imports in `2_domains/`
+### FORBIDDEN imports
 
 | Forbidden | Why | Instead |
 |-----------|-----|---------|
-| `#infrastructure/*` | Domain doesn't know about infra | Pass values via factory methods |
+| `#system/*` | Domain doesn't know about infrastructure | Pass values via factory methods; pure helpers are in `#domains/core/utils/` |
 | `#adapters/*` | Domain doesn't know implementations | Application layer coordinates |
-| `#applications/*` | Domain is lower than application | Never import upward |
+| `#apps/*`, `#api/*`, `#rendering/*` | Domain is lower than application | Never import upward |
 | `fs`, `path` | Domain doesn't do I/O | Repositories in adapters |
 | Vendor SDKs | Domain doesn't know vendors | Abstract via application ports |
 
 ### No Serialization Knowledge
 
-```javascript
-// FORBIDDEN in domain
-toJSON() { return { start_time: this.#startTime.toISOString() }; }
-static fromJSON(json) { return new Session({ startTime: new Date(json.start_time) }); }
-
-// ALLOWED in domain - factory with domain parameters
-static create({ startTime, zones, participants }) {
-  return new Session({
-    id: generateId(),
-    startTime,
-    zones,
-    participants,
-    status: 'pending'
-  });
-}
-```
+A domain class has no `toJSON()` and no `fromJSON()`. The rules `domains-tojson` and `domains-fromjson` stand at zero, so the
+audit refuses a new one. A plain-form function beside the entity (`Occurrence.toPlain()` and `fromPlain()`, `serializeSession()`)
+is allowed. The datastore still decides what is written.
 
 ### Where Serialization Lives
 
@@ -249,35 +191,15 @@ static create({ startTime, zones, participants }) {
 |-------|----------------|
 | Domain | Factory methods with domain-typed parameters |
 | Adapter (Repository) | Maps storage format ↔ domain entities |
-| Infrastructure | Formatting utilities (`time.mjs`, etc.) |
+| System | File access and formatting utilities (`FileIO.mjs`, `time.mjs`) |
 
-```javascript
-// 1_adapters/fitness/SessionRepository.mjs
-import { formatLocalTimestamp, parseToDate } from '#infrastructure/utils/time.mjs';
-
-async save(session) {
-  const data = {
-    id: session.id,
-    start_time: formatLocalTimestamp(session.startTime),
-    status: session.status,
-  };
-  await this.store.write(data);
-}
-
-async findById(id) {
-  const data = await this.store.read(id);
-  return Session.create({
-    startTime: parseToDate(data.start_time),
-    // ...
-  });
-}
-```
+The [adapter guidelines](../adapter-layer-guidelines.md) show the hydration pattern, with `YamlFoodLogDatastore` as the example.
 
 ---
 
 ## No Ports in Domain Layer
 
-**Ports (abstract interfaces for external services) belong in `3_applications/`, not `2_domains/`.**
+**Ports (abstract interfaces for external services) belong in the application layer, not the domain.**
 
 The domain layer is pure business logic with no external dependencies. It doesn't need to "call out" to anything - it just calculates, validates, and enforces rules.
 
@@ -299,29 +221,19 @@ The domain layer is pure business logic with no external dependencies. It doesn'
 ### Example - Getting Current Time
 
 ```javascript
-// BAD - domain reaches out to infrastructure
-class Session {
-  complete() {
-    this.#endTime = new Date(); // Domain calling system clock
-  }
-}
+// BAD - domain reads the system clock
+end() { this.endTime = Date.now(); }
 
-// GOOD - time passed as parameter
-class Session {
-  complete(completedAt) {
-    if (!completedAt) throw new ValidationError('completedAt required');
-    this.#endTime = completedAt;
-  }
+// GOOD - time passed as a parameter (Session.mjs in the fitness domain)
+end(endTime) {
+  if (endTime == null) throw new ValidationError('endTime required', { code: 'MISSING_END_TIME', field: 'endTime' });
+  this.setSpan({ endTime });
+  this.finalized = true;
 }
-
-// Application layer provides the time
-import { parseToDate } from '#infrastructure/utils/time.mjs';
-session.complete(parseToDate(new Date()));
 ```
 
-**Existing `2_domains/*/ports/` folders should be migrated to `3_applications/`.**
-
-> **(Decision D3, 2026-07-06 — confirmed.)** `2_domains/media/ports/` and `livestream/IAudioAssetResolver` are migrated to the application layer. `ILifelogExtractor` is explicitly **DEFERRED** to the serialization migration plan and remains in place until then. See the [decision register](./decision-register.md).
+The use case reads the time from its clock port and passes it in. The rules `domains-no-ambient-clock`,
+`domains-no-application-ports` and `domains-nondeterminism` stand at zero.
 
 ---
 
@@ -329,28 +241,9 @@ session.complete(parseToDate(new Date()));
 
 **Domains can import from lower-level domains only. No circular dependencies.**
 
-```
-Level 0 (foundation):   core
-                          ↑
-Level 1 (shared):       content, common, messaging, notification,
-                        scheduling, entropy, state-gates
-                          ↑
-Level 2 (features):     ambient, art, barcode, concierge, cost, feed,
-                        finance, fitness, gaming, gratitude, home-automation,
-                        journaling, lifeplan, livestream, media,
-                        nutrition, playback-hub, trigger
-                          ↑
-Level 3 (aggregators):  health, journalist, lifelog, weekly-review
-```
-
-**Every domain folder in `2_domains/` is assigned a level below (Decision D6, 2026-07-06). `content` is a Level 1 shared capability — the peer imports `fitness → content` and `barcode → content` are legal. Every new domain must be added to this table in the same PR that creates it.**
-
-| Level | Domain folders |
-|-------|----------------|
-| **0 — Foundation** | `core` |
-| **1 — Shared** | `content`, `common`, `messaging`, `notification`, `scheduling`, `entropy`, `state-gates` |
-| **2 — Features** | `ambient`, `art`, `barcode`, `concierge`, `cost`, `feed`, `finance`, `fitness`, `gaming`, `gratitude`, `home-automation`, `journaling`, `lifeplan`, `livestream`, `media`, `nutrition`, `playback-hub`, `trigger` |
-| **3 — Aggregators** | `health`, `journalist`, `lifelog`, `weekly-review` |
+The [domain hierarchy](./ddd-reference.md#domain-hierarchy) lists the level of every domain folder. A new folder in
+`2_domains/` is added there in the same change. One folder cannot import another on its own level. A domain inside an owner is
+bounded by the owner instead: other owners reach it only through an entry with the `domain` role.
 
 ### Rules
 
@@ -359,31 +252,21 @@ Level 3 (aggregators):  health, journalist, lifelog, weekly-review
 | Import DOWN only | `lifelog` can import from `fitness` ✓ |
 | No upward imports | `fitness` cannot import from `lifelog` ✗ |
 | No circular deps | `fitness` ↔ `nutrition` both ways ✗ |
-| Coordination in app layer | Cross-domain workflows go in `3_applications/` |
+| Coordination in app layer | Cross-domain workflows are use cases |
 
 ### What Each Level Contains
 
 | Level | Purpose | Examples |
 |-------|---------|----------|
-| 0 - Foundation | Shared primitives, base classes | DateRange, UserId, base Error classes |
-| 1 - Shared | Cross-cutting capabilities | Message entities, AI prompt structures |
-| 2 - Features | Business domains | Session, NutriLog, Budget, Zone |
-| 3 - Aggregators | Combine data from multiple domains | LifelogEntry, HealthSnapshot |
+| 0 - Foundation | Shared errors and pure utilities | `ValidationError`, time zone helpers |
+| 1 - Shared | Cross-cutting capabilities | `ConversationId`, `MessageType`, jobs |
+| 2 - Features | Business domains | `Session`, `Occurrence`, `Zone` |
+| 3 - Aggregators | Combine data from multiple domains | Health, lifelog |
 
 ### Cross-Domain Coordination in Application Layer
 
-```javascript
-// 3_applications/journalist/usecases/GenerateDailyReport.mjs
-async execute(date, userId) {
-  // Application layer fetches from multiple domains
-  const sessions = await this.#fitnessRepository.findByDate(date, userId);
-  const meals = await this.#nutritionRepository.findByDate(date, userId);
-  const journal = await this.#journalingRepository.findByDate(date, userId);
-
-  // Domain aggregator combines them
-  return DailyReport.create({ sessions, meals, journal, date });
-}
-```
+A use case loads what it needs through one port per source, then hands plain values or entities to the domain that combines
+them. Neither domain imports the other.
 
 ---
 
@@ -392,98 +275,41 @@ async execute(date, userId) {
 ### Standard Domain Folder Structure
 
 ```
-2_domains/
-└── {domain}/
-    ├── entities/           # Aggregates and entities
-    │   ├── Session.mjs
-    │   └── Participant.mjs
-    │
-    ├── value-objects/      # Immutable value types
-    │   ├── Distance.mjs
-    │   ├── Duration.mjs
-    │   └── ActivityType.mjs
-    │
-    ├── services/           # Cross-entity domain logic
-    │   └── ZoneService.mjs
-    │
-    ├── errors/             # Domain-specific error context (optional)
-    │   └── index.mjs       # Re-exports shared errors with domain codes
-    │
-    └── index.mjs           # Barrel exports (public API)
+<owner>/server/domain/          (or 2_domains/{domain}/)
+├── entities/           # Aggregates and entities (Session.mjs)
+├── value-objects/      # Immutable value types (SessionId.mjs, ZoneName.mjs)
+├── services/           # Logic across entities (ZoneService.mjs)
+├── events/             # Things that happened (OccurrenceHeld.mjs), where the domain has any
+└── index.mjs           # Barrel exports, where the domain has one
 ```
 
 ### Naming Conventions
 
 | Type | Pattern | Examples |
 |------|---------|----------|
-| Entities | `PascalCase.mjs` | `Session.mjs`, `NutriLog.mjs`, `Budget.mjs` |
-| Value Objects | `PascalCase.mjs` | `Distance.mjs`, `ConversationId.mjs` |
-| Services | `PascalCaseService.mjs` | `ZoneService.mjs`, `SessionService.mjs` |
+| Entities | `PascalCase.mjs` | `Session.mjs`, `NutriLog.mjs`, `Occurrence.mjs` |
+| Value Objects | `PascalCase.mjs` | `GeoFix.mjs`, `ConversationId.mjs` |
+| Services | `PascalCaseService.mjs` | `ZoneService.mjs` |
 | Index files | `index.mjs` | Barrel exports at each level |
 
-### Barrel Exports
+### Imports
+
+An import names the file it needs, with its extension. Nothing resolves a bare folder.
 
 ```javascript
-// 2_domains/fitness/index.mjs
-export { Session } from './entities/Session.mjs';
-export { Zone } from './entities/Zone.mjs';
-export { Distance } from './value-objects/Distance.mjs';
-export { Duration } from './value-objects/Duration.mjs';
-export { ZoneService } from './services/ZoneService.mjs';
-```
+// Shared domain: the alias
+import { ValidationError } from '#domains/core/errors/index.mjs';
 
-### Import from Barrel
-
-```javascript
-// GOOD - import from domain barrel
-import { Session, Zone, Distance } from '#domains/fitness/index.mjs';
-
-// AVOID - reaching into internal structure
-import { Session } from '#domains/fitness/entities/Session.mjs';
+// Inside one owner: a relative path
+import { SessionId } from '../value-objects/SessionId.mjs';
 ```
 
 ---
 
 ## Import Aliases
 
-**Configure in `package.json`:**
-
-```json
-{
-  "imports": {
-    "#domains/*": "./__backend/src/2_domains/*",
-    "#adapters/*": "./__backend/src/1_adapters/*",
-    "#rendering/*": "./__backend/src/1_rendering/*",
-    "#applications/*": "./__backend/src/3_applications/*",
-    "#infrastructure/*": "./__backend/src/0_system/*"
-  }
-}
-```
-
-### Usage
-
-```javascript
-// GOOD - clean alias imports
-import { Session, Zone } from '#domains/fitness/index.mjs';
-import { ValidationError } from '#domains/core/errors/index.mjs';
-import { formatLocalTimestamp } from '#infrastructure/utils/time.mjs';
-
-// BAD - relative path hell
-import { Session } from '../../../../2_domains/fitness/entities/Session.mjs';
-import { ValidationError } from '../../../2_domains/core/errors/ValidationError.mjs';
-```
-
-### Alias Naming Convention
-
-| Alias | Points To | Used For |
-|-------|-----------|----------|
-| `#domains/*` | `2_domains/*` | Domain entities, value objects, services |
-| `#adapters/*` | `1_adapters/*` | Repository implementations, gateways |
-| `#rendering/*` | `1_rendering/*` | Server-side presentation (thermal, PDF) |
-| `#applications/*` | `3_applications/*` | Use cases, containers, ports |
-| `#infrastructure/*` | `0_system/*` | Utils, config, logging |
-
-**The `#` prefix is Node.js subpath imports convention** - works without bundler configuration, supported natively since Node 12.19.
+`package.json` declares the aliases. The [coding standards](../coding-standards.md#path-aliases) list them. The `#` prefix is
+Node's own subpath import syntax and needs no bundler.
 
 ---
 
@@ -502,38 +328,18 @@ import { ValidationError } from '../../../2_domains/core/errors/ValidationError.
 ### Guidelines
 
 ```javascript
-// Time-series / sessions - timestamp-derived
-// Timestamp passed from application layer
-class Session {
-  static create({ timestamp, startTime, ...props }) {
-    if (!timestamp) throw new ValidationError('timestamp required');
-    const id = formatTimestampId(timestamp); // 20260126143052
-    return new Session({ id, startTime, ...props });
-  }
-}
+// Derived from a time the caller passes in
+const id = SessionId.generate(startedAt);      // 20260126143052
 
-// Messages - prefixed for debuggability
-// Timestamp passed from application layer
-class Message {
-  static create({ timestamp, ...props }) {
-    if (!timestamp) throw new ValidationError('timestamp required');
-    const id = `msg-${timestamp}-${shortId()}`;
-    return new Message({ id, createdAt: timestamp, ...props });
-  }
-}
-
-// Entities with no temporal meaning - UUID
-class Budget {
-  static create(props) {
-    const id = crypto.randomUUID();
-    return new Budget({ id, ...props });
-  }
-}
+// Random: made outside the domain, passed into the factory
+import { shortId } from '#system/utils/id.mjs'; // in an adapter or in composition, injected into the use case
+const log = NutriLog.create({ id: shortId(), timestamp, userId, items });
 ```
 
 ### Rules
 
-- ID generation happens in **factory methods**, not constructors
+- The domain never makes a random id. `domains-nondeterminism` refuses `Math.random()` and `randomUUID()` there, so the caller supplies it
+- An id derived from other values, such as `SessionId.generate(date)`, may be made in the domain
 - Constructor accepts `id` as parameter (for reconstitution from storage)
 - Document the ID format in the entity's JSDoc
 - IDs are **immutable** once assigned
@@ -550,15 +356,13 @@ class Budget {
  * Represents a fitness training session.
  *
  * @class Session
- * @property {string} id - Timestamp-derived ID (YYYYMMDDHHmmss)
- * @property {Date} startTime - When the session began
- * @property {Date|null} endTime - When the session ended (null if active)
- * @property {Zone[]} zones - Heart rate zones for this session
- * @property {string} status - pending | active | completed | cancelled
+ * @property {SessionId} sessionId - Timestamp-derived ID (YYYYMMDDHHmmss)
+ * @property {number} startTime - When the session began
+ * @property {number|null} endTime - When the session ended (null if active)
  *
  * @example
- * const session = Session.create({ timestamp, startTime, zones: [...] });
- * session.complete(completedAt);
+ * const session = new Session({ sessionId, startTime });
+ * session.end(endTime);
  */
 class Session {
 ```
@@ -567,43 +371,38 @@ class Session {
 
 ```javascript
 /**
- * Create a new session.
+ * Create a new food log.
  *
- * @param {Object} params
- * @param {string} params.timestamp - Timestamp for ID generation (from infrastructure)
- * @param {Date} params.startTime - Session start time
- * @param {Zone[]} params.zones - Heart rate zones
- * @param {Participant[]} [params.participants=[]] - Optional participants
- * @returns {Session}
- * @throws {ValidationError} If startTime is missing or invalid
+ * @param {Object} props
+ * @param {string} props.id - Made by the caller
+ * @param {Date} props.timestamp - When it was logged
+ * @returns {NutriLog}
+ * @throws {ValidationError} If the id or timestamp is missing
  */
-static create({ timestamp, startTime, zones, participants = [] }) {
+static create(props) {
 ```
 
 ### Domain Method JSDoc
 
 ```javascript
 /**
- * Mark the session as completed.
+ * End the session.
  *
- * @param {Date} completedAt - Completion timestamp
- * @throws {DomainInvariantError} If session is not active (code: SESSION_NOT_ACTIVE)
+ * @param {number} endTime
+ * @throws {ValidationError} code MISSING_END_TIME
  */
-complete(completedAt) {
+end(endTime) {
 ```
 
 ### Value Object JSDoc
 
 ```javascript
 /**
- * Immutable distance measurement.
+ * One validated GNSS coordinate.
  *
- * @class Distance
- * @property {number} meters - Distance in meters (read-only)
- *
- * @example
- * const d1 = new Distance(5000);
- * const d2 = d1.add(new Distance(1000)); // Returns new Distance(6000)
+ * @class GeoFix
+ * @property {number} lat - Degrees, -90 to 90 (read-only)
+ * @property {number} lon - Degrees, -180 to 180 (read-only)
  */
 ```
 
@@ -614,18 +413,18 @@ complete(completedAt) {
  * Cross-entity operations for heart rate zones.
  *
  * @class ZoneService
- * @stateless - No instance state; all data passed via parameters
+ * @stateless - Keeps no state between calls
  */
 class ZoneService {
 
   /**
-   * Find which zone contains the given heart rate.
+   * Find which zone a heart rate falls into.
    *
-   * @param {number} heartRate - Current heart rate in BPM
-   * @param {Zone[]} zones - Available zones to search
-   * @returns {Zone|null} Matching zone, or null if none match
+   * @param {number} hr - Current heart rate in BPM
+   * @param {Object} [thresholds] - Custom thresholds
+   * @returns {string} Zone name
    */
-  findZoneFor(heartRate, zones) {
+  resolveZone(hr, thresholds = null) {
 ```
 
 ### Required JSDoc Elements
@@ -646,17 +445,16 @@ class ZoneService {
 | Anti-Pattern | Example | Fix |
 |--------------|---------|-----|
 | **Serialization in domain** | `toJSON()`, `fromJSON()` | Factory methods with domain params; repos serialize |
-| **Infrastructure imports** | `import { configService } from '#infrastructure/...'` | Pass values via constructor/method params |
+| **Infrastructure imports** | `import { shortId } from '#system/...'` | Pass values via constructor/method params |
 | **Adapter imports** | `import { PlexClient } from '#adapters/...'` | Domain has no external dependencies |
 | **Raw time functions** | `Date.now()`, `new Date()` | Receive timestamp as parameter from caller |
-| **Date formatting** | `this.#time.toISOString()` | Pass pre-formatted or let adapter format |
-| **Ports in domain** | `__backend/src/3_applications/common/ports/IAIGateway.mjs` | Move to `3_applications/{app}/ports/` |
+| **Ports in domain** | `domain/ports/IFooSource.mjs` | Move to `application/ports/` |
 | **Upward domain imports** | `fitness` imports from `lifelog` | Only import from lower-level domains |
 | **Circular dependencies** | `fitness` ↔ `nutrition` | Coordinate in application layer |
 | **Anemic entities** | All logic in services, entities are data bags | Entity owns logic about itself |
-| **Service doing entity's job** | `service.complete(session)` | `session.complete()` via method |
-| **Direct property mutation** | `session.status = 'done'` | `session.complete()` via method |
+| **Service doing entity's job** | `service.close(occurrence)` | `occurrence.close()` |
+| **Direct property mutation** | `occurrence.status = 'held'` | `occurrence.close('held', facts)` |
 | **Swallowed errors** | `catch (e) { }` | Throw domain errors, let app layer handle |
 | **Generic Error** | `throw new Error('bad')` | `throw new ValidationError('...', { code })` |
-| **Mutable value objects** | `distance.meters = 500` | Value objects are frozen, return new instances |
-| **Relative path imports** | `../../../2_domains/fitness/...` | Use `#domains/fitness/...` alias |
+| **Mutable value objects** | `fix.lat = 5` | Value objects are frozen, return new instances |
+| **Relative path imports** | `../../../2_domains/messaging/...` | Use the `#domains/messaging/...` alias |

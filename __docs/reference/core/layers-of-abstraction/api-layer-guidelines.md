@@ -1,6 +1,6 @@
 # API Layer Guidelines
 
-> Guidelines for `__backend/src/4_api/` - the HTTP translation layer in DDD architecture.
+> Guidelines for the HTTP translation layer: `server/api/` of each owner (`__app_modules/<category>/<app>/`, `__capabilities/<capability>/`), and `__backend/src/4_api/` for shared routers, middleware and helpers.
 
 ---
 
@@ -18,39 +18,42 @@ The API layer is a driving adapter - it drives the application from HTTP. Its on
 **What the API layer does NOT know:**
 - How entities are structured or validated (domain layer)
 - What external services exist (adapters layer)
-- How dependencies are wired together (bootstrap)
+- How dependencies are wired together (composition)
 - Business rules or workflows (application layer)
 
 | Layer | Responsibility |
 |-------|----------------|
+| **Composition (5_composition)** | Builds adapters, use cases and routers |
 | **API (4_api)** | HTTP ↔ application translation |
 | **Application (3_applications)** | Orchestrates use cases via containers |
 | **Domain (2_domains)** | Pure business logic |
 | **Adapters (1_adapters)** | External system integration |
 | **Rendering (1_rendering)** | Server-side presentation (thermal, PDF) |
-| **System (0_system)** | Runtime utilities, bootstrap wiring |
+| **System (0_system)** | Runtime utilities |
 
 ---
 
 ## Import Rules
 
-### ALLOWED imports in `4_api/`
+### ALLOWED imports
 
 | Source | Examples |
 |--------|----------|
 | `0_system/utils/` | `nowTs()`, `shortId()`, pure utilities |
 | `0_system/http/middleware/` | `tracingMiddleware`, `errorHandlerMiddleware` |
-| `4_api/utils/` | Layer-specific HTTP helpers |
-| `4_api/middleware/` | Layer-specific middleware |
+| `4_api/utils/`, `4_api/v1/middleware/` (`#api/*`) | Shared HTTP helpers and middleware |
+| Another owner's entry with the `api` role | A shared route or request parser |
 
-### FORBIDDEN imports in `4_api/`
+### FORBIDDEN imports
 
 | Forbidden | Why | Instead |
 |-----------|-----|---------|
 | `3_applications/*` | Containers are injected | Receive via factory params |
 | `1_adapters/*` | Webhook handlers, parsers are injected | Receive via factory params |
 | `2_domains/*` | API has no domain knowledge | Work with plain objects from use cases |
-| `0_system/config/` | Config values come from bootstrap | Receive resolved values via params |
+| `0_system/config/` | Config values come from composition | Receive resolved values via params |
+| `#system/utils/FileIO.mjs`, `fs`, `path`, `os`, `crypto`, `stream`, `child_process` | API does no I/O of its own | Call a use case |
+| Global `fetch` and `process` | Hidden dependencies | Inject what the route needs |
 
 ### The Injection Rule
 
@@ -58,78 +61,47 @@ Everything except system utilities comes through the factory function:
 
 ```javascript
 // BAD - router imports and instantiates adapter
-import { TelegramWebhookParser } from '../../1_adapters/telegram/index.mjs';
+import { TelegramWebhookParser } from '#adapters/telegram/TelegramWebhookParser.mjs';
 const parser = new TelegramWebhookParser({ botId });
 
 // GOOD - router receives pre-built handler
-export function createNutribotRouter({ container, webhookHandler, logger }) {
+export function createNutribotRouter(nutribotApi, { webhookHandler, secretToken, logger }) {
   // webhookHandler already has parser wired in
 }
 ```
 
-**Bootstrap is the only place where layers meet.** This applies to API layer wiring just as it does for application→adapter wiring.
+**Composition is the only place where layers meet**: `5_composition/` and the `server/composition/` of each owner.
 
 ---
 
 ## File Structure
 
 ```
-4_api/
+<owner>/server/api/           # Routers and handlers of one app or capability
+__backend/src/4_api/
 ├── v1/
-│   ├── routers/              # Express routers
-│   │   ├── nutribot.mjs
-│   │   ├── journalist.mjs
-│   │   └── index.mjs         # Barrel exports
-│   └── handlers/             # Request handlers by domain
-│       ├── nutribot/
-│       │   ├── report.mjs
-│       │   ├── directInput.mjs
-│       │   └── index.mjs
-│       ├── journalist/
-│       │   └── ...
-│       └── index.mjs
-├── v2/                       # Created when needed
-│   ├── routers/
-│   │   └── index.mjs         # Re-exports unchanged from v1
-│   └── handlers/
-├── utils/                    # Shared across versions
-│   ├── validation.mjs
-│   ├── responses.mjs
-│   └── index.mjs
-├── middleware/               # Layer-specific middleware
-└── webhook-server.mjs        # Version-agnostic webhook server
+│   ├── routers/              # Shared routers. index.mjs also re-exports the owners' routers
+│   │   ├── api.mjs           # Mounts every router under /api/v1
+│   │   └── admin/
+│   ├── handlers/             # home-dashboard
+│   ├── middleware/           # Webhook validation and idempotency, dev proxy, SchoolCalc ingress
+│   ├── parsers/              # Content query and range parsing
+│   ├── presenters/           # Domain result to response shape
+│   └── utils/
+├── middleware/               # Identity, access, household and device resolution
+├── setup/                    # First-run setup routes
+└── utils/                    # validation, responses, internalError, wildcard, ...
 ```
+
+Where to mount a new route, and how its contract is registered, is in the
+[API contract playbook](../../../runbooks/api-contract-playbook.md).
 
 ---
 
 ## Versioning Strategy
 
-**Version is a folder, not a name.** Routers and handlers never contain version numbers.
-
-### Principles
-
-- Routers are **resources**, not versions
-- Versioning logic lives in **bootstrap**, not in 4_api
-- Unchanged routers are **re-exported** from v1 into v2
-- Only create v2 files for endpoints that **actually change**
-
-### v2 Re-export Pattern
-
-```javascript
-// 4_api/v2/routers/index.mjs
-export { createNutribotRouter } from './nutribot.mjs';           // v2 version (changed)
-export { createJournalistRouter } from '../../v1/routers/journalist.mjs'; // reuse v1
-```
-
-### Bootstrap Mounting
-
-```javascript
-import * as v1 from './4_api/v1/routers/index.mjs';
-import * as v2 from './4_api/v2/routers/index.mjs';
-
-app.use('/api/v1', createApiRouter({ routerFactories: v1 }));
-app.use('/api/v2', createApiRouter({ routerFactories: v2 }));
-```
+**Version is a folder and a mount path, not a name.** Routers and handlers never contain version numbers. There is one version,
+`/api/v1`. A changed operation stays compatible or is retired through the playbook.
 
 ---
 
@@ -137,26 +109,23 @@ app.use('/api/v2', createApiRouter({ routerFactories: v2 }));
 
 ### Factory Signature
 
-Routers use a deps object pattern - all dependencies passed as named properties:
+Routers take one object of named dependencies:
 
 ```javascript
 /**
- * Create NutriBot Express Router
  * @param {Object} deps
- * @param {Object} deps.container - NutribotContainer instance
- * @param {Function} deps.webhookHandler - Pre-built webhook handler from bootstrap
- * @param {Object} [deps.logger] - Logger instance
- * @returns {Router}
+ * @param {Function} deps.generateQRCode
+ * @param {Object} deps.contentExpression
+ * @param {Object} [deps.logger]
  */
-export function createNutribotRouter(deps) {
-  const { container, webhookHandler, logger = console } = deps;
-  const router = Router();
-
+export function createQRCodeRouter({ generateQRCode, contentExpression, logger = console } = {}) {
+  const router = express.Router();
   // ... mount routes
-
   return router;
 }
 ```
+
+Some routers take the application service first and the rest as options: `createNutribotRouter(nutribotApi, options)`.
 
 ### Router Responsibilities
 
@@ -170,27 +139,23 @@ export function createNutribotRouter(deps) {
 ### Standard Router Structure
 
 ```javascript
-export function createExampleRouter(deps) {
-  const { container, logger = console } = deps;
+export function createExampleRouter({ exampleApi, logger = console }) {
   const router = Router();
 
   // 1. Apply middleware
   router.use(tracingMiddleware());
-  router.use(requestLoggerMiddleware({ logBody: false }));
 
   // 2. Mount handlers
-  router.get('/report', asyncHandler(exampleReportHandler({ container, logger })));
-  router.post('/create', asyncHandler(exampleCreateHandler({ container, logger })));
+  router.get('/report', asyncHandler(exampleReportHandler({ exampleApi, logger })));
 
-  // 3. Health check (optional)
-  router.get('/health', (req, res) => res.json({ status: 'ok' }));
-
-  // 4. Apply error handler
+  // 3. Apply error handler
   router.use(errorHandlerMiddleware());
 
   return router;
 }
 ```
+
+Do not add `requestLoggerMiddleware`. `app.mjs` mounts it once for all of `/api/v1`, and a second mount logs each request twice.
 
 ---
 
@@ -201,22 +166,13 @@ export function createExampleRouter(deps) {
 Handlers are always factory functions that return Express handlers:
 
 ```javascript
-/**
- * Create report handler
- * @param {Object} deps
- * @param {Object} deps.container - NutribotContainer instance
- * @param {Object} [deps.logger] - Logger instance
- * @returns {Function} Express handler
- */
-export function nutribotReportHandler(deps) {
-  const { container, logger = console } = deps;
-
+// 4_api/v1/handlers/home-dashboard/toggle.mjs
+export function homeDashboardToggleHandler({ operation }) {
   return async (req, res) => {
-    const { userId, date } = req.query;
-
-    const useCase = container.getGenerateReport();
-    const result = await useCase.execute({ userId, date });
-
+    const source = { ...req.query, ...req.body };
+    const entityId = requireParam(source, 'entityId');
+    const desiredState = requireParam(source, 'desiredState');
+    const result = await operation.execute({ entityId, desiredState });
     res.json(result);
   };
 }
@@ -227,7 +183,7 @@ export function nutribotReportHandler(deps) {
 | Do | Don't |
 |----|-------|
 | Extract data from request | Contain business logic |
-| Call use cases from container | Catch and swallow errors |
+| Call an injected use case or application service | Catch and swallow errors |
 | Format successful responses | Import from adapters or domains |
 | Log request metadata | Instantiate services |
 
@@ -238,8 +194,7 @@ export function nutribotReportHandler(deps) {
 | Good | Bad |
 |------|-----|
 | `nutribotReportHandler` | `getReport` |
-| `journalistTriggerHandler` | `handleTrigger` |
-| `fitnessSessionCreateHandler` | `createSessionHandler` |
+| `homeDashboardToggleHandler` | `handleToggle` |
 
 ### Error Handling
 
@@ -276,51 +231,15 @@ Shared HTTP helpers live in `4_api/utils/`. These are opt-in - handlers import w
 
 ### Location
 
-```
-4_api/utils/
-├── validation.mjs    # Request validation helpers
-├── responses.mjs     # Response formatting helpers
-└── index.mjs         # Barrel exports
-```
-
-### Validation Helpers
-
-```javascript
-// 4_api/utils/validation.mjs
-
-/**
- * Extract required parameter or throw
- * @param {Object} source - req.query, req.body, or req.params
- * @param {string} name - Parameter name
- * @returns {string} Parameter value
- * @throws {Error} If parameter missing
- */
-export function requireParam(source, name) {
-  const value = source[name];
-  if (value === undefined || value === null || value === '') {
-    const error = new Error(`Missing required parameter: ${name}`);
-    error.status = 400;
-    throw error;
-  }
-  return value;
-}
-```
-
-### Response Helpers (Optional)
-
-```javascript
-// 4_api/utils/responses.mjs
-
-/**
- * Send paginated response
- */
-export function sendPaginated(res, { items, total, page, pageSize }) {
-  res.json({
-    items,
-    pagination: { total, page, pageSize, pages: Math.ceil(total / pageSize) }
-  });
-}
-```
+| File | Gives |
+|---|---|
+| `validation.mjs` | `requireParam`, `requireParams`: a missing value throws an error with status 400 |
+| `responses.mjs` | `sendSuccess`, `sendError` |
+| `internalError.mjs` | `sendInternalError`: the only way to answer 500 by hand (`api-handrolled-500` stands at zero) |
+| `wildcard.mjs` | `splatPath`: the rest of a wildcard path |
+| `accessErrorStatus.mjs` | HTTP status for an access error |
+| `admittedTarget.mjs` | Whether a request matches the target it was admitted for |
+| `participantHttp.mjs` | Viewer, body fields, `If-Match` and error answers of participant routes |
 
 ---
 
@@ -339,9 +258,9 @@ Cross-cutting concerns that apply broadly:
 
 ### Layer-Specific Middleware (4_api/middleware/)
 
-Concerns specific to API layer evolution:
-
 - `householdResolver.mjs` - Resolve household context from requests
+- `tokenResolver.mjs`, `deviceResolver.mjs`, `networkTrustResolver.mjs`, `screenIdentityResolver.mjs`, `serviceAccess.mjs` - Who or what is calling
+- `accessGuard.mjs`, `permissionGate.mjs`, `featureGate.mjs`, `outsideDoor.mjs` - Whether the call may go on
 
 ---
 
@@ -349,13 +268,13 @@ Concerns specific to API layer evolution:
 
 | Anti-Pattern | Example | Fix |
 |--------------|---------|-----|
-| **Adapter import** | `import { TelegramWebhookParser } from '1_adapters/...'` | Receive via factory params |
-| **Container import** | `import { NutribotContainer } from '3_applications/...'` | Receive via factory params |
-| **Domain import** | `import { Session } from '2_domains/...'` | Work with plain objects |
-| **Instantiating adapters** | `new YamlJournalDatastore({ dataRoot })` | Bootstrap wires, router receives |
+| **Adapter import** | `import { TelegramWebhookParser } from '#adapters/...'` | Receive via factory params |
+| **Container import** | `import { NutribotContainer } from '#apps/...'` | Receive via factory params |
+| **Domain import** | `import { Session } from '#domains/...'` | Work with plain objects |
+| **Instantiating adapters** | `new YamlJournalDatastore({ dataRoot })` | Composition wires, router receives |
 | **Business logic in handler** | `if (calories > 2000) grade = 'F'` | Move to domain or use case |
 | **Config access** | `configService.get('nutribot.botId')` | Receive resolved values via params |
-| **Swallowed errors** | `catch (e) { res.status(500).json({...}) }` | Let errors propagate to middleware |
+| **Swallowed errors** | `catch (e) { res.status(500).json({...}) }` | Let errors propagate, or use `sendInternalError` |
 | **Version in names** | `createApiV1Router`, `nutribotV2Handler` | Use folder structure for versions |
 | **Direct handler export** | `export async function handle(req, res)` | Factory pattern: `export function handler(deps) { return async (req, res) => ... }` |
 | **Positional factory args** | `createRouter(container, logger, options)` | Deps object: `createRouter({ container, logger, ...options })` |
@@ -371,7 +290,7 @@ Concerns specific to API layer evolution:
  * Create Example Express Router
  *
  * @param {Object} deps
- * @param {Object} deps.container - ExampleContainer instance
+ * @param {Object} deps.exampleApi - Application service
  * @param {Function} [deps.webhookHandler] - Pre-built webhook handler
  * @param {Object} [deps.logger] - Logger instance
  * @returns {import('express').Router}
@@ -386,7 +305,7 @@ export function createExampleRouter(deps) {
  * Create report handler
  *
  * @param {Object} deps
- * @param {Object} deps.container - ExampleContainer instance
+ * @param {Object} deps.exampleApi - Application service
  * @param {Object} [deps.logger] - Logger instance
  * @returns {Function} Express request handler
  */
@@ -410,10 +329,10 @@ export function exampleReportHandler(deps) {
 
 | Type | Pattern | Examples |
 |------|---------|----------|
-| Routers | `{domain}.mjs` | `nutribot.mjs`, `journalist.mjs` |
+| Routers | `{domain}.mjs` | `nutribot.mjs`, `fleet.mjs` |
 | Handlers | `{resource}.mjs` | `report.mjs`, `directInput.mjs` |
-| Handler functions | `{domain}{Action}Handler` | `nutribotReportHandler`, `journalistTriggerHandler` |
-| Router factories | `create{Domain}Router` | `createNutribotRouter`, `createJournalistRouter` |
+| Handler functions | `{domain}{Action}Handler` | `nutribotReportHandler`, `homeDashboardToggleHandler` |
+| Router factories | `create{Domain}Router` | `createNutribotRouter`, `createFleetRouter` |
 
 ### Import Cheat Sheet
 
@@ -421,26 +340,26 @@ export function exampleReportHandler(deps) {
 // ✅ ALLOWED
 import { nowTs } from '#system/utils/index.mjs';
 import { tracingMiddleware } from '#system/http/middleware/index.mjs';
-import { requireParam } from '../utils/validation.mjs';
+import { requireParam } from '#api/utils/validation.mjs';
 
 // ❌ FORBIDDEN
-import { TelegramWebhookParser } from '#adapters/telegram/index.mjs';
-import { NutribotContainer } from '#applications/nutribot/NutribotContainer.mjs';
-import { Session } from '#domains/fitness/index.mjs';
+import { TelegramWebhookParser } from '#adapters/telegram/TelegramWebhookParser.mjs';
+import { HarvesterService } from '#apps/harvester/HarvesterService.mjs';
+import { ConversationId } from '#domains/messaging/value-objects/ConversationId.mjs';
 ```
 
 ### Dependency Flow
 
 ```
-Bootstrap
+Composition
     │
     ├── Creates adapters (TelegramWebhookParser, etc.)
-    ├── Creates containers (NutribotContainer, etc.)
+    ├── Creates containers and services (NutribotContainer, etc.)
     ├── Wires webhook handlers
     │
     └── Passes to router factories
             │
             └── Routers mount handlers
                     │
-                    └── Handlers call container.getUseCase().execute()
+                    └── Handlers call the injected use case
 ```

@@ -87,7 +87,7 @@ backend after editing it.
 ```yaml
 # household/feedback/config.yml
 review:
-  enabled: true                # false: no review, alert on arrival (old behaviour)
+  enabled: true                # false: no review, alert on arrival
   min_confidence: 0.6          # non-feedback answers below this count as feedback
   cooldown_minutes: 15         # first pause
   max_cooldown_minutes: 240    # cap after doubling

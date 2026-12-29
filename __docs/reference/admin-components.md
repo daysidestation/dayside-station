@@ -35,11 +35,13 @@ Wraps a config form with standard load/save/revert chrome. Internally uses `useA
 
 | Prop | Type | Required | Description |
 |------|------|----------|-------------|
-| `filePath` | `string` | Yes | YAML file path relative to data root (e.g. `household/config/fitness.yml`) |
+| `filePath` | `string` | Yes | YAML file path relative to data root (e.g. `household/fitness/config.yml`) |
 | `title` | `string` | Yes | Page title displayed in the header |
-| `children` | `function` | Yes | Render function: `({ data, setData }) => JSX` |
+| `children` | `function` | Yes | Render function: `({ data, setData, raw, setRaw, error }) => JSX` |
 | `validate` | `function` | No | `(data) => string|null` -- return error message or null |
 | `isDataSupported` | `function` | No | `(data) => boolean` -- return whether this form can safely edit the loaded structured value; unsupported shapes use the raw YAML recovery link |
+| `rawMode` | `boolean` | No | Edit the YAML text instead of the parsed object; the children use `raw` and `setRaw` |
+| `headerExtra` | `node` | No | Extra controls in the header |
 
 **Behavior:**
 - Shows a loading spinner until config is fetched
@@ -47,11 +49,12 @@ Wraps a config form with standard load/save/revert chrome. Internally uses `useA
 - Save button disabled until changes are made
 - Revert restores to the last-loaded state
 - Error alert with close button on API failures
+- A file that does not exist yet shows "not set up yet" and a link to the YAML editor, which creates the file on save
 
 **Usage:**
 
 ```jsx
-<ConfigFormWrapper filePath="household/config/fitness.yml" title="Fitness Config">
+<ConfigFormWrapper filePath={configPath('fitness')} title="Fitness Config">
   {({ data, setData }) => (
     <TextInput
       value={data.sessionDuration}
@@ -62,6 +65,8 @@ Wraps a config form with standard load/save/revert chrome. Internally uses `useA
 ```
 
 The `setData` function accepts either a new object or an updater function (`prev => next`).
+
+`configPath(app)` in `frontend/src/modules/Admin/utils/adminConfigPaths.js` gives a registered app's file path. Use it instead of a written-out path.
 
 ---
 
@@ -149,7 +154,7 @@ Multi-value tag input for email lists, keywords, labels, and similar collections
 **Behavior:**
 - Enter key or blur adds a tag
 - Backspace on empty input removes the last tag
-- Duplicate values are silently ignored
+- Duplicate values are ignored
 
 ---
 
@@ -168,6 +173,10 @@ Shared confirmation dialog for destructive actions. The caller controls whether 
 | `message` | `string` | -- | Body text explaining the action |
 | `impact` | `string` | -- | Optional yellow warning text (e.g. "2 screens reference this device.") |
 | `confirmLabel` | `string` | `"Delete"` | Confirm button text |
+| `cancelLabel` | `string` | `"Cancel"` | Cancel button text |
+| `confirmColor` | `string` | `"red"` | Confirm button color |
+| `confirmDisabled` | `boolean` | `false` | Keep Confirm disabled, for example until a field is filled |
+| `children` | `node` | -- | Extra content in the body |
 | `loading` | `boolean` | `false` | While the command is pending, keep Confirm focusable and block repeat activation and dismissal from the dialog |
 | `closeOnEscape` | `boolean` | `true` | Allow Escape to dismiss an idle dialog |
 
@@ -177,7 +186,7 @@ Shared confirmation dialog for destructive actions. The caller controls whether 
 
 Manages loading, saving, dirty tracking, and revert for a single YAML config file.
 
-Admin mounts `AuthGate` and its routes inside `AdminSessionBoundary`. A token change
+Admin mounts `AuthGate` and its routes inside `AdminSessionBoundary`. A change of session
 remounts the authenticated Admin subtree so mounted API resources and transient
 form state cannot survive into another session. `useAdminSessionKey` supplies the
 shared identity for session-owned in-memory drafts; Member, Device, Notification,
@@ -197,6 +206,7 @@ import { useAdminConfig } from '../../hooks/admin/useAdminConfig.js';
 | Param | Type | Description |
 |-------|------|-------------|
 | `filePath` | `string` | Config file path relative to data root |
+| `mode` | `string` | `'parsed'` (default) or `'raw'`: which form is edited and saved |
 
 **Return value:**
 
@@ -214,6 +224,11 @@ import { useAdminConfig } from '../../hooks/admin/useAdminConfig.js';
 | `setData(newData)` | `function` | Stage a parsed data update. Accepts object or updater function |
 | `setRaw(newStr)` | `function` | Stage a raw YAML update |
 | `clearError()` | `function` | Clear error state |
+| `readError`, `retryRead()` | | The load failure, and a retry |
+| `draftReady` | `boolean` | True once a draft from this session has been restored or ruled out |
+| `discardDraft()` | `function` | Drop the draft |
+
+A save sends the revision it started from. When the file changed in the meantime the server answers 409, the hook reports "This file changed since you opened it", and the draft is kept.
 
 **Two editing modes:**
 - **Structured mode:** Use `setData()` to modify the parsed object, then `save()` to serialize and write.
@@ -225,7 +240,7 @@ import { useAdminConfig } from '../../hooks/admin/useAdminConfig.js';
 
 Base path: `/api/v1/admin/config`
 
-Router factory: `createAdminConfigRouter({ configService, logger })`
+Router factory: `createAdminConfigRouter({ yamlConfigFileService, logger })`. The rules live in `YamlConfigFileService` (`__backend/src/3_applications/admin/`) and the file access in `YamlAdminConfigStore` (`__backend/src/1_adapters/persistence/yaml/`).
 
 ### Endpoints
 
@@ -237,15 +252,15 @@ Router factory: `createAdminConfigRouter({ configService, logger })`
 
 ### GET /files
 
-Returns all YAML files in allowed directories.
+Returns every editable YAML file, and the masked ones.
 
 ```json
 {
   "files": [
     {
-      "path": "household/config/fitness.yml",
-      "name": "fitness.yml",
-      "directory": "household/config",
+      "path": "household/fitness/config.yml",
+      "name": "config.yml",
+      "directory": "household/fitness",
       "size": 1234,
       "modified": "2026-02-10T12:00:00.000Z",
       "masked": false
@@ -255,18 +270,19 @@ Returns all YAML files in allowed directories.
 }
 ```
 
-Files in masked directories (`system/auth`, `household/auth`) appear in listings with `"masked": true` but cannot be read or written.
+Masked files (see [Security](#security)) appear in listings with `"masked": true` but cannot be read or written.
 
 ### GET /files/{path}
 
 ```json
 {
-  "path": "household/config/fitness.yml",
-  "name": "fitness.yml",
+  "path": "household/fitness/config.yml",
+  "name": "config.yml",
   "raw": "sessionDuration: 30\nequipment:\n  - name: Treadmill\n",
   "parsed": { "sessionDuration": 30, "equipment": [{ "name": "Treadmill" }] },
   "size": 1234,
-  "modified": "2026-02-10T12:00:00.000Z"
+  "modified": "2026-02-10T12:00:00.000Z",
+  "revision": "<opaque>"
 }
 ```
 
@@ -277,12 +293,14 @@ If the file contains invalid YAML, `parsed` is `null` and the raw string is stil
 Request body accepts either format:
 
 ```json
-{ "parsed": { "sessionDuration": 30 } }
+{ "parsed": { "sessionDuration": 30 }, "expectedRevision": "<revision from the read>" }
 ```
 
 ```json
-{ "raw": "sessionDuration: 30\n" }
+{ "raw": "sessionDuration: 30\n", "expectedRevision": null }
 ```
+
+`expectedRevision` is required: the revision from the read, or `null` for a new file. Leaving it out is a 400 `PRECONDITION_REQUIRED`; a stale one is a 409. The answer carries the new `revision`.
 
 Raw YAML is validated before writing. Returns `400` with parse error details on invalid YAML.
 
@@ -290,8 +308,8 @@ Raw YAML is validated before writing. Returns `400` with parse error details on 
 
 - Only YAML files are allowed
 - Path traversal protection (resolved paths must stay within data root)
-- Allowed directories: `system/config`, `household/config`
-- Masked directories: `system/auth`, `household/auth` (listed but not readable/writable)
+- Editable: the `system/config` directory, every household app file registered in `HOUSEHOLD_APP_CONFIGS` (`shared/contracts/householdConfig.mjs`), `household/integrations.yml`, `household/media/content-prefixes.yml` and `household/triggers/bindings/keyboard.yml`
+- Masked (listed, never readable or writable): `system/auth`, `household/auth` and `system/config/auth.yml`
 
 ---
 
@@ -300,12 +318,13 @@ Raw YAML is validated before writing. Returns `400` with parse error details on 
 ### Standard approach: ConfigFormWrapper + structured editing
 
 1. Create a section component in the owning folder under `frontend/src/modules/Admin/` (or in the app's own `browser/admin/`).
-2. Use `ConfigFormWrapper` with the YAML file path.
+2. Register the app's file in `HOUSEHOLD_APP_CONFIGS`, and give `ConfigFormWrapper` its `configPath(app)`.
 3. Build the form body using `CrudTable`, `TagInput`, etc.
 
 ```jsx
 import ConfigFormWrapper from '../shared/ConfigFormWrapper';
 import CrudTable from '../shared/CrudTable';
+import { configPath } from '../utils/adminConfigPaths.js';
 
 const COLUMNS = [
   { key: 'name', label: 'Name', type: 'text' },
@@ -314,7 +333,7 @@ const COLUMNS = [
 
 function MySection() {
   return (
-    <ConfigFormWrapper filePath="household/config/my-feature.yml" title="My Feature">
+    <ConfigFormWrapper filePath={configPath('my-feature')} title="My Feature">
       {({ data, setData }) => (
         <CrudTable
           items={data.items || []}
@@ -330,15 +349,18 @@ function MySection() {
 
 ### Raw YAML editing approach
 
-For advanced users or files without a purpose-built form, use `useAdminConfig` directly with `YamlEditor`:
+For a file without a purpose-built form, use `ConfigFormWrapper` in raw mode with `YamlEditor`, as `ConfigFileEditor.jsx` does:
 
 ```jsx
-import { useAdminConfig } from '../../hooks/admin/useAdminConfig';
+import ConfigFormWrapper from '../shared/ConfigFormWrapper';
 import YamlEditor from '../shared/YamlEditor';
 
 function RawEditor({ filePath }) {
-  const { raw, setRaw, save, dirty, loading } = useAdminConfig(filePath);
-  // ... render YamlEditor with raw/setRaw, save button with save({ useRaw: true })
+  return (
+    <ConfigFormWrapper filePath={filePath} title={filePath} rawMode>
+      {({ raw, setRaw }) => <YamlEditor value={raw} onChange={setRaw} />}
+    </ConfigFormWrapper>
+  );
 }
 ```
 

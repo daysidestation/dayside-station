@@ -5,13 +5,16 @@
 > result importer described here. The canonical v1 application flow adds
 > agenda-issued study sessions, code resolution, and device-bound
 > prescriptions as specified in
-> [`../../ti86-app/docs/schoolcalc-v1-requirements.md`](../ti86-app/schoolcalc-v1-requirements.md).
+> [SchoolCalc Adaptive Study v1](../ti86-app/schoolcalc-v1-requirements.md).
 > Catalog/profile/progress/tutor use cases remain source/reference material and
 > are not the default learner release.
 
-Status: backend vertical slice implemented; the TI-86 application release now
-has owned-ROM/virtual-Graph-Link acceptance evidence, while physical
-shell/relay acceptance remains. Updated 2026-08-03.
+Status: backend vertical slice implemented; the TI-86 application release has
+owned-ROM/virtual-Graph-Link acceptance evidence, while physical shell/relay
+acceptance remains.
+
+All paths below are inside `__app_modules/learning/school/server` unless they
+start with `__`.
 
 SchoolCalc is a product capability inside the existing School bounded context.
 It is calculator-neutral until a registered family codec is selected. The
@@ -25,38 +28,36 @@ configured content mounts
   catalogs + documents + question banks (YAML)
                     │
                     ▼
-1_adapters/schoolcalc/persistence
+adapters/catalog
   parse files and implement application ports
                     │ raw authored values
                     ▼
-2_domains/school
+domain/
   pure Catalog/course/unit/lesson/module and submission invariants
                     │ validated domain values
                     ▼
-3_applications/school/schoolcalc
-  bundle, Catalog, device, delivery, result, and sync use cases
+application/catalog + application/schoolcalc
+  bundle, Catalog, device, study, delivery, result, and sync use cases
                     │ neutral bundle / requested platform
                     ▼
-1_adapters/schoolcalc/<platform>
+adapters/schoolcalc/<platform>
   TI-86 codec today; deterministic family bytes and capability limits
                     │ immutable artifact
                     ▼
-1_adapters/schoolcalc/persistence
+adapters/schoolcalc/persistence
   first-write-wins artifact + durable device/result/progress state
                     │
                     ▼
-4_api/v1/routers/schoolCalc.mjs
+api/schoolCalc.mjs
   authenticated HTTP translation only
                     │
                     ▼
 __platforms/esp32/targets/ticalc-relay → calculator shell
 ```
 
-`__backend/src/5_composition` is the repository's existing composition root. It
-is not a newly invented DDD business layer. Its SchoolCalc module constructs
-the concrete repositories/codecs, injects them into the application container,
-creates authentication middleware, and mounts the API. No inward layer imports
-it.
+`composition/schoolCalc.mjs` constructs the concrete repositories/codecs,
+injects them into the application container, creates authentication middleware,
+and returns the router that School mounts at `/calc`. No inward layer imports it.
 
 ## Content is mounted data
 
@@ -99,7 +100,7 @@ there are no geography/math/science branches.
 6. derives required capabilities from module types; and
 7. returns `school.learning-lesson/v1`.
 
-The use case has no calculator import or platform branch. A module that truly
+The use case has no calculator import or platform branch. A module that
 needs custom interaction advertises a capability; a family adapter may support
 or reject it explicitly.
 
@@ -129,13 +130,13 @@ Compilation is on demand when a valid install request resolves a lesson. A
 later publication-time cache may optimize this but cannot weaken immutable
 retrieval.
 
-## Application capabilities now present
+## Application capabilities
 
 | Use case | Responsibility |
 |---|---|
 | `EnrollSchoolCalcDevice` | create device aggregate and family-encoded identity record |
 | `IdentifySchoolCalcDevice` | resolve an opaque identity through exactly one registered codec |
-| `ObserveSchoolCalcDevice` | decode __capabilities/install set and update the enrolled device |
+| `ObserveSchoolCalcDevice` | decode capabilities and the install set, and update the enrolled device |
 | `GetSchoolCalcLearnerRoster` | reconcile the configured School roster into stable per-device learner keys and one family record |
 | `GetSchoolCalcProgressProjection` | produce an all-active-learner generic My Progress read model and one family record |
 | `ResolveSchoolCalcFollowUp` | reauthorize one opaque generic progress follow-up for the selected device learner |
@@ -145,6 +146,9 @@ retrieval.
 | `GetSchoolCalcCatalog` | produce a compatible, installed-aware, learner-access-annotated offline projection and encode it |
 | `BuildLearningLesson` | assemble generic validated content |
 | `BuildSchoolCalcArtifact` | compile and persist one immutable family artifact |
+| `EnsureSchoolCalcStudySession` | issue or reuse the six-digit code and one immutable study session for an agenda item |
+| `BuildAdaptiveStudyArtifact` | compile the curated cards and quiz a study session names |
+| `ResolveSchoolCalcStudyEntry` | reauthorize one `SCE1` code and return its prescription, commit record, and missing artifact |
 | `RequestSchoolCalcDelivery` | claim replay-safe install/remove intents and desired state |
 | `GetSchoolCalcArtifact` | retrieve immutable bytes and metadata |
 | `ImportSchoolCalcResult` | decode/claim/grade one response or progress `SCR1` |
@@ -153,16 +157,15 @@ retrieval.
 | `SyncSchoolCalcDevice` | run observe → queue import → request claim → outbound plan in retry-safe order |
 
 Ports under `__app_modules/learning/school/server/application/ports` cover codecs, Catalog and
-content sources, artifacts, devices, result ledger, and progress. Filesystem
-and TI-specific implementations remain in `1_adapters`.
+content sources, artifacts, devices, study sessions, result ledger, and progress.
+Filesystem and TI-specific implementations remain in `adapters/`.
 
 ## Records and codec ownership
 
 All relayed TI-86 records use an outer magic/version/u16-length/CRC envelope.
 `SCI1`, `SCC1`, and `SCP1` carry a deterministic typed binary document;
-`SCD1`, `SCU1`, `SCG1`, `SCQ1`, `SCA1`, `SCM1`, compact `SCR1`, `SCTQ`, and
-`SCTR` carry
-bounded, record-specific fixed layouts. None is a UTF-8 JSON record.
+`SCD1`, `SCU1`, `SCG1`, `SCQ1`, `SCA1`, `SCM1`, compact `SCR1`, `SCTQ`,
+`SCTR`, `SCE1`, `SCSP`, and `SCSA` carry bounded, record-specific fixed layouts. None is a UTF-8 JSON record.
 
 | Magic | Role |
 |---|---|
@@ -177,6 +180,9 @@ bounded, record-specific fixed layouts. None is a UTF-8 JSON record.
 | `SCA1` | acknowledged result sequences |
 | `SCM1` | transaction commit manifest |
 | `SCR1` | compact response/progress event; same bytes via QR and cable |
+| `SCE1` | one study code awaiting resolution (`DSENTRY`) |
+| `SCSP` | resolved device-bound study prescription (`DSSTDNEW`, then `DSSTUDY`) |
+| `SCSA` | study commit record, written to `DSSYNC` last |
 | `SCTQ` | one durable device/learner/request-bound follow-up or A–E interaction request |
 | `SCTR` | bounded client-safe tutor response that echoes the exact request identity and contains no answer key |
 
@@ -184,12 +190,9 @@ The backend API and ESP treat these as bytes. Only the selected family codec
 knows their document fields. TI packet framing and TI String wrappers live in
 the relay transport, outside backend layers.
 
-The 2026-08-03 exact-release MAME gate transfers `DSID`, `DSUSERS`, and
-`DSPROG` with the complete application bundle, selects a learner, and reads
-the SCG1 projection through the TI-OS-launched `SCPROF` runtime. This confirms
-the adapter boundary end to end without making MAME evidence a claim about the
-ESP's protected physical interface; relay staging, telemetry, and cable work
-remain independently governed by this handoff and the relay requirements.
+MAME runs prove that the calculator reads backend-encoded records. They are not
+evidence about the ESP's protected physical interface; relay staging, telemetry,
+and cable work remain governed by this handoff and the relay requirements.
 
 For `school.calc.device-info/v1`, the relay also leaves the required
 `runtimeModuleMask` opaque. The TI-86 shell derives its nine defined bits by validating
@@ -217,6 +220,9 @@ GET  /api/v1/school/calc/devices/:deviceId/remediation
 GET  /api/v1/school/calc/devices/:deviceId/remediation/:sessionId
 POST /api/v1/school/calc/devices/:deviceId/remediation/:sessionId/actions
 ```
+
+School mounts this router only when `schoolcalc.enabled` is true and at least one
+relay credential is configured.
 
 Handlers validate HTTP shape, invoke injected use cases, and map results. They
 do not read YAML, decode family documents, grade, compile, or speak TI link.
@@ -345,6 +351,11 @@ completion is inferred without an authored outline. Guest has no durable
 projection. Its generation excludes query time, so an unchanged learning state
 does not churn calculator storage.
 
+An optional `studyEntry` in the same sync is one exact `SCE1`.
+`ResolveSchoolCalcStudyEntry` answers it, and the relay then writes only the
+missing artifact, `DSSTDNEW`, and `DSSYNC`/`SCSA`, in that order. It stages none
+of the roster, progress, Catalog, or acknowledgement records in that sync.
+
 An optional `interactionRecord` in the same sync is one exact `SCTQ` retained
 by the calculator. `ExchangeSchoolCalcInteraction` decodes it through the
 device's registered family codec, resolves the historical device learner key,
@@ -367,7 +378,7 @@ connected calculator. Fleet telemetry may mirror the relay's named phase and
 verified-peer age over WebSocket, but durable success is still proven only by
 record validation, backend ledger outcomes, `DSSYNC`, and the calculator's next
 committed observation. The exact awareness contract is
-[`../../ti86-app/docs/transport-awareness.md`](../ti86-app/transport-awareness.md).
+[transport awareness](../ti86-app/transport-awareness.md).
 
 Calculator-initiated foreground sync is likewise an adapter concern. The idle
 relay TI task accepts `SCF1 HELLO` locally and then invokes the same
@@ -377,8 +388,8 @@ initiated transport ownership.
 
 ## Non-negotiable boundaries
 
-- No file I/O or calculator family in `2_domains`.
-- No TI-86 branch in `3_applications` or `4_api`.
+- No file I/O or calculator family in `domain/`.
+- No TI-86 branch in `application/` or `api/`.
 - No compilation or grading in HTTP handlers.
 - No mutable-YAML rebuild on artifact GET.
 - No assessed item without the bounded local answer key required for offline

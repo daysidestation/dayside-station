@@ -9,16 +9,9 @@ asynchronous serial and decodes marks on-board. The whole difficulty was that
 its serial contract is undocumented on the live web and one mandatory step is
 invisible from the outside; both are captured below.
 
-**Status (2026-07-21):** protocol solved and verified end-to-end on hardware;
-cards decode correctly. See
-remaining work (ops:docs/superpowers/plans/2026-07-21-omr-relay-bringup.md).
-
-**Update (2026-07-29):** the extension was renamed `scantron-relay` → `omr-relay`
-(bus topic `scantron` → `omr`, source `scantron-relay` → `omr-relay`, config
-`scantrons.yml` → `omr-readers.yml`). **Backend dispatch is now written and
-wired** (`createOmrRelay`, 20 tests). Host wiring is resolved and the household
-config exists. What remains is physical: the loopback test, then flashing the
-ATOM — and the standing card-sourcing blocker.
+The relay, the backend dispatch and the quiz decoder are all in use. Building and
+flashing the relay is covered in the
+[platform README](../../../__platforms/esp32/targets/omr-relay/README.md).
 
 ---
 
@@ -29,18 +22,18 @@ Chatsworth OMR-1100   (RS-232C, 9600 7E1, marks decoded on-board)
      │  host must FIRST download a conversion mode, or output is silent
      │  record: 2 bytes/column, CR-terminated
      ▼
-M5Stack ATOM Lite + ATOMIC RS232 base (MAX3232)     [__platforms/esp32/targets/omr-relay]   NOT BUILT
+M5Stack ATOM Lite + ATOMIC RS232 base (MAX3232)     [__platforms/esp32/targets/omr-relay]
      │  re-arms the mode every 60s while idle (self-heals reader power cycles)
      │  WS message: { source:'omr-relay', type:'sheet', id, columns, marks[] }
      ▼
 WebSocketEventBus  (/ws)  .onClientMessage
      ▼
-createOmrRelay()        [__backend/src/3_applications/hardware/omrRelay.mjs]   ✅ WRITTEN
+createOmrRelay()        [__backend/src/3_applications/hardware/omrRelay.mjs]
      ├─ broadcast('omr', payload)   → live subscribers
      │       ▼
-     │  createQuizScanRecorder()  [__backend/src/3_applications/quizzes/]
-     │       └─ DECODE → household/apps/quizzes/<reader-id>/<YYYY-MM-DD>.yml
-     └─ PERSIST → household/history/omr/<reader-id>/<YYYY-MM-DD>.yml
+     │  createQuizScanRecorder()  [__app_modules/learning/school/server/application/quizzes/]
+     │       └─ DECODE → household/school/records/assessments/omr/<YYYY-MM-DD>.yml
+     └─ PERSIST → household/hardware/omr/log/<reader-id>/<YYYY-MM-DD>.yml
 ```
 
 Every scan is double-processed: the relay's manifest keeps the raw 12-bit
@@ -218,104 +211,28 @@ The vendor's own spec sheet settles it numerically: the **815-E is 3⅜ in
 of an inch too wide, so the strobe track rides past the timing sensor's lane.
 Any Scantron form in the 4.25 in family is further out still.
 
-### Sourcing cards — SOLVED ✅ (ordered 2026-07-24)
+### Sourcing cards
 
-> **Ordered 2026-07-22: one package of `3705` — 500 cards, $68.25.** Invoiced
-> 2026-07-24, paid by check (their invoice adds 3% for credit-card payment, so
-> deduct it when paying by check). The `LP`-prefix thread below was correct:
-> Lincolnshire still stocks Chatsworth cards, so the "nothing fits, expect a
-> custom run" conclusion recorded 2026-07-21 is **superseded**. The reasoning is
-> kept because it found the right vendor; do not act on its conclusion.
->
-> **Also in stock there:** `2093-5SD`, and `2093-6SD` (6 packages / 3000 cards on
-> the shelf). Volume pricing, per pack of 500: 1–9 packs $68.25, 10–24 $49.75,
-> 25+ $43.40.
->
-> ### The lesson: a vendor's public page is not their inventory
->
-> The 2026-07-21 audit checked Lincolnshire's live stock-forms page, found eleven
-> forms, none 3¼ in, and concluded no card exists. **`3705`, `2093-5SD` and
-> `2093-6SD` are none of those eleven** — they're kept in stock but were never on
-> the public page. The conclusion was wrong not because the audit was sloppy but
-> because the source was incomplete. A phone call found in one voicemail what a
-> careful page-read could not.
->
-> **`omrscan.com` is the live contact route**, which also resolves an old mystery:
-> that domain was recorded here as "a dead vendor domain that now redirects to a
-> print storefront." The storefront *is* Lincolnshire. The redirect was the answer,
-> not a dead end.
->
-> **They have MOVED** — shipping/receiving is now Wilmot, WI; corporate/mailing is
-> Antioch, IL. Confirm current details with them rather than trusting the Illinois
-> phone number below.
+**Order part `3705` from Lincolnshire Printing & Promotions** (`omrscan.com`, also
+`www.printlpp.com`; the bare `printlpp.com` does not resolve). It comes in packs of
+500. They printed the original Chatsworth line, and there is no secondhand supply.
 
-#### ⚠️ `SD` suffix vs. bare part numbers = the IR / Visible-Red split
+Ask by phone or email. Their public stock page lists only Scantron and NCS sizes and
+leaves out the Chatsworth cards they keep on the shelf (`3705`, `2093-5SD`,
+`2093-6SD`), so a card missing from that page may still be in stock.
 
-This is the thing to get right before reordering. The archived 2006 catalog marks
-`05SD` / `06SD` as *"use with pencil only OMR's (I.R.)"* — the `SD` cards are
-printed for **infrared** heads, and their background ink would read as marks on a
-Visible Red unit. Lincolnshire's in-stock list maps straight onto that split:
+**Check the suffix before you order.** The 2006 catalog marks the `SD` cards *"use with
+pencil only OMR's (I.R.)"*: they are printed for infrared heads, and on a Visible Red
+unit their background ink reads as marks.
 
-| Part | Printed for | Use if our head is |
+| Part | Printed for | For this reader |
 |---|---|---|
-| `3705` (ordered) | non-`SD` | **Visible Red** |
-| `2093-5SD`, `2093-6SD` | `SD` → I.R. | **Infrared** |
+| `3705` | Visible Red | yes |
+| `2093-5SD`, `2093-6SD` | infrared | no |
 
-**[Step 0b — which optical variant we have — is still unresolved](#optical-variant), and
-this is what hangs on it.** The happy case is that `3705` reads correctly, which
-retroactively confirms a Visible Red head and closes Step 0b for free. If `3705`
-transports but reads nothing while a pencil mark is clearly present, suspect an
-IR head and the `SD` cards become the correct order — Lincolnshire has 3000 of
-them on the shelf, so that recovery is a phone call, not another month.
-
-Do **not** conclude "the reader is broken" from one card type failing to read.
-
-> **Unknown until they arrive:** `3705`'s actual width and question count. The
-> spec sheet came as an email attachment that isn't in the repo. Geometry is what
-> killed the ScanRite 815-E, so measure before assuming — see *Verifying the cards
-> on arrival* below.
-
-#### Superseded 2026-07-21 finding (kept for the reasoning, not the conclusion)
-
-**No off-the-shelf card currently sold anywhere fits this reader.** Verified
-2026-07-21 against Lincolnshire Printing's live stock-forms page: every one of
-their eleven stock forms is Scantron/NCS geometry, and none is 3¼ in wide.
-
-| Their form | Size | Fits? |
-|---|---|---|
-| 3289 ES-15 (Scantron 815-E) | 3⅜ × 6 in | no — ⅛ in too wide |
-| 2020 | 4.25 × 6 in | no |
-| 3277 / 3278 / 3287 / 9702 | 4.25 × 11–12 in | no |
-| 3276 | 4.5 × 11 in | no |
-| 3538 | 5.5 × 11 in | no |
-| 3411 / 3544 / 9700 | 8.5 × 11–12 in | no |
-
-Their closest item, 3289 ES-15, is the same 3⅜ in form that already failed on
-this reader. Buying it again will not work.
-
-Chatsworth *did* sell 3¼ in stock cards, and the part numbers survive from the
-2006 catalog — transcribed in
-[`card-specification.md`](card-specification.md#historical-stock-cards):
-`LP2745` (20 questions, 3¼ × 5¾), `H45070-0` and `B350060-2` (50 questions),
-`H35070-0` and `B350010-2` (100 questions), `2093-6` (50-item). Avoid `05SD` and
-`06SD`, which are marked *"use with pencil only OMR's (I.R.)"* — printed for
-infrared readers, so their background ink would read as marks on this Visible
-Red unit. **These are historical listings from a defunct product line; treat
-them as an inquiry reference, not a catalog.**
-
-The one promising thread: the `LP` in `LP2745` is Lincolnshire Printing's own
-prefix, and the OMR-1102 datasheet credits them for card `2093-6`. They printed
-the Chatsworth line originally, still supply Chatsworth readers, and their stock
-page explicitly invites custom work — *"Even if you don't see your particular
-card on the list, please contact us"* and *"we can modify any existing stock form
-to accommodate your individual needs."* So the realistic ask is whether they
-still hold the artwork or plates for the 3¼ in Chatsworth cards.
-
-**Lincolnshire Printing & Promotions** — `omrscan.com` (the live contact route,
-confirmed 2026-07-24), also `www.printlpp.com` (bare domain does not resolve —
-the `www.` is required), historically `815-578-0740`. Shipping/receiving moved to
-Wilmot, WI; corporate/mailing to Antioch, IL. There is no secondhand supply;
-searching the archived part numbers returns only 1980s trade-magazine scans.
+None of the forms on the public page fits. The nearest, 3289 ES-15 (Scantron 815-E),
+is 3⅜ in wide and has already failed here. Older Chatsworth part numbers are in
+[`card-specification.md`](card-specification.md#historical-stock-cards).
 
 ### Verifying the cards on arrival
 
@@ -327,20 +244,10 @@ cards" is not proof of fit. Check in this order, cheapest first:
 2. **Timing ticks** flush to one long edge, 0.125 in × ≥0.030 in on 0.250 in
    centers, first tick ≥0.250 in from the leading edge, leading 0.125 in blank.
 3. **Background ink.** A Visible Red head needs warm-red dropout printing; a
-   green or black background reads as marks. If these cards were printed for the
-   Chatsworth line they should already be correct — but this also means the cards
-   **double as the test for [Step 0b, the optical variant](#optical-variant), which is
-   still unresolved.** If a pencil mark reads and the printed background doesn't,
-   the head/ink pairing is right and that question closes itself.
+   green or black background reads as marks.
 4. **Feed one blank card** before marking any. A blank card that transports and
    returns an all-`0x20 0x20` record proves transport, strobe timing and framing
    independently of any mark detection.
-
-Until they arrive, `tools/gen-test-strip.py` remains the only card verified to
-work on this reader.
-
-Until a source is confirmed, `gen-test-strip.py` output is the only card known
-to work, and a custom print run is the likely end state.
 
 `__platforms/esp32/targets/omr-relay/tools/gen-test-strip.py` generates a spec-exact
 printable strip (the PDF is not tracked: regenerate it on demand with `python3 __platforms/esp32/targets/omr-relay/tools/gen-test-strip.py omr1100-test-strip.pdf`) carrying a
@@ -396,7 +303,7 @@ The relay announces itself whenever its socket comes up, before anything else:
 ```
 
 `boot_count` and `last_reset` are the reader's **post-mortem of its previous
-life** — added 2026-08-25 to make a suspected brownout confirmable. `last_reset`
+life**, so a suspected brownout can be confirmed. `last_reset`
 is `esp_reset_reason()` captured as the first statement in `setup()`;
 `boot_count` is a monotonic counter kept in NVS (flash), so it survives a true
 power loss, which RTC memory would not. Both also appear on `/health`.
@@ -407,7 +314,7 @@ the report it pushes itself is the only one that still arrives. See
 [Troubleshooting](#nfc-taps-register-but-sheets-will-not-feed) for how to read
 them.
 
-### NFC tap (optional, added 2026-07-29)
+### NFC tap (optional)
 
 A reader may also carry an **M5 Unit NFC** (ST25R3916) on the ATOM's Grove port so
 a student taps a card to start a session. Same relay, same bus link, same
@@ -430,7 +337,7 @@ Broadcast as `event: 'nfc'` and persisted alongside sheets, deduped per UID with
 the same reason scoring isn't: it is per-roster, and keeping it out lets one
 reader serve several.
 
-Enabled per reader via the `nfc:` / `buzzer:` blocks in `omr-readers.yml`; when
+Enabled per reader via the `nfc:` / `buzzer:` blocks in `household/hardware/omr/readers.yml`; when
 disabled the firmware compiles the path out entirely. Hardware detail, the
 core-pinning rationale, and the buzzer's duty-vs-duration gotcha are in
 [`__platforms/esp32/targets/omr-relay/README.md`](../../../__platforms/esp32/targets/omr-relay/README.md#nfc-tap-reader--tap-to-start).

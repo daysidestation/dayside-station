@@ -20,15 +20,15 @@ Actual sample messages carry additive top-level `bootId` and `sourceSeq` from th
 
 Diagnostics have no `source: fitness` field and use an explicit allowlisted relay before generic fitness-source handling. Even a diagnostic accidentally marked with that source stays on the diagnostic topic. Consumers must subscribe to `fitness.transport.health` separately and must never advance sensor `lastPacketAt` for health, ping, or pong traffic. No synthetic samples or replay queue are introduced.
 
-New transport logging uses the satellite's existing structured `logging` bus event path, with service/build/boot identity. It emits metadata only, with no HR, cadence, biometric, or fingerprint values. Structured events are dropped while disconnected, as before. No root logger dependency is imported into the standalone Docker build context; its Node.js >=18 floor and transport recovery defaults are retained.
+New transport logging uses the satellite's existing structured `logging` bus event path, with service/build/boot identity. It emits metadata only, with no HR, cadence, biometric, or fingerprint values. Structured events are dropped while disconnected. The controller is packaged on its own, so it must not import the app's root logger. It needs Node.js 18 or later.
 
-To isolate a stall, compare actual source callbacks, local send completion, backend relay, and browser sample sequences under the same boot ID. Advancing source counts without advancing browser samples locates a delivery gap; quiet source counts alone cannot establish a transport failure. If device journals show source activity but `receivedCount` is stationary, inspect the ANT+/BLE receiver-to-callback boundary before changing socket recovery. Receiver availability, deployed versions/build identity, real browser delivery, and recovery under physical conditions require separate release verification. Synthetic fake-client tests establish routing and metadata preservation only; they do not establish the deployed incident's root cause.
+To isolate a stall, compare actual source callbacks, local send completion, backend relay, and browser sample sequences under the same boot ID. Advancing source counts without advancing browser samples locates a delivery gap; quiet source counts alone cannot establish a transport failure. If device journals show source activity but `receivedCount` is stationary, inspect the ANT+/BLE receiver-to-callback boundary before changing socket recovery. Unit tests use fake clients, so they prove routing and metadata only. Receiver behaviour and real delivery need a check on the device.
 
 ## Browser recovery and session handoff
 
 `FitnessProvider` subscribes to the explicit diagnostic topic alongside its sensor topics. `createTransportRecovery` uses `performance.now()` for elapsed deadlines. Actual accepted `fitness` samples advance delivery freshness; retired boot generations and duplicate sequences are fenced before session ingestion. Diagnostic messages never enter `DeviceManager`.
 
-An active session with missing delivery becomes suspect after 5 seconds, reasserts the singleton socket's **full desired subscription set** after 15 seconds, requests one coalesced reconnect after 30 seconds, and becomes lost after 60 seconds. Refresh and reconnect together consume at most two attempts per rolling 120 seconds. Each incident performs each step once; new real samples resolve it. Inactive time does not age a new recovery deadline. Fresh samples remain healthy without diagnostics. Recent diagnostics reporting a quiet source yield `quiet/source-quiet`, while an advancing source without browser samples yields `delivery-gap`; no diagnostics yields `health-missing`. A single absent strap cannot trigger transport recovery while other real samples arrive. With no active session the watchdog stays `quiet/inactive`: samples do not publish `healthy` then, or the state would flip twice a second while sensors stream and re-render the whole fitness provider each time (the render-budget test caught this, 2026-11-20).
+An active session with missing delivery becomes suspect after 5 seconds, reasserts the singleton socket's **full desired subscription set** after 15 seconds, requests one coalesced reconnect after 30 seconds, and becomes lost after 60 seconds. Refresh and reconnect together consume at most two attempts per rolling 120 seconds. Each incident performs each step once; new real samples resolve it. Inactive time does not age a new recovery deadline. Fresh samples remain healthy without diagnostics. Recent diagnostics reporting a quiet source yield `quiet/source-quiet`, while an advancing source without browser samples yields `delivery-gap`; no diagnostics yields `health-missing`. A single absent strap cannot trigger transport recovery while other real samples arrive. With no active session the watchdog stays `quiet/inactive`: samples do not publish `healthy` then, or the state would flip twice a second while sensors stream and re-render the whole fitness provider each time.
 
 `requestRecovery({owner,reason})` joins the existing reconnect timer and returns a cancellation function. It preserves queued messages and unrelated subscribers, including authorized call subscriptions. The replacement socket reasserts subscriptions once on open. Stop and route disposal release the fitness owner; other consumers' ordinary reconnects remain owned by the singleton. Recovery does not resume content, start a session or change earning policy.
 
@@ -92,16 +92,10 @@ The actual final snapshot clears active `transportPause` at both summary and
 metadata levels, while preserving closed gaps, incident events and the end reason.
 Healthy transport with an empty roster keeps the ordinary timeout.
 
-## Physical acceptance (release gate)
+## Checking on the device
 
-After candidate/device approval, record the deployed browser payload and bridge
-service/build identities. Inspect the actual receiver service journal without
-assuming a radio, receiver, network, or browser root cause. Follow the observed
-Glider → Invaders → video navigation with a real rider; interrupt only the approved
-data path once. Verify source receipts alongside browser receipts, the 180-second
-checkpoint, committed incident/outbox, zero gap credit, explicit reconnect copy,
-and a single session ID after real packet recovery. Repeat Stop during the outage
-and verify recovery never restarts media. Exercise expiry separately. Verify the
-Mac write denial remains HTTP 403. Unit tests and socket OPEN do not satisfy this
-gate; failed hardware/service recovery remains blocked acceptance with its cause
-explicitly unknown until demonstrated.
+Unit tests and an open socket do not prove recovery. After a change to this path,
+check with a real rider: interrupt the data path once and confirm the 180-second
+checkpoint, the committed incident and alert, no rings for the gap, and one session
+ID after real packets return. Press Stop during another outage and confirm that
+recovery does not restart media.

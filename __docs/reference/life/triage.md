@@ -75,6 +75,9 @@ triage:
     <username>: {}          # explicit opt-in; scalars override defaults
 ```
 
+**Admin → Household → App setup** has a Triage form that turns it on, chooses its people and sets
+the mode to `off` or `dryRun`. `live` and the other settings are set in the file.
+
 The default user is the household head. Task access goes through the work
 module (`work/config.yml`); a user must be enrolled there too for the todo half.
 
@@ -124,8 +127,12 @@ Only adapters know providers. The mailbox port (`server/ports/IMailbox.mjs`) has
 Gmail adapter; it needs the Google token to include `gmail.modify` and
 `gmail.compose`. Missing permission is detected at the first rejected write: that
 pass stops writing, cards the rest and the Now card shows **Reconnect
-&lt;mailbox&gt;**. A connections admin page and Google re-consent flow are not
-built yet.
+&lt;mailbox&gt;**, as text with no link.
+
+There is no page or flow for reconnecting. **Admin → System → Integrations** does not
+offer Google, and nothing in the app asks Google for consent again. To reconnect, replace
+the person's Google `refresh_token` with one that has both permissions, then restart
+the server: it remembers a missing permission until then.
 
 ## API
 

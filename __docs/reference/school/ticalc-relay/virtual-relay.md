@@ -1,8 +1,11 @@
 # Virtual TI-86 relay test harness specification
 
-**Status:** implemented two-lane emulator/semantic acceptance harness.  
-**Updated:** 2026-08-03  
-**Applies to:** [`../firmware`](../../../../__platforms/esp32/targets/ticalc-relay/firmware), [`../../ti86-app`](../../../../__app_modules/learning/school/services/ti86-app),
+**Status:** partly built. The host lane covers one Adaptive Study download, and
+the TilEm lane covers foreground negotiation and phase frames. Section 5 says
+what exists. The fixture generator, scripted API, trace file, scenario catalog
+(section 8), API-backed mode, and shared HTTP translator (section 10) are a
+target that no code implements.
+**Applies to:** [the relay firmware](../../../../__platforms/esp32/targets/ticalc-relay/firmware), [the calculator client](../../../../__app_modules/learning/school/services/ti86-app),
 and the SchoolCalc backend API.
 
 Normative companion documents are the [relay v1 protocol](./v1-protocol.md),
@@ -17,8 +20,7 @@ prove the SchoolCalc relay transaction without an M5, protected interface
 board, TI-86, physical 2.5 mm cable, household credentials, or LAN service.
 Its test boundary begins once the calculator has durably created `DSREQ` or
 `DSQ`; creating those records through the learner UI remains the responsibility
-of the TI-86 application/runtime tests. A later MAME UI-preparation profile may
-exercise that earlier boundary, but is not a prerequisite for this harness.
+of the TI-86 application/runtime tests.
 
 The virtual relay must make these product flows reproducible:
 
@@ -42,7 +44,7 @@ There are two intentional fidelity levels:
 | 1 | Host virtual relay | Production C++ sync session, API contract, records, staging order, calculator reference commits, and fault recovery | required |
 | 2 | TilEm wire relay | Exact `SCSYNC` Z80 plus production bit/packet transport over TilEm's raw virtual BlackLink | required |
 
-Level 1 is the fast complete transaction regression loop. Level 2 uses TilEm
+Level 1 is the fast transaction regression loop. Level 2 uses TilEm
 2's TI-86 core and raw BlackLink API to compile the production
 `TiLinkTransport` and `TiForegroundFrameChannel`, then runs the exact
 validated `SCSYNC.86p` at its normal RAM address. It starts from simulated
@@ -54,13 +56,12 @@ The owned SchoolCalc 1.4 ROM is accepted: MAME provisions its complete bundle
 through Graph Link and launches it through TI-OS before the TilEm wire lane
 uses the resulting execution/RAM checkpoint. TilEm cannot resume MAME's
 TI-OS VAT helper state after that cross-emulator transfer, so the semantic
-Level 1 lane remains the evidence for complete String-variable catalog,
-artifact, quiz/progress, and staging flow. This is a simulator transfer
+Level 1 lane remains the evidence for String-variable staging. This is a simulator transfer
 limitation, not a reason to require a 1.6 ROM. The runner never downloads,
 stores, or reports ROM bytes.
 
-Stock MAME still cannot serve this wire lane: its TI-86 driver marks port 7 as
-TODO and reports TI-86 serial link as non-working. MAME remains useful for its
+Stock MAME cannot serve this wire lane: its TI-86 driver marks port 7 as
+TODO and reports TI-86 serial link as non-working. MAME is used for its
 owned-ROM keyboard/UI gates only. Neither emulator lane is electrical proof;
 the protected-cable hardware ladder remains mandatory.
 
@@ -110,7 +111,7 @@ This work shall not:
 | Virtual calculator | Host object implementing `ICalculatorVariables` over a map of TI variable names to exact record bytes. It is not the TI-86 shell. |
 | Staging transaction | Relay work through `DSSYNC`: read allowed uplinks, call the API, write stages, and publish the final manifest. |
 | Calculator commit | Client-owned operation that validates stages, selects alternating snapshots, applies a complete acknowledgement, repairs `DSINST`, removes retired artifacts, and deletes `DSSYNC` last. |
-| Semantic fixture | Reproducible, valid __backend/codec records with deterministic identities, content, outcomes, and expected calls. |
+| Semantic fixture | Reproducible, valid backend and codec records with deterministic identities, content, outcomes, and expected calls. |
 | Cut | A simulated disconnect, timeout, write error, or power loss after one named operation. |
 
 These invariants are mandatory:
@@ -121,11 +122,13 @@ These invariants are mandatory:
    `DSINFO`. Every run resolves the current `DSID`; no prior calculator
    identity, bytes, or plan can leak.
 2. The relay reads only `DSID`, `DSINFO`, optional `DSINST`, `DSQ`, `DSREQ`,
-   and `DSTREQ`. It writes only `DSUSRNEW`, `DSPRGNEW`, optional `DSTNEW`,
-   `DSCATNEW`, planned `DPxxxxxx`, `DSACKNEW`, and `DSSYNC`.
+   `DSTREQ`, and `DSENTRY`. When the server resolves `DSENTRY`, it writes only a
+   missing `DPxxxxxx`, `DSSTDNEW`, and `DSSYNC`. Otherwise it writes only
+   `DSUSRNEW`, `DSPRGNEW`, optional `DSTNEW`, `DSCATNEW`, planned `DPxxxxxx`,
+   `DSACKNEW`, and `DSSYNC`.
 3. The virtual relay must reject access to calculator-private variables,
    including `DSLOCAL0/1`, `DSCAT0/1`, `DSINST0/1`, `DSQB`, `DSREQB`,
-   `DSUSERS`, `DSPROG`, and `DSTURN`.
+   `DSUSERS`, `DSPROG`, `DSTURN`, and `DSSTUDY`.
 4. The relay treats Catalogs, artifacts, roster/progress records, result
    records, acknowledgements, and manifests as opaque exact bytes. It validates
    the envelope, declared bounds, plan metadata, artifact locator, and the
@@ -170,41 +173,15 @@ shared HTTP translator in section 10.2 exists. API-backed mode otherwise only
 proves that fixture records are responses of the actual backend composition
 rather than invented test data.
 
-## 5. Proposed layout and commands
+## 5. Layout and commands
 
-The `test/` and `tools/` paths are new test-only code. The two `src/` paths are
-new shared production code extracted to make the HTTP translator and TI-link
-adapter testable without changing their firmware behavior:
-
-```text
-__platforms/esp32/targets/ticalc-relay/
-├── __docs/virtual-relay.md
-└── firmware/
-    ├── test/
-    │   ├── virtual/
-    │   │   ├── VirtualCalculator.{h,cpp}
-    │   │   ├── VirtualRelayApi.{h,cpp}
-    │   │   ├── VirtualRelayScenario.{h,cpp}
-    │   │   └── test_virtual_relay.cpp
-    │   ├── mame/
-    │       ├── HostArduinoShim.{h,cpp}
-    │       ├── MameBitSocketBridge.{h,cpp}
-    │       ├── VirtualOpenDrainBus.{h,cpp}
-    │       └── test_mame_wire_relay.cpp
-    │   └── tilem/
-    │       ├── TilemBlackLinkBridge.{h,cpp}
-    │       ├── TilemHostArduinoShim.{h,cpp}
-    │       ├── TilemSupport.cpp
-    │       └── tilem_virtual_relay_main.cpp
-    ├── src/
-    │   ├── SchoolCalcHttpContract.{h,cpp}
-    │   └── SchoolCalcTiLinkAdapters.{h,cpp}
-    └── tools/
-        ├── generate-virtual-relay-fixtures.mjs
-        ├── test-virtual-relay.mjs
-        ├── test-mame-wire-relay.mjs
-        └── test-tilem-wire-relay.mjs
-```
+| Path | Holds |
+| --- | --- |
+| `__app_modules/learning/school/esp32/ticalc/` | The production relay session, record checks and TI-link adapters under test |
+| `__app_modules/learning/school/esp32/ticalc/test/virtual/` | Host lane program with its virtual calculator and API |
+| `__app_modules/learning/school/esp32/ticalc/test/tilem/` | TilEm BlackLink bridge, Arduino shim and lane program |
+| `__app_modules/learning/school/esp32/ticalc/test/mame/` | Kept from the MAME wire attempt; not a passing lane |
+| `__platforms/esp32/targets/ticalc-relay/firmware/tools/` | The runners `test-virtual-relay.mjs` and `test-tilem-wire-relay.mjs`. `test-mame-wire-relay.mjs` always exits as blocked |
 
 Default deterministic run:
 
@@ -212,20 +189,16 @@ Default deterministic run:
 node __platforms/esp32/targets/ticalc-relay/firmware/tools/test-virtual-relay.mjs
 ```
 
-Current implementation: this command is a hermetic composite happy-path lane.
-It compiles and executes the unmodified `SchoolCalcRelaySession` with a virtual
-TI variable boundary, byte-compares all six codec-generated uplinks and all
-seven staged outputs, then invokes the existing calculator commit and delivery
-queue reference models. It proves one Catalog artifact download plus exact quiz
-and reportable-progress queue upload/retirement. The scenario/negative/cut/API
-matrix below remains the implementation backlog; this command must not be
-reported as satisfying that matrix by itself.
+This command is a hermetic happy-path lane. It compiles and executes the
+unmodified `SchoolCalcRelaySession` with a virtual TI variable boundary and
+codec-generated records. It checks that a study code with a missing artifact is
+staged as artifact, `DSSTDNEW`, then `DSSYNC`, that all three name the same
+session and artifact, and that the session ends at `awaiting_calculator_commit`.
+It does not cover the scenario, negative, cut, or API matrix below and must not
+be reported as satisfying it.
 
-It must use a private `mkdtemp` workspace. It removes that workspace on
-success. On failure it copies only a redaction-validated diagnostic subset to a
-new private retained directory and reports that path; it then removes the
-working workspace. It must not bind a normal development port or read household
-configuration.
+It uses a private `mkdtemp` workspace and removes it on success and on failure.
+It must not bind a normal development port or read household configuration.
 
 MAME keyboard-input run (not a wire test with stock MAME):
 
@@ -240,7 +213,7 @@ never copies the ROM into the repository, fixture directory, output trace, or
 CI artifact. It must not be rebranded as evidence of working TI-86 port-7
 traffic.
 
-TilEm wire run (the required exact-data emulator lane):
+TilEm wire run:
 
 ```sh
 TI86_ROM=/tmp/schoolcalc-ti86a.rom \
@@ -255,9 +228,7 @@ machine-specific default is used. It deletes the workspace unless
 `--keep-temp` is explicit. TilEm source/output and ROM bytes are neither
 checked in nor CI artifacts. This is a local test-execution boundary, not a
 distribution or firmware-linking claim; distributing a combined executable
-requires a separate GPLv3 licensing review. Its one fixture convenience is six
-short TI-OS installer programs built from valid TI String containers; the
-relay transaction itself uses the production C++ path and exact `SCSYNC`.
+requires a separate GPLv3 licensing review.
 
 ## 6. Level 1 design: host virtual relay
 
@@ -281,8 +252,9 @@ including `SchoolCalcWire.cpp`, `SchoolCalcForegroundSession.cpp`,
 
 ### 6.2 Fixture generation
 
-`generate-virtual-relay-fixtures.mjs` is the only source of scenario bytes. It
-shall:
+Today `createSemanticFixture()` in `test-tilem-wire-relay.mjs` builds the one
+fixture both lanes share. For the scenario catalog, one fixture generator is to
+be the only source of scenario bytes. It shall:
 
 1. create deterministic device IDs, learner bindings, Catalog/source content,
    desired/installed state, results, and clock values;
@@ -468,7 +440,7 @@ recreating a mutation schedule.
 
 TilEm 2 implements the TI-86 CPU, keypad matrix, TI-OS ROM, and raw BlackLink
 port. The harness warms TI-OS with a simulated `ON` keypress, then MAME
-provisions the complete release and six generated fixture Strings over virtual
+provisions the complete release and the generated fixture Strings over virtual
 Graph Link and launches ASCHL/SCSYNC through TI-OS. TilEm restores that checked
 point and re-enters SCSYNC after its already-rendered UI status calls, which
 avoids an unsafe return through a foreign emulator's TI-OS executor. This runs
@@ -519,17 +491,14 @@ cross-emulator String-variable service transaction.
    the LCD or restore a matrix bit fails keyboard evidence. This is keypad
    injection evidence, not a TI-OS menu-navigation claim.
 2. MAME virtual Graph Link persists the complete release plus valid `DSID`,
-   `DSINFO`, `DSINST`, `DSQ`, `DSREQ`, and `DSTREQ` Strings, then the real
-   TI-OS ASCHL sequence reaches SCSYNC.
+   `DSINFO`, `DSINST`, `DSQ`, `DSREQ`, `DSTREQ`, and `DSENTRY` Strings, then the
+   real TI-OS ASCHL sequence reaches SCSYNC.
 3. Exact `SCSYNC` emits/accepts the `SCF1` HELLO through the production
    packet transport.
 4. Exact SCSYNC round-trips two ordered relay phase/progress frames and their
    ACKs over the production packet transport.
-5. The same command runs the hermetic unmodified relay session, which
-   byte-compares all six fixture uplinks, decodes quiz/progress `SCR1` records,
-   fetches one Catalog (`SCC1`) and artifact (`SCP1`), and stages
-   `DSUSRNEW`, `DSPRGNEW`, `DSTNEW`, `DSCATNEW`, `DP7L3CWY`, `DSACKNEW`, and
-   `DSSYNC` in production order.
+5. The same command first runs the host lane from section 5, which stages the
+   study artifact, `DSSTDNEW`, and `DSSYNC` in production order.
 6. The report requires calculator and relay line transitions, two phase ACKs,
    and keyboard transitions.
 
@@ -539,7 +508,7 @@ verifying DSQ/DSREQ retirement and canonical promotion after the shell returns.
 
 ## 10. API-backed fixture and HTTP translator conformance
 
-Default host mode is hermetic. `test-virtual-relay.mjs --api-backed` adds a
+Default host mode is hermetic. An API-backed mode, not written yet, adds a
 private backend router/app fixture without normal dev ports or household data:
 
 1. Create generated test relay credentials/identity.
@@ -609,15 +578,13 @@ protected payload or secret data.
 | TilEm wire relay | promotion gate for raw foreground frames | TilEm 2 source and the owned TI-OS 1.4 ROM |
 | Protected-cable ladder | hardware release gate | actual M5/interface/TI-86 with healthy batteries |
 
-Implementation order:
+Order for the remaining work:
 
-1. Fixture generator, virtual calculator/API, trace writer, and `VR-CAT-001`.
+1. Fixture generator, scripted API, trace writer, and `VR-CAT-001`.
 2. All core product flows and calculator reference commit/promotion integration.
 3. Every negative/cut scenario.
 4. API-backed fixture mode and the shared production HTTP translator
    conformance test.
-5. Extract production TI-link adapters; then TilEm BlackLink raw-frame
-   scenario with the owned TI-OS 1.4 ROM.
 
 No increment relaxes a hardware gate or advertises foreground capability.
 
@@ -650,17 +617,3 @@ Implementation is complete only when evidence proves all of the following:
    test artifacts meet redaction/cleanup rules.
 9. Physical safety/testing requirements in companion documents remain explicit
    and unmodified.
-
-## 14. Review and approval
-
-Before implementation begins, an independent Sol review must:
-
-1. compare this document with current relay, TI-86, and backend contracts;
-2. provide concrete findings on omissions, invalid assumptions, safety, and
-   testability;
-3. have every actionable finding addressed in this document; and
-4. explicitly approve the revised specification.
-
-| Reviewer | Review state | Findings addressed | Approval |
-| --- | --- | --- | --- |
-| Sol | approved | Initial and follow-up findings incorporated on 2026-08-03 | approved 2026-08-03 |

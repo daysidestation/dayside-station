@@ -8,8 +8,8 @@ config controls per game: whether a game **boots back into its last savestate**.
 
 - **Auto-load is off by default.** The global `retroarch.cfg` on the device has
   `savestate_auto_load = "false"`. A game starts at its title screen, so a player
-  can always get back to the start. Before this change, every game reopened
-  mid-level from the last exit snapshot, which made games like Sonic unusable.
+  can always get back to the start. With auto-load on, every game reopens
+  mid-level from the last exit snapshot, which makes games like Sonic unusable.
 - **Auto-save stays on** (`savestate_auto_save = "true"`). A snapshot is still
   written on a clean exit and can be loaded deliberately from the RetroArch menu.
 - **Battery-save games are unaffected.** Pokémon, Zelda, Mario Kart and similar
@@ -54,7 +54,7 @@ per-launch config, so this file is the only per-game lever.
 
 - **On every launch.** `LaunchService` calls a `prepareLaunch` hook before both
   the ADB launch (`POST /api/v1/launch`) and the kiosk hand-off
-  (`GET /api/v1/launch/intent/:id`). For a `retroarch:` item it sets the file's
+  (`GET /api/v1/launch/intent/<contentId>`). For a `retroarch:` item it sets the file's
   `savestate_auto_load` line to the game's `resume` value over ADB
   (`RetroArchGameOverrideWriter`). The write is idempotent: the file is read
   first and rewritten only if that line differs. Every other key in the file is

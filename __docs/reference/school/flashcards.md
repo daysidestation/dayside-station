@@ -51,8 +51,9 @@ The optional `assessment.bankId` is a separate graded quiz relationship: its
 items need not share card IDs or wording with the deck.
 
 The shipped exemplar is
-`data/content/school/learning-catalog/flashcard-decks/geography/us-state-capitals.yml`.
-It uses the existing `geo:us-state-capitals` generated assessment bank and
+`__app_modules/learning/school/seeds/flashcards/geography/us-state-capitals.yml`;
+copy it into the deck directory to use it.
+It uses the `geo:us-state-capitals` generated assessment bank and
 demonstrates bidirectional text cards plus browser text-to-speech.
 
 Run `npm run school:certify` before publishing content. Its gate validates

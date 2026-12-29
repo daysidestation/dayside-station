@@ -1,6 +1,6 @@
 # Health-Archive Ingestion Config
 
-Per-user config consumed by `npm run ingest:health-archive --user <userId>`. The
+Per-user config consumed by `npm run ingest:health-archive -- --user <userId>`. The
 real config lives at `data/users/<userId>/config/health-archive.yml` (gitignored).
 Copy the template below to that location and fill in real source paths for your
 machine, then invoke the CLI to mirror the relevant subset of an external health
@@ -8,7 +8,7 @@ archive into DaysideStation.
 
 ## Recognized categories
 
-Only these keys are valid under `sources:`:
+These keys are built in under `sources:`:
 
 - `nutrition-history`
 - `scans`
@@ -33,9 +33,7 @@ Destinations are derived automatically from the category:
 Ingestion is read-only — the external archive remains source of truth and
 DaysideStation maintains a clone for query/coaching purposes.
 
-`sync.cadence` is currently informational. `manual` is the supported mode (only
-ingests when the CLI is invoked by hand). `daily` is reserved for a future
-scheduled job.
+`sync.cadence` is informational. Ingestion runs only when the CLI is invoked by hand.
 
 ## Template
 
@@ -70,6 +68,6 @@ sync:
 
 The ingestion service hard-fails when the source path matches any of these
 keywords (case-insensitive): `email`, `chat`, `finance`, `journal`,
-`search-history`, `calendar`, `social`, `banking`. Path-traversal and
-read-scope enforcement are handled separately by `HealthArchiveScope`
-(see Task 11 / F-106).
+`search-history`, `calendar`, `social`, `banking`. A user's
+playbook may add keywords (`archive.additional_privacy_exclusions`) and can never
+remove one. `HealthArchiveScope` separately enforces path traversal and read scope.

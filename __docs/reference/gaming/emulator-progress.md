@@ -4,7 +4,7 @@ How the browser arcade loads, saves, restarts and recovers a player's game.
 Code: `__app_modules/games/emulator/browser/core/` (`resumeSource.js`,
 `checkpointSession.js`, `recoveryChoices.js`) and
 `__app_modules/games/emulator/browser/EmulatorConsole.jsx`; server contract in
-`__app_modules/games/emulator/server/` (unchanged by this behaviour).
+`__app_modules/games/emulator/server/`.
 
 ## The rule above all others
 

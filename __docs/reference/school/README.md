@@ -12,9 +12,10 @@
 > enrollment are also separate from runtime support. Check those explicitly in
 > operations rather than inferring them from this page.
 >
-> **Not built:** syllabus-authoring UI, module-subset enrollment, per-learner
-> pass bars, per-enrollment report-card rows, writing/composition delivery, and
-> typing tutor, PDF/EPUB reading as school work (the Library reads them).
+> **Not built:** module-subset enrollment, per-enrollment report-card rows,
+> writing/composition delivery, the typing arcade with weak-key targeting and
+> saved results (the typing drill exists), and PDF/EPUB reading as school work
+> (the Library reads them).
 >
 > **Requirements (the whole programme):** `ops:docs/superpowers/specs/2026-07-21-portal-homeschool-requirements.md`
 >
@@ -28,13 +29,12 @@
 > **Enrollment and syllabi (whole-course path built):**
 > [`enrollment.md`](./enrollment.md) — `school.course-enrollment/v2` exists and
 > the planner and issue path honor it fully. `EnrollLearner`/`UnenrollLearner`
-> now materialize/remove enrollments from a saved *syllabus* — a reusable set
-> of arguments to `createCourseEnrollment` — through the whole-school matrix
-> and its drawer, behind `teacherGate`. There is still no console UI for
-> *authoring* a syllabus (`putSyllabus`/`archiveSyllabus` exist in the client
-> with no caller), so a syllabus must be written by hand or via API before the
-> drawer has anything to enroll from. Scope subsetting and the per-learner pass
-> bar remain designed, not built.
+> materialize and remove enrollments from a saved *syllabus* (a reusable set of
+> arguments to `createCourseEnrollment`) through the whole-school matrix and its
+> drawer, behind `teacherGate`. Syllabi are written on the console's Manage page
+> (`browser/teacher/panels/SyllabiPanel.jsx`), and a syllabus's `passing` value
+> becomes the learner's pass bar (`application/passBar.mjs`). Enrolling in a
+> subset of a course's modules is designed, not built.
 
 > **Time-sensitive planning (runtime core built):**
 > [`timing-and-priority.md`](./timing-and-priority.md) — household-owned event
@@ -42,8 +42,6 @@
 > temporary cross-subject focus days. Anchor/template editing remains
 > hand-authored/API-driven. It deliberately separates availability, targets,
 > scheduling priority, and durable learning evidence.
->
-> **Cross-surface educational-technology audit:** [`edtech-research-audit.md`](./edtech-research-audit.md)
 >
 > **Formative learner/three-calculator pilot:** [`school-learning-pilot-protocol.md`](./school-learning-pilot-protocol.md)
 >
@@ -195,7 +193,7 @@ never imports from `__app_modules/learning/piano/`; both import from the shared 
 
 One canonical question-bank format. Banks live INSIDE their work:
 `data/content/school/{subject}/{work}/quizzes/…​.yml`, and a bank id is the
-path with the `quizzes/` container elided (`history/us-capitals/us-state-capitals`)
+path with the `quizzes/` container elided (`civilization/us-capitals/us-state-capitals`)
 — see [authoring/content-layout.md](authoring/content-layout.md). `type`
 describes how an item is **graded**; mode describes how it is **presented** —
 so one bank serves both a quiz and a flashcard drill without duplicating
@@ -495,14 +493,15 @@ never a recorded attempt — those are already on disk.
 
 ### The home shell
 
-School's landing surface is the **subject wall**: nine fixed paired subjects —
-English & Literature, Writing & Typing, Language & Culture, Math & Money,
-Science & Nature, Life & Skills, History & Geography, Scripture & Gospel,
-Arts & Culture — in a 3×3 grid on the left two-thirds, each tile carrying an
-inline-SVG shelf icon (`home/icons/`, household SVG Repo set), and a
-meta rail on the right third holding the **student panel** (identity, up-next
-action, latest score, done-for-today flip; tap = the full progress board), the
-**Library**, and **Print** (worksheets, see Printing below). One home serves
+School's landing surface is the **subject wall**: nine fixed subjects
+(`browser/home/subjects.js`) — English & Literature, Writing & Typing,
+Math & Money, Civilization, Scripture & Gospel, Science & Nature,
+Language & Culture, Life & Skills, Arts & Culture — in a 3×3 grid on the left
+two-thirds, each tile carrying an inline-SVG shelf icon (`home/icons/`,
+household SVG Repo set), and a meta rail on the right third holding the
+**student panel** (identity, up-next action, latest score, done-for-today flip;
+tap = the full progress board), the **Catalog**, the **Library**, **Practice**
+(quizzes and flashcards), and **Print** (worksheets, see Printing below). One home serves
 claimed and unclaimed visitors alike — the student panel is itself the claim
 affordance; when nobody is claimed it shows the household's **kid faces**
 (roster filtered to under-18) as one-tap claim targets rather than a picker
@@ -526,9 +525,10 @@ a band with no posters they take the full width, cards side by side
 (`planBands` `fill`).
 
 **Deep links.** Under `/school` (or `/app/school`) the URL tracks the
-navigation level: `…/subject/<id>`, `…/subject/<id>/material/<materialId>`,
-`…/library`, `…/library/material/<materialId>`, `…/progress`, `…/practice`,
-`…/lang/<courseId>`. Opening a material URL lands straight on its unit
+navigation level: `…/subject/<id>[/<collectionId>[/<workId>[/<trackId>]]]`,
+`…/subject/<id>/<showId>/<episodeId>`, `…/library` with the same id chain,
+`…/catalog`, `…/progress`, `…/practice`, `…/print`, `…/typing`,
+`…/lang/<courseId>`. Opening a collection's URL lands straight on its unit
 browser; browser back/forward re-parse the URL. Mounted as the Portal screen
 widget there is no `/school` URL, so deep-linking is inert (home is the root).
 
@@ -542,7 +542,7 @@ auto-satisfy its gate: the child can watch it, but the next unit stays locked
 ("… is waiting for its quiz — request one to move on"). The current unit's
 info panel then offers **Request a quiz** — a signed-in child taps once to add
 the unit to the authoring backlog (`POST /quiz-requests`; household list at
-`data/apps/school/quiz-requests.yml`). Guests see the explanation but cannot
+`data/household/school/runtime/queues/quiz-requests.yml`). Guests see the explanation but cannot
 request. Authoring a bank bound to that unit (`unit: plex:<key>`) restores the
 normal watch-then-quiz gate immediately.
 
@@ -558,8 +558,8 @@ Plex-backed material — video courses, audio plays, freestyle audiobooks — is
 normalised into one model: a **material** with ordered **units**. Where content
 lives is a *source* (`media-series` for collection→show→season→episode, `media-album`
 for artist→album→track); how it behaves is a *category* (`course` sequenced,
-quiz-gated, credited; `reference` free browse; `listening` records "finished",
-earns nothing). Categories are a **closed set in code**; config only selects one
+quiz-gated, credited; `reference` free browse; `listening` unlocks each episode
+once the one before it is finished, with no quiz, and earns nothing). Categories are a **closed set in code**; config only selects one
 per source, and an unknown name fails closed to `reference` with a loud warning.
 
 A quiz bank gains an optional `unit:` backlink to the Plex item it gates. Within
@@ -597,12 +597,14 @@ Every program answers the same four questions about a learner — **who has been
 studying, how far along, how they are doing, what is next** — so the parent app
 can build one board across all of them without knowing what any of them does.
 
-A program implements `IProgramReporter`
-(`3_applications/school/ports/IProgramReporter.mjs`): an `id`, a `label`, and
+A program is a reporter: a duck type (`IProgramReporter`, described in
+`server/domain/reporting.mjs`, with no port file of its own) that
+`SchoolService`, `LanguageStudyService` and `WorkSessionReporter` implement. It
+has an `id`, a `label`, and
 `summarize({ userId })` returning zero or more reports. It returns an ARRAY
 because one program may run several courses for the same learner.
 
-Metric kinds are a **closed set in code** (`2_domains/school/reporting.mjs`),
+Metric kinds are a **closed set in code** (`__app_modules/learning/school/server/domain/reporting.mjs`),
 the same posture as `categories.mjs`: config selects from it, nothing invents a
 new one. A program cannot emit a shape the parent has no renderer for, because
 the shape does not exist. Adding a seventh kind is a code change in one file
@@ -681,22 +683,18 @@ cable arrivals return to the same School result-import/idempotency path.
 **No calculator-family or wire-format vocabulary appears in domain or
 application production code.** "TI-86", device-family names, and wire concepts
 like write ordering belong in the adapter — `Ti86SchoolCalcCodec` and its
-siblings — never in `2_domains/school/` or `3_applications/school/`. This is
+siblings — never in School's `server/domain/` or `server/application/`. This is
 enforced, not merely encouraged:
 `tests/isolated/application/school/schoolcalcArchitecture.test.mjs` fails on any
 such leak, alongside its checks that the School domain stays independent of
 outer layers and that SchoolCalc use cases depend only on domains, ports, and
-pure hashing. Feature work has drifted across this line before — a domain error
-message and a wire-ordering concern both had to be moved back out — so treat a
-failure of that test as a real boundary violation to relocate, not a test to
-relax.
+pure hashing. Treat a failure of that test as a real boundary violation to
+relocate, not a test to relax.
 
-The adapter's 2026-08-03 owned-ROM MAME release gate exercises that projection
-alongside Catalog browsing, a reader, local quiz scoring, durable result
-queueing, and QR display. This is transport/client conformance evidence only;
-it is not evidence of learning efficacy or physical relay readiness. The
-reproducible harness is
-[`__docs/reference/school/ti86-app/emulator-testing.md`](../../../__docs/reference/school/ti86-app/emulator-testing.md).
+The adapter's owned-ROM MAME release gate exercises the client. It is
+transport and client conformance evidence only, not evidence of learning
+efficacy or physical relay readiness. See
+[`emulator-testing.md`](./ti86-app/emulator-testing.md).
 
 This tree is intentionally evidence-backed. Evidence for one lesson does not
 prove that every authored lesson in its unit exists in the selected window, so
@@ -728,7 +726,7 @@ SchoolCalc transport product:
 ```yaml
 catalog:
   content:
-    root: content/school/catalog
+    root: content/school/learning-catalog
     catalog_directories: [...]
     document_directories: [...]
     question_bank_directories: [...]
@@ -796,12 +794,10 @@ catalog:
 Two constraints shape the projection:
 
 - **Block types are chosen for what the reader renders.**
-  `LearningContentReader` handles `table`, `worked_example` and `formula`, and
-  falls through to `<p>{block.text}</p>` for everything else — so `definition`
-  and `asset` blocks validate but render **blank**. The projection emits `prose`
-  and `heading` only, and omits exercise demo images rather than shipping
-  invisible `asset` blocks. (`assetId` is a `REFERENCE_ID`, which cannot express
-  the corpus's mixed-case, parenthesised, percent-encoded media paths anyway.)
+  `LearningContentReader` draws an `asset` block as its alt text only, so the
+  projection emits `prose` and `heading` and omits exercise demo images.
+  (`assetId` is a `REFERENCE_ID`, which cannot express the corpus's mixed-case,
+  parenthesised, percent-encoded media paths anyway.)
 - **An invalid catalog is worse than no catalog.** `GetLearningCatalog` throws on
   any invalid catalog, which would blank `/catalogs` for *every* catalog. The
   source therefore validates its own projection with `validateLearningCatalog`
@@ -849,8 +845,7 @@ maps its resolved hierarchy back into the generic Catalog runtime.
 
 ### Sentence Ladder
 
-A revival of KC's 2016–2017 `korean.kckern.info` drill app, rebuilt as a School
-program. Each sentence climbs a **four-rung ladder, one rung per day**:
+A rebuild of an earlier drill app as a School program. Each sentence climbs a **four-rung ladder, one rung per day**:
 `repetition` (shadow it) → `dictation` (type the target) → `recording` (say it)
 → `interpretation` (type the meaning). A day's work is *N brand-new sentences*
 plus *everything that cleared rung k yesterday and not yet rung k+1*.
@@ -888,14 +883,10 @@ pacing knob is new-sentences-per-day.
   chain and sentences **graduate across the gap** — it is never rendered as a
   dead input. Script availability cannot be detected by any web API, so it is
   declared per device and defaults to assuming nothing.
-- **Legacy import from the recovered database.** The 2016–2020 MySQL dump
-  survived (`dbbackup/2020-12-01/glossika.gz`) and carries the whole history:
-  **5,348 events across all four rungs**, real day numbers (KC 1–59, parent-two
-  1–119), and **2,655 typed answers**, all scored on import so the Review diff
-  has something to compare against. `import-db` supersedes the earlier
-  mtime-based reconstruction, which could only recover 519 undated recordings.
-  Because the queue is derived, both learners resume at their exact 2019/2020
-  positions.
+- **Earlier history can be imported.** `import-db` reads the earlier app's
+  database dump, with its real day numbers and typed answers, and scores the
+  answers on import so the Review diff has something to compare against. The
+  queue is derived, so an imported learner resumes at their exact position.
 - **Two sources, one corpus.** Seq 1–3000 are the commercial course read by
   native speakers; 3001–4143 came from a later wordbook import whose audio was
   **TTS**. Each sentence records its `origin`. They share one corpus because
@@ -1101,8 +1092,8 @@ new agendas, sessions, printing, remediation, retries, and reprints while
 leaving already printed work scannable and auditable. Retraction resumes the
 content without deleting its history.
 
-**The Geography topic grid** is an app tile on the **History & Geography**
-subject shelf — the same mechanism the Typing tile uses to sit on Writing &
+**The Geography topic grid** is an app tile on the **Civilization** subject
+shelf — the same mechanism the Typing tile uses to sit on Writing &
 Typing — not a fixed top-level subject of its own. Opening it fetches the
 deck list from a decks endpoint and renders one tile per deck; a deck with no
 shipped content yet renders greyed and unclickable rather than being hidden
@@ -1196,17 +1187,24 @@ hook can approve from the same API without a frontend.
 **A guest cannot print** — no identity, no attribution, nothing to meter. The
 button tells them to sign in and the service also rejects a guest request.
 
-**Transport: raw JetDirect (port 9100), not IPP.** The kitchen Brother
-HL-L2460DW's IPP does **not** accept a PDF — it advertises only `image/urf` +
-`image/pwg-raster` + generic `application/octet-stream`, rejects
-`application/pdf` (IPP status `0x040a`) and hangs on an octet-stream PDF (its
-auto-detect can't parse PDF). Its built-in **PDF Direct Print on port 9100**
-renders the PDF as-is. So `LaserPrinterAdapter.printPdf` streams over 9100 and
-resolves on *flush* (JetDirect is fire-and-forget and often leaves its half of
-the socket open after receiving a job — waiting on socket `close` hangs until
-the idle timeout even though the job printed). IPP (port 631) is retained for
-`getStatus`/`ping` only, where its structured Get-Printer-Attributes is clean.
-No CUPS, no client-side rasterization, no npm printing dependency.
+**Transport: IPP Print-Job on port 631, with the page rasterized here.** The
+Brother HL-L2460DW has no PDF interpreter: it advertises `image/urf`,
+`image/pwg-raster` and generic `application/octet-stream`. A PDF sent raw to
+port 9100 prints as its own source text, page after page, until the paper runs
+out. So `LaserPrinterAdapter.printPdf`:
+
+1. reads the printer's capabilities and picks a format (`negotiate.mjs`),
+   refusing with `PRINT_FORMAT_UNSUPPORTED` when there is none;
+2. renders the PDF to that raster with ghostscript and checks the result
+   (`rasterize.mjs`);
+3. sends Validate-Job first, dropping one attribute at a time
+   (`JOB_ATTRIBUTE_TRIM_ORDER`: `sides`, `printColorMode`, `printerResolution`,
+   `media`) until the printer accepts;
+4. sends the job, then polls its outcome in the background and logs
+   `laser-printer.job-outcome`.
+
+Raw 9100 is used only when the adapter is built with `rawTransport: true` and
+the printer itself advertises PDF.
 
 The adapter is **dumb transport** — it pushes bytes and reports state. Every
 policy decision (quota, approval, who-may-print) lives in `PrintService`, per
@@ -1214,19 +1212,12 @@ the layer rules. The printer host defaults to the `kitchen-printer` entry in
 `devices.yml`; `school.yml` `printing:` need only opt in and can override
 limits.
 
-#### Duplex: supplied by the printer, not by the job
+#### Duplex: written into the raster, not asked for in the job
 
-**Double-sided output comes from the printer's own `sides-default`, not from
-anything the job carries.** The adapter deliberately sends no `sides` attribute
-at all, and the document arrives duplexed because the device is configured to
-duplex everything.
-
-That is not a design preference — it is what this firmware permits. The
-HL-L2460DW advertises a complete, spec-shaped `sides-supported:
-["one-sided","two-sided-long-edge","two-sided-short-edge"]`, and then rejects a
-Print-Job with `0x0505 server-error-temporary-error` the instant a `sides`
-attribute is **present at any value — including its own `sides-default`**.
-Measured against the physical device with Validate-Job (no paper produced):
+The HL-L2460DW advertises a complete `sides-supported` list and then rejects a
+job with `0x0505 server-error-temporary-error` when a `sides` attribute is
+present at any value, including its own default. Measured with Validate-Job
+(2026-08-22, no paper produced):
 
 | job attributes | result |
 |---|---|
@@ -1234,54 +1225,23 @@ Measured against the physical device with Validate-Job (no paper produced):
 | `sides=one-sided` | rejected, `0x505` |
 | `sides=two-sided-long-edge` | rejected, `0x505` |
 
-That is why `sides` is first in `negotiate.mjs`'s `JOB_ATTRIBUTE_TRIM_ORDER`:
-the Validate-Job negotiation drops it before anything physically consequential,
-so the job is accepted at all. See Transport above for how that negotiation
-works and why it exists.
-
-**Setting it.** Duplex is a device setting, changed at the printer — its web UI
-(2-sided Print → Long Edge) or front panel (Settings → Printer → 2-sided). It
-is not in `school.yml` and cannot be set from this codebase. Read the live value
-over IPP without printing anything:
-
-```
-GET_PRINTER_ATTRIBUTES → decoded `.attrs`   (note: `.attrs`, not `.attributes`)
-  sides-default   = ["two-sided-long-edge"]   ← duplex is on
-  sides-supported = ["one-sided","two-sided-long-edge","two-sided-short-edge"]
-```
-
-**The layout already assumes it.** `DocumentPdfRenderer` alternates the binding
-gutter by page parity for duplex archetypes independently of any printer
-setting — so a worksheet is laid out for double-sided binding whether or not
-the device is currently duplexing. A printer left on `one-sided` therefore
-produces pages whose gutters alternate for no reason; that is the visible
-symptom of the device default having drifted.
-
-**`duplex` still travels with the job, but only drives reporting.**
-`printPdf({ duplex: true })` never changes the wire format. It makes the
-adapter read the printer's real `sides-default` and log which of two truths
-applies:
+Changing the printer's own `sides-default` does not help either: every page
+header in a URF file carries its own duplex byte, and that byte wins. So the
+adapter passes the job's `duplex` to ghostscript (`-dDuplex=true
+-dTumble=false`), which writes the byte. It always binds on the long edge.
 
 | log event | meaning |
 |---|---|
-| `laser-printer.duplex-via-printer-default` | duplex requested, and the device default satisfies it (carries `sidesDefault`) |
-| `laser-printer.duplex-requested-not-applied` | duplex requested, device default is not two-sided — pages will print single-sided (carries `sidesDefault`, `sidesSupported`, and the remedy) |
-
-The lookup is isolated: if reading printer attributes fails, it degrades the
-*duplex report*, never the print. A failed read logs
-`laser-printer.sides-default-lookup-failed` and the job proceeds.
+| `laser-printer.duplex-applied` | duplex requested, and written into the raster |
+| `laser-printer.duplex-requested-not-applied` | duplex requested, but the document went as PDF, which has no page header to carry it; pages print single-sided |
 
 **Copies are an IPP job attribute** (`printJobAttrs` in `ipp.mjs`) — `copies: 3`
 sends the document once and asks the firmware for three, rather than
 concatenating three PDFs. Concatenation would hand the raster personality one
 contiguous stream and plausibly print one copy while the quota charged three.
 
-**`binding` is vestigial.** `schoolLifecycle.mjs` still threads
-`binding: cfg.printing?.binding || 'LONGEDGE'` into the adapter, and
-`tests/isolated/composition/schoolLifecyclePrinterOptions.test.mjs` still pins
-that wiring, but `LaserPrinterAdapter` no longer reads it — long-edge vs
-short-edge is whatever the device is set to. Treat a `printing.binding` entry
-in `school.yml` as having no effect.
+**`binding` has no effect.** The composition still passes `printing.binding` to
+the adapter, but the real adapter does not read it.
 
 `VirtualLaserPrinterAdapter` records `duplex`/`binding` in its job sidecar and
 applies neither — it has no printer, so its captures stay plain readable PDFs.
@@ -1308,14 +1268,11 @@ punching is archival, not primary. And the 54pt `page.marginPt` is applied to
 *both* edges independently of the 18pt gutter, so on the gutter-less side
 content still starts 54pt in — clear of a standard ¼″ hole centred ½″ from the
 edge, whose outer rim reaches only ~45pt. The gutter buys room from the binder
-rings, not hole clearance. The **Printed** column above describes what the
-render *asks* for; what actually comes out is the device's `sides-default`
-(see Duplex below), and that asymmetry is tolerable for exactly this reason.
+rings, not hole clearance.
 
 The render still reports its own decision (`duplex` on the `execute()` result:
 `true`, `false`, or `null` for v1), and `IssueDocument` /
-`ReplaceLostAnswerSheet` pass it straight to `printPdf({ duplex })`, where it
-now drives reporting rather than the wire format.
+`ReplaceLostAnswerSheet` pass it straight to `printPdf({ duplex })`.
 
 `PrintService`'s quota path (`/print/request`, bank worksheets and `type: pdf`
 files) has no such per-document decision and stays on the adapter default.
@@ -1326,23 +1283,11 @@ printer setting — it needs its own visual check.
 The **quota is unaffected**: it meters *pages*, not sheets, so duplex halves
 the paper a child burns without changing what any request costs them.
 
-> ⚠️ **UNVERIFIED against the physical Brother HL-L2460DW.** PJL duplex is a
-> well-documented de facto standard (HP's PJL Technical Reference, broadly
-> implemented by Brother firmware) and the wire format above is what we now
-> send — but as of **2026-08-15** nobody has held a sheet of paper from this
-> printer to confirm it. Two things a physical test should check: (1) the sheet
-> actually comes out double-sided, and (2) `@PJL ENTER LANGUAGE=PDF` is
-> accepted — PDF is a vendor personality, not one of the PJL spec's named
-> languages, so if the firmware balks, the first thing to try is dropping that
-> one line and letting PDF Direct Print auto-detect, as it did before this
-> change. **Whoever runs that print: replace this block with "confirmed working
-> as of `<date>`" or "confirmed NOT supported, fell back to `<X>`".**
-
 | Layer | Path |
 |---|---|
 | Domain (pure) | `__app_modules/learning/school/server/domain/printing.mjs` — the quota policy |
 | Rendering | `__app_modules/learning/school/server/rendering/WorksheetRenderer.mjs` — bank → worksheet PDF |
-| Adapter | `__backend/src/1_adapters/hardware/laser-printer/` — `LaserPrinterAdapter` (raw 9100) + `ipp.mjs` (status codec) |
+| Adapter | `__backend/src/1_adapters/hardware/laser-printer/` — `LaserPrinterAdapter`, `negotiate.mjs` (format and attributes), `rasterize.mjs` (ghostscript), `ipp.mjs` (codec), `jobState.mjs` |
 | Application | `__app_modules/learning/school/server/application/PrintService.mjs` — resolve → quota → print/pend, approve/deny |
 | Persistence | `YamlSchoolDatastore` — `readPrintLog`/`appendPrintLog`, `readPrintPending`/`savePrintPending` |
 | API | `__app_modules/learning/school/server/api/school.mjs` → `/api/v1/school/print/*` |
@@ -1365,11 +1310,8 @@ printing:              # optional; omitting host defaults to the kitchen-printer
   windowMinutes: 60
   pagesPerWindow: 5    # pages a child may print unattended per window
   maxPagesPerJob: 20   # hard ceiling on one job (approval cannot bypass it)
-  duplex: true         # optional; default true. ACCEPTED BUT NOT APPLIED on the
-                       # HL-L2460DW — it rejects the IPP `sides` attribute at
-                       # any value, so the adapter logs the request and prints
-                       # one-sided. See negotiate.mjs's trim order.
-  binding: LONGEDGE    # optional; default LONGEDGE. LONGEDGE | SHORTEDGE
+  duplex: true         # optional; default true. Used when the document does not
+                       # decide for itself (see Duplex above)
   printCooldownMinutes: 10 # IssueDocument's own debounce (see below) — a
                         # DIFFERENT axis: total pages across the household vs.
                         # repeat prints of one physical console session
@@ -1377,8 +1319,8 @@ printables:
   - id: state-capitals
     label: US State Capitals
     type: bank
-    bankId: history/us-capitals/us-state-capitals   # a full path-form bank id
-    subject: history
+    bankId: civilization/us-capitals/us-state-capitals   # a full path-form bank id
+    subject: civilization
 ```
 
 Boot-cached like the rest of `school.yml`; edits need a container restart.
@@ -1386,8 +1328,6 @@ Boot-cached like the rest of `school.yml`; edits need a container restart.
 **Explicitly not built** (named deferrals): paper-size selection (Letter only),
 a print history surface for parents (the log exists; nothing renders it), and
 Telegram approval (the pending API is ready for it, no bot hook is wired).
-Duplex *was* on this list; it now ships on by default — see Duplex above,
-including the standing caveat that it is not yet hardware-confirmed.
 
 ### Print documents — worksheets, quizzes, and OMR grading
 
@@ -1424,24 +1364,18 @@ other `recorded:false` outcome, none of which fire anything (see
 `GET /print/<7-digit card id>` alone reproduces the sheet that card was
 printed for;
 `tools/cli/school.mjs docs` covers validate/publish/render/release-card.
-Sources live at `data/content/school/catalog/documents/` under hierarchical
-taxonomy ids (`subject/course/slug`) — the authored document *class*, on the
-same catalog shelf as the `school.learning-document/v1` files;
-`data/content/school/print-documents/` holds only the artifacts minted from
+Sources live at `data/content/school/learning-catalog/documents/` under
+hierarchical taxonomy ids (`subject/course/slug`) — the authored document
+*class*, on the same catalog shelf as the `school.learning-document/v1` files;
+`data/household/school/artifacts/print/` holds only the artifacts minted from
 them (`published/`, `derived-banks/`, `allocations/`). Curriculum units
 reference a printed quiz as `document: print/<id>@<rev>`.
 
 ### The physical learning console
 
-> **Status (2026-07-29): LIVE in production.** Enabled via `school.yml` →
-> `lifecycle.enabled: true`, and the tap-to-agenda path is verified on real
-> hardware — see [NFC personal cards](#nfc-personal-cards--tap-to-agenda) below.
+> Enabled via `school.yml` → `lifecycle.enabled: true`. The tap-to-agenda path is
+> in [NFC personal cards](#nfc-personal-cards--tap-to-agenda) below.
 > Architecture: `2026-07-27-school-physical-console-architecture.md` (ops:docs/superpowers/specs/2026-07-27-school-physical-console-architecture.md).
->
-> An earlier revision of this section said "built on a feature branch
-> `feature/school-document-system`, not yet merged or deployed". That branch
-> exists **nowhere** — not locally, not on origin, not on the homeserver — because
-> the work is already on `main`. Don't go looking for it.
 
 School is becoming a paper-first system with the touchscreen as one surface
 among several. A child scans a personal card, a thermal agenda prints, they scan
@@ -1465,8 +1399,9 @@ a bug. The window is timed from the *print*, not the *scan* — a print that
 failed (printer offline) never counts against the window, so the very next
 scan retries immediately.
 
-**The curriculum catalog** — a published, reviewed set of units at
-`data/content/school/curriculum/{units,documents,manifests}/`. A unit composes
+**The curriculum catalog** — a published, reviewed set of works at
+`data/content/school/{subject}/{work}/` (layout:
+[`content-layout.md`](./authoring/content-layout.md)). A unit composes
 references (bank, document, media manifest, review rubric) and carries the
 educational and administrative facts; it never inlines them. Validation is pure
 and cross-referential: `validateUnit(raw, {bankIds, documentIds, manifestIds})`
@@ -1609,14 +1544,13 @@ is served by that route, or a `plex:<ratingKey>` id for a course whose cover
 only exists in Plex—which the panel resolves through `/api/v1/proxy/plex`, the
 same image proxy the materials grid and the Player draw Plex artwork through,
 sized to the box via `sizedPlexImage`. When neither yields a cover the route
-404s and the card draws its own blank placeholder. No generated substitute
-exists on either the learner or the teacher route: one used to answer a missing
-cover with a hue-derived gradient captioned with the raw course id, at HTTP
-200, so the panel's `onError` never fired and a child was shown a fabricated
-poster in place of their lesson's own. Missing metadata degrades to stable IDs
-and placeholders rather than removing the context shell.
+404s and the card draws its own blank placeholder. Neither the learner nor the
+teacher route generates a substitute: a made-up cover served at HTTP 200 keeps
+the panel's `onError` from firing and shows a child a poster that is not their
+lesson's. Missing metadata degrades to stable IDs and placeholders rather than
+removing the context shell.
 
-**Three six-digit codes now exist, two of them on the same sheet of paper.**
+**Three six-digit codes exist, two of them on the same sheet of paper.**
 
 | Code | Typed into | Nature |
 |---|---|---|
@@ -1653,12 +1587,13 @@ A spent code stays *live*. It resolves and is refused in words rather than
 vanishing, and it stays in the minter's collision set so its six digits cannot
 be handed to another child while its paper is still in a hand.
 
-**The reading code is uncapped**, deliberately — see "The reading log" below.
+**The reading code allows twelve opens a day**, not three — see "The reading
+log" below.
 
 **An old sheet says which day it is from.** A code still dies at the 4am
 rollover — it re-plans live per subject, so yesterday's digits would open
-today's next thing rather than what the paper says. What it no longer does is
-die as a typo. The registry keeps a code's index entry until its token is
+today's next thing rather than what the paper says. It is not treated as a typo,
+though. The registry keeps a code's index entry until its token is
 pruned, a week later, and `lookupAccessCode(code, {now})` hands back
 `{record, live}` instead of applying the verdict: an expired, unrevoked record
 comes back with `live: false`, while a revoked, unknown or malformed code comes
@@ -1697,13 +1632,12 @@ a child who walks away, times out, or says no has claimed nobody.
 
 A card whose only action is Gratitude, the after-school Debrief or the reading
 shelf (`IDENTITY_NAMING_PROGRAMS` in `contextualLaunchCard.mjs`: `gratitude`,
-`school-debrief`, `book-log`) never asks (since 2026-11-19): the code is already
+`school-debrief`, `book-log`) never asks: the code is already
 learner-scoped, the card opens the program directly
 (`presentation.openImmediately`), and each of those programs shows the child's
 avatar and name in its own header instead. Every other program (flashcards, the
 card ladder, the sentence ladder, language reels, the cube) still asks on a
-re-entered code. Asking had turned a preschooler's re-entry after
-a break into three screens: the code, "Is this you?", then a Start/Exit card.
+re-entered code.
 
 None of this makes a code authentication. What is bounded is how much a single
 leaked code is worth, not who is holding it.
@@ -1812,9 +1746,11 @@ never the English lesson that happens to share its subject. Opening the wrong
 work would be worse than opening nothing, because a child cannot tell it went
 wrong.
 
-**It is uncapped**, unlike a lesson code. A log is not a task: "I finished
-another one" is something a child may honestly do several times in a day, and a
-cap would break the feature. Frequency was never the real question on this
+**It allows twelve opens a day** (`READING_CODE_MAX_USES`), where a lesson code
+allows three. A log is not a task: "I finished another one" is something a child
+may truthfully say several times in a day, so a low cap would break the feature.
+Twelve is above any real day of logging and still limits a code picked up off
+the counter. Frequency is not the main question on this
 surface — attribution is, and the shelf answers it continuously by carrying the
 learner's face and name at the top of it, including while a book is open. A
 shelf left open on a shared wall panel is one child's books with another child's
@@ -1894,16 +1830,13 @@ Minting and locking are independent so the rollout can be staged: print codes
 first, confirm one resolves, lock the panel last. **Both off is exactly the
 behaviour before this feature existed**, pinned by a characterisation test.
 
-The locked panel's resting state is a split home: the keypad in one pane
-and the read-only **AgendaStatusBoard** in the other — every student with
-one circle per assigned item, a done count, and Not started / In progress /
-Done for the day. Separate assignments in the same subject keep separate
-circles; extra completed work owned by one assignment appears as a `+N` badge
-on that circle and does not enlarge the day's denominator. The board accepts
-no taps (codes and printed agendas stay the only entry path), never blocks the
-keypad (a failed status fetch just hides the board), does not count as keypad
-activity for screen-off, and the two panes swap sides every 90 seconds for
-burn-in without losing a half-typed code. The board component lives at
+On the board (**AgendaStatusBoard**) every student has one circle per assigned
+item, a done count, and Not started / In progress / Done for the day. Separate
+assignments in the same subject keep separate circles; extra completed work
+owned by one assignment appears as a `+N` badge on that circle and does not
+enlarge the day's denominator. A failed status fetch just hides the board and
+never blocks the keypad, and the board does not count as keypad activity for
+screen-off. The board component lives at
 `__app_modules/learning/school/browser/status/AgendaStatusBoard.jsx` and reads the
 same agenda-preview + teacher-day models the teacher console uses.
 
@@ -2236,8 +2169,7 @@ is the failure the spec calls worse than having no card at all.
 
 `lifecycle.nfcReaderLocations` maps each relay reader id to a trigger location
 (`{ 'study-omr': 'study' }` is the built-in fallback, and the only reader on the
-bus today). It replaced the single `lifecycle.nfcLocation`, which assumed every
-reader on that bus was in one room. The location it names must be registered in
+bus today). The location it names must be registered in
 `triggers/sources.yml` with a target and an action — and, for a learner card to do
 anything there, a `learner_action`. A reader missing from the map answers
 `unmapped_reader` and logs the reader ids that would have fixed it.
@@ -2614,15 +2546,13 @@ did.
 > and the teacher's move out of each one, as state diagrams. Read that when the
 > question starts from a state rather than from a screen.
 
-The grown-up side of the desk is the responsive workspace at
-**`/school/teacher`** (`/school/teacher-next`, the rollout alias, now
-redirects here rather than 404ing), never a Portal widget and never in kiosk
-navigation. Its URL is the complete workspace state: global
-dashboard/queue/curriculum/operations views and learner-scoped day, courses,
-history, reports, operations, and session inspection can all be deep-linked
-and survive refresh/back/forward. The older Today, Planning, Records, and
-Repair panels remain reachable inside this workspace while their
-server-authoritative functions are consolidated.
+The grown-up side of the desk is the Instruct app, a responsive workspace at
+**`/instruct`** and **`/school/teacher`** (`/school/teacher-next` opens it too),
+never a Portal widget and never in kiosk navigation. Its panels are School's.
+The URL is the complete workspace state: the global views are dashboard, queue,
+curriculum, coins and operations; a learner has day, courses, history, reading,
+words, sentences, debriefs, coins, reports, operations and session inspection.
+All can be deep-linked and survive refresh/back/forward.
 
 **Teachers are config-declared, not age-derived.** `school.yml` `teachers:`
 lists roster ids; `GET /api/v1/school/teachers` resolves them against the
@@ -2630,7 +2560,7 @@ live roster per request (shape-only validation at boot; a typo or blank
 birthyear costs a picker entry and a warning, never the container) and
 answers `{configured, teachers: [{id, name}]}` — profile fields never leave
 the server. The console remembers the picked teacher in localStorage until
-**Sign out** on the header chip, and every write carries that id; there is no
+**Clear instructor** on the header chip, and every write carries that id; there is no
 server-side teacher session. The server checks the id on each write (below),
 so high-consequence writes — agenda dispatch, grade correction/retraction,
 bulk regrade, period supersession, postview artifact rendering, settling a
@@ -2644,12 +2574,12 @@ unwired `null` maps to `unavailable`, never a quiet zero-state. On a
 lifecycle-disabled install each lifecycle panel derives `unavailable` from
 its own fetch and ONE banner renders only when all of them do.
 
-**Wave 2 — the daily-loop mutations are live.** Marking work (verdict + a
+**Daily work.** Marking work (verdict + a
 ≤120-char note that reaches the child's agenda and receipts), approving or
 denying print requests, and clearing the quiz-request backlog (auto-`fulfilled`
 once a bank bound to the unit exists, plus explicit dismiss via
 `POST /quiz-requests/dismiss`) all run inline on the Today tab. Every write
-goes through **`TeacherGate`** (`3_applications/school/TeacherGate.mjs`) inside
+goes through **`TeacherGate`** (`__app_modules/learning/school/server/application/TeacherGate.mjs`) inside
 the owning use case — adult on the live roster, listed in `teachers:` when the
 key exists (role is authority; absent key falls back to any-adult). A 403
 shows the server's sentence on the panel and is not retried; a tap made with
@@ -2657,29 +2587,27 @@ nobody picked opens the picker and is replayed once after a teacher is chosen.
 The Admin `ReviewQueue`/`CurriculumPlanner` sign-off draws its adults from the
 teachers read (the school roster is learners-only, so an age filter finds
 nobody) and sends the chosen adult's id through the same gate.
-Along the way a latent transport bug was fixed: the production object-shape
-error handler discarded stamped `err.status`, so every lifecycle refusal or
-missing-entity surfaced as 500 — explicit status now wins, and the lifecycle
-router stamps statuses by name at its boundary.
+The lifecycle router stamps statuses by name at its boundary, and an explicit
+`err.status` wins in the error handler, so a refusal or a missing entity never
+surfaces as a 500.
 
-**Wave 3 — the planning domains are live.** The Planning tab carries no
-stubs: assignments and academic periods are editable (periods are promoted
+**Planning.** Assignments and academic periods are editable (periods are promoted
 from boot-cached config to `data/household/school/plans/periods.yml` with
 append-only history — the stored file wins after the first teacher edit,
 config remains the fallback before it); pass-criteria overrides
 (`household/school/plans/pass-overrides.yml`) win over a unit's authored
 `passing.percent` at the one grading consumption point
 (`CloseSessionOutcome`); milestones (`household/school/plans/milestones.yml`,
-`2_domains/school/milestones.mjs`) carry derived met/behind/upcoming
+`server/domain/milestones.mjs`) carry derived met/behind/upcoming
 statuses joined from passed sessions — due dates are fixed facts, enrichment
-excusal is a report-time adjustment (wave 4); and the enrichment log
+excusal is a report-time adjustment; and the enrichment log
 (`household/school/records/enrichment.yml`, append-only) records out-of-band learning as
 its own attributed evidence kind, never merged into graded evidence. Routes:
 `PUT /periods`, `GET/PUT /pass-overrides[/:unitId]`, `GET/PUT /milestones`
 (learner-scoped write — a one-learner save never touches siblings),
 `GET/POST /enrichment` — every write through the same `TeacherGate`.
 
-**Wave 4 — records are live.** The Records tab closes/supersedes periods
+**Records.** The records view closes/supersedes periods
 from the UI (two-tap confirm, gate-checked); `GET /progress-report`
 (`GetProgressReport` + `ProgressReportRenderer`) renders the period-to-date
 read model where `paceMilestones` turns a behind-but-enrichment-covered
@@ -2688,10 +2616,9 @@ enrichment entries as their own credit section; `GET /certificate`
 (`CertificateRenderer`) prints a course-completion certificate and refuses a
 course with nothing graded — no fabricated diplomas. The certificate is
 landscape US Letter, with the ceremony border, centered name, and signature
-line. Only the three repair
-rows remain in the placeholder registry.
+line.
 
-**Wave 5 — repair is live; the placeholder registry is EMPTY.** Attestation
+**Repair.** Attestation
 overrides (`household/school/records/attestations.yml`, append-only, reason mandatory)
 unlock gates for real — `BuildAgenda`/`ResolveSubjectNext` fold an attested
 unit into the planner's history as a synthetic pass, and milestones count it
@@ -2711,25 +2638,23 @@ printed checkpoint → the
 virtual OMR reader → grading → and asserts the today digest, report card,
 and milestone pacing all tell the truth about it.
 
-Three backend enablers shipped with the skeleton: the teachers read; the
-`/print` route-order fix (the `/print/*id` splat had shadowed
-`printables`/`quota`/`pending` — all three 404'd in production; fixed routes
-now register first, pinned both directions by `school.print.routes.test.mjs`);
-and `GET /lifecycle/learners/:id/sessions?window=today`, backed by
-`ListLearnerSessions` filtering on `updatedAt` with the `studyDayWindow`
-extracted to `2_domains/school/studyDay.mjs` — one copy of the 4am window
-math shared with `GetTeacherToday`.
+Two rules hold this together. The fixed `/print` routes (`printables`, `quota`,
+`pending`) register before the `/print/*id` splat, which would otherwise shadow
+them (`school.print.routes.test.mjs` pins it both ways). And
+`GET /lifecycle/learners/:id/sessions?window=today` filters on `updatedAt` with
+`studyDayWindow` from `server/domain/studyDay.mjs`, the one copy of the 4am
+window math, shared with `GetTeacherToday`.
 
 | Layer | Path |
 |---|---|
 | Domain | `__app_modules/learning/school/server/domain/studyDay.mjs` — `studyDayWindow`, `withinStudyWindow` |
 | Application | `__app_modules/learning/school/server/application/usecases/GetTeachers.mjs`, `ListLearnerSessions.mjs` |
-| API | `/api/v1/school/teacher/auth/*`; teacher timeline/session/artifact/agenda-dispatch/grade-adjustment endpoints; existing lifecycle reads and gated writes |
-| Frontend | `__app_modules/learning/school/browser/teacher/` — `TeacherConsole`, `WorkspaceViews`, `TeacherProfileContext`, `useTeacherWrite`, legacy `tabs/` and `panels/` |
-| Routes | `frontend/src/main.jsx` — `/school/teacher[/*]`; `/school/teacher-next[/*]` redirects here (retired rollout alias, trim wave 5.5) |
+| API | Teacher timeline/session/artifact/agenda-dispatch/grade-adjustment endpoints; existing lifecycle reads and gated writes |
+| Frontend | `__app_modules/learning/school/browser/teacher/` — `TeacherConsole`, `WorkspaceViews`, `TeacherProfileContext`, `useTeacherWrite`, `tabs/` and `panels/` |
+| Routes | `frontend/src/composition/generated/Routes.jsx` (generated from the Instruct app's manifest) — `/instruct`, `/school/teacher[/*]`, `/school/teacher-next[/*]` |
 | Config | `data/household/school/school.yml` → `teachers:` |
 
-**Design spec:** `2026-08-06-school-teacher-console-design.md` (ops:docs/superpowers/specs/2026-08-06-school-teacher-console-design.md) — includes the full use-case catalog, wave decomposition (mutations, planning domains, renderers, repair), and the placeholder registry future waves work from.
+**Design spec:** `2026-08-06-school-teacher-console-design.md` (ops:docs/superpowers/specs/2026-08-06-school-teacher-console-design.md) — includes the full use-case catalog.
 
 ### The teacher workspace's organizing unit: the Learner Day
 
@@ -2767,10 +2692,10 @@ does not inflate the unfinished count. Provenance is a flag beside that status
   non-canonical subjects into `'other'` while the projection keeps the raw
   subject, so a subject-keyed join double-counted one activity as two rows.
 
-### Student advocacy (wave 7)
+### Student advocacy
 
-The kid-facing surfaces hold up their end of the same contract the teacher
-console got: **no silent verbs about children.** Every adult action whose
+The kid-facing surfaces hold to the same contract as the teacher
+console: **no silent verbs about children.** Every adult action whose
 subject is a child produces one child-readable sentence through the notes
 channel, and every kid surface tells the truth about waiting, passing, and
 what didn't save.
@@ -2797,10 +2722,9 @@ what didn't save.
 - **Kids can talk back.** Kid-safe (ungated) requests: `POST /flags`
   ("Something seem wrong? Tell a grown-up") and quiz requests for a gated unit
   with no bank — both land as rows in the quiz-request backlog with badges on
-  the teacher's Today tab. A failed on-screen quiz no longer files a retake ask
-  (`POST /retake-requests`): since 2026-10-21 it offers *Try again* and retakes
-  until passed, no grown-up needed. The route stays for the `kind:'retake'`
-  rows already on file, which are dismiss-only.
+  the teacher's dashboard. A failed on-screen quiz offers *Try again* and retakes
+  until passed, no grown-up needed. `POST /retake-requests` stays for the
+  `kind:'retake'` rows already on file, which are dismiss-only.
   Dismissing ANY backlog row requires a reason, delivered to the child as a
   note. Reassignment, attestation, and attestation-retraction auto-write
   child-readable notes.
@@ -2824,14 +2748,10 @@ what didn't save.
   Learner reflections surface on the teacher's roster strip
   (`GetTeacherToday` optional `evidenceRepository` dep).
 
-The plan appendix items once deferred with these records are now shipped:
-mid-quiz resumability, tap-to-confirm choices, the no-stakes flashcard lane,
-failed-quiz tutor handoff, and the Portal day-plan panel.
+### Administration
 
-### Administration (wave 8)
-
-The recording was always honest; wave 8 makes the system RECONCILE — every
-store that can drift from another now has a read, a sweep, or a refusal
+The system reconciles its own records: every
+store that can drift from another has a read, a sweep, or a refusal
 that says so.
 
 - **Boot resilience**: a missing/malformed `generated-banks/recipes.yml`
@@ -2845,7 +2765,7 @@ that says so.
   (duplicate claims, dead backlinks); screen attempts stamp `bankRev` (a
   content hash) so an answer-key fix never silently rewrites history; a
   nightly manifest task (`school:content-manifest`) diffs the content tree.
-- **The bird's-eye view**: the Planning tab's SchoolMatrix (learners ×
+- **The bird's-eye view**: the console's SchoolMatrix (learners ×
   courses with dead-reference/zero-enrollment/override/orphan flags) and
   ActiveOverrides (every pass-override and attestation, by whom, since
   when). Planner refusals render on the morning drill-in. `SetAssignments`
@@ -2858,41 +2778,35 @@ that says so.
   retractions are visible (`?includeRetracted=1`); `GET /audit?since=`
   merges the four history trails; `GET /learner/:id/record` is one child's
   whole communications record.
-- **Stale work is noticed**: `abandoned` finally has its writer (gated
-  `MarkSessionAbandoned`, reason required) with a Repair-tab list of stuck
-  sessions; `school-docs list-cards` finds stranded OMR cards; a daily
+- **Stale work is noticed**: `abandoned` is written by the gated
+  `MarkSessionAbandoned` (reason required), with an Operations list of stuck
+  sessions; `school.mjs docs list-cards` finds stranded OMR cards; a daily
   retention sweep archives the print log and drops settled rows (a child's
   retakes/flags are NEVER swept).
-- **Identity and format**: `school-rekey-learner` CLI walks both data
-  roots (dry-run default, actor keys untouched); periods refuse same-kind
+- **Identity and format**: `cli/learner.mjs` (`school.mjs learner`) renames a
+  learner id across both data roots (dry-run default, actor keys untouched); periods refuse same-kind
   overlap and frozen-card strandings, boundaries are half-open; banks/units
   accept an optional `schema:` (absent = v1); the Admin planner arms the
-  stale-save guard and renders stale assignment ids honestly.
+  stale-save guard and shows stale assignment ids as they are.
 
-### Production hardening (wave 10)
-
-The stores that record a child's work now refuse to make things worse when
-they're already broken, two mutating GETs stopped minting side effects on a
-plain read, human sign-off lanes pass the teacher gate, and a chapter-structured
-course gates correctly for the first time.
+### Safe writes and side-effect-free reads
 
 - **Corrupt ≠ missing, everywhere it matters.** The attempt shards
   (`YamlSchoolDatastore`), the assignment store (`YamlAssignmentStore`), and
-  sittings (`YamlSittingStore`) all now hold the posture the academic-period
-  store set: a missing file is a valid cold state (quiet `[]`/`null`); a file
+  sittings (`YamlSittingStore`) all hold the same posture as the academic-period
+  store: a missing file is a valid cold state (quiet `[]`/`null`); a file
   that exists but won't parse is a LOUD read (one `warn` log naming the file)
   and a REFUSED write — never a silent clobber down to one fresh row. Every
   write in these three stores is atomic (stage + rename).
-- **Two GETs stopped minting.** `GET /learners/:id/agenda` now runs the
-  side-effect-free preview (the same dry-run twin `/agenda/preview` already
-  used) instead of building a real session; `POST /learners/:id/agenda` is
+- **A GET never mints.** `GET /learners/:id/agenda` runs the
+  side-effect-free preview (the same dry-run as `/agenda/preview`); `POST /learners/:id/agenda` is
   the mutating twin for a caller that genuinely needs to print. `GET
   /print/*id` refuses `card=`/`freshCard=` query params with a
   400 naming `POST /print/render`, which takes the same fields in the
   request body instead of the URL; a plain proof GET (no card params) is
   unaffected.
 - **The teacher gate on the human sign-off lanes.** `GradeSubmission`'s human-verdict
-  branch and `CloseSessionOutcome`'s signed-off-coin-release branch now also
+  branch and `CloseSessionOutcome`'s signed-off-coin-release branch also
   assert `TeacherGate` — additive on top of the existing grown-up check, not
   a replacement, and only when a gate is wired — so an id that is not a
   listed teacher refuses the verdict/sign-off outright. The self-closing finisher lane (a
@@ -2900,15 +2814,13 @@ course gates correctly for the first time.
   neither `verdicts` nor `signedOff`, so it never reaches the gate and keeps
   settling unattended.
 - **Chapter banks gate their parent unit — ALL must pass.** A course
-  material whose chapters (Plex tracks) each carry their own quiz bank used
-  to never gate at all — the units fetch only ever matched a bank bound
-  directly to the listed unit, and no real chapter content does that. The
-  fetch now rolls every chapter bank bound under a unit into one ordered
+  material's chapters (Plex tracks) can each carry their own quiz bank. The units
+  fetch rolls every chapter bank bound under a unit into one ordered
   gate: `unit.quiz` names the next UNPASSED chapter
   (`{bankId, banksTotal, banksPassed}`), and the unit only completes once
   every chapter bank has a passed session. `MaterialDetail` shows "Quiz N of
   M" whenever a unit has more than one chapter bank. A failed leaf listing
-  degrades to the old ungated behavior (`needsQuiz: true`) rather than
+  degrades to an ungated unit (`needsQuiz: true`) rather than
   blocking the unit fetch.
 - **One identity ceremony, everywhere.** Dismissing the shared
   `ProfilePicker` — the ✕, the backdrop, the auto-timeout — is now always a
@@ -2942,25 +2854,21 @@ course gates correctly for the first time.
   Planning matrix, and the phone journey (an accessible learner disclosure,
   panels in one column). It makes no writes.
 
-**Software-only closeout (2026-08-24).** The five choices previously left open
-are closed. Multiple-choice uses tap-then-confirm; flashcards have a no-stakes
-rotate-to-back lane; a settled paper result offers an explicit optional **One
-more?** continuation whose `subject_next` token carries `continueToday:true`;
-certificates render landscape; and a failed, remediation-enabled Catalog quiz
+**Small choices worth knowing.** Multiple-choice uses tap-then-confirm;
+flashcards have a no-stakes rotate-to-back lane; a settled paper result offers
+an explicit optional **One more?** continuation whose `subject_next` token
+carries `continueToday:true`; and a failed, remediation-enabled Catalog quiz
 mints and opens a server-authoritative tutor session for the exact lesson and
-bank revision. Deployment, physical-printer checks, live-model/learner trials,
-and the manual stranded-session decision remain separate operational or human
-verification, not unfinished software behavior.
+bank revision.
 
 ## 3. Specced, not built
 
-No delivery surface exists for anything in this section. Each available design
-links its spec.
+Each available design links its spec.
 
 | Sub-project | Spec | Shape |
 |---|---|---|
 | **Writing assignments** | `2026-07-26-school-composition-delivery-design.md` (ops:docs/superpowers/specs/2026-07-26-school-composition-delivery-design.md) | Keyboard-first composition, curriculum-defined submission, advisory rubric feedback, and parent-controlled print/email/postal outbox |
-| **Typing tutor** | `2026-07-21-school-typing-tutor-design.md` (ops:docs/superpowers/specs/2026-07-21-school-typing-tutor-design.md) | Drill (curriculum) + arcade, modelled on `PianoSpaceInvaders`' pure-engine split. No npm dependency |
+| **Typing arcade** | `2026-07-21-school-typing-tutor-design.md` (ops:docs/superpowers/specs/2026-07-21-school-typing-tutor-design.md) | The drill is built (`browser/Typing/`, on the Writing & Typing shelf). The arcade, weak-key targeting and saved results are not |
 | Reading (PDF / EPUB) | — | Not yet designed as school work. The [reader](../content/content-playback.md#ebooks) opens both; nothing assigns or credits it |
 
 ### Decisions already made in those specs
@@ -3008,59 +2916,35 @@ links its spec.
 ## 5. Gotchas
 
 - **`data/household/school/school.yml`'s `materials:` block is live config** —
-  the materials framework reads it at boot. The old staged `courses:` block is
-  retired. A missing `materials:` block degrades to an empty catalog with a
-  single logged warning, never a 500.
+  the materials framework reads it at boot. A missing `materials:` block degrades
+  to an empty catalog with a single logged warning, never a 500.
 - Piano's `completion_threshold_percent` / `engagement_timeout_seconds` are
   deliberately **absent** from that file. Copying them would silently
   reinstate the watch-plus-presence completion model that School rejected.
-- The old Portal menu list was deleted; the School home grid is the panel's
-  navigation now. Music and Art return as material *sources* when the
-  materials framework lands (they are curricular; they get no top-level
-  section of their own). Ambient and Webcam are screen-level utilities, not
-  School sections — still unwired.
+- The School home grid is the panel's navigation; there is no separate Portal
+  menu. Ambient and Webcam are screen-level utilities, not School sections, and
+  are not wired.
 - **The TouchChrome lane is content-only.** It is drawn when something sits
   over the screen's own layout (a cast overlay, anything on the nav stack) and
   is absent while the Portal shows the School app — which has its own header,
   back-navigation and transport, and needs the full 800px for 16:9 video. The
   School header's apple is the app's own home/refresh control: home from any
   depth, and a page reload once you are already home (the kiosk has no address
-  bar). See `screen-framework/overlays/ScreenOverlayProvider.jsx`.
+  bar). See `__capabilities/screen-host/browser/overlays/ScreenOverlayProvider.jsx`.
 - Screen-framework features survive the single-widget layout — the doorbell
-  subscription, PiP, casting, software volume and `portalKeys` are all
-  screen-level. Casting in particular works because `ScreenActionHandler`
+  subscription, PiP, casting and software volume are all screen-level. Casting in particular works because `ScreenActionHandler`
   mounts content via `showOverlay()` and does not need a menu widget present
   (and it brings the lane back with it, so a cast is never a dead end).
-- `Fitness/player/panels/hooks/useVoiceMemoRecorder.js` is a second
-  MediaRecorder implementation that predates and ignores
-  `frontend/src/modules/VoiceCapture/`. Pre-existing debt; School uses the shared module and
+- `__app_modules/wellness/fitness/browser/player/panels/hooks/useVoiceMemoRecorder.js`
+  is a second MediaRecorder implementation that does not use
+  `frontend/src/modules/VoiceCapture/`. School uses the shared module and
   adds no new fragmentation.
-- **The kitchen laser printer prints over raw port 9100, NOT IPP.** The Brother
-  HL-L2460DW rejects `application/pdf` via IPP (`0x040a`) and hangs on an
-  octet-stream PDF; only its raw JetDirect PDF Direct Print renders a PDF. Do
-  not "fix" the adapter to POST PDFs over IPP — it was tried and does not work.
-  IPP is used for status only. See Printing → Transport.
-- **Raw 9100 is single-session.** A print in progress (or a leaked half-open
-  client socket) holds the port and blocks new connections, while IPP status
-  keeps reporting the printer `idle` — the two ports are independent. A wedged
-  9100 clears on the printer's own TCP idle timeout. `printPdf` resolves on
-  flush, not on the printer closing the socket, precisely so a fire-and-forget
-  job doesn't hang on that.
-- **Duplex is the printer's setting, and the job cannot override it either
-  way.** The adapter sends no IPP `sides` attribute, because this firmware
-  rejects one at any value (see Printing → Duplex for the Validate-Job
-  measurements). So sidedness is whatever the device default is, applied
-  uniformly: a job cannot request duplex, and — the sharper edge — cannot
-  request single-sided. With the device on `two-sided-long-edge`, fixed-gutter
-  archetypes (`quiz`, `infopage`) print double-sided despite rendering
-  `duplex: false`. **Accepted, and not a defect:** these are loose-leaf
-  documents, and the 54pt base margin on both edges already clears a standard
-  three-hole punch (~45pt) without help from the 18pt gutter, so the cost is
-  binding-edge comfort on archived versos, not content. The PJL envelope that
-  would carry a per-job override was never measured on this hardware and no
-  longer exists in the adapter; reviving it would mean proving at the printer
-  that it works, on a transport that now sends rasterized `image/urf` rather
-  than PDF — a lot of work to buy back 18pt of comfort.
+- **Never send the kitchen laser printer a PDF over raw port 9100.** It has no
+  PDF interpreter and prints the file's source as text until the paper runs out.
+  The adapter rasterizes and prints over IPP. See Printing → Transport.
+- **A job cannot ask this printer for duplex with `sides`,** and the printer's
+  own default loses to the raster's page header. Ghostscript writes the choice
+  into the raster. See Printing → Duplex.
 - **YAML scalar trap in question banks:** a choice written as a bare number
   (`- 12`) parses as an integer and fails the bank validator's non-empty-string
   check. Quote numeric choices (`'12'`). The error names the field but not the
@@ -3075,10 +2959,8 @@ links its spec.
   sequence — a macro typo, the single likeliest authoring mistake — renders as
   **red literal text** instead of raising an error, and prints that way on a
   child's worksheet. `mathSvg.mjs` filters it; any new MathJax consumer must too.
-- **Printable bankIds are full path-form ids.** Since the 2026-07-30
-  restructure `readBankRaw` resolves the `{subject}/{work}/…` path form (the
-  `quizzes/` container elided) — the old "top-level only" restriction is gone;
-  this bullet previously documented the pre-restructure layout.
+- **Printable bankIds are full path-form ids.** `readBankRaw` resolves the
+  `{subject}/{work}/…` form, with the `quizzes/` container elided.
 - **Teacher agenda dispatch is durably at-most-once.** The server reserves an
   idempotency key before contacting the printer and stores the completed receipt
   under `school/records/teacher-action-receipts/`. Completed requests replay

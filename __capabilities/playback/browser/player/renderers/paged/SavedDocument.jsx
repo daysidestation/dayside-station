@@ -9,10 +9,11 @@ import { useSavedPlace } from './useSavedPlace.js';
  * from the ActionBus and answers `reading:handled` with what the reader did. It hands the Player its place
  * (`getReading`), whose page the session bridge keeps in the queue row, and its way out
  * (`closeDocument`): a Stop closes a document.
+ * `placeId` is the id the item itself has, when it was opened by an older one: its place is read back by that id.
  * `Reader` draws it: pages from a manifest, or the flowing text of an ebook.
  */
-export function SavedDocument({ Reader, onRegisterMediaAccess, ...props }) {
-  const savePlace = useSavedPlace(props.contentId);
+export function SavedDocument({ Reader, onRegisterMediaAccess, placeId, ...props }) {
+  const savePlace = useSavedPlace(placeId ?? props.contentId);
   const control = useRef(null);
   const place = useRef(null);
 

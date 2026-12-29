@@ -16,17 +16,16 @@ Who turns the piano tablet's backlight on and off, and how a manual hold works.
 
 A hold is `{state:'on'|'off', until}` per device. The configured MIDI-wake tablet records its current screen decision atomically
 in household piano state before relaying a manual hold or release. The shared
-screen authority restores it before MIDI-wake startup. On the first migration
-an unexpired tablet deadline within the 24-hour limit can seed a missing
-decision. A saved release or expired hold takes precedence over an old tablet
+screen authority restores it before MIDI-wake startup. When no decision is
+saved, an unexpired tablet deadline within the 24-hour limit can seed it. A saved release or expired hold takes precedence over an old tablet
 deadline, including after an offline release.
 
 - `GET  /api/v1/device/:id/screen/override` — read it (the browser polls every 15s).
 - `POST /api/v1/device/:id/screen/override {state}` — open one.
 - `POST /api/v1/device/:id/screen/suppress-wake {minutes}` — open an off hold (manual screen-off path; default `screensaver.offCooldownMinutes`, 30).
-- `DELETE /api/v1/device/:id/screen/override` — release it early. Releasing an off hold also unmutes MIDI wake on the backend and on the APK.
+- `DELETE /api/v1/device/:id/screen/override` — release it early. Releasing an off hold also unmutes MIDI wake on the backend and in the app.
 
-**A touch on the panel releases an off hold.** The browser calls `DELETE` whenever a touch or keypress lands while either its local cooldown or a server off hold is live. Before this (fixed 2026-10-02), a touch cleared only the browser's cooldown. The server hold stayed, and the authority reconcile blacked the panel out every ~45s, mid-play, until the 30 minutes ran out.
+**A touch on the panel releases an off hold.** The browser calls `DELETE` whenever a touch or keypress lands while either its local cooldown or a server off hold is live. Clearing only the browser's cooldown is not enough: the server hold would stay, and the authority reconcile would black the panel out every ~45s until the hold ran out.
 
 ## How the browser screensaver orders its own calls
 

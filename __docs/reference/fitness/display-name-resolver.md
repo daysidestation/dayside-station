@@ -3,7 +3,8 @@
 This document covers the DisplayNameResolver module, which provides a single source of truth for resolving display names in the Fitness app.
 
 **Key files:**
-- `__app_modules/wellness/fitness/browser/hooks/fitness/DisplayNameResolver.js` - Core resolution logic
+- `frontend/src/lib/userDisplayName.js` - The resolver, shared by the whole app
+- `__app_modules/wellness/fitness/browser/hooks/fitness/DisplayNameResolver.js` - Re-exports it for Fitness
 
 ---
 
@@ -11,7 +12,6 @@ This document covers the DisplayNameResolver module, which provides a single sou
 
 The DisplayNameResolver centralizes ALL display name resolution logic. Both FitnessContext and FitnessUsers import from here - neither computes display names independently.
 
-**Problem it solves**: Previously, display name logic was scattered across multiple files with 3+ different implementations computing the same values differently, leading to inconsistencies.
 
 ---
 
@@ -198,6 +198,15 @@ allNames.get('hr-1').displayName // → 'Alice'
 
 ---
 
+### `resolveUserDisplayName(user, { familyContext })`
+
+Resolves a name from a user or profile object, with no device: the group label in a
+family scene, else the name, else the group label, else the id. `hasFamilyContext(users)`
+computes the flag from a roster: true when labelled adults and unlabelled people (the
+children) are both present.
+
+---
+
 ### `getPriorityChain()`
 
 Returns the priority chain for debugging/testing.
@@ -212,7 +221,7 @@ FitnessContext builds and exposes the display name context:
 
 ```javascript
 // In FitnessContext.jsx
-import { buildDisplayNameContext, resolveDisplayName } from './DisplayNameResolver';
+import { buildDisplayNameContext, resolveDisplayName } from '../hooks/fitness/DisplayNameResolver.js';
 
 // Build context when data changes
 const displayNameContext = useMemo(() =>
@@ -227,7 +236,7 @@ const displayNameContext = useMemo(() =>
 
 // Expose getDisplayName helper
 const getDisplayName = useCallback((deviceId) =>
-  resolveDisplayName(deviceId, displayNameContext).displayName,
+  resolveDisplayName(deviceId, displayNameContext),
   [displayNameContext]
 );
 
@@ -249,7 +258,7 @@ const getDisplayName = useCallback((deviceId) =>
 const { getDisplayName } = useFitnessContext();
 
 // In component
-<span>{getDisplayName(device.id)}</span>
+<span>{getDisplayName(device.id).displayName}</span>
 ```
 
 ### With Source Information
@@ -288,18 +297,6 @@ When resolving a name, the internal resolution context looks like:
 
 ---
 
-## Migration from Legacy
-
-This module replaced several scattered implementations:
-
-| Deprecated | Replaced By |
-|------------|-------------|
-| `hrDisplayNameMap` | `resolveDisplayName()` |
-| `userGroupLabelMap` | `buildDisplayNameContext()` with `preferGroupLabels` |
-| `hrOwnerMap` | `deviceOwnership` in context |
-| `hrOwnerBaseMap` | `deviceOwnership` in context |
-
----
 
 ## Testing
 
@@ -322,7 +319,8 @@ const chain = getPriorityChain();
 
 | File | Purpose |
 |------|---------|
-| `__app_modules/wellness/fitness/browser/hooks/fitness/DisplayNameResolver.js` | Core resolution logic |
+| `frontend/src/lib/userDisplayName.js` | Resolution logic |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DisplayNameResolver.js` | Re-exports it for Fitness |
 | `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx` | Integrates and exposes to components |
 | `__app_modules/wellness/fitness/browser/player/panels/FitnessUsers.jsx` | Primary consumer |
 

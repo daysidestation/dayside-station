@@ -48,7 +48,7 @@ Delimiters `;` and spaces are normalized to `:` on parse.
 ## API
 
 ```javascript
-import { ContentExpression } from '#domains/content/ContentExpression.mjs';
+// __capabilities/content-catalog/server/domain/ContentExpression.mjs
 
 // Parse from query object (gold standard)
 const expr = ContentExpression.fromQuery(req.query);
@@ -88,3 +88,17 @@ expr.toQuery()  // { screen: 'living-room', queue: 'plex:10001', shuffle: '', vo
 # Queue with shuffle
 /api/v1/queue/plex/10001?shuffle
 ```
+
+## QR codes
+
+`GET /api/v1/qrcode` draws a code as an SVG picture (`__backend/src/4_api/v1/routers/qrcode.mjs`, drawn by
+`__backend/src/1_rendering/qrcode/`). It needs one of three things and answers 400 with none:
+
+| Parameter | The code holds |
+|---|---|
+| `data` | That text, unchanged |
+| `content`, with `options` and `screen` | The shortcode of that content |
+| `play=`, `queue=`, `open=` and the other action keys | The shortcode of that expression |
+
+`label`, `sublabel`, `size`, `style`, `fg` and `bg` change the picture, and `logo=false` leaves out the logo. The answer may be
+kept for an hour.

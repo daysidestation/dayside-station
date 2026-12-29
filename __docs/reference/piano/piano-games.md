@@ -1,6 +1,6 @@
 # Piano Games Architecture
 
-Reference for the DaysideStation piano game system — MIDI-driven games layered on the piano visualizer. The kiosk Games picker includes Piano Hero, Space Invaders, Tetris, Flashcards, Side Scroller, Piano Chess, Connect Four, Piano Checkers, and the YAML-driven Card Game.
+Reference for the DaysideStation piano game system — MIDI-driven games layered on the piano visualizer. The kiosk Games picker offers Space Invaders, Tetris, Flashcards, Piano Hero, Side Scroller, Piano Chess, Connect Four, Piano Checkers, 2048 and Chess with a friend. The YAML-driven Card Game (Battle Stadium) is a preview with no tile (`status: 'preview'`, `menuHidden`). Sheet Music is on the office launcher only.
 
 ---
 
@@ -45,7 +45,7 @@ The ownership boundary is strict:
   deliberately small compatibility fallback. It emits the same canonical
   `expected_events` and `assessment` contract, so fallback operation does not
   reopen the old flattened-prompt assessment path.
-- The adaptive behaviour is unchanged and deliberate: fewest attempts first, then
+- The adaptive behaviour is deliberate: fewest attempts first, then
   weakest average, rotating through the equally-stale head so a session does not
   serve the same exercise twice running. An empty level band widens rather than
   fails — no material is a worse answer than slightly-easy material.
@@ -93,7 +93,6 @@ Mounted artifact readiness is verified without encoding any product pack in sour
 # Local/mounted, read-only: artifact metadata, ownership separation, rule-module
 # validation, and the exact rules/content/definition hashes.
 node tools/cli/gaming-artifacts.cli.mjs verify card-game --json
-
 ```
 
 The generic artifact verifier defaults to `DAYSIDE_DATA_PATH`, or to
@@ -129,8 +128,7 @@ only redacted semantic facts. Generation starts with move planning but never
 gates authority. At the existing think deadline the UI displays either the
 settled generated line or the adapter's deterministic fallback and discards a
 late result. A Checkers forced multi-jump is one opponent turn and therefore
-one displayed line. The legacy Chess `/quip` route remains temporarily readable,
-but current clients use `/dialogue`.
+one displayed line. Chess also keeps an older `/quip` route; clients use `/dialogue`.
 
 Completed archives carry the stable opponent and ordered displayed-dialogue
 ledger. Rivalry memory is isolated under `apps/{gameId}/rivalries`, keyed by
@@ -178,6 +176,7 @@ PianoMidiContext ── activeNotes + noteHistory ──▶ Games route
                                                      ▼
        Battle Stadium | Space Invaders | Tetris | Flashcards
        Piano Hero | Side Scroller | Piano Chess | Connect Four | Checkers
+       2048 | Chess with a friend | Sheet Music (office)
                                                      │
                                                      ▼
                                            PianoGameHost
@@ -193,51 +192,44 @@ PianoMidiContext ── activeNotes + noteHistory ──▶ Games route
 
 Two surfaces launch games, and they use different input vocabularies.
 
-**Kiosk (`/piano/games`)** — routed tiles and `GameHost`. Touch. Unchanged.
+**Kiosk (`/piano/games`)** — routed tiles and `GameHost`. Touch.
 
 **Office screen (`PianoVisualizer`)** — the **note launcher**, in
 `game-platform/launcher/`. Strike the lowest and highest keys of the board
-together and a launcher opens; strike one white key between middle C and D5 to
+together and a launcher opens; strike one white key between middle C and E5 to
 launch that game. Launcher input is controller input and intentionally bypasses
 assessment.
 
-This replaced nine per-game two-note combos in August 2026. One combo per game
-was more than anyone could hold in their head, and every new game burned
-another chord.
+One launcher rather than one chord per game: nobody can hold ten chords in their
+head, and every new game would use up another.
 
 | Mechanism | Details |
 |-----------|---------|
-| Open / close | Lowest + highest key (`[21, 108]`) held within 300ms, tapped. The same press toggles it shut. |
-| Select | A white key C4–D5 — `[60, 62, 64, 65, 67, 69, 71, 72, 74]`. Notes outside the map are ignored, so you can noodle over an open menu. Lowest wins if several land at once. |
+| Open / close | The lowest and highest keys of the configured board (`comboForKeyboard.js`), held within 300ms, tapped. The same press toggles it shut. A game with `ownsEdgeHold` (Sheet Music) keeps that press for its own menu. |
+| Select | A white key C4–E5 — `[60, 62, 64, 65, 67, 69, 71, 72, 74, 76]`. Notes outside the map are ignored, so you can noodle over an open menu. Lowest wins if several land at once. |
 | Quit to free-play | Hold the same combo ~2s. A brass ring fills while you hold. |
 | Auto-close | 30s, **absolute from open** — playing does not extend it. Noodling with the menu up *is* the "never mind" signal. |
 | Dismissal | Timeout, escape and combo-tap all restore whatever was running. **Only hold-to-quit ends a game** — an accidental combo mid-Tetris must not cost you the game. |
 | Initial activation | The embedding screen may still pass an `initialGame` id. |
 
 **Which games appear:** the **registry** (`gameRegistry.js`), in registry order,
-filtered to `status: 'released'`. Unreleased games are omitted entirely rather
+filtered to `status: 'released'` and without `officeHidden` entries (Chess with a friend). Unreleased games are omitted entirely rather
 than greyed — a key that does nothing is worse than a key that isn't there,
 because the player can't tell a dead tile from a missed note.
 
-This is a change of source. Activation used to iterate the `games:` **config**
-map, which listed only five games, so `chess`, `connect-four` and `checkers`
-were unreachable from the office screen despite being registered. They are
-reachable now. `piano.yml`'s `games:` map still supplies each game's per-game
-settings (passed through as `gameConfig`); it no longer decides what exists.
+`piano.yml`'s `games:` map supplies each game's settings (passed through as
+`gameConfig`); it does not decide which games exist, and no `activation:` block
+is read from it.
 
-**There is no `activation:` config any more.** The old per-game
-`activation.notes` / `window_ms` blocks are gone; nothing reads them.
-
-**Practice entries.** A registry entry with `practice: true` (today only `'sheet-music'`, last, on
+**Practice entries.** A registry entry with `practice: true` (only `'sheet-music'`, on
 D5) is not a game: it stays on the launcher when games are off for the player or locked by school,
 and the tablet's Games picker leaves it out (the tablet has its own Sheet Music mode). With games off
 or locked the launcher draws every key in its place, the games greyed under a lock with one line
 saying why, and only practice keys answer; the full-screen "Games are off / locked" panel appears
 only when nothing is left to offer. See `sheet-music-player.md`, Office screen.
 
-**Adding a tenth released game** overflows the nine keys (all nine are in use since Sheet Music). `buildLauncherSlots`
-drops the excess and logs `launcher.slots-overflow` (warn) naming what it
-dropped — it never truncates silently. Widen `LAUNCHER_NOTES` in
+**Adding an eleventh entry** overflows the ten keys (all ten are in use; 2048 is on E5). `buildLauncherSlots`
+drops the excess and logs `launcher.slots-overflow` (warn) naming what it dropped. Widen `LAUNCHER_NOTES` in
 `game-platform/launcher/launcherNotes.js` when that day comes.
 
 **Module layout:**
@@ -273,7 +265,7 @@ PianoVisualizer is a pure layout composition component. It does not contain game
 - **Launcher open:** `NoteLauncher` over the top; the view underneath keeps running
 - **Registry game active:** Lazy-loaded `replace` component rendered fullscreen inside a
   `GameBoundary`; receives `activeNotes`, `noteHistory`, `gameConfig`, and `onDeactivate`.
-  The boundary matters — without it a throw inside any game blanked the whole office screen.
+  The boundary matters: without it a throw inside any game blanks the whole office screen.
 
 ---
 
@@ -281,21 +273,25 @@ PianoVisualizer is a pure layout composition component. It does not contain game
 
 **File:** `gameRegistry.js`
 
-Maps game IDs to their component loaders, layout modes, and lazy React components.
+Maps game IDs to their label, icon, status, family, host flags and lazy components:
 
-```js
-{
-  'card-game':     { layout: 'replace', LazyComponent },
-  'space-invaders':{ layout: 'replace', LazyComponent },
-  tetris:          { layout: 'replace', LazyComponent },
-  flashcards:      { layout: 'replace', LazyComponent },
-  hero:            { layout: 'replace', LazyComponent },
-  'side-scroller': { layout: 'replace', LazyComponent },
-  chess:           { layout: 'replace', LazyComponent },
-  'connect-four':  { layout: 'replace', LazyComponent },
-  checkers:         { layout: 'replace', LazyComponent },
-}
-```
+| Id | Label | Family | Flags |
+|---|---|---|---|
+| `card-game` | Battle Stadium | `external-runtime` | `status: preview`, `menuHidden` |
+| `space-invaders` | Space Invaders | `note-stream` | `exerciseGate` |
+| `tetris` | Tetris | `bound-action` | `exerciseGate` |
+| `flashcards` | Flashcards | `prompt-response` | `exerciseGate` |
+| `hero` | Piano Hero | `note-stream` | `exerciseGate` |
+| `side-scroller` | Side Scroller | `bound-action` | `exerciseGate` |
+| `chess` | Piano Chess | `addressed-board` | `exerciseGate` |
+| `connect-four` | Connect Four | `addressed-board` | `exerciseGate` |
+| `checkers` | Piano Checkers | `addressed-board` | `exerciseGate` |
+| `sheet-music` | Sheet Music | `practice` | `practice`, `ownsEdgeHold` |
+| `tiles-2048` | 2048 | `bound-action` | `exerciseGate`, `showsGameBudget` |
+| `chess-live` | Chess with a friend | `addressed-board` | `exerciseGate`, `gateAs: chess`, `officeHidden` |
+
+Order matters: it is the launcher's key order. `exerciseGate` puts the configured
+match boundary in front of the game on every host.
 
 Every current game uses `replace` and has a `LazyComponent` entry used by the
 kiosk host and standalone visualizer inside a Suspense boundary. Native games
@@ -341,11 +337,11 @@ PianoTetris
 
 ```
 IDLE ──[startGame()]──▶ STARTING ──[3-2-1-GO]──▶ PLAYING ──[blocked spawn]──▶ GAME_OVER
- ▲                                                                               │
- └───────────────────────────────[5s display]─────────────────────────────────────┘
+                            ▲                                                    │
+                            └──────────────[any key: play again]─────────────────┘
 ```
 
-PianoTetris uses `useAutoGameLifecycle` for mount auto-start and auto-deactivate on game-over.
+PianoTetris uses `useAutoGameLifecycle` to start on mount. The game-over screen stays until a key starts a new game (`useAnyKeyToContinue`) or the player leaves.
 
 **`useTetrisGame` returns:**
 - `phase` — `IDLE | STARTING | PLAYING | GAME_OVER`
@@ -459,7 +455,7 @@ Two-layer SVG approach for full-width staff lines:
 
 | File | Framework | Coverage |
 |------|-----------|----------|
-| `tetrisEngine.test.js` | Vitest | 70+ tests: board, collision, rotation, scoring, bags |
+| `tetrisEngine.test.js` | Vitest | board, collision, rotation, scoring, bags |
 | `useStaffMatching.test.js` | Vitest | Target generation, match detection, repeat timing |
 
 **Debug hook (localhost):** `window.__TETRIS_DEBUG__` exposes full game state for inspection.
@@ -540,7 +536,7 @@ orbs; the Game Over card follows about two seconds later.
 
 `theme.sounds` maps game events — `jump`, `duck`, `shoot`, `hit`, `death`,
 `dodge`, `levelup`, `gameover`, `start` — to files. A `/media/...` path is served
-through the media proxy, and an unset event is silent. The household config
+through the media proxy, and an unset event plays nothing. The household config
 points jump, hit, shoot and death at `media/audio/sfx/side-scroller/`, so
 replacing a file there changes the sound with no config change.
 
@@ -584,14 +580,14 @@ The chord card face has three stacked elements: a grand staff that starts **empt
 | `PianoFlashcards/components/LevelPicker.jsx` | Modal level menu (jump to any level) |
 | `PianoFlashcards/useFlashcardGame.test.js` | Hook tests: rearm guard, wrong-bass miss, level select |
 
-PianoFlashcards uses `useAutoGameLifecycle` for mount auto-start and auto-deactivate on completion.
+PianoFlashcards uses `useAutoGameLifecycle` to start on mount.
 
 ### Game State Machine
 
 ```
-IDLE ──[startGame()]──▶ PLAYING ──[level 8 threshold]──▶ COMPLETE
- ▲                                                           │
- └──────────────────────[5s display]─────────────────────────┘
+IDLE ──[startGame()]──▶ PLAYING ──[last level's threshold]──▶ COMPLETE
+                           ▲                                      │
+                           └────────[any key: play again]─────────┘
 ```
 
 **`useFlashcardGame(activeNotes, config, currentUser)` returns:**
@@ -618,7 +614,7 @@ Tapping the level block (left stats column) opens the **LevelPicker** — a moda
 games:
   flashcards:
     user_start_levels:
-      kckern: "Just C"
+      <learnerId>: "Just C"
 ```
 
 ### Match Evaluation
@@ -687,8 +683,8 @@ Quality vocabulary (`CHORD_QUALITIES`): major ``, minor `m`, diminished `°`, au
 
 | File | Framework | Coverage |
 |------|-----------|----------|
-| `flashcardEngine.test.js` | Vitest | 35 tests: card generation (staff + chord, roots filter), match evaluation (both types), miss reasons, voicing, start-level resolution |
-| `useFlashcardGame.test.js` | Vitest | 5 tests: per-user start, scoring, wrong-bass miss, carryover rearm guard, level select |
+| `flashcardEngine.test.js` | Vitest | card generation (staff + chord, roots filter), match evaluation (both types), miss reasons, voicing, start-level resolution |
+| `useFlashcardGame.test.js` | Vitest | per-user start, scoring, wrong-bass miss, carryover rearm guard, level select |
 
 ---
 
@@ -755,12 +751,12 @@ Chess played by chords: every square is a chord (file = root, rank = quality), a
 is the two chords that perform it, played in order. Nothing is pointer-driven — the
 instrument is the controller.
 
-### An unfinished game belongs to one screen
+### An unfinished game is held by the server
 
-The live match is a checkpointed session in **that browser's** localStorage, indexed by
-`gaming:piano-chess:active:<user>` — not on the server. A reload hands the board back;
-another screen never sees it. A game left on the office display and a game left on the
-tablet are two different games, and choosing chess on either resumes that screen's own.
+The server holds a signed-in player's unfinished game, so another screen can pick it up. The
+browser's own checkpoint (`gaming:piano-chess:active:<user>`) is a fast path for a reload. The
+resume rules, including the 6-hour window for the local copy, are in
+[chess.md](chess.md#resuming-a-game-the-server-holds-it). A guest's game stays on its screen.
 
 **Only indexed sessions survive.** Every board game (chess, checkers, Connect Four) writes a
 snapshot and a journal per session. When a game starts, `reclaimCheckpoints`
@@ -768,32 +764,26 @@ snapshot and a journal per session. When a game starts, `reclaimCheckpoints`
 session in that game's namespace that no `<ns>:active:<user>` key names. Every user's index
 counts, since one screen serves the household. A write that still hits the browser's quota
 sweeps the same way and retries once. Logged as
-`gaming.checkpoints.reclaimed {namespace, cause: startup|quota, removed, kept}`. Before
-2026-10-23 nothing was ever removed: the office screen filled up and every chess move died
-`authority-move-failed … exceeded the quota`.
-
-**Resume window: 6 hours since the last move** (`RESUME_MAX_IDLE_MS` in
-`useChessAuthority.js`). Past it the session is discarded and a fresh board starts,
-logged as `chess.resume.stale-discarded {userId, idleMs, plies}`. Before 2026-09-27 there
-was no window: a month-old office game came back to a child who had just left a
-different one on the tablet.
+`gaming.checkpoints.reclaimed {namespace, cause: startup|quota, removed, kept}`. Without the
+sweep a screen fills up and every move fails with `authority-move-failed … exceeded the quota`.
 
 **The clock counts only open-board time.** It is derived from move timestamps
 (`chessClock.js`), and a resumed game's gap is measured from when the board reopened,
 not from the last move before it — otherwise the side to move carries every hour the
-game sat closed (739 on 2026-09-27).
+game sat closed.
 
 ### Opponent: server engine with a local fallback
 
-The opponent is served by the backend — a Stockfish WASM engine behind
-`POST /api/v1/piano-games/chess/move` — with the bundled heuristic engine as a local fallback. Every
+The opponent is served by the backend behind `POST /api/v1/piano-games/chess/move` (a home-grown
+engine for the lower ladder levels, Stockfish WASM for the upper ones; see
+[chess.md](chess.md#the-two-tiers)) with the bundled heuristic engine as a local fallback. Every
 request carries the position, the active rung, the ladder level, and a per-game id; on any transport or
 engine failure the client falls back to the bundled engine so the game never blocks on
-the network. The reply is delayed by `opponent_delay_ms` so it reads as a reply, not a
-flicker. The server logs `chess.move.requested` with both the requested and effective
+the network. The reply lands no sooner than `opponent_delay_ms` (1200 ms when unset) after the player's move, so it
+reads as a reply. The server logs `chess.move.requested` with both the requested and effective
 opponent, and each engine result logs its exact skill/Elo and think-time. Both game
-records preserve that effective opponent snapshot, so a roster label can never be
-mistaken for a different engine strength again.
+records preserve that effective opponent snapshot, so a roster label is never
+mistaken for a different engine strength.
 
 ### The config pair
 
@@ -808,38 +798,21 @@ override:
 `GET /api/v1/piano-games/chess/config?user={id}` serves the merge; `PUT` the same path writes a
 sparse patch into the user's own layer only. Guests never reach the per-user endpoints —
 their changes apply for the session and evaporate. Scalar keys and the `rungs` ladder
-replace wholesale (a half-merged ladder is never what anyone means); only the `feedback`
-block merges key-by-key.
+replace wholesale (a half-merged ladder is never what anyone means); the `feedback`,
+`personality` and `addressing` blocks merge key-by-key.
 
 ### The ladder
 
-`rungs` is an ordered list of opponent strengths. Each rung sets either `skill`
-(Stockfish Skill Level 0–20 — the engine plays full strength then intentionally errs,
-more at low values) or `elo` (UCI_LimitStrength targeting a rating), plus `movetime_ms`.
-The shipped ladder:
+Strength comes from the opponent ladder in [chess.md](chess.md#the-opponent-ladder). The older
+`rungs` list (`first-moves`, `learner`, `steady`, `sharp`, `ruthless`, each with a `skill` or `elo`
+and a `movetime_ms`) is used only when a move carries no ladder level. `default_rung` names its
+starting rung; an unknown id resolves to the middle of the list.
 
-| Rung | Strength |
-|------|----------|
-| `first-moves` | skill 0 |
-| `learner` | skill 3 |
-| `steady` | skill 8 |
-| `sharp` | skill 14 |
-| `ruthless` | elo 1800 |
+### The screen
 
-`default_rung` names the rung a game starts on. An unknown rung id resolves to the
-middle of the ladder rather than failing.
-
-### The two-zone screen
-
-The screen is two zones. The **game zone** holds the board and one rail: the shared
-context rail (the way back), whose turn it is, the active rung, the prompt line, the
-cancel / play-again button, the move log, and captured material. The **instrument
-zone** sits below: a chord-name plaque (eyebrow "Playing") that names whatever is
-sounding even when it is not a square, the chess read-out saying what the game heard
-and which square it points to, and the keyboard itself with note labels. The plaque
-lingers half a second after release — a move commits on release, so it confirms what
-was just played. Nothing on the screen sizes itself off viewport units: the kiosk is
-laid out at a fixed design size and scaled, so everything measures its own container.
+The zones, what each shows, and why there is no move log are in
+[chess.md](chess.md#where-the-stories-are-answered). Nothing on the screen sizes itself off viewport
+units: the kiosk is laid out at a fixed design size and scaled, so everything measures its own container.
 
 ### The board's four channels
 
@@ -867,16 +840,16 @@ puts the piece back.
 The square whose piece is in the air wears an animated marching-ants border — a child
 element, not the square's `::before`, which the best-move ring already owns (the piece
 in hand can also be the engine's suggestion). While a piece is held, exploring is never
-punished: a chord for an unreachable square hovers silently rather than flashing a
-refusal.
+punished: a chord for an unreachable square only hovers, with no
+refusal flash.
 
 ### Destination labels
 
 The moment a piece is picked up, every square it can legally reach prints the chord
 that addresses it in a corner badge — the answer to the question the pick-up just
 asked. Without them the player must read a root off one rim, a quality off the other,
-and intersect them mentally while holding a piece; in a real session that produced
-zero completed moves. The corner placement (with a stacking level above the piece
+and intersect them mentally while holding a piece; in a real session that led to
+no completed moves. The corner placement (with a stacking level above the piece
 artwork) keeps the badge clear of the occupant on capture squares, and the badge sizes
 itself off the board's own size token, never the viewport.
 
@@ -908,8 +881,8 @@ nothing).
 - **Three adjacent semitones** — show legal moves: the destinations of the piece being
   held, or which pieces can move when none is held.
 - **Four adjacent semitones** — ring the best move on its origin and destination. The
-  server is asked at full strength (`ruthless`) regardless of the rung being played — a
-  hint only as strong as a beginner's opponent is not a hint.
+  server is asked through `/analyze`, always at full strength: a hint only as strong as a
+  beginner's opponent is not a hint.
 
 A recognised cluster is never chord input: narrowing is suppressed while it is down,
 and its release neither commits a move nor draws a refusal. The gesture is
@@ -941,13 +914,14 @@ announced (the red flash on the refused square, the sentence saying what was wro
 reachable squares. All live in YAML only, default on, and turn off only on explicit
 `false`. The YAML is snake_case; the translation to the component's camelCase cue
 flags happens in one place and nowhere else. A stale `hint_level` in a saved override
-is ignored — it selects behaviour that no longer exists.
+is ignored.
 
 ### In-game settings
 
 The Settings button on the rail opens a panel of discrete tap targets (no sliders): the
-rung ladder, the chord-map shuffle, the destination-label toggle (Show chords / Hide
-chords), and the opponent delay (300/700/1200 ms). Every tap
+fallback `rungs` when configured, the addressing rung and "stay here" switch, the vocabulary, the
+chord-map shuffle, the destination-label toggle, sound, and how fast the opponent replies (Quick /
+Normal / Thoughtful: 300 / 700 / 1200 ms). Every tap
 applies immediately and, for a signed-in player, saves a sparse patch to their own
 override layer. The shuffle toggle takes effect on the next game — the chord map is
 dealt when a game is created, and a mid-game re-deal would rearrange the board under
@@ -991,13 +965,13 @@ IDLE ──[startGame()]──▶ STARTING ──[3-2-1-GO]──▶ PLAYING
                                    LEVEL_COMPLETE LEVEL_FAILED VICTORY
                                           │         │          │
                                           ▼         ▼          ▼
-                                      [next level] [retry/    [8s → IDLE]
-                                                    exit]
+                                      [next level] [retry/    [stays until
+                                                    stays]     a key or leave]
 ```
 
 **Failure modes:**
 - `max_misses` exceeded → retry same level (3s banner)
-- `health` depleted → exit game entirely (3s banner)
+- `health` depleted → the run ends; the result stays until a key starts again or the player leaves
 
 ### Space Invaders Engine
 
@@ -1024,9 +998,6 @@ Space Invaders config lives under `games.space-invaders` in `piano.yml`:
 ```yaml
 games:
   space-invaders:
-    activation:
-      notes: [30, 102]
-      window_ms: 300
     timing:
       perfect_ms: 80
       good_ms: 200
@@ -1064,7 +1035,7 @@ games:
 - Correct hit: +1 health (capped at 28)
 - Wrong press: escalating penalty (1st=1, 2nd=3, 3rd=5, 4th+=7 per streak)
 - Correct hit resets wrong streak to 0
-- Health reaching 0 exits the game entirely
+- Health reaching 0 ends the run
 
 ---
 
@@ -1095,9 +1066,6 @@ games:
 | Export | Used By |
 |--------|---------|
 | `isComboHeld(activeNotes, comboNotes, windowMs)` | useNoteLauncher |
-
-Was `isActivationComboHeld` inside `spaceInvadersEngine.js` until the launcher
-needed it too — a shared input predicate does not belong inside one game.
 
 ### game-platform/launcher/
 
@@ -1148,12 +1116,10 @@ Tracks piano session duration. Starts timing when the first note is played and u
 
 **File:** `useAutoGameLifecycle.js`
 
-Shared lifecycle hook used by fullscreen games (Tetris, Flashcards). Handles two behaviors:
+Shared lifecycle hook used by Tetris, Flashcards, Space Invaders, Side Scroller and 2048. Handles two behaviors:
 
 1. **Auto-start on mount:** If the game phase is `IDLE` when the component mounts, calls `startGame()` immediately.
-2. **Auto-deactivate:** When phase transitions from a non-IDLE state back to `IDLE` (e.g., after game-over display), calls `onDeactivate()` to exit the game.
-
-Used by `PianoTetris` and `PianoFlashcards` to avoid duplicating mount/exit logic.
+2. **Auto-deactivate:** When phase transitions from a non-IDLE state back to `IDLE`, calls `onDeactivate()` to exit the game.
 
 ---
 

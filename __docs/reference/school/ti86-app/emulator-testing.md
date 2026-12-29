@@ -22,8 +22,7 @@ that directory after each run.
 ## Exact-release scenario harness
 
 The scenario harness boots the calculator's owned ROM, provisions every file
-from one `complete-install.json`—including the learner roster and canonical
-`DSPROG` progress projection—through MAME's emulated Grey Graph Link, then
+from one `complete-install.json` through MAME's emulated Grey Graph Link, then
 launches the transferred `ASCHL` BASIC entry point through TI-OS's Program
 menu. It drives F1-F5, arrows, ENTER, EXIT, CLEAR, and ON through MAME's
 actual TI-86 key matrix and captures the complete 128x64 framebuffer after
@@ -44,95 +43,40 @@ node __app_modules/learning/school/services/ti86-app/tools/ti86-mame-scenario-ha
 Editable flows live in `testing/mame-scenarios.yml`. PNGs and a digest-bearing
 JSON report are written below `dist/mame-scenarios/`. A complete scenario run
 is now required before transferring a new SchoolCalc release to hardware.
-The high-coverage cold/warm startup, profile, Catalog, and content-path matrix
-is maintained in [`cli-test-plan.md`](./cli-test-plan.md).
+The test matrix is in [`cli-test-plan.md`](./cli-test-plan.md).
 
-### Latest exact-release evidence
+`testing/mame-scenarios.yml` covers the default v1 route: cold launch into
+Enter Code, an unknown code's relay request, a resolved code's prescription, the
+AGAIN and HARD card spacing, the blank F2, pause and resume, study → quiz →
+queued result → QR, a completed code reopening its result, and proof that the
+inactive routes cannot be reached. Every scenario after the first needs the
+matching `SCSP`/`SCP1`/`SCL1` fixture provisioned first.
 
-Release `caacecbbb8b6` has seven retained exact CLI UX cases against the owned
-TI-86 1.4 ROM. The self-contained evidence lives in
-[`testing/cli-cases`](../../../../__app_modules/learning/school/services/ti86-app/testing/cli-cases/): each transfers the complete
-23-variable release, launches `ASCHL`, records ordered keypad input, and
-captures the actual 128×64 LCD. It covers first boot, learner-named Progress,
-a seven-page Notes reader through `END`, Math `MARK` receipt extraction,
-History `LATER` pending work, the six-question Creature assessment, and a
-nonzero Science route with compact context title, full `REMOVE` rail, and safe
-Cancel. The compact `0` and `O` glyphs are distinct; transcripts must never
-use ambiguity markers for numeric values.
-
-### Incremental Catalog-transition evidence
-
-On 2026-08-03, release `5055ef0944b1` passed the exact owned-ROM
-`catalog-lesson-flow` scenario after adding the Catalog's short local
-`.` → `..` → `...` interstitial. The route reached the reader through every
-forward hierarchy level and returned safely to the lesson list. This is a
-focused regression result, not a claim that the other four named scenarios
-were rerun for that release.
-
-### Inline-assessment evidence
-
-On 2026-08-03, release `56ac632a8a5f` passed the owned-ROM,
-virtual-Graph-Link `creature-identification-quiz` scenario. It captures the
-full generic route for Learner1: Arts & Culture → auto-collapsed Course/Unit/
-Lesson → Modules → all six locally scored questions → durable offline result
-→ Version-5/M QR presenter. Each normal question shows its compact prompt and
-labelled `A)`–`D)` choices in the same body, with the answer letters on F1–F4;
-there is no intermediate `ANS` state. The 25 captured PNG/ASCII frames and
-report are in the scenario output directory selected for that run.
-
-On 2026-08-03, the exact-release CLI independently completed the six-question
-Creature flow for bundle `fc89608f8385`: fresh picker → Learner1 → Arts & Culture
-→ one-transition Course/Unit/Lesson collapse → Creature Identification → Q1–Q6
-→ locally queued result → Version-5/M result QR → `MARK`/`LATER`. The real
-TI-OS/MAME transcript contains every authored prompt and answer—including
-`DRAGONAIR`, `DRAGONITE`, `GYARADOS`, and `BAGON`—and contains no `CONTENT
-UNAVAILABLE` screen. This also proves the text-first CLI decoder order against
-the actual crowded compact assessment framebuffer.
-
-### Cross-surface continuation-code evidence
-
-On 2026-08-04, complete 24-variable release `7f9e19d5a4be` passed the owned
-TI-86 1.4 exact CLI route from a real TI-OS `ASCHL` launch: first boot → Learner1
-→ Subjects → Home → `CODE` → typed `123456` → Creature Identification Q1/6.
-`123456` is the deliberately reversible pairing of Learner3's configured stable
-slot and the authored Creature module route `098765`; the installed `SCCO`
-index resolves it locally before the normal learning runtime receives the
-target. The captured LCD proves each numeral, the `CODE` screen, and the
-question-and-choice surface. This is device-local navigation evidence, not a
-claim that the six digits authenticate a learner or that an external surface
-has uploaded progress.
+The retained cases in
+[`testing/cli-cases`](../../../../__app_modules/learning/school/services/ti86-app/testing/cli-cases/)
+exercise the v0 profile, Subject and Catalog routes, which the default v1
+installation leaves out. They are not acceptance evidence for v1.
 
 ### Timing is part of the protocol
 
 A full starter release takes about 85 seconds to traverse the emulated Graph
-Link. After `ASCHL` starts, SCHLCALC independently verifies nine installed
-SCX1 runtime envelopes before it renders the learner picker; allow 1,200
-emulated frames (about 20 seconds) before treating the retained LCD as a
-failure. Selecting a learner and entering a child runtime each perform a
-durable state handoff, so named scenarios give those transitions 300 frames.
+Link. After `ASCHL` starts, SCHLCALC checks the installed SCX1 runtime
+envelopes before it draws its first screen; allow 1,200 emulated frames (about
+20 seconds) before treating the retained LCD as a failure. Entering a child
+runtime performs a durable state handoff, so give that transition 300 frames.
 The harness emits a five-second transfer-progress line and a 300-frame
 heartbeat, making expected validation work distinguishable from a stalled
 transport or a failed runtime.
 
 Named scenarios can additionally require decoded authored text or a semantic
 control on a captured LCD frame. This keeps a wrong-but-different page from
-passing a route solely because its pixels changed; for example, the current
-acceptance flow requires the `FIND TEN PERCENT` reader page, a quiz prompt and
-its choices, the offline-result notice, the Version-5/M QR surface and its
-MARK/LATER rail, and the selected learner's `My Progress` projection. It also proves that EXIT from a
-child Catalog route returns to SchoolCalc Home; ordinary EXIT/CLEAR may not
-leak across that runtime boundary or quit the app, while `2nd` + EXIT is the
-intentional OS-return gesture.
+passing a route solely because its pixels changed.
 
-The `contrast-chord` scenario specifies the shared keypad boundary: it presses
-and releases `2nd`, then holds UP, requires a new write to the TI-86 contrast
-port, and requires the selected profile bitmap to remain unchanged. A following
-plain UP must move the profile cursor. This is how contrast support is tested
-without treating the analog LCD level itself as framebuffer pixels. The owned
-v1.4 MAME run currently renders the SCX1 child but does not deliver scripted
-key fields to its direct matrix loop, so it is not accepted as final evidence
-for this path. Record a successful physical-rung result before declaring the
-contrast change hardware-proven.
+Every runtime shares one keypad boundary for contrast: `2nd` then a held UP or
+DOWN writes the TI-86 contrast port and must leave the framebuffer unchanged.
+The owned v1.4 MAME run does not deliver scripted key fields to a child
+runtime's direct matrix loop, so emulation is not evidence for this path. Prove
+it on a physical calculator.
 
 ## Interactive exact-release CLI
 
@@ -152,15 +96,15 @@ node tools/cli/ti86.cli.mjs \
   --bundle __app_modules/learning/school/services/ti86-app/dist/install-ti86a-RELEASE \
   --rom /secure/path/calculator-a.rom \
   --load ASCHL --wait 1200 \
-  --keys UP,ENTER --wait 300 \
-  --key ENTER --wait 120 \
+  --keys 0,0,1,2,3,4 --wait 120 \
+  --key F1 --wait 600 \
   --screens each --screen hybrid \
   --output /private/tmp/schoolcalc-transcript.txt
 ```
 
 `--load ASCHL` always uses the real TI-OS Program menu. The first post-load
 wait is intentional: the shell checks all installed runtime envelopes and
-checksums before presenting its profile picker. The tool can transfer a
+checksums before presenting Enter Code. The tool can transfer a
 diagnostic subset with `--transfer NAME,NAME`; ordinary release proof must
 omit that flag and transfer the complete manifest.
 
@@ -210,17 +154,12 @@ The required testing ladder is:
    calculator LCD/keys, and real-cable behavior.
 
 The emulator gate is therefore the inner development loop; it does not claim
-to prove USB hardware, physical link timing, battery-backed RAM, or the future
-ESP relay.
+to prove USB hardware, physical link timing, battery-backed RAM, or the ESP
+relay.
 
 ## Scope still required
 
-The current gate proves full-link launch; learner selection and reopening;
-the learner-scoped My Progress view; Subject → Module traversal through
-single-option Course/Unit/installed-Lesson collapse; an installed reader page; a three-question
-named-learner assessment; durable offline result presentation; and the fixed
-Version-5/M QR surface. Subsequent
-emulator fixtures must add:
+Further emulator fixtures must add:
 
 - UP, DOWN, LEFT, RIGHT and F1–F5 navigation paths;
 - framebuffer snapshots and pixel comparisons for every runtime component;

@@ -6,7 +6,7 @@ How scroll batches are assembled from raw source data to rendered cards — cove
 
 ## Overview
 
-When a user scrolls the feed, a `GET /api/v1/feed/scroll` request triggers a multi-stage pipeline that produces a batch of mixed-content items. The pipeline is split across six services, each with a single responsibility:
+When a user scrolls the feed, a scroll session request triggers a multi-stage pipeline that produces a batch of mixed-content items. The pipeline is split across six services, each with a single responsibility:
 
 | Service | Responsibility |
 |---------|---------------|
@@ -31,7 +31,7 @@ GET /api/v1/feed/scroll/sessions/:sessionId?cursor=...&limit=...&focus=...&filte
         │  tier/source/ │  (4-layer chain)
         │  query/alias  │
         └───────┬───────┘
-                │ yes → #getFilteredBatch() → bypass assembly → return
+                │ yes → #getFilteredBatch() → no tier assembly, spacing applied → return
                 │ no
                 ▼
         ┌───────┴───────┐
@@ -53,7 +53,8 @@ GET /api/v1/feed/scroll/sessions/:sessionId?cursor=...&limit=...&focus=...&filte
                 ▼
         ┌───────┴──────────────┐
         │  Source filter mode?  │  (?source=reddit,komga)
-        │  Skip tier assembly  │
+        │  Skip tier assembly, │
+        │  spacing applied     │
         └───────┬──────────────┘
                 │ no
                 ▼
@@ -70,9 +71,6 @@ GET /api/v1/feed/scroll/sessions/:sessionId?cursor=...&limit=...&focus=...&filte
                 │
                 ▼
      Padding pass (fill short batches from padding sources)
-                │
-                ▼
-     Image dimension probe (parallel HEAD requests)
                 │
                 ▼
      FeedPoolManager.markSeen() → triggers proactive refill
@@ -121,8 +119,8 @@ On first request, all query configs are dispatched in parallel via `Promise.allS
 Query configs (household + user merged)
     │
     ├── reddit.yml    → RedditFeedAdapter.fetchPage()     → { items, cursor: "t3_abc" }
-    ├── news.yml      → FreshRSS built-in handler          → { items, cursor: "cont123" }
-    ├── headlines.yml  → Headlines built-in handler         → { items, cursor: "30" }
+    ├── news.yml      → FreshRSSSourceAdapter.fetchPage()  → { items, cursor: "cont123" }
+    ├── headlines.yml → HeadlineFeedAdapter.fetchPage()    → { items, cursor: "30" }
     ├── photos.yml    → ImmichFeedAdapter.fetchPage()      → { items, cursor: null }
     ├── weather.yml   → WeatherFeedAdapter.fetchPage()     → { items, cursor: null }
     └── ...
@@ -146,9 +144,10 @@ Source adapters implement `IFeedSourceAdapter.fetchPage(query, username, { curso
 
 | Adapter | Cursor Type | Mechanism |
 |---------|-------------|-----------|
-| `FreshRSSFeedAdapter` | GReader `continuation` token | Passed as `continuation` param to GReader API |
+| `FreshRSSSourceAdapter` | GReader `continuation` token | Passed as `continuation` param to GReader API |
 | `RedditFeedAdapter` | Reddit `after` fullname | Passed as `after=` query param to Reddit JSON API |
 | `GoogleNewsFeedAdapter` | Integer offset | Re-fetches all topics, slices at offset (RSS has no native pagination) |
+| `HeadlineFeedAdapter` | Integer offset | Slices the list at the offset |
 | All others | `null` (no pagination) | Base class default returns `cursor: null` |
 
 The base class `IFeedSourceAdapter.fetchPage()` delegates to `fetchItems()` by default, returning `cursor: null`. Adapters override only if they support pagination.
@@ -180,7 +179,7 @@ If `getPool()` is called when the pool is empty but sources remain, it **awaits*
 
 ### Explicit Exhaustion
 
-When all sources are exhausted and no unseen items remain, `hasMore` becomes `false` and the API returns `caughtUp: true`. Seen content is never silently recycled. The frontend offers explicit **Refresh sources** and **Browse history** actions.
+When all sources are exhausted and no unseen items remain, `hasMore` becomes `false` and the API returns `caughtUp: true`. A short batch stays short. The one exception is the padding pass, which can pick an item the session has already served. The frontend offers explicit **Refresh sources** and **Browse history** actions.
 
 ---
 
@@ -326,17 +325,17 @@ Items from the pool are assembled into a batch using a four-tier system. Each qu
 decayFactor = 0.5 ^ ((batchNumber - 1) / halfLife)
 ```
 
-Config key: `wire_decay_half_life` (default: 2 batches)
+Config key: `wire_decay_half_life` (default: 4 batches)
 
-| Batch | halfLife=2 | halfLife=5 |
+| Batch | halfLife=2 | halfLife=4 |
 |-------|-----------|-----------|
 | 1 | 100% | 100% |
-| 2 | 71% | 87% |
-| 3 | 50% | 76% |
-| 4 | 35% | 66% |
-| 5 | 25% | 57% |
-| 6 | 18% | 50% |
-| 10 | 3% | 28% |
+| 2 | 71% | 84% |
+| 3 | 50% | 71% |
+| 4 | 35% | 59% |
+| 5 | 25% | 50% |
+| 6 | 18% | 42% |
+| 10 | 4% | 21% |
 
 This creates a "news first, personal later" experience: early batches show breaking headlines and external content, while extended scrolling transitions to photos, journal entries, health data, and reading material.
 
@@ -363,7 +362,7 @@ scroll:
   wire_decay_half_life: 4   # wire halves every 4 batches (default)
 ```
 
-Set to `0` or omit to disable decay (wire allocation stays constant).
+Set it to `0` to disable decay, so the wire allocation stays constant. Leaving it out gives the default of 4.
 
 #### Step 5 — Within-Tier Selection
 
@@ -407,7 +406,7 @@ Source cap fields: `max` (flex format) or `max_per_batch` (legacy).
 
 **5e. Unseen Preference**
 
-Items tagged with `_seen: true` (from recycled pool) are deprioritized but retained as fallback:
+Items tagged with `_seen: true` go last. Tiers that filter on `recently_shown` have already dropped them:
 
 ```
 [unseen items (sorted), seen items (sorted)]
@@ -507,7 +506,7 @@ Subsource key is derived from: `item.meta.subreddit || item.meta.sourceId || ite
 
 ## Stage 5: Padding and Finalization (FeedAssemblyService)
 
-After tier assembly and spacing, `FeedAssemblyService` runs three fill passes:
+After tier assembly and spacing, `FeedAssemblyService` fills a short batch and records it:
 
 ### Padding Pass
 
@@ -516,9 +515,9 @@ After tier assembly and spacing, `FeedAssemblyService` runs three fill passes:
 3. Fisher-Yates shuffle the padding items
 4. Append to fill remaining slots
 
-Short batches are valid. The application does not duplicate content or block a list response on remote image-dimension probes.
+Short batches are valid.
 
-Before ordinary tier selection, account source preferences are applied. `mute` removes a top-level source from the available pool; within a tier, stable ranking moves `more` sources ahead and `less` sources behind while preserving the configured sort within each preference band. Explicit `filter` requests bypass this preference filter so a muted source remains intentionally inspectable and reversible.
+Before ordinary tier selection, account source preferences are applied. `mute` removes a top-level source from the available pool; within a tier, stable ranking moves `more` sources ahead and `less` sources behind while preserving the configured sort within each preference band. Explicit `filter` requests skip this preference filter on the server, but the browser still hides muted sources. Reset a muted source under **Aa → Adjusted sources**.
 
 ### Mark Seen & Cache
 
@@ -577,7 +576,7 @@ getItems(sourceKey, fetchFn, username)
 
 ### Background Refresh
 
-- One in-flight refresh per source (tracked by `#refreshing` Set)
+- One in-flight refresh per source (tracked by `#refreshing`, per account)
 - If a refresh is already running for a source, the stale response serves
 - On fetch error: logs warning, serves stale cache, falls back to empty array
 
@@ -592,7 +591,7 @@ Cache is persisted to `current/feed/_cache` user data path:
 
 ## Filter Mode (FeedFilterResolver)
 
-When the request includes `?filter=<expression>`, `FeedFilterResolver` resolves the expression through a 4-layer chain and the entire tier assembly pipeline is bypassed. Items are returned sorted by timestamp descending — no tier interleaving, spacing enforcement, or diversity caps.
+When the request includes `?filter=<expression>`, `FeedFilterResolver` resolves the expression through a 4-layer chain and the entire tier assembly pipeline is bypassed. Items are returned sorted by timestamp descending — no tier interleaving. The pool is read without the per-query limits and without the first-page cache. Items already served in the session are left out, and `SpacingEnforcer` still applies its caps and spacing.
 
 ### Resolution Chain
 
@@ -601,15 +600,15 @@ The expression is parsed as `prefix:rest` (split on first `:`). `rest` is comma-
 | Layer | Match Condition | Result | Example |
 |-------|----------------|--------|---------|
 | 1. Tier | `prefix` is `wire`, `library`, `scrapbook`, or `compass` | Filter pool by `item.tier` | `?filter=compass` |
-| 2. Source type | `prefix` matches a registered adapter's `sourceType` or a built-in type | Filter pool by `item.source`, optionally by subsource | `?filter=reddit:worldnews,science` |
-| 3. Query name | `prefix` matches a query config filename (sans `.yml`) | Filter pool by `item.meta.queryName` | `?filter=scripture-bom` |
-| 4. Alias | `prefix` is in the alias map | Re-resolve the alias target through layers 2-3 | `?filter=photos` → `immich` |
+| 2. Source type | `prefix` matches a registered adapter's `sourceType` | Filter pool by `item.source`, optionally by subsource | `?filter=reddit:worldnews,science` |
+| 3. Query name | `prefix` is in the resolver's query name list | Filter pool by `item.meta.queryName` | none today |
+| 4. Alias | `prefix` is in the alias map | Re-resolve the alias target through layers 2-3 | none today |
+
+Layers 3 and 4 exist in the resolver, but the composition root gives it no usable query names and an empty alias map. A query name such as `?filter=weather-home` therefore matches nothing.
+
+Layer 2 compares the adapter's `sourceType` with `item.source`. The Strava adapter is `strava` but its items are `fitness`, and Immich memories are `photo`. `?filter=fitness` and `?filter=photo` match no layer, and `?filter=strava` finds no items.
 
 If no layer matches, the filter is ignored and the normal assembly pipeline runs.
-
-### Built-in Types
-
-Three source types (`freshrss`, `headlines`, `entropy`) are handled directly by `FeedPoolManager` rather than through registered adapters. These are passed as `builtinTypes` to the resolver constructor so Layer 2 matches them correctly.
 
 ### Subsource Filtering
 
@@ -620,36 +619,38 @@ When the resolved expression includes subsources (e.g., `reddit:worldnews,scienc
 | Aspect | Normal Assembly | Filter Mode |
 |--------|----------------|-------------|
 | Tier interleaving | Yes (wire backbone + non-wire at intervals) | No |
-| Spacing enforcement | Yes (max_consecutive, min_spacing) | No |
-| Source caps (max_per_batch) | Yes | No |
+| Spacing enforcement | Yes (max_consecutive, min_spacing) | Yes |
+| Source caps (max_per_batch) | Yes | Yes, in the spacing step |
+| Per-query `limit` | Yes | No |
+| Already served items | Dropped or placed last | Dropped |
+| Muted sources | Removed | Included in the response, hidden by the browser |
 | Selection tracking | Yes (headline selection counts) | No |
 | Sort order | Per-tier strategy (timestamp, priority, random) | Always timestamp descending |
 | Padding | Yes (fills short batches) | No |
 
 ### Frontend
 
-`Scroll.jsx` reads `?filter=` from `useSearchParams()` and appends it to the API call. No UI controls in v1 — filter is set via URL only.
+`Scroll.jsx` reads `?filter=` from `useSearchParams()` and sends it with the session request. The filter chips and the source chooser set it (see [Feed Scroll Architecture](./feed-scroll-architecture.md)).
 
 ```
 /feed/scroll?filter=reddit           → all Reddit items
 /feed/scroll?filter=reddit:science   → Reddit, r/science only
 /feed/scroll?filter=compass          → all compass-tier items
-/feed/scroll?filter=scripture-bom    → items from scripture-bom.yml query
 ```
 
 ---
 
 ## Source Filter Mode
 
-When the request includes `?source=reddit,komga`, the entire tier assembly pipeline is bypassed. Items are filtered to matching sources, sorted by timestamp descending, and sliced to the limit. This mode is used for focused source browsing in the frontend.
+When the request includes `?source=reddit,komga`, tier assembly is bypassed. Unseen items of the matching sources are sorted by timestamp descending, spaced, and cut to the limit. Muted sources stay out. The browser does not use this mode.
 
-> **Note:** `?filter=` is preferred over `?source=` for new usage. `?source=` remains for backward compatibility. If both are present, `?filter=` takes precedence.
+> **Note:** Prefer `?filter=`. If both are present, `?filter=` wins.
 
 ---
 
 ## Focus Mode
 
-When the request includes `?focus=reddit:science`, the wire tier is filtered to only items matching that source and subsource. Non-wire tiers are unaffected. The `focus_mode` section of scroll config can override batch size and other parameters during focused viewing.
+When the request includes `?focus=reddit:science`, the wire tier is filtered to only items matching that source and subsource. Non-wire tiers are unaffected.
 
 ---
 
@@ -660,8 +661,7 @@ When the request includes `?focus=reddit:science`, the wire tier is filtered to 
 │  1. Start or resume a browser-tab session                         │
 │     → POST creates an isolated pool; GET can restore its snapshot │
 │     → initializePool() fetches page 1 from all sources            │
-│     → Pool: ~80-200 items across 15+ sources                     │
-│     → Batch 1 (decay factor=1.0): full wire + non-wire tiers     │
+││     → Batch 1 (decay factor=1.0): full wire + non-wire tiers     │
 └────────────────────────────────┬─────────────────────────────────┘
                                  │
 ┌────────────────────────────────▼─────────────────────────────────┐
@@ -675,14 +675,14 @@ When the request includes `?focus=reddit:science`, the wire tier is filtered to 
 ┌────────────────────────────────▼─────────────────────────────────┐
 │  3. Continued scrolling (wire decays exponentially)              │
 │     → Each batch has fewer wire items, more personal content     │
-│     → At halfLife batches, wire is at 50%                        │
+│     → After halfLife batches, wire is at 50%                     │
 │     → Pool grows to 150-300+ items across multiple pages         │
 └────────────────────────────────┬─────────────────────────────────┘
                                  │
 ┌────────────────────────────────▼─────────────────────────────────┐
 │  4. All sources exhausted                                        │
 │     → Pool drains to 0 unseen items                              │
-│     → No duplicate padding or recycling is synthesized           │
+│     → Nothing is repeated to fill the batch                     │
 │     → Response returns hasMore: false and caughtUp: true          │
 │     → UI preserves the session and shows an explicit endpoint    │
 └──────────────────────────────────────────────────────────────────┘

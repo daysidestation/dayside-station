@@ -9,8 +9,9 @@ frames, network blips, autoplay blocks, and stalls — without an operator touch
 anything.
 
 **Depends on:** Plex transcode proxy (`/api/v1/proxy/plex/*`), the queue API
-(`/api/v1/queue`), the structured logging framework, and `dash-video-element`
-(the `<dash-video>` web component wrapping dash.js).
+(`/api/v1/queue`), the structured logging framework, `hls.js` (Plex video's
+default transport) and `dash-video-element` (the `<dash-video>` web component
+wrapping dash.js).
 
 ---
 
@@ -35,13 +36,14 @@ Resolved playable (url + meta)
 Player.jsx ──────────────── resilience orchestration (overlays, remount, recovery)
         │
         ▼
-SinglePlayer ───── picks a renderer by mediaType
+SinglePlayer ───── picks a renderer by format
         │
    ┌────┴───────────┬──────────────┬───────────────┐
    ▼                ▼              ▼               ▼
 VideoPlayer     AudioPlayer    SlideShow       RemuxPlayer
-(<dash-video>   (<audio>)      (images)        (MSE remux)
- / <video>)
+(<video>, HLS   (<audio>)      (images)        (MSE remux)
+ or a file;
+ <dash-video>)
         │
         ▼
 useCommonMediaController ── DOM access, transport, seek, stall state, quality
@@ -84,19 +86,19 @@ resilience hooks, and the recovery library.
 | Area | Role |
 |------|------|
 | `Player.jsx` | Entry point + resilience conductor. Holds playback metrics, registers media accessors, drives overlays, owns the remount hammer. |
-| `renderers/VideoPlayer.jsx` | Renders `<dash-video>` (Plex DASH) or `<video>` (files). Wires dash.js diagnostics, the stale-session watchdog, dash-error recovery, autoplay-block detection, and `hardReset`. |
+| `renderers/VideoPlayer.jsx` | Renders `<video>` (files, and Plex HLS through hls.js or the browser's own HLS) or `<dash-video>` (DASH). Wires dash.js diagnostics, the stale-session watchdog, dash-error recovery, autoplay-block detection, and `hardReset`. |
 | `renderers/AudioPlayer.jsx`, `SlideShow.jsx`, `RemuxPlayer.jsx` | Audio, image slideshow, and MSE-remux renderers. |
 | `renderers/ContentScroller.jsx` | Scrolling-text engine shared by `ReadalongScroller` (scripture, talks, poetry) and `SingalongScroller` (hymns, primary songs). See below. |
 | `hooks/useCommonMediaController.js` | The imperative core: DOM/shadow-DOM element access, transport API, seek-to-offset, stall detection, quality/dropped-frame sampling, keyboard. |
 | `hooks/useMediaResilience.js` | Recovery state machine. Maps health signals → reload requests → overlay props. |
 | `hooks/usePlaybackHealth.js` | Telemetry source — progress tokens, element signals, frame info that the state machine resets timers against. |
 | `lib/` | Recovery primitives: stale-session watchdog, dash-error recovery decision, dash cleanup, stall verdict, end-of-content / close watchdogs, seek trace, playback logger. |
-| `utils/` | Cross-cutting helpers: media identity, pause arbiter, telemetry. |
+| `utils/` | Cross-cutting helpers: collection key, media identity, playback-rate cycle, telemetry. |
 | `components/` | Overlays (loading, paused), progress bar, quality readout. |
 
-See `__capabilities/playback/browser/player/README.md` and
-`__capabilities/playback/browser/player/hooks/README.md` for the in-tree control-flow
-diagrams, and `README.media-resilience.md` for the resilience change log.
+`README.media-resilience.md` in `__capabilities/playback/browser/player/` holds the
+details and invariants behind the recovery code. Where it differs from this page,
+this page is right.
 
 #### Scrolling text: placement and the manual nudge
 
@@ -127,15 +129,21 @@ behaviours sit on top of that:
 
 ### `__capabilities/playback/browser/player-support/` — leaf helpers
 
-Small, mostly pure modules with no resilience concerns. Used by the engine and by
-ArtMode's ambient-music feature.
+Small, mostly pure modules with no resilience concerns.
 
 | File | Role |
 |------|------|
 | `mediaTransportAdapter.js` | Normalizes a media element / controller into a uniform transport (play, pause, seek, volume) with clamping. |
 | `useMediaKeyboardHandler.js` | Keyboard-shortcut handler (delegates to the central keyboard manager; legacy seam). |
-| `useBackgroundMusic.js` + `playlist.js` | Config-driven ambient audio for ArtMode — resolves a queue, drives a hidden `<audio>`, advances/loops/skips, exposes the current track for the on-frame music plaque. |
+| `gate/pauseArbiter.js` | Decides which pause reason wins when several parties ask for one. |
+| `clipSeek.js`, `introCover.js`, `mediaHandoff.js`, `reviewParams.js` | Clip windows, the intro cover, session hand-off and review parameters. |
+| `playerKeyboardOwnership.js`, `useSourceWaitSkipKeys.js` | Which Player owns the keys, and the skip keys during a source wait. |
+| `useMediaClock.js` | The media element's clock for modules that follow it. |
 | `useCenterByWidest.js`, `useDynamicDimensions.js` | Layout/measurement hooks for text and dynamic sizing. |
+
+ArtMode's ambient music is `__app_modules/media/art/browser/music/useBackgroundMusic.js`
+with `__capabilities/playback/browser/playlist.js`: it resolves a queue, drives a
+hidden `<audio>`, and exposes the current track for the on-frame music plaque.
 
 ---
 
@@ -143,8 +151,7 @@ ArtMode's ambient-music feature.
 
 A play's `shader` (request, queue, or cycled by the viewer) is one of `default`,
 `focused` (alias `minimal`), `night`, `blackout`. `default` is the plain look: a
-video shows no progress bar (the teal strip across the top was a testing aid, and
-was dropped from the default on 2026-11-21); audio keeps its bar and timing text.
+video shows no progress bar; audio keeps its bar and timing text.
 `focused` also hides the player's text (`p`, `h2`, `h3`), which on audio is the
 title and timing, so it is not the default. `night` tints the picture and keeps a
 red progress bar.
@@ -214,7 +221,7 @@ remount and finally to an operator-facing retry surface.
 
 ### The shared recovery ledger
 
-Since Milestone B (2026-07) there is exactly **one recovery accounting
+There is exactly **one recovery accounting
 authority**: `lib/recoveryLedger.js`, a session-scoped ledger shared by every
 actuator. Its budget model:
 
@@ -260,13 +267,12 @@ resets, the user-facing forceReload, and the controller's nudge and
 duration-lost softReinit (legacy bypass requests still obey minimum spacing and
 the shared reservation). No actuator retries outside the ledger's accounting.
 
-**In-place recovery must still reach the cap (2026-10-07).** A stream aborted at
+**In-place recovery must still reach the cap.** A stream aborted at
 the network layer (an hls.js fatal `networkError`) is recovered in place: the
 renderer's `hardReset` reloads the manifest without a remount, so the Player's
-`status` stays `recovering`. The startup-deadline watchdog (15s) used to re-arm
-only on a status change, so such an item got two attempts (startup, then
-recovering) and then sat on the spinner forever with no `onExhausted`. The
-deadline path now re-arms itself after every recovery it triggers
+`status` stays `recovering`. A startup-deadline watchdog (15s) that re-armed
+only on a status change would leave such an item on the spinner forever. So the
+deadline path re-arms itself after every recovery it triggers
 (`resilience-deadline-rearm`, debug), so the ledger's three-action incident cap ends in `resilience-recovery-exhausted`
 and `onExhausted` (finite video holds; audio/continuous owners retain their terminal policy). The same re-arm covers the transcode-warmup deadline. A browser-refused autoplay
 (`autoplayBlocked`, awaiting a tap) is not a failing stream: the deadline holds and
@@ -360,9 +366,7 @@ only terminal-failure action that advances the queue.
 | **Autoplay block** | Browser `NotAllowedError` (Firefox won't fire `canplay`) | Click-to-play overlay; resumes from a user gesture |
 | **End-of-content / close / stale-session watchdogs** | Natural end, manual close, abandoned sessions | Clean teardown (`dashCleanup`) to prevent SourceBuffer orphans |
 
-> 2026-07-09: the Shaka-era "buffer resilience" layer (`useBufferResilience`/`BufferResilienceManager`) was removed as dead code — it was never mounted after the move to dash.js; the live 0-byte detector is VideoPlayer's transcode-warmup emitter. The unreachable quality/ABR engine and `stallConfig` strategy-override machinery were removed at the same time (see `ops:docs/_wip/audits/2026-07-09-player-module-sedimentary-fixes-audit.md` §4).
->
-> 2026-07-09 (Milestone B): the controller's private `_recoveryTracker` and VideoPlayer's `dashErrorRefreshAttemptsRef` were replaced by the shared `recoveryLedger`; the controller's internal escalation ladder was demoted to detection + nudge/softReinit, with all escalation owned by the resilience jolt ladder. See the audit's §8 Phase 1 DONE note for the behavior-change register.
+
 
 **The loading/buffering spinner never sits over visibly-playing video.** The health
 layer samples the media clock directly and exposes an *advancing* signal — whether
@@ -383,12 +387,10 @@ healthy seconds close an incident, retaining rolling safety history.
 ### Slow links: wait for buffer, do not re-request
 
 A starved playhead on a link that is merely slow looks exactly like a stall:
-`waiting`, readyState 1–2, a frozen clock. Before 2026-10-28 every such stall
-past the 9.5 s grace fired the jolt ladder, whose rungs re-mint the URL and
-reload or remount the element. That discards what has downloaded and restarts
-the request on the same link, and a remount re-fetches the mp4 header (moov),
-so a 0.3x-realtime link went into a reload loop. A piano lesson logged 9 jolts
-and 4 softReinits in seven minutes, then exhausted.
+`waiting`, readyState 1–2, a frozen clock. The jolt ladder is the wrong answer to it: its rungs re-mint the URL and
+reload or remount the element, which discards what has downloaded, restarts
+the request on the same link and re-fetches the mp4 header (moov). A
+0.3x-realtime link then goes into a reload loop until recovery is exhausted.
 
 `lib/bufferProgress.js` tells the two apart. It is pure and the thresholds are
 unit-tested:
@@ -434,11 +436,11 @@ The 6 s window fits inside the 9.5 s jolt grace, so the verdict is ready by the
 first rung.
 
 **Logs.**
-- `playback.stalled` now carries (measured over the window *before* the starvation, so read `bufferGrowthRate` together with `networkState`: 1 = the browser had idled the download) `bufferAheadSec`, `bufferedEndSec`, `readyState`, `networkState`, `bufferGrowthSec`, `bufferGrowthRate` (media seconds per wall second, where 1.0 is realtime), `bufferGrowthWindowMs` and `connection` (`navigator.connection`: `effectiveType`, `downlinkMbps`, `rttMs`).
+- `playback.stalled` carries (measured over the window *before* the starvation, so read `bufferGrowthRate` together with `networkState`: 1 = the browser had idled the download) `bufferAheadSec`, `bufferedEndSec`, `readyState`, `networkState`, `bufferGrowthSec`, `bufferGrowthRate` (media seconds per wall second, where 1.0 is realtime), `bufferGrowthWindowMs` and `connection` (`navigator.connection`: `effectiveType`, `downlinkMbps`, `rttMs`).
 - The controller's hard-stall nudge (a 1 ms seek) is skipped for a starved progressive element: fetch open, under 0.5 s buffered ahead, readyState below `HAVE_FUTURE_DATA`. It logs `playback.nudge-skipped-starved` (info). A seek cannot conjure bytes, and each nudge spends one of the session's recovery actions.
 - A hold logs `playback.resilience-slow-link-wait` (warn) once per episode. `playback.resilience-slow-link-wait-ended` reports `outcome` and `waitedMs`.
 - The startup deadline logs `playback.startup-deadline-deferred-slow-link`.
-- The controller logs `playback.duration-pending-load` where it would previously have fired `duration-lost`.
+- The controller logs `playback.duration-pending-load`, not `duration-lost`, while the source is still loading.
 
 **Host link probes.** A host that can see the device's own link registers a probe
 through `__capabilities/playback/browser/linkProbe.mjs`
@@ -519,7 +521,7 @@ Three things the guard has to know, all of them paid for:
   ladder's rung 1** (fires ~9.5 s into any mid-playback stall), and
   `requestRecovery` (host app, unknown). Inferring consent from it flagged the
   automatic ladder as a human and re-opened this bug on exactly the path where
-  it is most likely. `useMediaResilience` now sends an explicit
+  it is most likely. `useMediaResilience` sends an explicit
   `userInitiated: true` from `retryFromExhausted` only, and `Player.jsx` reads
   it rather than deriving it.
 
@@ -550,8 +552,8 @@ framework — they are the primary tool for diagnosing a stall. Key events:
 `useUpscaleEffects` (preset `auto`) puts the CRT on **sub-SD** sources only:
 narrower than 640 **and** shorter than 480. 640 wide is square-pixel SD, so
 640×360 and widescreen SD like 768×432 play clean; 480×360 and 320×240 get the
-CRT. It used to be height alone (< 480), which put the CRT on a modern 768×432
-kids' show (2026-10-09). A menu item, play or queue can override with
+CRT. Height alone is not enough: it would put the CRT on a modern 768×432
+show. A menu item, play or queue can override with
 `upscaleEffects: none | blur-only | crt-only | aggressive`.
 
 ### `crt.frames-skipped` — presentation drops the decoder cannot see
@@ -598,10 +600,10 @@ the encoding-resilience doc.
 ## Related docs
 
 - `__docs/reference/player/playback-encoding-resilience.md` — Plex transcode decision pipeline, native-60fps direct-stream fix, MSE codec constraints
-- `__docs/reference/player/hardware-decoding.md` — GPU decode/encode offload, the AMD Cezanne AV1-decode boundary, and a benchmark plan for SW vs HW transcode
+- `__docs/reference/player/hardware-decoding.md` — GPU decode/encode offload, the AMD Cezanne AV1-decode boundary, and why hardware transcoding is off on this host
 - `__docs/reference/player/media-source-healing.md` — refused media files: proxy 404→503, the Player's wait state, the backend repair ladder (Plex checkFiles, host chmod over a restricted SSH key, push alert)
 - `__docs/reference/player/lessons-and-gotchas.md` — recurring failure modes, breakthroughs, and traps mined from audits/bugs/plans + git history (read before changing Player code)
 - `__docs/reference/media/dash-video-resilience.md` — stall/seek troubleshooting runbook (warmup, recovery seek, stale sessions)
 - `__docs/reference/content/content-playback.md` — content resolution → playable → stream URL
 - `__docs/runbooks/fitness-player-recovery.md` — operator-facing recovery troubleshooting
-- In-tree: `__capabilities/playback/browser/player/README.md`, `hooks/README.md`, `README.media-resilience.md`
+

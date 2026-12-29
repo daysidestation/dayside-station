@@ -33,5 +33,3 @@ Routes under `/api/v1/school/lifecycle`:
 - `GET /practice-assessments?learnerId=...&deckId=...`: read-only readiness.
 - `POST /practice-assessments/:unitId/print`, body `{ learnerId }`: issue or reprint.
 - `POST /practice-assessments/:unitId/review`, body `{ learnerId, sittingId }`: start focused checks in that learner's assigned sitting.
-
-Deploy support for these rules before enabling a linked enrollment. An older backend treats a paper unit as ordinary printable work and does not enforce the practice gate.

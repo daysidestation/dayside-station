@@ -18,7 +18,7 @@ This is the foundation layer. Domain, adapters, and applications all import from
 | **Domain** | Timeless business logic | Entities, value objects, domain services |
 | **Applications** | Workflow orchestration | Use cases, containers, ports |
 
-**The Isolation Test:** If your system code would need to import from `2_domains/`, `1_adapters/`, or `3_applications/`, it doesn't belong in system layer.
+**The Isolation Test:** If your system code would need to import from an adapter, an application or a business domain, it doesn't belong in system layer.
 
 **What the system layer does NOT know:**
 - What business domains exist (fitness, nutrition, finance)
@@ -43,7 +43,7 @@ The system layer contains two distinct categories:
 | **Singleton-ish** | Typically one instance per application |
 | **Dependencies** | Often depends on other services or config |
 
-**Examples:** ConfigService, Scheduler, EventBus, LogDispatcher, ProxyService
+**Examples:** `ConfigService`, `Scheduler`, `EventBusImpl`, the log dispatcher, `ProxyService`
 
 ```javascript
 // System service pattern
@@ -72,11 +72,11 @@ export class Scheduler {
 | **Stateless** | No internal state between calls |
 | **Importable** | Direct function imports, no instantiation |
 
-**Examples:** `formatLocalTimestamp()`, `shortId()`, `parseToDate()`, `sanitizeYaml()`
+**Examples:** `formatLocalTimestamp()`, `shortId()`, `parseToDate()`, `sanitizeForYAML()`
 
 ```javascript
 // Utility pattern
-export function formatLocalTimestamp(date, timezone = 'America/Los_Angeles') {
+export function formatLocalTimestamp(date = new Date(), timezone = DEFAULT_TIMEZONE) {
   // Pure transformation - no state, no side effects
   return formatted;
 }
@@ -86,9 +86,9 @@ export function formatLocalTimestamp(date, timezone = 'America/Los_Angeles') {
 
 ## Composition & Wiring
 
-The composition root is `__backend/src/5_composition/` — the single place where
-all layers connect. It is a separate outer layer. Bootstrap and wiring do not
-belong in `0_system/`, and system code has no exception to the dependency rule.
+Layers connect in `__backend/src/5_composition/` and in the `server/composition/`
+folder of each owner. Composition is a separate outer layer. Wiring does not
+belong in `0_system/`.
 
 ### Composition Responsibilities
 
@@ -101,7 +101,7 @@ belong in `0_system/`, and system code has no exception to the dependency rule.
 
 ### Factory Function Pattern
 
-Each domain gets a factory function that returns configured services:
+Each owner exports a factory function that returns its configured services:
 
 ```javascript
 /**
@@ -109,15 +109,14 @@ Each domain gets a factory function that returns configured services:
  * @param {Object} config - Configuration values (not ConfigService)
  * @returns {Object} Fitness services
  */
-export function createFitnessServices(config) {
-  const { dataRoot, homeAssistant, logger = console } = config;
-
-  const sessionStore = new YamlSessionStore({ dataRoot });
-  const sessionService = new SessionService({ sessionStore });
-
-  return { sessionStore, sessionService };
+export function createFitnessServices({ dataRoot, logger = console }) {
+  const sessionDatastore = new YamlSessionDatastore({ dataRoot });
+  const sessionService = new SessionService({ sessionDatastore, logger });
+  return { sessionDatastore, sessionService };
 }
 ```
+
+The example shows the shape only. Real factories take more.
 
 ### Composition Rules
 
@@ -126,7 +125,7 @@ export function createFitnessServices(config) {
 | **Config values, not ConfigService** | Factories receive resolved values, not the service itself |
 | **Optional dependencies degrade gracefully** | Missing optional config → null adapter, not error |
 | **Log disabled features** | When optional deps missing, log why feature is disabled |
-| **No business logic** | Bootstrap only wires - logic lives in domain/application |
+| **No business logic** | Composition only wires - logic lives in domain/application |
 
 ---
 
@@ -144,12 +143,14 @@ export function createFitnessServices(config) {
 
 | Forbidden | Why | Instead |
 |-----------|-----|---------|
-| `#domains/*` | System has no business knowledge | Pass values via parameters |
-| `#adapters/*` | Adapters depend on system, not reverse | Inject adapters in bootstrap |
-| `#applications/*` | Applications depend on system | Inject via bootstrap |
+| `#domains/*`, except `#domains/core/utils/*` | System has no business knowledge | Pass values via parameters |
+| `#adapters/*` | Adapters depend on system, not reverse | Inject adapters in composition |
+| `#apps/*`, `#api/*`, `#rendering/*` | They depend on system | Inject in composition |
 
-There are no system-layer exceptions. Cross-layer construction belongs in
-`5_composition/`; `0_system/` must never import a higher-numbered layer.
+There is one exception (Decision D4): system code may import the pure shared
+utilities in `#domains/core/utils/`, such as `DEFAULT_TIMEZONE`. Only
+`utils/FileIO.mjs` and five named modules import `fs`; see
+[filesystem access](./ddd-reference.md#filesystem-access).
 
 ### Import Aliases
 
@@ -159,7 +160,7 @@ import { formatLocalTimestamp } from '#system/utils/time.mjs';
 import { ConfigService } from '#system/config/ConfigService.mjs';
 
 // BAD - reaching into domain from system util
-import { Session } from '#domains/fitness/entities/Session.mjs';
+import { ConversationId } from '#domains/messaging/value-objects/ConversationId.mjs';
 ```
 
 ---
@@ -176,6 +177,8 @@ System layer defines its own error types for infrastructure concerns.
 | `SchedulerError` | Scheduler/job execution failures | Job timeout, invalid cron expression |
 | `EventBusError` | Event pub/sub failures | Client disconnect, broadcast failure |
 | `FileIOError` | File system operation failures | Read/write failures, permission denied |
+| `InfrastructureError` | External system failure, thrown by adapters | Missing adapter setting |
+| `ExternalServiceError`, `RateLimitError`, `PersistenceError`, `TimeoutError` | Kinds of `InfrastructureError` | A service refused, a save failed, a call took too long |
 
 ### Error Structure
 
@@ -228,46 +231,33 @@ if (intervalMs < 1000) {
 
 ```
 0_system/
-├── config/                 # Configuration loading and access
-│   ├── ConfigService.mjs   # Pure config accessor
-│   ├── configLoader.mjs    # Loads config from files/env
-│   ├── configValidator.mjs # Validates config schema
-│   └── index.mjs           # Barrel exports
-│
-├── logging/                # Centralized logging
-│   ├── LogDispatcher.mjs   # Routes logs to transports
-│   ├── transports/         # Console, file, cloud transports
-│   └── index.mjs
-│
-├── scheduling/             # Job scheduling
-│   ├── Scheduler.mjs       # Runs the scheduling loop
-│   ├── TaskRegistry.mjs    # Registered jobs
-│   └── index.mjs
-│
-├── eventbus/               # Event pub/sub
-│   ├── IEventBus.mjs       # Interface definition
-│   ├── EventBusImpl.mjs    # In-memory implementation
-│   ├── WebSocketEventBus.mjs
-│   └── index.mjs
-│
-└── utils/                  # Pure utility functions
-    ├── time.mjs            # Timestamp formatting
-    ├── shortId.mjs         # ID generation
-    ├── strings.mjs         # String helpers
-    ├── FileIO.mjs          # File read/write utilities
-    ├── errors/             # System error classes
-    │   ├── ConfigurationError.mjs
-    │   ├── SchedulerError.mjs
-    │   └── index.mjs
-    └── index.mjs
+├── auth/          # JWT and password helpers
+├── boot/          # Crash handlers, data permission checks, empty install
+├── clock/         # SystemClock, ControlledClock
+├── config/        # ConfigService, configLoader, configValidator
+├── encryption/
+├── eventbus/      # IEventBus, in-memory EventBusImpl
+├── http/          # HTTP client, streaming, middleware/
+├── logging/       # dispatcher.mjs, logger.mjs, transports/
+├── modules/       # Finds and imports module manifests
+├── persistence/
+├── proxy/         # ProxyService
+├── runtime/       # Request context, process and server metrics
+├── scheduling/    # Scheduler, TaskRegistry
+├── secrets/       # ISecretsProvider, SecretsHandler
+├── services/      # HttpClient
+├── testing/
+└── utils/         # FileIO.mjs, time.mjs, id.mjs, strings.mjs, errors/
 ```
+
+`WebSocketEventBus` is an adapter: `1_adapters/eventbus/WebSocketEventBus.mjs`.
 
 `0_system/config/` loads and validates config; it does not declare where a
 household app's config file lives. That mapping is a naming contract, not
 config internals, so it lives in `shared/contracts/householdConfig.mjs`
 instead — `configLoader.mjs`, the admin application layer, and the admin
 frontend all read the same registry rather than each hand-maintaining their
-own path list. See `__docs/reference/core/configuration.md` for the registry
+own path list. See [configuration](../configuration.md) for the registry
 itself.
 
 ### Naming Conventions
@@ -275,7 +265,7 @@ itself.
 | Type | Pattern | Examples |
 |------|---------|----------|
 | **Services** | `PascalCase.mjs` | `ConfigService.mjs`, `Scheduler.mjs` |
-| **Utilities** | `camelCase.mjs` | `time.mjs`, `shortId.mjs`, `strings.mjs` |
+| **Utilities** | `camelCase.mjs` | `time.mjs`, `id.mjs`, `strings.mjs` |
 | **Interfaces** | `IPascalCase.mjs` | `IEventBus.mjs`, `IProxyAdapter.mjs` |
 | **Errors** | `PascalCaseError.mjs` | `ConfigurationError.mjs` |
 | **Index files** | `index.mjs` | Barrel exports at each folder |
@@ -322,17 +312,17 @@ getSecret(key) {
  * Format a date as a local timestamp string.
  *
  * @param {Date} [date=new Date()] - Date to format
- * @param {string} [timezone='America/Los_Angeles'] - IANA timezone
+ * @param {string} [timezone=DEFAULT_TIMEZONE] - IANA timezone
  * @returns {string} Formatted timestamp (YYYY-MM-DD HH:mm:ss)
  *
  * @example
  * formatLocalTimestamp(new Date(), 'America/New_York')
  * // => '2026-01-26 14:30:45'
  */
-export function formatLocalTimestamp(date = new Date(), timezone = 'America/Los_Angeles') {
+export function formatLocalTimestamp(date = new Date(), timezone = DEFAULT_TIMEZONE) {
 ```
 
-### Bootstrap Factory JSDoc
+### Composition Factory JSDoc
 
 ```javascript
 /**
@@ -340,11 +330,8 @@ export function formatLocalTimestamp(date = new Date(), timezone = 'America/Los_
  *
  * @param {Object} config
  * @param {string} config.dataRoot - Base data directory
- * @param {Object} [config.homeAssistant] - Home Assistant configuration
- * @param {string} [config.homeAssistant.baseUrl] - HA base URL
- * @param {string} [config.homeAssistant.token] - HA long-lived token
  * @param {Object} [config.logger=console] - Logger instance
- * @returns {Object} Fitness services { sessionStore, sessionService, ... }
+ * @returns {Object} Fitness services { sessionDatastore, sessionService, ... }
  */
 export function createFitnessServices(config) {
 ```
@@ -364,35 +351,21 @@ export function createFitnessServices(config) {
 
 | Anti-Pattern | Example | Fix |
 |--------------|---------|-----|
-| **Domain imports in system** | `import { Session } from '#domains/fitness/...'` | System has no domain knowledge |
-| **Adapter imports in system** | `import { TelegramAdapter } from '#adapters/...'` | Only bootstrap imports adapters |
+| **Domain imports in system** | `import { ConversationId } from '#domains/messaging/...'` | System has no domain knowledge |
+| **Adapter imports in system** | `import { TelegramAdapter } from '#adapters/...'` | Only composition imports adapters |
 | **Business logic in utils** | `calculateCaloriesBurned()` in time.mjs | Move to domain layer |
 | **Service without lifecycle** | Service class with no start/stop that could be pure functions | Make it a utility |
 | **Utility with state** | Function that caches internally between calls | Make it a service |
-| **Config access in utilities** | `import { configService } from '#system/config'` in a utility | Pass values as parameters |
+| **Config access in utilities** | `import { configService } from '#system/config/index.mjs'` in a utility | Pass values as parameters |
 | **Hardcoded paths** | `const dataDir = '/data/household'` | Use ConfigService |
 | **Swallowed errors** | `catch (e) { }` | Throw system errors, let app layer handle |
 | **Generic Error** | `throw new Error('config missing')` | `throw new ConfigurationError('...', { code })` |
-| **Bootstrap business logic** | Calculating values, transforming data in bootstrap | Bootstrap only wires |
-| **Singletons via module scope** | `export const scheduler = new Scheduler()` | Export class, instantiate in bootstrap |
-| **Domain-specific code** | `GratitudeCardRenderer.mjs` in system layer | Move to rendering layer (`1_rendering/`) |
+| **Business logic in composition** | Calculating values, transforming data while wiring | Composition only wires |
+| **Singletons via module scope** | `export const scheduler = new Scheduler()` | Export class, instantiate in composition |
+| **Domain-specific code** | `GratitudeCardRenderer.mjs` in system layer | Move to the owner's `server/rendering/` |
 
 ---
 
 ## Import Aliases
 
-**Configure in `package.json`:**
-
-```json
-{
-  "imports": {
-    "#system/*": "./__backend/src/0_system/*",
-    "#adapters/*": "./__backend/src/1_adapters/*",
-    "#rendering/*": "./__backend/src/1_rendering/*",
-    "#domains/*": "./__backend/src/2_domains/*",
-    "#applications/*": "./__backend/src/3_applications/*"
-  }
-}
-```
-
-**Note:** Rename from `#infrastructure/*` to `#system/*` when migrating.
+`package.json` declares the aliases. The [coding standards](../coding-standards.md#path-aliases) list them.

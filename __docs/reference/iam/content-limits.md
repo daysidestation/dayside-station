@@ -26,6 +26,7 @@ Hymns, scripture, readings, menus, programs and apps carry no rating, library or
 
 1. `contentAccessMiddleware` reads the caller's roles once per request. The caller is the signed-in person, or the screen when nobody has signed in on it.
 2. `ContentSourceRegistry` wraps every source it holds. Lists, searches, playback queues, neighbors and single items pass the check before they leave the source. A new source or a new screen that reads through the registry needs no code of its own.
+   A source does not page a list for a limited caller: the whole list is checked first, so a page and its count hold only what they may see.
 3. A menu row that names another source's item is checked as that source would check it.
 4. A feature that reads the photo server directly gets its client from `contentRegistry.limitPhotoReads(client)`.
 5. Picture, film, subtitle and file links are checked by the item they open. A hidden item answers 404, the same as a missing one. A media-server link that names no known item is refused for a limited caller.
