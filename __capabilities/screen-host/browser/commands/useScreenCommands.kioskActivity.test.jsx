@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useScreenCommands } from './useScreenCommands.js';
+import { lastCommandAt, noteCommand } from '../refresh/lastCommand.js';
 
 // Every command for this screen is activity for the Android kiosk's idle close
 // (dayside.activity('command', true), kiosk.md). Elsewhere it does nothing.
@@ -25,6 +26,17 @@ describe('useScreenCommands: kiosk activity', () => {
     act(() => capturedCallback(env('transport', { action: 'pause' }, { commandId: 'c2' })));
     expect(global.dayside.activity.mock.calls).toEqual([['command', true], ['command', true]]);
     expect(actionBus.emit).toHaveBeenCalledWith('media:queue-op', expect.objectContaining({ contentId: 'youtube:V-pMq-Grr0A' }));
+  });
+
+  it('counts as use of the page before it is carried out, so the page does not update itself under it', () => {
+    noteCommand(0);
+    let known = 0;
+    actionBus.emit.mockImplementation(() => { known = lastCommandAt(); });
+    mount();
+    act(() => capturedCallback(env('queue', { op: 'play-now', contentId: 'plex:1' }, { targetScreen: 'screen-b' })));
+    expect(lastCommandAt()).toBe(0);
+    act(() => capturedCallback(env('queue', { op: 'play-now', contentId: 'plex:1' })));
+    expect(known).toBeGreaterThan(0);
   });
 
   it('says nothing for an envelope it rejects or one for another screen', () => {

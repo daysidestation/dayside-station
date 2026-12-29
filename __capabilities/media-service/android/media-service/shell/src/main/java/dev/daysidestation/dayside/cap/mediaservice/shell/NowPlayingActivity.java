@@ -181,6 +181,8 @@ public class NowPlayingActivity extends Activity {
     private String remoteStatus = "";
     /** The screens of a device with several ("TV on, Desk off"): said where the status line has nothing else. Only words. */
     private String remoteScreens = "";
+    /** What is open on a screen that plays nothing (RemoteControlService.EXTRA_DOING): said before its screens. */
+    private String remoteDoing = "";
     /** What the app on the screen offers to have done (RemoteControlService.EXTRA_CONTROLS). */
     private List<DeviceSurface.AppControl> remoteControls = java.util.Collections.emptyList();
     /** The screen's reach as its session last said (IDLE, OFF, NOT_ON, …); empty for this phone. */
@@ -203,6 +205,7 @@ public class NowPlayingActivity extends Activity {
         }
         remoteStatus = extras.getString(RemoteControlService.EXTRA_STATUS, "");
         remoteScreens = extras.getString(RemoteControlService.EXTRA_SCREENS, "");
+        remoteDoing = extras.getString(RemoteControlService.EXTRA_DOING, "");
         remoteControls = DeviceSurface.AppControl.decode(extras.getString(RemoteControlService.EXTRA_CONTROLS, ""));
         remoteReach = extras.getString(RemoteControlService.EXTRA_REACH, "");
         if (remote() && speakerTarget(typeOf(target), target))
@@ -1630,6 +1633,7 @@ public class NowPlayingActivity extends Activity {
         connectionLine = "";
         remoteStatus = "";
         remoteScreens = "";
+        remoteDoing = "";
         remoteReach = "";
         remoteLocked = "";
         remoteNextSong = false;
@@ -3710,6 +3714,7 @@ public class NowPlayingActivity extends Activity {
         lp.bottomMargin = audio ? 0 : dp(NowPlayingFrame.GAP_BLOCK_BAR_DP);
         if (status.getParent() == null) home.addView(status, lp); else status.setLayoutParams(lp);
         status.setGravity(audio ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
+        keepLineClear();
         // Audio: the 20 dp status slot is the whole artist-to-bar gap; the seek row adds none (it added 8).
         LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) seekRow.getLayoutParams();
         int seekTop = dp(NowPlayingFrame.seekMarginDp(audio, layoutMode.overlaysControls(), Space.XS));
@@ -4135,8 +4140,9 @@ public class NowPlayingActivity extends Activity {
         if (line.isEmpty() && !remote() && hasItem && textStage.notKept() && textStage.id().equals(c.getCurrentMediaItem().mediaId)) {
             line = TextStage.Rules.statusLine(true);
         }
-        boolean screensSaid = line.isEmpty() && remote() && c != null && !remoteScreens.isEmpty();
-        if (screensSaid) line = remoteScreens;
+        String about = remote() && c != null ? DeviceSurface.aboutLine(hasItem, remoteDoing, remoteScreens) : "";
+        boolean screensSaid = line.isEmpty() && !about.isEmpty();
+        if (screensSaid) line = about;
         // A kept track says where it plays from (the spec's offline mark).
         boolean offlineMark = false;
         if (line.isEmpty() && !remote() && hasItem && fromPhone(c.getCurrentMediaItem())) {
@@ -5777,7 +5783,22 @@ public class NowPlayingActivity extends Activity {
         crossfade(startBox, panel);
         // Nothing loaded: no title or artist to keep room for, so the start panel has that room (owner, 2026-12-16).
         if (block != null) block.setVisibility(panel ? View.GONE : View.VISIBLE);
+        keepLineClear();
         paintPadToggle();
+    }
+
+    /**
+     * A screen's start panel ends above the status line, which lies over the stage's foot. The room is kept whether
+     * the line speaks or not, so nothing moves when it does.
+     */
+    private void keepLineClear() {
+        if (startBox == null || status == null) return;
+        int foot = remote() && status.getParent() == stageBox
+                ? status.getLineHeight() + 2 * dp(NowPlayingFrame.GAP_BLOCK_BAR_DP) : 0;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) startBox.getLayoutParams();
+        if (lp.bottomMargin == foot) return;
+        lp.bottomMargin = foot;
+        startBox.setLayoutParams(lp);
     }
 
     // ── the stage's own check: two views up at once, or one drawn outside the stage (StageWatch) ──
@@ -6879,6 +6900,7 @@ public class NowPlayingActivity extends Activity {
         boolean hasItem = connected && c.getMediaItemCount() > 0;
         DeviceSurface.Kind kind = deviceKind();
         String doing = hasItem && starting == null && remoteReading != null ? remoteReading.pageSaid()
+                : remote() && connected && !hasItem && starting == null && !remoteDoing.isEmpty() ? remoteDoing
                 : DeviceSurface.reachLine(kind, remoteReach, connected, hasItem, active(c), starting != null);
         viewChip.set(icon, chip, NowPlayingFrame.viewSpoken(id, name) + ", " + doing);
         // Move (phone 374): the cast icon on every view, this phone's included; a tap opens Move to….

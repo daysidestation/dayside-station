@@ -547,6 +547,31 @@ public class DeviceActivitiesTest {
         assertFalse("a device that names none is as before",remote.session("den").has("screens"));
     }
 
+    @Test public void aScreenThatPlaysNothingStillSaysWhatIsOpenOnIt() throws Exception {
+        String piano = "{\"id\":\"p\",\"schema\":\"piano.practice\",\"version\":1,\"label\":\"Piano practice\",\"primary\":true,\"focused\":true,"
+                + "\"payload\":{\"instrument\":\"Piano\",\"exercise\":\"A small tune\",\"performing\":false}}";
+        String[] rows = {piano};
+        int[] session = {204};
+        Wire wire = new Wire() {
+            @Override public Reply get(String path) {
+                if (path.contains("/session?")) return new Reply(session[0],"{\"sessionId\":\"s\"}");
+                return new Reply(200,"{\"version\":1,\"deviceId\":\"den\",\"revision\":1,\"activities\":[" + rows[0] + "]}");
+            }
+        };
+        ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "").withAside(Runnable::run);
+        remote.session("den");
+        assertEquals("the words of its card","Piano · A small tune",remote.session("den").getString("doing"));
+        assertEquals("the device still plays nothing",204,remote.session("den").getInt("status"));
+        session[0] = 200;
+        assertFalse("a player's item says it itself",remote.session("den").has("doing"));
+
+        rows[0] = "";
+        session[0] = 204;
+        remote = new ScreenRemote(wire,s -> s,() -> "").withAside(Runnable::run);
+        remote.session("den");
+        assertFalse("nothing is open",remote.session("den").has("doing"));
+    }
+
     @Test public void aForbiddenDeviceIsNotAskedAboutAgainUntilTheSignInChangesOrThePersonComesBack() throws Exception {
         long[] now = {0};
         int[] person = {7};

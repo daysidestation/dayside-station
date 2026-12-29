@@ -2,6 +2,7 @@ import React from 'react';
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildOf, createRefresher, readLiveBuild, SPREAD_MS } from './refreshWhenIdle.js';
+import { noteCommand } from './lastCommand.js';
 import { QUIET_MS, screenInUse } from './screenInUse.js';
 
 const status = vi.hoisted(() => ({ listeners: new Set(), held: false }));
@@ -122,7 +123,7 @@ describe('ScreenRefresh', () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0);
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => page('new') })));
-    sessionStorage.clear(); guardedReload.mockClear(); status.held = false;
+    sessionStorage.clear(); guardedReload.mockClear(); status.held = false; noteCommand(0);
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   const deploy = async () => { await line(true); await line(false); await line(true); };
@@ -140,6 +141,16 @@ describe('ScreenRefresh', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(QUIET_MS - 60_000));
     window.dispatchEvent(new Event('pointerdown'));
+    await act(() => vi.advanceTimersByTimeAsync(QUIET_MS - 60_000));
+    expect(guardedReload).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(90_000));
+    expect(guardedReload).toHaveBeenCalledTimes(1);
+  });
+  it('does not reload under what a phone has just asked this screen to open', async () => {
+    render(<ScreenRefresh enabled running="old" />);
+    await deploy();
+    await act(() => vi.advanceTimersByTimeAsync(QUIET_MS - 5_000));
+    noteCommand();
     await act(() => vi.advanceTimersByTimeAsync(QUIET_MS - 60_000));
     expect(guardedReload).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(90_000));
