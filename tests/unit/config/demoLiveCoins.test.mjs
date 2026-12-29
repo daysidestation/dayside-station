@@ -97,7 +97,7 @@ describe('a household that was just made', () => {
     ['just before midnight on a Sunday', '23:50', '2026-12-27'],
     ['just after that midnight', '00:10', '2026-12-28'],
     ['a Monday morning', '09:00', '2026-12-28'],
-    ['a Saturday', '12:00', '2026-12-26'],
+    ['a Saturday', '12:30', '2026-12-26'], // the week's ring contest closes at noon and is decided ten minutes later, by whoever runs then
   ])('is paid nothing more when the server starts on %s', async (_name, time, day) => {
     const { home, now } = seedAt(time, day);
     const app = await boot(home);

@@ -35,6 +35,8 @@ function command(...args) {
   return { child, ended: new Promise((resolve) => child.once('exit', (code) => resolve({ code, text }))) };
 }
 const run = (...args) => command(...args).ended;
+/** A refresh that must succeed; what it said is in the failure. */
+const refresh = async () => { const { code, text } = await run('refresh'); expect(code, text).toBe(0); };
 
 /** The image makes demo-bin/node executable and puts it on the server's path; here the supervisor is given it by name. */
 function startServer() {
@@ -211,7 +213,7 @@ it('runs no helper while a household is being moved in, and otherwise says which
 
 it('does not add weeks of activity to a new household, nor to one that is being moved in', async () => {
   const record = path.join(app, 'data/system/demo-seed/moment.json');
-  const refreshed = async () => { expect((await run('refresh')).code).toBe(0); return fs.existsSync(path.join(app, 'data/household/fitness/log')); };
+  const refreshed = async () => { await refresh(); return fs.existsSync(path.join(app, 'data/household/fitness/log')); };
   put(app, { 'data/system/demo-seed/moment.json': JSON.stringify({ moment: 'new-household', start: 'new-household' }) });
   expect(await refreshed()).toBe(false);
   fs.unlinkSync(record);
@@ -234,7 +236,7 @@ it('changes nothing during a recording take, and catches up after it', async () 
     expect(written()).toBe(false);
   }
   take('ended');
-  expect((await run('refresh')).code).toBe(0);
+  await refresh();
   expect(written()).toBe(true);
 }, 420_000);
 

@@ -26,6 +26,11 @@ market:
       display: { name: Gems, icon: gem, rounding: floor }
       mint_by: [payout]
       spendable_on: []
+    pearls: # for a person's own full week; not for spending
+      precision: 0
+      display: { name: Pearls, icon: pearl, rounding: floor }
+      mint_by: [payout]
+      spendable_on: []
 
   price_sources:
     game-minute: { kind: fixed, value: 0.5, unit: silver/min }
@@ -217,32 +222,32 @@ earning_rules:
   - id: full-week
     label: Every school day done this week
     kind: week-met
-    reward: { silver: 5, gems: 1 }
-    gem: { label: Full week, group: school }
+    reward: { silver: 5, pearls: 1 }
+    award: { category: full-week, label: Full week, group: school }
   - id: rings
     label: Workout rings
     kind: ring-threshold
     rate: { rings: 100, silver: 1 }
     thresholds:
       - { at: 500, reward: { silver: 2 } }
-  # A gem is a prize for the week's best: one for moving, one for games.
+  # A gem is a prize for the week's best: one for moving, two for games. Leaders who tie share it.
   - id: ring-contest
     label: Most rings this week
     kind: ring-contest
-    tie: all
+    tie: { silver: all, gems: split }
     reward: { silver: 5, gems: 1 }
-    gem: { label: Most rings, group: move }
+    award: { category: most-rings, label: Most rings, group: move }
   - id: glider-contest
     label: Best glider run this week
     kind: activity-contest
     match: { activity: glider-score }
-    tie: all
+    tie: { silver: all, gems: split }
     reward: { silver: 2, gems: 1 }
-    gem: { label: Glider ace, group: games }
+    award: { category: glider-ace, label: Glider ace, group: games }
   - id: invaders-contest
     label: Best invaders score this week
     kind: activity-contest
     match: { activity: invaders-score }
-    tie: all
+    tie: { silver: all, gems: split }
     reward: { silver: 2, gems: 1 }
-    gem: { label: Invaders ace, group: games }
+    award: { category: invaders-ace, label: Invaders ace, group: games }
