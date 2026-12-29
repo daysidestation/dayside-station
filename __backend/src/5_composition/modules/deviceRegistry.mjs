@@ -33,6 +33,7 @@ import { BuildMetadataSource } from '#adapters/runtime/BuildMetadataSource.mjs';
 import { RelayWatchdogFirmwareGateway } from '#adapters/hardware/firmware/EventBusFirmwareRelayGateways.mjs';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createBoardHealthPageReader } from '#adapters/hardware/boardHealthPage.mjs';
+import { activityTitle } from '../../../../shared/contracts/device-activity/title.mjs';
 import { pictureOf } from '../../../../shared/contracts/device-activity/registry.mjs';
 import { controlsOf } from '../../../../shared/contracts/device-activity/contexts.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
@@ -98,12 +99,11 @@ export function nowOn(activityService, deviceId) {
   // A screen's own page, a menu or the screensaver is what it shows when nothing is on.
   if (!entry || ['scene.display', 'navigation.browse'].includes(entry.schema)
     || (entry.schema === 'app.running' && ['screen', 'screensaver'].includes(entry.payload.appId))) return null;
-  const { payload, label, progress } = entry;
+  const { payload, progress } = entry;
   const playback = entry.schema === 'media.playback';
   if (playback && !['playing', 'paused', 'buffering'].includes(payload.state)) return null;
-  const item = payload.currentItem;
   return { state: !playback ? 'showing' : payload.state === 'paused' ? 'paused' : 'playing',
-    title: item?.title || payload.title || item?.contentId || label || null, image: pictureOf(entry), progress: progress?.[0] ?? null };
+    title: activityTitle(entry) || null, image: pictureOf(entry), progress: progress?.[0] ?? null };
 }
 
 /**

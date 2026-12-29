@@ -12,9 +12,13 @@ import { PianoGameActivity } from '../../../__app_modules/learning/piano/browser
 import { DeviceActivityService } from '../../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs';
 import { project } from '../../../__backend/src/3_applications/devices/services/DeviceActivityProjection.mjs';
 import { controlsOf } from '../../../shared/contracts/device-activity/contexts.mjs';
-import { validate } from '../../../shared/contracts/device-activity/registry.mjs';
+import { readSnapshot, register, validate } from '../../../shared/contracts/device-activity/registry.mjs';
+import { ActivityView } from '../../../__app_modules/media/media-library/browser/fleet/ActivityView.jsx';
+import { companionView, readActivity } from '../../../__capabilities/screen-host/browser/companion/companionView.js';
+import { UpNextView } from '../../../__capabilities/screen-host/browser/companion/UpNextView.jsx';
+import { progressText } from '../../../frontend/src/lib/deviceActivity/progress.js';
 import { entries } from '../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
-import { controlsOn } from '../../../__backend/src/5_composition/modules/deviceRegistry.mjs';
+import { controlsOn, nowOn } from '../../../__backend/src/5_composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands } from '../../../__backend/src/5_composition/modules/deviceCommands.mjs';
 import { buildCommandEnvelope, validateCommandEnvelope } from '../../../shared/contracts/media/envelopes.mjs';
 import { DaysideAPI } from '../../../frontend/src/lib/api.mjs';
@@ -113,4 +117,36 @@ it('a workout, a call, a camera and a piano game each offer the way out they alr
   expect(controlsOf(game)).toEqual([{ id: 'leave', label: 'Leave game', confirm: true }]);
   await runActivityControl({ activityId: game.id, action: 'leave' });
   expect(done).toHaveBeenCalledTimes(4);
+});
+
+// The phone runs the same kind of case (reader-cases.json, 'a kind nobody has seen').
+it('a new kind is declared in the contract and nowhere else, and every viewer shows how far it is and works it', async () => {
+  register({ schema: 'puzzle.session', version: 1, required: ['title'], optional: [], validate: p => typeof p.title === 'string' });
+  const run = vi.fn();
+  const handle = registerActivity({ schema: 'puzzle.session', label: 'Puzzle', payload: { title: 'Harbour' }, focused: true,
+    progress: [{ key: 'pieces', kind: 'rounds', unit: 'rounds', direction: 'up', current: 2, total: 5, rate: 0, advancing: false, label: 'Corners' }],
+    controls: [{ id: 'hint', label: 'Give a hint', run }] });
+  const { service, page } = read();
+
+  // The Devices page
+  const devices = render(<><ActivityView snapshot={{ ...page, status: {}, lastContactAt: Date.now() }} /><ActivityControls deviceId="tv" activity={page} /></>);
+  expect(devices.container.textContent).toMatch(/Puzzle.*Round 2 of 5/);
+  expect(screen.getByText('Give a hint')).toBeTruthy();
+  devices.unmount();
+
+  // The monitor beside the TV reads the short view
+  const activity = readActivity(readSnapshot(read(may, 'summary').page).activities[0]);
+  expect(companionView({ lead: 'other', activity, config: { default: 'show' } })).toBe('next');
+  const monitor = render(<UpNextView activity={activity} items={[]} readAt={Date.now()} />);
+  expect(monitor.container.textContent).toMatch(/Puzzle.*Round 2 of 5/);
+  monitor.unmount();
+
+  // The terminal
+  const now = nowOn(service, 'tv');
+  expect([now.state, now.title, progressText(now.progress)]).toEqual(['showing', 'Puzzle', 'Round 2 of 5']);
+  expect(controlsOn(service, 'tv').controls).toEqual([{ id: 'hint', label: 'Give a hint' }]);
+
+  expect(await runActivityControl({ activityId: page.activities[0].id, action: 'hint' })).toEqual({ ok: true });
+  expect(run).toHaveBeenCalledTimes(1);
+  handle.dispose();
 });
