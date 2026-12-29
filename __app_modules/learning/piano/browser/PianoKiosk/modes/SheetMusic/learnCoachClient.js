@@ -209,6 +209,20 @@ export function createLearnCoachClient({ request, practice = null, storage = nul
       }
       entry.error = null;emit(entry);return drain(entry);
     },
+    /**
+     * Send what this device still holds, for every learner and piece, without waiting for each to be opened again.
+     * One piece at a time; one that fails keeps its takes and does not hold the next. Returns how many takes are left.
+     */
+    async resendAll() {
+      let left = 0;
+      for (const held of Object.values(read())) {
+        if (disposed) break;
+        const { scope } = held ?? {};
+        if (!scope?.scoreKey || !persistent(scope) || !held.items?.length) continue;
+        left += (await drain(ensure(scope))).pendingCount;
+      }
+      return left;
+    },
     async retry(scope) {
       const entry = ensure(scope);entry.error = null;
       if (!entry.items.length) return this.load(scope, entry.plan);

@@ -19,7 +19,7 @@ vi.mock('../../../../frontend/src/lib/logging/Logger.js', async (original) => {
   log.child = () => log;
   return { ...(await original()), default: () => log, configure: () => {} };
 });
-vi.mock('./PianoKiosk/kioskDeviceIdentity.js', () => ({ get KIOSK_DEVICE_ID() { return h.kiosk; }, readKioskDeviceId: () => h.kiosk }));
+vi.mock('./PianoKiosk/kioskDeviceIdentity.js', () => ({ get KIOSK_DEVICE_ID() { return h.kiosk; }, readKioskDeviceId: () => h.kiosk, kioskStationName: () => null }));
 vi.mock('./PianoKiosk/PianoMidiContext.jsx', async () => {
   const { useSyncExternalStore } = await import('react');
   const subscribe = (listener) => { h.midiListeners.add(listener); return () => h.midiListeners.delete(listener); };
