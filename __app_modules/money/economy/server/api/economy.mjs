@@ -113,11 +113,9 @@ export function createEconomyRouter({ economyService, bankService = null, bankSe
 
   if (bankService) {
     router.get('/users/:userId/bank', asyncHandler(async (req, res) => {
-      if (req.screen?.shared && (!req.rewardSubjects?.().includes(req.params.userId)
-          || !(await displayLearners()).includes(req.params.userId))) return res.sendStatus(403);
+      if (req.screen?.shared) return res.sendStatus(403);
       const bank = await bankService.bank(req.params.userId);
       res.set('Cache-Control', 'no-store');
-      if (req.screen?.shared) return res.json({ balances: { silver: bank.balances.silver } });
       if (!bankSettlement || bank.mode !== 'live' || req.accessData?.projectionId !== 'economy.history.response') {
         return res.json(bank);
       }

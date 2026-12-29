@@ -92,7 +92,9 @@ it('limits paid evidence and school bank reads while preserving the identified l
     learners: [{ learnerId: 'kid', learnerName: 'Kid', wallet: { silver: 4 }, entries: [{ txnId: 't', at: 'now', silver: 2 }] }] });
   const bank = '/api/v1/economy/users/kid/bank';
   const school = await fixture('school');
-  await school.get(bank).set(headers).expect(200, { balances: { silver: 4 } });
+  await school.get(bank).set(headers).expect(403);
+  await school.head(bank).set(headers).expect(403);
+  await school.get(path + '?context=school').set(headers).expect(200);
   await school.get('/api/v1/economy/users/admin/bank').set(headers).expect(403);
   await school.get(path + '?learnerId=admin').set(headers).expect(403);
   await school.get('/api/v1/earnings/preview/admin').set(headers).expect(403);

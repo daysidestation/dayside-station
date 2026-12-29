@@ -4,17 +4,9 @@ const refuse = (status, message) => { const error = new Error(message); error.st
 export const BANK_PROGRAM = 'economy-bank';
 
 /**
- * OpenBankAtPanel — the coin bank's door on the wall panel (school economy
- * slice 1, C3). A child taps the coin button (or their own chip on the bank
- * strip), taps their face, and sees their own bank: balances, history, ways
- * to spend and ways to earn.
- *
- * THE DOOR IS THE ROSTER CHECK PLUS THE FACE TAP, AND NOTHING ELSE. It mints
- * no grant. The bank data is read from `GET /api/v1/economy/users/:id/bank`,
- * which is unauthenticated in slice 1 (decided): anyone at the panel could
- * read any kid's bank, and a grant here would only imply a protection that
- * does not exist. What the door does is make the ordinary path a kid opening
- * their OWN bank, by tapping their own face.
+ * Request navigation to the learner's bank. Picking a face grants no access.
+ * The panel checks the signed-in learner before opening the page. The bank
+ * independently checks economy.history and refuses shared displays.
  *
  * TWO CHECKS, the shelf door's two (`OpenBookShelfAtPanel`):
  *
