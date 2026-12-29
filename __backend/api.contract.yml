@@ -31,6 +31,9 @@ permissions:
   callerKinds: [account, device]
   surfaces: [browser, kiosk, room]
   proof: [session, device]
+- {"label":"Check this station\u2019s hardware","resolver":"registered.dispatch","callerKinds":["device"],"surfaces":["kiosk","room","service"],"proof":["device"],"id":"device.hardware.check","resourceType":"device","scope":"household","defaultRoles":[],"sensitive":true,"effects":["execute"],"serviceId":"device"}
+- {"label":"See this station\u2019s hardware","resolver":"registered.dispatch","callerKinds":["device"],"surfaces":["kiosk","room","service"],"proof":["device"],"id":"device.hardware.read","resourceType":"device","scope":"household","defaultRoles":[],"sensitive":true,"effects":["read"],"serviceId":"device"}
+- {"label":"Request permitted station hardware recovery","resolver":"registered.dispatch","callerKinds":["device"],"surfaces":["kiosk","room","service"],"proof":["device"],"id":"device.hardware.recover","resourceType":"device","scope":"household","defaultRoles":[],"sensitive":true,"effects":["execute"],"serviceId":"device"}
 - id: device.read
   label: See devices and what each one is doing
   serviceId: device
@@ -4484,6 +4487,108 @@ operations:
       "503": {"description": "Credential storage unavailable.","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": false},"error": {"type": "object","properties": {"type": {"type": "string"},"message": {"type": "string"},"code": {"type": "string"}},"required": ["type","message","code"]},"traceId": {"type": "string"}},"required": ["ok","error","traceId"]},"examples": {"sample": {"value": {"ok": false,"error": {"type": "InfrastructureError","message": "Household credential store is unavailable","code": "store_unavailable"},"traceId": "00000000-0000-4000-8000-000000000001"}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
 - surfaceId: http.device
   channel: http
+  operation: POST /api/v1/device/station/hardware/check
+  variant: ""
+  operationId: device.station.hardware.check.post
+  action: device.hardware.check
+  access: protected
+  registeredDispatch: {"owner":"device","kind":"command","effectTarget":"device.hardware.check"}
+  http:
+    description: Check this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
+    security: [{stationCookie: []}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"slot":{"type":"string"},"idempotencyKey":{"type":"string"},"revision":{"type":"string"}},"required":["revision"],"additionalProperties":false},"examples":{"sample":{"value":{"revision":"boot7.18","slot":"ant-b","idempotencyKey":"check-123"}}}}}}
+    responses: {"202":{"description":"Command accepted for this host","content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"state":{"enum":["requested","pending","running","verified","deferred","failed","unknown"]},"reason":{"type":"string"},"revision":{"type":"string"}},"required":["id","state"]}}}},"400":{"description":"Invalid request"},"401":{"description":"Missing or expired station cookie"},"403":{"description":"Station access refused"},"404":{"description":"Unknown slot or operation"},"503":{"description":"Hardware evidence or service unavailable"},"409":{"description":"Revision changed or command in progress"},"429":{"description":"Cooldown active"}}
+- surfaceId: http.device
+  channel: http
+  operation: GET /api/v1/device/station/hardware
+  variant: ""
+  operationId: device.station.hardware.get
+  action: device.hardware.read
+  access: protected
+  registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  http:
+    description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
+    security: [{stationCookie: []}]
+    responses: {"200":{"description":"Current local hardware evidence","content":{"application/json":{"schema":{"type":"object","properties":{"schema":{"const":"hardware.v1"},"revision":{"type":"string"},"ageMs":{"type":"integer","minimum":0},"roles":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"},"expected":{"type":"integer","minimum":0},"usable":{"type":"integer","minimum":0},"state":{"enum":["ready","degraded","unavailable","unknown"]}},"required":["id","kind","expected","usable","state"]}},"slots":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"role":{"type":"string"},"presence":{"type":"string"},"binding":{"type":"string"},"function":{"type":"string"},"actions":{"type":"array","items":{"enum":["check","recover"]}}},"required":["id","role","presence","binding","function"]}},"topology":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"}},"required":["id","kind"]}}},"required":["schema","revision","ageMs","roles","slots"]}}}},"400":{"description":"Invalid request"},"401":{"description":"Missing or expired station cookie"},"403":{"description":"Station access refused"},"404":{"description":"Unknown slot or operation"},"503":{"description":"Hardware evidence or service unavailable"},"304":{"description":"Observation unchanged"}}
+- surfaceId: http.device
+  channel: http
+  operation: GET /api/v1/device/station/hardware/history
+  variant: ""
+  operationId: device.station.hardware.history.get
+  action: device.hardware.read
+  access: protected
+  registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  http:
+    description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
+    security: [{stationCookie: []}]
+    parameters: [{in: query, name: slot, required: true, schema: {type: string}}, {in: query, name: minutes, schema: {type: integer, minimum: 1, maximum: 1440}}]
+    responses: {"200":{"description":"Current local hardware evidence","content":{"application/json":{"schema":{"type":"object","properties":{"history":{"type":"array","items":{"type":"object","properties":{"slot":{"type":"string"},"at":{"type":"string"}},"required":["slot","at"]}},"events":{"type":"array","items":{"type":"object","properties":{"slot":{"type":"string"},"at":{"type":"string"}},"required":["slot","at"]}}},"required":["history","events"]}}}},"400":{"description":"Invalid request"},"401":{"description":"Missing or expired station cookie"},"403":{"description":"Station access refused"},"404":{"description":"Unknown slot or operation"},"503":{"description":"Hardware evidence or service unavailable"}}
+- surfaceId: http.device
+  channel: http
+  operation: GET /api/v1/device/station/hardware/operations/:id
+  variant: ""
+  operationId: device.station.hardware.operations.id.get
+  action: device.hardware.read
+  access: protected
+  registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  http:
+    description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
+    security: [{stationCookie: []}]
+    parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+    responses: {"200":{"description":"Current local hardware evidence","content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"state":{"enum":["requested","pending","running","verified","deferred","failed","unknown"]},"reason":{"type":"string"},"revision":{"type":"string"}},"required":["id","state"]}}}},"400":{"description":"Invalid request"},"401":{"description":"Missing or expired station cookie"},"403":{"description":"Station access refused"},"404":{"description":"Unknown slot or operation"},"503":{"description":"Hardware evidence or service unavailable"}}
+- surfaceId: http.device
+  channel: http
+  operation: HEAD /api/v1/device/station/hardware
+  variant: ""
+  operationId: device.station.hardware.head
+  action: device.hardware.read
+  access: protected
+  registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  http:
+    description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
+    security: [{stationCookie: []}]
+    responses: {"200":{"description":"Current local hardware evidence"},"400":{"description":"Invalid request"},"401":{"description":"Missing or expired station cookie"},"403":{"description":"Station access refused"},"404":{"description":"Unknown slot or operation"},"503":{"description":"Hardware evidence or service unavailable"},"304":{"description":"Observation unchanged"}}
+- surfaceId: http.device
+  channel: http
+  operation: HEAD /api/v1/device/station/hardware/history
+  variant: ""
+  operationId: device.station.hardware.history.head
+  action: device.hardware.read
+  access: protected
+  registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  http:
+    description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
+    security: [{stationCookie: []}]
+    parameters: [{in: query, name: slot, required: true, schema: {type: string}}, {in: query, name: minutes, schema: {type: integer, minimum: 1, maximum: 1440}}]
+    responses: {"200":{"description":"Current local hardware evidence"},"400":{"description":"Invalid request"},"401":{"description":"Missing or expired station cookie"},"403":{"description":"Station access refused"},"404":{"description":"Unknown slot or operation"},"503":{"description":"Hardware evidence or service unavailable"}}
+- surfaceId: http.device
+  channel: http
+  operation: HEAD /api/v1/device/station/hardware/operations/:id
+  variant: ""
+  operationId: device.station.hardware.operations.id.head
+  action: device.hardware.read
+  access: protected
+  registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  http:
+    description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
+    security: [{stationCookie: []}]
+    parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+    responses: {"200":{"description":"Current local hardware evidence"},"400":{"description":"Invalid request"},"401":{"description":"Missing or expired station cookie"},"403":{"description":"Station access refused"},"404":{"description":"Unknown slot or operation"},"503":{"description":"Hardware evidence or service unavailable"}}
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/station/hardware/recover
+  variant: ""
+  operationId: device.station.hardware.recover.post
+  action: device.hardware.recover
+  access: protected
+  registeredDispatch: {"owner":"device","kind":"command","effectTarget":"device.hardware.recover"}
+  http:
+    description: Request permitted station hardware recovery using the paired Fitness screen cookie and its server-assigned host.
+    security: [{stationCookie: []}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"slot":{"type":"string"},"idempotencyKey":{"type":"string"},"revision":{"type":"string"}},"required":["revision","slot","idempotencyKey"],"additionalProperties":false},"examples":{"sample":{"value":{"revision":"boot7.18","slot":"ant-b","idempotencyKey":"check-123"}}}}}}
+    responses: {"202":{"description":"Command accepted for this host","content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"state":{"enum":["requested","pending","running","verified","deferred","failed","unknown"]},"reason":{"type":"string"},"revision":{"type":"string"}},"required":["id","state"]}}}},"400":{"description":"Invalid request"},"401":{"description":"Missing or expired station cookie"},"403":{"description":"Station access refused"},"404":{"description":"Unknown slot or operation"},"503":{"description":"Hardware evidence or service unavailable"},"409":{"description":"Revision changed or command in progress"},"429":{"description":"Cooldown active"}}
+- surfaceId: http.device
+  channel: http
   operation: POST /api/v1/device/station/report
   variant: ""
   operationId: device.station.report
@@ -4493,10 +4598,10 @@ operations:
   http:
     description: "A paired screen reports its build and health, answers earlier commands, and waits for new ones. The handler verifies the station session sent as a bearer against the live credential; the session decides which screen it is, so a screen reports only on itself and gets only its own commands. A cookie is not accepted, so a page on the screen cannot speak for it. Requires HTTPS on the station's origin."
     security: [{}]
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"report": {"type": "object", "properties": {"protocol": {"const": "device-report.v1"}, "deviceId": {"type": "string", "description": "Optional. Must be the paired screen."}, "build": {"type": "object", "properties": {"form": {"type": "string"}, "target": {"type": "string"}, "id": {"type": "string"}, "version": {"type": "string"}, "commit": {"type": "string"}, "builtAt": {"type": "string"}}, "required": ["id"]}, "bootedAt": {"type": "string"}, "startedAt": {"type": "string"}, "nextReportWithin": {"type": "number"}, "use": {"type": "object", "properties": {"lastInputAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "sounding": {"type": "boolean"}}}, "vitals": {"type": "object"}, "health": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"enum": ["ok", "warn", "failed"]}, "detail": {"type": "string"}}, "required": ["id", "state"]}}, "attached": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"enum": ["ok", "absent", "failed"]}, "detail": {"type": "string"}}, "required": ["id", "state"]}}, "endpoints": {"type": "array", "items": {"type": "object"}}, "commands": {"type": "array", "items": {"type": "string"}}}, "required": ["protocol", "build"]}, "results": {"type": "array", "description": "What became of the commands it was given.", "items": {"type": "object", "properties": {"id": {"type": "string"}, "ok": {"type": "boolean"}, "result": {}, "error": {"type": "string"}}, "required": ["id", "ok"]}}, "wait": {"type": "number", "minimum": 0, "maximum": 25, "description": "Seconds to hold the call while there is nothing to do."}}, "required": ["report"]}, "examples": {"sample": {"value": {"report": {"protocol": "device-report.v1", "build": {"form": "linux", "target": "den", "id": "0123456789abcdef"}, "nextReportWithin": 60, "health": [{"id": "page", "state": "ok"}], "vitals": {"cpuPercent": 9}, "commands": ["reload", "screenshot"]}, "results": [], "wait": 25}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"report": {"type": "object", "properties": {"hardware": {"type":"object","properties":{"schema":{"const":"hardware.v1"},"revision":{"type":"string"},"ageMs":{"type":"integer","minimum":0},"roles":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"},"expected":{"type":"integer","minimum":0},"usable":{"type":"integer","minimum":0},"state":{"enum":["ready","degraded","unavailable","unknown"]}},"required":["id","kind","expected","usable","state"]}},"slots":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"role":{"type":"string"},"presence":{"type":"string"},"binding":{"type":"string"},"function":{"type":"string"},"actions":{"type":"array","items":{"enum":["check","recover"]}}},"required":["id","role","presence","binding","function"]}},"topology":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"}},"required":["id","kind"]}},"history":{"type":"array","items":{"type":"object","properties":{"slot":{"type":"string"},"at":{"type":"string"}},"required":["slot","at"]}},"events":{"type":"array","items":{"type":"object","properties":{"slot":{"type":"string"},"at":{"type":"string"}},"required":["slot","at"]}}},"required":["schema","revision","ageMs","roles","slots"]}, "protocol": {"const": "device-report.v1"}, "deviceId": {"type": "string", "description": "Optional. Must be the paired screen."}, "build": {"type": "object", "properties": {"form": {"type": "string"}, "target": {"type": "string"}, "id": {"type": "string"}, "version": {"type": "string"}, "commit": {"type": "string"}, "builtAt": {"type": "string"}}, "required": ["id"]}, "bootedAt": {"type": "string"}, "startedAt": {"type": "string"}, "nextReportWithin": {"type": "number"}, "use": {"type": "object", "properties": {"lastInputAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "sounding": {"type": "boolean"}}}, "vitals": {"type": "object"}, "health": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"enum": ["ok", "warn", "failed"]}, "detail": {"type": "string"}}, "required": ["id", "state"]}}, "attached": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"enum": ["ok", "absent", "failed"]}, "detail": {"type": "string"}}, "required": ["id", "state"]}}, "endpoints": {"type": "array", "items": {"type": "object"}}, "commands": {"type": "array", "items": {"type": "string"}}}, "required": ["protocol", "build"]}, "results": {"type": "array", "description": "What became of the commands it was given.", "items": {"type": "object", "properties": {"id": {"type": "string"}, "ok": {"type": "boolean"}, "result": {}, "error": {"type": "string"}}, "required": ["id", "ok"]}}, "wait": {"type": "number", "minimum": 0, "maximum": 25, "description": "Seconds to hold the call while there is nothing to do."}}, "required": ["report"]}, "examples": {"sample": {"value": {"report": {"protocol": "device-report.v1", "build": {"form": "linux", "target": "den", "id": "0123456789abcdef"}, "nextReportWithin": 60, "health": [{"id": "page", "state": "ok"}], "vitals": {"cpuPercent": 9}, "commands": ["reload", "screenshot"]}, "results": [], "wait": 25}}}}}}
     responses:
       "200": {"description": "The commands to do now, or none after waiting.", "content": {"application/json": {"schema": {"type": "object", "properties": {"commands": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "action": {"type": "string"}, "params": {"type": "object"}}, "required": ["id", "action", "params"]}}}, "required": ["commands"]}, "examples": {"sample": {"value": {"commands": [{"id": "00000000-0000-4000-8000-000000000001", "action": "reload", "params": {}}]}}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
-      "400": {"description": "The report cannot be read, or names another screen.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"enum": ["unknown_protocol", "device_id", "build", "another_device"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "build"}}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
+      "400": {"description": "The report cannot be read, or names another screen.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"enum": ["unknown_protocol", "device_id", "build", "another_device", "hardware"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "build"}}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
       "401": {"description": "No station session, or one that is expired, revoked or for another household.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
       "403": {"description": "HTTPS, station host or supplied Origin refused, or scoped dispatch disabled.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Reports are not set up on this station.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}

@@ -22,6 +22,7 @@ vi.mock('./riderListDensity.js', async (importOriginal) => ({
 
 vi.mock('@mantine/core', () => ({ Badge: ({ children }) => <span>{children}</span> }));
 
+import { HardwareContext } from '../../hardware/HardwareManager.jsx';
 import FitnessUsersList from "./FitnessUsers.jsx";
 
 const strap = (heartRate) => ({ deviceId: '101', type: 'heart_rate', heartRate, isActive: true, lastSeen: Date.now() });
@@ -107,4 +108,26 @@ describe('FitnessUsers card labels', () => {
     expect(container.querySelector('.rpm-device-name').textContent).toBe('Blue Bike');
     expect(container.querySelector('.rpm-device-rider').textContent).toBe('No rider');
   });
+});
+
+
+it('keeps live rider BPM in degraded coverage and replaces only stale data with a timed warning', async () => {
+  const device = strap(120);
+  testState.context = context({ fitnessDevices: new Map([['101', device]]) });
+  const report = { snapshot: { roles: [{ id: 'ant', kind: 'ant-receiver', expected: 2 }], slots: [] }, warning: 'ANT+ · 1 of 2' };
+  const roster = () => <HardwareContext.Provider value={{ report }}><FitnessUsersList /></HardwareContext.Provider>;
+  const { container, rerender } = render(roster());
+  await waitFor(() => expect(container.querySelector('.device-value')?.textContent).toBe('120'));
+  expect(container.querySelector('.hw-warning').textContent).toBe('ANT+ · 1 of 2');
+  device.lastSeen = Date.now() - 8000;
+  rerender(roster());
+  expect(container.querySelector('.hw-loss').textContent).toBe('—No signal · 8s');
+  expect(container.querySelector('.device-value')).toBeNull();
+  report.suppressLoss = true;
+  report.warning = 'ANT+ unavailable';
+  rerender(roster());
+  expect(container.querySelector('.hw-loss').textContent).toBe('—');
+  device.lastSeen = Date.now();
+  rerender(roster());
+  expect(container.querySelector('.device-value').textContent).toBe('120');
 });

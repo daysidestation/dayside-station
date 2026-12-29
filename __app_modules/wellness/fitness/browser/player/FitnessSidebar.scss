@@ -386,9 +386,8 @@
 
     .fitness-devices {
       flex: 1 1 auto;
-      // Past the compact card size the roster scrolls (riderListDensity.js).
-      overflow-x: hidden;
-      overflow-y: auto;
+      // Kiosk roster fits all participants, including zone headers.
+      overflow: clip;
       width: 100%;
       position: relative;
       min-height: 0;
@@ -399,9 +398,7 @@
       padding: 0 1ex;
     }
 
-    // RPM meters and step mats: always fully visible below the rider list.
-    // Only the list above scrolls; its room shrinks by this block's height
-    // through the list's ResizeObserver.
+    // Equipment scales first, leaving the remaining height for people.
     .fitness-devices-pinned {
       flex-shrink: 0;
       display: flex;

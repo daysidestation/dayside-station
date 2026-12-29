@@ -501,6 +501,32 @@ experiences:
       inputs:
         - sessions
         - standings
+  - id: fitness:hardware-manager
+    label: Hardware
+    feature: fitness
+    order: 29
+    launch:
+      key: fitness:hardware-manager
+      order: 19
+      aliases:
+        - hardware_manager
+      param: null
+      appContainer: false
+      entry:
+        file: ./browser/index.js
+        exported: HardwareManager
+      modes:
+        - fitness
+      requires: []
+      optional: []
+    widget:
+      key: fitness:hardware-manager
+      entry:
+        file: ./browser/index.js
+        exported: HardwareWidget
+      requires: []
+      optional: []
+      inputs: []
 features:
   - id: fitness
     title: Fitness

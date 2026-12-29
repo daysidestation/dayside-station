@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
+import { BrokenRadio, ReceiverWarning, useHardware } from '../../hardware/HardwareManager.jsx';
+import { riderSignal } from '../../hardware/evidence.js';
+import { DEFAULT_HR_STALE_MS } from '../../hooks/fitness/DeviceManager.js';
 import { Badge } from '@mantine/core';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import getLogger from '@/lib/logging/Logger.js';
@@ -14,7 +17,7 @@ import { isStepMatInUse, STEP_MAT_CARD_IDLE_MS } from "../../hooks/fitness/Press
 import { useZoneProfiles } from "../../hooks/useZoneProfiles.js";
 import { cssColorForStrap, hashColorForDevice, strapLabel } from "../../lib/strapColors.js";
 import HeartIcon from "../../shared/HeartIcon.jsx";
-import { measureRiderLayout, RIDER_GAP_PX, RIDER_MIN_PX, RIDER_SINGLE_CAP_PX } from "./riderListDensity.js";
+import { equipmentZoom, measureRiderLayout, RIDER_GAP_PX, RIDER_MIN_PX, RIDER_SINGLE_CAP_PX } from "./riderListDensity.js";
 import { pickZoneSequence, trendVisible, trendsAvailable as trendsAvailableFor, zoneBarState, TREND_SINGLE_CAP_PX } from "./hrTrend.js";
 import RiderHrTrend from "./RiderHrTrend.jsx";
 import { committedZoneId } from "../../lib/committedZone.js";
@@ -137,6 +140,7 @@ const paletteZoneColor = (zoneId, configured) => {
 const FitnessUsersList = ({ onRequestGuestAssignment }) => {
   // Use the fitness context
   const fitnessContext = useFitnessContext();
+  const { report } = useHardware();
   
   const {
     connected,
@@ -680,14 +684,19 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
   const rosterKey = sortedDevices
     .map((d) => (d.type === 'rpm-group' ? `rpm:${d.devices.length}` : `${d.type}:${d.deviceId ?? d.snapshot?.equipmentId ?? ''}`))
     .join('|');
+  const pinnedRef = React.useRef(null);
+  const riderCount = sortedDevices.filter(device => device.type === 'heart_rate').length;
   const [listResizes, setListResizes] = useState(0);
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(() => setListResizes((n) => n + 1));
     observer.observe(el);
+    observer.observe(el.parentElement);
+    observer.observe(contentRef.current);
+    if (pinnedRef.current) observer.observe(pinnedRef.current);
     return () => observer.disconnect();
-  }, []);
+  }, [rosterKey]);
   const onRosterAnimationFinish = React.useCallback(() => setListResizes((n) => n + 1), []);
   const densitySignatureRef = React.useRef('');
   // HR trend (RiderHrTrend): available from session start — a tall card shows
@@ -717,13 +726,17 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     const signature = `${rosterKey}#${headers}#${cardsInDom}#${listResizes}#${singleCap}`;
     if (signature === densitySignatureRef.current) return;
     densitySignatureRef.current = signature;
+    const pinned = pinnedRef.current;
+    if (pinned) {
+      const column = container.parentElement;
+      const room = column.clientHeight - (parseFloat(getComputedStyle(column).paddingBottom) || 0);
+      const scale = equipmentZoom(room, pinned.offsetHeight, riderCount);
+      if (Number(pinned.style.zoom) !== scale) pinned.style.zoom = String(scale);
+    }
     const next = measureRiderLayout(container, content, { singleCap });
-    if (next.height !== riderLayout.height || next.gap !== riderLayout.gap) setRiderLayout(next);
+    if (next.height !== riderLayout.height || next.gap !== riderLayout.gap || next.zoom !== riderLayout.zoom) setRiderLayout(next);
   });
 
-  // Equipment that must stay in view (RPM meters, step mats) is pinned below
-  // the scrolling rider list, never inside it: when the roster overflows at
-  // the 64px floor only rider cards scroll (2026-10-23 cutout bug).
   // A claimant id -> the rider's name, from the live roster first, then the
   // household's configured users. Null when nobody by that id is known.
   const riderNameForId = (riderId) => {
@@ -833,8 +846,9 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     <>
       <div className={`connection-indicator ${connected ? 'connected' : 'disconnected'}`}></div>
       
+      <ReceiverWarning />
       <div className="fitness-devices" ref={containerRef}>
-        <div ref={contentRef} className="fitness-devices-content">
+        <div ref={contentRef} className="fitness-devices-content" style={{ zoom: riderLayout.zoom }}>
         {sortedDevices.length > 0 ? (
           <FlipMove 
             className={`device-grid ${layoutMode === 'vert' ? 'layout-vert' : 'layout-horiz'}`}
@@ -989,7 +1003,10 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
               const deviceValue = Number.isFinite(liveHeartRate) && liveHeartRate > 0
                 ? `${Math.round(liveHeartRate)}`
                 : getDeviceValue(device, { canonicalUserName, vitals: userVitalsEntry });
-              const noSignal = isHeartRate && deviceValue === '';
+              const evidence = fitnessDevices?.get?.(deviceIdStr) || device;
+              const loss = isHeartRate && report && riderSignal(evidence, Date.now(),
+                deviceConfiguration?.timeout?.hrStaleMs ?? DEFAULT_HR_STALE_MS, report.suppressLoss);
+              const noSignal = isHeartRate && (!!loss || deviceValue === '');
               if (zoneIdForGrouping) seenZones.add(zoneIdForGrouping);
               if (!zoneIdForGrouping && device.type === 'heart_rate' && !noZoneShown) noZoneShown = true;
 
@@ -1122,8 +1139,15 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
                         {deviceName}
                       </div>
                       <div className="device-stats">
-                        <span className="device-icon" title={strapColourLabel || undefined}>{getDeviceIcon(device, strapColor, strapColourLabel)}</span>
-                        {noSignal ? (
+                        {!loss && <span className="device-icon" title={strapColourLabel || undefined}>{getDeviceIcon(device, strapColor, strapColourLabel)}</span>}
+                        {loss ? (
+                          <span className="hw-loss" role="status">
+                            <span aria-hidden="true">—</span>
+                            {loss.seconds != null && <BrokenRadio />}
+                            {loss.label}
+                            {loss.seconds != null && <span aria-hidden="true"> · {loss.seconds}s</span>}
+                          </span>
+                        ) : noSignal ? (
                           <span className="device-value device-value--no-signal">{UI_LABELS.NO_SIGNAL}</span>
                         ) : (
                           <>
@@ -1208,7 +1232,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
         </div>
       </div>
       {pinnedDevices.length > 0 && (
-        <div className="fitness-devices-pinned">
+        <div ref={pinnedRef} className="fitness-devices-pinned">
           {pinnedDevices.map(renderPinned)}
         </div>
       )}

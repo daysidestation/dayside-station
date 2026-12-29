@@ -5,6 +5,7 @@ import { touchLevelOfLoudness } from "../../../../../../__capabilities/playback/
 import { useContentLevel, MixerButton } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { FIT_MODES, getPlaybackFit, setPlaybackFit, subscribePlaybackFit } from "../../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import FeedbackOverlay from '@/modules/Feedback/FeedbackOverlay.jsx';
+import { HardwareWidget, useHardware } from '../../hardware/HardwareManager.jsx';
 import ControllersOverlay from "./ControllersOverlay.jsx";
 import GuestPicker from "./GuestPicker.jsx";
 import hardReload from "../../lib/hardReload.js";
@@ -85,6 +86,9 @@ const FitnessSidebarMenu = ({
   const [feedbackOpen, setFeedbackOpen] = React.useState(false);
   const feedbackOpenRef = React.useRef(false);
   feedbackOpenRef.current = feedbackOpen;
+  const { open: hardwareOpen } = useHardware();
+  const hardwareOpenRef = React.useRef(hardwareOpen);
+  hardwareOpenRef.current = hardwareOpen;
   const [controllersOpen, setControllersOpen] = React.useState(false);
   const controllersOpenRef = React.useRef(false);
   controllersOpenRef.current = controllersOpen;
@@ -135,7 +139,7 @@ const FitnessSidebarMenu = ({
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null;
-      if (!focusWithinRef.current && !feedbackOpenRef.current && !controllersOpenRef.current && !mixerOpenRef.current) onClose?.();
+      if (!focusWithinRef.current && !feedbackOpenRef.current && !controllersOpenRef.current && !mixerOpenRef.current && !hardwareOpenRef.current) onClose?.();
     }, MENU_IDLE_CLOSE_MS);
   }, [onClose]);
 
@@ -254,6 +258,7 @@ const FitnessSidebarMenu = ({
             <Glyph d={GLYPHS.stop} />{endingSession ? 'Ending…' : 'End Session'}
           </button>
         )}
+        <HardwareWidget />
         <div className="settings-tools">
           <button type="button" ref={controllersButtonRef} className="menu-item" aria-label="Controllers" onClick={() => setControllersOpen(true)}>
             <Glyph d={GLYPHS.pad} /><span className="tool-label">Controllers</span>
@@ -410,7 +415,7 @@ const FitnessSidebarMenu = ({
       target.focus();
     }
   };
-  useGamepadKeys(!controllersOpen, (key) => {
+  useGamepadKeys(!controllersOpen && !hardwareOpen, (key) => {
     const root = rootRef.current;
     if (!root) return;
     const active = root.contains(document.activeElement) ? document.activeElement : closeRef.current;

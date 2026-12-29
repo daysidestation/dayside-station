@@ -9,7 +9,7 @@ const fitness = '__app_modules/wellness/fitness/services/fitness-controller/'
 
 export const deviceOperations = new Map([
   ['__platforms/linux/terminal/main.mjs', {
-    sha256: '9db938a2131b2516121069681a20a13fc491989530e990c264fbcacd45265f8a',
+    sha256: 'f1cafc84b59099554d0693b2d46d81d992c723b4a16cfda534ee57b2ee7535c0',
     sites: [
       [1, 'import', 'electron', 'host', 'Electron built-in from the SHA-256 pinned Linux runtime'],
     ],

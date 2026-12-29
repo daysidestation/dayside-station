@@ -57,13 +57,15 @@ export function parseDeviceReport(raw) {
   if (!deviceId) return { ok: false, error: 'device_id' };
   const build = parseBuild(raw.build);
   if (!build) return { ok: false, error: 'build' };
+  const hardware = raw.hardware === undefined ? undefined : parseHardware(raw.hardware);
+  if (hardware === null) return { ok: false, error: 'hardware' };
   const every = raw.nextReportWithin;
   const state = states => item => {
     const itemId = id(item?.id);
     return itemId && states.includes(item.state) ? compact({ id: itemId, state: item.state, detail: text(item.detail) }) : null;
   };
   return { ok: true, report: compact({
-    protocol: DEVICE_REPORT_PROTOCOL, deviceId, build,
+    protocol: DEVICE_REPORT_PROTOCOL, deviceId, build, hardware,
     page: text(raw.page?.build) ? { build: text(raw.page.build) } : undefined,
     bootedAt: time(raw.bootedAt),
     startedAt: time(raw.startedAt),
@@ -79,4 +81,50 @@ export function parseDeviceReport(raw) {
     displays: listed(raw.displays, item => (id(item?.id)
       ? compact({ id: item.id, connected: typeof item.connected === 'boolean' ? item.connected : undefined }) : null)),
   }) };
+}
+
+// This projection also runs in the terminal. Never forward raw driver records,
+// arbitrary nested values, biometric samples or selectors from the build.
+export const hardwareId = value => typeof value === 'string' && /^[a-z0-9_.:-]{1,100}$/i.test(value);
+export const hardwareRevision = value => hardwareId(value) && /^[-a-z0-9_:]+\.\d{1,15}$/i.test(value);
+const count = value => Number.isSafeInteger(value) && value >= 0;
+const title = value => typeof value === 'string' && value.length <= 160 && !/[\x00-\x1f]/.test(value) ? value : null;
+const signal = value => Number.isFinite(value) && value >= -130 && value < 0 ? value : null;
+const uniqueRows = (rows, max) => Array.isArray(rows) && rows.length <= max
+  && rows.every(row => hardwareId(row?.id)) && new Set(rows.map(row => row.id)).size === rows.length;
+
+export function parseHardware(raw) {
+  if (raw?.schema !== 'hardware.v1' || !hardwareRevision(raw.revision) || !count(raw.ageMs)) return null;
+  const { roles, slots, topology = [], history = [], events = [] } = raw;
+  if (!uniqueRows(roles, 64) || !uniqueRows(slots, 128) || !uniqueRows(topology, 512)) return null;
+  if (!roles.every(r => title(r.kind) && count(r.expected) && count(r.usable) && r.usable <= r.expected
+    && ['ready', 'degraded', 'unavailable', 'unknown'].includes(r.state))) return null;
+  const roleIds = new Set(roles.map(r => r.id));
+  if (!slots.every(s => roleIds.has(s.role) && title(s.presence) && title(s.binding) && title(s.function)
+    && Array.isArray(s.actions ?? []) && (s.actions ?? []).every(a => ['check', 'recover'].includes(a)))) return null;
+  if (!topology.every(t => title(t.kind) && (t.parent == null || hardwareId(t.parent)))) return null;
+  const slotIds = new Set(slots.map(s => s.id));
+  const timed = row => slotIds.has(row?.slot) && time(row.at);
+  if (!Array.isArray(history) || history.length > 8192 || !history.every(h => timed(h)
+    && [h.packets, h.gaps, h.maxGapMs, h.invalid, h.frozen, h.accepted].every(v => v == null || count(v)))
+    || !Array.isArray(events) || events.length > 256 || !events.every(timed)) return null;
+  return {
+    schema: raw.schema, revision: raw.revision, ageMs: raw.ageMs,
+    roles: roles.map(({ id, kind, label, expected, usable, state }) => ({ id, kind, label: title(label), expected, usable, state })),
+    slots: slots.map(s => ({
+      id: s.id, role: s.role, label: title(s.label), location: title(s.location), model: title(s.model),
+      presence: s.presence, binding: s.binding, function: s.function, reason: title(s.reason),
+      ...(s.power === 'shared_power' && { power: s.power }),
+      ...(time(s.nextRetryAt) && { nextRetryAt: time(s.nextRetryAt) }),
+      lastGoodAt: time(s.lastGoodAt) ?? null, lastChangedAt: time(s.lastChangedAt) ?? null,
+      actions: [...new Set(s.actions ?? [])], rssiDbm: signal(s.rssiDbm),
+      lastPacketAgeMs: count(s.lastPacketAgeMs) ? s.lastPacketAgeMs : null,
+    })),
+    topology: topology.map(t => ({ id: t.id, parent: t.parent ?? null, label: title(t.label),
+      kind: t.kind, state: title(t.state), location: title(t.location) })),
+    history: history.map(h => ({ slot: h.slot, at: time(h.at), packets: h.packets ?? null, gaps: h.gaps ?? null,
+      invalid: h.invalid ?? null, frozen: h.frozen ?? null, accepted: h.accepted ?? null,
+      maxGapMs: h.maxGapMs ?? null, rssiDbm: signal(h.rssiDbm) })),
+    events: events.map(e => ({ slot: e.slot, at: time(e.at), reason: title(e.reason), outcome: title(e.outcome) })),
+  };
 }

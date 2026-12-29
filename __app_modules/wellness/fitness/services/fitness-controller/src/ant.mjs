@@ -3,6 +3,7 @@
  * Handles ANT+ USB dongles and sensor scanning for fitness devices
  */
 
+import { attachRadio, publishRadios, radio, usbNode } from './radioHealth.mjs';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { createRequire } from 'module';
@@ -54,6 +55,7 @@ export class ANTPlusManager {
     logEvent = null, allowsHome, homeAdmission, acquireHomeSource, registerReceiver, projectRecordingSample, exactInventory, antHardware,
   } = {}) {
     this.devices = new Map(); // Map of device index -> AntDevice
+    this.radios = new Map();
     this.sensors = new Map();
     this.scanInterval = null;
     this.broadcastCallback = broadcastCallback;
@@ -240,6 +242,11 @@ export class ANTPlusManager {
     try {
       const { AntDevice } = require('incyclist-ant-plus/lib/bindings/index.js');
       
+      if (process.env.DAYSIDE_ANT_HEALTH && !this.stopHealth && !process.env.FITNESS_RECORDING_ANT_MODE) {
+        const usb = createRequire(require.resolve('incyclist-ant-plus/lib/bindings/index.js'))('usb');
+        this.stopHealth = publishRadios(process.env.DAYSIDE_ANT_HEALTH, this.radios, request =>
+          attachRadio(request, AntDevice, usb, this.devices, (d, i) => this.setupSensorScanning(d, i)));
+      }
       // Try to open multiple devices (typically 0, 1, 2...)
       for (let deviceIndex = 0; deviceIndex < 4; deviceIndex++) {
         try {
@@ -335,6 +342,8 @@ export class ANTPlusManager {
         channel.once('error', release);
         device.once?.('disconnect', release);
       }
+      const node = usbNode(device.device);
+      if (node && this.stopHealth) this.radios.set(deviceIndex, radio(node, channel, device));
       channel.on('detect', detect);
       channel.on('data', (profile, deviceId, data) => handleData(profile, deviceId, data));
 
@@ -361,6 +370,7 @@ export class ANTPlusManager {
       
       // Start scanning (indefinitely)
       const started = await channel.startScanner();
+      this.radios.get(deviceIndex)?.start(started);
       if (started === false && unregister) throw new Error('ANT+ scanner did not start');
       ready = true;
       unregister?.changed();
@@ -475,6 +485,7 @@ export class ANTPlusManager {
         // Beat-gate first: a value on a beat count that is not advancing (wake-up
         // replay, lost contact) is not a heartbeat, whatever its magnitude.
         let rawHr = packetHr;
+        let frozen = false;
         if (packetHr !== null) {
           const beat = this._hrBeatGate.gate(deviceId, {
             heartRate: packetHr,
@@ -482,6 +493,7 @@ export class ANTPlusManager {
             beatTime: data.BeatTime,
             now: Date.now()
           });
+          frozen = beat.withheld === 'frozen';
           rawHr = beat.hr;
           if (rawHr === null) {
             if ('ComputedHeartRate' in data) data.ComputedHeartRate = null;
@@ -537,6 +549,9 @@ export class ANTPlusManager {
             previousAgeMs: spike.previousAgeMs, raw
           });
         }
+        this.radios.get(deviceIndex)?.packet(profile, deviceId, packetHr === null ? null
+          : frozen ? 'frozen'
+          : hr === null || ['held', 'duplicate'].includes(spike.verdict) ? 'invalid' : 'accepted');
         if (spike.verdict === 'duplicate') return; // the other dongle's copy of a held packet
         if (spike.verdict === 'held') {
           if ('ComputedHeartRate' in data) data.ComputedHeartRate = null;
@@ -678,6 +693,9 @@ export class ANTPlusManager {
     for (const id of [...this._radioGaps.keys()]) {
       if (allowsHomeSample(this.allowsHome, { transport: 'ant', deviceId: id })) this._flushRadioGaps(id);
     }
+    this.stopHealth?.();
+    this.stopHealth = null;
+    this.radios.clear();
     for (const release of this.releaseReceivers) release();
     this.releaseReceivers.clear();
     await Promise.all(this.exactPools.splice(0).map(pool => pool.close()));

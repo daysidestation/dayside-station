@@ -892,7 +892,7 @@ const stationPolicies = {
   report: 'station-report-session',
 };
 
-async function stationContractFixture(registry, { replace, alias = stationBase, enforce = true, ingress = 'genuine' } = {}) {
+async function stationContractFixture(registry, { options, replace, alias = stationBase, enforce = true, ingress = 'genuine' } = {}) {
   const catalog = new ActionCatalog();
   const runtime = { catalog, routes: { enabledFor: () => true } };
   const result = await captureExpressAssembly({ Router: express.Router, catalog,
@@ -903,7 +903,7 @@ async function stationContractFixture(registry, { replace, alias = stationBase, 
         req.householdId = req.get('test-household') ?? 'home';
         next();
       });
-      const router = stationRouter(registry);
+      const router = stationRouter(registry, options);
       if (replace) {
         const layer = router.stack.find(row => row.route.path === '/' + replace);
         layer.route.stack[0].handle = (_req, res) => res.sendStatus(200);
@@ -926,8 +926,8 @@ async function stationContractFixture(registry, { replace, alias = stationBase, 
   const [manifest] = loadContractManifests(['__backend']);
   const { declaration, errors } = expandContractManifest(manifest);
   expect(errors).toEqual([]);
-  const selected = { ...declaration, permissions: declaration.permissions.filter(p => p.id === stationAction),
-    operations: declaration.operations.filter(op => op.action === stationAction) };
+  const selected = { ...declaration, permissions: declaration.permissions.filter(p => p.id === stationAction || (options && p.id.startsWith('device.hardware.'))),
+    operations: declaration.operations.filter(op => op.action === stationAction || (options && op.action?.startsWith('device.hardware.'))) };
   const compile = (manifests = [selected], observed = rows) => compileContracts({ catalog, manifests, rows: observed });
   return { ...result, rows, catalog, selected, compile, runtime };
 }
@@ -1227,5 +1227,58 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
     const schema = openApi.paths[stationBase + '/' + name].post.requestBody.content['application/json'].schema;
     expect(validateApiPayload(schema, invalid, openApi)).not.toEqual([]);
     verify(name, await send(name, invalid).expect(401));
+  }
+});
+
+import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
+import { sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
+
+it('limits station hardware to the current paired Fitness host in mounted contract dispatch', async () => {
+  const reports = new DeviceReportService({ scheduler: { after: () => () => {} } });
+  const registry = { verifyStation: async id => ['gym', 'side', 'other', 'denied'].includes(id)
+    ? { kind: 'device', householdId: 'home', id, grants: id === 'denied' ? [] : sharedScreenGrants(id, [{ id: 'fitness', act: true }]) } : null };
+  const f = await stationContractFixture(registry, { options: { reports, screens: { deviceOf: id => id === 'side' ? 'gym' : id } } });
+  const compiled = f.compile();
+  expect(compiled.issues).toEqual([]);
+  expect(compiled.operations).toHaveLength(stationPaths.length + 8);
+  expect(validateApiDocument(compiled.openApi)).toEqual([]);
+  const send = (method, path, id = 'gym') => request(f.result)[method](stationBase + '/hardware' + path)
+    .set({ 'X-Forwarded-Proto': 'https', Host: 'station.example', Origin: 'https://station.example', Cookie: '__Host-dayside_station=' + id });
+  const revision = 'boot7.32';
+  const hardware = { schema: 'hardware.v1', revision, ageMs: 40, roles: [{ id: 'ant', kind: 'ant-receiver', expected: 1, usable: 0, state: 'unavailable' }],
+    slots: [{ id: 'ant-b', role: 'ant', serial: 'private', presence: 'present', binding: 'closed', function: 'unknown', actions: ['check', 'recover'] }] };
+  const report = { protocol: 'device-report.v1', build: { id: 'fixture' }, commands: ['hardware-check', 'hardware-recover'], hardware };
+  expect(reports.receive('gym', { report, householdId: 'home' }).ok).toBe(true);
+  const snapshot = await send('get', '', 'side').expect(200);
+  const schema = compiled.openApi.paths[stationBase + '/hardware'].get.responses['200'].content['application/json'].schema;
+  expect(validateApiPayload(schema, snapshot.body, compiled.openApi)).toEqual([]);
+  expect(snapshot.body.slots[0].actions).toEqual(['check']);
+  expect(snapshot.text).not.toContain('private');
+  await send('get', '').set('If-None-Match', snapshot.headers.etag).expect(304);
+  await send('get', '', 'other').expect(503);
+  await send('get', '?deviceId=gym', 'other').expect(400);
+  await send('get', '', 'denied').expect(403);
+  await send('get', '').set('Origin', 'https://other.example').expect(403);
+  await send('get', '/history?slot=ant-b&minutes=1441').expect(400);
+  expect((await send('get', '/history?slot=ant-b&minutes=2').expect(200)).body.history).toHaveLength(2);
+  await send('post', '/recover').send({ revision, slot: 'ant-b', idempotencyKey: 'k' }).expect(403);
+  await send('post', '/check').send({ revision, command: 'restart' }).expect(400);
+  await send('post', '/check').send({ revision: 'boot7.31' }).expect(409);
+  await send('post', '/check').send({ revision, slot: 'alien' }).expect(404);
+  expect(await reports.collect('gym', 0)).toEqual([]);
+  const { body: { id } } = await send('post', '/check').send({ revision }).expect(202);
+  const path = '/operations/' + id;
+  await send('get', path, 'side').expect(404);
+  expect((await send('post', '/check', 'side').send({ revision }).expect(202)).body.id).toBe(id);
+  const commands = await reports.collect('gym', 0);
+  expect(commands).toMatchObject([{ action: 'hardware-check', params: { revision } }]);
+  const next = 'boot7.33';
+  reports.receive('gym', { report: { ...report, hardware: { ...hardware, revision: next } }, householdId: 'home',
+    results: [{ id: commands[0].id, ok: true, result: { state: 'verified', revision: next } }] });
+  await send('get', path).expect(200, { id, state: 'verified', revision: next });
+  await send('post', '/check').send({ revision: next }).expect(429);
+  for (const [method, suffix] of [['get', ''], ['get', '/history'], ['get', path], ['post', '/check'], ['post', '/recover']]) {
+    await send(method, suffix, 'revoked').expect(401);
+    if (method === 'get') await send('head', suffix, 'revoked').expect(401);
   }
 });

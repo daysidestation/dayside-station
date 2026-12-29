@@ -1,6 +1,7 @@
 # The fitness controller as a native service: ANT+ and Bluetooth sensors,
 # controllers and remotes, the fingerprint reader and TV power.
 copy:
+  ant_watch.py: linux/sensor-bridge/ant_watch.py
   app/src: services/fitness-controller/src
   app/simulate.mjs: services/fitness-controller/simulate.mjs
   app/package.json: services/fitness-controller/package.json
@@ -12,8 +13,9 @@ sources:
     url: https://gitlab.freedesktop.org/libfprint/libfprint/-/archive/v1.94.5/libfprint-v1.94.5.tar.gz
     sha256: 111eb8d99a32b670a12647ee2d5303be335d11799f9dd420698953a35f73b96d
 prepare: build-scorer.sh
-packages: [bluez, gcc, gir1.2-fprint-2.0, libc6-dev, libfprint-2-2, nodejs, python3-dbus, python3-gi]
-units: [dayside-sensor-bridge.service]
+hardwareKinds: [ant-receiver, video-input, audio-input, audio-output, display-output, serial, keypad, bluetooth, fingerprint, network, storage, usb, gamepad]
+packages: [python3-pyudev, udev, pulseaudio-utils, x11-xserver-utils, bluez, gcc, gir1.2-fprint-2.0, libc6-dev, libfprint-2-2, nodejs, python3-dbus, python3-gi]
+units: [dayside-hardware.service, dayside-sensor-bridge.service, dayside-ant-watch.service, dayside-ant-watch.timer]
 links: { app/config: sensor-bridge }
 needs: [sensor-bridge.env]
 usb: ['0fcf:1008', '0fcf:1009', '05ba:000a', '067b:23a3']

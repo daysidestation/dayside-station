@@ -7,6 +7,8 @@ import { screen } from './screen.mjs'
 import { display, sidecar, together } from './pair.mjs'
 import { carrier, directions, routable, whereabouts } from './address.mjs'
 import { machine } from './machine.mjs'
+import { readHardware } from './hardware.mjs'
+import { hardwareCommands } from './hardwareCommands.mjs'
 import { reporter } from './reporter.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -113,10 +115,12 @@ function unit({ name, config, partition, files, place, output, way, displays, he
   function report() {
     if (!env.DAYSIDE_RELEASE) return
     const here = machine({ release: env.DAYSIDE_RELEASE })
+    const hardware = !output && existsSync(join(env.DAYSIDE_RELEASE, 'units/dayside-hardware.service'))
     const startedAt = new Date().toISOString()
     const pending = join(files, 'restart.json')
     const calls = reporter({ origin: config.origin, bearer: identity.bearer, log: say, fetch, heard,
       read: async () => ({
+        ...(hardware && { hardware: await readHardware({ release: env.DAYSIDE_RELEASE }) }),
         build: here.build, bootedAt: here.bootedAt, startedAt, vitals: here.vitals(),
         use: { lastInputAt: page.lastInputAt, sounding: page.sounding },
         endpoints: [{ id: 'main', screen: true, player: true }],
@@ -125,6 +129,7 @@ function unit({ name, config, partition, files, place, output, way, displays, he
         health: [...page.health(), ...(output ? [] : await here.health())],
       }),
       commands: {
+        ...(hardware && hardwareCommands(env.DAYSIDE_RELEASE)),
         reload() { reload(); return ready() },
         show() { show(); return ready() },
         sound,
