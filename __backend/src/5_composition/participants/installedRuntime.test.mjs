@@ -170,3 +170,52 @@ it('hands the people router Agenda\'s reference check for guest purges', async (
   expect(seen).toEqual([]);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+it('IF13.2: with Agenda off, a lesson that Agenda started answers that a service is missing and keeps its work', async () => {
+ const {installLearning}=await import('../learning.mjs');
+ const {readdirSync,readFileSync,writeFileSync}=await import('node:fs');
+ const dir=mkdtempSync(join(tmpdir(),'lesson-no-agenda-'));
+ try {
+  const logger={info(){},warn(){},error(){}};
+  const people=['person-a','person-b'].map(id=>({person:{kind:'user',id},display:{name:id,avatar:null},active:true}));
+  const learning=installLearning({householdId:'h',contentRegistry:{get:()=>null},dataService:{content:{resolveDir:path=>join(dir,path)}}});
+  await learning.lessons.saveDraft({id:'seed',objective:'Grow',author:'person-a',beats:[{id:'a',use:'text@1',with:{text:'Plant'}}]},0);
+  await learning.lessons.publish('seed',1,{id:'host',roles:['parent']});
+  const runtime=installParticipantRuntime({enabled:false,learning,configService:{getDefaultHouseholdId:()=>'h',getMediaDir:()=>dir},peopleDirectory:{list:async()=>people,resolve:()=>null,revision:()=>0},contentRegistry:{register(){throw Error('no source when disabled');}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},logger});
+  const app=express();app.use(express.json());app.use((req,_res,next)=>{req.householdId='h';req.user={sub:'host',hid:'h',roles:['parent']};next();});app.use('/launches',runtime.participantRouter);
+  const begin=async requestId=>{
+   const ready=await request(app).post('/launches/begin').send({target:{kind:'app',appId:'lesson',path:'seed/person-a',participantConsumer:{id:'lesson',version:1}},action:'open',intent:'new',requestId});
+   expect(ready.status,JSON.stringify(ready.body)).toBe(200);
+   return ready.body.output.data.roomId;
+  };
+  const send=(id,command)=>request(app).post('/launches/rooms/'+id).send({commandId:command.type,...command});
+  const read=id=>request(app).get('/launches/rooms/'+id);
+
+  // Begun without Agenda, a lesson needs nothing from it.
+  const own=await begin('own');
+  let view=(await read(own)).body;
+  view=(await send(own,{type:'takeover',participantId:'person-b',revision:view.revision})).body;
+  expect((await send(own,{type:'end',revision:view.revision})).body.ended).toBe(true);
+
+  // A room saved while Agenda was on still names its Agenda row.
+  const fromAgenda=async requestId=>{
+   const id=await begin(requestId);
+   const rooms=join(dir,'learning','h','.rooms');
+   const file=join(rooms,readdirSync(rooms).find(name=>name.startsWith(id)));
+   writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file,'utf8')),source:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'}}));
+   return {id,saved:()=>JSON.parse(readFileSync(file,'utf8'))};
+  };
+  const swapped=await fromAgenda('swap');
+  view=(await read(swapped.id)).body;
+  const takeover=await send(swapped.id,{type:'takeover',participantId:'person-b',revision:view.revision});
+  expect([takeover.status,takeover.body]).toEqual([503,{code:'service_unavailable'}]);
+  expect(swapped.saved().pendingSubstitution.operation.source.ref).toBe('opaque');
+
+  const ended=await fromAgenda('end');
+  view=(await read(ended.id)).body;
+  const end=await send(ended.id,{type:'end',revision:view.revision});
+  expect([end.status,end.body]).toEqual([503,{code:'service_unavailable'}]);
+  expect(ended.saved()).toMatchObject({ended:true,completion:{lesson:'seed',presenter:'person-a'}});
+  expect(ended.saved().fulfilled).toBeUndefined();
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
