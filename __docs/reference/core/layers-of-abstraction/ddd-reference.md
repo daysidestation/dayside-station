@@ -106,9 +106,10 @@ lower baseline.
 A port is proven by its second adapter. A port that is meant to take more
 than one outside service has a contract: a map of rule name to check, in a
 `tests/<Port>.contract.mjs` file beside the port, run against every adapter by
-`describePortContract` (`tests/_lib/portContract.mjs`), which refuses fewer
-than two adapters. One of the adapters is in memory, and application tests
-use it in place of hand-made fakes. `brokenRules` turns the same rules on a
+`describePortContract` (`tests/_lib/portContract.mjs`). It fails unless the
+labels stand for at least two different adapter classes, one in memory
+(`InMemory...`) and one not. The same class under two labels counts once.
+Application tests use the in-memory adapter in place of hand-made fakes. `brokenRules` turns the same rules on a
 deliberately wrong adapter. Ports with a contract today:
 
 | Port | Owner | Adapters under the contract |

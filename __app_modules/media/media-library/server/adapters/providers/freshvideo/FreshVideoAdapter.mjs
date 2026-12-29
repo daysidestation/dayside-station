@@ -22,6 +22,7 @@ export class FreshVideoAdapter {
   }
 
   get source() { return 'freshvideo'; }
+  get progressIdentity() { return 'freshvideo'; }
   get prefixes() { return [{ prefix: 'freshvideo' }]; }
   getCapabilities() { return ['playable']; }
 

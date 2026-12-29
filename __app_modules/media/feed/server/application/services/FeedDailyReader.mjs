@@ -4,12 +4,12 @@ import { rankDailyStories } from './dailyStoryRanking.mjs';
 const LIMIT = 12;
 
 function readerItem(row, sourceType) {
-  const categories = row.categories || [];
   return {
     ...row,
+    source: row.source || sourceType,
     origins: ['reader'],
     stateKey: row.stateKey || feedStateKey({ ...row, sourceType }),
-    tags: categories.filter(tag => tag.includes('/label/')).map(tag => tag.split('/label/').pop()),
+    tags: row.tags || [],
     published: new Date(row.publishedAt ?? row.published),
   };
 }

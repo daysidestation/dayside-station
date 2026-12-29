@@ -3,6 +3,14 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
+// What a refused layout save answers over HTTP.
+const LAYOUT_REFUSALS = {
+  invalid_request: [422, 'invalid_request'],
+  invalid_layout: [422, 'invalid_layout'],
+  conflict: [409, 'dashboard_conflict'],
+  write_failed: [503, 'dashboard_unavailable'],
+};
+
 function serializeAccount(account) {
   const value = typeof account?.toJSON === 'function' ? account.toJSON() : account;
   return {
@@ -47,7 +55,9 @@ export function createFinanceRouter({ financeService, layoutService, logger = co
     try {
       if (req.method !== 'PUT') return res.json(layoutService.read(scope));
       const result = layoutService.save(scope, req.body);
-      return res.status(result.status).json(result.body);
+      if (result.outcome === 'saved') return res.json(result.layout);
+      const [status, code] = LAYOUT_REFUSALS[result.outcome];
+      return res.status(status).json({ code });
     } catch {
       return res.status(503).json({ code: 'dashboard_unavailable' });
     }

@@ -35,7 +35,17 @@ export class IContentCatalogGateway {
    * Sources may ignore both.
    */
   search() { throw new Error('search must be implemented'); }
+  /** The stored partition an item's watch progress belongs to. Opaque to callers. */
   progressNamespace() { throw new Error('progressNamespace must be implemented'); }
+  /**
+   * The name a source's progress is filed under. Stored with people's history,
+   * so it does not follow a rename of the source.
+   */
+  progressIdentity(resolution) { return resolution?.source; }
+  /** Whether a source files progress per library, so all of it can be read at once. */
+  usesSourceProgress() { return false; }
+  /** The progress partition of a named list, or null. */
+  async listNamespace() { return null; }
   describeItem() { throw new Error('describeItem must be implemented'); }
   /**
    * Optional provider capability: pageManifest(resolution) -> the page manifest of a
@@ -50,15 +60,62 @@ export class IContentCatalogGateway {
    * stream exists. A source that does not announce answers [{ id: 'auto' }].
    */
   async qualityOptions() { return [{ id: 'auto' }]; }
+
+  // Optional lookups. A catalog that has nothing to say keeps these answers.
+
+  /**
+   * Other ids that address the same file as `contentId`, each
+   * `{ contentId, source, title, capabilities }`. Empty when there are none.
+   */
+  async findAlternates() { return []; }
+  /** `{ item, presence }`, presence one of found | missing | unreachable. */
+  async findItem() { return { item: null, presence: 'unreachable' }; }
+  async getMetadata() { return null; }
+  async getThumbnailUrl() { return null; }
+  async getContainerInfo() { return null; }
+  /** `{ parent, items }` around an item, or null when its source has no such view. */
+  async resolveSiblings() { return null; }
+  /** What a person can do with an item: playable, displayable, listable, ... */
+  capabilities() { return []; }
+  /** Whether an item's source offers a named optional operation. */
+  supports() { return false; }
+  async participantActionDescriptor() { return null; }
+  containerType() { return 'watchlist'; }
+  containerAliases() { return {}; }
+
+  categories() { return []; }
+  providers() { return []; }
+  sourcesByCategory() { return []; }
+  isSourceSearchable() { return false; }
+  searchCapabilities() { return { canonical: [], specific: [] }; }
+  queryMappings() { return {}; }
+  /** Sources that can build their search index ahead of the first search. */
+  searchPreparableSources() { return []; }
+  async prepareSearch() { return null; }
+  async listSource() { return []; }
+  /** `{ source, id }` for text that names one item outright, or null. */
+  parseDirectReference() { return null; }
+  parseDirectReferences() { return []; }
+
+  playbackSourceReference(contentId) { return this.resolve(contentId); }
+  async playbackManifest() { return { kind: 'unsupported' }; }
+  playbackPreparation() { return { supported: false, reason: 'unsupported' }; }
+  async preparePlayback() { return { kind: 'unsupported', reason: 'unsupported' }; }
+  audioListSources() { return []; }
+  async findAudioListItem() { return null; }
+  async audioListPage() { return null; }
+  async audioRendition() { return null; }
 }
 
+/** Everything a caller may ask of a catalog, required or defaulted. */
+const OPERATIONS = Object.getOwnPropertyNames(IContentCatalogGateway.prototype).filter((name) => name !== 'constructor');
+
+/**
+ * Refuses a catalog that lacks any operation of the port. One that extends
+ * IContentCatalogGateway inherits the optional answers.
+ */
 export function assertContentCatalogGateway(catalog) {
-  const required = [
-    'resolve', 'resolveSource', 'hasSource', 'getItem', 'getList',
-    'resolvePlayables', 'resolveLaunchables', 'sourceNames', 'sourcesFor',
-    'resolveQueryScope', 'search', 'progressNamespace', 'describeItem',
-  ];
-  for (const method of required) {
+  for (const method of OPERATIONS) {
     if (typeof catalog?.[method] !== 'function') {
       throw new Error(`Content catalog gateway requires ${method}()`);
     }

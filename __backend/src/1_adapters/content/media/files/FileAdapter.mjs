@@ -156,29 +156,39 @@ export class FileAdapter extends IContentSource {
   }
 
   /**
+   * Whether a path is the media root or under it. A sibling that shares the
+   * root's name (`media-private` beside `media`) is outside.
+   */
+  _isInsideRoot(target) {
+    const relative = path.relative(path.resolve(this.mediaBasePath), path.resolve(target));
+    return !path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..';
+  }
+
+  /**
    * The local id this adapter would use for an absolute path, or null when the
    * path lies outside the media root.
    *
    * Strips the media prefix `resolvePath` probes ('audio', 'video', 'img'), so
    * the id round-trips to the short form list rows actually contain
-   * (`art/fhe/esther.jpg`, not `img/art/fhe/esther.jpg`).
+   * (`art/fhe/esther.jpg`, not `img/art/fhe/esther.jpg`). When the short form
+   * would open a different file (`audio/intro.mp3` beside `video/intro.mp3`), the
+   * whole relative path is the id.
    *
    * @param {string} filePath - absolute path
    * @returns {string|null}
    */
   localIdForFilePath(filePath) {
     if (!filePath || isPrivateMediaPath(filePath)) return null;
-    const base = path.resolve(this.mediaBasePath);
     const target = path.resolve(filePath);
-    // `startsWith` alone would accept a sibling dir sharing the prefix
-    // (…/media-private next to …/media), so require the separator.
-    if (target !== base && !target.startsWith(base + path.sep)) return null;
-
-    const relative = path.relative(base, target);
-    if (!relative || relative.startsWith('..')) return null;
+    const relative = path.relative(path.resolve(this.mediaBasePath), target);
+    if (!relative || !this._isInsideRoot(target)) return null;
 
     const [head, ...rest] = relative.split(path.sep);
-    if (rest.length && MEDIA_PREFIXES.includes(head)) return rest.join('/');
+    if (rest.length && MEDIA_PREFIXES.includes(head)) {
+      const short = rest.join('/');
+      const opened = this.resolvePath(short);
+      if (!opened || path.resolve(opened.path) === target) return short;
+    }
     return relative.split(path.sep).join('/');
   }
 
@@ -374,18 +384,13 @@ export class FileAdapter extends IContentSource {
 
     // Normalize and validate path stays within mediaBasePath
     const normalizedKey = path.normalize(mediaKey).replace(/^(\.\.[/\\])+/, '');
-    const resolvedBasePath = path.resolve(this.mediaBasePath);
 
     for (const prefix of MEDIA_PREFIXES) {
       const candidate = prefix
         ? path.join(this.mediaBasePath, prefix, normalizedKey)
         : path.join(this.mediaBasePath, normalizedKey);
 
-      // Validate path containment
-      const resolved = path.resolve(candidate);
-      if (resolved !== resolvedBasePath && !resolved.startsWith(resolvedBasePath + path.sep)) {
-        continue; // Skip paths that escape base directory
-      }
+      if (!this._isInsideRoot(candidate)) continue;
 
       if ((fileExists(candidate) || dirExists(candidate)) && !isPrivateMediaPath(candidate)) {
         return { path: candidate, prefix };
@@ -400,11 +405,7 @@ export class FileAdapter extends IContentSource {
           ? path.join(this.mediaBasePath, prefix, normalizedKey + ext)
           : path.join(this.mediaBasePath, normalizedKey + ext);
 
-        // Validate path containment
-        const resolved = path.resolve(candidate);
-        if (resolved !== resolvedBasePath && !resolved.startsWith(resolvedBasePath + path.sep)) {
-          continue; // Skip paths that escape base directory
-        }
+        if (!this._isInsideRoot(candidate)) continue;
 
         if (fileExists(candidate) && !isPrivateMediaPath(candidate)) {
           return { path: candidate, prefix };

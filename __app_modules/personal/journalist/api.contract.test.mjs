@@ -16,7 +16,7 @@ async function setup({ limits, exporting = true } = {}) {
   const saved = new Map();
   const text = { saveUserMessage: vi.fn(async entry => { saved.set(entry.chatId + entry.messageId, entry); }), execute: vi.fn(async () => {}) };
   const resolveConversationId = user => 'conversation-' + user;
-  const inputs = createJournalQuickInputs({ processVoiceEntry: voice, processTextEntry: text, journalEntryRepository: { findById: async (id, chat) => saved.get(chat + id) ?? null }, resolveConversationId, limits, logger,
+  const inputs = createJournalQuickInputs({ processVoiceEntry: voice, processTextEntry: text, journalEntryRepository: { saveMessage: vi.fn(), findById: async (id, chat) => saved.get(chat + id) ?? null }, resolveConversationId, limits, logger,
     ledgerStore: { read: user => structuredClone(files.get(user) ?? null), write: (user, data) => { files.set(user, structuredClone(data)); return true; } },
     deviceConfig: key => key === 'kitchen' ? { quick_input: { journalist: ['reader'] } } : null });
   const findForOwner = vi.fn(async person => [{ date: '2026-01-02', period: 'morning', text: 'Written by ' + person.storageKey }]);

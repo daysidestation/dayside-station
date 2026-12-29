@@ -99,12 +99,13 @@ straight back. The result is the fewest, most recognisable retags.
 `balance` left in the short-term bucket whose `tags` include `swingTag`. Moving an
 overspend into a bucket that is already spent would only hide it.
 
-Each move is written to Buxfer (`updateTransaction(id, { tags })`) and mirrored
-into the stored period `transactions.yml`, so the recompile that follows sees it
-without a re-fetch. A Buxfer edit that throws, or that answers with an `error`
-body or an `ERROR…` status, is logged as failed and is not mirrored. A successful
-edit echoes the transaction back, and that echo's `status` is the transaction's
-own (`cleared`), not an API OK. A rebalance error never fails
+Each move is written to the provider (`updateTransaction(id, { tags })`) and
+mirrored into the stored period `transactions.yml`, so the recompile that follows
+sees it without a re-fetch. An edit the provider refuses is logged as failed and
+is not mirrored; the Buxfer adapter also rejects when Buxfer answers HTTP 200 with
+an `error` body or an `ERROR…` status. A row the provider cannot edit on its own
+(`canUpdateTransaction` is false, such as a line of a YNAB split) is not a
+candidate. A rebalance error never fails
 the sync; it lands in `details.rebalance.error`.
 
 **No wiggle room.** If the month is off pace and nothing fungible can move

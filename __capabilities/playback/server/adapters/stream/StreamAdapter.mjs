@@ -24,6 +24,7 @@ export class StreamAdapter {
   }
 
   get source() { return 'stream'; }
+  get progressIdentity() { return 'stream'; }
   get prefixes() { return [{ prefix: 'stream' }]; }
   getCapabilities() { return ['playable']; }
 

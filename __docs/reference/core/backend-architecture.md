@@ -112,8 +112,8 @@ Pure business logic with no external dependencies. Each domain has:
 | `finance/` | Budget tracking | Budget, Transaction, Account, Mortgage |
 | `messaging/` | Notifications | Message, Conversation, Notification |
 | `nutrition/` | Food logging | FoodLog, NutritionEntry |
-| `journaling/` | Daily journaling | JournalEntry |
-| `journalist/` | Journal chatbot logic | ConversationMessage, QuizQuestion |
+| `journaling/` | Daily journaling | JournalDocument (the page a person edits) |
+| `journalist/` | Journal chatbot logic | ConversationMessage, JournalPeriod (messages grouped by part of the day), QuizQuestion |
 | `health/` | Health metrics | Aggregated health data, `HealthScan` (F-006), `HealthArchiveManifest`, `DailyCoachingEntry` (F-001), services: `PatternDetector` (F-004), `SimilarPeriodFinder` (F-104), `CalibrationConstants` (F-007), `HealthArchiveScope` (F-106), `HealthArchiveIngestion` |
 | `gratitude/` | Gratitude tracking | Selection |
 | `entropy/` | Random content | Entropy reader |

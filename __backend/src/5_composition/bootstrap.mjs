@@ -760,7 +760,7 @@ export function createFeedServices(config) { return owned_createFeedServices(con
  * Create finance domain services
  * @param {Object} config
  * @param {Object} config.configService - ConfigService instance for path resolution
- * @param {Object} [config.buxferAdapter] - Buxfer adapter (from composition root)
+ * @param {Object} [config.financeProvider] - The household's IFinanceProvider adapter (from composition root)
  * @param {Object} [config.aiGateway] - AI gateway for transaction categorization
  * @param {Object} [config.decisionGateway] - IDecisionGateway for the Jev category judge (optional)
  * @param {Object} [config.httpClient] - HTTP client for payroll sync

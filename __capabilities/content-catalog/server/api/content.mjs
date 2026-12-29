@@ -158,9 +158,10 @@ export function createContentRouter(options = {}) {
    * which is playable-only, while the identical bytes under `canvas:` are
    * displayable.
    *
-   * Always 200. An id with no filesystem identity, or one nothing else reaches,
-   * yields an empty list — this is advisory, and a 4xx would make the admin
-   * paint an alarming state on a perfectly healthy row.
+   * 200 for any id. An id with no filesystem identity, or one nothing else
+   * reaches, yields an empty list: this is advisory, and a 4xx would make the
+   * admin paint an alarming state on a perfectly healthy row. 501 only when the
+   * station was built without the lookup.
    */
   router.get('/alternates/:source{/*splat}', asyncHandler(async (req, res) => {
     const { source } = req.params;

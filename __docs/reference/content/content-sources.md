@@ -58,6 +58,9 @@ Validated by `IContentSource.mjs`:
 | `getCapabilities(localId)` | — | Return the list of capabilities for a specific item |
 | `getContainerType(id)` | — | Return a container type string for selection strategy inference (see Content Progress) |
 | `getStoragePath(id)` | — | Return a persistence key for watch state storage |
+| `progressIdentity` (getter) | — | The name progress is filed under when there is no `getStoragePath`, and the first part of a per-library key. It is stored with people's history: when `source` is renamed, keep the old value here |
+| `progressByLibrary` (getter) | — | `true` when progress is filed per library (`plex/<section>_<slug>`), so a caller may read all of a source's libraries at once |
+| `resolveFilePath(localId)`, `localIdForFilePath(path)` | — | The absolute path behind an id, and the id for a path. Used to find other ids for the same file. Both answer null for anything outside the source's root, and a path mapped to an id maps back to the same file |
 | `getSearchCapabilities()` | `searchable` | Report supported search filters and query mappings. `explicitOnly: true` keeps the source out of unscoped searches: it answers only a search with `source=` naming it (YouTube, which searches the outside world through Piped) |
 | `directIdPatterns` (getter) | — | `[{ pattern: RegExp, toId: (match) => 'source:id', priority? }]`: unprefixed text that is unambiguously one of this source's ids. Search looks such text up directly (via `getItem`) and leads with the hit, while the text search still runs. Plex declares `/^\d{2,}$/` (rating keys; 2-digit floor because search rejects text under 2 characters), Immich declares UUIDs. Candidates not yet declared (no adapter with an unambiguous id and get-by-id): YouTube 11-character ids. YouTube text search (`source=youtube`) goes through Piped `/search?filter=videos` and returns playable `youtube:<id>` video leaves; live streams are left out |
 

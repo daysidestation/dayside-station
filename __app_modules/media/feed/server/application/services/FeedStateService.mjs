@@ -72,13 +72,21 @@ function normalizeImportedState(value = {}, nowIso) {
   };
 }
 
+/** The same shape the history store accepts: a collection that is not a list spoils the row. */
+function hasSoundCollections(value) {
+  const { sourceInfo } = value;
+  return ['tags', 'origins', 'sourceRefs', 'sourceLinks'].every(name => value[name] == null || Array.isArray(value[name]))
+    && (sourceInfo == null || (typeof sourceInfo === 'object' && !Array.isArray(sourceInfo)));
+}
+
 function normalizeImportedHistoryItem(value, nowMs) {
-  if (!value || typeof value !== 'object') return null;
+  if (!value || typeof value !== 'object' || !hasSoundCollections(value)) return null;
   const id = cleanText(value.id, 512);
   const stateKey = cleanText(value.stateKey, 1024);
   const title = cleanText(value.title, 2_000);
   if (!id || !stateKey || !title) return null;
-  const sourceInfo = value.sourceInfo && typeof value.sourceInfo === 'object' ? {
+  const origins = (value.origins || []).filter(mode => MODES.has(mode)).slice(0, MODES.size);
+  const sourceInfo = value.sourceInfo ? {
     id: cleanText(value.sourceInfo.id, 512),
     type: cleanText(value.sourceInfo.type, 128),
     label: cleanText(value.sourceInfo.label, 512),
@@ -92,19 +100,19 @@ function normalizeImportedHistoryItem(value, nowMs) {
     url: cleanText(value.url || value.link, 4_096) || null,
     publishedAt: validTimestamp(value.publishedAt || value.published),
     author: cleanText(value.author, 512) || null,
-    tags: Array.isArray(value.tags) ? value.tags.slice(0, 100).map(tag => cleanText(tag, 128)).filter(Boolean) : [],
+    tags: (value.tags || []).slice(0, 100).map(tag => cleanText(tag, 128)).filter(Boolean),
     tier: cleanText(value.tier, 64) || null,
     contentType: cleanText(value.contentType, 128) || 'article',
     source: cleanText(value.source, 128) || 'feed',
     sourceInfo,
     image: cleanText(value.image, 4_096) || null,
-    origins: Array.isArray(value.origins) ? value.origins.filter(mode => MODES.has(mode)).slice(0, MODES.size) : [],
-    sourceRefs: Array.isArray(value.sourceRefs) ? value.sourceRefs.slice(0, 100).map(ref => cleanText(ref, 512)).filter(Boolean) : [],
-    sourceLinks: Array.isArray(value.sourceLinks) ? value.sourceLinks.slice(0, 100).map(link => ({
+    origins,
+    sourceRefs: (value.sourceRefs || []).slice(0, 100).map(ref => cleanText(ref, 512)).filter(Boolean),
+    sourceLinks: (value.sourceLinks || []).slice(0, 100).map(link => ({
       type: cleanText(link?.type, 128),
       id: cleanText(link?.id, 512),
-    })).filter(link => link.type && link.id) : [],
-  }, { origin: value.origins?.find(mode => MODES.has(mode)) || 'search', nowMs });
+    })).filter(link => link.type && link.id),
+  }, { origin: origins[0] || 'search', nowMs });
 }
 
 function normalizeSourcePreferences(value = {}) {
@@ -473,6 +481,11 @@ export class FeedStateService {
     const states = Array.isArray(payload.states) ? payload.states : [];
     const annotations = Array.isArray(payload.annotations) ? payload.annotations : [];
     const items = Array.isArray(payload.items) ? payload.items : [];
+    // Everything is read before anything is written, and history goes first: if
+    // it cannot be kept, no state has changed. Importing the same file again is
+    // safe after any failure, because every step merges.
+    const safeItems = items.map(value => normalizeImportedHistoryItem(value, this.#nowMs())).filter(Boolean).map(item => this.#historyDocument(item));
+    this.#history.record(username, safeItems);
     let importedStates = 0;
     let importedAnnotations = 0;
     await this.#store.update(username, data => {
@@ -506,8 +519,6 @@ export class FeedStateService {
       }
       return data;
     });
-    const safeItems = items.map(value => normalizeImportedHistoryItem(value, this.#nowMs())).filter(Boolean).map(item => this.#historyDocument(item));
-    this.#history.record(username, safeItems);
     const current = this.#store.load(username);
     const saved = safeItems.filter(item => current.items?.[item.stateKey]?.isSaved);
     if (saved.length) this.#history.setSaved(username, saved, true);
@@ -589,8 +600,8 @@ export class FeedStateService {
       this.#backfills.set(username, persisted);
       return persisted;
     }
-    const adapter = this.#sourceAdapters.get('freshrss');
-    if (!adapter?.getHistoryPage) return { status: 'unavailable', indexed: 0 };
+    const adapter = [...this.#sourceAdapters.values()].find(source => typeof source.getHistoryPage === 'function');
+    if (!adapter) return { status: 'unavailable', indexed: 0 };
     const progress = { status: 'running', indexed: 0, startedAt: this.#nowIso() };
     this.#backfills.set(username, progress);
     this.#history.setBackfillStatus?.(username, progress);
@@ -611,11 +622,7 @@ export class FeedStateService {
     try {
       do {
         const page = await adapter.getHistoryPage(username, { count: 500, continuation });
-        const items = (page.items || []).map(item => ({
-          ...item,
-          sourceType: 'freshrss',
-          isRead: item.isRead || (item.categories || []).includes('user/-/state/com.google/read'),
-        }));
+        const items = (page.items || []).map(item => ({ ...item, sourceType: adapter.sourceType }));
         this.enrich(username, items, 'reader');
         progress.indexed += items.length;
         this.#history.setBackfillStatus?.(username, { status: progress.status, indexed: progress.indexed, startedAt: progress.startedAt });
@@ -637,7 +644,7 @@ export class FeedStateService {
   #historyDocument(item, origin) {
     const { content, html, state, ...safe } = item;
     if (origin === 'reader') {
-      // Reader text belongs to FreshRSS. Keep identifiers and display metadata for actions.
+      // Reader text belongs to the service it came from. Keep identifiers and display metadata for actions.
       delete safe.preview;
       delete safe.summary;
       delete safe.body;
