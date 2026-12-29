@@ -290,11 +290,15 @@ test('rechecks a scoped account changed in another tab before showing private da
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('Checking station…')).toBeVisible();
   await expectPublicDirectory(page);
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toHaveCount(0);
+  await expect(page.locator('a[href*="?device="]')).toHaveCount(0);
   release();
   await expect(page.getByText('Maple House')).toBeVisible();
   await expect(page.getByRole('link', { name: '1 member' })).toHaveCount(0);
   await expect(page.getByText(/Sam\b|^Household$|Getting Started|^Server$/)).toHaveCount(0);
   await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toHaveCount(0);
+  await expect(page.locator('a[href*="?device="]')).toHaveCount(0);
   await page.unroute('**/auth/me');
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
   await expect(page.getByRole('button', { name: 'Device Fleet' })).toBeVisible();
@@ -638,4 +642,67 @@ test('local station returns to its tab and reload uses the configured start', as
   await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+});
+
+test('reload Screen then Back restores Station Apps', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Station Apps' }).click();
+  await page.getByRole('link', { name: 'Screen', exact: true }).click();
+  await expect(page.getByText('This browser is a screen')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('This browser is a screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
+});
+
+test('fleet filter survives details', async ({ page, context }) => {
+  const devices = [
+    { id: 'a', name: 'Den', type: 'shield-tv', connection: { state: 'connected' }, now: { title: 'Fitness' } },
+    { id: 'b', name: 'Desk', type: 'linux-pc', connection: { state: 'not-heard', lastSeenAt: '2026-12-01T00:00:00Z' } },
+    { id: 'c/d', name: 'Camera' },
+    { id: 'e', name: 'Tablet', type: 'android-tablet', connection: { state: 'asleep' } },
+    ...Array.from({ length: 24 }, (_, i) => ({ id: String(i), name: 'Speaker ' + i, type: 'speaker' })),
+  ];
+  await installStationFixtures(context, { devices });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  const rows = page.locator('a[href*="?device="]');
+  await expect(rows).toHaveCount(28);
+  await expect(page.getByRole('link', { name: /Den.*Connected.*Fitness/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Tablet.*Asleep/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Not answering' }).click();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole('searchbox').fill('Desk');
+  await expect(rows.locator('time')).toHaveAttribute('datetime', '2026-12-01T00:00:00Z');
+  await page.getByRole('link', { name: /Desk/ }).click();
+  await expect(page).toHaveURL(/devices\?device=b$/);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Not answering' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await page.getByRole('searchbox').fill('Camera');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(rows).toHaveCount(28);
+  await page.getByRole('button', { name: 'No status reported' }).click();
+  await page.getByRole('searchbox').fill(' CAMERA ');
+  await expect(rows).toHaveAttribute('href', '/admin/household/devices?device=c%2Fd');
+});
+
+test('fleet refresh drops private data on denial and retries once on request', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  await expect(page.getByText('18 d 4 h')).toBeVisible();
+  const inventory = page.getByRole('region', { name: 'Device Fleet' });
+  await inventory.getByRole('searchbox').fill('Kitchen');
+  await inventory.getByRole('button', { name: 'All', exact: true }).click();
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('Kitchen');
+  await page.route('**/api/v1/fleet/devices', route => route.fulfill({ status: 403, json: {} }), { times: 1 });
+  await inventory.getByRole('button', { name: 'Refresh devices' }).click();
+  await expect(inventory.getByRole('alert')).toBeVisible();
+  await expect(page.getByText('Kitchen panel')).toHaveCount(0);
+  await expect(page.getByText('18 d 4 h')).toHaveCount(0);
+  await inventory.getByRole('button', { name: 'Retry' }).click();
+  await expect(inventory.getByRole('searchbox')).toHaveValue('');
+  await expect(page.getByText('Kitchen panel')).toBeVisible();
 });

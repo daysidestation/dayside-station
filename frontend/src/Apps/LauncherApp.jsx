@@ -104,19 +104,21 @@ function Dashboard({ storageKey, launcher, onLogin }) {
   const tabs = launcherTabs.filter(tab => tab.id !== 'fleet' || canViewFleet);
   // Reload keeps history state, but should open the configured start tab.
   const state = location.state;
-  const reloaded = state?.launcherDocument !== performance.timeOrigin
-    && performance.getEntriesByType('navigation')[0]?.type === 'reload';
+  // Navigation timing describes the document even after Back from a reloaded app.
+  const navigation = performance.getEntriesByType('navigation')[0];
+  const reloaded = navigation?.type === 'reload' && new URL(navigation.name).pathname === location.pathname
+    && state?.launcherDocument !== performance.timeOrigin;
   const active = reloaded ? null : state?.launcherTab;
   const current = tabs.find(tab => tab.id === active) ?? tabs.find(tab => tab.id === start);
-  function setActive(launcherTab) {
+  function setActive(launcherTab, fleetStatus) {
     navigate(location, {
       replace: true,
-      state: { ...state, launcherTab, launcherDocument: performance.timeOrigin },
+      state: { ...state, launcherTab, fleetStatus, launcherDocument: performance.timeOrigin },
     });
   }
   useLayoutEffect(() => {
     if (state?.launcherTab && (reloaded || (active === 'fleet' && !canViewFleet && sessionState !== 'loading'))) {
-      const { launcherTab, launcherDocument, ...rest } = state;
+      const { launcherTab, launcherDocument, fleetStatus, ...rest } = state;
       navigate(location, { replace: true, state: rest });
     }
   }, [location, navigate, state, active, reloaded, canViewFleet, sessionState]);
@@ -139,7 +141,9 @@ function Dashboard({ storageKey, launcher, onLogin }) {
   return <AppChrome app="Station" appearance headerActions={action}
     tabs={tabs} activeTab={current.id} onTabChange={setActive}>
     <div className="station-directory">
-      {current.id === 'fleet' ? <DeviceFleet stationStatus={stationStatus} key={adminScope} adminScope={adminScope} featuresOff={featuresOff} /> : <>
+      {current.id === 'fleet' ? <DeviceFleet stationStatus={stationStatus} key={adminScope}
+        adminScope={adminScope} featuresOff={featuresOff} status={state?.fleetStatus}
+        onStatusChange={status => setActive('fleet', status)} /> : <>
         <section aria-labelledby="station-title" className={current.id === 'station' ? 'station-local' : undefined}>
           <div className="station-heading">
             <Title order={2} id="station-title">{current.label}</Title>
