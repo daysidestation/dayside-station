@@ -7,8 +7,8 @@
 #
 # Top-level `default` applies to every reflective agent.
 # `overrides.<agentId>` deep-merges over the defaults.
-# Hardcoded fallbacks in __backend/src/3_applications/agents/framework/loadAgentConfig.mjs
-# (HARDCODED_DEFAULTS) kick in for any field not set here.
+# Hardcoded fallbacks in __capabilities/agent-runtime/server/application/framework/loadAgentConfig.mjs
+# (HARDCODED_DEFAULTS) apply to any field not set here. They turn every memory layer off.
 
 default:
   memory:

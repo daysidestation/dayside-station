@@ -2160,6 +2160,7 @@ directory. The repair never changes nutrition or portions.
 
 ## Related
 
+- [Health archive config](./health-archive-config.md)
 - [`__docs/reference/nutrition/README.md`](../nutrition/README.md) — the fridge-scale/barcode
   scan pipeline that feeds the same NutriList log from the kitchen, independent of this app.
 - [`__docs/reference/frontend/design-system.md`](../frontend/design-system.md) — the `@/lib/ui`

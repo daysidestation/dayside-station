@@ -27,22 +27,3 @@ node_modules/.bin/playwright test -c tests/_infrastructure/config/playwright.stu
 ```
 
 The suite serves local static assets and synthetic accounts, lists, devices and media. It exercises keyboard and touch navigation, dashboard persistence, conflict handling, reading, popup playback and failed cast recovery. It does not verify an installed household catalog, physical receiver handoff or browser-specific window decorations.
-
-### Visual review, December 28, 2026
-
-The original landing page scored 92, reader 94, cast picker 92 and history 92 on the review rubric. The dashboard changed the tasks and content density. Treat the following scores as provisional measurements of synthetic screens.
-
-| View | Provisional score out of 100 | Sample action time |
-| --- | ---: | ---: |
-| Dashboard with all three formats | 89 | Open curriculum 16 ms |
-| Details | 86 | Select lesson 23 ms |
-| Reader | 88 | Select verse 22 ms |
-| Editor | 86 | Add tile 26 ms |
-| Tile options | 75 | Expand section 9 ms |
-| Local playback | 87 | Pause 21 ms |
-| Separate window | 85 | Pause 25 ms |
-| Cast picker | 95 | Select control 22 ms |
-| Empty dashboard | 89 | Unmeasured |
-| Unavailable dashboard | 89 | Unmeasured |
-
-After revisions the Study screens passed the measured contrast, touch size and horizontal fit checks across the desktop and phone samples, with width checks at 320, 390, 768, 1024 and 1440 pixels. Independent review exposed stale playback state in the separate window and a misleading waiting indicator after a failed cast. Browser tests cover both fixes. Full visual sign-off remains open. The three-run visual review flagged spacing, repeated controls in the editor and spare space around short reading samples.

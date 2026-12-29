@@ -269,10 +269,8 @@ it first:
 - Admin's palette and typography live in its pack. `frontend/src/modules/Admin/Admin.variables.scss` defines scoped aliases for editors: the Admin-only names are `--admin-*`, and the legacy `--ds-*` aliases stay in `.admin-theme` for the piano admin, fitness config, content-catalog, party-games and chess consumers that still read them. The provider encloses an Admin portal target so controls and dialogs inherit the same colors.
 - Admin’s navigation uses the shared `md` breakpoint. At 768px the focused link stays in the visible rail. At 767px the rail collapses and its toggle takes focus if that link was focused. [Keyboard and resize tests](../../../tests/live/flow/admin/admin-navigation.runtime.test.mjs)
 
-Before route splitting, one 11 MB bundle loaded every app's CSS on every
-page. That hid these dependencies. Lib/ui, Life, Auto and Call had been
-reading Admin's tokens, and Piano, School, Fitness and Auto had been rendering
-in fonts that only Finance, Feed and Media loaded.
+Each route loads only its own CSS, so a stylesheet that leans on another app's
+tokens or fonts breaks when that app's page has not been opened.
 
 A `--ds-*` name that isn't part of the contract is a bug, not a typo that
 silently degrades — an unknown custom property falls back to `inherit`, so it
@@ -304,7 +302,8 @@ The choice (`dark`, `light` or `auto` to match the device) lives in `lib/theme/c
 and is shared by every app that offers light mode, so a wall screen has its own. Put `ColorSchemeMenu` in an app's header
 to change it. `forceColorScheme` pins one scheme and ignores the choice.
 
-Add a `light` set only after looking at the app's screens in both schemes. Admin offers it today.
+Add a `light` set only after looking at the app's screens in both schemes. The `admin`, `front`, `launcher` and
+`health` packs have one, and Finance adds its own in `FinanceApp.jsx`. Instruct and Study use the `health` pack.
 
 ## Packs
 
@@ -697,7 +696,7 @@ The transcript fills the draft for review. Send submits the answer explicitly.
 
 ## Audit roots and accepted residuals
 
-Final counts from `node tools/scripts/audit-ui-tokens.mjs` (raw-color / raw-motion / raw-keydown / native-control / undefined-token). Every root is 0 on raw-color and undefined-token. Counts that are not zero are reviewed and accepted:
+Counts from `node tools/scripts/audit-ui-tokens.mjs` (raw-color / raw-motion / raw-keydown / native-control / undefined-token). Every root is 0 on raw-color and undefined-token. Counts that are not zero are reviewed and accepted:
 
 | Root | motion | keydown | native | Notes |
 | --- | --- | --- | --- | --- |
@@ -711,10 +710,6 @@ Final counts from `node tools/scripts/audit-ui-tokens.mjs` (raw-color / raw-moti
 Other known gaps:
 
 - Legacy `--ds-*` aliases in `.admin-theme` (see Packs) are kept for non-Admin consumers.
-
-### Next shared-layer work
-
-The Sheet focus-return opt-out and layer, the FormDialog ref, the `useHotkey` options and `Button bare` are built and adopted across the audited roots. The only reviewed keydown listeners left are the two Feed scroll-restore interrupts.
 
 ## Visual verification
 

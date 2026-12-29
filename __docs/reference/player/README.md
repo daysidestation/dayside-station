@@ -96,9 +96,9 @@ resilience hooks, and the recovery library.
 | `utils/` | Cross-cutting helpers: collection key, media identity, playback-rate cycle, telemetry. |
 | `components/` | Overlays (loading, paused), progress bar, quality readout. |
 
-The in-tree `README.md`, `hooks/README.md` and `README.media-resilience.md` in
-`__capabilities/playback/browser/player/` describe an older design. Where they
-differ from this page, this page is right.
+`README.media-resilience.md` in `__capabilities/playback/browser/player/` holds the
+details and invariants behind the recovery code. Where it differs from this page,
+this page is right.
 
 #### Scrolling text: placement and the manual nudge
 

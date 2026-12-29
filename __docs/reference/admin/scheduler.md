@@ -85,7 +85,7 @@ and `schedule` are required before submit.
 
 The detail view loads a single job and presents two panels:
 
-- **Job Info** — id, module, schedule (humanized plus raw cron), dependencies as
+- **Job Info** — id, schedule (humanized plus raw cron), dependencies as
   badges, and window.
 - **Runtime Status** — status badge, last run, next run, duration, and an error block
   when the last run failed.

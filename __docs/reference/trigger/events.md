@@ -130,15 +130,16 @@ When the message arrives, the handler:
 
 ### 1. NFC tag plays a Plex movie on the TV (canonical)
 
-**`data/household/config/triggers/nfc/locations.yml`:**
+**`data/household/triggers/sources.yml`:**
 
 ```yaml
 livingroom:
+  modality: nfc
   target: livingroom-tv
   action: play
 ```
 
-**`data/household/config/triggers/nfc/tags.yml`:**
+**`data/household/triggers/bindings/nfc/books.yml`:**
 
 ```yaml
 "04a1b2c3d4":
@@ -170,16 +171,17 @@ The toast widget receives the full event payload. It should say "Now playing" on
 
 Reuses the existing PIP machinery (same as the doorbell ring example in `living-room.yml`).
 
-**`data/household/config/triggers/nfc/locations.yml`** (add):
+**`data/household/triggers/sources.yml`** (add):
 
 ```yaml
 frontdoor:
+  modality: nfc
   target: kitchen-display
   action: scene
-  auth_token: door-secret
+  guards: { authenticate: { secret: door-secret } }
 ```
 
-**`data/household/config/triggers/nfc/tags.yml`** (add):
+**`data/household/triggers/bindings/nfc/cards.yml`** (add):
 
 ```yaml
 "04doorkey1":
@@ -239,9 +241,13 @@ These are the side effects of the **direct dispatch** path (independent of any s
 |--------|--------------|-------------------|
 | `play` | `wakeAndLoadService.execute(target, { play: content, ...params })` | Wake target, load content, autoplay |
 | `queue` | `wakeAndLoadService.execute(target, { queue: content, ...params })` | Wake target, append to queue |
-| `open` | `device.loadContent(path, params)` | Navigate target browser to arbitrary path |
-| `scene` | `haGateway.callService('scene', 'turn_on', { entity_id })` | Activate HA scene (target ignored) |
-| `ha-service` | `haGateway.callService(domain, service, data)` | Arbitrary HA call (lights, switches, scripts) |
+| `play-next` | `wakeAndLoadService.execute(target, { 'play-next': content, op: 'play-next', ...params })` | Wake target, play after the current item |
+| `ambience` | `startAmbience({ target, level, theme })` | Start the room's ambience when it is free |
+| `open` | `actuationGateway.openDevice(target, path, params)` | Navigate target browser to arbitrary path |
+| `clear` | `actuationGateway.clearDevice(target)` | Clear the screen |
+| `scene` | `actuationGateway.activateScene(scene)` | Activate HA scene (target ignored) |
+| `ha-service` | `actuationGateway.invokeHomeAction(service, entity, data)` | Arbitrary HA call (lights, switches, scripts) |
+| `script` | `endpointGateway.call(endpoint, params)` | Call a named endpoint from `endpoints.yml` |
 
 `params` = any non-reserved key on the YAML entry (e.g. `volume: 10`, `shuffle: 1`). They flow as query string into the load URL.
 
@@ -262,19 +268,19 @@ The bus has no replay. A screen that was off when the tag was tapped never hears
 
 ## Reloading the Registry
 
-The trigger config is parsed once at boot from `data/household/config/triggers/`. There is **no in-process reload endpoint** today — picking up edits requires restarting the container (`sudo docker stop dayside-station && sudo docker rm dayside-station && sudo deploy-dayside`).
+The trigger config is parsed once at boot from `data/household/triggers/`. A tag filed after boot works on its next tap, because a miss re-reads the tag files ([schema](./schema.md#unknown-tag-capture-lifecycle)). Everything else, a new reader or a changed or removed tag, needs a backend restart. `POST /api/v1/system/reload` re-reads app configuration only and does not cover triggers.
 
-**One bad entry disables only itself** (2026-09-24). At boot each source in `sources.yml` and each NFC tag is parsed on its own. A source with an unknown `modality`, a source that fails its modality's validation (for example, no `target`), or a tag that is malformed, duplicates another spelling of the same uid, or names an override reader that did not load, is left out. Each one is logged at `error` as `trigger.config.entry.skipped` with `{ kind: 'source'|'tag', id, code, message }`, and everything else registers normally. Before this, any single bad entry emptied the whole registry.
+**One bad entry disables only itself.** At boot each source in `sources.yml` and each NFC tag is parsed on its own. A source with an unknown `modality`, a source that fails its modality's validation (for example, no `target`), or a tag that is malformed, duplicates another spelling of the same uid, or names an override reader that did not load, is left out. Each one is logged at `error` as `trigger.config.entry.skipped` with `{ kind: 'source'|'tag', id, code, message }`, and everything else registers normally.
 
-If a whole file is unusable (unreadable YAML, or a root that isn't a map), the registry still falls back to an empty shape (`{ nfc: { locations: {}, tags: {} }, state: { locations: {} } }`) and logs `trigger.config.parse.failed` (`impact: all-tags-unregistered`). The API stays up but no triggers will resolve.
+If a whole file is unusable (unreadable YAML, or a root that isn't a map), the registry falls back to an empty shape and logs `trigger.config.parse.failed` (`impact: all-tags-unregistered`). The API stays up but no triggers will resolve.
 
 ## Files
 
 - **Adapter (parsers + I/O):** `__capabilities/device-dispatch/server/adapters/{YamlTriggerConfigRepository,parsers/*}.mjs`
-- **Domain (resolvers):** `__capabilities/device-dispatch/server/domain/services/{NfcResolver,StateResolver,ResolverRegistry}.mjs`
-- **Application (dispatcher + actions):** `__capabilities/device-dispatch/server/application/{TriggerDispatchService,actionHandlers}.mjs`
+- **Domain (resolvers):** `__capabilities/device-dispatch/server/domain/services/{NfcResolver,StateResolver,BarcodeResolver,VoiceResolver,PhoneResolver,ResolverRegistry}.mjs`
+- **Application (dispatcher + actions):** `__capabilities/device-dispatch/server/application/{TriggerDispatchService,mapIntentToResponse,responseHandlers}.mjs`
 - **API:** `__capabilities/device-dispatch/server/api/trigger.mjs`
-- **Bootstrap:** `createTriggerApiRouter` in `__backend/src/5_composition/bootstrap.mjs`
+- **Bootstrap:** `createTriggerApiRouter` in `__capabilities/device-dispatch/server/composition/triggerApi.mjs`
 - **Screen consumer:** `__capabilities/screen-host/browser/subscriptions/useScreenSubscriptions.js`
 - **Tests:** `tests/isolated/{adapter,domain,application}/trigger/`
 - **Schema reference:** [`schema.md`](./schema.md)

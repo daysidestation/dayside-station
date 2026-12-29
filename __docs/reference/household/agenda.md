@@ -611,7 +611,6 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.housekeeping.still_pending` | warn | A step has been `pending` for over an hour (`since`, `reason`) and the wait is not expected; once per step. |
 | `agenda.housekeeping.step_failed`, `pass_failed`, `archive_mismatch` | error | A step or pass failed, or an archive copy did not verify. |
 | `agenda.housekeeping.ledger_unreadable` | warn | Whether a step is done could not be read; closing waits. |
-| `agenda.settings.set`, `unreadable` | info, warn | A housekeeping step changed `config.yml`; `config.yml` could not be read. |
 | `agenda.occurrence.launched` | info | A ready launch marked its date launched. |
 | `agenda.occurrence.launched_after_close` | warn | A launch was reported for a date already closed. |
 | `agenda.occurrence.closed` | info | A date closed; outcome (`held`, `skipped`, `lapsed`) and `heldLate`. |

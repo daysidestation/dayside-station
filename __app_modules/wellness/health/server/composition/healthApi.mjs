@@ -80,6 +80,7 @@ export function createHealthApiRouter(config) {
     sessionService,
     entropyService,
     lifePlanRepository,
+    timezone: healthUserTimezone({ cleanupProvider: config.cleanupProvider, configService }),
     logger,
   });
 

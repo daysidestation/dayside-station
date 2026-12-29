@@ -158,15 +158,16 @@ No key material, signature or token is ever logged.
 
 | Use | How |
 |---|---|
-| Push link hello | A device with an active `device` key must prove each connection. An unsigned hello is refused and home sends `push.challenge {id, nonce, expiresAt}`; the phone answers with a hello carrying a `push:hello` proof (subject the challenge id). Later hellos on that connection need none. A device with no active key is accepted on its token, as before |
+| Push link hello | A device with an active `device` key must prove each connection. An unsigned hello is refused and home sends `push.challenge {id, nonce, expiresAt}`; the phone answers with a hello carrying a `push:hello` proof (subject the challenge id). Later hellos on that connection need none. A device with no active key is accepted on its token |
 | Notification press | `POST /api/v1/notifications/actions` needs a `notification:press` proof by the device key (subject the notification id, decision `{decision: actionId, message: reply}`). Without one it is `401 DEVICE_UNAUTHORIZED` |
 | Approvals | An `approval:decide` proof (subject the request id) on the notification press. Approving a `high`-tier request needs the `biometric` key; approving a `low` one, and a deny on any tier, need only the `device` key (a biometric key also satisfies it). See [Parent approvals](../state-gates/approvals.md) |
-| Stickers | Planned: `nfc:tap` proofs |
+| Stickers | An `nfc:tap` proof by the `biometric` key (subject the tap's id) when the sticker has `require: biometric`. See [Phone stickers](../trigger/schema.md#phone-stickers) |
+| OTP cards | `otp:enroll` and `otp:assign` proofs, to add a card or change who may use it. See [OTP cards](../nfc/README.md#otp-cards) |
 | Opening Admin | An `admin:unlock` proof by the `unlock` key (subject the browser session's id), sent to `POST /api/v1/auth/device-unlock`. It unlocks that session only. The steps, how long it lasts and what Admin offers without a key: [Admin has its own lock](../devices/ownership.md#admin-has-its-own-lock). The route exists only while scoped sign-in ([IAM](../iam/README.md)) is on, and Admin asks only while it is enforced |
 | Phone tag admin | `nfc:admin` proofs: one change (op, uid, content id, request id) per proof |
 
-The Android wire still strips button and reply actions, so presses reach the backend
-through Home Assistant until approvals issue press challenges.
+The Android push carries only open-a-page actions, except on an approval card. That card's
+buttons are sent, and a press comes back with a proof against the card's nonce.
 
 ## API
 

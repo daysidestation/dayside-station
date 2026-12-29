@@ -6,9 +6,8 @@ The ingest path is a **Zebra DS2278 bridged over Bluetooth LE by an ESP32**
 (`__platforms/esp32/targets/content-barcode-relay`, firmware shared with `__platforms/esp32/targets/kitchen-relay`) that streams scans into the **WebSocket event bus**.
 
 **Any reader can be handed any sticker.** What a code means is decided by the CODE, through a
-house-wide scan vocabulary, not by which reader read it. The reader's configured `route` is now a
-last resort for codes that say nothing about themselves. Design rationale and the forks that were
-settled to get here: `ops:docs/superpowers/specs/2026-07-28-universal-scan-vocabulary-design.md`.
+house-wide scan vocabulary, not by which reader read it. The reader's configured `route` is a
+last resort for codes that say nothing about themselves. Design rationale: `ops:docs/superpowers/specs/2026-07-28-universal-scan-vocabulary-design.md`.
 
 ---
 
@@ -49,12 +48,13 @@ createBarcodeRelay()                       [3_applications/hardware/barcodeRelay
             │                  edit on the live scale prompt
             ├─ product ───→ LogFoodFromUPC (nutribot Telegram reply)
             ├─ worksheet ─→ schoolLifecycle.handleWorksheetScan({ platform, externalId: body })
+            ├─ book ──────→ School book scan (see Publisher ISBN scans)
+            ├─ economy ───→ bank redemption of a household market instrument
             └─ (no handler / nothing claimed) → an Outcome saying so
 ```
 
-`BarcodeScanService` and `BarcodeGatekeeper` are **retired** — content now goes through the
-trigger pipeline (`TriggerDispatchService` + `ContentDispatcher`), which is where the gatekeeper,
-the screen broadcast, the ack timeout and the TV-wake `on_script` live.
+Content goes through the trigger pipeline (`TriggerDispatchService` + `ContentDispatcher`), which is
+where the gatekeeper, the screen broadcast, the ack timeout and the TV-wake `on_script` live.
 
 A scan whose `device` id is not registered in `devices.yml` as `type: barcode-scanner` is
 broadcast on the `barcode-relay` topic but dropped by the pipeline.
@@ -72,7 +72,7 @@ the same topic:
 `namespace` is the Outcome's domain (null when nothing claimed the code), `message` is at most
 200 characters, and a dispatch that throws is broadcast as `status: "failed"`. The scan itself is
 broadcast with no `type`, so a subscriber that reads `code` from every frame on this topic must
-skip `scan-outcome` frames. No live subscriber did when this was added. Outcomes are broadcasts,
+skip `scan-outcome` frames. Outcomes are broadcasts,
 never client messages, so they cannot re-enter the ingress as scans.
 
 ---
@@ -129,7 +129,7 @@ Household data for one phone scanner (not in the repo):
 
 ## The scan vocabulary
 
-Four grammars (content, playback commands, nutrition, school) share one physical namespace. A
+Five grammars (content, playback commands, nutrition, school, economy) share one physical namespace. A
 prefix names the OWNER and then gets out of the way — the body stays in the owning domain's own
 grammar, unchanged and unvalidated by the registry.
 
@@ -139,6 +139,7 @@ grammar, unchanged and unvalidated by the registry.
 | `cmd:` | Playback control | `[screen:]command[:arg]` | `cmd:office:volume:30` |
 | `nut:` | Nutrition (fridge sheet) | `dl:` / `ct:` / `rs:` | `nut:dl:4` |
 | `sch:` | School | opaque token | `sch:a7f3k2` |
+| `dsx:` | Economy (household market) | `<kind>:<id>` | `dsx:certificate:a7f3k2` |
 
 The registry is **closed and case-sensitive**: `NUT:dl:4` is not a nutrition code. The encoders
 control every printed string, so nothing needs to be lenient and case folding would only widen the
@@ -164,8 +165,8 @@ un-prefixed forms, so they stay recognised; the whole shelf is deleted once thos
 Nothing in steps 1, 4 or 6 depends on it. Prefer the prefixed grammar for anything printed from
 now on.
 
-**Step 0 decides every URL.** A scheme is never a tag: before step 0, `https` fell to step 3 and
-every printed web link in the house went to content, which refused it as a typo. An unmatched URL
+**Step 0 decides every URL.** A scheme is never a tag. Without step 0, `https` would fall to step 3 and a
+printed web link would go to content, which refuses it as a typo. An unmatched URL
 is `unknown` on every reader; the dispatcher does not apply the step-5 route to a URL. A
 `url-rule` result also carries `rule` (the rule id) and `platform`, which the handler receives.
 
@@ -187,7 +188,7 @@ passed to a product lookup that would answer a typo with a nonsense food. One pr
 one thing on every reader in the house.
 
 The visible consequence: a malformed fridge code (`dl:99`) dead-ends in nutrition instead of
-falling through to the UPC lookup, which is what it used to do.
+falling through to the UPC lookup.
 
 ### Body convention
 
@@ -200,7 +201,7 @@ with a leading space. A handler that splits on `:` trims its own segments. (Scho
 ### One naming constraint, checked at boot
 
 A legacy positional code splits at its first colon, so **no screen name and no command name may
-equal a scan tag** — `go`, `cmd`, `nut`, `sch`, `dl`, `ct`, `rs`. A screen named `dl` would have
+equal a scan tag** — `go`, `cmd`, `nut`, `sch`, `dsx`, `dl`, `ct`, `rs`. A screen named `dl` would have
 `dl:plex:1` claimed by nutrition at step 2 and swallowed.
 
 Composition is the first place both lists exist at once, so it checks them there and logs
@@ -282,7 +283,7 @@ A scan made while the backend is down (a deploy, a crash) or while the relay's W
 flapping is **held on the relay and replayed** — it is not lost. Three parts, one per layer.
 
 **Relay outbox** (`__app_modules/wellness/health/esp32/kitchen/ScanOutbox.h`, host test
-`firmware/test/scan_outbox.cpp`):
+`test/scan_outbox.cpp` beside it):
 
 - Every scan goes into a bounded outbox (24 scans; on overflow the **oldest** is dropped and
   counted as `barcode.dropped_scans` on `/status`) with its capture time and a stable
@@ -296,7 +297,7 @@ flapping is **held on the relay and replayed** — it is not lost. Three parts, 
   version and CRC; anything else starts empty.
 - **Ack negotiation.** On each connect the relay sends its `hello`; a backend that acks answers
   `{"type":"hello-ack","scanAck":1}`. With no answer inside 8 s the link runs **legacy**:
-  send-and-forget, exactly the old behaviour, so an old backend is never fed replays. Once a
+  send-and-forget, so an old backend is never fed replays. Once a
   backend has acked during this boot, later links start in ack mode without waiting.
 - **Crash loop guard.** The outbox survives one panic or watchdog reset; a second crash before
   the board has run a minute discards it, so a scan whose replay crashes the board cannot loop
@@ -333,15 +334,13 @@ prefix (`replayClassOf`). A scan past its limit is logged as `scan.replay.stale`
 written to the day log. A fresh scan (no `delayedMs`) is never stale.
 
 **Deploy order.** Either order is safe. New backend + old firmware: no `eventId`, so nothing is
-deduped or acked, and the hello-ack is ignored by the old firmware — only the replay-age rule is
-new (an old relay's held `content` scan older than 30 s no longer plays). Old backend + new
+deduped or acked, and the old firmware ignores the hello-ack. The replay-age rule still applies. Old backend + new
 firmware: no hello-ack, so the relay runs legacy send-and-forget; the old backend keeps the
 firmware's `eventId` as the scan's id.
 
 **Relay watchdog.** After a backend restart the watchdog has no record of the board's boot
 counter, so the first hello is logged as `relay_watchdog.first_seen`, not `relay_watchdog.boot`,
-unless the board's `uptime_s` shows it booted after the backend started. (Before 2026-12-02
-every deploy logged a "boot" for a board that had been up for days.) The watchdog never
+unless the board's `uptime_s` shows it booted after the backend started. The watchdog never
 power-cycles the relay; it only alerts after 12 h of silence.
 
 ---
@@ -350,7 +349,7 @@ power-cycles the relay; it only alerts after 12 h of silence.
 
 | File | Keys | Purpose |
 |------|------|---------|
-| `data/household/config/devices.yml` | `type: barcode-scanner`, `target_screen`, `policy_group`, `content_control.topic`, `device_control.displays.*.on_script` | Registers the scanner **by device id** (must match the relay's `device`) → pipeline acts on it. `on_script` wakes the TV via Home Assistant on approved content. Screen-path slugs and `content_control.topic` values are also the screen-name list the collision check runs against. The `loadFallback` screen→device map takes each declared `screen_path` first; a content device without one claims its fuzzy-matched screen (`office-tv` → `office`, see `ScreenAddressResolver`) if no device declared it. |
+| `data/household/hardware/devices.yml` | `type: barcode-scanner`, `target_screen`, `content_control.topic`, `device_control.displays.*.on_script` | Registers the scanner **by device id** (must match the relay's `device`) → pipeline acts on it. `on_script` wakes the TV via Home Assistant on approved content. Screen-path slugs and `content_control.topic` values are also the screen-name list the collision check runs against. The `loadFallback` screen→device map takes each declared `screen_path` first; a content device without one claims its fuzzy-matched screen (`office-tv` → `office`, see `ScreenAddressResolver`) if no device declared it. |
 | `data/household/hardware/barcode/config.yml` | `default_action`, `actions`, `persistence.dir`, `url_rules` | Content actions + history root. `url_rules` is a list of `{ id, match, namespace, platform }`: `match` is a regex with an `(?<id>…)` capture, anchored with `^…$` (a missing `^` is refused); `namespace` must be a scan namespace with a registered handler (e.g. `worksheet`); `platform`, when given, is a non-empty string, and a `worksheet` rule must give one. Rules match case-sensitively (only the http/https scheme test ignores case), the first matching rule wins, and URLs over 2048 characters are not matched. Compiled at boot by `compileUrlRulesLenient`: a bad rule is logged (`scan.url-rules.invalid`) and skipped; the boot continues. A rule whose namespace has no registered handler is logged (`scan.url-rules.unhandled`) and dropped the same way. `tools/cli/barcode-scan-sim.cli.mjs scan` reads the same rules with `compileUrlRules` and refuses a bad one. |
 | `data/household/hardware/barcode/relay.yml` | `relays.<device>.route` (`content`\|`nutribot`), `relays.<device>.scale_id`, `relays.<device>.nutribot.*`, `nutribot.*` | Per-reader step-5 route, the scale a fridge-sheet scan applies to, and the nutribot user/conversation used for UPC lookups. |
 
@@ -431,7 +430,9 @@ The book handler owns 13-digit `978`/`979` publisher barcodes on both content an
 
 Receipt creates a bounded five-minute pending intention, wakes/foregrounds the existing Portal without reload, and broadcasts only `{type:'school.book-scan',screenId,intentId}` on `school`. Portal reads retained state on mount/reconnect and never interrupts active work. The idle preview offers the current learner roster; selection obtains the existing learner-scoped reading grant. Scan and selection perform no reading-credit write. The child must explicitly add, update, or finish in the existing shelf flow.
 
-Source event identities are replay-deduplicated for ten minutes (bounded to 2,048 events); repeated ISBN scans coalesce while pending without extending expiry. At most 32 intention records and one current plus one latest deferred intention are retained. Dismissal and claim retry operate on the exact intention, not a newer scan. Metadata/wake failures preserve retained feedback and invite rescanning. This is the existing household LAN kiosk trust model, not strong scanner or device authentication.
+Source event identities are replay-deduplicated for ten minutes (bounded to 2,048 events); repeated ISBN scans coalesce while pending without extending expiry. At most 32 intention records are kept. On a screen without the pile, one current and the latest deferred intention are offered. Dismissal and claim retry operate on the exact intention, not a newer scan. Metadata/wake failures preserve retained feedback and invite rescanning. This is the existing household LAN kiosk trust model, not strong scanner or device authentication.
+
+The Portal shows a **pile** instead: every scan is a card (up to 200 per screen and day, in memory), and the waiting scans form a queue that an open shelf works through oldest first. A card stays until it is filed or removed. A session ends after two minutes with no activity.
 
 Other unclaimed codes may still produce an Outcome that relay ingress does not render.
 
@@ -442,9 +443,9 @@ Other unclaimed codes may still produce an Outcome that relay ingress does not r
 | Symptom | Check |
 |---------|-------|
 | Scan beeps (good decode) but nothing happens | Is the relay's `device` id registered in `devices.yml` as `type: barcode-scanner`? Unknown ids are dropped after broadcast. Then check for `scan-unclaimed` / `scan-no-handler` on the `scan-dispatch` logger — the code may have resolved to a namespace with nothing behind it. |
-| One screen's barcodes stopped working, everything else is fine | Look for `scan.leading_segment.shadows_tag` at boot. A screen or command named `go`/`cmd`/`nut`/`sch`/`dl`/`ct`/`rs` loses its leading segment to the tag. Rename it. |
+| One screen's barcodes stopped working, everything else is fine | Look for `scan.leading_segment.shadows_tag` at boot. A screen or command named `go`/`cmd`/`nut`/`sch`/`dsx`/`dl`/`ct`/`rs` loses its leading segment to the tag. Rename it. |
 | A fridge-sheet code reaches a product lookup, or vice versa | It should not: claim is not success. Check `form` in the `scan-handled` debug event to see which resolution step claimed the code. |
-| A UPC does nothing on a content reader | Working as designed — a bare UPC is unclaimed by shape and falls to the reader's route. Set that reader's `route: nutribot` in `barcode-relay.yml`, or print a prefixed code. |
+| A UPC does nothing on a content reader | Working as designed — a bare UPC is unclaimed by shape and falls to the reader's route. Set that reader's `route: nutribot` in `hardware/barcode/relay.yml`, or print a prefixed code. |
 | Backend refuses to boot with `scanDispatch: bad dependencies` | A wiring bug in `app.mjs`'s `createScanDispatch({...})` call, not a config problem. The message names every missing, malformed and unrecognised argument. |
 | Scans made during a deploy never arrived | Relay `/status` → `barcode.pending_scans`, `ack_mode`, `dropped_scans`, `recent_logs` (`held (ws down)`, `sent held … late`). In the log store: `barcode_relay.scan` with `delayedMs`, `scan.replay.stale`, `barcode_relay.scan.duplicate`. A power cut on the relay clears the outbox. |
 | No scans reach the backend at all | ESP UDP log on `:9999` — is `ble=1` (bonded) and `ws=1` (bus connected)? Is `WS_HOST` pointed at the backend? |

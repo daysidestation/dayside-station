@@ -2254,10 +2254,10 @@ Atomic Take Over: stops the remote session and returns its snapshot.
 }
 ```
 
-**Atomicity requirement (C7.4).** Server MUST guarantee that either the
-snapshot is captured *and* the remote is stopped, or neither. On partial
-failure, server MUST restore the remote's prior state and return 502
-(`ATOMICITY_VIOLATION`).
+**When the stop fails (C7.4).** The server captures the snapshot first and then
+stops the remote. If the stop fails, the answer is `ok: false` with that
+command's own error code and the state as `lastKnown`. The server does not
+restore anything, so the caller decides whether to try again.
 
 **Verified by:**
 - `__backend/src/3_applications/devices/services/SessionControlService*.test.mjs` — claim algorithm (snapshot-then-stop)
@@ -4581,7 +4581,6 @@ the backend's own `error` words. Nothing on the phone changed.
 | `SCREEN_BUSY` | 409 | `GET /device/:id/load?ifBusy=ask` found the screen with an open item (playing, buffering or paused). Nothing is loaded; the body carries `showing {title, state, contentId}`. `replaceOk=1` (with `ifBusy=ask`) is the caller's yes and loads. A caller that sends neither word replaces unasked, as before. Neither word reaches the player. |
 | `DEVICE_BUSY` | 409 | Device in a state that cannot accept the command. |
 | `WAKE_FAILED` | 502 | Dispatch failed at a step; `failedStep` identifies which. |
-| `ATOMICITY_VIOLATION` | 502 | `claim` or atomic op failed to restore state. |
 | `IDEMPOTENCY_CONFLICT` | 409 | Repeated command ID with different payload. |
 
 **Verified by:**
@@ -4590,8 +4589,6 @@ the backend's own `error` words. Nothing on the phone changed.
 ### 12.3 App behavior
 
 - Errors with `retryable: true` SHOULD surface a retry affordance.
-- `ATOMICITY_VIOLATION` is a hard error — app MUST NOT retry without
-  explicit user action.
 - `DEVICE_OFFLINE` MUST NOT be surfaced as an app-breaking error — the
   device is marked offline and observation continues (C9.6).
 

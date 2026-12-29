@@ -2,6 +2,7 @@
 
 > **Status:** Canonical product and acceptance specification for the first
 > SchoolCalc Adaptive Study release.
+> The [delivery matrix](./delivery-matrix.md) records what is built for each requirement.
 > Existing v0 architecture, component, protocol, and runtime documents remain
 > useful implementation research only where this document explicitly retains
 > them.
