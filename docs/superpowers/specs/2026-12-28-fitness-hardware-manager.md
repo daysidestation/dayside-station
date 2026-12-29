@@ -42,28 +42,49 @@ Detail shows a human label, model, physical chain (machine → hub label → soc
 
 ## Build contract and identity
 
-Extend the validated Linux module descriptors and the target manifest consumed by [package.mjs](../../../__platforms/linux/package.mjs). Compile a versioned hardware expectation list beside the unit and package metadata in `selection.json`. Today the union of module `usb` IDs describes compatible products. It cannot express quantity, optionality, distinct roles or expected topology. Keep that field compatible. Modules declare supported probes, roles and operations. A device profile selects the actual expectations. Example of the proposed target section follows.
+**The sole source of instance-specific hardware requirements is the private Linux build YAML at `$WORK/devices/<id>.yml`.** It selects the profiles and declares the expected inventory, role counts, minimum usable counts, model or serial selectors, physical ports, room labels, diagram references, optional devices, thresholds and permitted recovery operations for that machine. Changes require rebuilding that target. A different installation can use the same modules with a different topology and receiver count.
+
+| Owner | Responsibility |
+| --- | --- |
+| Shared module.yml | Supported product IDs, role types, probes, actions and safe limits. The current union of module USB IDs describes compatibility only. |
+| Device build YAML | All choices and bindings specific to one machine. The example below uses fictional labels and port chains. |
+| Linux build | Validate the target against selected providers and compile a versioned hardware section into that target's selection.json. Keep private selectors local to the machine. |
+| Station runtime | Compare observations to the compiled expectations. Persist last-seen evidence, attempts and cooldowns. Never infer or rewrite intended inventory from those observations. |
+| Backend and Fitness | Further restrict access and project the sanitized result. Neither keeps a second inventory or grants an action absent from the build. |
+
+Proposed extension to [the Linux build input](../../../__platforms/linux/README.md), compiled through [package.mjs](../../../__platforms/linux/package.mjs)
 
 ```yaml
+schema: 1
+id: gym
+platform: linux
+profiles: [screen-host/kiosk, screen-host/display-x11, hid-input/keypad, fitness/sensor-bridge]
 hardware:
   version: 1
+  hubs:
+    - {id: left, chain: "2.1", label: "TV stand"}
+    - {id: right, chain: "2.2", label: "Bike wall"}
   roles:
     - id: ant
       provider: fitness/sensor-bridge
       kind: ant-receiver
       required: 2
       minimumUsable: 1
-      match: {usbIds: ['0fcf:1008', '0fcf:1009']}
-      slots: [ant-a, ant-b]
+      recovery: {actions: [rescan, attach], cooldownSeconds: 300}
+      slots:
+        - {id: ant-a, usbId: "0fcf:1008", hub: left, port: 2, label: "Blue label"}
+        - {id: ant-b, usbId: "0fcf:1009", hub: right, port: 3, label: "Yellow label"}
     - {id: camera, kind: video-input, required: 1, minimumUsable: 1}
     - {id: microphone, kind: audio-input, required: 1, minimumUsable: 1}
     - {id: display, kind: display-output, required: 1, minimumUsable: 1}
     - {id: tv-control, kind: serial, required: 1, minimumUsable: 1}
 ```
 
-Reject duplicate slot IDs, unsupported kinds or operations, missing providers, impossible counts and invalid selectors at build time. A missing expectation list on an older release means inventory only. Never learn the expected count from a degraded boot. The garage profile requires two independently open scanning radios. One is sufficient to continue a workout.
+Reject duplicate slot IDs, conflicting physical assignments, unresolved hubs, unsupported operations, missing or ambiguous providers, impossible counts and invalid selectors. Omitted actions allow observation only. A missing expectation list on an older release means inventory only. Never reduce the expected count on a degraded boot. In the garage build, one of two independently scanning receivers is sufficient to continue a workout but always indicates degradation.
 
-Keep serials, port bindings, room labels and optional physical diagrams in private installation data under /etc/dayside, set during commissioning or by a trusted backend operator. Exclude them from distributable builds. Bind by unique verified device identity first, then validated controller and hub port chain plus compatible product. A USB bus address, tty number or camera index is transient. Repeated serials, moved devices and ambiguous matches must be visible. Never assign one receiver to two slots. Group composite devices by physical parent, allowing a webcam and its microphone to supply distinct functions. An unexpected occupant disarms repair at that location. Preserve the missing expected row and show the new device separately.
+Keep credentials and pairing keys out of the YAML, artifacts and API. This proposal extends the current Linux packaging rule for hardware selectors only. Machine-specific selectors belong in the private target build and its restricted output. Do not duplicate them in /etc/dayside, a database, the app or a shared module. Existing operating-system settings and secret provisioning remain independent. Commissioning can suggest a YAML change for review. It cannot silently adopt a missing or substituted device.
+
+Bind by unique verified device identity first, then validated controller and hub port chain plus compatible product. A USB bus address, tty number or camera index is transient. Repeated serials, moved devices and ambiguous matches must be visible. Never assign one receiver to two slots. Group composite devices by physical parent, allowing a webcam and its microphone to supply distinct functions. An unexpected occupant disarms repair at that location. Preserve the missing expected row and show the new device separately.
 
 ## Linux evidence
 
@@ -128,7 +149,7 @@ Render cached data immediately. Reuse the station command queue to wake a pendin
 
 ## Control and recovery boundaries
 
-- Public access is read-only plus **Check again**. An operator may separately authorize **Request recovery** per station and role through backend policy. No public trust, account, enrollment, pairing, credential, unrestricted power or shell controls. An untrusted browser gets no inventory. Validate scope at both enqueue and execution.
+- Public access is read-only plus **Check again**. A request requires both the target build’s declared operation and an independent backend grant for that role. No public trust, account, enrollment, pairing, credential, unrestricted power or shell controls. An untrusted browser gets no inventory. Validate scope at both enqueue and execution.
 - The station chooses the operation. Never accept command strings, file paths, USB addresses, service names or arbitrary destinations from the browser. Use short-lived IDs, one in-flight action per host, audited decisions and a ten-second minimum between rescans. Recheck identity, topology, active use and permissions immediately before acting.
 - Share one recovery coordinator with automatic healing. For an enumerated receiver without a live handle, prefer attaching just that receiver. If only a bridge restart is available, defer it during a workout with a working peer. Preserve intentional stops, private recording and unrelated services. Suppress repeated attempts for at least five minutes. Only permit a targeted power retry when the hub advertises individual switching and the physical socket, parent and companion port have been verified. Persist the intended restoration before disabling a port. After interruption, re-enable only the same verified port on the same hub instance. Never cycle a shared hub, mounted storage, the active display or an ambiguous socket through Fitness. On a shared-power hub show “Automatic port reset unavailable” with the recovery reason.
 - Distinguish requested, running, deferred, verified, failed and unknown outcomes. For a returning radio verify recognition, live ownership and scanner readiness. Where a transmitter is active, show whether packets reached each receiver. On exhausted recovery show the affected physical label, last error and remote support reference. Keep one-radio service degraded until both are verified.
@@ -141,7 +162,7 @@ Render cached data immediately. Reuse the station command queue to wake a pendin
 
 Release tests must demonstrate all of the following.
 
-- Boot with one of two expected receivers absent. The first report says 1 of 2 even without prior history. Identify the missing socket from installation data.
+- Boot with one of two expected receivers absent. The first report says 1 of 2 even without prior history. Identify the missing socket from the compiled build YAML. Build a second fixture with one expected receiver and verify the same observation yields Ready without a code change.
 - Replay two deleted USB handles, one new address and one descriptor timeout. Show the active socket independently of transport health. Recover the new address once. Keep the other fault visible. A successful command alone never clears it.
 - Reconnect the missing stick under a different device number. Restore 2 of 2 only when both scanners are ready. Swap in an unrelated device and verify no reset is sent.
 - Hold a steady BPM with an advancing beat count, then simulate frozen counts, radio silence and unavailable RSSI. The UI distinguishes all four. No hardware reset follows from a quiet strap.
