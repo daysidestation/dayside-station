@@ -108,6 +108,7 @@ it('checks fresh evidence and refuses recovery on a stale revision or without lo
 it.each([
   ['starts scanning', { function: 'scanning', reason: null }, { state: 'verified', revision: 'boot.8' }],
   ['is closed again', { function: 'unknown', reason: 'not_open' }, { state: 'failed', reason: 'not_open' }],
+  ['stays open with nothing said about it', { function: 'unknown', reason: 'scanner_status_unknown', binding: 'open' }, { state: 'unknown', reason: 'scanner_status_unknown' }],
   ['is deaf', { function: 'failed', reason: 'scan_failed' }, { state: 'failed', reason: 'not_open' }],
 ])('checks a stick until it %s', async (_, end, answer) => {
   // Opening takes seconds, and meanwhile the collector cannot tell how it goes.

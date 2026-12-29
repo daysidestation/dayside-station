@@ -34,7 +34,7 @@ const connected = state => (Object.hasOwn(CONNECTED, state ?? '') ? CONNECTED[st
 /** What a reported key stands on. A station that does not say so gets the narrowest answer. */
 const basisOf = row => (['id', 'model'].includes(row.keyBasis) ? row.keyBasis : 'place');
 /** The same for a key that is only in the file, under a station. */
-const savedBasis = key => (/@|^(?:display|hub):/.test(key) ? 'place' : 'model');
+const savedBasis = key => (/@|^display:(?![A-Z]{3}-[0-9a-f]{4}$)/.test(key) ? 'place' : 'model');
 
 /** The file with one entry changed, without the maps that this leaves empty. */
 const filled = map => Object.fromEntries(Object.entries(map).filter(([, value]) => !isMap(value) || Object.keys(value).length));

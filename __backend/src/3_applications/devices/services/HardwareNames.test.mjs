@@ -143,6 +143,13 @@ it('changes the name of what is not connected now where it was saved', () => {
   expect(saved).toEqual({ hosts: { 'den-tv': { [CAMERA]: { name: 'Old camera' } } } });
 });
 
+it('says what a saved monitor key stands on when the monitor is not there', () => {
+  saved = { hosts: { 'den-tv': { 'display:ABC-0001': { name: 'Desk monitor' }, 'display:DP-1': { name: 'Projector' } } } };
+  send();
+  expect(list()[0].equipment.filter(row => row.name).map(row => [row.name, row.keyBasis]))
+    .toEqual([['Desk monitor', 'model'], ['Projector', 'place']]);
+});
+
 it('does not list a device twice for an entry left under a station', () => {
   saved = { names: { [RECEIVER]: { name: 'North receiver' } }, hosts: { 'den-tv': { [RECEIVER]: { name: 'Old name' }, [SPARE]: { name: 'Old spare' } } } };
   send({ host: 'shed-tv', slots: [slot(), slot({ id: 'b', key: SPARE })] });
@@ -188,7 +195,7 @@ it('falls back to labels when the names cannot be read or are the wrong shape, a
 });
 
 it('takes nothing from words that every object answers to', () => {
-  const keys = ['display:constructor', 'hub:__proto__', 'display:toString'];
+  const keys = ['display:constructor', 'display:__proto__', 'display:toString'];
   basis = { [keys[0]]: 'id' };
   const slots = keys.map((key, i) => slot({ id: 's' + i, key }));
   const labels = () => snapshot('constructor').slots.map(row => row.label);
