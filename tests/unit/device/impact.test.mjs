@@ -69,6 +69,7 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   // often cannot supply; a Mac selection's own file still asks for one.
   expect(matrix('__backend/index.mjs\0')).toEqual(full.filter(row => row.platform !== 'macos'))
   expect(matrix('__platforms/macos/Package.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
+  expect(matrix('__platforms/macos/README.md\0').filter(row => row.platform === 'macos')).toEqual([])
   expect(matrix('__capabilities/screen-host/macos/Links/changed.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
   // The rescue-key push (97a51a8466..ab12ad5a2d) also changed the Android
   // phone. Keep the paths here so a shallow checkout exercises the same push.
@@ -198,7 +199,8 @@ it.for([1, 2, 'artifact'])('rejects ZIP tool leaks in %s without echoing them fr
   expect(result.status).toBe(1)
   expect(result.stdout + result.stderr).not.toContain(secret)
   expect(result.stderr).toContain('share failed during ' + (fd === 'artifact' ? 'artifact' : 'tool output'))
-})
+  // A whole build runs each time, the extension's screens included.
+}, 60_000)
 
 it.for([
   { category: 'wrapper download, timeout', reason: 'Downloading from https://private-text/gradle.zip failed: timeout\n at org.gradle.wrapper.Download.downloadInternal(Download.java:1)' },

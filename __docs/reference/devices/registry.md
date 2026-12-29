@@ -78,6 +78,7 @@ A device appears once, in the first section that fits:
 | Used in the last 24 hours | In use during the last day, shown by the quarter hour |
 | Not in use | The other screens and speakers |
 | Boards, Other gear | Everything else, folded to one line |
+| Station equipment | What is attached to each station, with [the household's names](hardware-names.md) for it. Folded; absent when no station reports any |
 | Stop controls | Timed Stop and what each device made of it |
 
 Needs a look has one row per cause. A hub that is missing explains its speakers, so they are not listed too.

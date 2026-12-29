@@ -177,6 +177,9 @@ const householdFitnessConfig = yaml.load(`${dataDir}/household/config/fitness.ym
 
 ### Throw, Don't Return Failure Objects
 
+This is about faults. An answer the use case expects, such as `conflict` or `not_found`, is returned by name: see
+[outcomes and faults](./patterns-and-antipatterns.md#6-outcomes-are-returned-faults-are-thrown).
+
 ```javascript
 // BAD - silent failure
 catch (error) {

@@ -13,6 +13,45 @@
     "authority": null
   },
   {
+    "id": "cli.device.controls",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device controls","variant":"","operationId":"cli.device.controls"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.do",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device do","variant":"","operationId":"cli.device.do"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.equipment",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device equipment","variant":"","operationId":"cli.device.equipment"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
     "id": "cli.device.keys",
     "resourceType": "operator-command",
     "scope": "system",
@@ -48,32 +87,6 @@
     ],
     "sensitive": true,
     "effects": ["read"],
-    "serviceId": "fleet",
-    "authority": null
-  },
-  {
-    "id": "cli.device.controls",
-    "resourceType": "operator-command",
-    "scope": "system",
-    "defaultRoles": [],
-    "operations": [
-      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device controls","variant":"","operationId":"cli.device.controls"}
-    ],
-    "sensitive": true,
-    "effects": ["read"],
-    "serviceId": "fleet",
-    "authority": null
-  },
-  {
-    "id": "cli.device.do",
-    "resourceType": "operator-command",
-    "scope": "system",
-    "defaultRoles": [],
-    "operations": [
-      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device do","variant":"","operationId":"cli.device.do"}
-    ],
-    "sensitive": true,
-    "effects": ["read","write","execute"],
     "serviceId": "fleet",
     "authority": null
   },

@@ -1,5 +1,32 @@
 [
   {
+    "id": "admin.hardware-names.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/hardware-names","variant":"","operationId":"admin.household.hardware-names.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/hardware-names","variant":"","operationId":"admin.household.hardware-names.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "device-registry",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.hardware-names.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"PUT /api/v1/admin/household/hardware-names","variant":"","operationId":"admin.household.hardware-names.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "device-registry",
+    "authority": "admin"
+  },
+  {
     "id": "installation.devices.read",
     "resourceType": "router",
     "scope": "system",

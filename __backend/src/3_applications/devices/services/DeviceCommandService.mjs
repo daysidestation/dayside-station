@@ -13,6 +13,8 @@
  *   'offline'    the device is not in touch now
  *   'unsupported' this device does not take that command
  *
+ * `equipment` is what is attached to a station, by the household's names, from its last report. Nothing is sent.
+ *
  * `controls` and `do` are for the app that is on, not the machine: what it offers to have done, and one of those.
  */
 const IN_USE_MS = 5 * 60_000;
@@ -34,6 +36,7 @@ export class DeviceCommandService {
   #nowPlaying;
   #lastUse;
   #app;
+  #equipment;
   #clock;
   #logger;
 
@@ -48,14 +51,16 @@ export class DeviceCommandService {
    *   that time, in words, or null. Throws when that cannot be read.
    * @param {{ controls(deviceId): { activityId: string, on: string|null, controls: object[] }|null,
    *   run(deviceId, { activityId, action, by }): Promise<{ ok: boolean, error?: string, code?: string }> }} [deps.app]
+   * @param {(deviceId: string) => object|null} [deps.equipment] what is attached to a station (HardwareNames), or null
    */
-  constructor({ reports, remote = null, isRemote = () => false, nowPlaying = () => null, lastUse, app = null, clock = Date, logger = null }) {
+  constructor({ reports, remote = null, isRemote = () => false, nowPlaying = () => null, lastUse, app = null, equipment = () => null, clock = Date, logger = null }) {
     this.#reports = reports;
     this.#remote = remote;
     this.#isRemote = isRemote;
     this.#nowPlaying = nowPlaying;
     this.#lastUse = lastUse;
     this.#app = app;
+    this.#equipment = equipment;
     this.#clock = clock;
     this.#logger = logger;
   }
@@ -90,6 +95,10 @@ export class DeviceCommandService {
       const { activityId = null, on = null, controls = [] } = this.#app.controls(deviceId) ?? {};
       return action === 'controls' ? { state: 'done', result: { on, controls } }
         : this.#doInApp({ deviceId, activityId, control: controls.find(({ id }) => id === params?.control), confirmed: params?.confirmed === true, by });
+    }
+    if (action === 'equipment') {
+      const result = this.#equipment(deviceId);
+      return result ? { state: 'done', result } : { state: 'unsupported', commands: this.commands(deviceId) };
     }
     const command = Object.hasOwn(DEVICE_COMMANDS, action) ? DEVICE_COMMANDS[action] : null;
     if (!command || !this.commands(deviceId).includes(action)) return { state: 'unsupported', commands: this.commands(deviceId) };

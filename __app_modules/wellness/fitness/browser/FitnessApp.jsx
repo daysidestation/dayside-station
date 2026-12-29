@@ -1,4 +1,4 @@
-import { HardwareProvider } from './hardware/HardwareManager.jsx';
+import { HardwareNotice, HardwareProvider } from './hardware/HardwareManager.jsx';
 import { queueStartsWith } from './lib/castReplace.js';
 import { bareContentId, compoundContentId, contentPath, isStarterId } from './lib/contentRef.js';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -1852,6 +1852,7 @@ const FitnessApp = () => {
                         </ScreenProvider>
                       </ScreenDataProvider>
                     </FitnessScreenProvider>
+                    <HardwareNotice />
                   </div>
                 )}
                 {currentView === 'users' && (

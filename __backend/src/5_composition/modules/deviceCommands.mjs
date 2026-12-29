@@ -5,22 +5,31 @@
 import { randomUUID } from 'node:crypto';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createDeviceUseLog } from '#adapters/logging/deviceUseLog.mjs';
+import { YamlHardwareNamesStore } from '#adapters/persistence/yaml/YamlHardwareNamesStore.mjs';
+import { HardwareNames } from '#apps/devices/services/HardwareNames.mjs';
 import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import { DeviceCommandService } from '#apps/devices/services/DeviceCommandService.mjs';
 import * as backgroundService from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 
-export function createStationOptions({ reports, pairs, screens, recoveryRoles, logger }) {
+/** The household's names for its stations' equipment, shared by the station, Admin and `dscli device`. */
+export function createHardwareNames({ reports, dataService, logger }) {
+  const store = new YamlHardwareNamesStore({ resolvePath: (path, householdId) => dataService.household.resolvePath(path, householdId) });
+  return new HardwareNames({ store, reports, logger });
+}
+
+export function createStationOptions({ reports, names, pairs, screens, recoveryRoles, logger }) {
   return { reports, pairs, screens, recoveryRoles, logger,
-    hardware: new StationHardwareService({ reports, logger }) };
+    hardware: new StationHardwareService({ reports, names, logger }) };
 }
 
 /** `android` is only asked for when a command is sent, so it may be built later than this. */
-export function createDeviceCommands({ reports, configService, readHeld, readControls, sessions, android, logger }) {
+export function createDeviceCommands({ reports, configService, readHeld, readControls, sessions, android, names = null, logger }) {
   const sink = configService.get?.('logging.remoteSink');
   const base = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const unread = async () => { throw new Error('The log store is not set up'); };
   return new DeviceCommandService({ reports, logger,
+    equipment: id => names?.equipment(configService.getDefaultHouseholdId(), id) ?? null,
     isRemote: id => configService.getDeviceConfig?.(id)?.content_control?.provider === 'dayside-android',
     remote: { performAction: (...args) => android().performAction(...args), getScreenshot: id => android().getScreenshot(id) },
     nowPlaying: readHeld,

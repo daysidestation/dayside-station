@@ -6,6 +6,8 @@ import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { HouseholdAdminService } from '#apps/admin/HouseholdAdminService.mjs';
+import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
+import { HardwareNames } from '#apps/devices/services/HardwareNames.mjs';
 import { DeviceRemoteAdministrationService } from '#apps/admin/DeviceRemoteAdministrationService.mjs';
 import { ConfigUserDirectory } from '#adapters/identity/ConfigUserDirectory.mjs';
 import { createHouseholdRouter } from '#api/v1/routers/household.mjs';
@@ -19,7 +21,8 @@ import { validateApiDocument, validateApiPayload } from '#composition/access/ope
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 
 const actions = ['household.read', 'admin.roster.read', 'admin.roster.write', 'admin.profile.read', 'admin.profile.write',
-  'installation.devices.read', 'installation.devices.write', 'installation.console.read', 'installation.console.write'];
+  'installation.devices.read', 'installation.devices.write', 'installation.console.read', 'installation.console.write',
+  'admin.hardware-names.read', 'admin.hardware-names.write'];
 const clone = structuredClone;
 
 export async function householdFixture() {
@@ -40,6 +43,15 @@ export async function householdFixture() {
   };
   const service = new HouseholdAdminService({ configStore, logger: {} });
   const userService = new ConfigUserDirectory({ getHouseholdUsers: () => household.users, getUserProfile: id => profiles.get(id) }, { logger: {} });
+  let hosts = null;
+  const reports = new DeviceReportService({ scheduler: { after: () => () => {} } });
+  const hardwareNames = new HardwareNames({ reports, store: {
+    read: () => clone(hosts), update: (_home, change) => { writes.push('hardware-names'); hosts = clone(change(hosts ?? {})); } } });
+  reports.receive('den-tv', { householdId: 'home', report: { protocol: 'device-report.v1', build: { id: 'fixture' },
+    hardware: { schema: 'hardware.v1', revision: 'boot.1', ageMs: 0,
+      roles: [{ id: 'ant', kind: 'ant-receiver', expected: 1, usable: 1, state: 'ready' }],
+      slots: [{ id: 'ant-a', role: 'ant', label: 'Receiver A', serial: 'raw-serial', key: 'usb:0fcf:1009:0a1b2c3d4e5f',
+        presence: 'present', binding: 'open', function: 'scanning' }] } } });
   const catalog = new ActionCatalog([]);
   const grants = [];
   const state = { actor: 'owner', current: true, household: 'home', installationOwner: true, idle: true };
@@ -84,7 +96,7 @@ export async function householdFixture() {
       next();
     });
     app.use('/api/v1/household', createHouseholdRouter({ userService }));
-    app.use('/api/v1/admin/household', createAdminHouseholdRouter({ householdAdminService: service, logger: {} }));
+    app.use('/api/v1/admin/household', createAdminHouseholdRouter({ householdAdminService: service, hardwareNames, logger: {} }));
     app.use('/api/v1/admin/household/devices/:deviceId/console', createAdminDeviceRemoteRouter({ service: remote, logger: {} }));
     return app;
   } });
@@ -95,13 +107,13 @@ export async function householdFixture() {
   const observed = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observed.issues).toEqual([]);
   const rows = observed.rows.filter(r => actions.includes(r.action));
-  expect(rows).toHaveLength(29);
+  expect(rows).toHaveLength(32);
   expect(rows.filter(r => r.sourceOwner !== '__backend' || !r.mountedBinding || !r.observed).map(r => ({ operation: r.operation, source: r.source, sourceOwner: r.sourceOwner, mounted: !!r.mountedBinding }))).toEqual([]);
   const { declaration, errors } = expandContractManifest(loadContractManifests(['__backend'])[0]);
   expect(errors).toEqual([]);
   const subset = { ...declaration, permissions: declaration.permissions.filter(p => actions.includes(p.id)),
     operations: declaration.operations.filter(op => actions.includes(op.action)) };
-  expect(subset.operations).toHaveLength(29);
+  expect(subset.operations).toHaveLength(32);
   const compiled = compileContracts({ catalog, manifests: [subset], rows });
   expect(compiled.issues).toEqual([]);
   expect(compiled.permissions.every(p => p.defaultRoles.length === 0)).toBe(true);
