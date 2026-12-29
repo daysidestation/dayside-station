@@ -6,10 +6,15 @@
  *   node __app_modules/money/economy/cli/market.cli.mjs plan            migration plan: per child, the legacy and
  *                                                   journal balance per currency and every difference
  *   node __app_modules/money/economy/cli/market.cli.mjs validate        resolve and validate the `market:` config block
+ *   node __app_modules/money/economy/cli/market.cli.mjs rollback-plan   what the snapshot from before the first apply
+ *                                                   holds, and every posting and marker written since
+ *                                                   that the migration did not move
  *
  * Reads $DAYSIDE_DATA_PATH or $DAYSIDE_BASE_PATH/data. Writes nothing: the
- * plan folds the per-user ledgers into an in-memory journal. Apply the
- * migration through the running server (POST /api/v1/economy/market/parent/migration).
+ * plan folds the per-user ledgers into a scratch journal, so it compares
+ * totals; whether each child's records are in the real journal is in the
+ * Admin's migration plan. Apply the migration through the running server
+ * (POST /api/v1/economy/market/parent/migration).
  */
 import path from 'node:path';
 import os from 'node:os';
@@ -50,5 +55,11 @@ if (cmd === 'plan') {
   }
   fs.rmSync(scratch, { recursive: true, force: true });
   process.exit(plan.users.some((u) => u.differences.length) ? 1 : 0);
+}
+if (cmd === 'rollback-plan') {
+  const ledger = new MarketLedger({ store: new YamlMarketStore({ baseDir: path.join(dataDir, 'household', 'apps', 'economy', 'market') }), getConfig: () => resolved });
+  const migration = new LegacyLedgerMigration({ legacyDatastore: new YamlEconomyDatastore({ configService }), ledger, listUsers: () => users });
+  process.stdout.write(`${JSON.stringify(migration.rollbackPlan(), null, 2)}\n`);
+  process.exit(0);
 }
 process.stderr.write(`unknown command ${cmd}\n`); process.exit(2);

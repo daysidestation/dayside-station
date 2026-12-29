@@ -199,16 +199,17 @@ describe('PlaybackPresenceTracker', () => {
   it('a playback.log event -> playingRecently() true within freshMs', () => {
     const bus = fakeBus();
     const clock = fakeClock();
-    const tracker = new PlaybackPresenceTracker({ activitySource: bus, clock });
-    bus.emit('playback.log', { contentId: 'plex:1', percent: 42, timestamp: Date.now() });
+    const tracker = new PlaybackPresenceTracker({ activitySource: bus, clock, deviceId: 'tv-one' });
+    bus.emit('playback.log', { contentId: 'plex:1', percent: 42, timestamp: Date.now(), deviceId: 'tv-one' });
     expect(tracker.playingRecently()).toBe(true);
   });
 
   it('silence beyond the 2 minute freshMs -> playingRecently() false', () => {
     const bus = fakeBus();
     const clock = fakeClock();
-    const tracker = new PlaybackPresenceTracker({ activitySource: bus, clock });
-    bus.emit('playback.log', { contentId: 'plex:1' });
+    const tracker = new PlaybackPresenceTracker({ activitySource: bus, clock, deviceId: 'tv-one' });
+    bus.emit('playback.log', { contentId: 'plex:1', deviceId: 'tv-one' });
+    expect(tracker.playingRecently()).toBe(true);
     clock.advance(2 * 60_000 + 1);
     expect(tracker.playingRecently()).toBe(false);
   });
@@ -216,8 +217,9 @@ describe('PlaybackPresenceTracker', () => {
   it('respects a custom freshMs', () => {
     const bus = fakeBus();
     const clock = fakeClock();
-    const tracker = new PlaybackPresenceTracker({ activitySource: bus, clock, freshMs: 15_000 });
-    bus.emit('playback.log', { contentId: 'plex:1' });
+    const tracker = new PlaybackPresenceTracker({ activitySource: bus, clock, freshMs: 15_000, deviceId: 'tv-one' });
+    bus.emit('playback.log', { contentId: 'plex:1', deviceId: 'tv-one' });
+    expect(tracker.playingRecently()).toBe(true);
     clock.advance(15_001);
     expect(tracker.playingRecently()).toBe(false);
   });
@@ -250,9 +252,9 @@ describe('PlaybackPresenceTracker', () => {
   it('stop() unsubscribes — further playback.log events no longer refresh presence', () => {
     const bus = fakeBus();
     const clock = fakeClock();
-    const tracker = new PlaybackPresenceTracker({ activitySource: bus, clock });
+    const tracker = new PlaybackPresenceTracker({ activitySource: bus, clock, deviceId: 'tv-one' });
     tracker.stop();
-    bus.emit('playback.log', { contentId: 'plex:1' });
+    bus.emit('playback.log', { contentId: 'plex:1', deviceId: 'tv-one' });
     expect(tracker.playingRecently()).toBe(false);
     expect(bus.subscriberCount('playback.log')).toBe(0);
   });

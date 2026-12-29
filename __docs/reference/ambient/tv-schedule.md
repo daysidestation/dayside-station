@@ -34,7 +34,29 @@ Press the one-dot button for Active or the two-dot button for Showtime. Repeated
 
 ## Legacy scheduled windows
 
-The legacy scheduler reads `schedule:` from `data/household/art/artmode.yml`. Windows use `days`, `start`, `end`, `preset`, and an optional `device`; it reloads the configuration each tick. It wakes a preset at the start and can power off at the end if it still owns the session. Its persisted state is `data/system/state/ambient-runtime.yml`. This older window behavior is independent of guarded one-shot ambience and should not be scheduled over the same screen at the same time.
+The legacy scheduler reads `schedule:` from `data/household/art/artmode.yml`. Windows use `days`, `start`, `end`, `preset`, and an optional `device`; it reloads the configuration each tick (once a minute). This older window behavior is independent of guarded one-shot ambience and should not be scheduled over the same screen at the same time.
+
+**Start.** At the first tick at or after `start`, the scheduler loads `art:<preset>` on the window's screen and records that it owns that screen's session. It does not start a window when:
+
+- the server's first tick after a restart already finds the start passed (no surprise power-on after a restart);
+- the first tick to see the window comes at or after its `end` (ticks were missed; nothing is loaded and nothing is powered off);
+- the screen reports a video playing.
+
+A load that throws, or that the load service answers with `ok: false`, leaves no ownership, so that window never powers the screen off.
+
+**Ownership is per screen.** State holds one owned session for each screen, so windows on two screens can overlap without affecting each other. On every tick, a screen that reports any scene other than the one the schedule loaded (another preset, the home screen, a video) stops being owned at once. Putting the same preset back by hand later does not restore ownership.
+
+**End.** At the first tick at or after `end`, the scheduler powers the screen off only when all of these hold:
+
+- the schedule still owns that screen for this window;
+- the screen has reported within the last 15 seconds, and that report shows the scene the schedule loaded (`art:<preset>`);
+- the screen is not playing.
+
+Otherwise it releases the window and leaves the screen on. In particular, a screen whose reports have stopped is treated as unknown, never as idle: the screen stays on. A screen client that reports no scene at all can therefore be started by a window but is never powered off by one.
+
+**Weaker than guarded ambience.** The legacy scheduler checks only the screen's own reports. At the start it yields to a playing video but not to paused media, and it does not read the TV power sensor, the vacation entity, the occasion or an active call. Those checks belong to guarded ambience (above). Use guarded ambience where they matter.
+
+Its persisted state is `data/system/state/ambient-runtime.yml`: `handled` (which window edges were seen today) and `owned`, a map from screen id to `{ key, preset, display, startedAt }`. A file from before per-screen ownership holds a single `owned` record with a `device` field; it is read as ownership of that one screen and rewritten in the new shape on the next tick.
 
 ## NFC sticker levels and themes
 

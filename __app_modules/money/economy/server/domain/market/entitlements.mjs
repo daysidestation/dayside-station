@@ -92,6 +92,36 @@ export function advancePlay(p, { observedPlayingMs = null, deltaMs = 0, status =
   return { ...p, playedMs: (p.playedMs || 0) + Math.min(Math.max(0, deltaMs), blindGraceMs) };
 }
 
+/** The play a grant has counted for the whole sitting, in ms. */
+export function sittingMs(grant) {
+  return Math.max(0, ...(grant.participants || []).map((p) => (p.playedMs || 0) + (p.offsetMs || 0)));
+}
+
+/**
+ * A consumer's session reports its own cumulative play; a paid sitting can
+ * span several sessions (a switch to another game). The offset is what the
+ * sitting had already counted when the session joined it, so
+ * `offset + session play` is the sitting's cumulative figure. It is decided
+ * once per session and kept in `grant.sessions`, so it survives a restart.
+ *
+ *  - known:    the session already has an offset: that one.
+ *  - opened:   the session the grant was opened for (`sessionRef`): 0.
+ *  - new-game: any other session on a grant that keeps offsets: the sitting's
+ *              total so far.
+ *  - adopted:  a grant stored before offsets were kept (no `sessions`), met by
+ *              a session it was not opened for. Whether that session's play
+ *              is already in the total cannot be known, so it is taken up at
+ *              the total: nothing it reported before is counted twice.
+ */
+export function sessionOffset(grant, { sessionId, playedMs = 0 }) {
+  const known = grant.sessions?.[sessionId];
+  if (known) return { offsetMs: known.offsetMs, how: 'known' };
+  if (grant.sessionRef === sessionId) return { offsetMs: 0, how: 'opened' };
+  const total = sittingMs(grant);
+  if (grant.sessions) return { offsetMs: total, how: 'new-game' };
+  return { offsetMs: Math.max(0, total - Math.max(0, playedMs)), how: 'adopted' };
+}
+
 /** Remaining ms for a participant: their unconsumed entitlement minutes minus unsettled play. */
 export function remainingMs({ availableMinutes, playedMs, settledMinutes }) {
   const unsettledMs = playedMs - settledMinutes * 60000;

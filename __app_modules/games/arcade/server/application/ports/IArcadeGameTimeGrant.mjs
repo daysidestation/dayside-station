@@ -16,6 +16,9 @@ export class IArcadeGameTimeGrant {
    * @param {Object} _session
    * @returns {Promise<{grantedMs: number|null, grantRef: string|null}|null>}
    *   null when no grant exists, which must NOT be read as unlimited.
+   *   A grant always states `grantedMs`: a non-negative number, or an explicit
+   *   null for unlimited. A grant that leaves it out is malformed
+   *   (domain `grantKind`), and is neither unlimited nor a denial.
    */
   async forSession(_session) { throw new Error('IArcadeGameTimeGrant.forSession must be implemented'); }
 

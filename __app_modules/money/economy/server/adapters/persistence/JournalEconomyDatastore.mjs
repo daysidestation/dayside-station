@@ -10,16 +10,16 @@
  *   deposit → adjust, house:deposits   spend   → purchase, house:sales
  *   withdraw → cash-out-redeem, house:cash-out
  *   adjust → adjust, house:adjust      convert → conversion, house:mint
- *   pass (delta 0) → a marker in state/legacy-markers (the journal holds no zero lines)
+ *   pass (delta 0) → a marker in state/legacy-markers (the journal holds no zero lines),
+ *                    keyed by person and ID together (domain/market/legacyMarkers.mjs)
  * The legacy entry rides along in meta.legacy so it reads back unchanged.
  */
 import { walletId, JournalError } from '../../domain/market/journal.mjs';
 import { snap } from '../../domain/market/amounts.mjs';
 import { legacyToJournalSpec, journalToLegacyEntries } from '../../domain/market/legacyMapping.mjs';
+import { LEGACY_MARKERS as MARKERS, putMarker, legacyEntriesOf } from '../../domain/market/legacyMarkers.mjs';
 
 export { legacyToJournalSpec, journalToLegacyEntries };
-
-const MARKERS = 'legacy-markers';
 
 export class JournalEconomyDatastore {
   #legacy; #ledger; #hasUser;
@@ -51,7 +51,8 @@ export class JournalEconomyDatastore {
     if (!this.#hasUser(userId)) return null;
     if (txn.kind === 'pass' || txn.delta === 0) {
       // seq = how many journal txns existed when it was appended: reads keep append order.
-      await this.#ledger.store.withLock(() => this.#ledger.store.updateState(MARKERS, (s) => ({ ...s, [txn.id]: { userId, txn, seq: this.#ledger.transactions().length } })));
+      // The row is this person's own: another person's marker of the same ID stays theirs.
+      await this.#ledger.store.withLock(() => this.#ledger.store.updateState(MARKERS, (s) => putMarker(s, userId, { txn, seq: this.#ledger.transactions().length })));
       return txn;
     }
     const cfg = this.#ledger.config().config;
@@ -65,12 +66,8 @@ export class JournalEconomyDatastore {
 
   readAllTransactions(userId, { fromDay = null } = {}) {
     if (!this.#hasUser(userId)) return [];
-    // Keep append order: each journal entry is keyed by its txn index, each
-    // marker just before the txn that came after it.
-    const keyed = [];
-    this.#ledger.transactions().forEach((t, i) => { for (const e of journalToLegacyEntries(userId, [t])) keyed.push([i, e]); });
-    for (const m of Object.values(this.#ledger.store.readState(MARKERS))) if (m.userId === userId) keyed.push([(m.seq ?? Infinity) - 0.5, m.txn]);
-    return keyed.sort((a, b) => a[0] - b[0]).map(([, e]) => e)
+    // Journal order, each marker in its place (legacyEntriesOf).
+    return legacyEntriesOf(userId, this.#ledger.transactions(), this.#ledger.store.readState(MARKERS))
       .filter((e) => !fromDay || String(e.at).slice(0, 10) >= fromDay);
   }
 

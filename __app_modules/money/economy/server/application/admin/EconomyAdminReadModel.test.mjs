@@ -94,7 +94,7 @@ describe('EconomyAdminReadModel: rollout', () => {
   const ids = (r) => r.steps.map((s) => [s.id, s.done]);
 
   it('reads every step from the injected readers', () => {
-    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [], alreadyMigrated: 4, transactions: 4 }] }) };
+    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [], alreadyMigrated: 4, transactions: 4, parity: { ok: true } }], flagged: [], ready: true }) };
     const t = setup({ ports: {
       getMigration: () => migration,
       ledgerStore: () => 'journal',
@@ -110,9 +110,16 @@ describe('EconomyAdminReadModel: rollout', () => {
   });
 
   it('nothing done: differences, half migrated, per-user, off, no readers', () => {
-    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [{ currency: 'silver' }], alreadyMigrated: 1, transactions: 4 }] }) };
+    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [{ currency: 'silver' }], alreadyMigrated: 1, transactions: 4, parity: { ok: false } }], flagged: [], ready: false }) };
     const t = setup({ overrides: { mode: 'off' }, ports: { getMigration: () => migration } });
     expect(ids(t.read.rollout()).every(([, done]) => done === false)).toBe(true);
+  });
+
+  it('L18.1: every transaction moved and equal totals is not migrated while the records do not match', () => {
+    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [], alreadyMigrated: 4, transactions: 4, parity: { ok: false, missing: ['m1'] } }], flagged: [], ready: false }) };
+    const t = setup({ ports: { getMigration: () => migration } });
+    const [plan, migrated] = t.read.rollout().steps;
+    expect([plan.done, migrated.done]).toEqual([true, false]);
   });
 
   it('says so when the migration is unavailable', () => {

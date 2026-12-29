@@ -1,5 +1,5 @@
 import { IArcadeGameSessionAnnouncer } from "../ports/IArcadeGameSessionAnnouncer.mjs";
-import { assessBudget, describeRemaining, DEFAULT_WARNING_LADDER_MS } from "../../domain/services/arcadeGameBudget.mjs";
+import { assessBudget, describeRemaining, grantKind, DEFAULT_WARNING_LADDER_MS } from "../../domain/services/arcadeGameBudget.mjs";
 import { ArcadeGameSessionEndReason } from "../../domain/entities/ArcadeGameSession.mjs";
 
 /**
@@ -16,7 +16,13 @@ import { ArcadeGameSessionEndReason } from "../../domain/entities/ArcadeGameSess
  *    runs; the meter measures and says nothing.
  *  - No grant for a session ⇒ nothing is enforced. A missing grant is not an
  *    unlimited one, and it is certainly not a reason to kill a game.
- *  - An unlimited grant ⇒ nothing to count down, nothing to expire.
+ *  - An unlimited grant (grantedMs: null) ⇒ nothing to count down, nothing to
+ *    expire.
+ *  - A malformed grant (the time left out, or not a number) ⇒ nothing is
+ *    enforced on this check and `arcade.budget.grant_malformed` is logged as an
+ *    error. It is not read as unlimited and it never stops a game: a provider
+ *    fault is the provider's to fix.
+ *  - The lookup throws ⇒ this check is skipped (`arcade.budget.grant_unavailable`).
  *
  * Because stopping an emulator cannot make it save first, expiry destroys
  * unsaved progress. The warning ladder is therefore a precondition, not a
@@ -57,7 +63,14 @@ export class EnforceArcadeGameBudget extends IArcadeGameSessionAnnouncer {
       this.#logger.warn?.('arcade.budget.grant_unavailable', { sessionId: session.id, error: error.message });
       return;
     }
-    if (!grant) return;
+    if (grant === null || grant === undefined) return;
+    if (grantKind(grant) === 'malformed') {
+      this.#logger.error?.('arcade.budget.grant_malformed', {
+        sessionId: session.id, deviceId: session.deviceId, grantRef: grant?.grantRef ?? null,
+        reason: 'the grant does not state grantedMs as a number or null',
+      });
+      return;
+    }
 
     const warned = this.#warned.get(session.id) || [];
     const ladderMs = Array.isArray(grant.ladderMs) && grant.ladderMs.length ? grant.ladderMs : undefined;

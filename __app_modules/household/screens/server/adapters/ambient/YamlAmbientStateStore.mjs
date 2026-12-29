@@ -1,5 +1,8 @@
 // __backend/src/1_adapters/ambient/YamlAmbientStateStore.mjs
 // Persists ambient scheduler state to data/system/state/ambient-runtime.yml.
+// `owned` is a map of device id to the window session the schedule started
+// there. A file written before that holds one record ({ key, device, ... });
+// the evaluator reads both.
 import path from 'path';
 import yaml from 'js-yaml';
 import { readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';

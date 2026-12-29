@@ -40,7 +40,7 @@ describe('PrinterSink', () => {
     const logger = captureLogger();
     const sink = new PrinterSink({ renderer, printerRegistry: registry, logger });
     const result = await sink.emit(sections, cfg, {});
-    expect(result).toEqual({ status: 'ok' });
+    expect(result).toEqual({ status: 'ok', detail: { dispatched: true, confirmed: true } });
     expect(registry.resolveCalls).toEqual(['thermal-1']);
     expect(registry.printCalls).toEqual([{ items: ['JOB'], footer: {} }]);
     expect(renderer.renderCalls).toHaveLength(1);
@@ -52,7 +52,7 @@ describe('PrinterSink', () => {
     const logger = captureLogger();
     const sink = new PrinterSink({ renderer: fakeRenderer(), printerRegistry: fakeRegistry(false), logger });
     const result = await sink.emit(sections, cfg, {});
-    expect(result).toEqual({ status: 'error' });
+    expect(result).toEqual({ status: 'error', detail: { dispatched: false, confirmed: false } });
     expect(logger.events.find(({ e }) => e === 'newsreporter.sink.emit').d).toMatchObject({ status: 'error' });
   });
 
@@ -61,7 +61,7 @@ describe('PrinterSink', () => {
     const registry = fakeRegistry(true);
     const sink = new PrinterSink({ renderer, printerRegistry: registry, logger: captureLogger() });
     const result = await sink.emit(sections, cfg, { dryRun: true });
-    expect(result).toEqual({ status: 'ok', detail: { preview: 'PREVIEW_TEXT' } });
+    expect(result).toEqual({ status: 'ok', detail: { preview: 'PREVIEW_TEXT', dryRun: true, dispatched: false, confirmed: false } });
     expect(registry.printCalls).toHaveLength(0);
     expect(registry.resolveCalls).toHaveLength(0);
     expect(renderer.textCalls).toHaveLength(1);

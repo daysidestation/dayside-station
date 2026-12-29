@@ -19,6 +19,9 @@ import { TransactionCategoryJudge } from "./TransactionCategoryJudge.mjs";
 // LLM; promote lets Jev's category win at confidence >= confidenceFloor; off asks nothing.
 const JEV_MODES = new Set(['shadow', 'promote', 'off']);
 const DEFAULT_JEV_FLOOR = 0.8;
+// The code a provider puts on its refusal to edit a row it only lets us read
+// (one line of a split transaction, for one).
+const READ_ONLY_CODE = 'UNSUPPORTED_OPERATION';
 
 export class TransactionCategorizationService {
   #aiGateway;
@@ -36,6 +39,12 @@ export class TransactionCategorizationService {
   // (loaded once, saved after a run that added entries).
   #settled = new Map();
   #settledLoaded = false;
+
+  // Ids the provider has refused to edit. Such a row is set aside before the
+  // rule path and the AI path: no rename, no LLM call, no write. The only
+  // source of this knowledge is the provider's own refusal, so the first sight
+  // of a row costs one attempt. In-process only: a restart costs one more.
+  #readOnly = new Set();
 
   // Patterns that indicate raw/unprocessed descriptions
   #rawDescriptionPatterns = [
@@ -91,22 +100,25 @@ export class TransactionCategorizationService {
     const { validTags, chat: chatTemplate, descriptionRules, tagDescriptions } = config;
     const policy = this.#jevPolicy(config);
 
-    // Apply deterministic description rules before AI categorization
-    const ruleResults = this.#applyDescriptionRules(transactions, descriptionRules);
+    const processed = [];
+    const failed = [];
 
-    // Identify transactions that need processing (after rules applied)
-    const needsProcessing = transactions.filter(txn => this.#needsCategorization(txn));
-    const skipped = transactions.filter(txn => !this.#needsCategorization(txn));
+    // Apply deterministic description rules before AI categorization. Each
+    // write is awaited: a row changes locally only after the provider took it.
+    const { applied: ruleResults, unwritten } = await this.#applyDescriptionRules(transactions, descriptionRules, failed);
+
+    // Identify transactions that need processing (after rules applied). A row
+    // whose rule write did not land keeps its rule for the next run; it is not
+    // handed to the LLM under its old description.
+    const needsProcessing = transactions.filter(txn => !unwritten.has(txn) && this.#needsCategorization(txn));
 
     this.#log('info', 'categorization.start', {
       total: transactions.length,
       rulesApplied: ruleResults.length,
       toProcess: needsProcessing.length,
-      skipped: skipped.length
+      skipped: transactions.length - needsProcessing.length - failed.length
     });
 
-    const processed = [];
-    const failed = [];
     let settledAdded = false;
 
     for (const txn of needsProcessing) {
@@ -115,13 +127,18 @@ export class TransactionCategorizationService {
 
         if (result.success) {
           // Update transaction in external system
-          await this.#transactionSource.updateTransaction(txn.id, {
-            description: result.friendlyName,
-            tags: result.category,
-            memo: result.memo
-          });
+          try {
+            await this.#transactionSource.updateTransaction(txn.id, {
+              description: result.friendlyName,
+              tags: result.category,
+              memo: result.memo
+            });
+          } catch (error) {
+            if (!this.#noteReadOnly(txn, error)) throw error;
+            continue;
+          }
 
-          // Update local transaction object
+          // Update local transaction object, now that the provider took it
           txn.tagNames = [result.category];
           txn.description = result.friendlyName;
           if (result.memo) txn.memo = result.memo;
@@ -185,7 +202,24 @@ export class TransactionCategorizationService {
       rulesApplied: ruleResults.length
     });
 
+    // Everything that was neither changed nor failed: clean rows, settled rows
+    // and rows the provider only lets us read.
+    const failedIds = new Set(failed.map(f => f.id));
+    const changed = new Set([...ruleResults, ...processed].map(p => p.id));
+    const skipped = transactions.filter(txn => !failedIds.has(txn.id) && !changed.has(txn.id));
+
     return { processed: [...ruleResults, ...processed], failed, skipped };
+  }
+
+  /**
+   * Remember a row the provider refused to edit. Returns false for any other
+   * error, which the caller reports as a failure.
+   */
+  #noteReadOnly(txn, error) {
+    if (error?.code !== READ_ONLY_CODE) return false;
+    this.#readOnly.add(String(txn.id));
+    this.#log('info', 'categorization.readOnly', { id: txn.id, reason: error.message });
+    return true;
   }
 
   /**
@@ -249,7 +283,7 @@ export class TransactionCategorizationService {
     // descriptions) that categorize() would send. Preview never mutates input.
     const compiled = this.#compileRules(descriptionRules);
     const ruleMatches = [];
-    const simulated = transactions.map(txn => {
+    const simulated = transactions.filter(txn => !this.#readOnly.has(String(txn.id))).map(txn => {
       const desc = txn.description || '';
       const rule = this.#matchRule(txn, compiled);
       if (!rule) return txn;
@@ -303,21 +337,41 @@ export class TransactionCategorizationService {
   /**
    * Apply deterministic description rules to transactions.
    * Rules match against the original description and rename + retag without AI.
-   * Updates both local transaction objects and the external source.
+   * The provider write is awaited, and the local row changes only after the
+   * provider took it. A refused (read-only) row is remembered and left alone;
+   * any other write error is added to `failed`.
    *
    * @param {Object[]} transactions - Transactions to check
    * @param {Object[]} [rules] - Description rules from config
-   * @returns {Object[]} List of transactions that were updated by rules
+   * @param {Object[]} failed - Collects rows whose write failed
+   * @returns {Promise<{applied: Object[], unwritten: Set<Object>}>} `applied`
+   *   lists the confirmed updates; `unwritten` holds the rows a rule matched
+   *   but whose write did not land in this run.
    */
-  #applyDescriptionRules(transactions, rules) {
+  async #applyDescriptionRules(transactions, rules, failed) {
     const compiled = this.#compileRules(rules);
-    if (!compiled.length) return [];
     const applied = [];
+    const unwritten = new Set();
+    if (!compiled.length) return { applied, unwritten };
 
     for (const txn of transactions) {
+      if (this.#readOnly.has(String(txn.id))) continue;
       const originalDescription = txn.description || '';
       const rule = this.#matchRule(txn, compiled);
       if (!rule) continue;
+
+      const update = { description: rule.rename };
+      if (rule.tag) update.tags = rule.tag;
+      try {
+        await this.#transactionSource.updateTransaction(txn.id, update);
+      } catch (err) {
+        unwritten.add(txn);
+        if (!this.#noteReadOnly(txn, err)) {
+          failed.push({ id: txn.id, date: txn.date, description: txn.description, reason: err.message });
+          this.#log('error', 'categorization.rule.updateFailed', { id: txn.id, error: err.message });
+        }
+        continue;
+      }
 
       txn.description = rule.rename;
       if (rule.tag) {
@@ -325,18 +379,11 @@ export class TransactionCategorizationService {
         txn.tags = rule.tag;
       }
 
-      // Update in external source (fire and forget)
-      const update = { description: rule.rename };
-      if (rule.tag) update.tags = rule.tag;
-      this.#transactionSource.updateTransaction(txn.id, update).catch(err => {
-        this.#log('error', 'categorization.rule.updateFailed', { id: txn.id, error: err.message });
-      });
-
       applied.push({ id: txn.id, date: txn.date, originalDescription, friendlyName: rule.rename, category: rule.tag || txn.tagNames?.[0] });
       this.#log('info', 'categorization.rule.applied', { id: txn.id, from: originalDescription, to: rule.rename });
     }
 
-    return applied;
+    return { applied, unwritten };
   }
 
   #compileRules(rules) {
@@ -370,6 +417,7 @@ export class TransactionCategorizationService {
    * @returns {boolean}
    */
   #needsCategorization(transaction) {
+    if (this.#readOnly.has(String(transaction.id))) return false;
     const hasNoTag = !transaction.tagNames?.length;
     if (!hasNoTag && this.#settled.get(String(transaction.id)) === transaction.description) return false;
     const hasRawDescription = this.#hasRawDescription(transaction.description);

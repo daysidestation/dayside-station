@@ -65,6 +65,8 @@ journal/YYYY-MM-DD.yml   append-only, household-wide, one atomic write per posti
 state/<collection>.yml   entitlements, grants, intents, instruments, accounts, pools,
                          approvals, switches, overrides, legacy-markers, migration
 balances.yml             cache of the folded journal (rebuildable)
+snapshots/<name>/        journal/ and chosen state files copied at one moment
+                         (pre-migration: before the first migration apply)
 ```
 
 One household lock (reentrant inside its body) serializes every
@@ -150,10 +152,81 @@ account, carried in `meta.legacy` so it reads back unchanged. Without it
 (`per-user`, the fallback) the earning side keeps its per-user ledgers.
 
 Moving over is a one-time migration (`LegacyLedgerMigration`): `GET
-…/market/parent/migration` returns the plan (per child: entries, the
-legacy and journal balance per currency, every difference); `POST` applies it
-(idempotent, ref `legacy:<user>:<id>`). Switch `ledger: journal` after the plan
-shows no differences, then restart.
+…/market/parent/migration` returns the plan and `POST` applies it
+(idempotent, ref `legacy:<user>:<id>`).
+
+A zero-value entry (a pass, its use, its refund) has no journal line. It is
+kept as a marker in `state/legacy-markers`, one row per person and ID, keyed
+`<userId>::<id>`: `{ userId, txn, seq, after }`. Two people may hold a marker
+with the same ID and each keeps their own. `after` is the ref of the person's
+journal transaction the marker follows (`null`: before all of them), so the
+marker keeps its place when another person's older entries are filed into
+earlier journal days; a row without it is placed by `seq`, the journal length
+when it was appended. Builds before this keyed the row by the ID alone. Those
+rows are still read, for the person the row names, and are never rewritten or
+removed; a compound row for the same person and ID wins over one. A row that
+matches neither key, or names no person or entry, is `malformed`: it is read
+for nobody and reported.
+
+The plan, per child:
+
+| Field | Meaning |
+|---|---|
+| `entries`, `transactions`, `markers`, `alreadyMigrated` | counts in the per-user ledger, and how many of its transactions the journal already holds |
+| `legacy`, `journal`, `differences` | the balance per currency on each side and every total that differs, including a currency the market does not configure (`reason`) |
+| `duplicateIds` | IDs the per-user ledger uses more than once. Only the first can be moved under `legacy:<user>:<id>`; the others show as `parity.missing` and need a hand fix |
+| `parity` | `{ ok, missing, changed, outOfOrder, later }`: the child's per-user entries compared with their journal read by ID, order and content. `later` counts entries only the journal has (written after the move) |
+
+and for the household: `flagged` (marker rows to look at: `malformed`, or
+`shared-id` for an old ID-only row whose ID more than one child holds, with
+its `holder` and the `claimants`; applying writes the other claimants' own
+rows beside it) and `ready`.
+
+`ready` is the cutover check: no total differs, no currency is unmapped,
+every child's `parity.ok` is true and no marker row is malformed. Equal totals
+alone are not enough, because a marker carries no amount: a missing pass
+record leaves every balance equal. The Rollout step `migrated` is `ready`.
+
+Apply reads every per-user ledger strictly before it writes. It refuses with
+`503 UNMAPPED_CURRENCY` (`unmapped: [{ userId, currency, entries }]`), having
+written nothing, while any entry is in a currency missing from
+`market.currencies`. A ledger that does not parse stops it the same way. It
+records completion (`state/migration`: `appliedAt`, `report`, `verified`,
+`snapshot`) only after every child's entries were written; an apply that
+stops part-way records nothing and the next one finishes it. `verified` is the
+plan's `ready` at that moment.
+
+Cutover, in order:
+
+1. Load the plan. Fix every difference, duplicate ID and malformed marker row.
+2. Apply. Load the plan again and check `ready` (the Rollout page shows
+   Records "match" for every child).
+3. Set `ledger: journal`, restart, and apply once more to move anything
+   earned in between.
+
+### Rolling the migration back
+
+The first apply keeps a snapshot before it writes anything:
+`snapshots/pre-migration/` holds `journal/` and `state/legacy-markers.yml`
+copied together under the household lock, and `snapshot.yml` (`takenAt`,
+`transactions`, `states`). Later applies never replace it.
+
+1. Stop the server and set `ledger: per-user`.
+2. Run `node __app_modules/money/economy/cli/market.cli.mjs rollback-plan`.
+   `moved` counts what the migration wrote since the snapshot. `later` lists
+   every posting (`id`, `ref`, `type`, `at`) and marker (`userId`, `id`) written
+   since that the migration did not move: market purchases, and after the
+   ledger switch every payout, pass and week close.
+3. Reconcile `later` before restoring. A restore drops those records. Each
+   one that must survive is entered again by hand: into the child's per-user
+   ledger when it came from the earning side (ref `legacy:<user>:<id>`, the
+   entry is in the transaction's `meta.legacy`), or posted again in the Admin
+   after the restore when it came from the market.
+4. Replace `journal/` and `state/legacy-markers.yml` with the snapshot's
+   copies, both from the same snapshot, and delete `balances.yml` (it is
+   rebuilt). Keep the replaced files until the household has checked its
+   balances.
+5. Start the server. The per-user ledgers were never changed by the migration.
 
 ## Currencies
 
@@ -241,7 +314,8 @@ A parent's grant is unlimited ("family time", `POST …/parent/grants`).
   When the arcade meter sees a game start there, `MarketArcadeGrants` opens the
   grant; the arcade's `EnforceArcadeGameBudget` keeps doing what it did — the
   countdown film, the spoken warnings at the market's rungs, the adb stop — with
-  the grant's ceiling from the market. A game switch continues the same sitting.
+  the grant's ceiling from the market. A game switch continues the same sitting
+  (see Sessions on a sitting, below).
   Unpaid play on an enforced device follows `market.arcade.unpaid`
   (`stop`, the fallback, or `allow`). Enforcement itself stays behind
   `games.yml arcade_sessions.mode: enabled`. With it on, **launching** is gated
@@ -257,6 +331,53 @@ A parent's grant is unlimited ("family time", `POST …/parent/grants`).
   down every second, warnings show and are spoken, and at zero the game saves
   what it can and stops. No prepaid time: "No game time left. Buy some at the
   Bank."
+
+### Sessions on a sitting
+
+The arcade reports each session's own cumulative played time. A paid sitting
+can span several sessions, so the grant keeps, per session, the offset that
+turns the session's figure into the sitting's: `grant.sessions[<sessionId>] =
+{ offsetMs, at }`, written by `MarketService.sessionOffsetFor` and read by
+`MarketArcadeGrants` on every report. Nothing about it lives in server memory,
+so a restart reads the same offset and the next sample charges only the
+increase: a sitting at 60,000 ms whose session then reports 61,000 ms stands at
+61,000 ms.
+
+| The session is | Offset |
+|---|---|
+| already in `grant.sessions` | the stored one |
+| the session the grant was opened for (`sessionRef`) | 0 |
+| any other session (a switch to another game) | the sitting's total so far |
+| met by a grant stored before offsets were kept, and not its `sessionRef` | the sitting's total less the session's own play, never below 0: the session is taken up at the total, so play it may already have reported is not counted twice (`economy.arcade.session-adopted`, warn; the row carries `adopted: true`) |
+
+The same report twice charges once (played time only ever rises to the
+reported figure). A session that ends finds its grant by the stored offset or
+`sessionRef`, also after a restart. A self-metered or unlimited grant gets no
+offsets and no reports from the arcade.
+
+Piano game time is a different book in a different unit: seconds of the
+household study day in the Piano game budget. It is never converted into
+Arcade milliseconds and never drawn from a market grant.
+
+### Who answers for a session's time
+
+The arcade asks one grants port, `CompositeArcadeGameTimeGrants` (in the
+arcade's adapters), which asks the market first and the arcade's own grant
+ledger only when the market abstains.
+
+| `MarketArcadeGrants.forSession` | Means | Local ledger asked |
+|---|---|---|
+| `null` | abstains: the market config is invalid, the market is not `live`, or the session is unpaid and `market.arcade.unpaid: allow` | yes |
+| `{ grantedMs: 0, grantRef: 'unpaid' }` | no paid time on this device (`unpaid: stop`): the game is stopped | no |
+| `{ grantedMs: null }` | unlimited: an admin, family time, or a self-metered grant | no |
+| `{ grantedMs: <ms> }` | the sitting's ceiling for this session | no |
+| throws (the market store cannot be read, a report is refused) | a failure, not abstention: the arcade skips this check (`arcade.budget.grant_unavailable`) and asks again on the next one | no |
+
+An invalid market config and a failing market are different on purpose. An
+invalid config means the market is not selling, so the household's local
+grants apply. A failure means the market may hold a paid sitting it could not
+read, so local time must not stand in for it and nothing is stopped on that
+check.
 
 ## Policies
 
@@ -564,7 +685,7 @@ bare id), and free grants and family time `authorizedBy`/`openedBy
 | `POST corrections/plan {kind, …}`, `POST corrections/:id/apply {confirm}`, `POST corrections/:id/undo`, `GET corrections`, `GET corrections/:id` | correction batches (above) |
 | `GET why?person&at` | every offer at an instant (ISO or ms; unparseable is 400): prices per currency (or an `error` row) and the policy outcome, message and trace. Only the calendar moves to `at`; balances and usage are as of now |
 | `GET rollout` | seven steps `{id, done, how}`: `plan_clean`, `migrated`, `ledger_journal`, `market_live`, `paid_play`, `bank_tile`, `tv_enforcement`, read from the running ledger store, the economy, games and emulator configs and the Fitness nav, plus `pendingRestart`. The config-changing steps have no routes; `how` says what to edit |
-| `GET rollout/migration`, `POST rollout/migration/apply` | the legacy migration plan and apply (`503 NO_MIGRATION` when unbound) |
+| `GET rollout/migration`, `POST rollout/migration/apply` | the legacy migration plan and apply (`503 NO_MIGRATION` when unbound; apply is `503 UNMAPPED_CURRENCY` while a per-user ledger holds a currency the market does not configure) |
 | `POST waiting/approvals/:id {approve, note}`, `waiting/redeem {token}`, `waiting/cash-in {person, usd}`, `waiting/free-grant {person, product, units, note}`, `waiting/family-time {device}`, `waiting/switches {spending_paused}` | the same services as the `parent/*` routes, with the admin session as proof |
 
 A free grant (here and the Bank's parent free grant) is refused `409 MARKET_OFF` while the market's mode is off: time granted then would sit unused.
@@ -698,7 +819,7 @@ the micro-unit; refusals are shown as the server words them.
 | Settings (`/admin/economy/settings/:area`) | one form per area over a validated draft (preview, save, history with rollback); the Earning tab edits the earn rules and runs the what-if, linking to Corrections |
 | Corrections (`/admin/economy/corrections`) | tabs Adjust, Reverse, Backfill, Reprice; `?kind=&week=&person=` (the what-if's links) prefill the form (a new query starts it again); Adjust offers the configured coins at their precision. Preview lists each child's lines with the study week, the written-off amount of a clawback (highlighted, never posted) and totals; Apply asks a second time on `NEEDS_CONFIRM`, listing what is over; `PRECONDITION` also says the ledger must be on the journal first. An answer to an older preview (the form changed meanwhile) is dropped. Below, every batch newest first (kind, actor, created, status, reason, totals; planned ones behind Show planned) with Undo for an applied batch (confirmed; `INSUFFICIENT` shown as is) and a drawer with the whole batch |
 | Why (`/admin/economy/why`) | one child at a date and time (default now), headed by the moment as the server judged it in household time (weekday, date, time, day type): every offer's price per coin (or the quote error), the outcome (allow, refuse, parent-approval, quote-only), the message, and the trace per offer (policy, result, why, remaining and limit) |
-| Rollout (`/admin/economy/rollout`) | the seven steps in order, done or not, with each step's how; the pending-restart banner; Migration plan (per child: entries, transactions, already migrated, per-user ledger vs journal per coin, differences highlighted; `NO_MIGRATION` says the migration is not available on this server) and Apply migration once a plan is loaded (confirmed, listing the children whose totals differ: idempotent, does not switch the ledger) |
+| Rollout (`/admin/economy/rollout`) | the seven steps in order, done or not, with each step's how; the pending-restart banner; Migration plan (per child: entries, transactions, already migrated, per-user ledger vs journal per coin, differences highlighted, and Records: "match" or how many entries are not in the journal, differ in content or are out of order; marker rows to check are listed below the table; `NO_MIGRATION` says the migration is not available on this server) and Apply migration once a plan is loaded (confirmed, listing the children whose totals differ: idempotent, does not switch the ledger) |
 
 The clawback rule the Reprice preview shows: an overpayment is taken back in
 whole silver first, then gold at the week-close rate, never below zero; what
