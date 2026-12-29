@@ -21,7 +21,7 @@ Every manifest declares its capabilities; `capabilities: {}` declares none. The 
 
 Missing or malformed capabilities fail loudly and safely. A manifest with no `capabilities` key, `capabilities: null`, or a malformed declaration is read as having none: it never crashes or refuses the planner, the TV menu, the catalog or a session start, and it logs `party-games.capability.missing {experienceId, version, reason: absent|malformed}` once per manifest version per process. A manifest file the store cannot read at all (unparseable, or an invalid id, setup or surface) is left out of the store alone, so the other games still load, and logs `gaming.manifest.invalid {file, message}` once per file content.
 
-The agenda housekeeping step `2026-12-16-declare-game-capabilities` wrote `capabilities: {}` into every manifest that had no key or null (appended in place, archived first), asking the item type through `declaredExperienceCapabilities`. It waits on `2026-12-15-capabilities-into-game-manifests`, which wrote the capabilities once inferred from manifest ids; that step is retired: where it never ran it completes only when no manifest is missing capabilities, and otherwise stays pending (`agenda.housekeeping.pending`, `reason: capabilities_unknown`), so "none" is never written over a manifest that was meant to have some.
+The agenda housekeeping step `2026-12-16-declare-game-capabilities` adds `capabilities: {}` to an older manifest that has no key. On an installation where the retired step before it never ran, it stays pending (`agenda.housekeeping.pending`, `reason: capabilities_unknown`) while any manifest is missing capabilities, so "none" is never written over a manifest that was meant to have some.
 
 A finished turn whose clue cannot be recorded still answers with the committed result and logs `party-games.clue_history.record_failed`. `experienceNames.guard.test.mjs` (party-games module root) keeps it so: no server, portable or browser file branches on an experience name (a comparison, `case`, or includes/has lookup), and the capability readers name no experience at all; the names are discovered from the registries.
 
@@ -249,7 +249,7 @@ Jeopardy plays its cues from the `jeopardy` pack, `media/games/party-games/jeopa
 | `think` | music | Final Jeopardy clue |
 | `win` | sfx | game over |
 
-A missing or unplayable file logs `party-games.audio.play_failed` and the game continues silently.
+A missing or unplayable file logs `jeopardy.cue-result` at warn (component `party-games-audio`) with `result: 'failed'` and a `reason`. The game continues without the sound.
 
 Drawing checkpoints contain strokes rather than raster images. The client serializes checkpoint writes, the API authorizes them against the active performer, and the repository bounds stroke and point counts. Checkpoints are transient recovery state: terminal challenge events delete them, and they never enter the deterministic Gaming journal.
 

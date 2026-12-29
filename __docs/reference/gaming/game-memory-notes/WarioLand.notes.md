@@ -1,12 +1,15 @@
 # Wario Land: Super Mario Land 3 — RAM research notes
 
+> Research from 2026-11-21. "Draft" means the sidecar draft it produced; the sidecar next to the ROM is what runs.
+> Which regions the console can read (save RAM, HRAM, GBA IWRAM) and in which play mode: [Memory regions](../emulator-game-hooks.md#memory-regions) and [Games mapped](../emulator-game-hooks.md#games-mapped).
+
 ROM: SHA-1 `ae65800302438e37a99e623a71d1c954d73c843e`, CRC32 `40BE3889`, 512 KiB.
 No-Intro "Wario Land - Super Mario Land 3 (World)" v1.0, the only revision (confirmed via
 romhacking.net hack pages citing this SHA-1 against No-Intro GB/GBC 20210227, and vimm.net
 vault 3479). The Kak2X/wl disassembly builds bit-perfect against the GoodGB "(W) [!]" file,
 which is the same dump. All addresses apply to our ROM.
 
-## Headline: nothing useful is readable today
+## The game runs in save RAM
 
 Wario Land uses its 8 KiB battery SRAM ($A000-$BFFF) as work RAM. `src/memory.asm` puts
 every game variable there (save slots $A000, actors $A100-$A3FF, sound $A600, map $A790,
@@ -18,19 +21,11 @@ ending) are UNIONed over $C0A0-$C0F4 and hold level-layout bytes the rest of the
 Datacrystal agrees: "A100-DFFF: cleared every time the game is started", "C000-DFFF: all
 indexes of 16x16 blocks".
 
-Our reader maps GB only to $C000-$DFFF (`__app_modules/games/emulator/browser/core/addressMap.js`),
-so `states:` in the draft is empty. The full draft sits under `sram_states:` in the same schema.
+So the states read the `sram` region (libretro memory type 0), which in gambatte is the live cart
+RAM the CPU writes, not a periodic copy.
 
-**Unblocker:** read cartridge RAM. libretro exposes it as `RETRO_MEMORY_SAVE_RAM`; in
-gambatte/mGBA/SameBoy that buffer is the live cart RAM the CPU writes, not a periodic copy.
-It would need its own calibrated base in HEAPU8 (the WRAM calibrator's write-a-signature
-approach would corrupt game state here, so a read-only fingerprint is needed, e.g. the save-slot
-header magic `0x19643957` at $A000/$A040/$A080 per datacrystal) and an `sram` region
-$A000-$BFFF in addressMap.js. Then rename `sram_states:` to `states:`.
-
-A second hazard for this game even for WRAM: calibration `scratch` must sit in $C000-$DFFF,
-and all of it is live level layout. A 32-byte signature write there would change level blocks.
-Do not enable write-calibration for Wario Land.
+Do not allow the cheat-ping calibration for this game: its `scratch` must sit in $C000-$DFFF, and
+all of that is live level layout, so a 32-byte signature write would change level blocks.
 
 ## Sources
 
@@ -44,7 +39,7 @@ Do not enable write-calibration for Wario Land.
   be SRAM addresses.
 - Raw downloads in `raw/` (memory.asm, constants.asm, bank*.asm, dc.json).
 
-## Address table (all `unreadable: sram` unless marked)
+## Address table (all save RAM unless marked)
 
 | Addr | Symbol | Meaning | Source |
 |---|---|---|---|
@@ -114,15 +109,14 @@ Do not enable write-calibration for Wario Land.
 | $A9EB | sHurryUp | 0/1/2 | disasm |
 | $A9FA | sStatusEdit | debug status editor | disasm |
 | $AC87 | | previous Wario status before hit | dc only |
-| $C000-$DFFF | wLevelLayout | **readable** but it is level block data | disasm, dc |
-| $C0A0 | wStaticMode | **readable**; submode of title / heart bonus / coin bonus / ending. Level data otherwise | disasm |
-| $C0D7 | wHeartBonusRoundNum | readable; heart-bonus round, only valid in that minigame | disasm |
-| $C0EA | wCoinBonusRound | readable; coin-bonus round (dc says $C03A, looks like a typo; disasm EQU is $C0EA) | disasm vs dc |
-| $C0F3/$C0F4 | wCoinBonusItemTypeR/L | readable; bucket contents (0 moneybag, 1 ten-ton weight) | disasm, dc |
-| $FF80/$FF81 | hJoyKeys/hJoyNewKeys | input; unreadable: hram | disasm, dc |
+| $C000-$DFFF | wLevelLayout | WRAM, but it is level block data | disasm, dc |
+| $C0A0 | wStaticMode | WRAM; submode of title / heart bonus / coin bonus / ending. Level data otherwise | disasm |
+| $C0D7 | wHeartBonusRoundNum | WRAM; heart-bonus round, only valid in that minigame | disasm |
+| $C0EA | wCoinBonusRound | WRAM; coin-bonus round (dc says $C03A, looks like a typo; disasm EQU is $C0EA) | disasm vs dc |
+| $C0F3/$C0F4 | wCoinBonusItemTypeR/L | WRAM; bucket contents (0 moneybag, 1 ten-ton weight) | disasm, dc |
+| $FF80/$FF81 | hJoyKeys/hJoyNewKeys | input; HRAM | disasm, dc |
 
-None of the readable WRAM bytes can be used safely: nothing readable tells us *when* the
-static-screen union is active, so $C0A0 and friends read random level blocks during play.
+The WRAM bytes are only valid while the static-screen union is active, so $C0A0 and friends read random level blocks during play.
 
 ## Conflicts between sources
 
@@ -132,7 +126,7 @@ static-screen union is active, so $C0A0 and friends read random level blocks dur
   $A94B (post-hit invulnerability). Trust disasm.
 - dc "A79C current world" list stops at $12; disasm adds cutscene/ending modes $13-$21.
 
-## Trigger ideas (all need SRAM reads)
+## Trigger ideas
 
 1. **Boss fight starts**: `music_track` → $11 (boss) or $28 (final boss), or `boss_room` rising
    edge. Dim the lights red; `bossclear` ($12) brings them back.

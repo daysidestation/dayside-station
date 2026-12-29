@@ -1,5 +1,8 @@
 # Mario Kart: Super Circuit (GBA) RAM research notes
 
+> Research from 2026-11-21. "Draft" means the sidecar draft it produced; the sidecar next to the ROM is what runs.
+> Which regions the console can read (save RAM, HRAM, GBA IWRAM) and in which play mode: [Memory regions](../emulator-game-hooks.md#memory-regions) and [Games mapped](../emulator-game-hooks.md#games-mapped).
+
 ROM: SHA-1 `9d327c030c3e2d9007990518594f70c3340ac56f`, 4 MiB, CRC32 `ed316e37`, MD5 starts `784a036f`.
 Identity: **Mario Kart - Super Circuit (USA)**, AGB-AMKE-USA, revision 0
 (MAME softlist / No-Intro: https://data.spludlow.co.uk/mame/software/gba/mariokrtu). Every source below
