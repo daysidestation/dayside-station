@@ -139,3 +139,38 @@ it('clears, edits and reloads all three prescription fields without changing the
   const reload = render(<Editor initial={JSON.parse(saved)} />);
   for (const [label, value] of fields) expect((await reload.findByLabelText(label)).value).toBe(value);
 });
+
+it('ducks and restores the bound playlist across track changes and releases it on pause', async () => {
+  const { default: CoachControls } = await import('./CoachControls.jsx');
+  const view = { title: 'Warm up', step: { index: 0, kind: 'work', reps: 8, slug: 'squat' }, count: 0, total: 3,
+    playlist: '11', playlists: [{ id: '11', title: 'Calm' }], duck: false };
+  const { FitnessTestMix } = await import('../../audio/fitnessMixTestKit.jsx');
+  const { controlledContent } = await import('../../../../../../__capabilities/audio-mix/browser/public.js');
+  const props = { view, direct: vi.fn() };
+  const ui = render(<CoachControls {...props} />, {
+    wrapper: ({ children }) => <FitnessTestMix defaults={{ master: 100, music: 100 }}>{children}</FitnessTestMix>,
+  });
+  const track = document.createElement('audio');
+  ui.container.append(track);
+  player.mock.lastCall[0].onMediaRef(track);
+  expect(controlledContent('music')?.assetId).toBe('playlist:11');
+  expect(track.volume).toBeCloseTo(0.35);
+  ui.rerender(<CoachControls {...props} presenting />);
+  expect(track.volume).toBeCloseTo(0.08);
+  const next = document.createElement('audio');
+  ui.container.append(next);
+  player.mock.lastCall[0].onMediaRef(next);
+  expect(next.volume).toBeCloseTo(0.08);
+  ui.rerender(<CoachControls {...props} />);
+  expect(next.volume).toBeCloseTo(0.35);
+  expect(track.volume).toBeCloseTo(0.08);
+  next.volume = 1;
+  next.dispatchEvent(new Event('volumechange'));
+  expect(next.volume).toBeCloseTo(0.35);
+  ui.rerender(<CoachControls {...props} paused />);
+  expect(controlledContent('music')).toBeNull();
+  next.volume = 1;
+  next.dispatchEvent(new Event('volumechange'));
+  expect(next.volume).toBe(1);
+  ui.unmount();
+});

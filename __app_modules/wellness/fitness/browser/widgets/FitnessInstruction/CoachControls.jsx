@@ -1,6 +1,8 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Button, Select } from '@/lib/ui';
 import { Player } from '../../../../../media/media-library/browser/playback.mjs';
+import { usePlayerElementBinding } from '../../audio/usePlayerElementBinding.js';
+import { UNSEEN_PLAYLIST_SELECTOR } from '../../audio/fitnessMixDeclaration.js';
 import { playlistQueue } from '../../player/panels/playlistQueue.js';
 import { RunnerTarget } from './WorkoutRunner.jsx';
 import { humanizeSlug } from './workoutRunnerDisplay.js';
@@ -10,12 +12,14 @@ function Music({ id, duck }) {
   const queue = useMemo(() => playlistQueue(id), [id]);
   const player = useRef();
   const [error, setError] = useState(false);
-  const volume = duck ? 0.08 : 0.35;
-  const play = useMemo(() => ({ volume }), [volume]);
-  const bind = useCallback(element => { if (element) element.volume = volume; }, [volume]);
-  useLayoutEffect(() => bind(player.current?.getMediaElement?.()), [bind]);
+  const asset = `playlist:${id}`;
+  const { onMediaRef, startVolume } = usePlayerElementBinding(player, asset, {
+    contentSelectors: [asset, UNSEEN_PLAYLIST_SELECTOR], trimSelector: asset,
+    sourceGain: duck ? 0.08 : 0.35,
+  });
+  const play = useMemo(() => ({ volume: startVolume }), [startVolume]);
   return <>
-    <div hidden><Player ref={player} auxiliary queue={queue} play={play} onMediaRef={bind} playerType="audio"
+    <div hidden><Player ref={player} auxiliary queue={queue} play={play} onMediaRef={onMediaRef} playerType="audio"
       onError={() => setError(true)} /></div>
     {error && <span role="status">Playlist unavailable. Choose another playlist or continue without music.</span>}
   </>;

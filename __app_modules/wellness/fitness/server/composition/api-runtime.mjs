@@ -248,8 +248,11 @@ let providerWebhookAdapters = {};
   const onSessionsChanged = change => createSessionsChangedFanout({
     stateGatesProducer: dependencies.fitnessStateGatesProducer, onEvidenceChanged: dependencies.onEvidenceChanged ?? null,
   })(change);
-  const fitnessInstruction = { workoutRepository, exerciseLibrary, sessionStore: fitnessServices.sessionStore,
-    loadFitnessConfig, onSessionsChanged, emergencyLock: emergencyLockRepo };
+  const sessionStore = fitnessServices?.sessionStore;
+  const fitnessInstruction = typeof sessionStore?.readCoached === 'function'
+    && typeof sessionStore.saveCoached === 'function' && typeof exerciseLibrary?.getExercise === 'function'
+    ? { workoutRepository, exerciseLibrary, sessionStore, loadFitnessConfig, onSessionsChanged, emergencyLock: emergencyLockRepo }
+    : null;
   // Fitness domain router
   // Note: contentRegistry passed for /show endpoint - playlist thumbnail enrichment is household-specific
   v1Routers.fitness = createFitnessApiRouter({
