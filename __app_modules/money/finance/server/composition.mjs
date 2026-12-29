@@ -11,7 +11,7 @@ import { FinanceStorePayrollRepository } from "./adapters/FinanceStorePayrollRep
 export function createFinanceServices(config) {
   const {
     configService,
-    buxferAdapter: preloadedBuxferAdapter,
+    financeProvider = null,
     aiGateway,
     decisionGateway = null,
     httpClient,
@@ -24,23 +24,20 @@ export function createFinanceServices(config) {
     configService
   });
 
-  // Buxfer adapter (provided by composition root)
-  const buxferAdapter = preloadedBuxferAdapter ?? null;
-
   // Budget compilation service
   const compilationService = new BudgetCompilationService({
     financeStore,
     logger
   });
 
-  // Transaction categorization service (optional - requires AI gateway AND buxfer adapter)
+  // Transaction categorization service (optional - requires AI gateway AND a finance provider)
   let categorizationService = null;
-  if (aiGateway && buxferAdapter) {
+  if (aiGateway && financeProvider) {
     const categorizationConfig = financeStore.getCategorizationConfig(defaultHouseholdId);
     if (categorizationConfig) {
       categorizationService = new TransactionCategorizationService({
         aiGateway: scopedGateway(aiGateway, { feature: 'categorization' }),
-        transactionSource: buxferAdapter,
+        transactionSource: financeProvider,
         financeStore,
         decisionGateway: scopedGateway(decisionGateway, { feature: 'categorization' }),
         logger
@@ -53,20 +50,20 @@ export function createFinanceServices(config) {
       logger.warn?.('finance.categorization.skipped', { reason: 'no_config', householdId: defaultHouseholdId });
     }
   } else {
-    logger.info?.('finance.categorization.skipped', { reason: aiGateway ? 'no_buxfer_adapter' : 'no_ai_gateway' });
+    logger.info?.('finance.categorization.skipped', { reason: aiGateway ? 'no_finance_provider' : 'no_ai_gateway' });
   }
 
-  // Finance harvest service (optional - requires Buxfer adapter)
+  // Finance harvest service (optional - requires a finance provider)
   let harvestService = null;
-  if (buxferAdapter) {
+  if (financeProvider) {
     harvestService = new FinanceHarvestService({
-      transactionSource: buxferAdapter,
+      transactionSource: financeProvider,
       financeStore,
       compilationService,
       categorizationService,
       rebalanceService: new DayToDayRebalanceService({
         financeStore,
-        transactionGateway: buxferAdapter,
+        transactionGateway: financeProvider,
         compilationService,
         logger
       }),
@@ -90,7 +87,7 @@ export function createFinanceServices(config) {
     payrollService = new PayrollSyncService({
       payrollGateway,
       payrollRepository,
-      transactionGateway: buxferAdapter,
+      transactionGateway: financeProvider,
       householdId: defaultHouseholdId || configService.getDefaultHouseholdId?.() || 'default',
       payrollAccountId: auth.payroll_account_id,
       directDepositAccountId: auth.direct_deposit_account_id,
@@ -100,7 +97,7 @@ export function createFinanceServices(config) {
 
   return {
     financeStore,
-    buxferAdapter,
+    financeProvider,
     compilationService,
     categorizationService,
     harvestService,

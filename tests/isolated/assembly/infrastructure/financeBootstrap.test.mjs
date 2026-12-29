@@ -24,7 +24,7 @@ describe('createFinanceServices: categorization decision gateway', () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
     const { categorizationService } = createFinanceServices({
       configService: { getHouseholdPath: () => dir },
-      buxferAdapter: { updateTransaction: vi.fn() },
+      financeProvider: { updateTransaction: vi.fn() },
       aiGateway: { chatStructured: vi.fn().mockResolvedValue({ category: 'Groceries', friendlyName: 'Costco' }) },
       decisionGateway,
       defaultHouseholdId: 'default',
@@ -44,7 +44,7 @@ describe('createFinanceServices: categorization decision gateway', () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
     const { categorizationService } = createFinanceServices({
       configService: { getHouseholdPath: () => dir },
-      buxferAdapter: { updateTransaction: vi.fn() },
+      financeProvider: { updateTransaction: vi.fn() },
       aiGateway: { chatStructured: vi.fn().mockResolvedValue({ category: 'Groceries', friendlyName: 'Costco' }) },
       decisionGateway,
       defaultHouseholdId: 'default',

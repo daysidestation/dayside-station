@@ -23,7 +23,7 @@ export function createFinanceApiRouter(config) {
   } = config;
 
   const financeService = new FinanceApiService({
-    provider: financeServices.buxferAdapter,
+    provider: financeServices.financeProvider,
     // These are retained public API compatibility values. Concrete provider
     // naming belongs in composition, not finance application orchestration.
     providerDescriptor: {

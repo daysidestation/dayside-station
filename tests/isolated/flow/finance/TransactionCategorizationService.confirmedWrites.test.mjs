@@ -208,4 +208,19 @@ describe('AUD02: only provider-confirmed changes are counted and kept', () => {
     expect(row.tagNames).toEqual(['Income']);
     expect(row.tags).toBeUndefined();
   });
+
+  it('AUD06: a row the provider says it cannot edit costs no write and no LLM call, from the first run', async () => {
+    const provider = { ...fakeProvider(), canUpdateTransaction: (id) => !String(id).includes(':') };
+    const { service } = build(ruleConfig, provider);
+    const ruleRow = { id: SPLIT_ID, date: '2026-01-02', description: 'BANK CASH SWEEP', tagNames: ['Income'] };
+    const aiRow = { id: 'parent-9:line-1', date: '2026-01-02', description: 'SQ *CORNER MKT', tagNames: [] };
+
+    const result = await service.categorize([ruleRow, aiRow]);
+
+    expect(provider.updateTransaction).not.toHaveBeenCalled();
+    expect(ai.chatStructured).not.toHaveBeenCalled();
+    expect(result).toEqual({ processed: [], failed: [], skipped: [ruleRow, aiRow] });
+    expect(await service.preview([ruleRow, aiRow])).toEqual({ suggestions: [], failed: [] });
+    expect(service.getUncategorized([ruleRow, aiRow])).toEqual([]);
+  });
 });

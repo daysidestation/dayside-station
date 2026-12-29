@@ -48,7 +48,7 @@ Outbound communication with external services.
 | Typed decisions | `JevAdapter` (TypeSafe) | `IDecisionGateway` |
 | Messaging | `TelegramMessagingAdapter`, `GmailAdapter` | `IMessagingGateway` |
 | Home automation | `HomeAssistantAdapter` | `IHomeAutomationGateway` |
-| Finance | `BuxferAdapter` | `ITransactionSource` |
+| Finance | `BuxferAdapter`, `YnabAdapter` | `IFinanceProvider` |
 
 ### Datastore Adapters
 

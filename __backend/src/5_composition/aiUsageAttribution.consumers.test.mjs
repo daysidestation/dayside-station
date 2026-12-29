@@ -68,7 +68,7 @@ describe('AI usage attribution — previously feature-less consumers', { timeout
     const { createFinanceServices } = await import('./bootstrap.mjs');
     createFinanceServices({
       configService: {},
-      buxferAdapter: {},
+      financeProvider: {},
       // as app.mjs hands it over
       aiGateway: adapter.scoped({ app: 'finance' }),
       decisionGateway: null,
