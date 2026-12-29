@@ -40,6 +40,21 @@ All connected hardware           12 devices · 2 hubs          ›
 
 Detail shows a human label, model, physical chain (machine → hub label → socket number), expected role, current evidence at each layer, last known good time, last change, next automatic retry and recent recovery results. Show the most specific supported explanation. For example, “USB identification timed out. The other receiver is still scanning.” If an identity is inferred from a previously mapped port, say “Last seen here”. If no label is known, show the hub path and nearby identified siblings. Never invent a physical location. A commissioned label or diagram must distinguish two visually identical receivers without unplugging one. Highlight the active row when a physical connect event occurs.
 
+## Heart-rate cards
+
+Use a shared receiver warning above the heart-rate cards and a local warning on the affected rider. These answer separate questions. The first describes station coverage. The second describes how recently that rider's signal arrived.
+
+| Evidence | Placement and copy | Behavior |
+| --- | --- | --- |
+| Both scanners ready | No warning | Keep the normal roster layout. |
+| One of two scanners ready | Amber broken antenna icon and **ANT+ · 1 of 2** above the cards | Select to open receiver details. Keep live readings visible, including the rider's zone. |
+| No scanners ready | **ANT+ unavailable** in the same space | Show one shared fault. Suppress duplicate ANT+ loss messages on each card. Keep Bluetooth readings independent. |
+| Previously active rider misses packets for the configured HR stale interval, default 5 seconds | Broken radio icon and **No signal · 8s** on that card | Replace stale BPM with a dash. Count elapsed seconds since the last packet. Other riders keep their readings. |
+| Packets continue but the beat count freezes or a reading is invalid | **No reading** on the affected card | Do not label this a radio fault. A steady BPM with advancing beat counts is valid. |
+| Station telemetry is stale or disconnected | **Receiver status unknown** or **Station offline** above the cards | Stop attributing new gaps to individual radios. Show observation age in detail. |
+
+Derive the denominator from the compiled role count. Reserve the warning area so cards do not jump. Never obscure names, targets or timers. A text label and icon carry meaning independent of zone colors. No alarm, blocking modal or flashing. Clear an individual warning on the next accepted fresh reading and the shared warning after two consecutive healthy observations. Announce state changes once to assistive technology, without reading the seconds aloud every second. Avoid signal bars. A measured RSSI value belongs in details with its receiver and age. Keep governance and workout scoring unchanged.
+
 ## Build contract and identity
 
 **The sole source of instance-specific hardware requirements is the private Linux build YAML at `$WORK/devices/<id>.yml`.** It selects the profiles and declares the expected inventory, role counts, minimum usable counts, model or serial selectors, physical ports, room labels, diagram references, optional devices, thresholds and permitted recovery operations for that machine. Changes require rebuilding that target. A different installation can use the same modules with a different topology and receiver count.
