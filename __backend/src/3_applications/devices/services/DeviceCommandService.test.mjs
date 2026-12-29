@@ -114,7 +114,7 @@ it('lists what the app that is on offers, and does one of those only', async () 
   const act = params => run('do', { params, by: 'service:keys' });
   expect((await run('controls')).result).toMatchObject({ on: 'Kite', controls: [{ id: 'reel' }, { id: 'cut' }, { id: 'loop' }] });
   expect(await act({ control: 'reel' })).toEqual({ state: 'done', result: { done: 'reel' } });
-  expect(app.run).toHaveBeenCalledWith('den-tv', { activityId: 'a1', action: 'reel', commandId: expect.any(String), by: 'service:keys' });
+  expect(app.run).toHaveBeenCalledWith('den-tv', { activityId: 'a1', action: 'reel', by: 'service:keys' });
   for (const params of [{ control: 'cut' }, { control: 'loop' }, { control: 'fly' }, undefined]) expect((await act(params)).state).toBe('failed');
   expect(app.run).toHaveBeenCalledTimes(1);
   app.run.mockResolvedValue({ ok: false, error: 'It is over' });
