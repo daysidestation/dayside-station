@@ -108,3 +108,23 @@ describe('MarketPrinter', () => {
     for (const p of providers) expect(p).toBeInstanceOf(IQuoteProvider);
   });
 });
+
+it('feeds cash notes short edge first and removes the private print file', async () => {
+  const { existsSync } = await import('node:fs');
+  const { loadImage } = await import('canvas');
+  let file;
+  const device = { print: async ({ items }) => {
+    file = items[0].path;
+    const image = await loadImage(file);
+    expect([image.width, image.height]).toEqual([576, 1152]);
+    expect(items.at(-1).type).toBe('cut');
+    return true;
+  } };
+  const printer = new MarketPrinter({ printerRegistry: { resolve: () => device } });
+  const note = { amount: { coins: 35, usd: 3.5, usdPerCoin: 0.1 }, coinName: 'Gold',
+    issuedAt: '2026-12-28', expiresAt: '2027-02-26', personName: 'Alex' };
+  const result = await printer.print([{ style: 'qr', text: 'dsx:certificate:example' }],
+    { id: 'example', kind: 'certificate', note });
+  expect(result.ok).toBe(true);
+  expect(existsSync(file)).toBe(false);
+});

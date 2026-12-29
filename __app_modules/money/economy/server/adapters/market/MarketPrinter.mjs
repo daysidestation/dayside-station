@@ -1,3 +1,8 @@
+import { createTempDir, writeBinaryExclusive, deleteDirAsync } from '#system/utils/FileIO.mjs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cashNote } from './cashNote.mjs';
+
 /**
  * Prints market instruments (certificates, vouchers) on a thermal printer
  * from the registry. A print counts only when the job was dispatched and the
@@ -20,16 +25,33 @@ export function instrumentPrintJob(lines, { id }) {
 }
 
 export class MarketPrinter {
-  #registry; #logger; #default;
+  #registry; #logger; #default; #timezone;
 
-  constructor({ printerRegistry, defaultPrinter = null, logger = null }) {
-    this.#registry = printerRegistry; this.#default = defaultPrinter; this.#logger = logger;
+  constructor({ printerRegistry, timezone = "UTC", defaultPrinter = null, logger = null }) {
+    this.#timezone = timezone; this.#registry = printerRegistry; this.#default = defaultPrinter; this.#logger = logger;
   }
 
-  async print(lines, { printer = null, kind, id }) {
+  async print(lines, { printer = null, kind, id, note }) {
     let device;
     try { device = this.#registry.resolve(printer || this.#default); } catch (e) { return { ok: false, error: `no printer: ${e.message}` }; }
-    const res = await device.print(instrumentPrintJob(lines, { id }));
+    let res;
+    if (kind === 'certificate' && note) {
+      const dir = await createTempDir(join(tmpdir(), 'cash-note-'));
+      try {
+        const path = join(dir, 'note.png');
+        const token = lines.find(l => l.style === 'qr').text;
+        writeBinaryExclusive(path, cashNote({ ...note, id, token, timezone: this.#timezone }), { mode: 0o600 });
+        res = await device.print({ jobName: 'economy-' + id, items: [
+          { type: 'image', path, width: 576, align: 'center' },
+          { type: 'space', lines: 2 }, { type: 'cut' },
+        ] });
+      } finally {
+        // Cleanup must never turn a dispatched certificate into a refund.
+        await deleteDirAsync(dir, { force: true }).catch(() => this.#logger?.warn?.('economy.note.cleanup', { id }));
+      }
+    } else {
+      res = await device.print(instrumentPrintJob(lines, { id }));
+    }
     const ok = res === true || (res?.dispatched === true && res.verification !== 'faulted');
     this.#logger?.info?.('economy.print', { kind, id, ok, verification: res?.verification ?? null });
     return ok ? { ok: true, verification: res?.verification ?? null } : { ok: false, error: res?.faults?.join(', ') || res?.verification || 'not printed' };

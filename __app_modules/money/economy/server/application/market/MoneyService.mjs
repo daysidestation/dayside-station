@@ -346,7 +346,7 @@ export class MoneyService {
     const expiresMs = durationMs(co.certificate?.expires, null) ?? cfg.certificate.expires_ms;
     const inst = {
       id, kind: 'certificate', owner: person, state: 'pending-print',
-      amount: { currency: q.currency, coins, usd: q.usd },
+      amount: { currency: q.currency, coins, usd: q.usd, usdPerCoin: q.reading.value },
       createdAt: new Date(this.#now()).toISOString(), issuedAt: new Date(this.#now()).toISOString(),
       expiresAt: expiresMs ? new Date(this.#now() + expiresMs).toISOString() : null,
       escrow: escrowId(`cert:${id}`, q.currency),
@@ -370,7 +370,9 @@ export class MoneyService {
     const coinName = cfg.currencies[inst.amount.currency]?.display?.name || inst.amount.currency;
     const lines = certificateLines(inst, { personName, coinName });
     let res;
-    try { res = await this.#printer?.print?.(lines, { printer: cfg.cash_out.certificate?.printer, kind: 'certificate', id }); } catch (e) { res = { ok: false, error: e.message }; }
+    try { res = await this.#printer?.print?.(lines, { printer: cfg.cash_out.certificate?.printer, kind: 'certificate', id,
+      note: { amount: inst.amount, issuedAt: inst.issuedAt, expiresAt: inst.expiresAt, personName, coinName },
+    }); } catch (e) { res = { ok: false, error: e.message }; }
     if (!res?.ok) {
       this.#logger?.warn?.('economy.certificate.print-failed', { id, error: res?.error || 'no printer' });
       this.#events?.publish?.('economy.certificate.print-failed', { id, person: inst.owner });
