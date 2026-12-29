@@ -203,6 +203,7 @@
       features.js: tests/_fixtures/device/chromium/features.js.txt
       share.js: __app_modules/household/share/chromium/share/index.js
       bookmarklet.js: __app_modules/household/share/chromium/share/bookmarklet.js
+      page-media.js: __app_modules/household/share/chromium/share/page-media.js
       site-mapping.js: __app_modules/household/share/chromium/share/site-mapping.js
       site-settings.js: __app_modules/household/share/chromium/share/site-settings.js
       share.json: __app_modules/household/share/chromium/share/index.json

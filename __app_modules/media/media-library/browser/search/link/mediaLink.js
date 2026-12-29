@@ -1,5 +1,6 @@
 import { formatLength, linkCandidate, linkDestinations, previewCard } from './linkCandidate.js';
 import { recallLink, rememberLink } from './linkMemory.js';
+import { pagePosition, takeOverAt } from './sharedPage.js';
 import { describeShare, fetchShareTargets, playLinkOn } from './shareLinkApi.js';
 
 const LATE_COVER_MS = 4000;
@@ -19,9 +20,10 @@ function offerOf({ url, controllerFor, ...asked }, answer, screens) {
   return {
     title: card?.title || answer.title || null,
     thumbnail: card?.thumbnail ?? null,
-    subtitle: [new URL(url).hostname, card?.channel, formatLength(card?.durationSec),
+    subtitle: [new URL(url).hostname.replace(/^www\./, ''), card?.channel, formatLength(card?.durationSec),
       !playlist && startSeconds && 'Starts at ' + formatLength(startSeconds)].filter(Boolean).join(' · '),
     remember: true,
+    replaces: true,
     is: item => Boolean(contentId && item.contentId === contentId) || Boolean(item.title) && item.title === (card?.title || answer.title),
     ...(missed > 0 && { missed }),
     none: 'No screens available.',
@@ -32,10 +34,13 @@ function offerOf({ url, controllerFor, ...asked }, answer, screens) {
       id: target, deviceId, name, label: name,
       async send({ action = 'play', onStatus }) {
         onStatus('Sending…');
+        // A list plays as a list, and what waits in a queue starts at its beginning.
+        const at = action === 'play' && !playlist ? takeOverAt(await pagePosition(url), card?.durationSec) : null;
+        const more = { ...extra, ...(at && { startSeconds: at }) };
         if (action !== 'play') await controllerFor(deviceId).queue[action]({ contentId });
-        else if (!(await playLinkOn(url, target, ...(Object.keys(extra).length ? [extra] : [])))?.ok)
+        else if (!(await playLinkOn(url, target, ...(Object.keys(more).length ? [more] : [])))?.ok)
           return { ok: false, message: `${name} did not start this. Check that screen, then try again.` };
-        return { ok: true, message: `${DONE[action]} ${name}` };
+        return { ok: true, message: `${DONE[action]} ${name}${at ? `, from ${formatLength(at)}` : ''}` };
       },
     })),
   };

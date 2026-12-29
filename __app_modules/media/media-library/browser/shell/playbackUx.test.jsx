@@ -113,9 +113,9 @@ for (const [id, target, view] of surfaces) {
   it.each([playlist(), playlist({ music: true }), playlist({ locked: ['rate'] })])(
     id + ' limits speed to adjustable non-music playback %#', snapshot => {
       const { active, other } = open(snapshot);
-      const settings = screen.queryByRole('button', { name: 'Playback settings' });
-      if (settings) fireEvent.click(settings);
-      const speed = screen.queryByRole('menuitem', { name: /Playback speed/ });
+      // Nothing else to set here, so speed is a button in the bar and there is no settings menu.
+      expect(screen.queryByRole('button', { name: 'Playback settings' })).toBeNull();
+      const speed = screen.queryByRole('button', { name: /Playback speed/ });
       if (requirements(id, target, snapshot).playbackRate) {
         expect(speed).toBeEnabled();
         fireEvent.click(speed);

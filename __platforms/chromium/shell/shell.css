@@ -67,7 +67,11 @@ body.popout #waiting { padding: 1rem; font-size: 1rem; -webkit-font-smoothing: a
 #about { color: var(--text); font: 600 .9375rem/1.4 Gabarito, system-ui; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
 #from { font-size: .875rem; line-height: 1.45 }
 .bone { border-radius: .3125rem; background: rgb(255 255 255 / 6%); margin-top: 1rem }
-.bones { display: flex; gap: .625rem }
+.bones { display: grid; grid: auto-flow 52px / 20px auto; gap: 2px 12px; align-items: center; justify-content: start; margin-top: 1rem }
+.bones .bone { position: relative; width: 20px; height: 20px; margin: 0 }
+.bones b.bone { width: 116px; height: 12px; margin-bottom: 18px }
+.bones b.short { width: 72px }
+.bones b::after { content: ""; position: absolute; top: 20px; width: 48px; height: 10px; border-radius: inherit; background: inherit }
 .well { box-sizing: border-box; padding: .35rem .75rem; height: 10.3125rem; overflow: hidden; white-space: pre-wrap; border: 1px solid var(--fill); border-radius: .25rem; color: var(--text); font-size: .875rem }
 [data-of=nothing] .well { height: 6.25rem }
 #waiting:not([data-of]) .frame, #waiting:has([role=status]:not(:empty)) :is(.frame, .tools), #waiting:not([data-of=link]) .when-link,

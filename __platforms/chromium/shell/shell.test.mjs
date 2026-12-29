@@ -109,3 +109,27 @@ it('wears the house colours', () => {
     ['edge', light.textLow, dark.textLow], ['tick', accent, DS_TOKENS.accent], ['fill', DS_TOKENS.blue[7], DS_TOKENS.blue[8]]])
     expect(css).toContain(`--${name}: light-dark(${day}, ${night})`)
 })
+
+it('stops what plays in the page once a screen has it, and minds a page it may not reach', async () => {
+  const executeScript = vi.fn(async () => [])
+  await share.playing(3, { browser: { scripting: { executeScript } } })
+  const [{ target, func }] = executeScript.mock.calls[0]
+  expect(target).toEqual({ tabId: 3, allFrames: true })
+  const media = [{ paused: false, pause: vi.fn() }, { paused: true, pause: vi.fn() }]
+  vi.stubGlobal('document', { querySelectorAll: () => media })
+  try { func() } finally { vi.unstubAllGlobals() }
+  expect(media.map(each => each.pause.mock.calls.length)).toEqual([1, 0])
+  await expect(share.playing(3, { browser: { scripting: { executeScript: async () => { throw new Error('Cannot access') } } } })).resolves.toBeUndefined()
+})
+
+it('reads how far the page has played from its own player: the one that plays, then the largest', async () => {
+  const media = (currentTime, duration, paused, width) => ({ currentTime, duration, paused, getBoundingClientRect: () => ({ width, height: 100 }) })
+  const inPage = elements => async ({ func }) => {
+    vi.stubGlobal('document', { querySelectorAll: () => elements })
+    try { return [{ result: func() }, { result: null }] } finally { vi.unstubAllGlobals() }
+  }
+  const ask = executeScript => share.position(3, { browser: { scripting: { executeScript } } })
+  expect(await ask(inPage([media(9, 20, true, 900), media(130.5, 346, false, 300), media(4, 60, false, 100)]))).toEqual({ seconds: 130.5, length: 346 })
+  expect(await ask(inPage([media(50, Infinity, false, 900), media(0, 60, false, 900)]))).toBeNull()
+  expect(await ask(async () => { throw new Error('Cannot access') })).toBeNull()
+})

@@ -65,9 +65,10 @@ export class ShareRouter {
    * takes the shared text verbatim whatever it is; a screen takes only what a handler casts.
    * @param {string[]} [input.play] - content ids to try, in order, before the link itself
    * @param {object|null} [input.details] - the title, cover, author and length the client read from the page
+   * @param {number|null} [input.startSeconds] - where the page it was shared from had got to
    * @returns {Promise<{ routed: true, summary: object }|{ routed: false, reason: 'not_castable'|'stale'|'unavailable'|'unknown_user' }>}
    */
-  async route({ text, target, username, capturedAt = null, inputId = null, origin = null, features = [], play = [], details = null }) {
+  async route({ text, target, username, capturedAt = null, inputId = null, origin = null, features = [], play = [], startSeconds = null, details = null }) {
     // A screen refuses a share made long ago (it would start as a surprise); a destination takes it at
     // its own age limit, a note having none.
     const isDestination = Boolean(this.#gateway?.has(target));
@@ -86,7 +87,7 @@ export class ShareRouter {
       this.#logger.info?.('share.unrouted', { host });
       return { routed: false, reason: 'not_castable' };
     }
-    const summary = await found.handler.accept({ url: found.address, ...(found.address !== url && { page: url }), target, username, inputId, features, ...(origin ? { origin } : {}), ...withOthers(details, found) });
+    const summary = await found.handler.accept({ url: found.address, ...(found.address !== url && { page: url }), target, username, inputId, features, ...(startSeconds && { startSeconds }), ...(origin ? { origin } : {}), ...withOthers(details, found) });
     this.#logger.info?.('share.routed', { kind: found.handler.kind, target });
     return { routed: true, summary };
   }

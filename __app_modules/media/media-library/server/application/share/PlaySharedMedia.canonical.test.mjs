@@ -283,3 +283,12 @@ it('offers the source identity for queues and passes explicit start time to play
   await flush();
   expect(load.mock.calls[0][1]).toMatchObject({ play: 'example:v1', startSeconds: 62 });
 });
+
+it('starts where the page it was shared from had got to, over a time in the link', async () => {
+  const source = exampleSource();
+  const { useCase, load } = build({ source });
+  source.recognize.mockReturnValue({ provider: 'example', sourceId: 'v1', startSeconds: 62 });
+  useCase.accept({ url: 'https://video.example/watch?v=v1', target: 'tv', startSeconds: 130 });
+  await flush();
+  expect(load.mock.calls[0][1]).toMatchObject({ play: 'example:v1', startSeconds: 130 });
+});
