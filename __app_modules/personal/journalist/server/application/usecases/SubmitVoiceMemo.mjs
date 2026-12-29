@@ -8,6 +8,7 @@
  * built with: a memo id, a memo ledger, a daily allowance of memos.
  */
 
+import { canKeepEntries } from '../ports/IJournalEntryRepository.mjs';
 import { QuickInputIntake, recordedTime } from '../../../../../../__capabilities/quick-input/server/public.mjs';
 import { journalVoiceHandler, memoMessageId } from '../services/journalInputs.mjs';
 
@@ -25,7 +26,7 @@ export class SubmitVoiceMemo {
   constructor({ processVoiceEntry, processTextEntry, journalEntryRepository, memoLedger, clock = Date.now, logger = {} } = {}) {
     if (!processVoiceEntry) throw new Error('processVoiceEntry is required');
     if (!processTextEntry) throw new Error('processTextEntry is required');
-    if (!journalEntryRepository?.findById) throw new Error('journalEntryRepository is required');
+    if (!canKeepEntries(journalEntryRepository)) throw new Error('journalEntryRepository is required');
     if (!memoLedger) throw new Error('memoLedger is required');
     this.#intake = new QuickInputIntake({
       bot: 'journalist',

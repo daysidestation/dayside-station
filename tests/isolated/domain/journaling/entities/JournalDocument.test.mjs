@@ -1,13 +1,13 @@
-// tests/unit/domains/journaling/entities/JournalEntry.test.mjs
-import { JournalEntry } from "../../../../../__app_modules/personal/journalist/server/domain/journaling/entities/JournalEntry.mjs";
+// tests/unit/domains/journaling/entities/JournalDocument.test.mjs
+import { JournalDocument } from "../../../../../__app_modules/personal/journalist/server/domain/journaling/entities/JournalDocument.mjs";
 
 // Helper to generate timestamps for tests
 const testTimestamp = () => new Date().toISOString();
 
-describe('JournalEntry', () => {
+describe('JournalDocument', () => {
   describe('constructor', () => {
     test('creates entry with required fields', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -23,7 +23,7 @@ describe('JournalEntry', () => {
 
     test('uses provided createdAt timestamp', () => {
       const timestamp = '2026-01-11T15:30:00.000Z';
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -34,7 +34,7 @@ describe('JournalEntry', () => {
     });
 
     test('initializes empty arrays', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -48,7 +48,7 @@ describe('JournalEntry', () => {
 
   describe('updateContent', () => {
     test('updates content and timestamp', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -64,7 +64,7 @@ describe('JournalEntry', () => {
     });
 
     test('requires timestamp parameter', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -77,7 +77,7 @@ describe('JournalEntry', () => {
 
   describe('setMood', () => {
     test('sets mood', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -92,7 +92,7 @@ describe('JournalEntry', () => {
     });
 
     test('requires timestamp parameter', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -105,7 +105,7 @@ describe('JournalEntry', () => {
 
   describe('addGratitudeItem', () => {
     test('adds gratitude item', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -120,7 +120,7 @@ describe('JournalEntry', () => {
     });
 
     test('requires timestamp parameter', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -133,7 +133,7 @@ describe('JournalEntry', () => {
 
   describe('addTag', () => {
     test('adds tag', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -146,7 +146,7 @@ describe('JournalEntry', () => {
     });
 
     test('does not add duplicate tag', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -160,7 +160,7 @@ describe('JournalEntry', () => {
     });
 
     test('requires timestamp parameter', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -173,7 +173,7 @@ describe('JournalEntry', () => {
 
   describe('removeTag', () => {
     test('removes tag', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -187,7 +187,7 @@ describe('JournalEntry', () => {
     });
 
     test('requires timestamp parameter', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -201,7 +201,7 @@ describe('JournalEntry', () => {
 
   describe('getWordCount', () => {
     test('counts words correctly', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -213,7 +213,7 @@ describe('JournalEntry', () => {
     });
 
     test('handles empty content', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -227,7 +227,7 @@ describe('JournalEntry', () => {
 
   describe('hasMood', () => {
     test('returns true when mood is set', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -239,7 +239,7 @@ describe('JournalEntry', () => {
     });
 
     test('returns false when mood is null', () => {
-      const entry = new JournalEntry({
+      const entry = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -252,7 +252,7 @@ describe('JournalEntry', () => {
 
   describe('reconstitution', () => {
     test('reconstitutes a stored record correctly', () => {
-      const original = new JournalEntry({
+      const original = new JournalDocument({
         id: 'entry-123',
         userId: 'user-1',
         date: '2026-01-11',
@@ -265,7 +265,7 @@ describe('JournalEntry', () => {
         metadata: { weather: 'sunny' }
       });
 
-      const restored = new JournalEntry({
+      const restored = new JournalDocument({
         id: original.id,
         userId: original.userId,
         date: original.date,

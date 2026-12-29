@@ -2,7 +2,7 @@
  * JournalService - Journal entry operations
  */
 
-import { JournalEntry } from "../../../domain/journaling/entities/JournalEntry.mjs";
+import { JournalDocument } from "../../../domain/journaling/entities/JournalDocument.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 export class JournalService {
@@ -20,7 +20,7 @@ export class JournalService {
       throw new ValidationError('timestamp required', { code: 'MISSING_TIMESTAMP', field: 'timestamp' });
     }
     if (!data.id) throw new ValidationError('id required', { code: 'MISSING_ID', field: 'id' });
-    const entry = new JournalEntry({
+    const entry = new JournalDocument({
       id: data.id,
       createdAt: timestamp,
       ...data
@@ -34,7 +34,7 @@ export class JournalService {
    */
   async getEntry(id) {
     const data = await this.journalStore.findById(id);
-    return data ? new JournalEntry(data) : null;
+    return data ? new JournalDocument(data) : null;
   }
 
   /**
@@ -42,7 +42,7 @@ export class JournalService {
    */
   async getEntryByDate(userId, date) {
     const data = await this.journalStore.findByUserAndDate(userId, date);
-    return data ? new JournalEntry(data) : null;
+    return data ? new JournalDocument(data) : null;
   }
 
   /**
@@ -78,7 +78,7 @@ export class JournalService {
    */
   async getEntriesInRange(userId, startDate, endDate) {
     const entries = await this.journalStore.findByUserInRange(userId, startDate, endDate);
-    return entries.map(entry => new JournalEntry(entry));
+    return entries.map(entry => new JournalDocument(entry));
   }
 
   /**
@@ -86,7 +86,7 @@ export class JournalService {
    */
   async getEntriesByTag(userId, tag) {
     const entries = await this.journalStore.findByUserAndTag(userId, tag);
-    return entries.map(entry => new JournalEntry(entry));
+    return entries.map(entry => new JournalDocument(entry));
   }
 
   /**

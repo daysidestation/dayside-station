@@ -110,6 +110,8 @@ The handlers are `journalVoiceHandler` and `journalTextHandler` in `application/
 
 An input captured offline and uploaded later is journaled at the time it was captured: a believed `X-Dayside-Recorded-At` becomes the stored entry's timestamp, so the entry sorts and is found by date where it belongs. The Journalist's replies are stamped when they are sent.
 
+`saveUserMessage` resolves only when the journal has kept the entry, and the quick input is marked saved after that. A journal that cannot save and look up entries leaves the quick-input routes answering 503.
+
 The entry time is an optional input to `ProcessVoiceEntry`, `ProcessTextEntry` and the journal repository's `saveMessage`. A Telegram message passes none and is stamped when it is processed, as before.
 
 ### The `/memo` alias
