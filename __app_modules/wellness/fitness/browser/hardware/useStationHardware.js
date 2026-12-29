@@ -64,12 +64,18 @@ export function useStationHardware() {
     const started = Date.now();
     const signal = lifetime.current.signal;
     const remaining = () => Math.max(1, started + 30000 - Date.now());
+    let done;
     setProgress({ busy: true, state: 'requested' });
     const pending = setTimeout(() => setProgress({ busy: true, state: 'pending' }), 5000);
     try {
       const body = { revision: current.current.snapshot.revision, slot };
       if (action === 'recover') body.idempotencyKey = crypto.randomUUID();
-      let result = await request('/' + action, body, remaining());
+      let result = await request('/' + action, body, remaining()).catch(async error => {
+        // The station sends a new revision every few seconds. A check is safe to ask again against the latest one.
+        if (action !== 'check' || error.status !== 409) throw error;
+        await refresh();
+        return request('/check', { ...body, revision: current.current.snapshot.revision }, remaining());
+      });
       const path = '/operations/' + encodeURIComponent(result.id);
       while (['requested', 'queued', 'pending', 'running'].includes(result.state)) {
         if (remaining() > 25000) setProgress({ busy: true, state: result.state });
@@ -77,16 +83,20 @@ export function useStationHardware() {
         if (signal.aborted || remaining() <= 1) throw new Error('Timed out');
         result = await request(path, null, remaining());
       }
-      setProgress({ state: result.state, reason: result.reason });
+      done = { state: result.state, reason: result.reason };
     } catch (error) {
-      setProgress({ state: error.status === 429 ? 'Please wait before checking again'
+      done = { state: error.status === 429 ? 'Please wait before checking again'
         : error.status === 409 ? 'Inventory changed. Check again'
-        : error.status === 403 ? 'Action refused' : 'Outcome unknown' });
+        : error.status === 403 ? 'Action refused' : 'Outcome unknown' };
     } finally {
       clearTimeout(pending);
       busy.current = false;
-      if (!signal.aborted) refresh();
     }
+    if (signal.aborted) return undefined;
+    // The answer is about the report on screen, so that comes first.
+    await refresh();
+    setProgress(done);
+    return { ...done, report: current.current };
   }, [request, refresh]);
 
   return { report, revoked, progress, request, run };

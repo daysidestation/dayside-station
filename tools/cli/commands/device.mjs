@@ -39,6 +39,7 @@ Work a screen, through the station:
   dscli device show-page ID --allow-write  Bring its page to the front, or open it again
   dscli device volume ID LEVEL --allow-write
   dscli device on ID | off ID --allow-write
+  dscli device equipment ID              What is attached to a station, by the names given in Admin
   dscli device controls ID               What the app on it says can be done now
   dscli device do ID CONTROL --allow-write [--confirm]
                                          Do one of those. One that ends something needs --confirm
@@ -221,6 +222,7 @@ const ACTIONS = {
   volume: async ([id, level], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/volume/${level}`) }),
   on: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/on`) }),
   off: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/off`) }),
+  equipment: async ([id], deps) => command(deps, id, 'equipment'),
   async controls([id], deps) {
     return { id, ...await command(deps, id, 'controls') };
   },
@@ -240,7 +242,7 @@ const ACTIONS = {
   },
 };
 const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do']);
-const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'controls', ...WRITES]);
+const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', ...WRITES]);
 const TAKES_ID = new Set([...NEEDS_ID, 'status', 'keys', 'audit']);
 
 async function run(parsed, deps) {

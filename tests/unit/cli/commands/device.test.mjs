@@ -167,6 +167,13 @@ it('writes a screenshot to a new file, and reads a terminal\'s own log', async (
   expect((await run('logs den-tv --q READY', log)).out.lines).toEqual(['page is ready']);
 });
 
+it('lists what is attached to a station, by its names', async () => {
+  const attached = { host: 'den-tv', online: true, equipment: [{ key: 'display:HDMI-A-1', name: 'Projector' }] };
+  const there = terminal({ ok: true, state: 'done', result: attached });
+  expect((await run('equipment den-tv', there)).out).toEqual(attached);
+  expect(there.sent).toHaveLength(1);
+});
+
 it('lists what the app on a screen says can be done, and does one', async () => {
   const sent = [];
   const fetch = async (url, { body }) => {

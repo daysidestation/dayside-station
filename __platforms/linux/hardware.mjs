@@ -50,7 +50,8 @@ export function compileHardware(input, providers) {
       if ('connector' in item) requireValid(kind === 'display-output' && typeof item.connector === 'string'
         && /^[\w-]{1,40}$/.test(item.connector) && !('hub' in item || 'serial' in item || 'usbId' in item))
       if ('hub' in item || 'port' in item) requireValid(hubIds.has(item.hub) && count(item.port, 1, 127))
-      if (recovery) requireValid(item.usbId && item.hub && recovery.actions.includes('attach'))
+      // An ANT+ receiver is found by what it is. A port only says where to look first.
+      if (recovery) requireValid(recovery.actions.includes('attach'))
       for (const key of [item.hub && item.hub + ':' + item.port, item.serial && 'serial:' + item.serial, item.connector]) {
         if (!key) continue
         const prior = occupied.get(key) || []

@@ -114,17 +114,17 @@ describe('FitnessUsers card labels', () => {
 it('keeps live rider BPM in degraded coverage and replaces only stale data with a timed warning', async () => {
   const device = strap(120);
   testState.context = context({ fitnessDevices: new Map([['101', device]]) });
-  const report = { snapshot: { roles: [{ id: 'ant', kind: 'ant-receiver', expected: 2 }], slots: [] }, warning: 'ANT+ · 1 of 2' };
+  const report = { snapshot: { roles: [{ id: 'ant', kind: 'ant-receiver', expected: 2 }], slots: [] }, warning: '1 of 2 receivers working' };
   const roster = () => <HardwareContext.Provider value={{ report }}><FitnessUsersList /></HardwareContext.Provider>;
   const { container, rerender } = render(roster());
   await waitFor(() => expect(container.querySelector('.device-value')?.textContent).toBe('120'));
-  expect(container.querySelector('.hw-warning').textContent).toBe('ANT+ · 1 of 2');
+  expect(container.querySelector('.hw-warning').textContent).toBe('1 of 2 receivers working');
   device.lastSeen = Date.now() - 8000;
   rerender(roster());
   expect(container.querySelector('.hw-loss').textContent).toBe('—No signal · 8s');
   expect(container.querySelector('.device-value')).toBeNull();
   report.suppressLoss = true;
-  report.warning = 'ANT+ unavailable';
+  report.warning = 'No receiver working';
   rerender(roster());
   expect(container.querySelector('.hw-loss').textContent).toBe('—');
   device.lastSeen = Date.now();

@@ -118,6 +118,10 @@ deliberately wrong adapter. Ports with a contract today:
 | `INoteRepository` | Notes | files, Joplin Data API, in memory (with and without notebooks) |
 | `IProductLookup` | Health | Open Food Facts, Nutritionix, in memory |
 | `IHealthObservationSource` | Health | Strava lifelog, watch lifelog, in memory |
+| `IFinanceProvider` | Finance | Buxfer, YNAB, in memory |
+| `IJournalEntryRepository` | Journalist | stored journal, in memory |
+| `IActivityProvider` | Instruct | manual, in memory |
+| `IResultReceipts` | Instruct | native reconciliation, in memory |
 
 Legacy waivers tied to physical paths (including API `utils/internalError` and
 admin storage paths) are not automatically granted at new owner paths. This
@@ -926,6 +930,7 @@ Does this handle HTTP?
 
 ## Related Documentation
 
+- [Patterns and Anti-Patterns](./patterns-and-antipatterns.md): faults that pass every import check
 - [Domain Layer Guidelines](./domain-layer-guidelines.md)
 - [Application Layer Guidelines](./application-layer-guidelines.md)
 - [System Layer Guidelines](./system-layer-guidelines.md)

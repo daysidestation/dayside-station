@@ -3,7 +3,7 @@
  * Handles ANT+ USB dongles and sensor scanning for fitness devices
  */
 
-import { attachRadio, publishRadios, radio, usbNode } from './radioHealth.mjs';
+import { attachRadio, dropUnplugged, openStick, publishRadios, radio, releaseStick, usbNode } from './radioHealth.mjs';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { createRequire } from 'module';
@@ -56,6 +56,7 @@ export class ANTPlusManager {
   } = {}) {
     this.devices = new Map(); // Map of device index -> AntDevice
     this.radios = new Map();
+    this.initialized = false; // whether initialize() has finished with every stick
     this.sensors = new Map();
     this.scanInterval = null;
     this.broadcastCallback = broadcastCallback;
@@ -245,20 +246,22 @@ export class ANTPlusManager {
       if (process.env.DAYSIDE_ANT_HEALTH && !this.stopHealth && !process.env.FITNESS_RECORDING_ANT_MODE) {
         const usb = createRequire(require.resolve('incyclist-ant-plus/lib/bindings/index.js'))('usb');
         this.stopHealth = publishRadios(process.env.DAYSIDE_ANT_HEALTH, this.radios, request =>
-          attachRadio(request, AntDevice, usb, this.devices, (d, i) => this.setupSensorScanning(d, i)));
+          attachRadio(request, AntDevice, usb, this.radios, this.devices, async (d, i) => {
+            const scanning = await this.setupSensorScanning(d, i);
+            this.startPresenceSweep();
+            return scanning;
+          }),
+        () => dropUnplugged(this.radios, this.devices, AntDevice.devices),
+        { ready: () => this.initialized });
       }
       // Try to open multiple devices (typically 0, 1, 2...)
+      const sticks = new AntDevice({}).getDevices();
       for (let deviceIndex = 0; deviceIndex < 4; deviceIndex++) {
         try {
           console.log(`🔌 Attempting to open ANT+ device ${deviceIndex}...`);
-          const device = new AntDevice({ 
-            startupTimeout: 5000,
-            deviceNo: deviceIndex  // Specify device number
-          });
+          const device = await openStick(AntDevice, sticks, deviceIndex);
           
-          const success = await device.open();
-          
-          if (success) {
+          if (device) {
             this.devices.set(deviceIndex, device);
             console.log(`✅ ANT+ device ${deviceIndex} opened successfully!`);
             successCount++;
@@ -287,6 +290,9 @@ export class ANTPlusManager {
       // Clear device references to prevent further ANT+ operations
       this.devices.clear();
       return false;
+    } finally {
+      // Until now a request could open a stick this method is still opening.
+      this.initialized = true;
     }
   }
 
@@ -315,14 +321,21 @@ export class ANTPlusManager {
     for (const [deviceIndex, device] of this.devices) {
       try {
         console.log(`🔗 Setting up scanning on ANT+ device ${deviceIndex}...`);
-        await this.setupSensorScanning(device, deviceIndex);
+        const scanning = await this.setupSensorScanning(device, deviceIndex);
+        // The watcher asks for it again. Without the watcher, keep what there is.
+        if (scanning === false && this.stopHealth && this.devices.get(deviceIndex) === device) {
+          const { AntDevice } = require('incyclist-ant-plus/lib/bindings/index.js');
+          releaseStick(deviceIndex, this.radios, this.devices, AntDevice.devices);
+        }
       } catch (error) {
         console.error(`❌ Failed to setup scanning on device ${deviceIndex}:`, error.message);
       }
     }
   }
 
+  /** Returns whether the stick is scanning, whatever else went wrong. */
   async setupSensorScanning(device, deviceIndex, sensorClasses) {
+    let scanning = false;
     try {
       // Dynamically import all available sensor classes from incyclist-ant-plus
       const ant = sensorClasses ?? require('incyclist-ant-plus');
@@ -371,15 +384,17 @@ export class ANTPlusManager {
       // Start scanning (indefinitely)
       const started = await channel.startScanner();
       this.radios.get(deviceIndex)?.start(started);
-      if (started === false && unregister) throw new Error('ANT+ scanner did not start');
+      if (started === false) throw new Error('ANT+ scanner did not start');
+      scanning = true;
       ready = true;
       unregister?.changed();
       await unregister?.resumeHomeInputs();
       console.log(`✅ Scanning active on device ${deviceIndex} - waiting for broadcasts...`);
-      
+      return true;
     } catch (error) {
       console.error(`❌ Sensor setup failed on device ${deviceIndex}:`, error.message);
       console.log(`💡 ANT+ scanning disabled on device ${deviceIndex} due to initialization failure`);
+      return scanning;
     }
   }
 

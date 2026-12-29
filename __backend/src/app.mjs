@@ -480,7 +480,7 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { controlsOn, createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
-import { createDeviceCommands, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
+import { createDeviceCommands, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
@@ -954,7 +954,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       return scope;
     },
   });
-  const stationOptions = createStationOptions({ reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
+  const hardwareNames = createHardwareNames({ reports: deviceReports, dataService, logger: rootLogger.child({ module: 'hardware-names' }) });
+  const stationOptions = createStationOptions({ reports: deviceReports, names: hardwareNames, pairs: screenPairs, screens: deviceScreens,
     recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) });
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
@@ -5373,7 +5374,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // (composition: deviceRegistry). The admin page and the phone's Devices tab read it.
   const readScreen = (deviceId) => deviceLivenessService.getLastSnapshot(deviceId);
   const readNow = (deviceId) => nowOn(deviceLivenessService.activityService, deviceId);
-  const deviceCommands = createDeviceCommands({ reports: deviceReports, configService,
+  const deviceCommands = createDeviceCommands({ reports: deviceReports, names: hardwareNames, configService,
     readHeld: (deviceId) => heldOn(deviceLivenessService.activityService, deviceScreens.addressOf(deviceId)),
     readControls: (deviceId) => controlsOn(deviceLivenessService.activityService, deviceId), sessions: sessionControlService,
     android: () => deviceRemoteAdministrationService, logger: rootLogger.child({ module: 'device-commands' }) });
@@ -6134,6 +6135,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},
     kioskCooldowns:kioskCooldownService,
+    hardwareNames,
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
     starterLibraryRouter: starterLibrary?.createAdminRouter({

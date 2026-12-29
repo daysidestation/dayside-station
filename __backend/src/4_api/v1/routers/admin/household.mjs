@@ -20,6 +20,8 @@
  * - GET    /devices/:deviceId  - Read a single device
  * - PUT    /devices/:deviceId  - Update a device
  * - DELETE /devices/:deviceId  - Remove a device
+ * - GET    /hardware-names     - Equipment attached to each station, with the household's names
+ * - PUT    /hardware-names     - Name one piece of equipment (host, key, name); an empty name takes it away
  */
 import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
@@ -30,11 +32,12 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  * @param {Object} config
  * @param {Object} config.householdAdminService - Injected HouseholdAdminService (from the
  *   composition root). Owns all persistence + business rules.
+ * @param {Object} [config.hardwareNames] - What the household calls its stations' equipment (HardwareNames)
  * @param {Object} [config.logger=console] - Logger instance
  * @returns {express.Router}
  */
 export function createAdminHouseholdRouter(config) {
-  const { householdAdminService: service, shutdownDiagnostics, kioskCooldowns, logger = console } = config;
+  const { householdAdminService: service, shutdownDiagnostics, kioskCooldowns, hardwareNames, logger = console } = config;
   if (!service) {
     throw new Error('createAdminHouseholdRouter requires an injected householdAdminService');
   }
@@ -130,6 +133,14 @@ export function createAdminHouseholdRouter(config) {
     const { id } = service.deleteDevice(req.params.deviceId);
     res.json({ ok: true, id });
   }));
+
+  const names = handler => asyncHandler((req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!hardwareNames) return res.status(503).json({ error: 'HARDWARE_NAMES_UNAVAILABLE' });
+    return res.json(handler(req));
+  });
+  router.get('/hardware-names', names(req => hardwareNames.stations(req.householdId)));
+  router.put('/hardware-names', names(req => hardwareNames.rename(req.householdId, req.body ?? {})));
 
   router.use(errorHandlerMiddleware({ shape: 'string' }));
 

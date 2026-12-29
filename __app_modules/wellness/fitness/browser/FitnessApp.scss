@@ -54,6 +54,7 @@
   }
 
   .screen-app {
+    position: relative; // Holds the hardware notice.
     height: 100%;
     overflow: hidden;
     display: flex;
