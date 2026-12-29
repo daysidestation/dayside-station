@@ -21,7 +21,7 @@ beforeAll(async () => {
     + require('sass').compile(join(here, 'HardwareManager.scss')).css;
   browser = await require('playwright').chromium.launch();
 }, 60_000);
-afterAll(() => browser?.close());
+afterAll(() => browser?.close(), 60_000); // slow on a busy machine, like the start
 afterEach(cleanup);
 
 async function draw(name, options, extra, size = { width: 1371, height: 771 }, change) {

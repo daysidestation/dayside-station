@@ -317,8 +317,8 @@ export class ANTPlusManager {
       return;
     }
     
-    // Set up scanning for each device
-    for (const [deviceIndex, device] of this.devices) {
+    // All at once, because a stick that does not answer takes five seconds to give up on.
+    await Promise.all([...this.devices].map(async ([deviceIndex, device]) => {
       try {
         console.log(`🔗 Setting up scanning on ANT+ device ${deviceIndex}...`);
         const scanning = await this.setupSensorScanning(device, deviceIndex);
@@ -330,7 +330,7 @@ export class ANTPlusManager {
       } catch (error) {
         console.error(`❌ Failed to setup scanning on device ${deviceIndex}:`, error.message);
       }
-    }
+    }));
   }
 
   /** Returns whether the stick is scanning, whatever else went wrong. */
@@ -356,7 +356,9 @@ export class ANTPlusManager {
         device.once?.('disconnect', release);
       }
       const node = usbNode(device.device);
-      if (node && this.stopHealth) this.radios.set(deviceIndex, radio(node, channel, device));
+      // Kept here because another stick can have this place by the time the scanner answers.
+      const own = node && this.stopHealth ? radio(node, channel, device) : null;
+      if (own) this.radios.set(deviceIndex, own);
       channel.on('detect', detect);
       channel.on('data', (profile, deviceId, data) => handleData(profile, deviceId, data));
 
@@ -383,7 +385,7 @@ export class ANTPlusManager {
       
       // Start scanning (indefinitely)
       const started = await channel.startScanner();
-      this.radios.get(deviceIndex)?.start(started);
+      own?.start(started);
       if (started === false) throw new Error('ANT+ scanner did not start');
       scanning = true;
       ready = true;

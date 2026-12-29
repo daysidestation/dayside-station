@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { attachRadio, dropUnplugged, openStick, publishRadios, radio, takeRequest } from '../../../__app_modules/wellness/fitness/services/fitness-controller/src/radioHealth.mjs'
-import { serialDevice } from '../../../__app_modules/wellness/fitness/services/fitness-controller/src/serialDevice.mjs'
+import { serialDevice, writeSerial } from '../../../__app_modules/wellness/fitness/services/fitness-controller/src/serialDevice.mjs'
 import { hardwareCommands } from '../../../__platforms/linux/terminal/hardwareCommands.mjs'
 
 it('counts gaps before deduplication and drops sticky measurements and source identifiers', () => {
@@ -105,19 +105,30 @@ it('checks fresh evidence and refuses recovery on a stale revision or without lo
   expect(recover.mock.calls).toEqual([[{ check: true }]])
 })
 
-it('waits for a plugged-in stick to be opened before a check is done', async () => {
-  vi.useFakeTimers()
-  try {
-    let reads = 0
-    const slot = reason => [{ id: 'a', presence: 'present', reason, actions: ['check'] }]
-    const read = async () => ({ revision: 'boot.' + ++reads, ageMs: 0, slots: slot(reads < 5 ? 'not_open' : null) })
-    const answer = hardwareCommands('release', read, vi.fn())['hardware-check']({ revision: 'boot.0' })
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(await answer).toEqual({ state: 'verified', revision: 'boot.5' })
-    const stuck = hardwareCommands('release', async () => ({ revision: 'boot.9', ageMs: 0, slots: slot('not_open') }), vi.fn())['hardware-check']({ revision: 'boot.0' })
-    await vi.advanceTimersByTimeAsync(27_000)
-    expect(await stuck).toEqual({ state: 'failed', reason: 'not_open', revision: 'boot.9' })
-  } finally { vi.useRealTimers() }
+it.each([
+  ['starts scanning', { function: 'scanning', reason: null }, { state: 'verified', revision: 'boot.8' }],
+  ['is closed again', { function: 'unknown', reason: 'not_open' }, { state: 'failed', reason: 'not_open' }],
+  ['is deaf', { function: 'failed', reason: 'scan_failed' }, { state: 'failed', reason: 'not_open' }],
+])('checks a stick until it %s', async (_, end, answer) => {
+  // Opening takes seconds, and meanwhile the collector cannot tell how it goes.
+  const steps = [...Array(3).fill({ function: 'unknown', reason: 'not_open' }),
+    ...Array(4).fill({ function: 'unknown', reason: 'scanner_status_unknown', binding: 'open' }), end]
+  let reads = 0, time = 0
+  const read = async () => {
+    const step = steps[Math.min(reads++, steps.length - 1)]
+    return { revision: 'boot.' + reads, ageMs: 0, roles: [{ id: 'radio', kind: 'ant-receiver' }, { id: 'tv', kind: 'serial' }],
+      slots: [{ id: 'a', role: 'radio', presence: 'present', ...step },
+        { id: 'gone', role: 'radio', presence: 'missing', function: 'unknown', reason: 'disconnected' },
+        { id: 'b', role: 'tv', presence: 'present', function: 'unknown', reason: 'reply_unknown' }] }
+  }
+  const commands = hardwareCommands('release', read, vi.fn(), { sleep: async ms => { time += ms }, now: () => time })
+  expect(await commands['hardware-check']({ revision: 'boot.0' })).toMatchObject(answer)
+  expect(time).toBeLessThan(28_000) // the station waits 30 s
+})
+
+it('does not call a check good when the collector has stopped', async () => {
+  const read = async () => ({ revision: 'boot.2', ageMs: 60_000, roles: [], slots: [] })
+  expect(await hardwareCommands('release', read, vi.fn())['hardware-check']({ revision: 'boot.1' })).toEqual({ state: 'unknown' })
 })
 
 // Behaves like the driver and the USB library where it matters: a stick that
@@ -236,9 +247,48 @@ it('takes each request once, and none from before the process or before it is re
 })
 
 it('finds the TV adapter again when its port or number changed', () => {
-  const io = (paths, ids) => ({ exists: p => paths.includes(p), list: () => ids })
+  const io = (paths, ids) => ({ usable: p => paths.includes(p), list: () => ids })
   expect(serialDevice('/dev/ttyUSB0', io(['/dev/ttyUSB0'], ['x', 'y']))).toBe('/dev/ttyUSB0')
   expect(serialDevice('/dev/serial/by-path/old', io([], ['usb-adapter']))).toBe('/dev/serial/by-id/usb-adapter')
   expect(serialDevice('/dev/ttyUSB0', io([], ['x', 'y']))).toBe('/dev/ttyUSB0')
-  expect(serialDevice('/dev/ttyUSB0', { exists: () => false, list: () => { throw new Error('ENOENT') } })).toBe('/dev/ttyUSB0')
+  expect(serialDevice('/dev/ttyUSB0', { usable: () => false, list: () => { throw new Error('ENOENT') } })).toBe('/dev/ttyUSB0')
+})
+
+it('sends a TV command to a device only, and never makes a file', async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'serial-')), 'ttyUSB0')
+  const none = { list: () => [] }
+  await expect(writeSerial(Buffer.from('on'), serialDevice(file, none))).rejects.toThrow('ENOENT')
+  await expect(access(file)).rejects.toThrow('ENOENT')
+  // One that an earlier version left behind is neither chosen nor written to.
+  await writeFile(file, 'old')
+  expect(serialDevice(file, { list: () => ['adapter'] })).toBe('/dev/serial/by-id/adapter')
+  await expect(writeSerial(Buffer.from('on'), serialDevice(file, none))).rejects.toThrow('not a serial port')
+  expect(await readFile(file, 'utf8')).toBe('old')
+  expect(serialDevice('/dev/null')).toBe('/dev/null')
+  await writeSerial(Buffer.from('on'), '/dev/null')
+})
+
+it('opens each stick once when the watcher asks for them during startup', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const b = bench(), dir = await mkdtemp(join(tmpdir(), 'start-')), file = join(dir, 'attach.json')
+  const own = [b.stick(1), b.stick(2)], late = b.stick(3)
+  b.list.push(...own.map(device => ({ device, inUse: false })))
+  let ready = false
+  const stop = publishRadios(join(dir, 'ant.json'), new Map(), stick =>
+    b.attach([...own, late].find(raw => b.node(raw) === stick.node)), null, { ready: () => ready, every: 5 })
+  const ask = () => writeFile(file, JSON.stringify({ time: Date.now(), sticks: [...own, late].map(raw => ({ node: b.node(raw) })) }))
+  await ask()
+  for (const index of [0, 1]) {
+    const device = await openStick(b.Device, b.list, index)
+    await new Promise(resolve => setTimeout(resolve, 15)) // several passes of the bridge
+    b.devices.set(index, device)
+  }
+  expect(b.opens).toEqual(own)
+  ready = true
+  await vi.waitFor(() => expect(b.devices.size).toBe(3))
+  await ask()
+  await vi.waitFor(() => expect(access(file)).rejects.toThrow('ENOENT'))
+  expect(b.opens).toEqual([...own, late])
+  stop()
+  warn.mockRestore()
 })

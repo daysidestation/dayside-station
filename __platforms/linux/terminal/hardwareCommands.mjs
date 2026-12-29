@@ -1,5 +1,5 @@
 import { createConnection } from 'node:net'
-import { setTimeout as sleep } from 'node:timers/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { readHardware } from './hardware.mjs'
 
 function request(params) {
@@ -23,7 +23,7 @@ function request(params) {
   })
 }
 
-export function hardwareCommands(release, read = readHardware, recover = request) {
+export function hardwareCommands(release, read = readHardware, recover = request, { sleep = delay, now = Date.now } = {}) {
   return {
     async 'hardware-check'({ slot, revision }) {
       const current = await read({ release })
@@ -31,15 +31,18 @@ export function hardwareCommands(release, read = readHardware, recover = request
       // A check may open a stick that is plugged in but idle, so tell the
       // collector and give the watcher time to do it.
       await recover({ check: true })
-      const idle = s => s.presence === 'present' && ['not_open', 'deleted_handle'].includes(s.reason)
-      const until = Date.now() + 25000
+      // While one is opening its state is not known yet, so only scanning counts.
+      const waiting = ({ roles = [], slots }) => slots.some(s => s.presence === 'present' && s.function !== 'scanning'
+        && roles.some(r => r.id === s.role && r.kind === 'ant-receiver'))
+      const until = now() + 25000
       let next = current.revision !== revision && current.ageMs < 30000 ? current : await read({ release, check: true })
-      while (next?.slots.some(idle) && Date.now() < until) {
+      while (next && waiting(next) && now() < until) {
         await sleep(1000)
         next = await read({ release }) ?? next
       }
-      if (next?.slots.some(idle)) return { state: 'failed', reason: 'not_open', revision: next.revision }
-      return next && next.revision !== revision ? { state: 'verified', revision: next.revision } : { state: 'unknown' }
+      if (!next || next.ageMs >= 30000) return { state: 'unknown' }
+      if (waiting(next)) return { state: 'failed', reason: 'not_open', revision: next.revision }
+      return next.revision !== revision ? { state: 'verified', revision: next.revision } : { state: 'unknown' }
     },
     async 'hardware-recover'({ slot, revision }) {
       const current = await read({ release })

@@ -10,11 +10,18 @@ Name it in Admin, Devices, **Station equipment**. What has no name comes first. 
 | Equipment | Key |
 | --- | --- |
 | USB | `usb:<vendor>:<product>`, then `:` and the first 12 hex digits of the serial number's SHA-256 when it has one |
-| Television or monitor | `display:<connector>` |
-| USB hub | `hub:<port chain>` |
+| Television or monitor | `display:<maker>-<product>` such as `display:ABC-0001`, from what the display reports. Then `:` and the same kind of hash of its serial number, written as a decimal number, when it has one. `display:<connector>` when it reports nothing |
+| USB hub | As USB. The two halves of a USB 3 hub have one key |
 
-Two connected devices with the same key each get `@<port chain>` at the end, and `keyShared: true`. Their names then
-belong to the ports. The server drops a key in any other form, so a raw serial number is neither kept nor shown. An
+| `keyBasis` | What the key says |
+| --- | --- |
+| `id` | This very piece, by a hash of its serial number |
+| `model` | The model only. It reports no serial number |
+| `place` | Where it is: two alike are connected, or a display reports nothing |
+
+Two connected devices with the same key, even with the same serial number, each get `@<port chain>` at the end (a
+display `@<card>-<connector>`), `keyShared: true` and the basis `place`. Neither can be told from the other, so their
+names then belong to the ports. The server drops a key in any other form, so a raw serial number is neither kept nor shown. An
 older station sends no keys, and its equipment keeps its labels.
 
 ## Which name is shown

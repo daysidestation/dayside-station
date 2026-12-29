@@ -87,11 +87,14 @@ export function parseDeviceReport(raw) {
 // arbitrary nested values, biometric samples or selectors from the build.
 export const hardwareId = value => typeof value === 'string' && /^[a-z0-9_.:-]{1,100}$/i.test(value);
 export const hardwareRevision = value => hardwareId(value) && /^[-a-z0-9_:]+\.\d{1,15}$/i.test(value);
-// What a piece of equipment is, whichever port it is in. Only a short hash of a serial fits, never the serial.
+// What a piece of equipment is, wherever it is plugged in. Only a short hash of a serial fits, never the serial.
 export const hardwareKey = value => typeof value === 'string'
-  && /^(?:usb:[0-9a-f]{4}:[0-9a-f]{4}(?::[0-9a-f]{12})?|(?:display|hub):[\w.:-]{1,64})(?:@[\w.:-]{1,64})?$/.test(value);
-// Older boxes send neither field.
-const identity = row => (hardwareKey(row.key) ? { key: row.key, ...(row.keyShared === true && { keyShared: true }) } : {});
+  && /^(?:usb:[0-9a-f]{4}:[0-9a-f]{4}(?::[0-9a-f]{12})?|display:(?:[A-Z]{3}-[0-9a-f]{4}(?::[0-9a-f]{12})?|[\w.-]{1,64}))(?:@[\w.:-]{1,64})?$/.test(value);
+// How well the key identifies: by a serial, only by model, or only by where it is plugged in.
+export const HARDWARE_KEY_BASES = ['id', 'model', 'place'];
+// Older boxes send none of these.
+const identity = row => (hardwareKey(row.key) ? { key: row.key, ...(row.keyShared === true && { keyShared: true }),
+  ...(HARDWARE_KEY_BASES.includes(row.keyBasis) && { keyBasis: row.keyBasis }) } : {});
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const title = value => typeof value === 'string' && value.length <= 160 && !/[\x00-\x1f]/.test(value) ? value : null;
 const signal = value => Number.isFinite(value) && value >= -130 && value < 0 ? value : null;

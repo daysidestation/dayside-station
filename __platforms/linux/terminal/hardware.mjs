@@ -35,8 +35,8 @@ async function snapshot(file, build, now) {
     if (release !== build || schema !== 'hardware.v1' || typeof revision !== 'string'
         || !/^[a-z0-9-]{1,80}\.\d{1,15}$/.test(revision)) return
     const roles = rows(raw.roles, 64, 'id kind label expected usable state')
-    const slots = rows(raw.slots, 128, 'id key keyShared role label location lastLocation portId lastPortId model condition presence binding function reason power nextRetryAt lastGoodAt lastChangedAt actions rssiDbm lastPacketAgeMs')
-    const topology = rows(raw.topology, 512, 'id key keyShared parent label kind state location port ports driver sameHubAs condition')
+    const slots = rows(raw.slots, 128, 'id key keyShared keyBasis role label location lastLocation portId lastPortId model condition presence binding function reason power nextRetryAt lastGoodAt lastChangedAt actions rssiDbm lastPacketAgeMs')
+    const topology = rows(raw.topology, 512, 'id key keyShared keyBasis parent label kind state location port ports driver sameHubAs condition')
     const ids = new Set(slots.map(s => s.id))
     const knownSlot = item => typeof item.slot === 'string' && ids.has(item.slot)
     const history = rows(raw.history, 8192, 'slot at packets gaps maxGapMs rssiDbm invalid frozen accepted').filter(knownSlot)
