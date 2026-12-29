@@ -243,6 +243,35 @@ describe('curateSchoolWork', () => {
   });
 });
 
+describe('J16-E: only the listed WorkItem fields pass', () => {
+  const FIELDS = ['at', 'groupKey', 'imageUrl', 'kind', 'learnerId', 'learnerName', 'studyDay', 'subject', 'subtitle', 'title', 'verb', 'weight'];
+  const scored = overrides => item({ score: 72, percent: 72, detail: { correct: 3 }, ...overrides });
+
+  it('leaves an added score out of both lists, and out of the deduped week', () => {
+    const items = [scored(), scored({ at: '2026-03-23T11:00:00.000Z' })];
+    const day = curateSchoolWork(items, DATES)['2026-03-23'];
+    expect(day.school).toHaveLength(1);
+    expect(day.schoolAll).toHaveLength(2);
+    for (const row of [...day.school, ...day.schoolAll, ...dedupeWorkItems(items)]) {
+      expect(Object.keys(row).sort()).toEqual(FIELDS);
+    }
+  });
+
+  it('keeps siblings apart on one groupKey, stops at the last date and accepts frozen input', () => {
+    const items = deepFreeze([
+      scored(),
+      scored({ learnerId: 'kid-b', learnerName: 'Kid B' }),
+      scored({ studyDay: '2026-03-30', groupKey: 'course:c2' }), // the exclusive end School was asked for
+    ]);
+    const result = curateSchoolWork(items, DATES);
+    expect(Object.keys(result)).toEqual(DATES);
+    const { school, schoolAll } = result['2026-03-23'];
+    expect(school.map(row => [row.learnerId, row.weight, row.subtitle])).toEqual([['kid-a', 1, null], ['kid-b', 1, null]]);
+    expect(schoolAll).toHaveLength(2);
+    expect(JSON.stringify(result)).not.toMatch(/score|percent|correct|course:c2/);
+  });
+});
+
 describe('dedupeWorkItems', () => {
   it('returns one item per groupKey carrying the group total weight', () => {
     const result = dedupeWorkItems([

@@ -39,7 +39,11 @@ async function start() {
     image.alt = words.textContent = caption;
     figure.append(image, words);
     at('photos').append(figure);
-    image.src = 'data:image/png;base64,' + (await client.request('albums.photo', place.album, { id })).png;
+    // A link may cover the album without its photos. The caption then stands alone.
+    try { image.src = 'data:image/png;base64,' + (await client.request('albums.photo', place.album, { id })).png; } catch (error) {
+      if (error.code !== 'forbidden') throw error;
+      image.remove();
+    }
   }
 }
-start().catch(error => { at('title').textContent = 'Shared album'; at('note').textContent = WORDS[error.code] ?? 'Something went wrong. Try the link again.'; });
+start().catch(error => { at('photos').replaceChildren(); at('title').textContent = document.title = 'Shared album'; at('note').textContent = WORDS[error.code] ?? 'Something went wrong. Try the link again.'; });

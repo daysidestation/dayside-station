@@ -10,6 +10,7 @@ import { Transports } from '../../../connectivity/server/public.mjs';
 import { GuestClient, randomId, secretKey } from '../../../connectivity/portable/public.mjs';
 import { fileStore, relaySigner } from '../../../connectivity/services/relay/public.mjs';
 import { Sharing } from '../../server/public.mjs';
+import { albumOperations } from './albums.mjs';
 
 const { HOME_NAME: installation, DATA_DIR: folder, CONTROL_PORT = '0' } = process.env;
 mkdirSync(folder, { recursive: true });
@@ -24,12 +25,7 @@ const sharing = new Sharing({ digest: secretKey, createId: () => randomId(), aud
 const transports = new Transports({ installation, signer, sessions: sharing.sessions, access: sharing.access, logger: { warn: log, error: log },
   operations: new Map(Object.entries({
     'calendar.upcoming': { run: async ({ resource }) => calendar()[resource] ?? [] },
-    'albums.view': { run: async ({ resource }) => albums()[resource] ?? null },
-    'albums.photo': { run: async ({ resource, input }) => {
-      const photo = albums()[resource]?.photos.find(row => row.id === input?.id);
-      if (!photo) throw Object.assign(new Error('forbidden'), { code: 'forbidden' });
-      return { png: photo.png };
-    } },
+    ...albumOperations(albums),
   })) });
 setInterval(() => void transports.gateway.sweep(), 250).unref();
 const dial = url => handlers => {

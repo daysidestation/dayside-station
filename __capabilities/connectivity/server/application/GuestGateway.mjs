@@ -17,17 +17,19 @@ const codeOf = error => ['bad_message', 'too_large', 'replayed', 'expired', 'unk
 
 export class GuestGateway {
   #outcomes = new Map(); #streams = new Map(); #busy = new Map(); #ended = new Set();
+  #asking = new Set(); // messages being answered whose guest is still connected
 
   constructor({ installation, signer, sessions, access, operations, send, onSessionEnd = () => {}, logger = null, now = Date.now, limits = {} }) {
     Object.assign(this, { installation, signer, sessions, access, operations, send, onSessionEnd, logger, now, limits: { ...LIMITS, ...limits } });
   }
 
   async receive(m) {
-    if (m.type === 'gone') return this.#endWhere(row => row.via === m.via);
+    if (m.type === 'gone') return this.#hangUp(via => via === m.via);
     if (m.type === 'credit') { const row = this.#stream(m); if (row) this.#credit(row, m.add); return; }
     if (m.type === 'unsubscribe') { const row = this.#stream(m); if (row) this.#end(row); return; }
     if (m.type === 'cancel') { const row = [...this.#outcomes.values()].find(one => one.id === m.id && one.via === m.via); row?.abort.abort(); return; }
-    await this.#ask(m);
+    this.#asking.add(m);
+    try { await this.#ask(m); } finally { this.#asking.delete(m); }
   }
 
   /** Ends a session everywhere now: its streams close and nothing in flight is delivered. */
@@ -43,12 +45,18 @@ export class GuestGateway {
     for (const id of new Set([...this.#streams.values()].map(row => row.session))) if (!await this.#session(id)) this.revoke(id);
   }
   /** A relay was lost. Its guests subscribe again when it returns. `via` limits this to one of several. */
-  disconnected(via = '') { this.#endWhere(row => row.via.startsWith(via), null); }
+  disconnected(via = '') { this.#hangUp(one => one.startsWith(via)); }
+  /** Streams end, and an answer still being signed is not sent. The guest can ask for it again. */
+  #hangUp(match) {
+    for (const m of [...this.#asking]) if (match(m.via)) this.#asking.delete(m);
+    this.#endWhere(row => match(row.via));
+  }
 
   async #session(id) {
     const session = this.#ended.has(id) ? null : await this.sessions.find(id);
-    return session && this.now() < session.expiresAt && !this.#ended.has(id) ? session : null;
+    return session && this.#live(id, session) ? session : null;
   }
+  #live(id, session) { return this.now() < session.expiresAt && !this.#ended.has(id); }
   #stream(m) { const row = this.#streams.get(m.via + ' ' + m.id); return row ?? null; }
 
   async #ask(m) {
@@ -71,9 +79,8 @@ export class GuestGateway {
       // The same request again gets the same answer. The same ID with other content is refused.
       if (prior) {
         if (prior.text !== text || m.type === 'subscribe' && !this.#stream(m)) throw refuse('replayed');
-        const answer = await prior.answer;
-        if (m.operation !== OPEN && !await this.#session(m.session)) throw refuse('session_invalid');
-        return this.#respond(m, answer);
+        await this.#respond(m, await prior.answer);
+        return;
       }
       const row = { id: m.id, via: m.via, text, done: false, abort: new AbortController(), keepUntil: m.deadline + 2 * this.limits.skewMs };
       const busy = this.#busy.get(m.session) ?? 0;
@@ -85,8 +92,10 @@ export class GuestGateway {
         if (left) this.#busy.set(m.session, left); else this.#busy.delete(m.session);
       });
       this.#outcomes.set(key, row);
-      await this.#respond(m, await row.answer);
-      if (m.type === 'subscribe') this.#begin(m);
+      const accepted = await this.#respond(m, await row.answer);
+      if (m.type !== 'subscribe') return;
+      if (accepted) this.#begin(m);
+      else { const stream = this.#stream(m); if (stream) await this.#end(stream); }
     } catch (error) {
       await this.#respond(m, { ok: false, code: error.code === 'proof_invalid' ? 'session_invalid' : codeOf(error) });
     }
@@ -98,7 +107,7 @@ export class GuestGateway {
         : m.type === 'subscribe' ? await this.#subscribe(m, input) : await this.#run(m, input, signal);
       const body = JSON.stringify(output ?? null);
       if (!bodyFits(body)) throw refuse('too_large');
-      return { ok: true, body };
+      return { ok: true, body, session: m.operation === OPEN ? output.session : m.session };
     } catch (error) {
       if (codeOf(error) === 'internal') this.logger?.error?.('connectivity.guest.failed', { operation: m.operation });
       return { ok: false, code: codeOf(error) };
@@ -161,11 +170,12 @@ export class GuestGateway {
       while (row.started && row.credit > 0 && row.waiting.length && this.#streams.get(row.key) === row) {
         const { m, input, value } = row.waiting.shift();
         row.credit -= 1;
-        const { project } = await this.#allowed(m, input);
+        const { session, project } = await this.#allowed(m, input);
         const body = JSON.stringify(project(value) ?? null);
         if (!bodyFits(body)) throw refuse('too_large');
         const event = { type: 'event', id: row.id, seq: ++row.seq, body };
         const sig = await this.signer.sign(signed.event(this.installation, event));
+        if (!this.#live(row.session, session)) throw refuse('session_invalid');
         if (this.#streams.get(row.key) === row) this.send({ ...event, sig, via: row.via });
       }
     }).catch(error => this.#end(row, codeOf(error)));
@@ -181,8 +191,20 @@ export class GuestGateway {
   }
   #endWhere(match, code = null) { for (const row of [...this.#streams.values()]) if (match(row)) void this.#end(row, code); }
 
-  async #respond(m, { ok, code, body }) {
+  /**
+   * Signs and sends one answer. Signing takes time, so a success is checked again before it leaves:
+   * its session must still be live and a stream must still be open. Returns whether a success was sent.
+   */
+  async #respond(m, { ok, code, body, session: id }) {
     const answer = { type: 'response', id: m.id, ok, ...(code && { code }), ...(body !== undefined && { body }) };
-    this.send({ ...answer, sig: await this.signer.sign(signed.response(this.installation, answer)), via: m.via });
+    const sig = await this.signer.sign(signed.response(this.installation, answer));
+    if (ok) {
+      const session = await this.#session(id);
+      if (!session || !this.#live(id, session)) return this.#respond(m, { ok: false, code: 'session_invalid' });
+      if (m.type === 'subscribe' && !this.#stream(m)) return this.#respond(m, { ok: false, code: 'canceled' });
+    }
+    if (!this.#asking.has(m)) return false;
+    this.send({ ...answer, sig, via: m.via });
+    return ok;
   }
 }
