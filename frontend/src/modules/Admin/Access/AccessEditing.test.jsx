@@ -13,7 +13,7 @@ import AccessNotFound from './AccessNotFound.jsx';
 import { NewRolePage, useRoleDraft } from './RoleEditing.jsx';
 import { summarize } from './ChangeReview.jsx';
 import { lockOf } from './accessLock.js';
-import { fixtureModel, policyInOff, policyNow, previewFixture, resetFixtures, setOlderServer } from './accessFixtures.js';
+import { fixtureCatalog, fixtureModel, policyInOff, policyNow, previewFixture, resetFixtures, setOlderServer } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAccess, inAdmin, policyServer } from './accessTestKit.jsx';
 
 const POLICY = '=api/v1/admin/access';
@@ -298,12 +298,17 @@ it('narrows a pattern to reads, drops one, and keeps what a parent role gives ti
   await click(screen.getByRole('button', { name: 'Stop holding fitness.* (read)' }));
   expect(within(screen.getByRole('group', { name: 'Holds' })).getByText(/Nothing yet/)).toBeTruthy();
   cleanup();
-  role('helper');
-  await edit();
-  filter('school.items.read');
-  expect(tick('school.items.read').checked).toBe(true);
-  expect(tick('school.items.read').disabled).toBe(true);
-  expect(tick('school.items.read').closest('li').textContent).toMatch(/from Member/);
+  const catalog = { ...fixtureCatalog(), roleCatalogVersion: 'mounted' };
+  const policy = policyNow({ roleCatalogVersion: catalog.roleCatalogVersion, roleCatalogSize: catalog.permissions.length });
+  const helper = policy.roles.find(row => row.id === 'helper');
+  policy.roles.find(row => row.id === 'member').asParent = helper.inherited.map(entry => entry.action);
+  whole('/admin/access/role/helper?edit=1', { [POLICY]: policy, [POLICY + '/catalog']: catalog });
+  const search = await screen.findByRole('searchbox', { name: 'Filter actions' });
+  fireEvent.change(search, { target: { value: 'school.items.read' } });
+  const inherited = within(search.closest('.access-tree')).getByRole('checkbox', { name: 'school.items.read' });
+  expect(inherited.checked).toBe(true);
+  expect(inherited.disabled).toBe(true);
+  expect(inherited.closest('li').textContent).toMatch(/From Member/);
 });
 
 it('says once, beside what the role holds, which named permissions it may no longer name, with one way out, and names what a tick on an app will write', async () => {

@@ -136,7 +136,7 @@ it('requires refusal at dispatch as well as detection by the inventory', () => {
 
 it('requires both the Admin controls and decisions that enforce their scope', () => {
   for (const check of ['targetSelection', 'enrolledPhones', 'missingTarget', 'groupChange',
-    'workloadReview', 'agentRevocation', 'contentLimits']) {
+    'workloadReview', 'agentRevocation', 'serviceRevocation', 'deviceRevocation', 'workloadKinds', 'contentLimits']) {
     const row = evidence();
     delete row.observations.checks[check];
     expect(assessRelease(row), check).toEqual({ ready: false, failures: ['observations'], summary: null });
@@ -144,7 +144,7 @@ it('requires both the Admin controls and decisions that enforce their scope', ()
 });
 
 // Each of these can be deleted, fail or be skipped while the rest stays green.
-it.each(['staleEdit', 'failedSave', 'policyRestore', 'roleRetirement', 'selfElevation', 'ownerAuthority',
+it.each(['serviceRevocation', 'deviceRevocation', 'workloadKinds', 'staleEdit', 'failedSave', 'policyRestore', 'roleRetirement', 'selfElevation', 'ownerAuthority',
   'lastOwner', 'futureGrants', 'assumption', 'metrics', 'tokenForwarding',
   'effectsNotMethod', 'onePolicyWriter', 'throwingLogRefuses', 'rejectingLogRefuses',
   'undeclaredJob', 'undeclaredTopic', 'undeclaredCommand', 'undeclaredSocket', 'undeclaredPage', 'nfcUpgrade', 'limitedNfcAgent', 'exampleRedaction', 'credentialExamples', 'generatedFiles', 'deniedEverywhere', 'limitedAgent', 'undecidedStub'])('is not ready without a pass for %s', id => {

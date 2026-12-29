@@ -29,6 +29,7 @@ function longRoleTree({ model, tree, policy }) {
   const rows = Array.from({ length: 15 }, (_, i) => ({
     id: services ? services[i] + '.read' : 'tags.queue.' + i, label: 'Queue ' + i,
     serviceId: services ? services[i] : 'tags', group: 'services', scope: 'household', roles: [], extra: 0,
+    conditions: { callerKinds: ['account'] },
   }));
   tree.permissions.push(...rows);
   tree.groups.find(group => group.id === 'services').permissions += rows.length;
