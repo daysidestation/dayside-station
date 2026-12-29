@@ -2,21 +2,70 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ISchoolRead } from '../application/ports/ISchoolRead.mjs';
 
 export class SchoolRead extends ISchoolRead {
-  constructor({ householdId, directory, completion, studyDay }) {
+  constructor({ householdId, directory, completion, studyDay, getTeacherToday, getTeachers, learnerOversight, appointments }) {
     super();
-    Object.assign(this, { householdId, directory, completion, studyDay });
+    Object.assign(this, { householdId, directory, completion, studyDay, getTeacherToday, getTeachers, learnerOversight, appointments });
+  }
+
+  async learners(householdId) {
+    if (!householdId || householdId !== this.householdId) throw new InfrastructureError('School household mismatch');
+    return this.directory ? this.directory.listLearners() : [];
+  }
+
+  async progress(learnerId, day, today) {
+    // Today must use the live projection. Replay would change the verdict.
+    const result = await this.completion?.execute(day === today ? { learnerId } : { learnerId, studyDay: day });
+    return result?.learnerId === learnerId && result.studyDate === day ? result : null;
   }
 
   async today({ householdId, now }) {
-    if (!householdId || householdId !== this.householdId) throw new InfrastructureError('School household mismatch');
+    const learners = await this.learners(householdId);
     const studyDay = this.studyDay(now);
-    const learners = this.directory ? await this.directory.listLearners() : [];
+    const digest = learners.length ? await this.getTeacherToday?.execute({ version: 'v2' }) : null;
     const roster = await Promise.all(learners.map(async ({ id, name }) => {
-      const day = await this.completion?.execute({ learnerId: id });
-      // A read straddling rollover must never show another day's progress.
-      const state = day?.learnerId === id && day.studyDate === studyDay ? day.state : null;
-      return { name: name || id, state };
+      const progress = await this.progress(id, studyDay, studyDay);
+      const row = digest?.studyDay === studyDay ? digest.learners.find(item => item.learnerId === id) : null;
+      const subjects = progress?.sections?.filter(section => section.state === 'obligated')
+        .map(section => section.subject).filter(Boolean) ?? [];
+      return {
+        id, name: name || id, state: progress?.state ?? null, subjects,
+        reviewCount: row?.pendingReview ?? null,
+        stuck: (row?.attention ?? []).filter(item => item.learnerId === id)
+          .map(item => ({ sessionId: item.sessionId, title: item.unitTitle || 'a lesson' })),
+      };
     }));
-    return { studyDay, roster };
+    const appointments = await this.appointments?.({ householdId, days: [studyDay] }) ?? null;
+    return { studyDay, roster, appointments };
+  }
+
+  async person({ householdId, participantId, studyDay, days, now }) {
+    const learners = await this.learners(householdId);
+    if (!learners.some(row => row.id === participantId)) return null;
+    const today = this.studyDay(now);
+    const learnerId = participantId;
+    const [record, teachers, appointments, week] = await Promise.all([
+      this.learnerOversight?.(learnerId),
+      this.getTeachers?.execute(),
+      this.appointments?.({ householdId, learnerId, days }),
+      Promise.all(days.map(async day => ({
+        day, state: (await this.progress(learnerId, day, today))?.state ?? null,
+      }))),
+    ]);
+    if (record && record.learnerId !== learnerId) throw new InfrastructureError('School learner mismatch');
+    const names = new Map(teachers?.teachers.map(row => [row.id, row.name]));
+    const entry = (at, by, text) => ({
+      day: at && Number.isFinite(Date.parse(at)) ? this.studyDay(Date.parse(at)) : null,
+      by: names.get(by) ?? 'Teacher', text,
+    });
+    const feedback = record?.feedback.map(({ gradedAt, gradedBy, note, verdict }) =>
+      entry(gradedAt, gradedBy, note || ('Marked ' + verdict))) ?? null;
+    const interventions = (record?.attestations ?? []).map(({ at, attestedBy, reason }) =>
+      entry(at, attestedBy, reason || 'Confirmed work'));
+    for (const change of record?.assignments ?? []) {
+      interventions.push(entry(change.at, change.by, 'Updated enrollment to ' + change.count + (change.count === 1 ? ' course' : ' courses')));
+    }
+    interventions.sort((a, b) => (b.day || '').localeCompare(a.day || ''));
+    return { participantId, studyDay, week, instructors: [...names.values()], appointments: appointments ?? null,
+      feedback, interventions: record ? interventions : null };
   }
 }

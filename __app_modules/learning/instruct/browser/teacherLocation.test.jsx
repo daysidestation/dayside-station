@@ -1,0 +1,99 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { it, expect, vi } from 'vitest';
+import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import { teacherLocation } from './teacherLocation.js';
+import { People } from './People.jsx';
+import { InstructApp } from './InstructApp.jsx';
+
+const studyDay = '2026-12-28';
+const roster = [{ id: 'a', name: 'Alex' }, { id: 'b', name: 'Blair' }];
+const detail = (participantId, text) => ({
+  participantId, studyDay, week: [{ day: studyDay, state: 'complete' }],
+  feedback: [{ day: studyDay, by: 'Jordan', text }], interventions: [], instructors: ['Jordan'], appointments: [],
+});
+
+it('keeps old links and rejects late data', async () => {
+  expect(teacherLocation(new URL('https://example.test/school/teacher-next/students/a/day?day=2026-12-28#work'))).toMatchObject({route:{learnerId:'a'},search:'?day=2026-12-28',hash:'#work'});
+  let resolve;
+  const api = { today: async () => ({ roster, studyDay }), person: vi.fn(id => id === 'a' ? new Promise(done => { resolve = done; }) : Promise.resolve(detail(id, 'Current learner'))) };
+  const view = id => <MemoryRouter><People api={api} participantId={id} /></MemoryRouter>;
+  const { rerender } = render(view('a'));
+  await waitFor(() => expect(api.person).toHaveBeenCalledTimes(1));
+  rerender(view('b'));
+  expect(api.person.mock.calls[0][2].aborted).toBe(true);
+  await screen.findByText('Current learner');
+  await act(async () => resolve(detail('a', 'Previous learner')));
+  expect(screen.queryByText('Previous learner')).toBeNull();
+  expect(screen.getByText('Current learner')).toBeTruthy();
+  rerender(view('a'));
+  expect(screen.queryByText('Current learner')).toBeNull();
+});
+
+it.each(['students/a/reading', 'students/a/courses/c%201', 'students/a/history/sessions/s', 'sessions/s', 'students/a/day/2026-12-28'])('preserves %s under both Teacher bases', path => {
+  const read = base => teacherLocation(new URL('https://example.test/school/' + base + '/' + path + '?reading=r&return=%2Fx&section=work#here'));
+  expect(read('teacher-next')).toEqual(read('teacher'));
+  expect(read('teacher').route.kind).not.toBe('not-found');
+});
+
+it('retires a late roster when the account read changes', async () => {
+  let resolve;
+  const today = vi.fn(() => new Promise(done => { resolve = done; }));
+  const view = api => <MemoryRouter><InstructApp api={api} /></MemoryRouter>;
+  const { rerender } = render(view({ today }));
+  rerender(view({ today: async () => ({ studyDay, roster }) }));
+  await screen.findByText('Alex');
+  await act(async () => resolve({ studyDay, roster: [{ id: 'c', name: 'Old account' }] }));
+  expect(today.mock.calls[0][0].aborted).toBe(true);
+  expect(screen.queryByText('Old account')).toBeNull();
+});
+
+it('hides the entire roster after detail denial and rechecks both reads on retry', async () => {
+  const api = {
+    today: vi.fn(async () => ({ studyDay, roster })),
+    person: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(detail('a', 'Allowed')),
+  };
+  render(<MemoryRouter initialEntries={['/instruct?view=people&participantId=a']}><InstructApp api={api} /></MemoryRouter>);
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Alex')).toBeNull();
+  expect(screen.queryByText('Open Teacher')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Allowed')).toBeTruthy();
+  expect(api.today).toHaveBeenCalledTimes(2);
+});
+
+it('restores the selected learner, day, focus and scroll after Teacher and on refresh', async () => {
+  function Teacher() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate(-1)}>Back</button>;
+  }
+  const api = { today: async () => ({ studyDay, roster }), person: async id => detail(id, 'Feedback') };
+  const location = '/instruct?view=people&participantId=b&studyDay=2026-12-28&section=history&return=%2Fschool%3Fx%3D1#review';
+  const mount = () => render(<MemoryRouter initialEntries={[location]}><Routes>
+    <Route path="/instruct" element={<InstructApp api={api} />} />
+    <Route path="/school/teacher/*" element={<Teacher />} />
+  </Routes></MemoryRouter>);
+  const instance = mount();
+  await screen.findByText('Feedback');
+  expect(document.activeElement.id).toBe('review');
+  screen.getByRole('main').scrollTop = 112;
+  const link = screen.getByRole('link', { name: 'Open Teacher' });
+  expect(link.getAttribute('href')).toBe('/school/teacher/students/b/day/2026-12-28?studyDay=2026-12-28&section=history&return=%2Fschool%3Fx%3D1#review');
+  fireEvent.click(link);
+  fireEvent.click(screen.getByText('Back'));
+  await screen.findByText('Feedback');
+  expect(document.activeElement.id).toBe('review');
+  expect(screen.getByRole('main').scrollTop).toBe(112);
+  instance.unmount();
+  mount();
+  expect(await screen.findByRole('heading', { name: 'Blair' })).toBeTruthy();
+  expect(screen.getByText('Monday, December 28')).toBeTruthy();
+});
+
+it('offers the current week for a malformed bookmark without querying a bogus date', async () => {
+  const api = { today: async () => ({ studyDay, roster }), person: vi.fn(async id => detail(id, 'Recovered')) };
+  render(<MemoryRouter initialEntries={['/instruct?view=people&studyDay=2026-02-31']}><InstructApp api={api} /></MemoryRouter>);
+  await screen.findByRole('alert');
+  expect(api.person).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Show this week'));
+  expect(await screen.findByText('Recovered')).toBeTruthy();
+});

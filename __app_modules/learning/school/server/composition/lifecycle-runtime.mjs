@@ -910,7 +910,7 @@ try {
       },
     });
   }
-  v1Routers.school = createSchoolRouter(createSchoolApiServices({
+  const schoolApi = createSchoolApiServices({
     writeObserver: dayReadWriteObserver,
     resolveSupervisionLearner:async req=>{
       const sessionId=req.params.sessionId,quizLearner=schoolService.sessionLearner?.(sessionId);if(quizLearner)return quizLearner;
@@ -1129,7 +1129,12 @@ try {
     reviewQueue: dependencies.schoolLifecycle.stores?.reviewQueue ?? null,
     academicPeriods: schoolAcademicPeriods,
     logger: rootLogger.child({ module: 'school-api' })
-  }));
+  });
+  v1Routers.school = createSchoolRouter(schoolApi);
+  const schoolReads = {
+    getTeacherToday, getTeachers,
+    learnerOversight: learnerId => schoolApi.schoolRecordsQuery.learnerOversight(learnerId),
+  };
 
   const { LanguageAudioResource } = await import("../application/LanguageAudioResource.mjs");
   const { FilesystemLanguageAudioRepository } = await import("../adapters/media/FilesystemLanguageAudioRepository.mjs");
@@ -1265,5 +1270,5 @@ try {
   if (dependencies.schoolLifecycle.selfServiceRouter) {
     v1Routers.school.use('/self-service', dependencies.schoolLifecycle.selfServiceRouter);
   }
-  return { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook, worksheetPlatforms };
+  return { schoolReads, schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook, worksheetPlatforms };
 }

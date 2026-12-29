@@ -19,8 +19,9 @@ import { TeacherProfileProvider, useTeacherProfile } from "./TeacherProfileConte
 import { teacherLog } from "./teacherLog.js";
 import { useBacklog } from "./useBacklog.js";
 import {
-  consoleLinkTarget, parseTeacherPath, teacherDayPath, teacherLearnerPath, teacherSectionPath, teacherSessionPath,
+  consoleLinkTarget, teacherDayPath, teacherLearnerPath, teacherSectionPath, teacherSessionPath,
 } from "./teacherUrl.js";
+import { teacherLocation } from '../teacher-location.mjs';
 import { humanDate, localDay } from "./teacherDates.js";
 import TabErrorBoundary from "./TabErrorBoundary.jsx";
 import {
@@ -56,7 +57,7 @@ function TeacherShell({ PianoProgramsPanel }) {
     status, configured, notSetUp, teachers, currentTeacher, claim, release,
     pickerOpen, openPicker, closePicker,
   } = useTeacherProfile();
-  const initial = useMemo(() => parseTeacherPath(window.location.pathname), []);
+  const initial = useMemo(() => teacherLocation(window.location).route, []);
   const [route, setRoute] = useState(initial);
   const [kids, setKids] = useState([]);
   // One count for the rail badge, the phone tab bar and the dashboard strip;
@@ -91,7 +92,7 @@ function TeacherShell({ PianoProgramsPanel }) {
 
   const navigate = useCallback((path, replace = false) => {
     const before = { pathname: window.location.pathname, search: window.location.search };
-    if (`${before.pathname}${before.search}${window.location.hash}` !== path) window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
+    if (`${before.pathname}${before.search}${window.location.hash}` !== path) window.history[replace ? 'replaceState' : 'pushState'](replace ? window.history.state : {}, '', path);
     const target = new URL(path, window.location.origin);
     // Same page, different query (`?reading=`, `?open=`): the route below does
     // not change, so nothing re-renders. Views that keep query state already
@@ -100,7 +101,7 @@ function TeacherShell({ PianoProgramsPanel }) {
     if (target.pathname === before.pathname && target.search !== before.search) {
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
-    const next = parseTeacherPath(target.pathname);
+    const next = teacherLocation(target).route;
     setRoute(next);
     setRailOpen(false);
     // A new page starts at its top; a replace (a canonicalized URL) does not move.
@@ -139,7 +140,7 @@ function TeacherShell({ PianoProgramsPanel }) {
 
   useEffect(() => {
     const onPop = () => {
-      setRoute(parseTeacherPath(window.location.pathname));
+      setRoute(teacherLocation(window.location).route);
       setRailOpen(false);
     };
     window.addEventListener('popstate', onPop);
@@ -151,7 +152,7 @@ function TeacherShell({ PianoProgramsPanel }) {
     // 5.6) — canonicalize the bookmark to the bare learner path (the Day
     // record) instead of rendering a second view at the old URL.
     if (route.kind === 'learner' && route.section === 'overview' && route.learnerId) {
-      navigate(`${route.base}/students/${encodeURIComponent(route.learnerId)}`, true);
+      navigate(`${route.base}/students/${encodeURIComponent(route.learnerId)}${window.location.search}${window.location.hash}`, true);
     }
   }, [route, navigate]);
 
@@ -163,13 +164,14 @@ function TeacherShell({ PianoProgramsPanel }) {
   const studyDay = route.studyDay ?? localDay();
   // Stepping the day keeps the child's page as it was: the open fold and a
   // Fix fold's repair context ride along on the new day's path.
-  const PAGE_PARAMS = ['fold', 'reason', 'subject', 'unit', 'day'];
+  const PAGE_PARAMS = ['fold', 'reason', 'subject', 'unit', 'day', 'return', 'section', 'reading'];
   const goDay = (nextDay) => {
     const kept = new URLSearchParams();
     const current = new URLSearchParams(window.location.search);
     PAGE_PARAMS.forEach((key) => { if (current.get(key)) kept.set(key, current.get(key)); });
+    if (route.kind === 'learner' && current.has('studyDay')) kept.set('studyDay', nextDay);
     const search = kept.toString();
-    navigate(`${teacherDayPath(route.learnerId, nextDay, route.base)}${search ? `?${search}` : ''}`);
+    navigate(`${teacherDayPath(route.learnerId, nextDay, route.base)}${search ? `?${search}` : ''}${window.location.hash}`);
   };
 
   if (status !== 'ready') return (
@@ -218,7 +220,7 @@ function TeacherShell({ PianoProgramsPanel }) {
           ? teacherDayPath(learner.id, route.studyDay, route.base)
           : window.location.pathname;
         const search = params.toString();
-        navigate(`${path}${search ? `?${search}` : ''}`, true);
+        navigate(`${path}${search ? `?${search}` : ''}${window.location.hash}`, true);
       }}
       PianoProgramsPanel={PianoProgramsPanel} />;
   } else {

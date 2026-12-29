@@ -584,6 +584,17 @@ describe('TeacherConsole workspace', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('retains the return link, study day and fragment through an old section bookmark', async () => {
+    window.history.pushState({}, '', '/school/teacher/students/user_4/history?studyDay=2026-10-27&return=%2Finstruct#work');
+    render(<TeacherConsole />);
+    await waitFor(() => expect(foldHead('history').getAttribute('aria-expanded')).toBe('true'));
+    expect(screen.getByLabelText('Jump to').value).toBe('2026-10-27');
+    fireEvent.click(foldHead('history'));
+    expect(window.location.pathname).toBe('/school/teacher/students/user_4/day/2026-10-27');
+    expect(window.location.search).toBe('?studyDay=2026-10-27&return=%2Finstruct');
+    expect(window.location.hash).toBe('#work');
+  });
+
   it('carries the open fold to another day when the day is stepped', async () => {
     window.history.pushState({}, '', '/school/teacher/students/user_4/day/2026-10-27?fold=history');
     render(<TeacherConsole />);

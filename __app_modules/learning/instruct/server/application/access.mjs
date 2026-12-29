@@ -9,5 +9,5 @@ export function authorize(ctx, action, target) {
     && session?.id && Array.isArray(evidence) && evidence.some(proof =>
       proof?.kind === 'session' && proof.ref === session.id && Number.isFinite(proof.expiresAt)
       && proof.expiresAt > target.now);
-  return current && action === 'instruct.today.read' ? 'allow' : 'deny';
+  return current && ['instruct.today.read', 'instruct.people.read'].includes(action) ? 'allow' : 'deny';
 }

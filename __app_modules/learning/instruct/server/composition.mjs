@@ -1,10 +1,12 @@
 import { SchoolRead } from './adapters/SchoolRead.mjs';
 import { ReadToday } from './application/usecases/ReadToday.mjs';
+import { ReadPerson } from './application/usecases/ReadPerson.mjs';
 import { instructRouter } from './api/instruct.mjs';
 
 export { authorize } from './application/access.mjs';
 
-export function createInstructRouter({ householdId, schoolLearnerDirectory, completion, studyDay, clock, logger }) {
-  const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay });
-  return instructRouter({ readToday: new ReadToday({ school, householdId, clock }), logger });
+export function createInstructRouter({ householdId, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, logger }) {
+  const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
+  const deps = { school, householdId, clock };
+  return instructRouter({ readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
 }

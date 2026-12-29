@@ -1,0 +1,74 @@
+import { IconChevronRight, IconChecklist, IconHelpCircle } from '@tabler/icons-react';
+import { Link, useLocation } from 'react-router-dom';
+import { instructLocation, teacherLink } from './teacherLocation.js';
+import { ReadingPosition } from './SchoolRead.jsx';
+
+const states = {
+  complete: 'Complete',
+  incomplete: 'Work left',
+  no_work_today: 'No work scheduled',
+  indeterminate: 'Progress unavailable',
+};
+export const stateLabel = state => states[state] ?? 'Progress unavailable';
+export const dateLabel = (day, options = { weekday: 'long', month: 'long', day: 'numeric' }) =>
+  new Date(day).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
+
+export function Appointments({ appointments, period }) {
+  return <section>
+    <h3 id="appointments" tabIndex={-1}>Appointments</h3>
+    {!appointments ? <p>School schedule unavailable.</p> : appointments.length ? <ul>
+      {appointments.map(({ day, title, time }, i) => <li key={i}>
+        <time dateTime={day}>{dateLabel(day, { weekday: 'short' })} {time}</time> {title}
+      </li>)}
+    </ul> : <p>No appointments {period}.</p>}
+  </section>;
+}
+
+export function FollowUp({ learner, day }) {
+  const location = useLocation();
+  const { id, name, reviewCount, stuck } = learner;
+  return <div className="instruct-actions">
+    {reviewCount > 0 && <Link to={teacherLink(location, { queue: true })}>
+      <IconChecklist aria-hidden="true" size={20} />Review {reviewCount} {reviewCount === 1 ? 'item' : 'items'} for {name}
+    </Link>}
+    {stuck?.map(({ title, sessionId }, i) =>
+      <Link key={i} to={teacherLink(location, { learnerId: id, day, sessionId })}><IconHelpCircle aria-hidden="true" size={20} />Help {name} with {title}</Link>)}
+    {reviewCount == null && <p>Review status unavailable for {name}.</p>}
+  </div>;
+}
+
+export function Today({ studyDay, roster, appointments }) {
+  const location = useLocation();
+  const attention = roster.filter(row => row.reviewCount == null || row.reviewCount > 0 || row.stuck?.length);
+  return <ReadingPosition>
+    <header>
+      <div><h2 tabIndex={-1}>Today</h2><time dateTime={studyDay}>{dateLabel(studyDay)}</time></div>
+      <Link className="instruct-primary" to={teacherLink(location)}>Open Teacher</Link>
+    </header>
+    {!roster.length ? <section>
+      <p>No learners enrolled.</p>
+      <Link to="/admin/household/setup">Set up School</Link>
+    </section> : <div className="instruct-columns">
+      <section>
+        <h3 id="review" tabIndex={-1}>Needs your attention</h3>
+        {attention.length ? attention.map(learner => <FollowUp key={learner.id} learner={learner} day={studyDay} />)
+          : <p>No reviews or holds pending.</p>}
+      </section>
+      <div>
+        <section>
+          <h3 id="work" tabIndex={-1}>Schoolwork</h3>
+          <ul>{roster.map(learner => <li key={learner.id}>
+            <div className="instruct-line">
+              <Link to={instructLocation(location, { view: 'people', participantId: learner.id, studyDay })}>
+                {learner.name}<IconChevronRight size={16} aria-hidden="true" />
+              </Link>
+              <span>{stateLabel(learner.state)}</span>
+            </div>
+            {!!learner.subjects?.length && <p>{learner.subjects.join(', ')} left to do</p>}
+          </li>)}</ul>
+        </section>
+        <Appointments appointments={appointments} period="today" />
+      </div>
+    </div>}
+  </ReadingPosition>;
+}

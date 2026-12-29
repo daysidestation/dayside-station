@@ -37,7 +37,24 @@ it('never attaches another study day or another learner’s results', async () =
   const school = new SchoolRead({ householdId: 'home', directory, completion, studyDay: () => '2026-12-28' });
   await expect(school.today({ ...target, householdId: 'other' })).rejects.toMatchObject({ name: 'InfrastructureError' });
   expect(directory.listLearners).not.toHaveBeenCalled();
-  expect(await school.today(target)).toEqual({
+  expect(await school.today(target)).toMatchObject({
     studyDay: '2026-12-28', roster: [{ name: 'Sam', state: null }, { name: 'Pat', state: null }],
+  });
+});
+
+it('adapts live School holds, pending counts and obligations for the requested roster only', async () => {
+  const day = '2026-12-28';
+  const directory = { listLearners: () => [{ id: 'a', name: 'Alex' }] };
+  const getTeacherToday = { execute: async () => ({ studyDay: day, learners: [{
+    learnerId: 'a', pendingReview: 2, attention: [
+      { learnerId: 'b', unitTitle: 'Other' }, { learnerId: 'a', unitTitle: 'Reading', sessionId: 's' },
+    ],
+  }] }) };
+  const completion = { execute: async () => ({ learnerId: 'a', studyDate: day, state: 'incomplete',
+    sections: [{ state: 'obligated', subject: 'Math' }, { state: 'served', subject: 'Writing' }] }) };
+  const school = new SchoolRead({ householdId: 'home', directory, completion, getTeacherToday, studyDay: () => day });
+  expect(await school.today(target)).toEqual({
+    studyDay: day, appointments: null, roster: [{ id: 'a', name: 'Alex', state: 'incomplete',
+      subjects: ['Math'], reviewCount: 2, stuck: [{ title: 'Reading', sessionId: 's' }] }],
   });
 });

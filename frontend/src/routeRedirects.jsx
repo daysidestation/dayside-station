@@ -62,6 +62,6 @@ export const SchoolDeepLinkRedirect = () => {
  * than the 404 it looked like it would be. Sub-path and query preserved.
  */
 export const TeacherNextRedirect = () => {
-  const { pathname, search } = useLocation();
-  return <Navigate to={`${pathname.replace(/^\/school\/teacher-next/, '/school/teacher')}${search}`} replace />;
+  const { pathname, search, hash, state } = useLocation();
+  return <Navigate to={{ pathname: pathname.replace(/^\/school\/teacher-next/, '/school/teacher'), search, hash }} state={state} replace />;
 };

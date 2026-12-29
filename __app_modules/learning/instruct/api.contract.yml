@@ -15,6 +15,20 @@ permissions:
   proof: [session]
   authority: admin
   relationship: null
+- id: instruct.people.read
+  label: See School learner weeks, instructors and feedback
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
 operations:
 - surfaceId: http.instruct
   channel: http
@@ -35,21 +49,43 @@ operations:
             schema:
               type: object
               additionalProperties: false
-              required: [studyDay, roster]
+              required: [studyDay, roster, appointments]
               properties:
                 studyDay: {type: string, format: date}
+                appointments:
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, title]
+                    properties:
+                      day: {type: string, format: date}
+                      time: {type: [string, 'null']}
+                      title: {type: string}
                 roster:
                   type: array
                   items:
                     type: object
                     additionalProperties: false
-                    required: [name, state]
+                    required: [id, name, state, reviewCount, stuck, subjects]
                     properties:
+                      id: {type: string}
+                      subjects: {type: array, items: {type: string}}
+                      reviewCount: {type: [integer, 'null'], minimum: 0}
+                      stuck:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [sessionId, title]
+                          properties:
+                            sessionId: {type: string}
+                            title: {type: string}
                       name: {type: string}
                       state: {enum: [complete, incomplete, indeterminate, no_work_today, null]}
             examples:
               sample:
-                value: {studyDay: '2026-12-28', roster: [{name: Sam, state: complete}]}
+                value: {studyDay: '2026-12-28', appointments: null, roster: [{id: sample, name: Sam, state: complete, subjects: [], reviewCount: 0, stuck: []}]}
       '401': {description: Current session required}
       '403': {description: Household administrator access required}
       '500': {description: School unavailable}
@@ -66,6 +102,101 @@ operations:
     security: [{session: []}, {sessionCookie: []}]
     responses:
       '200': {description: Study day available}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/people
+  variant: ""
+  operationId: instruct.people.get
+  action: instruct.people.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.people.read.response}
+  http:
+    description: View a School learner’s week, instructors, feedback and changes.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {in: query, name: participantId, required: true, schema: {type: string}}
+    - {in: query, name: studyDay, required: true, schema: {type: string, format: date}}
+    responses:
+      '400': {description: Invalid learner or day}
+      '404': {description: Learner not enrolled}
+      '200':
+        description: School learner oversight
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [participantId, studyDay, week, instructors, appointments, feedback, interventions]
+              properties:
+                participantId: {type: string}
+                studyDay: {type: string, format: date}
+                instructors: {type: array, items: {type: string}}
+                week:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, state]
+                    properties:
+                      day: {type: string, format: date}
+                      state: {enum: [complete, incomplete, indeterminate, no_work_today, null]}
+                appointments:
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, title]
+                    properties:
+                      day: {type: string, format: date}
+                      time: {type: [string, 'null']}
+                      title: {type: string}
+                feedback:
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, by, text]
+                    properties:
+                      day: {type: [string, 'null'], format: date}
+                      by: {type: string}
+                      text: {type: string}
+                interventions:
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, by, text]
+                    properties:
+                      day: {type: [string, 'null'], format: date}
+                      by: {type: string}
+                      text: {type: string}
+            examples:
+              sample:
+                value: {participantId: sample, studyDay: '2026-12-28', week: [{day: '2026-12-28', state: complete}], appointments: null, instructors: [Jordan], feedback: [], interventions: []}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/people
+  variant: ""
+  operationId: instruct.people.head
+  action: instruct.people.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.people.read.response}
+  http:
+    description: Check access to the School learner record.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {in: query, name: participantId, required: true, schema: {type: string}}
+    - {in: query, name: studyDay, required: true, schema: {type: string, format: date}}
+    responses:
+      '400': {description: Invalid learner or day}
+      '404': {description: Learner not enrolled}
+      '200': {description: Learner record available}
       '401': {description: Current session required}
       '403': {description: Household administrator access required}
       '500': {description: School unavailable}
