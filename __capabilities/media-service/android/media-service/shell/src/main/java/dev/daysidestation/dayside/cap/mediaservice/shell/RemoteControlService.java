@@ -82,6 +82,8 @@ public class RemoteControlService extends MediaSessionService {
     static final String EXTRA_READING = "reading";
     /** Session extra: the screens of a device with several, in one line; "" for any other. */
     static final String EXTRA_SCREENS = "screens";
+    /** Session extra: what the app on the screen offers to have done (DeviceSurface.AppControls); "" for nothing. */
+    static final String EXTRA_CONTROLS = "controls";
     /** "1" while the screen's lock refusal can be answered with Play anyway (a button on Now playing), else "". */
     static final String EXTRA_PLAY_ANYWAY = "playAnyway";
 
@@ -147,6 +149,7 @@ public class RemoteControlService extends MediaSessionService {
             extras.putString(EXTRA_DISPLAY, player == null ? "" : player.displayWords());
             extras.putString(EXTRA_READING, player == null ? "" : player.readingWords());
             extras.putString(EXTRA_SCREENS, player == null ? "" : player.screensWords());
+            extras.putString(EXTRA_CONTROLS, player == null ? "" : player.controlsWords());
             extras.putString(EXTRA_PLAY_ANYWAY, playAnywayExtraValue(player != null && player.playAnywayOffered()));
             extras.putBoolean(EXTRA_NEXT_SONG, player != null && player.nextSongOffered());
             if (session != null) session.setSessionExtras(new Bundle(extras));

@@ -181,6 +181,8 @@ public class NowPlayingActivity extends Activity {
     private String remoteStatus = "";
     /** The screens of a device with several ("TV on, Desk off"): said where the status line has nothing else. Only words. */
     private String remoteScreens = "";
+    /** What the app on the screen offers to have done (RemoteControlService.EXTRA_CONTROLS). */
+    private List<DeviceSurface.AppControl> remoteControls = java.util.Collections.emptyList();
     /** The screen's reach as its session last said (IDLE, OFF, NOT_ON, …); empty for this phone. */
     private String remoteReach = "";
     /** The service's extras that came before the controller was ours (see onExtrasChanged). */
@@ -201,6 +203,7 @@ public class NowPlayingActivity extends Activity {
         }
         remoteStatus = extras.getString(RemoteControlService.EXTRA_STATUS, "");
         remoteScreens = extras.getString(RemoteControlService.EXTRA_SCREENS, "");
+        remoteControls = DeviceSurface.AppControl.decode(extras.getString(RemoteControlService.EXTRA_CONTROLS, ""));
         remoteReach = extras.getString(RemoteControlService.EXTRA_REACH, "");
         if (remote() && speakerTarget(typeOf(target), target))
             remoteStatus = SpeakerStatus.line(remoteReach, remoteStatus);
@@ -7539,6 +7542,10 @@ public class NowPlayingActivity extends Activity {
         m.clearable = can(Player.COMMAND_CHANGE_MEDIA_ITEMS);
         String shortName = TargetPicker.shortNameOf(knownTargets(), target);
         note("player.more-open", "device", remote() ? target : "local");
+        // What the app on the screen offers comes first: it is about what is on now.
+        if (remote()) for (DeviceSurface.AppControl c : remoteControls)
+            sheet.row(c.confirm ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play,
+                    c.row(), "", () -> { if (c.confirm) confirmControl(c); else control(c, false); });
         for (String row : NowPlayingFrame.moreRows(m)) {
             switch (row) {
                 case "stop-home":
@@ -7948,6 +7955,22 @@ public class NowPlayingActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** "End workout on Garage?" for a control its app says to ask about. */
+    private void confirmControl(DeviceSurface.AppControl c) {
+        final String device = target;
+        new AlertDialog.Builder(this, DaysideTheme.alert())
+                .setMessage(c.label + " on " + targetName + "?")
+                .setPositiveButton(c.label, (d, w) -> { if (device.equals(target)) control(c, true); })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void control(DeviceSurface.AppControl c, boolean confirmed) {
+        try {
+            sendWith("activity", c.id, new JSONObject().put("activityId", c.activityId).put("confirmed", confirmed), c.id);
+        } catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
     }
 
     private void confirmClear() {
@@ -8530,10 +8553,19 @@ public class NowPlayingActivity extends Activity {
     private void read(String action, String key, String value) { send("reading", action, key, value); }
 
     private void send(String command, String action, String key, String value) {
+        try {
+            JSONObject more = new JSONObject();
+            if (value != null) more.put(key, value);
+            sendWith(command, action, more, value);
+        } catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
+    }
+
+    /** {@code more}: what the action takes besides its name. {@code said}: the same for the log, null for nothing. */
+    private void sendWith(String command, String action, JSONObject more, String said) {
         if (!remote()) return;
         final String device = target, name = targetName;
         final long queuedAt = SystemClock.elapsedRealtime();
-        final String what = command + " " + action + (value == null ? "" : " " + value);
+        final String what = command + " " + action + (said == null ? "" : " " + said);
         padIo.execute(() -> {
             if (SystemClock.elapsedRealtime() - queuedAt > PAD_STALE_MS) {
                 Log.i(TAG, "remote " + what + " not sent: waited too long");
@@ -8544,7 +8576,7 @@ public class NowPlayingActivity extends Activity {
             try {
                 JSONObject request = new JSONObject().put("op", "screen-command").put("device", device)
                         .put("command", command).put("action", action);
-                if (value != null) request.put(key, value);
+                for (java.util.Iterator<String> keys = more.keys(); keys.hasNext();) { String key = keys.next(); request.put(key, more.get(key)); }
                 reply = new JSONObject(media.screenCommand(request, 4000));
             } catch (Exception unreachable) {
                 reply = null;
@@ -8552,7 +8584,7 @@ public class NowPlayingActivity extends Activity {
             JSONObject answered = reply;
             Log.i(TAG, "remote " + what + " -> " + (answered == null ? "unreachable"
                     : (answered.optInt("status", 0) + " " + answered.optString("code", "")).trim()));
-            note("remote." + command, "action", action, key == null ? "to" : key, value == null ? "" : value,
+            note("remote." + command, "action", action, more.has("direction") ? "direction" : "to", said == null ? "" : said,
                     "status", answered == null ? 0 : answered.optInt("status", 0));
             main.post(() -> {
                 if (!device.equals(target)) return;

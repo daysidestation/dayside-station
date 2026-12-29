@@ -290,6 +290,12 @@ final class DeviceActivities {
         return primary == null || "reading.session".equals(primary.optString("schema")) && primary.optInt("version") == 1 ? null : actions(primary);
     }
 
+    /** What the app that is on offers to have done to it: {activityId, items}. Null when it offers nothing, or the page is an old one. */
+    JSONObject controls() {
+        JSONObject offered = stale ? null : context(primary, "controls");
+        return offered != null && primary.optString("id").equals(offered.optString("activityId")) ? offered : null;
+    }
+
     private static JSONObject context(JSONObject row, String schema) {
         JSONArray contexts = row == null ? null : row.optJSONArray("contexts");
         for (int i = 0; contexts != null && i < contexts.length(); i++) {

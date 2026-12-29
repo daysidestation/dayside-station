@@ -439,6 +439,33 @@ final class DeviceSurface {
         String fitSaid() { return "Fit to " + nextFit(); }
     }
 
+    /** One thing the app on a screen offers to have done to it, in its own words. {@code confirm}: ask first. */
+    static final class AppControl {
+        final String activityId, id, label;
+        final boolean confirm;
+        private AppControl(String activityId, String id, String label, boolean confirm) {
+            this.activityId = activityId; this.id = id; this.label = label; this.confirm = confirm;
+        }
+
+        /** What can be done now, in the app's order; what it says cannot be done now is left out. */
+        static List<AppControl> decode(String words) {
+            List<AppControl> out = new java.util.ArrayList<>();
+            if (words == null || words.isEmpty()) return out;
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(words);
+                org.json.JSONArray items = o.getJSONArray("items");
+                for (int i = 0; i < items.length(); i++) {
+                    org.json.JSONObject c = items.getJSONObject(i);
+                    if (c.optBoolean("available", true)) out.add(new AppControl(o.getString("activityId"), c.getString("id"), c.getString("label"), c.optBoolean("confirm")));
+                }
+            } catch (org.json.JSONException unreadable) { out.clear(); }
+            return out;
+        }
+
+        /** The ⋮ row: three dots after one that asks first, as "Turn off …" has. */
+        String row() { return confirm ? label + "\u2026" : label; }
+    }
+
     /**
      * What an arrow of the reading face's ring sends, as {action, key, value}; null when the screen takes nothing
      * for it. Zoomed in, all four pan. At the page's own fit, left and right turn the page, and up and down still
