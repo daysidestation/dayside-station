@@ -1,5 +1,6 @@
 import { capabilities } from '../../../../shared/registration/generated/catalog.mjs';
-import { Presentation } from '../../../../__capabilities/screen-host/browser/runtime.mjs';
+import { getActionBus } from '../../../../__capabilities/screen-host/browser/input.mjs';
+import { Presentation, bindInput, offerBack } from '../../../../__capabilities/screen-host/browser/runtime.mjs';
 import { decide } from '../../../../__capabilities/screen-host/portable/runtime/admission.mjs';
 import { createStack } from '../../../../__capabilities/screen-host/portable/runtime/stack.mjs';
 import { createSlot } from '../../../../__capabilities/screen-host/portable/runtime/transition.mjs';
@@ -64,6 +65,7 @@ function requestFor(open, mode) {
 export function createAppHost() {
   let session;
   return {
+    back: () => { if (!offerBack()) void session?.close(); },
     close: () => session?.close(),
     leave: () => session?.leave() ?? Promise.resolve('stale'),
     replace: (open, mode) => session?.start(requestFor(open, mode), true),
@@ -86,7 +88,7 @@ export function createAppHost() {
         if (index >= 0) frames.splice(index, 1);
         update();
       };
-      function start(request, replace = false) {
+      function start(request, replace = false, onExit) {
         const caller = active();
         if (pending && replace) return Promise.resolve('busy');
         // A rejected root never acquired a slot. Replace the policy probe
@@ -103,7 +105,7 @@ export function createAppHost() {
         if (!request || typeof request.id !== 'string' || !isAppParams(request.params)) return Promise.resolve('invalid');
         return new Promise(resolve => {
           caller.focus = document.activeElement;
-          pending = {request, caller, replace, resolve, key: ++serial};
+          pending = {request, caller, replace, resolve, onExit, key: ++serial};
           frames.push(pending);
           update();
         });
@@ -119,8 +121,10 @@ export function createAppHost() {
               close: result => scope.signal.aborted || active() === frame
                 ? scope.close(result) : Promise.resolve('blocked'),
             };
-            frame.navigation = {launch: request => active() === frame && !scope.signal.aborted
-              ? start({id:request?.id, mode:request?.mode, params:request?.params})
+            frame.bindInput = (subscribe, handle) => bindInput(scope,
+              () => active() === frame ? scope : null, subscribe, handle);
+            frame.navigation = {launch: (request, onExit) => active() === frame && !scope.signal.aborted
+              ? start({id:request?.id, mode:request?.mode, params:request?.params}, false, onExit)
               : Promise.resolve('unavailable')};
             update();
             return () => remove(frame);
@@ -158,7 +162,11 @@ export function createAppHost() {
               mounting = frame.slot.replace(frame);
               return frame.slot.revoke;
             },
-            onExit: () => {},
+            onExit: result => {
+              if (frame.caller && !frame.caller.scope.signal.aborted && typeof frame.onExit === 'function') {
+                frame.onExit(result);
+              }
+            },
           };
           outcome = await stack.push(host, frame.request, () => {
             if (frame.slot?.currentFrame) frame.slot.currentFrame.restoreFocus = true;
@@ -223,10 +231,22 @@ function AppFrame({frame, host, visible, clear, standalone, preview, participant
   const featureOff = useFeatureOff(feature => feature.screenApps.includes(app));
   const activityId = app === 'school' ? 'school:workspace' : `app:${app}`;
   const supervision = useActivityScope();
-  const services = useMemo(() => ({...bindings, navigation: frame.navigation}), [bindings, frame.navigation]);
+  const input = useMemo(() => {
+    if (!frame.bindInput) return undefined;
+    const stream = bindings.input;
+    if (stream) return Object.freeze({
+      subscribe: handle => frame.bindInput(receive => stream.subscribe(receive), handle),
+      ...(stream.dispose && {dispose: () => stream.dispose()}),
+    });
+    const keys = ['navigate', 'select', 'escape'];
+    const capture = (actions, handle) => frame.bindInput(
+      receive => getActionBus().capture(keys.filter(key => actions.includes(key)), receive), handle);
+    return Object.freeze({capture, subscribe: handle => capture(keys, handle)});
+  }, [bindings.input, frame.bindInput]);
+  const services = useMemo(() => ({...bindings, navigation: frame.navigation, input}), [bindings, frame.navigation, input]);
   // Navigation is provided by the slot as soon as it admits the frame.
   const available = Object.keys(bindings).filter(key => bindings[key] != null);
-  available.push('navigation');
+  available.push('navigation', 'input');
   const decision = !needs ? 'invalid' : decide(needs, {
     valid: Boolean(entry && isAppParams(params) && (!param || typeof param === 'string')),
     access: needs.modes.includes(mode), room: allowed, enabled: !featureOff,
@@ -277,7 +297,7 @@ function AppFrame({frame, host, visible, clear, standalone, preview, participant
   );
 }
 
-function AppSession({open, mode, clear, appHost, onDecision, participantLaunch, standalone, preview, bindings = empty}) {
+function AppSession({open, mode, clear, appHost, registerHost, onDecision, participantLaunch, standalone, preview, bindings = empty}) {
   const [host] = useState(() => appHost ?? createAppHost());
   const [initial] = useState(() => ({open, onDecision}));
   const [frames, setFrames] = useState([]);
@@ -286,16 +306,21 @@ function AppSession({open, mode, clear, appHost, onDecision, participantLaunch, 
   useLayoutEffect(() => {
     const root = {key:0, request:requestFor(initial.open,mode), report: initial.onDecision, token:initial};
     getChildLogger({app:'app-container'}).info('app-container-open', {app:root.request.id, param:root.request.param});
-    return host.attach(root, setFrames, result => exit.current?.(result));
-  }, [host, mode, initial]);
+    const release = registerHost?.(host);
+    const detach = host.attach(root, setFrames, result => {
+      release?.();
+      exit.current?.(result);
+    });
+    return () => { release?.(); detach(); };
+  }, [host, mode, initial, registerHost]);
   useEffect(() => {
     const escape = event => {
-      if (event.key !== 'Escape' || (appHost && event.__gamepadSynthetic)) return;
+      if (event.key !== 'Escape' || ((appHost || registerHost) && event.__gamepadSynthetic)) return;
       queueMicrotask(() => { if (!event.defaultPrevented) host.close(); });
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [appHost, host]);
+  }, [appHost, registerHost, host]);
   const top = frames.findLast(frame => frame.scope && !frame.scope.signal.aborted);
   return <PreviewContext.Provider value={Boolean(preview)}>
     {frames.map(frame => <AppFrame key={frame.key} frame={frame} host={host} visible={frame===top}
@@ -311,6 +336,28 @@ export default function AppContainer({mode, ...props}) {
 }
 
 export function StandaloneApp({navigate, open}) {
-  return <AppContainer standalone mode="standalone" open={open}
-    clear={() => navigate(standaloneDestination(window.history))} />;
+  const [host] = useState(createAppHost);
+  const [destination] = useState(() => standaloneDestination(window.history));
+  const leaving = useRef(false);
+  useLayoutEffect(() => {
+    // Keep Back on this route until its active frame permits departure. Keep
+    // BrowserRouter's key and index intact, including during effect replay.
+    const {history} = window;
+    const url = window.location.href;
+    const state = {...history.state, appBack: url};
+    if (history.state?.appBack !== url) history.pushState(state, '', url);
+    const back = event => {
+      if (leaving.current) return;
+      event.stopImmediatePropagation();
+      history.pushState(state, '', url);
+      host.back();
+    };
+    window.addEventListener('popstate', back, true);
+    return () => window.removeEventListener('popstate', back, true);
+  }, [host]);
+  return <AppContainer standalone mode="standalone" appHost={host} open={open}
+    clear={() => {
+      leaving.current = true;
+      navigate(destination === -1 ? -2 : destination);
+    }} />;
 }

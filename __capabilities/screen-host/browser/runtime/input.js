@@ -6,3 +6,11 @@ export function bindInput(scope, active, subscribe, handle) {
     return handle(...args);
   }));
 }
+
+// Document listeners (including Weekly Review's nested views) normally see
+// Escape before the window adapter. Keep the translated key off that adapter.
+export function offerBack() {
+  const event = new KeyboardEvent('keydown', {key:'Escape', cancelable:true});
+  event.__gamepadSynthetic = true;
+  return !document.dispatchEvent(event);
+}

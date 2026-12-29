@@ -194,12 +194,16 @@ export function PipManager({ config: screenPipConfig, children }) {
     if (!cur) return;
 
     logger().info('pip.promote', { component: cur.Component?.name, fromMode: cur.mode });
-    setState('fullscreen');
-    setContent(null);
-
-    const fullscreenProps = { ...cur.props, dismiss: () => dismiss() };
-    showOverlay(cur.Component, fullscreenProps, { mode: 'fullscreen', priority: 'high' });
-  }, [state, clearTimer, showOverlay, dismiss]);
+    const transition = showOverlay(cur.Component, cur.props, { mode: 'fullscreen', priority: 'high' });
+    const complete = outcome => {
+      if (contentRef.current !== cur) return;
+      if (outcome !== 'ready') { startTimer(cur.config.timeout); return; }
+      setState('fullscreen');
+      setContent(null);
+    };
+    if (transition) transition.then(complete);
+    else complete('ready');
+  }, [state, clearTimer, showOverlay, startTimer]);
 
   useEffect(() => {
     return () => clearTimer();

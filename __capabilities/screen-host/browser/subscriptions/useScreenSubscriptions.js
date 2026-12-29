@@ -192,6 +192,9 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
         entry.presentations.add(props);
         showOverlay(Component, props, {
           mode: entry.mode,
+          ...(entry.mode === 'fullscreen' && widgetRegistry.getMeta && {
+            widget: {name:entry.overlay, meta:widgetRegistry.getMeta(entry.overlay)},
+          }),
           priority: entry.priority,
           timeout: entry.timeout,
         });

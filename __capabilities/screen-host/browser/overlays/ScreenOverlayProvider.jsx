@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { getActionBus } from '../input/ActionBus.js';
+import { WidgetPlacement } from '../runtime/Placement.jsx';
 import TouchChrome from './TouchChrome.jsx';
 import BackdropLayer from './BackdropLayer.jsx';
 import { useHasMenuNavigationContext, useMenuNavigationContext, useOptionalMenuNavigationContext } from "../navigation/useMenuNavigationContext.js";
@@ -228,7 +229,11 @@ function ToastWrapper({ Component, props, timeout, onDismiss }) {
   );
 }
 
-export function ScreenOverlayProvider({ children, inputType = null }) {
+export function ScreenOverlayProvider({ children, inputType = null, widgetHost }) {
+  const navigation = useOptionalMenuNavigationContext();
+  const appOwner = navigation?.appOwner;
+  const current = useRef(null);
+  const replacing = useRef(false);
   const [fullscreen, setFullscreen] = useState(null);
   const [pip, setPip] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -243,6 +248,16 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
   const unregisterEscapeInterceptor = useCallback(() => {
     escapeInterceptorRef.current = null;
   }, []);
+
+  // Guard at the slot itself. Subscriptions, PIP and action handlers all
+  // write here. Only the exiting instance can commit its own dismissal.
+  const commit = useCallback(next => {
+    current.current = next;
+    setFullscreen(next);
+  }, []);
+  const finish = useCallback(entry => {
+    if (current.current === entry) commit(null);
+  }, [commit]);
 
   // `ownsNavStack` (fullscreen only): this overlay RENDERS the shared
   // MenuNavigation stack — it is a MenuStack. The nav stack is screen-wide
@@ -263,29 +278,47 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
     } = options;
 
     if (mode === 'fullscreen') {
-      setFullscreen((current) => {
-        if (current && priority !== 'high') {
-          return current;
-        }
-        return { Component, props, priority, chrome, ownsNavStack, suspendsNavStack };
-      });
+      const previous = current.current;
+      if (previous && priority !== 'high') return;
+      const next = { Component, props, priority, chrome, ownsNavStack, suspendsNavStack, widget:options.widget };
+      const owner = previous?.props?.appHost ?? previous?.placement ??
+        appOwner?.current;
+      if (replacing.current) return Promise.resolve('busy');
+      if (!owner) return commit(next);
+      replacing.current = true;
+      return owner.leave().then(outcome => {
+        if (outcome !== 'closed') return outcome;
+        if (current.current && current.current !== previous) return 'stale';
+        commit(next);
+        return 'ready';
+      }).finally(() => { replacing.current = false; });
     } else if (mode === 'pip') {
       setPip({ Component, props, position });
     } else if (mode === 'toast') {
       const id = ++toastIdCounter;
       setToasts((prev) => [...prev, { id, Component, props, timeout }]);
     }
-  }, []);
+  }, [appOwner, commit]);
 
   const dismissOverlay = useCallback((mode = 'fullscreen') => {
     if (mode === 'fullscreen') {
-      setFullscreen(null);
+      const entry = current.current;
+      if (!entry) return;
+      const owner = entry.props.appHost ?? entry.placement;
+      if (owner) return owner.close();
+      if (entry.ownsNavStack && appOwner?.current) {
+        return appOwner.current.leave().then(outcome => {
+          if (outcome === 'closed') finish(entry);
+          return outcome;
+        });
+      }
+      finish(entry);
     } else if (mode === 'pip') {
       setPip(null);
     } else if (mode === 'toast') {
       setToasts([]);
     }
-  }, []);
+  }, [appOwner, finish]);
 
   /**
    * What this screen shows whenever nothing is open on it, in place of its own
@@ -328,7 +361,7 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
   const overlayOwnsNavStack = fullscreen?.ownsNavStack === true;
   // Content on the navigation stack is drawn in the screen's own layout, so a
   // backdrop steps aside for it and is there again once the stack is empty.
-  const navContent = useOptionalMenuNavigationContext()?.currentContent ?? null;
+  const navContent = navigation?.currentContent ?? null;
   const hasBackdrop = backdrops.length > 0;
   const backdropShowing = hasBackdrop && !fullscreen && !navContent;
   const onShowId = backdropShowing ? newestReady ?? backdrops[0].id : null;
@@ -355,7 +388,18 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
       ))}
       {fullscreen && (
         <div className="screen-overlay--fullscreen">
-          <fullscreen.Component {...fullscreen.props} dismiss={() => dismissOverlay('fullscreen')} />
+          {fullscreen.widget ? (
+            <WidgetPlacement {...fullscreen.widget} host={widgetHost} owner={fullscreen}
+              dismiss={() => finish(fullscreen)}>
+              <fullscreen.Component {...fullscreen.props} dismiss={() => {
+                if (current.current === fullscreen) dismissOverlay();
+              }} />
+            </WidgetPlacement>
+          ) : (
+            <fullscreen.Component {...fullscreen.props}
+              {...(fullscreen.props.appHost && {clear: () => finish(fullscreen)})}
+              dismiss={() => { if (current.current === fullscreen) dismissOverlay(); }} />
+          )}
         </div>
       )}
       {pip && (
