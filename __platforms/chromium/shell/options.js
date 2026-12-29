@@ -17,6 +17,8 @@ const offerSave = () => {
 input.addEventListener('input', () => { status.textContent = ''; offerSave(); });
 window.addEventListener('beforeunload', event => { if (input.value.trim() !== station) event.preventDefault(); });
 offerSave();
+const { version, version_name: named } = chrome.runtime.getManifest();
+document.querySelector('#version').textContent = 'Version ' + (named ?? version);
 /** The station in what was typed or pasted: a bare name, or any page's address. */
 function typedStation(text) {
   try {

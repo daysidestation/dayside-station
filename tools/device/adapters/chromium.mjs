@@ -2,6 +2,7 @@ import { checkArtifact, runToolSync } from '../publicOutput.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { buildSync } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { chromiumPackage } from '../../../__platforms/chromium/shell/package.mjs'
@@ -21,6 +22,24 @@ function compose(manifest, root) {
     if (entry !== owner + '/chromium/' + module + '/index.js') throw new Error('Unexpected extension module')
   }
   return chromiumPackage(registration, path => readFileSync(join(root, checkedEntry(root, path))))
+}
+
+/**
+ * The manifest with its build number: how many commits the source has, as the fourth part of the version. Chrome shows
+ * it, so a person can tell which build they run. A build with uncommitted changes says so. Without Git, as in an
+ * unpacked source archive, the version stays as it is.
+ */
+export function numbered(manifest, root) {
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  let build, changed
+  try {
+    if (git('rev-parse', '--is-shallow-repository') === 'true') return manifest
+    build = Number(git('rev-list', '--count', 'HEAD'))
+    changed = git('status', '--porcelain', '--untracked-files=no') !== ''
+  } catch { return manifest }
+  // Chrome takes no part above 65535.
+  const version = `${manifest.version}.${build % 65536}`
+  return { ...manifest, version, ...(changed && { version_name: version + ' with local changes' }) }
 }
 
 export function extensionManifest(manifest) {
@@ -57,6 +76,7 @@ function chromiumAdapter(root) {
     },
     generate(manifest, dir) {
       const packaged = compose(manifest, root)
+      packaged.set('manifest.json', Buffer.from(JSON.stringify(numbered(JSON.parse(packaged.get('manifest.json')), root), null, 2) + '\n'))
       const out = join(dir, 'extension')
       mkdirSync(out)
       const files = {}
