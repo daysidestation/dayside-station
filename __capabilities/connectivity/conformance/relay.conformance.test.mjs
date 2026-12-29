@@ -16,6 +16,7 @@ import { referenceRelay, simulatedGateway } from './relays.mjs';
 
 const relays = { 'the reference relay': referenceRelay, 'a gateway with stateless workers': simulatedGateway,
   ...(process.env.MINIFLARE && { 'Cloudflare, in its own runtime': cloudflareRelay }) };
+// These albums only exercise the transport: `photos` is a number here. A guest page gets a list of { id, caption }.
 const albums = { lake: { title: 'Lake', photos: 12, folder: '/private/lake' }, birthday: { title: 'Birthday', photos: 3, folder: '/private/b' } };
 const until = (check, timeout = 5000) => vi.waitFor(check, { timeout, interval: 10 });
 const code = promise => promise.then(() => 'accepted', error => error.code);

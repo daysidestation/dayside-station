@@ -89,6 +89,8 @@ The relay may accept only its own guest page's browser origin. That keeps other 
 
 The [protocol](relay-protocol-v1.md#requests) lists the order of checks. In short: size and shape, session and signature, repeat, registered operation, current policy, the app's own rules, then permitted fields on the way out. Streams are checked again for each event.
 
+**The owner cuts first.** A grant's field list names only top-level fields, and a list such as `photos` leaves whole. So the operation's owner builds its answer from named fields at every level before Sharing applies the grant. `albums.view` answers with a title, and an ID and caption for each photo. Image bytes leave only through `albums.photo`, which needs its own grant. The [prototype's album owner](../../../__capabilities/sharing/prototypes/two-homes/albums.mjs) shows the shape, and its test refuses any other field on a photo.
+
 Sharing asks IAM's existing evaluator for the decision. A guest is a new kind of caller, so a rule must name guests before it can match one. Household roles, defaults and "future permissions" selections never include guests. Guest operations need an owner declaration like any [other operation](../iam/api-contracts.md) and appear in the inventory under their own channel.
 
 Camera, microphone, readings and controls are four separate permissions. The home shows who is watching for as long as they are.
@@ -179,7 +181,7 @@ A coach only observes. Watching never changes the number of participants, credit
 | --- | --- | --- |
 | Forbidden imports | `npm run audit:owners`, `npm run audit:layers` | Sharing and Connectivity import no app. The guest build imports no private client |
 | Unregistered operation | A session asks for a name nobody registered | `unknown_operation`, nothing runs. Contract check reports a missing declaration |
-| Field leak | An album with a file path and a location | The answer has only the declared fields |
+| Field leak | An album with a file path, and photos with bytes and a location | The answer has only the declared fields, on the album and on each photo |
 | Wrong household | A session from station A sent to station B | `session_invalid` |
 | Replay | A captured write, sent again, and again with other content | One write, then `replayed` |
 | Expiry | Clock moved past the lease, relay unreachable | Streams end and the app is told |
