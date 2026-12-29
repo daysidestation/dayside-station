@@ -498,7 +498,7 @@ test('Media favourites revalidate once with Home and desktop search mounted', as
   });
 
   await page.goto('/media');
-  await expect(page.getByRole('textbox', { name: 'Search media…' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search the library…' })).toBeVisible();
   await expect.poll(() => reads.length).toBe(1);
   const tileId = 'home-tile-picks-plex:123';
   const openMenu = () => page.getByTestId(`${tileId}-more`).click();

@@ -122,9 +122,9 @@ test('Media phone search and the shared Auto fuel sheet fit the viewport edges i
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByTestId('app-tab-search').click();
-  const search = page.getByRole('dialog', { name: 'Search media' });
+  const search = page.getByRole('dialog', { name: 'Search the library' });
   await expectInsideInsets(search.getByRole('button', { name: 'Close search' }));
-  await expectInsideInsets(search.getByRole('searchbox', { name: 'Search media' }));
+  await expectInsideInsets(search.getByRole('searchbox', { name: 'Search the library' }));
 
   await page.goto('/auto');
   await page.getByRole('button', { name: 'Fuel', exact: true }).click();

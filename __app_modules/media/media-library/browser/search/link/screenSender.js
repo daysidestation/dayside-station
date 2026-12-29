@@ -21,6 +21,8 @@ import zoomLink from './zoomLink.js';
 
 // The household's screens arrive one at a time; looking again for each would repeat a slow lookup.
 const SETTLE_MS = 150;
+// A lookup that failed is asked once more by itself; after that the person can ask.
+const AGAIN_MS = 1000;
 
 // First match wins. A kind that must see the text before anything is looked up comes first.
 const kinds = [zoomLink, mediaLink];
@@ -33,7 +35,7 @@ export function findLink({ url = '', text = '', words = text }) {
   return null;
 }
 
-/** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer }` for one link. Looking sends nothing to a screen. */
+/** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer, retry? }` for one link; `retry` comes with `failed`. Looking sends nothing to a screen. */
 export function useScreenSender(url, sent = null, tabTitle = null) {
   const fleet = useContext(FleetContext);
   const peek = useContext(PeekContext);
@@ -45,6 +47,7 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
     const offer = url ? findLink({ url, text: url }).kind.recall?.({ url, sent, tabTitle, controllerFor }) : undefined;
     return offer === undefined ? {} : { url, state: offer ? 'ready' : 'none', offer };
   });
+  const [asked, setAsked] = useState(0);
   const loading = Boolean(fleet?.loading);
   const known = live.current.devices.map(device => device.id).join('\n');
 
@@ -53,15 +56,22 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const settle = next => { if (!signal.aborted) setFound({ url, ...next }); };
-    const timer = setTimeout(() => findLink({ url, text: url }).kind.open({
+    let timer = null, tries = 0;
+    const look = () => findLink({ url, text: url }).kind.open({
       url, sent, tabTitle, signal, devices: live.current.devices, nameOf: device => deviceName(device),
       controllerFor,
     }).then(offer => {
       settle({ state: offer ? 'ready' : 'none', offer });
       offer?.later?.then(more => more && settle({ state: 'ready', offer: { ...offer, ...more } }), () => {});
-    }, () => { if (!signal.aborted) setFound(was => was.url === url && was.offer ? was : { url, state: 'failed' }); }), SETTLE_MS);
+    }, () => {
+      if (signal.aborted) return;
+      if (!tries++) { timer = setTimeout(look, AGAIN_MS); return; }
+      const retry = () => { setFound({}); setAsked(count => count + 1); };
+      setFound(was => was.url === url && was.offer ? was : { url, state: 'failed', retry });
+    });
+    timer = setTimeout(look, SETTLE_MS);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [url, sent, tabTitle, loading, known]);
+  }, [url, sent, tabTitle, loading, known, asked]);
 
   if (!url) return { state: 'idle' };
   return found.url === url ? found : { state: 'checking' };

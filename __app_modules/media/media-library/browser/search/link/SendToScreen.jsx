@@ -68,7 +68,7 @@ function ScreenRow({ screen, device, entry, action, said, busy, disabled, asking
 }
 
 /** One tap on a screen sends the link there. What sending means belongs to the offer (screenSender.js). */
-export function SendToScreen({ url, sender: { state, offer }, title, sent, onSent, onPick }) {
+export function SendToScreen({ url, sender: { state, offer, retry }, title, sent, onSent, onPick }) {
   const [action, setAction] = useState('play');
   const [status, setStatus] = useState('');
   const [sending, setSending] = useState(null);
@@ -138,7 +138,11 @@ export function SendToScreen({ url, sender: { state, offer }, title, sent, onSen
   const hostname = host.replace(/^www\./, '');
   if (state === 'checking') return <Stack><Item title={title || hostname} line={hostname} /><Looking /></Stack>;
   if (state === 'none') return <Text>Nothing at this link plays on a screen.</Text>;
-  if (state !== 'ready') return <Text role="alert">Couldn’t check this link for playback.</Text>;
+  if (state !== 'ready') return <Stack align="flex-start">
+    <Item title={title || hostname} line={hostname} />
+    <Text role="alert">Your station could not look this link up.</Text>
+    <Button onClick={retry}>Try again</Button>
+  </Stack>;
   if (offer.choices) return <Stack gap="xs">
     <Title order={2} size="h3">Which one?</Title>
     <Text c="dimmed" size="sm">{[offer.title || title, `${offer.choices.length} on this page`].filter(Boolean).join(' · ')}</Text>

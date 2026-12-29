@@ -114,6 +114,9 @@ it('gives a remote to the screen that plays this, now or when opened again, and 
   expect(screen.queryByText('Replace Something else?')).toBeNull();
   expect(playLinkOn).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Living Room TV'));
+  // The second half of a double tap lands on the question and is no answer to it.
+  fireEvent.click(screen.getByText('Play here instead'), { detail: 2 });
+  expect(playLinkOn).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Play here instead'));
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to Living Room TV'));
   expect(playLinkOn).toHaveBeenCalledTimes(1);
@@ -509,4 +512,15 @@ it.each([
     await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living', ...(startSeconds ? [{ startSeconds }] : [])));
     await screen.findByText(startSeconds ? 'Sent to Living Room TV, from 2:10' : 'Sent to Living Room TV', { selector: '[role=status]' });
   } finally { parent.mockRestore(); }
+});
+
+it('asks once more by itself when a link cannot be looked up, then offers to try again', async () => {
+  describeShare.mockRejectedValue(new Error('offline'));
+  mount({ url });
+  const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 4000 });
+  expect(screen.getByRole('alert')).toHaveTextContent('Your station could not look this link up.');
+  expect(describeShare).toHaveBeenCalledTimes(2);
+  describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' });
+  fireEvent.click(again);
+  await screen.findByText('Living Room TV');
 });

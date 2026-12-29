@@ -26,7 +26,13 @@ export function metaLine(room, status) {
   return [room, status].filter(Boolean).join(' · ');
 }
 
+// The question can open under the finger that asked it, so the second half of a double tap is no answer.
+const DOUBLE_TAP_MS = 500;
+
 function ReplacePrompt({ id, what, confirmLabel, onConfirm }) {
+  const since = React.useRef(performance.now());
+  // `detail` counts pointer clicks; a key press or a screen reader has none.
+  const answer = (event) => { if (!event.detail || performance.now() - since.current > DOUBLE_TAP_MS) onConfirm(event); };
   return (
     <div className="cast-row-confirm" role="status" data-testid={`cast-busy-warning-${id}`}>
       <span className="cast-row-confirm__text">Replace {what}?</span>
@@ -34,7 +40,7 @@ function ReplacePrompt({ id, what, confirmLabel, onConfirm }) {
         size="compact-sm"
         className="cast-row-confirm__go"
         data-testid={`picker-replace-${id}`}
-        onClick={onConfirm}
+        onClick={answer}
       >
         {confirmLabel}
       </Button>
