@@ -154,7 +154,12 @@ export class Sessions {
     }
     if (provider?.contribution && native && session.state === 'active' && owner && owner.lease.expiresAt > this.clock()) {
       const shared = owner.contribution;
-      if (native.participant) native.canShare = true;
+      if (native.participant) {
+        // Correlation only. Never disclose the director's lease generation.
+        owner.contributionToken ??= this.newId();
+        native.contributionToken = owner.contributionToken;
+        native.canShare = true;
+      }
       if (shared && (mine || ctx === shared.ctx)) {
         const consent = shared.slotId === activity.slotId && current(shared.ctx)
           && await this.authorize(shared.ctx, session, true);
@@ -181,16 +186,19 @@ export class Sessions {
 
   // Participant input is transient and never enters the command journal,
   // snapshots on disk, general observers or the next direction lease.
-  async contribute(ctx, { sessionId, slotId, input }) {
+  async contribute(ctx, { sessionId, slotId, input, contributionToken }) {
     const owner = this.leases.get(sessionId);
+    const valid = () => Boolean(owner && contributionToken && owner.contributionToken === contributionToken
+      && current(ctx) && this.leases.get(sessionId) === owner && owner.lease.expiresAt > this.clock());
+    if (!valid()) return denied;
     const session = await this.store.read(sessionId);
     const activity = session?.plan.activities[session.cursor.activity];
-    if (!owner || !session || session.state !== 'active' || session.pending || activity.slotId !== slotId
-        || session.participantId !== profileOf(ctx) || !await this.authorize(ctx, session, true)
-        || !current(ctx) || this.leases.get(sessionId) !== owner || owner.lease.expiresAt <= this.clock()) return denied;
+    if (!valid() || !session || session.state !== 'active' || session.pending || activity.slotId !== slotId
+        || session.participantId !== profileOf(ctx) || !await this.authorize(ctx, session, true) || !valid()) return denied;
     const view = this.providers.get(activity.provider)?.contribution?.(input);
     if (view === undefined || (owner.contribution && owner.contribution.ctx !== ctx)
         || ![...this.observers].some(item => item.ctx === ctx && item.sessionId === sessionId)) return denied;
+    if (!view) owner.contributionToken = null;
     owner.contribution = view && { view, ctx, slotId };
     await this.publish(session);
     return accepted;
@@ -229,6 +237,7 @@ export class Sessions {
       if (owner.lease.endpointId === endpointId) this.release(id, true);
       else if (owner.contribution?.ctx.endpointId === endpointId) {
         owner.contribution = null;
+        owner.contributionToken = null;
         void this.store.read(id).then(session => this.publish(session)).catch(() => this.snapshotFailed(id));
       }
     }
@@ -325,6 +334,7 @@ export class Sessions {
     if (shared && (!current(shared.ctx) || !await this.authorize(shared.ctx, session, true))
         && valid() && owner.contribution === shared) {
       owner.contribution = null;
+      owner.contributionToken = null;
       await this.publish(session);
     }
     if (!valid() || !current(ctx)) return denied;
@@ -499,7 +509,10 @@ export class Sessions {
     next.decisions.push({ ...pending, revision });
     await this.store.save(next, staged);
     const lease = this.leases.get(sessionId);
-    if (lease && (next.state !== 'active' || next.cursor.activity !== cursor.activity)) lease.contribution = null;
+    if (lease && (next.state !== 'active' || next.cursor.activity !== cursor.activity)) {
+      lease.contribution = null;
+      lease.contributionToken = null;
+    }
     if (next.state === 'completed') this.release(sessionId);
     else if (next.cursor.activity !== cursor.activity) {
       const owner = this.leases.get(sessionId);

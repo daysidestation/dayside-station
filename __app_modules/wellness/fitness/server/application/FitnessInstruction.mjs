@@ -81,12 +81,16 @@ export function fitnessInstruction({ householdId, clock, exerciseLibrary, workou
   // The native ID has second resolution. Probe adjacent seconds if a kiosk
   // or another learner started at the same instant. Never append to their run.
   async function locate(start, key) {
+    // A collision can disappear after a successful save. Search past
+    // gaps for that receipt before offering any slot for a new write.
+    let available;
     for (let offset = 0; offset < 60; ++offset) {
       const id = SessionId.generate(new Date(start + offset * 1000)).value;
       const saved = await sessionStore.readCoached(id, householdId);
-      if (!saved || saved.metadata?.coaching?.command === key) return { id, saved };
+      if (saved?.metadata?.coaching?.command === key) return { id, saved };
+      if (!saved) available ??= id;
     }
-    return {};
+    return { id: available };
   }
 
   return {

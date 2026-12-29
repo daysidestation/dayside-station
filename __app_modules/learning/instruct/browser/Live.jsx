@@ -145,8 +145,9 @@ function Room({ api, sessionId }) {
         if (generation) write({ type: 'renew', generation });
         else if (latest) write({ type: 'refresh' });
       }, 10000);
-      send.current = (action, input) => {
-        const stop = action === 'dismiss' && latest?.presentation?.status === 'pending';
+      send.current = (action, input, { withdraw, contributionToken, slotId } = {}) => {
+        const stop = (action === 'dismiss' && latest?.presentation?.status === 'pending')
+          || (action === 'contribute' && withdraw);
         if ((waiting && !stop) || stopping || !latest || ws.readyState !== 1) return;
         const acquiring = requestsDirection(action);
         const contributing = action === 'contribute';
@@ -155,7 +156,7 @@ function Room({ api, sessionId }) {
         stopping = stop;
         setBusy(true);
         setError('');
-        if (contributing) return write({ type: action, slotId: latest.slotId, input });
+        if (contributing) return write({ type: action, slotId, contributionToken, input });
         if (action === 'refresh') return write({ type: 'refresh', generation });
         write(acquiring ? { type: action } : {
           type: 'direct', action, ...(input && { input }), generation, sequence: ++sequence, id: crypto.randomUUID(), revision: latest.revision,
@@ -226,7 +227,9 @@ function Activity({ snapshot, provider, send, busy, directing, setCueHost }) {
   return <Suspense fallback={<LoadingState label="Activity" text="Loading activity…" />}>
     <provider.Lesson view={activity} name={name} busy={busy} presentationHost={setCueHost}
       paused={state === 'paused'} presenting={Boolean(snapshot.presentation)}
-      contribute={input => send.current?.('contribute', input)}
+      contribute={(input, { withdraw = false } = {}) => send.current?.('contribute', input, {
+        slotId, contributionToken: activity.contributionToken, withdraw,
+      })}
       refresh={active ? () => send.current?.('refresh') : undefined}
       direct={active ? input => handle.current && provider.dispatch(handle.current, input) : undefined}
       finish={() => send.current?.('finish')} />

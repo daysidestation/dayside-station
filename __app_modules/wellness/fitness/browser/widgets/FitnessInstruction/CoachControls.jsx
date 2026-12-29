@@ -24,7 +24,9 @@ function Music({ id, duck }) {
 function Pulse({ contribute, sharing, busy }) {
   const [pulse, setPulse] = useState('');
   const [consent, agree] = useState(false);
-  if (sharing) return <Button density="compact" onClick={() => contribute({ consent: false })}>Stop sharing pulse</Button>;
+  const [sent, setSent] = useState(false);
+  if (sharing || sent) return <Button density="compact" onClick={() =>
+    contribute({ consent: false }, { withdraw: true })}>Stop sharing pulse</Button>;
   return <details>
     <summary>Share my pulse</summary>
     <p>Only the current coach can see this reading. It clears when you stop sharing, disconnect or change coaches.</p>
@@ -32,7 +34,7 @@ function Pulse({ contribute, sharing, busy }) {
       onChange={event => setPulse(event.target.value)} /></label>
     <label><input type="checkbox" checked={consent} onChange={event => agree(event.target.checked)} />I agree to share this reading</label>
     <Button density="compact" disabled={busy || !consent || !Number.isInteger(+pulse) || +pulse < 1 || +pulse > 300}
-      onClick={() => { contribute({ consent, pulse: Number(pulse) }); agree(false); setPulse(''); }}>Share pulse</Button>
+      onClick={() => { setSent(true); contribute({ consent, pulse: Number(pulse) }); agree(false); setPulse(''); }}>Share pulse</Button>
   </details>;
 }
 
@@ -88,6 +90,6 @@ export default function CoachControls({ view, direct, contribute, refresh, busy,
     </>}
     <small>Capture off · Only performed work counts.</small>
     {view.reading && <p role="status">Shared pulse · {view.reading.pulse} bpm</p>}
-    {view.canShare && contribute && <Pulse {...{ contribute, busy }} sharing={view.sharing} />}
+    {view.canShare && contribute && <Pulse key={view.contributionToken} {...{ contribute, busy }} sharing={view.sharing} />}
   </section>;
 }

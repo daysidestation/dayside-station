@@ -102,7 +102,40 @@ it('offers a revocable, separate participant consent and displays a video confir
   fireEvent.click(ui.getByLabelText('I agree to share this reading'));
   fireEvent.click(share);
   expect(contribute).toHaveBeenCalledWith({ consent: true, pulse: 123 });
+  expect(ui.getByRole('button', { name: 'Stop sharing pulse' })).toBeTruthy();
   ui.rerender(<CoachControls view={{ ...view, sharing: true }} contribute={contribute} />);
   fireEvent.click(ui.getByRole('button', { name: 'Stop sharing pulse' }));
-  expect(contribute.mock.lastCall[0]).toEqual({ consent: false });
+  expect(contribute.mock.lastCall).toEqual([{ consent: false }, { withdraw: true }]);
+});
+
+it('clears, edits and reloads all three prescription fields without changing the source workout', async () => {
+  const { useState } = await import('react');
+  const { CoachBuilder } = await import('./WorkoutBuilder.jsx');
+  const { readWorkout } = await import('../../../shared/coaching.mjs');
+  const source = 'a'.repeat(64);
+  const original = { owner: 'fitness', id: 'squats', revision: source + ':3:8:30:' };
+  const library = async () => ({ materials: [{ ...original, title: 'Squats' }] });
+  let saved;
+  function Editor({ initial }) {
+    const [material, setMaterial] = useState(initial);
+    return <CoachBuilder {...{ material, library }} change={next => {
+      saved = JSON.stringify(next);
+      setMaterial(next);
+    }} />;
+  }
+  const ui = render(<Editor initial={original} />);
+  const fields = [['Sets', '12'], ['Reps', '15'], ['Rest (seconds)', '75']];
+  for (const [label, value] of fields) {
+    const input = await ui.findByLabelText(label);
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.value).toBe('');
+    for (const digit of value) fireEvent.change(input, { target: { value: input.value + digit } });
+    fireEvent.blur(input);
+    expect(input.value).toBe(value);
+  }
+  expect(readWorkout(JSON.parse(saved))).toMatchObject({ source, sets: 12, reps: 15, restSeconds: 75 });
+  expect(original.revision).toBe(source + ':3:8:30:');
+  ui.unmount();
+  const reload = render(<Editor initial={JSON.parse(saved)} />);
+  for (const [label, value] of fields) expect((await reload.findByLabelText(label)).value).toBe(value);
 });

@@ -276,3 +276,44 @@ it('an acquisition waiting on authorization cannot leave a previous slot holding
   expect((await sessions.renew(ctx, sessionId, generation)).status).toBe('accepted');
   expect((await claim('second')).slot).toBe('second');
 });
+
+it('rejects delayed participant consent across takeover and hold including an in-flight authorization', async () => {
+  const { sessions, provider, open, ctx } = fixture();
+  provider.project = () => ({ participant: true });
+  provider.contribution = input => input;
+  const { command, sessionId } = await open();
+  const phone = { ...ctx, endpointId: 'phone' };
+  const frames = [];
+  await sessions.observe(phone, sessionId, frame => frames.push(frame));
+  await sessions.direct(ctx, command('start'));
+  const token = () => frames.at(-1).activity.contributionToken;
+  const share = contributionToken => sessions.contribute(phone, { sessionId, slotId: 'prompt', contributionToken, input: { pulse: 111 } });
+  const first = token();
+  expect(first).toBeTruthy();
+  expect(first).not.toEqual(command('start').generation);
+  await sessions.direct(ctx, command('hold', 2));
+  await sessions.direct(ctx, command('resume', 3));
+  expect(token()).not.toEqual(first);
+  expect((await share(first)).status).toBe('denied');
+  const second = token();
+  const waiting = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const original = sessions.authorize;
+  sessions.authorize = async caller => {
+    if (caller === phone) {
+      sessions.authorize = original;
+      started.resolve();
+      return waiting.promise;
+    }
+    return true;
+  };
+  const late = share(second);
+  await started.promise;
+  const other = { ...ctx, endpointId: 'new' };
+  await sessions.acquire(other, sessionId, true);
+  waiting.resolve(true);
+  expect((await late).status).toBe('denied');
+  expect((await share(second)).status).toBe('denied');
+  expect(sessions.leases.get(sessionId).contribution).toBeFalsy();
+  expect((await share(token())).status).toBe('accepted');
+});

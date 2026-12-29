@@ -25,7 +25,7 @@ export function lessonConnection(sessions) {
         let result;
         if (type === 'refresh' && typeof generation === 'string' && Object.keys(input).length === 2) {
           result = await sessions.refresh(ctx, sessionId, generation);
-        } else if (type === 'contribute' && Object.keys(input).length === 3) {
+        } else if (type === 'contribute' && Object.keys(input).length === 4 && typeof input.contributionToken === 'string') {
           result = await sessions.contribute(ctx, input);
         } else if (type === 'direct') result = await sessions.direct(ctx, input);
         else if (type === 'renew' && Object.keys(input).length === 2) result = await sessions.renew(ctx, sessionId, generation);

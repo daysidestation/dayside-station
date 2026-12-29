@@ -173,3 +173,18 @@ it('allows Stop while a confirmed display is waking', async () => {
   receive({ type: 'direct', status: 'accepted' });
   expect(screen.getByRole('button', { name: 'Next' }).disabled).toBe(false);
 });
+
+it('sends withdrawal while the original contribution is awaiting its acknowledgement', () => {
+  const Lesson = ({ contribute }) => <>
+    <button onClick={() => contribute({ consent: true, pulse: 111 })}>Share</button>
+    <button onClick={() => contribute({ consent: false }, { withdraw: true })}>Withdraw</button>
+  </>;
+  const { receive, socket, snapshot } = liveFixture({ Lesson, clip: whole });
+  receive({ ...snapshot, control: 'busy', cues: undefined, activity: { contributionToken: 'epoch' } });
+  click('Share');
+  click('Withdraw');
+  expect(socket.send.mock.calls.map(([text]) => JSON.parse(text))).toEqual([
+    { type: 'contribute', sessionId: 'one', slotId: 'study', contributionToken: 'epoch', input: { consent: true, pulse: 111 } },
+    { type: 'contribute', sessionId: 'one', slotId: 'study', contributionToken: 'epoch', input: { consent: false } },
+  ]);
+});

@@ -7,7 +7,7 @@ import { DaysideAPI } from '@/lib/api.mjs';
 import GroupEditor from "./GroupEditor.jsx";
 import { groupKind } from "./groupKindModel.js";
 import {
-  WORKOUTS_PATH, RUN_PATH, workoutBuilderPath,
+  WORKOUTS_PATH, RUN_PATH, workoutBuilderPath, clamp,
   defaultWorkoutTitle, makeGroup, effectivePasses, mergeGroups,
   splitGroup, moveItem, toPayload, totalWorkSteps, parseSaveError, toDisplayList,
 } from "./workoutBuilderModel.js";
@@ -506,6 +506,9 @@ WorkoutBuilder.propTypes = {
 // A coach edits the prescription for one lesson. Saving a lesson never
 // rewrites the source workout on the shared Fitness shelf.
 export function CoachBuilder({ material, library, change }) {
+  // Preserve the last valid prescription while someone clears a number to
+  // retype it. An incomplete revision would unmount these fields mid-edit.
+  const [empty, setEmpty] = useState(null);
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState('Loading workouts…');
   useEffect(() => {
@@ -535,8 +538,12 @@ export function CoachBuilder({ material, library, change }) {
     {selected && <>
       {item.sets && <FieldRow>
         {[['sets', 'Sets', 1, 50], ['reps', 'Reps', 1, 500], ['restSeconds', 'Rest (seconds)', 0, 3600]].map(([key, name, min, max]) =>
-          <label key={key}>{name}<input type="number" className="ds-input" min={min} max={max} value={item[key]}
-            onChange={event => set({ [key]: clamp(event.target.value, min, max) })} /></label>)}
+          <label key={key}>{name}<input type="number" className="ds-input" min={min} max={max} value={empty === key ? '' : item[key]}
+            onBlur={() => setEmpty(null)} onChange={event => {
+              const value = event.target.value;
+              setEmpty(value === '' ? key : null);
+              if (value !== '') set({ [key]: clamp(value, min, max) });
+            }} /></label>)}
       </FieldRow>}
       <label>Playlist<Select density="compact" value={item.playlist} onChange={event => set({ playlist: event.target.value })}>
         <option value="">No music</option>

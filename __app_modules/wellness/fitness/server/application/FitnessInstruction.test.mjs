@@ -44,3 +44,37 @@ it('pins one complete video and records only explicit performance with the nativ
   });
   expect(await provider.lookupOutcome({ receiptId }, { ...actors, identity, participantId: 'other' })).toBeNull();
 });
+
+it('recovers a saved command after an earlier session ID collision disappears', async () => {
+  const clock = () => 1780000000000;
+  let first, saved, occupied = true;
+  const sessionStore = {
+    readCoached: id => {
+      first ??= id;
+      if (occupied && id === first) return { sessionId: first };
+      if (saved && id === saved.sessionId.value) return saved;
+      return null;
+    },
+    saveCoached: vi.fn(session => { saved = session; throw new Error('lost reply'); }),
+  };
+  const provider = fitnessInstruction({ householdId: 'home', clock, sessionStore,
+    workoutRepository: { list: () => [] }, exerciseLibrary: {}, loadFitnessConfig: () => ({}),
+    runner: { execute: ({ workout }) => ({ steps: expandWorkout(workout), exercises: {} }) } });
+  const [material] = await provider.library();
+  const config = { material };
+  const snapshot = { config, assignmentId: 'week:one', slotId: 'workout', stepKey: 'first', activityRevision: 1,
+    ...await provider.preflight(config) };
+  const actors = { participantId: 'sam', actorId: 'adult' };
+  const handle = provider.open(snapshot, actors);
+  const command = { action: 'start', current: () => true, authorized: async () => true, idempotencyKey: 'start' };
+  const start = await provider.dispatch(handle, command);
+  const input = { type: 'log', reps: null, index: 0 };
+  const resource = { id: 'files:video/clips/sample.webm', revision: 'first' };
+  await expect(provider.dispatch(handle, { ...command, action: 'activity', input, expectedRevision: 1,
+    idempotencyKey: 'one:confirm', resource })).rejects.toThrow('lost reply');
+  expect(saved.sessionId.value).not.toBe(first);
+  occupied = false;
+  const result = await provider.reconcile('one:confirm', { ...snapshot, providerRevision: 1, resumeRef: start.resumeRef }, actors, () => true);
+  expect(result.receiptId).toBe(saved.sessionId.value);
+  expect(sessionStore.saveCoached).toHaveBeenCalledOnce();
+});

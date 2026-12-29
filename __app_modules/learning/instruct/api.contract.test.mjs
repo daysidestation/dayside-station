@@ -805,15 +805,18 @@ it('runs an installed Fitness workout once across takeover, expiry of consent an
   denied = null;
   const { sessionId } = (await open().expect(200)).body;
   const { sessions } = first;
-  const frames = [], other = [];
+  const frames = [], other = [], participant = [];
   await sessions.observe(coach, sessionId, x => frames.push(x));
-  await sessions.observe(learner, sessionId, () => {});
+  await sessions.observe(learner, sessionId, x => participant.push(x));
   await sessions.observe(user('bystander', 'tablet'), sessionId, x => other.push(x));
   const { generation } = await sessions.acquire(coach, sessionId);
   const send = (sequence, action, input) => sessions.direct(coach, { sequence, action, sessionId, generation,
     revision: sequence, id: 'tap-' + sequence, ...(input && { input }) });
   await send(1, 'start');
-  const share = (ctx, input) => sessions.contribute(ctx, { sessionId, slotId: 'legs', input });
+  expect(frames.at(-1).activity.contributionToken).toBeUndefined();
+  expect(other.at(-1).activity.contributionToken).toBeUndefined();
+  const share = (ctx, input) => sessions.contribute(ctx, { sessionId, slotId: 'legs', input,
+    contributionToken: participant.at(-1).activity.contributionToken });
   const reading = { consent: true, pulse: 123 };
   expect(await share(coach, reading)).toEqual({ status: 'denied' });
   expect(await share(learner, { pulse: 123 })).toEqual({ status: 'denied' });
