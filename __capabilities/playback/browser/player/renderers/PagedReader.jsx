@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getActionBus } from '../../../../../frontend/src/lib/input/ActionBus.js';
 import { useReadingActivity } from '../useReadingActivity.js';
-import { StarterCredits } from '../../../../starter-library/browser/public.mjs';
+import { isRefusal, refuseItem, StarterCredits } from '../../../../starter-library/browser/public.mjs';
 import { isPageUrl } from '@shared-contracts/reading/pageManifest.mjs';
 import DocumentReader from './paged/DocumentReader.jsx';
 import { useSavedPlace } from './paged/useSavedPlace.js';
@@ -14,7 +14,7 @@ const deadlineMs = 3000;
 
 async function fetchReviewed(url, signal) {
   const response = await fetch(url, { cache: 'no-store', redirect: 'error', signal });
-  if (!response.ok) throw new Error('Page unavailable');
+  if (!response.ok) throw Object.assign(new Error('Page unavailable'), { status: response.status });
   return response;
 }
 
@@ -28,6 +28,8 @@ function useReviewedPage(manifestUrl, index, totalPages) {
     let request;
     let image;
     let imageUrl;
+    // This page has passed a check. From then on only a refusal closes it.
+    let opened = false;
 
     function releaseImage() {
       if (image) URL.revokeObjectURL(image);
@@ -44,21 +46,26 @@ function useReviewedPage(manifestUrl, index, totalPages) {
       try {
         const response = await fetchReviewed(manifestUrl, signal);
         const manifest = await response.json();
-        const page = manifest.pages?.[index - 1];
-        if (manifest.totalPages !== totalPages || manifest.pages?.length !== totalPages || !manifest.credits?.length
+        const page = manifest?.pages?.[index - 1];
+        if (manifest?.totalPages !== totalPages || manifest.pages?.length !== totalPages || !manifest.credits?.length
           || page?.index !== index || typeof page.url !== 'string' || !pagePath.test(page.url)
-          || !page.description) throw new Error('Page unavailable');
+          || !page.description) refuseItem('Page unavailable');
+        // Another picture than the one shown must pass its own check first.
+        if (page.url !== imageUrl) opened = false;
         const blob = page.url !== imageUrl ? await (await fetchReviewed(page.url, signal)).blob() : null;
         if (!active) return;
-        if (signal.aborted || (blob && !blob.type.startsWith('image/'))) throw new Error('Page unavailable');
+        if (signal.aborted) throw new Error('Page unavailable');
+        if (blob && !blob.type.startsWith('image/')) refuseItem('Page unavailable');
         if (blob) {
           releaseImage();
           image = URL.createObjectURL(blob);
           imageUrl = page.url;
         }
+        opened = true;
         setView({ index, manifest, page, image });
-      } catch {
-        if (active) {
+      } catch (error) {
+        if (active && (!opened || isRefusal(error))) {
+          opened = false;
           releaseImage();
           setView({ index, unavailable: true });
         }

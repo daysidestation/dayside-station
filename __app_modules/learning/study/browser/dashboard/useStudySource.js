@@ -6,6 +6,8 @@ import { watchlistPath } from '../schedule.js';
 // Only mounted tiles share a snapshot. A path alone cannot identify its owner.
 const active = new Map();
 const initial = { loading: true, data: null, error: null };
+/** A definite answer against a list, as opposed to no answer at all. */
+export const accessDenied = error => [401, 403, 404].includes(error?.status);
 const accountKey = scope => JSON.stringify([scope.household, scope.owner]);
 
 function subscribe(key, notify) {
@@ -73,9 +75,11 @@ async function read(entry, more = false) {
     publish({ data, loading: false });
   } catch (error) {
     if (request.signal.aborted) return;
-    const denied = [401, 403, 404].includes(error.status);
+    const denied = accessDenied(error);
     if (denied) window.dispatchEvent(new Event('study:access-changed'));
-    publish(more && !denied ? { data: previous, loadMoreError: error } : { error, data: null, loading: false });
+    // Only a refusal clears an open list. Without an answer it stays, and says it was not refreshed.
+    if (denied) publish({ error, data: null, loading: false });
+    else publish(more ? { data: previous, loadMoreError: error } : { error, data: previous, loading: false });
   } finally {
     if (entry.request === request) entry.request = null;
   }

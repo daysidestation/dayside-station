@@ -23,6 +23,21 @@ it('deduplicates tiles and clears only the revoked list', async () => {
   expect(screen.getByText('Luke 1')).toBeTruthy();
   expect(DaysideAPI).toHaveBeenCalledTimes(3);
 });
+it('keeps an open list when a refresh gets no answer, and says so', async () => {
+  function List() {
+    const { data, error } = useStudySource(scope, { name: 'family', kind: 'scripture' }, 'read');
+    return <span>{data?.title ?? 'Nothing'} {error && 'Not refreshed'}</span>;
+  }
+  DaysideAPI.mockResolvedValueOnce({ title: 'Matthew 1' });
+  render(<List />);
+  await screen.findByText('Matthew 1');
+  DaysideAPI.mockRejectedValueOnce(Object.assign(new Error(), { status: 503 }));
+  await act(async () => { await refreshStudySource(scope); });
+  expect(screen.getByText('Matthew 1 Not refreshed')).toBeTruthy();
+  DaysideAPI.mockRejectedValueOnce(Object.assign(new Error(), { status: 404 }));
+  await act(async () => { await refreshStudySource(scope); });
+  expect(screen.getByText('Nothing Not refreshed')).toBeTruthy();
+});
 it('discards a previous account response', async () => {
   let resolve;
   DaysideAPI.mockReturnValueOnce(new Promise(done => { resolve = done; })).mockResolvedValue({ title: 'New' });

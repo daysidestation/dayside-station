@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isRefusal, refuseItem } from './refusal.js';
 
 const recheckMs = 5000;
 const deadlineMs = 3000;
@@ -30,7 +31,7 @@ export async function readReviewedArtwork(read, id, image, signal) {
       || !artwork?.mime?.startsWith('image/') || !item.credits?.length
       || !/^[a-f0-9]{64}$/.test(artwork.sha256)
       || image !== '/api/v1/starter-library/assets/' + encodeURIComponent(artwork.id) + '/' + artwork.sha256) {
-    throw new Error('Artwork unavailable');
+    refuseItem('Artwork unavailable');
   }
   return item;
 }
@@ -47,6 +48,8 @@ export function useReviewedArtwork(read, id, image, initial = null) {
     let active = true;
     let timer;
     let controller;
+    // The first check must pass. After that only a refusal takes the work down.
+    let opened = Boolean(initial);
     const check = async () => {
       controller = new AbortController();
       try {
@@ -54,11 +57,15 @@ export function useReviewedArtwork(read, id, image, initial = null) {
         if (!active) return;
         // A visible rotation layer includes its caption and credits. If review
         // changed those fields, let the reader remove and refresh that layer.
-        if (initial && JSON.stringify(item) !== JSON.stringify(initial)) throw new Error('Artwork changed');
+        if (initial && JSON.stringify(item) !== JSON.stringify(initial)) refuseItem('Artwork changed');
+        opened = true;
         setResult({ id, image, item });
         timer = setTimeout(check, recheckMs);
-      } catch {
-        if (active) setResult({ id, image, item: false });
+      } catch (error) {
+        if (!active) return;
+        const refused = isRefusal(error);
+        if (refused || !opened) setResult({ id, image, item: false });
+        if (!refused) timer = setTimeout(check, recheckMs);
       }
     };
     if (initial) timer = setTimeout(check, recheckMs);

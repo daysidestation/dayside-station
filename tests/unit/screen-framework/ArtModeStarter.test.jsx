@@ -65,6 +65,16 @@ describe.each([['curtains'], ['crossfade']])('ArtMode with installed artwork (%s
     expect(screen.queryByText('Credits')).toBeNull();
   });
 
+  it('keeps a work up while the server gives no answer', async () => {
+    await open();
+    const loads = () => api.mock.calls.filter(([path]) => path.includes('art/featured')).length;
+    const before = loads();
+    api.mockRejectedValue(Object.assign(new Error('restarting'), { status: 503 }));
+    await flush(12000);
+    expect(pictures()).toEqual([image]);
+    expect(loads()).toBe(before);
+  });
+
   it('comes back by itself when nothing could replace the work at first', async () => {
     await open();
     installed = false; featured = () => null;

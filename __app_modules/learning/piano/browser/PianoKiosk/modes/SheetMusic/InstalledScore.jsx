@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import sha256 from 'crypto-js/sha256.js';
 import { DaysideAPI, DaysideAPIText } from '../../../../../../../frontend/src/lib/api.mjs';
-import { StarterCredits } from '../../../../../../../__capabilities/starter-library/browser/public.mjs';
+import { isRefusal, refuseItem, StarterCredits } from '../../../../../../../__capabilities/starter-library/browser/public.mjs';
 import { approvedSegments } from '../../../../portable/music/sheetMusicLearnFile.mjs';
 import PianoEmpty from '../../PianoEmpty.jsx';
 import { SkeletonStage } from '../../Skeleton.jsx';
@@ -10,12 +10,7 @@ import ScorePlayer from './ScorePlayer.jsx';
 const itemPath = id => `api/v1/starter-library/items/${encodeURIComponent(id)}`;
 const edition = item => JSON.stringify([item.id, item.packId, item.version, item.readerVersion, item.assets, item.credits]);
 
-// A definite answer against the score, as opposed to no answer at all.
-class ScoreRefused extends Error {
-  constructor() { super('Score unavailable'); this.name = 'ScoreRefused'; }
-}
-const refuse = () => { throw new ScoreRefused(); };
-const isRefusal = error => error instanceof ScoreRefused || error?.status === 403 || error?.status === 404;
+const refuse = () => refuseItem('Score unavailable');
 
 function readPlan(raw) {
   try { return JSON.parse(raw); } catch { return refuse(); }
