@@ -1,5 +1,5 @@
 // Row 1 for something to read: Read opens it here, Read on… sends it to a screen that shows pages. Nothing here plays,
-// queues or shuffles. A series has only its list, and an ebook says it cannot be opened yet.
+// queues or shuffles. A series has only its list, and an ebook that is not an EPUB says it cannot be opened yet.
 import React from 'react';
 import { Button, Group, Text } from '@mantine/core';
 import { IconBook, IconCast, IconHeart, IconHeartFilled } from '@tabler/icons-react';
@@ -7,7 +7,7 @@ import { useNav } from '../shell/NavProvider.jsx';
 import { useItemVerbs } from '../household/useItemVerbs.jsx';
 import { useFavourites } from '../household/useHousehold.js';
 import { MENU_LABELS } from '../actions/itemMenuTable.js';
-import { NO_EBOOKS_YET, readingOf } from '../lib/reading.js';
+import { closedReason, readingOf } from '../lib/reading.js';
 
 export function ReadActionRow({ item, contentId, playRef = null, children = null }) {
   const { push } = useNav();
@@ -16,7 +16,7 @@ export function ReadActionRow({ item, contentId, playRef = null, children = null
   const reading = readingOf(item);
   return (
     <>
-      {reading === 'ebook' && <Text size="sm" data-testid="detail-no-ebooks">{NO_EBOOKS_YET}</Text>}
+      {reading === 'closed' && <Text size="sm" data-testid="detail-closed-book">{closedReason(item)}</Text>}
       <Group className="detail-actions" gap="sm" data-testid="detail-read-row">
         {reading === 'pages' && (
           <>

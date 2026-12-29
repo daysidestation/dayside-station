@@ -289,7 +289,8 @@ an item's own answer, says `mediaType: document`, and `contentFormat` says how i
 |---|---|---|
 | Pages | Its page | Read (this device, the `read` view), Read on… (a screen that shows documents) |
 | A series | Its issues | Opens as a list |
-| An ebook | Its page | None yet: it says ebooks can't be opened here |
+| An ebook (EPUB) | Its page | Read and Read on…, as pages have |
+| An ebook in another kind of file | Its page | None: it says which kind of file it is |
 
 Nothing to read is offered to play, queue or shuffle.
 

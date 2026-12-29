@@ -16,8 +16,9 @@ describe('what is read', () => {
     expect([issueFound, issueListed, issuePage].map(readingOf)).toEqual(['pages', 'pages', 'pages']);
     expect(readingOf(series)).toBe('series');
     expect(readingOf({ id: 'komga:lib:l', type: 'library', mediaType: 'document' })).toBe('series');
-    expect(readingOf(ebook)).toBe('ebook');
-    expect(readingOf({ id: 'abs:e', type: 'ebook', mediaType: 'document' })).toBe('ebook');
+    expect(readingOf(ebook)).toBe('pages');
+    expect(readingOf({ id: 'abs:e', type: 'ebook', mediaType: 'document' })).toBe('pages');
+    expect(readingOf({ ...ebook, metadata: { ...ebook.metadata, fileFormat: 'mobi' } })).toBe('closed');
   });
 
   it('is nothing that plays', () => {
@@ -28,7 +29,8 @@ describe('what is read', () => {
     const kinds = (surface, item) => splitItemMenu(itemMenuEntries({ surface, kind: menuItemKind({ reading: readingOf(item) }) })).filter((e) => !e.divider).map((e) => e.kind);
     for (const surface of ['row', 'tile', 'detail']) {
       expect(kinds(surface, issueFound)).toEqual(['playOn', 'details', 'favourite']);
-      expect(kinds(surface, ebook)).toEqual(['details', 'favourite']);
+      expect(kinds(surface, ebook)).toEqual(['playOn', 'details', 'favourite']);
+      expect(kinds(surface, { ...ebook, metadata: { ...ebook.metadata, fileFormat: 'pdf' } })).toEqual(['details', 'favourite']);
       expect(kinds(surface, series)).toEqual(['details', 'favourite']);
     }
     expect(itemMenuEntries({ surface: 'row', kind: 'pages' })[0].label).toBe('Read on…');

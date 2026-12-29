@@ -561,3 +561,71 @@
   .document-reader__heading,
   .document-reader__controls { transition: none; }
 }
+
+/* An ebook: text on the stage, and under it a line for the chapter and page that gives way to the buttons. */
+.flow-reader {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 3.5rem;
+  --row: 3.5rem;
+}
+
+.flow-reader .document-reader__stage { margin-block-start: 1.5rem; block-size: auto; }
+.flow-reader.document-reader--far { grid-template-rows: minmax(0, 1fr) 4.5rem; }
+
+.flow-reader__page {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.flow-reader__page[data-ready] { opacity: 1; }
+
+/* Every key and touch is the reader's own. */
+.flow-reader__page iframe {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.flow-reader__waiting {
+  grid-area: 1 / 1;
+  margin: 0;
+  color: #b8b8bd;
+}
+
+.flow-reader__foot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  min-inline-size: 0;
+  padding-inline: 1.5rem;
+  color: #a8a8ad;
+  font-size: 0.875rem;
+  transition: opacity 200ms ease;
+}
+
+.flow-reader__foot p { margin: 0; }
+.flow-reader__foot p:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.document-reader--handy .flow-reader__foot { opacity: 0; }
+.flow-reader:has(.document-reader__controls :focus-visible) .flow-reader__foot { opacity: 0; }
+.document-reader--far .flow-reader__foot { font-size: 1.5rem; }
+
+.flow-contents .page-browser__contents {
+  flex: 1;
+  max-block-size: none;
+  border: 0;
+}
+
+.flow-contents ol {
+  inline-size: min(100%, 40rem);
+  margin-inline: auto;
+}
+
+/* A phone: every button fits, and there is no keyboard to explain. */
+@media (max-width: 480px) {
+  .flow-reader .document-reader__controls { gap: 0; }
+  .flow-reader .document-reader__controls [aria-label='Shortcuts'] { display: none; }
+  .flow-reader .document-reader__controls .document-reader__count { padding-inline: 0; font-size: 0.875rem; }
+}
