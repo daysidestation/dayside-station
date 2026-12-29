@@ -150,8 +150,8 @@ export function preparationRouter({ lessons, actorFor, artwork, cards, log }) {
   return router;
 }
 
-// The editor fetches draft assets with its bearer. Legacy and released
-// assets retain opaque URLs for native playback on the audience screen.
+// The editor fetches draft assets with its bearer. Released assets, and
+// legacy ones listed by ID, retain opaque URLs for playback on the audience screen.
 const assetBindings = new WeakMap();
 
 // The shared dispatcher recognizes only these installed handlers and their

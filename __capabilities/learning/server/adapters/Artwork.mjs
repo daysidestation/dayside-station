@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { readBinaryFromPathAsync, writeBinaryAsync } from '#system/utils/FileIO.mjs';
 
-export function createArtwork(directory) {
+/** @param {{beforeStore?:(id:string)=>Promise<void>}} [hooks] `beforeStore` must succeed before any bytes are written. */
+export function createArtwork(directory, { beforeStore } = {}) {
   return {
     async normalize(base64) {
       const data = Buffer.from(base64, 'base64');
@@ -22,6 +23,7 @@ export function createArtwork(directory) {
     },
     async store(bytes) {
       const id = randomBytes(20).toString('hex');
+      await beforeStore?.(id);
       await writeBinaryAsync(join(directory, id), bytes);
       return id;
     },

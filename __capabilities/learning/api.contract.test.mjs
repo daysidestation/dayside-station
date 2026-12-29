@@ -80,6 +80,9 @@ it('reconciles learning mounts, preserves person scope and rechecks asset visibi
   validate('post', 'admin/content/lessons/cards/voice', { pcm: 'AAABAA==' }, await auth(call.post(admin + '/cards/voice')).send({ pcm: 'AAABAA==' }).expect(200));
   member.roles = ['member'];
   const legacy = await createArtwork(join(learning.rootDir, '.images')).store(Buffer.from(jpeg.split(',')[1], 'base64'));
+  await call.get('/api/v1/learning/images/' + legacy).expect(404);
+  await call.head('/api/v1/learning/images/' + legacy).expect(404);
+  await createArtwork(join(learning.rootDir, '.legacy-public-assets')).mark(legacy);
   await call.get('/api/v1/learning/images/' + legacy).expect(200);
   await call.head('/api/v1/learning/images/' + legacy).expect(200);
   const imgInput = { expectedRevision: 1, data: jpeg };
