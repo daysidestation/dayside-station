@@ -1,4 +1,4 @@
-import { afterEach, it, expect, vi } from 'vitest';
+import { afterEach, beforeAll, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { RouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx';
@@ -23,6 +23,8 @@ const scopedAuth = {
 
 const path = '/api/v1/instruct/today';
 const suffix = '?section=math&return=%2Fschool%3Fx%3D1&studyDay=2026-12-28#work';
+// The School workspace loads on demand. Compile it before a test waits for it.
+beforeAll(() => import('@/composition/school/teacher.jsx'), 120_000);
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.removeItem('ds_token');
