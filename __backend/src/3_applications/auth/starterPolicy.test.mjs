@@ -22,7 +22,8 @@ it('gives owners and administrators every household action and members none of t
   expect(new Set(policy.grants.map(row => row.id)).size).toBe(policy.grants.length);
 });
 
-it('lets every member, a child too, ask whose game they may start, and only for themselves', async () => {
+// The grant only. Scoped sign-in admits adults alone (`tokenResolver.mjs`), so there no child gets as far as using it.
+it('grants every member, whatever their age, the question whose game they may start, and only for themselves', async () => {
   const { household: policy } = starterPolicy({ actions: [] });
   const child = { householdId: 'home', personId: 'child-a', storageKey: 'child-a', accountId: 'account-a', ageClass: 'child', active: true, roles: ['member'] };
   const service = new AccessService({ catalog: createFoundationActionCatalog(), clock: () => 1, audit: () => true,

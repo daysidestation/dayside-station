@@ -36,10 +36,17 @@ export class ListStartablePlayers {
     if (!game) throw Object.assign(new Error('Unknown emulator game'), { code: 'ENOENT' });
     const owner = game.saveOwner ? lower(game.saveOwner) : null;
     const answer = { saveMode: game.saveMode, savesHere: savesHere(game, config.systems[system]),
-      ownedBy: owner && this.#person(owner), players: [], mayStartNewFor: [], mayJustPlay: !owner };
+      ownedBy: owner && this.#person(owner), players: [], mayStartNewFor: [], mayJustPlay: true };
     if (!answer.savesHere) return answer;
+    answer.mayJustPlay = !owner;
 
-    const ids = this.#startableBy(senderId).filter((id) => !owner || lower(id) === owner)
+    const startable = this.#startableBy(senderId);
+    // Everyone may start their own game, so an answer without the sender means that the members could not be read.
+    if (!startable.includes(senderId)) {
+      this.#logger?.error?.('emulator.players.members_unavailable', { system, gameId });
+      throw Object.assign(new Error('The household members cannot be read'), { code: 'EMEMBERSUNAVAILABLE' });
+    }
+    const ids = startable.filter((id) => !owner || lower(id) === owner)
       .sort((a, b) => (b === senderId) - (a === senderId));
     const rows = (await Promise.all(ids.map((id) => this.#row({ senderId, id, game })))).filter(Boolean);
     const playedAt = ({ lastPlayedAt }) => Date.parse(lastPlayedAt) || 0;

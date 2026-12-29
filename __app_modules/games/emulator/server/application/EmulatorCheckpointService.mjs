@@ -109,28 +109,32 @@ export class EmulatorCheckpointService {
   }
   /**
    * When a person last played a game, where, and what there is to continue; null when they have no saved game. It
-   * only looks: unlike `read` it neither protects nor migrates, and does not check the saved bytes. Files from
-   * before versioned saves count when `read` would take them over, with the time they were written.
+   * reads and checks the same bytes as `read`, so a save that cannot be opened is an error here too, but it only
+   * looks: it neither protects nor migrates. Files from before versioned saves count when `read` would take them over.
    * @param {string} saveMode  the game's
    * @returns {Promise<{ at: string, deviceId: string|null, has: { save: boolean, moment: boolean } }|null>}
    */
   async savedGame(key, saveMode) {
     key = { ...key, user: String(key.user).toLowerCase() };
-    const head = await this.#checkpoints.readMetadata(key);
-    // A migrated save was made when somebody first looked at it; its files still say when it was played.
-    const files = !head || head.kind === 'baseline' ? this.#unversioned(key, saveMode) : null;
-    const record = head ?? files;
+    const record = await this.#checkpoints.read(key) ?? await this.#unversioned(key, saveMode);
     if (!record) return null;
     const has = whatToContinue(saveMode, record);
-    return has.save || has.moment ? { at: files?.at ?? head.createdAt, deviceId: head?.origin?.deviceId ?? null, has } : null;
+    if (!has.save && !has.moment) return null;
+    // A migrated save was made when somebody first looked at it; its files still say when it was played.
+    const at = (record.kind === 'baseline' && this.#writtenAt(key, record.artifacts)) || record.createdAt;
+    return { at, deviceId: record.origin?.deviceId ?? null, has };
   }
-  #unversioned(key, saveMode) {
-    const { snapshot, battery } = this.#saves.describeUnversioned(key);
-    const artifacts = { snapshot, battery: saveMode === 'battery' ? battery : null };
-    const found = Object.values(artifacts).filter(Boolean);
-    if (!found.length) return null;
-    if (found.some(file => !file.bytes)) throw error('ECHECKPOINTCORRUPT', 'An existing save file is empty');
-    return { kind: 'baseline', artifacts, at: found.map(file => file.writtenAt).sort().at(-1) };
+  /** The old files in the form of the save that `read` would make of them, or null. */
+  async #unversioned(key, saveMode) {
+    const legacy = await this.#legacy(key, saveMode);
+    const artifact = (bytes) => (bytes ? { bytes: bytes.length } : null);
+    return legacy && { kind: 'baseline', createdAt: null, artifacts: { snapshot: artifact(legacy.snapshot), battery: artifact(legacy.battery) } };
+  }
+  /** When the old files behind a save were last written, or null. A file of another size is no longer that save. */
+  #writtenAt(key, artifacts) {
+    const files = this.#saves.describeUnversioned(key);
+    return ['snapshot', 'battery'].filter(name => artifacts[name] && files[name]?.bytes === artifacts[name].bytes)
+      .map(name => files[name].writtenAt).sort().at(-1) ?? null;
   }
   /** The way back to offer: none when the game is already there, or when that save is damaged. */
   async #restorePoint(key, head) {

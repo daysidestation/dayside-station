@@ -28,6 +28,7 @@ beforeEach(() => {
     { id: 'owned-game', system: 'gb', saveMode: 'battery', saveOwner: 'Child-A' },
     { id: 'plain-game', system: 'gb', saveMode: 'none' },
     { id: 'old-console-game', system: 'nes', saveMode: 'battery' },
+    { id: 'owned-console-game', system: 'nes', saveMode: 'battery', saveOwner: 'Child-A' },
   ] };
   checkpoints = new EmulatorCheckpointService({
     checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir: root }),
@@ -35,7 +36,7 @@ beforeEach(() => {
     assetRepository: { getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest, getRomResource: () => resource('rom'), getEngineResource: () => resource('core') },
     loadConfig: () => config, makeId: randomUUID,
   });
-  logger = { warn: vi.fn() };
+  logger = { warn: vi.fn(), error: vi.fn() };
   // adult-a holds the household's permission, adult-c is the guardian of child-b alone, adult-b has neither.
   const { startableBy } = createStartForMember({
     members: () => Object.keys(roster), isMember: (id) => id in roster, ageClassOf: (id) => roster[id],
@@ -164,6 +165,25 @@ describe('a game that cannot save here', () => {
     expect(await ask('adult-a', gameId, system)).toEqual({ saveMode, savesHere: false, ownedBy: null, players: [], mayStartNewFor: [], mayJustPlay: true });
     expect(read).not.toHaveBeenCalled();
   });
+
+  it('is played as nobody, also when it is kept for one person', async () => {
+    for (const sender of ['child-a', 'child-b']) {
+      expect(await ask(sender, 'owned-console-game', 'nes')).toMatchObject({ savesHere: false, ownedBy: person('child-a'), players: [], mayJustPlay: true });
+    }
+  });
+});
+
+describe('when nobody can say whose game the caller may start', () => {
+  const nobody = () => new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => [], personName: (id) => id, deviceName: async () => null, logger });
+  it.each(['sample-game', 'owned-game'])('%s is refused instead of listing nobody, and the log names no person', async (gameId) => {
+    list = nobody();
+    await expect(ask('child-a', gameId)).rejects.toMatchObject({ code: 'EMEMBERSUNAVAILABLE' });
+    expect(logger.error.mock.calls).toEqual([['emulator.players.members_unavailable', { system: 'gb', gameId }]]);
+  });
+  it('a game that cannot save here is still answered', async () => {
+    list = nobody();
+    expect(await ask('child-a', 'plain-game')).toMatchObject({ savesHere: false, mayJustPlay: true });
+  });
 });
 
 describe('saves from before they had versions', () => {
@@ -189,6 +209,40 @@ describe('saves from before they had versions', () => {
     const { head } = await checkpoints.read({ ...GAME, user: 'child-a' });
     expect(head.kind).toBe('baseline');
     expect(await rows('child-a')).toEqual([expect.objectContaining({ lastPlayedAt: LONG_AGO, has: { save: true, moment: false } })]);
+  });
+});
+
+describe('the list agrees with opening the game', () => {
+  const TOO_LARGE = Buffer.alloc(8 * 1024 * 1024 + 1, 1);
+  const folder = () => path.join(root, '_checkpoints', 'gb', 'child-a', GAME.gameId);
+  const spoilBlobs = () => { for (const name of fs.readdirSync(path.join(folder(), 'blobs'))) fs.writeFileSync(path.join(folder(), 'blobs', name), 'damaged'); };
+  const spoilMarker = () => { fs.mkdirSync(folder(), { recursive: true }); fs.writeFileSync(path.join(folder(), 'protected.json'), 'damaged'); };
+  /** The row, that asking for it changed no file, and what opening the game then does. */
+  async function listThenOpen() {
+    const before = everything();
+    const [row] = await rows('child-a');
+    expect(everything()).toEqual(before);
+    const opened = await checkpoints.read({ ...GAME, user: 'child-a' }).then(({ head }) => head?.kind ?? null, ({ code }) => code);
+    return { has: row?.has, at: row?.lastPlayedAt, opened };
+  }
+
+  it.each([
+    ['an old save that is too large', () => oldFile('saves/child-a/sample-game.srm', { text: TOO_LARGE }), 'ECHECKPOINTINVALID'],
+    ['an old moment that is too large', () => { oldFile('saves/child-a/sample-game.srm'); oldFile('states/child-a/sample-game/auto.state', { text: TOO_LARGE }); }, 'ECHECKPOINTINVALID'],
+    ['an old save behind a damaged marker', () => { oldFile('saves/child-a/sample-game.srm'); spoilMarker(); }, 'ECHECKPOINTCORRUPT'],
+    ['a save behind a damaged marker', async () => { await save('child-a'); spoilMarker(); }, 'ECHECKPOINTCORRUPT'],
+    ['a save whose bytes are damaged', async () => { await save('child-a'); spoilBlobs(); }, 'ECHECKPOINTCORRUPT'],
+  ])('%s cannot be read', async (_what, arrange, opened) => {
+    await arrange();
+    expect(await listThenOpen()).toEqual({ has: null, at: null, opened });
+  });
+
+  it('a save that was taken over does not need its old file any more', async () => {
+    oldFile('saves/child-a/sample-game.srm');
+    const { head } = await checkpoints.read({ ...GAME, user: 'child-a' });
+    // Emptied later: the time of the file no longer says when the game was played.
+    oldFile('saves/child-a/sample-game.srm', { text: '', at: '2021-01-01T00:00:00.000Z' });
+    expect(await listThenOpen()).toEqual({ has: { save: true, moment: false }, at: head.createdAt, opened: 'baseline' });
   });
 });
 

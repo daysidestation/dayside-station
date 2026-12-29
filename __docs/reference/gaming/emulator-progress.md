@@ -127,8 +127,10 @@ anyone but themselves (`personalDispatch.mjs`), a parent included.
 signed-in person whose saved game of one title they may start: their own, and that of
 a child they may start games for ([who may start whose
 game](../iam/README.md#starting-a-game-for-someone-else)). A screen without a person
-gets 401. Every member holds the action for themselves, so a child can ask; the answer
-is limited to the rows the caller may start.
+gets 401. Every member holds the action for themselves, and the answer is limited to
+the rows the caller may start. A child can ask only without scoped sign-in: scoped
+sign-in admits adults alone (`tokenResolver.mjs`). When the household members cannot be
+read the answer is 503, never an empty list.
 
 - `players`: one row per saved game, the caller's own first, then the latest played.
   `lastPlayedAt` is when the current save was made. `lastDevice` comes from its
@@ -141,12 +143,17 @@ is limited to the rows the caller may start.
 - `mayStartNewFor`: everyone the caller may begin a new game for, as
   `{ id, name, avatar }`, with or without a saved one.
 - `ownedBy`: the person a game is kept for (`save_owner`), in the same form, also when
-  the caller may not start it. `mayJustPlay` is then false.
-- A game that cannot save here (`savesHere: false`) lists nobody.
+  the caller may not start it. `mayJustPlay` is then false, unless the game cannot save
+  here.
+- A game that cannot save here (`savesHere: false`) lists nobody and may always just be
+  played.
 
 Reading it changes nothing. Saves from before versioned saves (`saves/<player>/<game>.srm`
 and `states/<player>/<game>/auto.state`) are listed with the time of the file and are
-taken over only when the game is opened. The saved bytes are not checked here.
+taken over only when the game is opened. The saved bytes are read and checked as they are
+when the game is opened, so a save that would not open has `has: null` here. An old file
+that changed size after it was taken over no longer gives the time; the time it was taken
+over does.
 
 `GET /saves/:system/:gameId` (who has a save) needs a signed-in person or a
 declared screen. Every refusal logs `emulator.access.refused` with `route`,

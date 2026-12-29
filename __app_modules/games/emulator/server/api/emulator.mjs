@@ -589,6 +589,9 @@ export function createEmulatorRouter({
       res.json(presentPublicResources(await startablePlayers.execute({ senderId: userId, system, gameId })));
     } catch (err) {
       if (err.code === 'ENOENT') return res.status(404).json({ error: 'not found' });
+      if (err.code === 'EMEMBERSUNAVAILABLE') {
+        return res.status(503).json({ ok: false, code: 'unavailable', error: 'Whose game you may start cannot be read just now' });
+      }
       logger.error('emulator.players.error', { system, gameId, error: err.message });
       sendInternalError(res, { error: 'internal error' });
     }

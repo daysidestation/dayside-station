@@ -58,8 +58,9 @@ async function emulator() {
   const assetRepository = { getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest, getRomResource: () => file('rom'), getEngineResource: () => file('core') };
   const checkpointService = new EmulatorCheckpointService({ checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir: directory }), saveRepository: new FilesystemEmulatorSaveRepository({ emulationDir: directory }), assetRepository, makeId: randomUUID, loadConfig: () => config });
   // Here `member` may start the game of `other`, and everybody their own.
+  const members = { readable: true };
   const startablePlayers = new ListStartablePlayers({ loadConfig: () => config, checkpoints: checkpointService, logger,
-    startableBy: id => (id === 'member' ? ['member', 'other'] : [id]), personName: id => 'Player ' + id, deviceName: async () => null });
+    startableBy: id => (!members.readable ? [] : id === 'member' ? ['member', 'other'] : [id]), personName: id => 'Player ' + id, deviceName: async () => null });
   const station = { current: null }, sentGames = createSentGames();
   const screen = (...effects) => ({ kind: 'device', id: 'den', householdId: 'home', credentialId: 'den-credential', version: 1,
     grants: [{ action: 'room.view', scope: 'resource', effect: 'allow', resource: { type: 'app', id: 'emulator' } }, ...effects.map(id => ({ action: 'emulator.effect.write', scope: 'resource', effect: 'allow', resource: { type: 'effect', id } }))] });
@@ -74,7 +75,7 @@ async function emulator() {
         access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), effectScreens: () => ['den'], sentGames, fromHome: arrivesFromHome, isPairedScreen: admittedStationRequest, logger }) }));
     } });
   const asStation = request => request.set({ Host: 'station.example', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' });
-  return { ...fixture, resources, blobs, callService, publishBtPair, stateRepository, station, screen, asStation, sentGames };
+  return { ...fixture, resources, blobs, callService, publishBtPair, stateRepository, station, screen, asStation, sentGames, members };
 }
 const bytes = request => request.buffer(true).parse((res, done) => { const parts = []; res.on('data', part => parts.push(part)); res.on('end', () => done(null, Buffer.concat(parts))); });
 const payload = (description, extra = {}) => ({ expectedRevision: description.head?.revision ?? null, provenance: description.provenance, captureId: 'capture-one', sessionId: 'sitting-one', sequence: 1, snapshot: base64('moment'), battery: base64('battery'), ...extra });
@@ -249,7 +250,7 @@ it('protects each member\'s progress and changes it only with the write grant', 
 });
 
 it('tells a member with the grant whose saved games they may start, and keeps the rest from them', async () => {
-  const { as, grant, valid, state, station, screen, asStation } = await emulator();
+  const { as, grant, valid, state, station, screen, asStation, members } = await emulator();
   const route = base + '/games/{system}/{gameId}/players', players = base + '/games' + game + '/players', member = as('member'), other = as('other');
   await as(null).get(players).expect(401);
   await member.get(players).expect(403);
@@ -279,6 +280,10 @@ it('tells a member with the grant whose saved games they may start, and keeps th
   expect(valid('get', route, await other.get(players).expect(200)).players[0].has).toBeNull();
   valid('get', route, await member.get(base + '/games/gb/none/players').expect(404));
   valid('get', route, await member.get(base + '/games/gb/%24bad/players').expect(400));
+  members.readable = false;
+  valid('get', route, await member.get(players).expect(503));
+  await member.head(players).expect(503);
+  members.readable = true;
   station.current = screen();
   await asStation(as(null).get(players)).expect(403);
   state.current = false;

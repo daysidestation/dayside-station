@@ -202,6 +202,12 @@ describe('createEmulatorRouter', () => {
       const { app } = makeApp({ caller: { user: 'child-a' }, startablePlayers: { execute: missing } });
       expect((await request(app).get('/api/v1/emulator/games/gb/bad$name/players')).status).toBe(400);
     });
+
+    it('says so when the members cannot be read, and never answers with an empty list', async () => {
+      const unread = vi.fn(async () => { throw Object.assign(new Error('unread'), { code: 'EMEMBERSUNAVAILABLE' }); });
+      expect(await ask({ user: 'child-a' }, unread).response).toMatchObject({ status: 503,
+        body: { ok: false, code: 'unavailable', error: 'Whose game you may start cannot be read just now' } });
+    });
   });
 
   describe('GET /library', () => {
