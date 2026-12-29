@@ -12,6 +12,10 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Test;
+import org.json.JSONObject;
+import dev.daysidestation.dayside.api.PayloadPort;
+import java.util.concurrent.ExecutorService;
+import com.google.common.util.concurrent.MoreExecutors;
 
 import dev.daysidestation.dayside.shellkit.ThemeColors;
 
@@ -218,6 +222,61 @@ public class NowPlayingFrameTest {
 
     private static dev.daysidestation.dayside.shellkit.Lexicon.Words placed(String kind, String ordinal) throws Exception {
         return dev.daysidestation.dayside.shellkit.Lexicon.of(new org.json.JSONObject().put("kind", kind).put("ordinal", ordinal));
+    }
+
+    private static java.lang.reflect.Field activityField(String name) throws Exception {
+        java.lang.reflect.Field field = NowPlayingActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    @Test public void stopTargets() throws Exception {
+        assertEquals("stop", NowPlayingFrame.stopAction(true));
+        assertEquals("home", NowPlayingFrame.stopAction(false));
+        for (String from : Arrays.asList("paused-pill", "more", "pad")) {
+            checkStop(from, "speaker", "input", Arrays.asList("transport stop"));
+            checkStop(from, "shield-tv", "", Arrays.asList("input home"));
+            checkStop(from, "shield-tv", "input", java.util.Collections.emptyList());
+            checkStop(from, "speaker", "transport", java.util.Collections.emptyList());
+        }
+    }
+
+    /** Invoke the actual activity handler on the JVM, replacing only the registry, pad executor and remote endpoint. */
+    @SuppressWarnings("unchecked")
+    private void checkStop(String from, String type, String locks, List<String> expected) throws Exception {
+        NowPlayingActivity owner = new NowPlayingActivity();
+        String id = "fixture-output";
+        activityField("target").set(owner, id);
+        activityField("remoteLocked").set(owner, locks);
+        java.lang.reflect.Constructor<?> screen = Class.forName(NowPlayingActivity.class.getName() + "$Screen")
+                .getDeclaredConstructor(String.class, String.class, String.class, String.class, Boolean.class);
+        screen.setAccessible(true);
+        ((List<Object>) activityField("screens").get(owner)).add(screen.newInstance(id, "Output", type, "", null));
+        java.lang.reflect.Method tap = NowPlayingActivity.class.getDeclaredMethod("goHome", android.view.View.class, String.class);
+        tap.setAccessible(true);
+        List<String> calls = new java.util.ArrayList<>();
+        PayloadPort port = PayloadPort.named(PayloadMedia.PORT);
+        PayloadPort.Handler endpoint = raw -> {
+            JSONObject request = new JSONObject(raw);
+            if ("screen-session".equals(request.getString("op"))) return "{\"status\":204}";
+            calls.add(request.getString("command") + " " + request.getString("action"));
+            throw new java.io.IOException("lost acknowledgement");
+        };
+        ExecutorService pad = MoreExecutors.newDirectExecutorService();
+        activityField("padIo").set(owner, pad);
+        port.attach(endpoint);
+        try {
+            tap.invoke(owner, null, from);
+            assertEquals(from + " " + type + " " + locks, expected, calls);
+            assertTrue(port.detach(endpoint));
+            port.attach(endpoint);
+            PayloadMedia client = (PayloadMedia) activityField("media").get(owner);
+            assertEquals(204, new JSONObject(client.screenSession(id, 100)).getInt("status"));
+            assertEquals("no replay after reconnect", expected, calls);
+        } finally {
+            port.detach(endpoint);
+            pad.shutdownNow();
+        }
     }
 
     /** The D-pad's keys: Back on the left, the wheel in the centre, Home on the right (no empty spacer). */

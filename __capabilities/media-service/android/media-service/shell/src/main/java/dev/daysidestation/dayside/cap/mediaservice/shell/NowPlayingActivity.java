@@ -6951,7 +6951,7 @@ public class NowPlayingActivity extends Activity {
         padToggle.setImageTintList(ColorStateList.valueOf(padShown ? theme.primary : theme.ink));
         padToggle.setBackground(theme.pressable(DaysideTheme.round(0x00000000, dp(24))));
         padToggle.setContentDescription(NowPlayingFrame.padToggleSaid(padShown));
-        if (homeKey != null) homeKey.setContentDescription("Home on " + TargetPicker.shortNameOf(knownTargets(), target));
+        if (homeKey != null) styleHomeKey(homeKey);
         if (deviceBox != null && volumeDownButton != null) {
             boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
             boolean vol = chrome && NowPlayingFrame.volumeButtons(zoneControls().volume, padShown);
@@ -7483,7 +7483,8 @@ public class NowPlayingActivity extends Activity {
         for (String row : NowPlayingFrame.moreRows(m)) {
             switch (row) {
                 case "stop-home":
-                    sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop, NowPlayingFrame.stopHomeRow(shortName), () -> goHome(null, "more"));
+                    if (!stopLocked()) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop,
+                            speakerStop() ? "Stop on " + shortName : NowPlayingFrame.stopHomeRow(shortName), () -> goHome(null, "more"));
                     break;
                 case "power": {
                     // "Turn off Office Screen…" asks first, naming it; an off one is turned on without asking.
@@ -7834,20 +7835,18 @@ public class NowPlayingActivity extends Activity {
                 .show();
     }
 
-    /**
-     * On this phone, the session's own Stop (what the car and the notification use): it also
-     * clears the queue and the widget. A screen's Stop is the player command.
-     */
-    /**
-     * Stop and go home (the owner's stop/home hierarchy): the screen's Home input, the very command the D-pad's Home
-     * sends (NowPlayingFrame.HOME_INPUT), which unwinds it to its root and closes its player. From the paused pill,
-     * the device sheet and the pad alike.
-     */
+    private boolean speakerStop() { return remote() && speakerTarget(typeOf(target), target); }
+
+    private boolean stopLocked() { return locks(remoteLocked, speakerStop() ? "transport" : "input"); }
+
+    /** Pill, sheet and pad share one command. The watched session reports idle after Stop. */
     private void goHome(View v, String from) {
-        if (!remote()) return;
+        if (!remote() || stopLocked()) return;
         if (v != null) tick(v);
         note("device.stop-home", "from", from);
-        press(NowPlayingFrame.HOME_INPUT, null);
+        String action = NowPlayingFrame.stopAction(speakerStop());
+        if (NowPlayingFrame.HOME_INPUT.equals(action)) press(NowPlayingFrame.HOME_INPUT, null);
+        else send("transport", action, null, null);
     }
 
     /** The paused stop pill (a screen's player view): shown only while paused, in its reserved slot under the transport. */
@@ -7856,11 +7855,13 @@ public class NowPlayingActivity extends Activity {
         MediaController c = controller;
         boolean screenPlayer = remote() && c != null && c.getMediaItemCount() > 0 && startShownFor.isEmpty();
         boolean paused = c != null && !c.getPlayWhenReady();
-        int v = NowPlayingFrame.stopHomeVisibility(screenPlayer, paused);
+        int v = NowPlayingFrame.stopHomeVisibility(screenPlayer, paused && !stopLocked());
         int slot = v == View.GONE ? View.GONE : View.VISIBLE;
         if (stopSlot.getVisibility() != slot) stopSlot.setVisibility(slot);
         if (stopHome.getVisibility() != v) stopHome.setVisibility(v);
-        stopHome.setContentDescription(NowPlayingFrame.STOP_HOME + " on " + targetName);
+        String label = speakerStop() ? "Stop" : NowPlayingFrame.STOP_HOME;
+        if (!label.contentEquals(stopHome.getText())) stopHome.setText(label);
+        stopHome.setContentDescription(label + " on " + targetName);
     }
 
     private FrameLayout stopSlot;
@@ -8496,6 +8497,17 @@ public class NowPlayingActivity extends Activity {
                     "status", answered == null ? 0 : answered.optInt("status", 0));
             main.post(() -> {
                 if (!device.equals(target)) return;
+                if ("transport".equals(command) && "stop".equals(action) && answered != null
+                        && answered.optBoolean("retryable", answered.optInt("status") == 422)) {
+                    View host = findViewById(android.R.id.content);
+                    if (host instanceof FrameLayout && !isFinishing()) {
+                        dev.daysidestation.dayside.shellkit.Snack.show((FrameLayout) host, theme, "Could not stop " + name,
+                                "Retry", () -> {
+                                    if (device.equals(target) && speakerStop()) goHome(null, "retry");
+                                }, 5000);
+                    }
+                    return;
+                }
                 String line = ScreenPlayer.commandLine(answered, name);
                 if (!line.isEmpty()) padLine(line.startsWith("Not confirmed") ? name + " did not respond" : line);
             });
@@ -8822,13 +8834,17 @@ public class NowPlayingActivity extends Activity {
         return b;
     }
 
-    /** Home: the screen's own home, the same key as Back (padSurfaces styles it), one press, no repeat. */
+    private void styleHomeKey(ImageButton b) {
+        boolean speaker = speakerStop();
+        b.setImageResource(speaker ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop : R.drawable.dayside_np_home);
+        b.setContentDescription((speaker ? "Stop on " : "Home on ") + TargetPicker.shortNameOf(knownTargets(), target));
+    }
+
     private View homePadKey() {
         ImageButton b = new ImageButton(this);
-        b.setImageResource(R.drawable.dayside_np_home);
+        styleHomeKey(b);
         b.setScaleType(ImageView.ScaleType.FIT_CENTER);
         b.setPadding(dp(18), dp(18), dp(18), dp(18));
-        b.setContentDescription("Home on " + TargetPicker.shortNameOf(knownTargets(), target));
         UiTelemetry.tag(b, "device.pad.home");
         padSurfaces.add(b);
         homeKey = b;

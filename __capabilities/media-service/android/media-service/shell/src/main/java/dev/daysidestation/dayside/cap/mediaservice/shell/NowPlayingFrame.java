@@ -236,6 +236,8 @@ final class NowPlayingFrame {
     /** The input both Stop-and-go-home and the D-pad's Home send a screen: it unwinds to the root and closes the player. */
     static final String HOME_INPUT = "home";
 
+    static String stopAction(boolean speaker) { return speaker ? "stop" : HOME_INPUT; }
+
     /** The paused stop pill's words (a screen's player view). */
     static final String STOP_HOME = "Stop and go home";
 
