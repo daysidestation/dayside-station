@@ -61,15 +61,17 @@ Dependencies point inward, following the repository DDD reference:
 
 | Layer | SchoolCalc responsibility |
 |---|---|
-| `2_domains/school` | Generic catalog/course/unit/lesson/module invariants, grading, attempt events |
-| `3_applications/school` | SchoolCalc use cases and ports; one-Catalog device assignment and device-neutral lesson bundles |
-| `1_adapters` | TI-86/TI-89 codecs, TI link transport, ESP API client, artifact/device persistence |
-| `4_api` | HTTP request/response mapping only |
+| `__app_modules/learning/school/server/domain` | Generic catalog/course/unit/lesson/module invariants, grading, attempt events |
+| `__app_modules/learning/school/server/application` | SchoolCalc use cases (`schoolcalc/`) and ports; one-Catalog device assignment and device-neutral lesson bundles |
+| `__app_modules/learning/school/server/adapters/schoolcalc` | TI-86 codec, artifact/device/result persistence, relay credentials |
+| `__app_modules/learning/school/server/api` | HTTP request/response mapping only (`schoolCalc.mjs`) |
+| `__app_modules/learning/school/server/composition/schoolCalc.mjs` | The one place that joins the codec, persistence, use cases and router |
+| `__app_modules/learning/school/esp32/ticalc` | Relay sync session, foreground frames, and the ESP client for the SchoolCalc API |
 | `__app_modules/learning/school/services/ti86-app` | TI-86 shell, design-system/build tools, and hardware notes |
-| `__platforms/esp32/targets/ticalc-relay` | ESP relay firmware, TI link transport, and SchoolCalc API client |
+| `__platforms/esp32/targets/ticalc-relay` | ESP board target: TI link transport, BLE keyboard, build and test tools |
 
 No `ti86`, `ti89`, link packet, variable name, CRC, LCD, key code, or QR
-encoding belongs in `2_domains`.
+encoding belongs in the School domain.
 
 ## Components
 
@@ -135,7 +137,7 @@ Its stable report aggregates errors by Catalog ID and full lesson address and
 fails closed for an unreadable or empty publication.
 
 The adapter projects the lesson to what its device can represent. TI-86 codec
-v4 emits package schema v2 and turns resolved notes and examples into ordered,
+v5 emits package schema v2 and turns resolved notes and examples into ordered,
 source-indexed 23-column by five-line pages of at most 119 ASCII bytes. The Z80
 reader rejects any longer string, so authored prose cannot disappear behind an
 implicit 120-byte cut. Unsupported
@@ -290,7 +292,7 @@ neutral bundle retains no token or target.
 Immediately before device compilation, `HydrateSchoolCalcActions` asks the
 injected action-token port for a device/address/action/version binding. The
 HMAC adapter atomically claims a deterministic 80-bit opaque token in the same
-registry used by the ordinary School scan lifecycle. TI-86 codec v4 compiles
+registry used by the ordinary School scan lifecycle. The TI-86 codec compiles
 only that token and 63 packed QR bytes; target, learner, provider, command,
 quota, approval, and debounce state never reach the calculator.
 
@@ -328,7 +330,10 @@ the relay's server credential provides authentication.
 
 ## Generic backend API
 
-The normal relay surface is product-oriented, not TI-oriented:
+The normal relay surface is product-oriented, not TI-oriented. The router is
+mounted at `/calc` inside the School router, and only when SchoolCalc is enabled
+and at least one relay credential is configured. The operations are declared in
+[`api.contract.yml`](../../../../__app_modules/learning/school/api.contract.yml).
 
 ```text
 POST /api/v1/school/calc/devices/enroll
@@ -354,18 +359,7 @@ that single assignment and starts the calculator at its Subject list.
 `results/import` accepts both assessment-result and lesson-progress record
 kinds, keeping QR and cable ingestion behind one idempotent boundary.
 
-The device record's `platform` selects an injected codec adapter. Routes and
+The device record's `platformId` selects an injected codec adapter. Routes and
 use cases contain no `if (platform === 'ti86')` branches; composition registers
-available adapters by platform ID.
-
-## Initial delivery sequence
-
-1. Define the v0 catalog/course/unit/lesson/module domain contracts.
-2. Replace the geography-specific generated-bank source with a generic,
-   recipe-driven adapter; subject-specific recipes remain data.
-3. Implement the TI-86 codec adapter and golden byte fixtures.
-4. Build Catalog and lesson-artifact use cases.
-5. Implement device/artifact/result-ledger persistence adapters and API.
-6. Build the TI-86 shell reader, bank runner, offline queue, QR, and Catalog.
-7. Implement the direct ESP relay.
-8. Add future calculator families by registering another adapter.
+available adapters by platform ID. A future calculator family is added by
+registering another adapter.

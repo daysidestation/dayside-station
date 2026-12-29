@@ -14,7 +14,7 @@ learned, which one the meanings are written in, the tile title — lives in a
 media, never a code change. Korean (`korean-vocab`) is the worked example
 throughout.
 
-**Renamed 2026-09-23.** This engine was the *word ladder* until then. Every
+The engine was first called the *word ladder*. Every
 old name still works — see [Renamed from word ladder](#renamed-from-word-ladder-2026-09-23).
 
 ### The two sides: target and anchor
@@ -37,7 +37,7 @@ The progress rungs (new → introduced → learning → recognised → mastered)
 the sort piles (Not yet / Familiar / Got it) are unchanged.
 
 Spec: `ops:docs/superpowers/specs/2026-09-22-word-ladder-mastery-redesign.md` (rev 4).
-All five plans are built and described here. [What is deferred](#what-is-deferred) lists the rest.
+[What is deferred](#what-is-deferred) lists the rest.
 
 ## Where things live
 
@@ -367,7 +367,6 @@ a take stops whatever clip is playing, and no clip may start while the mic is
 open: not an autoplay, and not F2 / Hear it. The hold lifts at Stop, so the
 take's own playback, and the native word after it, still play. It also lifts
 if the mic is refused, the capture fails to start, or the item unmounts.
-Before 2026-09-25 an autoplayed word kept talking over the child's take.
 
 Say-after (drill, round intro, and the practice menu's Say mode),
 read-aloud and say-from-cue (spec §3 1.2 / 1.3 / 3.4) are never graded and
@@ -408,7 +407,7 @@ the server sent (never a local guess):
 
 Playback order after a kept take is always the child's own take, then the
 native audio — never the other order. An upload failure is logged
-(`recordingFailed`) and never blocks; for read-aloud/say-from-cue nothing is
+(`say.recording` with `phase: failed`) and never blocks; for read-aloud/say-from-cue nothing is
 revealed on a failed upload (the take was still said and heard — only the
 grown-up review copy, and the reveal, are missing).
 
@@ -605,14 +604,9 @@ units) are final on these rules, and a chat model (`card_ladder.judge.model`,
 floor (score ≥ 4, d/L ≤ 33%) by one band, never lower it. Its instructions name
 the target language and script; nothing in them assumes Korean.
 
-**History.** 2026-10-30 (prefer Jev over small chat models) put Jev at the
-model step on the same one-band clamp. In practice it never moved a grade —
-every call in the week to 2026-11-03 came back at or under the letter floor —
-and the clamp kept it from the answers it exists for: 도와줄다 for the
-*help-neighbors* card scored 2 on distance and was never asked, and short words
-were never asked at all. The 2026-11-03 ruling replaced the clamp with the
-correctness rubric above. The `judge-shadow` events (2026-09-24 → 2026-10-30)
-were the decide-nothing first version of the step.
+Do not put Jev back on the letter floor's one-band clamp: there it never moved a
+grade, and it was never asked about the answers it exists for (도와줄다 for the
+*help-neighbors* card scores 2 on distance).
 
 ### Grading by script
 
@@ -704,9 +698,12 @@ the miss held on screen: *Not quite — let's look at it again* and Next.
 | Start card | `Dictation: N words` beside Start (primary once the day is done; D) | *Dictation ready ✓* line + `Review dictation` (D) |
 | Day-done card | `Dictation: N words` among the secondary choices (D); the way on (*Next: …* / *Back to my day*, Space) leads | *Dictation ready ✓* line + `Review dictation` (D), the way on leads |
 | Practice menu | `Dictation: N words` (D) | `Review dictation` (D) |
-| Launch card (agenda) | the lesson line says `Dictation: N words left`; once the day is done the lesson TITLE is `Dictation: N words` (the button reads *Open Dictation: N words*) | `Dictation ready ✓` line |
+| Launch card (agenda) | the lesson line says `Dictation: N words left` (once the day is done the lesson TITLE is `Dictation: N words`), and **Practise dictation** is the primary button | `Dictation ready ✓` line + `Review dictation` button |
 
-On a finished day the launch card also says `Flashcards: practise anytime`.
+The launch card carries its own buttons (`#launchEntries`): `Practise dictation`
+or `Review dictation`, `Today's cards` and `Review flashcards`. With no words left
+to drill, the primary is `Today's cards` before the goal and `Review flashcards`
+after it. On a finished day the card also says `Flashcards: practise anytime`.
 (The card renders the lesson's title and description — not the projection's
 top-level `description`.)
 
@@ -865,8 +862,8 @@ nothing; it records `status: null, error` and marks the day. A `concern` row
 also gets `notified: false` and `concernAt` (when a `notify` port is wired):
 an outstanding push that `deliverPushes` sends later, not `runFor`.
 
-**Composition and schedule** (`5_composition/modules/cardLadderTuning.mjs`,
-wired in `app.mjs`). The service is built on the **live** store and the
+**Composition and schedule** (`server/composition/cardLadderTuning.mjs`,
+wired in `server/composition/catalog-runtime.mjs`). The service is built on the **live** store and the
 assignment store. The `CardLadderTuner` agent (a `MastraAdapter` runtime, one
 structured step, no tools) is built only when `card_ladder.tuner.model` is set
 in the household School config. A bare id (`gpt-5-nano`) is assumed to be
@@ -930,6 +927,7 @@ when it is still that setting's latest change and still in force. Undo:
 | `round.maxPasses` | stream passes before it ends | 3 |
 | `batch.newPerDay` | new words per day | 4 |
 | `batch.workingSet` | unsettled-word cap | 7 |
+| `batch.order` | order new words are introduced in: `random` (seeded per learner and deck) or `deck`; not tunable | `random` |
 | `review.gapScale` | recheck gap multiplier | 1.0 |
 | `drill.afterMisses` | graded-miss streak → tricky | 2 |
 | `drill.perSitting` | tricky words drilled per study day | 1 |
@@ -994,7 +992,7 @@ runner-only section home exactly as the corner Done does: the subject wall on
 an open screen, the keypad on the locked Portal. A runner opened from a section
 with its own view (the catalog, the library) still returns to that view. Each
 exit logs `school.nav.activity-exit` `{mode, section, to: home|section}`
-(2026-11-30: a finished deck left the child on a blank page holding only the
+(without this a finished deck leaves the child on a blank page holding only the
 corner Done).
 
 ## The practice menu (anytime — owner, 2026-11-06)
@@ -1040,9 +1038,8 @@ round stream).
 today.
 
 **Practice flashcards are forward-only.** The spec (§6) describes a
-practice flashcard run with prev/next and undo; Plan 2 shipped it
-**forward-only** — a deliberate ruling recorded mid-build, not an
-oversight. Sort 1/2/3 or Space advances; there is no back/undo key on this
+practice flashcard run with prev/next and undo; the run is
+**forward-only** by ruling. Sort 1/2/3 or Space advances; there is no back/undo key on this
 run. Cost if wrong: a child can't back up a card in free practice.
 
 A practice run replaces any earlier one; starting one also marks the
@@ -1111,9 +1108,8 @@ same press can simply be repeated. It never resyncs, because the server never
 saw it. The header's hint slot shows
 "Could not reach school. Tap again in a moment." (`hint.shown` with
 `step: 'unreachable'` and the action). This applies to answering an item,
-Practise more, a menu practice mode, and Learn more words. Before 2026-09-25
-those paths returned silently, and a child tapping through a redeploy saw
-dead buttons.
+Practise more, a menu practice mode, and Learn more words. Without
+it a child tapping through a redeploy sees dead buttons.
 
 ### My words
 
@@ -1178,7 +1174,8 @@ at `/api/v1/school/card-ladder` (live) and `/api/v1/school/card-ladder/test`
   item when it is a speaking step (`say`, or a drill's say-after / read-aloud /
   say-from-cue); never touches status. Test mode's sink keeps nothing.
 - `POST /card-ladder/sittings/:sittingId/practice {userId, mode, help, filter, chosen, frontSide}` → `{item, progress}`;
-  400 before today's goal
+  allowed before or after today's goal
+- `POST /card-ladder/sittings/:sittingId/menu {userId}` → the practice menu
 - `POST /card-ladder/sittings/:sittingId/dictation {userId, review?}` → `{item, progress, dictation}` — starts this
   week's [dictation](#weekly-dictation-spec-2026-11-06) run in the sitting, before or after the goal; a week with
   nothing left to drill answers `{done, dictation}` with no item. A dictation item also takes `{stop: true}`
@@ -1278,7 +1275,7 @@ The program renders inside a **fixed stage** sized from config, never code:
 screen's `resolution` from `/api/v1/screens/<id>` (e.g. `screens/portal.yml`:
 1280×800) and centres/scales the stage uniformly to fit whatever the actual
 viewport is. If either fetch fails, the stage falls back to the raw viewport
-size and logs `school-card-ladder.stage-failed` rather than rendering nothing.
+size and logs `school.card-ladder.stage.failed` rather than rendering nothing.
 
 Text roles (`FitText.jsx`) fit the largest size that fits their region — no
 break inside a word, per-role min/max — and expose it as an `.wl-fit` element
@@ -1353,8 +1350,6 @@ the rollover — resolves through the same `reopenUnitId`
 (`findReopenableProgramEntry`), so it opens the deck, never a retired
 sentence ladder. Logged as `school.agenda.reopen-code.minted`. The reading
 shelf is the one reopenable program excluded: it has its own standalone card.
-Before 2026-09-25 a served subject printed no code at all, and the plan-order
-scan sent a re-typed code to the ladder a learner had been moved off.
 
 ### The sitting header
 
@@ -1447,7 +1442,7 @@ button that currently owns the key.
 | 1 / D | Practise more / the week's dictation | day-done result card |
 | Space / Enter | Take the way on (*Next: …* / *Back to my day*) | day-done result card |
 
-H (and A on Listen) survive only as **silent aliases** on non-typing items;
+H (and A on Listen) survive only as **unlabelled aliases** on non-typing items;
 typing items bind **no letters at all** — on the Korean layout H is ㅗ, and
 Space types a space (Korean phrases have them: 안녕히 계세요). Keys match the
 **physical** key (`event.code` — `KeyH`, `Digit1`, `Space`,
@@ -1491,8 +1486,7 @@ so it is never uploaded or played over the next item.
 **Ruling 2026-09-23 (owner): anchor-side cues show text + picture + audio
 together; the prompt is never the test.** "We're not testing for English
 comprehension" — the anchor is what the learner already holds. `cueFor`
-(`choices.mjs`) no longer picks one kind at random;
-it returns one bundle `{type: 'anchor', text: gloss, image, audio}` (pure,
+(`choices.mjs`) returns one bundle `{type: 'anchor', text: gloss, image, audio}` (pure,
 deterministic), and the sitting service serves every anchor-side cue — 3.1,
 3.3, the drill's tiles / say-from-cue / type — as that bundle with the
 picture and gloss-clip asset ids, rebuilt at publish time so an item stored
@@ -1502,10 +1496,9 @@ anchor text, and a **Listen (F2)** for the gloss clip. No item renders an
 audio-only anchor prompt. The target side is unchanged: the picture never
 appears with the target on a learning front.
 
-(Before the ruling:) An **image cue** on 3.1 / 3.3 always arrives with the gloss as `cue.text` (the
-gloss is the cue there, never the answer). `items/CuePicture.jsx` renders the
-picture and falls back to that text when the image has no asset or fails to
-load (logging `media.failed` at warn).
+The gloss is always present as `cue.text`. `items/CuePicture.jsx` falls back to
+that text when the image has no asset or fails to load (logging `media.failed` at
+warn).
 
 ### Testing on the Portal
 
@@ -1676,7 +1669,7 @@ set in the household School config. What remains, by ruling or by the spec's
 own scope:
 
 - **Practice flashcards prev/undo** — spec §6 describes a practice
-  flashcard run with prev/next and undo; Plan 2 shipped it forward-only (see
+  flashcard run with prev/next and undo; it is forward-only (see
   [The practice menu](#the-practice-menu-anytime--owner-2026-11-06)), by ruling.
 - **Out of scope in the spec**: speech-recognition scoring (speaking is never
   graded), a trace viewer in the teacher console (the trace is a CLI), and

@@ -1,54 +1,22 @@
 # Living-room reading sessions — lifecycle and state machine
 
-> **Status:** built and wired, 2026-08-26. Cold-wake recovery repaired 2026-08-30.
-> Learner hand-off was hardened 2026-09-02 after a card changed the authoritative
-> session during playback and caused the finished read to be rejected.
-> On 2026-09-11 the idle sweep was caught taking a child's credit — a book card
-> landed 1.18 s after a teardown — so a closed session can now be reopened
-> inside a grace window (§9), `POST /session/end` gained an allowlist and the
-> `end()` it had always been missing, and the launch card was rebuilt around the
-> empty slot the next book goes into.
-> On 2026-09-18 two ways to lose a credited read were observed in one morning,
-> neither of them a bug in this machine. A redeploy landed mid-session: the TV's
-> socket died with the restart and its replacement re-subscribed to
-> `reading:livingroom` 0.79 s after the child's book tap, so the tap logged
-> `bus.topic.unknown` and reached nobody. And earlier the same morning a book
-> tag was tapped ~7 s BEFORE the card's session existed, so it dispatched as an
-> ordinary `play-next`: the story played start to finish with no pick and no
-> credit. The grace-window reopen (§9) covers the book that arrives just after a
-> teardown, NOT the one that arrives before the session. The deploy half is
-> fixed outside this document — `ops:scripts/deploy-gate.sh` §5 now refuses to
-> restart over an open session.
-> On 2026-09-30 a cold TV lost a child twice in one minute. The initial launch
-> card's ACK budget (2 × 8 s) expired 0.5 s after the page — which loaded 11 s
-> after the wake returned — finally received it, and the book tapped meanwhile
-> was refused to a screen that did not exist yet. His re-tapped book then played
-> unclaimed, and his card 17 s later restarted it from 0:00. The initial budget
-> is now ~60 s (§9), a book tapped while the first card is in flight is HELD and
-> applied on the ACK (§9), and a card scanned while the reader's last unclaimed
-> book is playing ADOPTS that story in place (D12).
-> On 2026-11-20 a card opened sessions three times and the TV showed only the menu:
-> the School Portal surface wrapper (2026-11-17) sized the panel to its layout slot,
-> which sits beside the `grow: 1` menu, so the launch card drew 77 px wide behind
-> it. The widget now renders inside a whole-screen layer (`.reading-session-layer`,
-> and `.media-lesson-layer` for the lesson widget), as it did before the wrapper.
-> On 2026-12-01 a child's whole story played uncredited. His card opened a session
-> while the Shield was in standby; it painted nothing, and the 60 s initial budget
-> closed the session `presentation-unacknowledged`, taking the book he had already
-> tapped (HELD at +27 s) with it. He re-tapped the book 16 s later: with no session
-> it dispatched as ordinary content, which woke the TV and played the story start
-> to finish, and adoption (D12) never ran because it only ever ran off a second
-> CARD scan. Two repairs (§9): a book that dispatches unclaimed just after a
-> `presentation-unacknowledged` close is now offered for adoption to that learner
-> without a card (the TV waits for the story to start, then proves it), and an
-> initial presentation that is holding a book gets one 60 s extension.
-> The log store was also misleading that night: a second browser (a desktop Chrome)
-> has the living-room screen open as `livingroom-tv` in a background tab. It
-> receives every presentation and logs `session-present` under the TV's device id,
-> but never paints, so it never ACKs. Tell the two apart by `context.userAgent`.
+> Two facts for anyone reading the logs or the layout:
+>
+> - Any browser that has the living-room screen open receives every presentation
+>   and logs `session-present` under the TV's device id. A background tab never
+>   paints, so it never ACKs. Tell it from the TV by `context.userAgent`.
+> - The widget renders inside a whole-screen layer (`.reading-session-layer`, and
+>   `.media-lesson-layer` for the lesson widget). Without the layer it is sized to
+>   its layout slot beside the `grow: 1` menu, and the launch card is a sliver
+>   behind the menu.
+>
+> `ops:scripts/deploy-gate.sh` refuses to restart the server over an open session:
+> a restart drops the TV's socket, and a tap that lands before it re-subscribes
+> reaches nobody.
+>
 > Implementation plans: `ops:docs/superpowers/plans/2026-08-26-preschool-reading-03-livingroom-session-screen.md`,
 > `ops:docs/_archive/2026-09-11-reading-launch-card-and-timeout-race.md`.
-> This document is the authority on *behaviour*; the plan is the authority on *how*.
+> This document is the authority on *behaviour*.
 
 A preschooler taps their own NFC card on the living-room reader, the TV opens to a
 screen scoped to them, they tap a book sticker, it plays, and finishing it counts
@@ -121,8 +89,8 @@ handle for a backend-attached content sidecar, and a reading session's chrome
 comes from its SESSION, so there is nothing for that poll to find. Two
 consequences the widget owns because `SurroundStage` would otherwise supply
 them: it runs the media clock itself, and it side-effect-imports its own module
-registrations. See `School/reading/surround/registerReadingSurround.js`, and
-`School/lesson/` for the precedent this copies.
+registrations. See `browser/reading/surround/registerReadingSurround.js`, and
+`browser/lesson/` for the precedent this copies.
 
 Live state reaches the rail through a small external store, not through props:
 `showOverlay` captures props once, and re-calling it to deliver a new progress
@@ -134,18 +102,18 @@ requirements describe.**
 
 The living-room NFC source is configured `action: play-next`. That routes through
 `ScreenActionHandler.handleMediaQueueOp`
-(`frontend/src/composition/screens/actions/ScreenActionHandler.jsx:199`), which branches
+(`frontend/src/composition/screens/actions/ScreenActionHandler.jsx`), which branches
 on whether a player is mounted:
 
 - **No player mounted** → mount a fresh `Player` overlay. The book plays
   **immediately**. A repeat of the same content inside `MEDIA_DEDUP_WINDOW_MS`
   (**3 s**) is suppressed.
 - **Player mounted** → dispatch `player:queue-op` into the running player
-  (`__capabilities/playback/browser/player/Player.jsx:1233`), which then:
+  (`__capabilities/playback/browser/player/Player.jsx`), which then:
   1. refuses if the content is already playing → flashes the on-deck chip;
   2. refuses if the content is already on-deck → flashes;
   3. **if the current item has played for less than `preempt_seconds` (default 15 s,
-     `__backend/src/4_api/v1/routers/config.mjs:16`) → replaces it in place**;
+     `__backend/src/3_applications/config/ConfigQueryService.mjs`) → replaces it in place**;
   4. otherwise → pushes it **on-deck**, to play when the current item ends.
 
 So today, a second book tapped 5 seconds in *swaps*, and one tapped 5 minutes in
@@ -158,8 +126,8 @@ queue — one branch, stated once.
 
 **End-of-content teardown already exists, and it is a live hazard.** `end: tv-off` on
 the `livingroom` location flows as `endBehavior` + `endLocation` into the content
-query (`WakeAndLoadService.mjs:275`), and `sideEffectHandlers['tv-off']`
-(`__capabilities/device-dispatch/server/application/sideEffectHandlers.mjs:21`) calls
+query (`__backend/src/3_applications/devices/services/WakeAndLoadService.mjs`), and `sideEffectHandlers['tv-off']`
+(`__capabilities/device-dispatch/server/application/sideEffectHandlers.mjs`) calls
 `tvControlAdapter.turnOff(location)` when content ends. **Left unmodified it would
 power the TV off the instant a story ends — before the ceremony could render.** The
 session must suppress the location's `end` behaviour while it is open and run
@@ -246,10 +214,8 @@ stateDiagram-v2
     OFF --> FOREIGN_PLAY: book, no session
     TV_IDLE --> STARTING: card
     TV_IDLE --> FOREIGN_PLAY: book, no session
-
-
-- [ ] **Step 2: Settled decisions** — amend the D2 row by appending: "**Second exemption (D12):** content is not unrelated when it is the book last dispatched unclaimed at this reader — the card adopts it." Add a row:
-
+    FOREIGN_PLAY --> STARTING: card, adopt the reader's last unclaimed book, D12
+    FOREIGN_PLAY --> FOREIGN_PLAY: card — refused, D2
     FOREIGN_PLAY --> TV_IDLE: playback-completed
 
     PROMPT --> CONFIRM: book
@@ -293,9 +259,7 @@ flowchart TD
     D -->|no| D1[no_handler — named refusal,<br/>acknowledged on screen]
     D -->|yes| E{current state}
     E -->|OFF or TV_IDLE| F[reserve STARTING, wake TV,<br/>present face, await rendered ACK]
-
-- [ ] **Step 3: States and diagrams** — in §5's `stateDiagram-v2`, replace `FOREIGN_PLAY --> FOREIGN_PLAY: card — refused, D2` with:
-
+    E -->|FOREIGN_PLAY| G[last unclaimed book here: adopt, D12<br/>otherwise D2: refuse visibly]
     E -->|acknowledged PROMPT| H[present candidate immediately;<br/>commit only after rendered ACK]
     E -->|STARTING, PRESENTING, CONFIRM,<br/>READING, CELEBRATE, RETURNING| I[refuse visibly;<br/>change nothing]
 ```
@@ -358,16 +322,16 @@ Identical, except:
 | **D3** | A card during the confirm countdown | **Refuse visibly.** Keep learner, session id, and pick exactly unchanged. |
 | **D4** | A card tapped mid-story | **Refuse visibly.** Keep learner, session id, pick, and playback attribution exactly unchanged, so completion cannot expire underneath the story. |
 | **D5** | A book tapped mid-story | **Mode-dependent.** Assignment: refuse — finish this one first. Browsing: do not claim; the existing queue applies — and the session records **whose** the queued book is (D11). |
-| **D11** | Who a queued book belongs to | **The queue is user-scoped.** A browsing-mode second book goes on deck scoped to the child at the reader now; a card tapped while it waits **re-scopes it** to that child (the playing story keeps its own attribution — D4 holds); the moment it takes the stage it is frozen into the pick, exactly as a countdown pick is. The rail shows the waiting book with the face and name it will be credited to. When the first story is credited the server advances into the on-deck pick instead of returning to the launch card, and the screen commits a fresh attribution for it. Before this, a queued story finished into a completion guard that had already fired and was never credited. |
+| **D11** | Who a queued book belongs to | **The queue is user-scoped.** A browsing-mode second book goes on deck scoped to the child at the reader now; a card tapped while it waits **re-scopes it** to that child (the playing story keeps its own attribution — D4 holds); the moment it takes the stage it is frozen into the pick, exactly as a countdown pick is. The rail shows the waiting book with the face and name it will be credited to. When the first story is credited the server advances into the on-deck pick instead of returning to the launch card, and the screen commits a fresh attribution for it. |
 | **D12** | A card scanned while a book tapped at this reader is playing | **Adopt it.** The server remembers the last book dispatched unclaimed at the reader (`unclaimedPlay`, 2 h bound) and presents `reason: 'adopt'` with a server-minted pick. The TV proves the running track belongs to that book (`resolveAdoptablePlayback`), ACKs, re-mounts the story inside the reading stage from the playing track and seeks to the proved position on its first frame. Credit is the ordinary natural-end read under the adopted `pickId` — the whole book counts, including the part before the scan. Any failed proof (`no-owner`, `not-playing`, `content-mismatch`, `unverified`) posts `adopt-decline`: the session closes `adopt-declined`. Only `content-mismatch` shows D2's "Something else is playing"; the others say "Tap your card again". An adoption that never commits — declined or unacknowledged — restores the departure record it displaced (`abandonAdoption`), so a child whose room a cold TV took keeps the own-room exemption. An unacknowledged adoption, and an `unverified` decline (nobody could read the book's tracks), keep the unclaimed record so the next tap retries. The proof reads `capture().snapshot` — the session source nests state, current item and position there. |
-| **D13** | A book finished lately, tapped in ASSIGNMENT mode | **Refuse `read-recently`.** Added 2026-10-09 after one child read the same book on 14 of 15 days. If the learner has a credited (finished) read of the same `contentId` within their last `noRepeatDays` study days — **today included** — the tap is claimed and refused; the session stays in its current state (prompt/confirm keeps any existing pick) awaiting another book, nothing plays, no credit moves. **Window:** a read `d` study days ago is recent when `d <= noRepeatDays - 1`; with `4`, a Monday read blocks Tuesday through Thursday and Friday is allowed. Only finished reads count — the log holds no abandoned ones. **Browsing mode (target met, or not enrolled) is unrestricted.** Applies on every road that would credit the book: prompt/confirm picks, the held first-card book (refused instead of held) and D12 adoption (the running unclaimed book is NOT adopted; the learner gets the refusal, and the story is not credited). Mid-story is already `finish-this-one`. **Fails open:** an unreadable enrollment/history, or a throwing check, allows the book (`school.story-time.repeat-check-failed` warn). Config: `noRepeatDays` on the story-time enrollment (default `DEFAULT_STORY_NO_REPEAT_DAYS = 4`, `0` disables, integer 0-60). Decision: `StoryTimeProgramLauncher.repeatCheck` over the pure `recentlyRead` (`2_domains/school/storyTime.mjs`). **Suggestions (added 2026-10-19):** a refusal also carries `suggestions`, up to `STORY_SUGGESTION_LIMIT = 3` books the child may read now, so the TV can show the covers of books to go and get. The corpus is the household's NFC book stickers, asked of the trigger owner on each refusal (`contentTags()` from `createTriggerApiRouter`, over `NfcResolver.contentTags`: tags whose action is absent, `play` or `play-next`, with the content id a tap would dispatch, by the same explicit-`content` / shorthand rule; learner cards and `queue` tags are left out); `storyBooksFromContentTags` turns the sticker `note` into the fallback title. Before the trigger API exists the learner's own history stands in. Books read inside the window and the refused book are left out; order is never-read first, then least recently read; within a tier (all never-read books, or books last read on the same day) by a stable FNV-1a hash of `(studyDay, learnerId, contentId)`, then id (pure `suggestStories`). The same child on the same day gets the same three on every refusal; the next day the never-read tier is shuffled differently, so the suggestions move across the shelf instead of naming the alphabetical first three forever. "Last read" looks back 28 study days PAST the window (`noRepeatDays + 28` in all), so a long window still ranks allowed reads; an older read counts as never read. The reading log's title beats the sticker note, and on the TV Plex's title (from the same `/api/v1/info` lookup as the cover, `bookInfo`) beats both. Covers are requested at `ART_BOX.readingSuggestion` (260 px square). Over playing content (the D12 adoption path, the idle frame) the row is half-size (`reading-session__suggestions--compact`, 12vh covers) so the story stays visible. A failure to build them answers `[]` (`school.story-time.suggestions-failed` warn) and never changes the verdict. |
+| **D13** | A book finished lately, tapped in ASSIGNMENT mode | **Refuse `read-recently`.** It stops one child reading the same book every day. If the learner has a credited (finished) read of the same `contentId` within their last `noRepeatDays` study days — **today included** — the tap is claimed and refused; the session stays in its current state (prompt/confirm keeps any existing pick) awaiting another book, nothing plays, no credit moves. **Window:** a read `d` study days ago is recent when `d <= noRepeatDays - 1`; with `4`, a Monday read blocks Tuesday through Thursday and Friday is allowed. Only finished reads count — the log holds no abandoned ones. **Browsing mode (target met, or not enrolled) is unrestricted.** Applies on every road that would credit the book: prompt/confirm picks, the held first-card book (refused instead of held) and D12 adoption (the running unclaimed book is NOT adopted; the learner gets the refusal, and the story is not credited). Mid-story is already `finish-this-one`. **Fails open:** an unreadable enrollment/history, or a throwing check, allows the book (`school.story-time.repeat-check-failed` warn). Config: `noRepeatDays` on the story-time enrollment (default `DEFAULT_STORY_NO_REPEAT_DAYS = 4`, `0` disables, integer 0-60). Decision: `StoryTimeProgramLauncher.repeatCheck` over the pure `recentlyRead` (`server/domain/storyTime.mjs`). **Suggestions:** a refusal also carries `suggestions`, up to `STORY_SUGGESTION_LIMIT = 3` books the child may read now, so the TV can show the covers of books to go and get. The corpus is the household's NFC book stickers, asked of the trigger owner on each refusal (`contentTags()` from `createTriggerApiRouter`, over `NfcResolver.contentTags`: tags whose action is absent, `play` or `play-next`, with the content id a tap would dispatch, by the same explicit-`content` / shorthand rule; learner cards and `queue` tags are left out); `storyBooksFromContentTags` turns the sticker `note` into the fallback title. Before the trigger API exists the learner's own history stands in. Books read inside the window and the refused book are left out; order is never-read first, then least recently read; within a tier (all never-read books, or books last read on the same day) by a stable FNV-1a hash of `(studyDay, learnerId, contentId)`, then id (pure `suggestStories`). The same child on the same day gets the same three on every refusal; the next day the never-read tier is shuffled differently, so the suggestions move across the shelf instead of naming the alphabetical first three forever. "Last read" looks back 28 study days PAST the window (`noRepeatDays + 28` in all), so a long window still ranks allowed reads; an older read counts as never read. The reading log's title beats the sticker note, and on the TV Plex's title (from the same `/api/v1/info` lookup as the cover, `bookInfo`) beats both. Covers are requested at `ART_BOX.readingSuggestion` (260 px square). Over playing content (the D12 adoption path, the idle frame) the row is half-size (`reading-session__suggestions--compact`, 12vh covers) so the story stays visible. A failure to build them answers `[]` (`school.story-time.suggestions-failed` warn) and never changes the verdict. |
 | **D6** | Nobody picks a book | **~2 minutes quiet → `TEARDOWN` → TV off.** Same teardown as a finished session. The TV never stays on unattended and the next tap always lands in a fresh session. |
 | **D7** | A card racing `CELEBRATE` or `RETURNING` | **Refuse visibly.** The next learner may enter after the launch face has returned and its rendered ACK commits `PROMPT`. |
 | **D8** | Does the TV always power off? | The session **suppresses the location's `end: tv-off`** while open and owns teardown timing, so the ceremony can render first. Not optional — see §3. |
 | **D9** | An unregistered book tag inside a session | Say it on screen — "I don't know that book yet" — **and** still write the observed-registry entry and send the phone push so it can be enrolled. |
 | **D10** | The same book tapped again during the countdown | **Confirm immediately**, skipping the rest of the countdown. A child tapping twice is expressing certainty, and the 3 s dedup window would otherwise swallow it. |
 | **Repeats** | Re-reading a book already finished today | **Counts every time.** Simplest rule to explain, and no screen has to deliver bad news. Accepted trade-off: the target can be met by re-reading one short book. |
-| **Completion** | The target is met mid-session | Ceremony, then the visibly acknowledged launch card returns in browsing mode. The ordinary idle timeout owns later teardown. |
+| **Completion** | The target is met mid-session | Ceremony, then the visibly acknowledged launch card returns as the 20-second wind-down, in browsing mode. Any tap keeps the room; otherwise the session ends and the reader's end policy runs. |
 
 ---
 
@@ -392,6 +356,7 @@ goes back over the HTTP routes below. There is no other channel.
 | `book-refused` | `ReadingSessionInterceptor.claim` | `learnerId, contentId, reason: 'finish-this-one'` | "Finish this one first" (**D5**, assignment mode) |
 | `book-refused` `reason: 'read-recently'` | `ReadingSessionInterceptor.claim`, and the adoption path of `makeReadingSessionHandler` | `learnerId, contentId, lastReadOn, today, noRepeatDays, suggestions` (`[{contentId, title, lastReadOn}]`, up to 3, `[]` when none) | "You read this on <Weekday>." / "You read this earlier today." + "Pick a different book!" (**D13**), then the suggested books as kid-sized covers with titles (covers from `bookCovers.js`; the notice stays up 20 s instead of 7 s when it has any). No suggestions: the notice is unchanged. The session is untouched. Logged `school.reading.book-refused` with `reason: 'read-recently'`, `lastReadOn`, `noRepeatDays`, plus `school.story-time.refused` `{learnerId, bookId, suggestions: <count>, location, path: interceptor|adoption}`; a skipped adoption also logs `school.reading.adoption-skipped` |
 | `book-unknown` | `ReadingSessionInterceptor.noteUnknownTag` | `learnerId, tagUid, location, at` | "I don't know that book yet" (**D9**) |
+| `book-refused` `reason: 'launch-card-not-ready'` | `ReadingSessionInterceptor.claim` | `learnerId, location, contentId` | a book tapped while a switch or return is still waiting for its face; the initial card holds the book instead (§9) |
 | `session-error` | `ReadingSessionInterceptor.claim` | `learnerId, reason: 'obligation-unreadable'` | "I can't check your reading list" — and the prompt stays usable |
 
 Two of those are worth calling out because they arrive from OUTSIDE the
@@ -432,7 +397,7 @@ mid-assignment child's hardening off with nothing anywhere to say so.
 | `POST /playing` | `location, learnerId, contentId, pickId` | **Nothing else moves a session to `reading`.** The backend cannot see the first frame; without this, `state` never leaves `confirm`, D5 never fires in the field, and every book tapped during a story is claimed as a fresh prompt. It reports PLAYBACK START, not countdown expiry — they differ by however long the content takes to load, and that gap is exactly when a stray tap misbehaves. |
 | `POST /read` | `learnerId, contentId, title, tagUid, location, sessionId, pickId` | The only path that writes evidence. `pickId` is the idempotency key. It performs `READING → RETURNING`; rendered-face ACK performs `RETURNING → PROMPT`. Session/pick conflicts remain `409` and are logged with both request and current identities. |
 | `GET /read-status` | `learnerId, studyDay, pickId` | Resolves an ambiguous completion response from the durable idempotency key, without guessing or double-counting. |
-| `POST /session/end` | `location`, optional `reason` | The wind-down after the closing ceremony. `reason` is an ALLOWLIST (`day-done` only, and the default), not free text: the interceptor reopens a session closed `timeout` and only the idle sweep, from inside the service, may say that word. Anything else is `400`. **It called a method that did not exist.** `ReadingApiService` had no `end()` while the router called it, so from the day the route shipped until 2026-09-11 every wind-down POST threw `TypeError: readingService.end is not a function` and `500`'d: the screen logged `wind-down-end-failed` and the room died on the two-minute idle timeout — the exact behaviour the route was added to remove. The day-done wind-down has therefore **never been watched working in the field**. It also kept the reopen's `reason === 'timeout'` guard dead code: no `day-done` close was ever recorded for it to refuse. `end()` is now pure delegation to `ReadingSessionService#end`, the single teardown path shared with the idle sweep. **`ok: true` means A SESSION WAS CLOSED, not that the TV went off** — `#end` swallows a failing `#onTimeout` into a `school.reading.teardown-failed` warn and still returns the closed session, so a room that stayed lit answers `200 {ok: true}`. The log line is the only place that failure appears. |
+| `POST /session/end` | `location`, optional `reason` | The wind-down after the closing ceremony. `reason` is an ALLOWLIST (`day-done` only, and the default), not free text: the interceptor reopens a session closed `timeout` and only the idle sweep, from inside the service, may say that word. Anything else is `400`. It delegates to `ReadingSessionService#end`, the single teardown path shared with the idle sweep. **`ok: true` means A SESSION WAS CLOSED, not that the TV went off** — `#end` swallows a failing `#onTimeout` into a `school.reading.teardown-failed` warn and still returns the closed session, so a room that stayed lit answers `200 {ok: true}`. The log line is the only place that failure appears. |
 | `GET /summary` | `?learnerId=` | What the prompt puts in front of the child: display name, today's count/target, and the six newest reads across today plus the prior six study days. Every day degrades independently. |
 
 **On deck.** `queueNext` (the interceptor, on an unclaimed browsing-mode tap),
@@ -456,10 +421,8 @@ of a WebSocket message is not proof: the face must be committed to the DOM, the
 fullscreen overlay slot must be empty, and two animation frames must pass.
 
 For an already-mounted widget, device preparation uses the `broadcast` profile:
-`screenOn` plus `toForeground`, with no audio-bridge, microphone, camera, or
-`getDeviceInfo` work. Those checks belong to media/call preparation. In the
-2026-08-30 incident `getDeviceInfo` alone consumed its full 10-second transport
-timeout and full preparation took 29.7 seconds; none of that work could prove
+`screenOn` plus `toForeground`, with no audio-bridge, microphone, camera work.
+Those checks belong to media and call preparation; they are slow and cannot prove
 that the Story Time intent had rendered. The rendered-presentation ACK can.
 
 The scheduler and School realtime gateway are required production dependencies.
@@ -501,11 +464,11 @@ flowchart TD
 
 | Piece | Path |
 |---|---|
-| Session store (in-memory, per location, idle sweep) | `__app_modules/learning/school/server/application/ReadingSessionService.mjs` |
+| Session store (in memory, per location, idle sweep; saved to `school/runtime/reading-sessions.yml` and restored at boot) | `__app_modules/learning/school/server/application/ReadingSessionService.mjs` |
 | Content interceptor (claim, `suppressEnd`, `noteUnknownTag`) | `__app_modules/learning/school/server/application/readingSessionInterceptor.mjs` |
 | The interceptor seam + D8 suppression | `__capabilities/device-dispatch/server/application/responseHandlers.mjs` (`content`) |
 | The unknown-tag observer | `__capabilities/device-dispatch/server/application/TriggerDispatchService.mjs` |
-| The `reading-session` learner action (D2 lives here) | `__app_modules/learning/school/server/composition/learnerCardActions.mjs` |
+| The `reading-session` learner action (D2 lives here) | `__app_modules/learning/school/server/application/workflows/LearnerCardActions.mjs` (composed in `server/composition/learnerCardActions.mjs`) |
 | Evidence | `__app_modules/learning/school/server/application/usecases/RecordStoryRead.mjs` |
 | HTTP door | `__app_modules/learning/school/server/api/reading.mjs` (the `END_REASONS` allowlist lives here) |
 | What the door calls | `__app_modules/learning/school/server/application/ReadingApiService.mjs` (`summary`, `ack`, `end`, `events`) |
@@ -529,20 +492,20 @@ Not state transitions, but each must land somewhere visible.
 | Content lookup fails | The player bails today. In a session: back to `PROMPT` with "that one didn't work" |
 | No book is picked | After two minutes, close the session. `end: tv-off` turns the configured display off; otherwise the widget returns to its idle/art surface. The prompt SHOWS that window running: the session publishes its own `idleTimeoutMs` and the live empty slot's amber glow eases to nothing over it (`--slot-idle-ms`, `reading-slot-idle-out`). That is a PICTURE of the sweep, never the sweep itself — the server decides off `lastActivityAt`, which every tap moves and the stylesheet cannot see, so where the two disagree the sweep wins. A `session-open` carrying no window draws no clock. |
 | TV wakes slowly, fails to wake, reloads, or misses the event | Reserve before wake; publish `PRESENTING` after the bounded wake result; a client hydrated during `STARTING` polls until the presentation exists. Replay for `initialDeliveryBudgetMs` (~60 s; attempts = `max(maxDeliveryAttempts, ceil(budget / ackTimeoutMs))`), re-foregrounding only on the first `maxDeliveryAttempts − 1` replays. If no rendered ACK arrives, close the unseen initial session and alert an adult. |
-| The first launch card's budget runs out while a book is held | **One extension** of `heldBookExtensionMs` (60 s), logged `school.reading.delivery-extended` (`reason: 'book-held'`). A held book is the only signal the server has that a child is standing at the reader: the wake reported success both on 2026-12-01, when the Shield was in standby and painted nothing for 84 s, and four minutes earlier, when it painted in 0.1 s. The extension re-foregrounds the reader once (`wakeScreen` `prepareOnly`). Without a held book the budget is unchanged. A page that reloads during the extension hydrates the pending presentation and ACKs it, and the held book plays with credit. |
+| The first launch card's budget runs out while a book is held | **One extension** of `heldBookExtensionMs` (60 s), logged `school.reading.delivery-extended` (`reason: 'book-held'`). A held book is the only signal the server has that a child is standing at the reader: a wake reports success both when the Shield is in standby and paints nothing for over a minute and when it paints at once. The extension re-foregrounds the reader once (`wakeScreen` `prepareOnly`). Without a held book the budget is unchanged. A page that reloads during the extension hydrates the pending presentation and ACKs it, and the held book plays with credit. |
 | A book dispatches unclaimed just after a `presentation-unacknowledged` close | **Offered for adoption to that learner, without a card** (`ReadingSessionInterceptor#adoptOrphan`). Only for that close reason, and only for a book that is plausibly theirs: if the lost session was HOLDING a book, that same book inside `recentlyDeparted`'s window (a different book is skipped `different-book`); if nothing was held, any book inside the 45 s reopen grace (later is `outside-grace`). The book is still dispatched as ordinary content (that is what wakes a cold TV and starts the story) and the reader is reserved for the same adoption a card would ask for (D12). The presentation carries `awaitPlaybackMs` (`ORPHAN_AWAIT_PLAYBACK_MS`, 60 s), the screen waits for the story to start before proving it, and the shared ACK loop (`adoptionDelivery.mjs`, `origin: 'orphan'`) runs for that wait plus one replay. A pending adoption never suppresses the dispatch's own `end: tv-off`, so a declined adoption's story still turns the room off. Not offered after `timeout` (inside the reopen grace the session is reopened, and past it the book may be a sibling's), after `day-done`, or for a read-recently book. Every decision logs `school.reading.orphan-adoption-offered` or `school.reading.orphan-adoption-skipped` with its `reason`. If the offer is ABANDONED unacknowledged, or declined `unverified`, the unclaimed record stays and the child's card can still adopt the story; a decline for `no-owner`, `not-playing` or `content-mismatch` deletes the record (`declineAdoption`), so the next card is an ordinary D2 refusal or own-room exemption. |
 | A book tapped while the first launch card is still in flight | **Held**, not refused. `holdBook` keeps the latest tap on the session; the ACK of the initial presentation commits `confirm` with it and broadcasts `session-open` then `book-selected`, so the child sees their book's countdown the moment their card appears. A switch or return still refuses `launch-card-not-ready` — a face is already on screen there. If the card is never acknowledged the held book is lost with the session; the child's re-tap then plays it unclaimed, and their next card adopts it (D12). |
 | An adoption the TV cannot prove | `adopt-decline` → close `adopt-declined`, unclaimed record forgotten (kept for `unverified`), the displaced departure restored, and a notice that fits the reason. The TV ignores the close's own echo so that notice stays up. The running content is never touched: the TV takes nothing over until the server has committed the pick, and the ACK's `session-open` echo — which usually arrives before the ACK response — is recognised by presentation id, so no launch card flashes over the story. |
 | An adoption never acknowledged | `abandonAdoption` closes `adopt-unacknowledged` (or restores the displaced departure); the story keeps playing; the unclaimed record is kept so the next tap retries. The ACK loop stops quietly if the TV declined meanwhile. |
 | Candidate learner face is not acknowledged | Never commit it. Replay once, then present the prior learner again and alert an adult; all inputs remain blocked until a face is acknowledged. |
 | Reading log write fails | The story still played. Surface it; never claim a read that was not recorded |
-| Backend restart mid-session | Session state is in-memory and is lost — correct; nobody is at the reader after a restart |
+| Backend restart mid-session | `YamlReadingSessionStore` saves the open sessions and `hydrate()` restores them before the first request is served. Nothing is broadcast and no ceremony is re-run. The idle sweep closes a session whose room has since emptied |
 | Player remounts or completion response is lost | Must not double-count. Player suppresses duplicate terminal notifications; `pickId` dedup plus one retry and `read-status` recover transport ambiguity. |
 | Native terminal signals repeat | Player dispatches one semantic completion; the same `pickId` also dedups downstream evidence. |
 | Teardown suppression fails | The TV powers off before the ceremony. Guard with a test — this is the D8 hazard |
-| A book card lands JUST after the idle sweep closed the session | The interceptor reopens it. Scanning a card, walking to the shelf and scanning a book is ONE act and the sweep can land in the middle of it; on 2026-09-11 it closed a session 1.2s before the book arrived, which then dispatched as ordinary content — story played, no pick, no credit. `ReadingSessionService.recentlyClosed()` keeps the last teardown for `REOPEN_GRACE_MS` (45s, clamped to the idle timeout), and `ReadingSessionInterceptor` reopens it for `reason: 'timeout'` ONLY — a `day-done` close is a finished child and a book after it is browsing. The reopen is also the ONLY claim that wakes the screen, via the same `wakeScreen` seam as the learner-card path (power + foreground, never a content load — that would drop the WebSocket carrying `session-open`), fire-and-forget so a slow or dead TV cannot cost the claim. **Residual, NOT closed:** the sweep records the close before running its own `end: tv-off`, so the reopen fires a power-on into a teardown that is still in flight, and the two verify against *different* entities — on 09-11 the power-on reported success against `living_room_tv_power` in 3ms while the teardown's `living_room_tv_state` only reached `off` seven seconds later. So `school.reading.reopen-wake` can log `ok: true` for a room that then goes dark. Whether the child's TV ends up lit is **unverified in the field**; it needs watching the real set through the sequence. A re-wake after the teardown settles is the obvious candidate and is deliberately not built on speculation. |
-| The reopen succeeds but the screen cannot be told | The reopen is **rolled back**: `#abandonReopen` closes it again with `reason: 'reopen-abandoned'` and logs `school.reading.reopen-abandoned` at warn, and the book dispatches as ordinary content exactly as it did before the grace existed. The `book-selected` broadcast is the only failure this path can see (the store's own `session-open` send swallows its failures and reports nothing), so it is what the rollback hangs off. It is not cosmetic: a reopened session that outlives its own abandoned claim is a PHANTOM, and `suppressEnd()` asks only whether *a* session is open at this reader — so the phantom would cancel the room's `end: tv-off` for the very dispatch about to play the book, and nothing would be left to turn the living room off. That is the 2026-08-28 fault arriving by a new road. The rollback **spends the grace deliberately**: the `reopen-abandoned` record is not a `timeout`, so a second tap inside the window will not try again. A bus that could not carry `book-selected` cannot carry a launch card either, and a retry would only mint a second phantom. |
-| The grace is MISSED — the book lands more than 45s after the sweep, or the reopen was abandoned | The story plays unclaimed (that half is unchanged), but the child's card now gets them back in. Previously the next card tap was refused `content-playing` by the `reading-session` learner action *because the thing playing was their own book*, and that refusal is deliberately non-retryable — on 2026-09-11 the learner tapped at 17:14:01 and 17:15:02 and was refused both times, so recovery needed an adult. **The refusal now exempts the learner whose own session this reader just lost.** `ReadingSessionService.recentlyDeparted()` reads the SAME teardown record as `recentlyClosed()` through a second, longer window, and the handler exempts the tap when the departed learner is this learner AND the close reason is one the SYSTEM imposed — `timeout`, `reopen-abandoned`, `presentation-unacknowledged` (`RECLAIMABLE_CLOSE_REASONS`). A normal session opens, the reader is woken by the usual `wakeScreen` seam, and the child can scan their book again with credit. The exemption logs `school.reading.refusal-exempted` (info, with `closeReason`/`sinceCloseMs`) rather than riding as a field on a refusal line that does not fire; an ordinary refusal now carries `departedLearnerId`/`departedReason` so the field can see why it was not exempted. **What is deliberately NOT exempt:** `day-done`, because a finished day hands the room back and the reader's `end: tv-off` has already run, so content playing after it is new and belongs to whoever started it; and a bare close's `reason: null`, which states no provenance — it is an allow-list so a reason added later must be decided on rather than inherited. Note the exemption rests on a PROXY, not on content identity: `isPlaying` is a bare per-device boolean from `screen.presence` with no `contentId` on it, so "this learner was the last occupant here" is the closest available question and the window is what bounds the guess. |
+| A book card lands JUST after the idle sweep closed the session | The interceptor reopens it. Scanning a card, walking to the shelf and scanning a book is ONE act and the sweep can land in the middle of it; without the reopen the book dispatches as ordinary content: story played, no pick, no credit. `ReadingSessionService.recentlyClosed()` keeps the last teardown for `REOPEN_GRACE_MS` (45s, clamped to the idle timeout), and `ReadingSessionInterceptor` reopens it for `reason: 'timeout'` ONLY — a `day-done` close is a finished child and a book after it is browsing. The reopen is also the ONLY claim that wakes the screen, via the same `wakeScreen` seam as the learner-card path (power + foreground, never a content load — that would drop the WebSocket carrying `session-open`), fire-and-forget so a slow or dead TV cannot cost the claim. **Residual, NOT closed:** the sweep records the close before running its own `end: tv-off`, so the reopen fires a power-on into a teardown that is still in flight, and the two verify against *different* entities — the power-on can report success in milliseconds while the teardown's state entity reaches `off` seconds later. So `school.reading.reopen-wake` can log `ok: true` for a room that then goes dark. Whether the child's TV ends up lit is **unverified in the field**; it needs watching the real set through the sequence. A re-wake after the teardown settles is the obvious candidate and is deliberately not built on speculation. |
+| The reopen succeeds but the screen cannot be told | The reopen is **rolled back**: `#abandonReopen` closes it again with `reason: 'reopen-abandoned'` and logs `school.reading.reopen-abandoned` at warn, and the book dispatches as ordinary content exactly as it did before the grace existed. The `book-selected` broadcast is the only failure this path can see (the store's own `session-open` send swallows its failures and reports nothing), so it is what the rollback hangs off. It is not cosmetic: a reopened session that outlives its own abandoned claim is a PHANTOM, and `suppressEnd()` asks only whether *a* session is open at this reader — so the phantom would cancel the room's `end: tv-off` for the very dispatch about to play the book, and nothing would be left to turn the living room off. The rollback **spends the grace deliberately**: the `reopen-abandoned` record is not a `timeout`, so a second tap inside the window will not try again. A bus that could not carry `book-selected` cannot carry a launch card either, and a retry would only mint a second phantom. |
+| The grace is MISSED — the book lands more than 45s after the sweep, or the reopen was abandoned | The story plays unclaimed (that half is unchanged), but the child's card now gets them back in. Refusing `content-playing` here would lock the child out, *because the thing playing is their own book* and that refusal is deliberately non-retryable. **The refusal exempts the learner whose own session this reader just lost.** `ReadingSessionService.recentlyDeparted()` reads the SAME teardown record as `recentlyClosed()` through a second, longer window, and the handler exempts the tap when the departed learner is this learner AND the close reason is one the SYSTEM imposed — `timeout`, `reopen-abandoned`, `presentation-unacknowledged` (`RECLAIMABLE_CLOSE_REASONS`). A normal session opens, the reader is woken by the usual `wakeScreen` seam, and the child can scan their book again with credit. The exemption logs `school.reading.refusal-exempted` (info, with `closeReason`/`sinceCloseMs`) rather than riding as a field on a refusal line that does not fire; an ordinary refusal carries `departedLearnerId`/`departedReason` so the field can see why it was not exempted. **What is deliberately NOT exempt:** `day-done`, because a finished day hands the room back and the reader's `end: tv-off` has already run, so content playing after it is new and belongs to whoever started it; and a bare close's `reason: null`, which states no provenance — it is an allow-list so a reason added later must be decided on rather than inherited. Note the exemption rests on a PROXY, not on content identity: `isPlaying` is a bare per-device boolean from `screen.presence` with no `contentId` on it, so "this learner was the last occupant here" is the closest available question and the window is what bounds the guess. |
 
 ---
 
@@ -560,8 +523,7 @@ Not state transitions, but each must land somewhere visible.
    other state refuses cards without changing learner, session id, pick, or playback.
 9. **Every finished book is acknowledged on screen.** The ceremony is TIERED —
    a short beat for the book, the full celebration for the day's target being
-   met. It used to fire only on `doneToday`, so finishing story 1 of 2 ended in
-   silence moments after the read was credited, which reads as "that did not
+   met. Finishing story 1 of 2 with no acknowledgement reads as "that did not
    count". A `session-close` arriving mid-ceremony is refused for the same
    reason `READING` refuses it: the ceremony outlives the session.
 
@@ -569,9 +531,8 @@ Not state transitions, but each must land somewhere visible.
 
 ## 11. What is still unverified
 
-Every rule above is pinned by a test. The pre-repair path was watched fail on the
-actual living-room TV on 2026-08-30; the repaired cold-resume path has not yet
-been watched succeed. Three details cannot be settled any other way:
+Every rule above is pinned by a test. The details below can only be settled by
+watching the actual living-room TV:
 
 1. **The ceremony rendering before the TV powers off** (the D8 hazard). A
    passing test proves `endBehavior` was stripped; only the room proves the
@@ -584,19 +545,16 @@ been watched succeed. Three details cannot be settled any other way:
    will answer it.
 3. **The room coming back after a reopen.** A book card that reopens a
    timed-out session asks for the screen back, but it fires that power-on into a
-   teardown still in flight, and the two verify against *different* entities
-   (`binary_sensor.living_room_tv_power` for the wake,
-   `binary_sensor.living_room_tv_state` for the teardown). `school.reading.reopen-wake`
+   teardown still in flight, and the two verify against *different* entities (a
+   power sensor for the wake, a state sensor for the teardown). `school.reading.reopen-wake`
    can therefore log `ok: true` for a room that then goes dark — the log line
    even carries that caveat. **Nobody has watched the actual TV through this
    sequence.** §9's row has the timings. This narrows the window; it does not
    close it, and a re-wake after the teardown settles is deliberately not built
    on speculation about hardware.
-4. **The day-done wind-down, at all.** `POST /session/end` `500`'d from the day
-   the route shipped until 2026-09-11 (`ReadingApiService` had no `end()`), so
-   the ceremony's twenty-second wind-down has never once ended a session in the
-   field — every room died on the idle timeout instead. The repair is pinned by
-   a suite that composes the real service; the room is unwatched.
+4. **The day-done wind-down.** `POST /session/end` and the twenty-second
+   wind-down are pinned by a suite that composes the real service; the room is
+   unwatched.
 5. **Whether the D2 exemption wins the screen back.** A learner reclaiming the
    reader their session was torn down at gets a session and a wake, but
    `wakeScreen` is power + foreground and deliberately not a content load — so
@@ -620,18 +578,10 @@ been watched succeed. Three details cannot be settled any other way:
    reload destroys the foreign playback, so the hydrated adoption will decline
    (`no-owner`) and the child is asked to tap again.
 
-8. **The orphan adoption on the real Shield.** The 2026-12-01 sequence (card,
+8. **The orphan adoption on the real Shield.** The sequence (card,
    standby screen, close, book re-tap, page reload, story start) is pinned by
    tests only. The `orphan-adoption-*` and frontend `adoption-awaiting-playback`
    lines answer whether the reloaded page proved and took over the story.
-
-One known gap remains deliberate:
-
-- **Teardown after the ceremony is the idle timeout, not an explicit step.** The
-  screen returns to the prompt after the celebration and the session expires ~2
-  minutes later (D6). The TV does power off; it does so on the timeout's clock
-  rather than the ceremony's.
-
 
 ## The screens, and what each one is for
 
@@ -642,7 +592,7 @@ The short version:
 
 | Surface | Its question | Carries |
 |---|---|---|
-| **open** | *What shall I read?* | face, name, the day-partitioned shelf **led by today**, with one empty slot per story still owed (see below). No pips, no streak wall — both moved, 2026-09-11 |
+| **open** | *What shall I read?* | face, name, the day-partitioned shelf **led by today**, with one empty slot per story still owed (see below). No pips, no streak wall |
 | **picking** | *You picked this — sure?* | the cover, a countdown |
 | **rail** (during) | *Whose is this, how far through today?* | subject mark, face, name, pips with a live one, the wall clock |
 | **stage** (during) | *Which book is this?* | the cover, and nothing else |
@@ -672,11 +622,9 @@ The short version:
 
 ## The launch card — the shelf, and the slot the next book goes into
 
-> Rebuilt 2026-09-11. Before this, the screen asked *"What do you want to read
-> today?"* and then showed only history: pips a few hundred pixels from the
-> shelf, a month-wide streak wall under it, and — on the one day it mattered
-> most — a PAST day sitting where the eye lands first, because a child who had
-> read nothing today got no today column at all.
+> The screen asks *"What do you want to read today?"*, so it leads with where the
+> next book goes, not with history. Pips and a streak wall beside the shelf would
+> compete with that answer.
 
 **Today always leads the shelf, even empty.** It is the only column the child
 can act on. `Recent` synthesises an empty group for `studyDay` when the summary
@@ -699,11 +647,10 @@ the one you are filling next" the live pip drew.
 
 The session's own `idleTimeoutMs` rides every `session-open`, lands on the live
 slot as `--slot-idle-ms`, and its light eases down across that window
-(`reading-slot-idle-out`). Until this existed, the picking view had a countdown
-and the winding-down view had a countdown, and the one view where the timeout
-actually costs a child a read showed nothing at all.
+(`reading-slot-idle-out`). This is the one view where the timeout costs a child a
+read, so the window must be visible here.
 
-Five things about it are load-bearing:
+Five rules hold it together:
 
 - **It is a PICTURE of the server's sweep and never the sweep itself.** The
   backend closes off `lastActivityAt`, which every tap moves and a stylesheet
@@ -735,38 +682,34 @@ restarts on a NEW element. `Recent` returns null while there is nothing to draw,
 and every `session-open` clears the summary before refetching it — so the shelf
 unmounts and comes back as fresh elements, and the clock starts over. Make that
 early return "helpful" by keeping the shelf mounted through a reload and the
-fade silently stops restarting: the next child inherits the last one's spent
+fade stops restarting: the next child inherits the last one's spent
 light. If that changes, key the slot on the session id instead.
 
-### Two smaller repairs on the same shelf
+### Two rules for the same shelf
 
-- **Covers are requested at the size they are drawn.** `bookCovers` returned
-  `/api/v1/info`'s raw proxied poster — 640x640 to 1336x1920 on this library —
-  into a card that caps at 205 CSS px, leaving the browser a 3–9x bilinear
-  downscale whose quality tracked each poster's happenstance resolution. That is
-  why some covers looked smooth and others blocky in the same row. They now go
-  through `sizedPlexImage` with the square `ART_BOX.readingShelf` box, so Plex
-  resamples once, server-side and cached. The box is square because these are
-  square audiobook sleeves in a square card: the win is the resample, not a crop.
-- **The weekday label named the wrong day.** `recentDayLabel` parsed the study
-  day at UTC midnight and then formatted it in LOCAL time, so anywhere west of
-  Greenwich every heading was a day early — Wednesday's books sat under `TUE`
-  while the streak wall six inches below had the same days right. A study day is
-  a calendar date, not an instant; it is now formatted in the zone it was parsed
-  in (`timeZone: 'UTC'`). The test pins a non-UTC zone, without which the
-  assertion cannot fail.
+- **Covers are requested at the size they are drawn.** They go through
+  `sizedPlexImage` with the square `ART_BOX.readingShelf` box, so Plex resamples
+  once, server-side and cached. The raw proxied poster (640x640 to 1336x1920) in
+  a card that caps at 205 CSS px leaves the browser a 3–9x downscale, and covers
+  in one row look smooth or blocky by chance. The box is square because these are
+  square audiobook sleeves in a square card.
+- **The weekday label is formatted in the zone it was parsed in**
+  (`recentDayLabel`, `timeZone: 'UTC'`). A study day is a calendar date, not an
+  instant; parsing it at UTC midnight and formatting it in local time puts every
+  heading a day early west of Greenwich. The test pins a non-UTC zone, without
+  which the assertion cannot fail.
 
 ## The streak wall
 
-> **It lives at the close, not on the launch card** (moved 2026-09-11). Eight
+> **It lives at the close, not on the launch card.** Eight
 > states encoded as colour with no key, no weekday header, and a ragged first
 > row — the heaviest thing on the waiting screen after the covers, competing
 > with the one element the child is meant to act on. A wall is for lingering
 > over, and the waiting screen is the one screen nobody should linger on: it
 > asks a question and wants an answer. The close is where there is nothing left
 > to do but look, and it is the only moment a child sees today's square turn
-> green. The surround rail and both ceremony tiers still mount the pips; only
-> the launch card's copies of both are gone.
+> green. The surround rail and both ceremony tiers mount the pips; the launch
+> card has neither.
 
 Four weeks, seven columns, one square per day, oldest first so today is the last
 cell. **The number is books; the colour is whether the goal was met** — green
@@ -781,14 +724,14 @@ on a rest day still counts, so a Saturday story is a green square.
 
 ### A day off has its own square, and its own name
 
-The wall had one way to say "nothing was asked of you" and used it for both a
-Saturday and Christmas. `rest` recedes on purpose — greying weekends made a
-normal week read as a broken streak — but that same near-invisible square then
-swallowed Thanksgiving, and a child looking at a blank week in late November was
-told nothing about why.
+`rest` recedes on purpose: greying weekends makes a normal week read as a broken
+streak. A holiday must not use the same near-invisible square, or a child looking
+at a blank week in late November is told nothing about why.
 
-A [named day off](./term-grid.md#a-named-day-off) is now its own state, `exempt`,
-drawn blue. `exempt` is the term grid's existing word for the same idea, so the
+A [named day off](./term-grid.md#a-named-day-off) that does not ask for reading
+(tier `away` or `major-holiday`) is its own state, `exempt`, drawn blue. A
+stay-home or enrichment day still asks for reading, so an unread one is `none`,
+with the day's name on it. `exempt` is the term grid's existing word for the same idea, so the
 two surfaces share one state rather than inventing a second name for it, and
 blue is neither the green of a met goal nor the amber of a partial one: it reads
 as *not scored* rather than as a grade. The square carries the calendar's own
@@ -816,19 +759,9 @@ and applies the reader's **own declared end policy** — the same
 `ReadingSessionService#onTimeout` path the idle sweep uses, so there is one way
 to turn the TV off rather than two.
 
-Before this, a finished day returned the child to the pick screen and the room
-stayed lit until a two-minute idle timer noticed.
+Tests for this route must compose the production `ReadingApiService` over a real
+`ReadingSessionService`: a recording stub cannot notice a method the real class
+lacks.
 
-**And that is what kept happening anyway, until 2026-09-11.** The route called
-`readingService.end()`, and `ReadingApiService` had no such method — so every
-wind-down POST threw and `500`'d, the panel logged `wind-down-end-failed`, and
-the room fell back to the idle timeout it was built to replace. The router suite
-drove a recording stub, which is the right unit for "what does the router let
-through" and precisely why a missing method on the real class sailed past; a
-second suite now composes the production `ReadingApiService` over a real
-`ReadingSessionService` and asserts the consequence — the session is gone, the
-close is filed `day-done`, and the reader's own end policy ran.
-
-`winding-down` counts as a rendered view for presentation ACK purposes. That is
-load-bearing: the ACK is what lets `beginSwitch` accept a sibling's card, so a
+`winding-down` counts as a rendered view for presentation ACK purposes. The ACK is what lets `beginSwitch` accept a sibling's card, so a
 wind-down that did not ACK would refuse every sibling until the idle timeout.

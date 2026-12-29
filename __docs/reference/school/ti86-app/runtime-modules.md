@@ -88,10 +88,10 @@ address listing.
    `SCQR` never mutates DSQ and may write only its non-relayed DSQOUT/SCO1
    self-report map. Each returns normally.
 10. `SCSYNC` alone owns port 7 in foreground mode. It reads only DSID, DSINFO,
-    DSINST, DSQ, DSREQ, and DSTREQ; writes only DSCATNEW, DSACKNEW, DSTNEW,
-    DSSYNC, or bounded
-    immutable `DPxxxxxx`, plus the replaceable DSUSRNEW/DSPRGNEW profile read
-    models; and releases both lines before returning.
+    DSINST, DSQ, DSREQ, DSTREQ, and DSENTRY; writes only DSCATNEW, DSACKNEW,
+    DSTNEW, DSSTDNEW, DSSYNC, or bounded immutable `DPxxxxxx`, plus the
+    replaceable DSUSRNEW/DSPRGNEW profile read models; and releases both lines
+    before returning.
 11. Every restored caller reloads SCL1 before rendering or returning. The
     shell validates and atomically commits staged DSSYNC after SCSYNC returns.
 12. For a `tool` module, `SCLEARN` makes one fixed call to `SCNATIVE`.
@@ -209,9 +209,9 @@ The build emits:
 - `dist/schoolcalc-client-release.json`, the exact digest-pinned release
   manifest.
 
-`build-complete-install.mjs` emits a second exact manifest covering independent
-program files, device/profile/Catalog/install Strings, both consecutive SCL1
-slots, every lesson artifact, and the launcher last. The production transfer
+`build-complete-install.mjs` builds the default v1 installation instead. It
+emits a second exact manifest covering the five active programs, `DSID`, and the
+launcher last. The production transfer
 uses those independent files so an Error 38 has one explicit retry target.
 Every variable is received back and checked with
 `audit-complete-readback.mjs` before the launcher is run.
@@ -225,12 +225,12 @@ target/8 KiB ceiling for `SCQUEUE`, a 6 KiB target/8 KiB ceiling each for
 where a target is a capacity-planning signal and its paired ceiling is the
 compile-blocking execution safety limit. A runtime may temporarily exceed its
 target only while it remains below the ceiling and the aggregate release
-budget still preserves the calculator's content and recovery reserve.
-and 32 bytes of calculator-variable overhead for each. This makes the
+budget still preserves the calculator's content and recovery reserve. Each
+program also carries 32 bytes of calculator-variable overhead. This makes the
 ten-program planning target 60,736 bytes. The independent per-program ceilings
 sum to 83,832 bytes, but the enforced reserve-safe aggregate maximum is 73,786
 bytes: no build may consume the calculator's 8,500-byte scratch/free reserve merely
-because each executable fits independently. At the planning target, 15,406
+because each executable fits independently. At the planning target, 17,658
 bytes remain for downloadable content after the Catalog, result, delivery,
 learner-roster, progress, and interaction target buckets; at the reserve-safe
 aggregate maximum, content capacity is zero.
