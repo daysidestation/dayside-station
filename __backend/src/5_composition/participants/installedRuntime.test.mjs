@@ -170,3 +170,77 @@ it('hands the people router Agenda\'s reference check for guest purges', async (
   expect(seen).toEqual([]);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+it('IF13.2: with Agenda off, a lesson that Agenda started answers that a service is missing and keeps its work', async () => {
+ const {installLearning}=await import('../learning.mjs');
+ const {readdirSync,readFileSync,writeFileSync}=await import('node:fs');
+ const dir=mkdtempSync(join(tmpdir(),'lesson-no-agenda-'));
+ try {
+  const logger={info(){},warn(){},error(){}};
+  const people=['person-a','person-b'].map(id=>({person:{kind:'user',id},display:{name:id,avatar:null},active:true}));
+  const learning=installLearning({householdId:'h',contentRegistry:{get:()=>null},dataService:{content:{resolveDir:path=>join(dir,path)}}});
+  await learning.lessons.saveDraft({id:'seed',objective:'Grow',author:'person-a',beats:[{id:'a',use:'text@1',with:{text:'Plant'}}]},0);
+  await learning.lessons.publish('seed',1,{id:'host',roles:['parent']});
+  const runtime=installParticipantRuntime({enabled:false,learning,configService:{getDefaultHouseholdId:()=>'h',getMediaDir:()=>dir},peopleDirectory:{list:async()=>people,resolve:()=>null,revision:()=>0},contentRegistry:{register(){throw Error('no source when disabled');}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},logger});
+  const app=express();app.use(express.json());app.use((req,_res,next)=>{req.householdId='h';req.user={sub:'host',hid:'h',roles:['parent']};next();});app.use('/launches',runtime.participantRouter);
+  const begin=async requestId=>{
+   const ready=await request(app).post('/launches/begin').send({target:{kind:'app',appId:'lesson',path:'seed/person-a',participantConsumer:{id:'lesson',version:1}},action:'open',intent:'new',requestId});
+   expect(ready.status,JSON.stringify(ready.body)).toBe(200);
+   return ready.body.output.data.roomId;
+  };
+  const send=(id,command)=>request(app).post('/launches/rooms/'+id).send({commandId:command.type,...command});
+  const read=id=>request(app).get('/launches/rooms/'+id);
+
+  // Begun without Agenda, a lesson needs nothing from it.
+  const own=await begin('own');
+  let view=(await read(own)).body;
+  view=(await send(own,{type:'takeover',participantId:'person-b',revision:view.revision})).body;
+  expect((await send(own,{type:'end',revision:view.revision})).body.ended).toBe(true);
+
+  // A room saved while Agenda was on still names its Agenda row.
+  const fromAgenda=async requestId=>{
+   const id=await begin(requestId);
+   const rooms=join(dir,'learning','h','.rooms');
+   const file=join(rooms,readdirSync(rooms).find(name=>name.startsWith(id)));
+   writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file,'utf8')),source:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'}}));
+   return {id,saved:()=>JSON.parse(readFileSync(file,'utf8'))};
+  };
+  const swapped=await fromAgenda('swap');
+  view=(await read(swapped.id)).body;
+  const takeover=await send(swapped.id,{type:'takeover',participantId:'person-b',revision:view.revision});
+  expect([takeover.status,takeover.body]).toEqual([503,{code:'service_unavailable'}]);
+  expect(swapped.saved().pendingSubstitution.operation.source.ref).toBe('opaque');
+
+  const ended=await fromAgenda('end');
+  view=(await read(ended.id)).body;
+  const end=await send(ended.id,{type:'end',revision:view.revision});
+  expect([end.status,end.body]).toEqual([503,{code:'service_unavailable'}]);
+  expect(ended.saved()).toMatchObject({ended:true,completion:{lesson:'seed',presenter:'person-a'}});
+  expect(ended.saved().fulfilled).toBeUndefined();
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+it('C02.2: an item of one meeting launches its content by the whole content id, extra colon included', async () => {
+ const {ContentSourceRegistry}=await import('../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs');
+ const {RegistryContentCatalogGateway}=await import('../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs');
+ const {ContentIdResolver}=await import('../../../../__capabilities/content-catalog/server/application/ContentIdResolver.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'agenda-once-'));
+ try {
+  const registry=new ContentSourceRegistry();const asked=[];
+  registry.register({source:'archive',prefixes:[],getItem:async id=>{asked.push(id);return {id:'archive:book:one',mediaUrl:'/book'};},getList:async()=>({items:[]}),getCapabilities:()=>['playable']});
+  const catalog=new RegistryContentCatalogGateway({registry});
+  const runtime=installParticipantRuntime({enabled:true,configService:programConfig(dir),peopleDirectory:{resolve:()=>null},contentRegistry:registry,contentServices:{contentIdResolver:new ContentIdResolver(catalog),contentCatalog:catalog},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger:{info(){},warn(){},error(){}},clock:()=>new Date('2026-11-17T00:00:00Z')});
+  const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/agendas',runtime.agenda.adminRouter);
+  expect((await request(app).post('/agendas').send({title:'Together',meeting_day:'monday',series_id:'s'})).status).toBe(201);
+  const added=await request(app).post('/agendas/s/commands').send({op_id:'op-once',commands:[{aggregate:`s/${CURRENT}`,type:'addItem',item:{title:'Demo',target:'archive:book:one',action:'Play'}}]});
+  expect(added.body.results,JSON.stringify(added.body)).toEqual([{itemId:'once-demo'}]);
+  const viewer={participant_id:'host',householdId:'h',role:'host'};
+  const menu=await runtime.agenda.contentAdapter.getList('s',{viewer,participantLaunchVersion:1});
+  const row=menu.items.find(item=>item.metadata?.uid==='once-demo');
+  expect(row.actions.play).toMatchObject({contentId:'archive:book:one'});
+  const begun=await runtime.service.begin({ref:row.participantLaunches.play,action:'play',viewer,intent:'new',requestId:'r'});
+  expect(begun).toMatchObject({kind:'passthrough',target:{kind:'content',source:'archive',id:'archive:book:one'}});
+  expect(asked.length).toBeGreaterThan(0);
+  for (const id of asked) expect(id).toBe('book:one');
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});

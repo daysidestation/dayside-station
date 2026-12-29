@@ -209,6 +209,23 @@ describe('useHubStatus', () => {
     expect(result.current.devices.get('red')?.volume).toBe(99);
   });
 
+  it.each([
+    ['is not a date', 'yesterday-ish'], ['is empty', ''], ['is missing', undefined], ['is an invalid Date', new Date('nope')],
+  ])('EV4: a snapshot whose fetchedAt %s changes nothing, and does not let an older one in after it', async (_name, fetchedAt) => {
+    const deliver = (volume, at) => act(() => lastSubscribeCallback({
+      type: 'playback-hub.status.snapshot', data: { devices: [makeDevice('red', { volume })], fetchedAt: at },
+    }));
+    global.fetch = vi.fn(() => new Promise(() => {/* never resolves */}));
+    const { result } = renderHook(() => useHubStatus());
+    deliver(5, fetchedAt);
+    expect(result.current).toEqual({ devices: new Map(), fetchedAt: null });
+    deliver(99, '2026-05-27T17:32:05.000Z');
+    deliver(5, fetchedAt);
+    deliver(10, '2026-05-27T17:32:00.000Z');
+    expect(result.current.devices.get('red').volume).toBe(99);
+    expect(result.current.fetchedAt.toISOString()).toBe('2026-05-27T17:32:05.000Z');
+  });
+
   it('GET responses without ok=true are not accepted', async () => {
     global.fetch = vi.fn(() =>
       Promise.resolve({

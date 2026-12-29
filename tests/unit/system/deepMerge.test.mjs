@@ -33,6 +33,13 @@ describe('deepMerge (system SSOT)', () => {
     expect(deepMerge({ a: null }, { a: { b: 2 } })).toEqual({ a: { b: 2 } });
   });
 
+  it('SD04.1: an override resets a value only by naming the new value', () => {
+    const base = { zone: 'Etc/UTC', on: true, count: 3, list: [1, 2], nested: { note: 'old' } };
+    expect(deepMerge(base, { zone: null, on: null, count: null, list: null, nested: null })).toEqual(base);
+    expect(deepMerge(base, { zone: '', on: false, count: 0, list: [], nested: { note: '' } }))
+      .toEqual({ zone: '', on: false, count: 0, list: [], nested: { note: '' } });
+  });
+
   it('does not mutate the base object', () => {
     const base = { nested: { x: 1 } };
     deepMerge(base, { nested: { y: 2 } });

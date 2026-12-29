@@ -80,6 +80,23 @@ describe('EventBusImpl', () => {
       bus.publish('topic1', 'data');
       expect(handler2).toHaveBeenCalled();
     });
+
+    test('SD04.5: a handler that rejects later is logged and never reaches the process', async () => {
+      const escaped = vi.fn();
+      process.on('unhandledRejection', escaped);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const handler2 = vi.fn();
+      bus.subscribe('topic1', async () => { throw new Error('late failure'); });
+      bus.subscribe('topic1', handler2);
+      try {
+        bus.publish('topic1', 'data');
+        expect(handler2).toHaveBeenCalledTimes(1);
+        await new Promise(resolve => setTimeout(resolve, 20));
+      } finally { process.off('unhandledRejection', escaped); }
+      expect(escaped).not.toHaveBeenCalled();
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('topic1'), expect.any(Error));
+      console.error.mockRestore();
+    });
   });
 
   describe('addAdapter', () => {

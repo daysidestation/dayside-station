@@ -50,6 +50,19 @@ describe('verified knowledge proposals', () => {
     const result = reduce({ snapshot: snapshot({}, { state: { processedProposalIds: ['proposal-1'], pendingReviews: [] } }) });
     expect(result.batch.upserts).toEqual([]); expect(result.batch.events).toEqual([]);
   });
+  it('J16-D: of two proposals with one id in the same answer, only the first is applied', () => {
+    const again = proposal({ target: 'loop.another', fields: { title: 'Something else' } });
+    const result = reduce({ proposals: [proposal(), again] });
+    expect(result.batch.upserts.map(object => object.id)).toEqual(['loop.application-reply']);
+    expect(result.batch.events).toHaveLength(1);
+  });
+  it('J16-D: an assistant message that repeats the user\'s own words is not the user saying them', () => {
+    const suggestion = evidence({ ref: 'journalist:msg:source-2', sourceId: 'source-2', messageId: 'message-11', source: 'assistant', content: 'You wrote: "I will contact Sample on Monday". Shall I track it?' });
+    const cited = evidenceRef => reduce({ evidence: [evidence(), suggestion], proposals: [proposal({ evidenceRef })] });
+    expect(cited(suggestion.ref).batch.upserts).toEqual([]);
+    expect(cited(suggestion.ref).rejected).toEqual([{ proposalId: 'proposal-1', reason: 'unverified_evidence' }]);
+    expect(cited('journalist:msg:source-1').rejected).toEqual([]);
+  });
   it.each(['private', 'child', 'financial'])('queues %s loops with never-ask policy', sensitivity => {
     const result = reduce({ proposals: [proposal({ fields: { title: 'Contact Sample', sensitivity, ask_policy: 'normal' } })] });
     expect(result.batch.upserts).toEqual([]);

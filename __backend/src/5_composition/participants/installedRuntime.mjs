@@ -65,9 +65,14 @@ export function installParticipantRuntime({
  }]));
  if (enabled===true) apps['party-games']=createPartyGamesTargetResolver({gamingApplication:gaming.gamingApplication,householdId});
  let agenda;
+ // A saved lesson room can still name its Agenda row after Agenda is turned off.
+ const callAgenda=name=>async input=>{
+  if (!agenda) throw Object.assign(Error('Agenda is not installed'),{code:'service_unavailable'});
+  return agenda[name](input);
+ };
  const rooms=learning && installRooms({learning,householdId,directory:peopleDirectory,logger,
-  substitute:input=>agenda.substitute(input),
-  complete:input=>agenda.complete(input),
+  substitute:callAgenda('substitute'),
+  complete:callAgenda('complete'),
   actorFor:req=>{
    const token=req.get('x-phone');
    if (token!==undefined || (!req.user?.sub && !req.screen?.id)) return {token};

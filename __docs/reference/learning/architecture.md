@@ -98,6 +98,7 @@ uses School's own enrollment check before any answer can earn credit.
 | TV approves **Vote as** | The phone shares that participant's ballot with their controller. |
 | A sibling helps | The helper can drive the slides. The scheduled presenter remains assigned. |
 | An authorized host records a takeover | Agenda records a one-date substitution. The room changes presenter after acknowledgement. |
+| Agenda is turned off while a room it started is still saved | A takeover, or the end of the lesson, answers `503 service_unavailable`. The room keeps the substitution or the completion and sends it when Agenda is back. |
 
 For a rotation of Alex, Bailey, Casey, suppose Alex presented last and Casey substitutes
 for Bailey today. Bailey is next. A lost acknowledgement leaves the change pending.
