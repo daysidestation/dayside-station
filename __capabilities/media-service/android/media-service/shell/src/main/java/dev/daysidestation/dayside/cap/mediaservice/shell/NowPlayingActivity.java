@@ -623,6 +623,8 @@ public class NowPlayingActivity extends Activity {
     private boolean drawerArmed, drawerDragging, drawerFromHandle;
     /** D-pad and rail presses: one at a time, in order, apart from the player's reads and commands. */
     private ExecutorService padIo;
+    /** A magazine's page pictures, three at a time. */
+    private ExecutorService pageIo;
     /** The power button: home may take a minute to confirm a TV is on, and the pad must not wait behind it. */
     private ExecutorService powerIo;
     /** A press still waiting this long is not sent: a late OK on a menu is worse than none (R5). */
@@ -655,6 +657,11 @@ public class NowPlayingActivity extends Activity {
         io = executor("Dayside-nowplaying");
         anchorIo = executor("Dayside-nowplaying-anchor");
         padIo = executor("Dayside-nowplaying-pad");
+        pageIo = java.util.concurrent.Executors.newFixedThreadPool(3, r -> {
+            Thread t = new Thread(r, "Dayside-nowplaying-pages");
+            t.setDaemon(true);
+            return t;
+        });
         powerIo = executor("Dayside-nowplaying-power");
         artIo = executor("Dayside-nowplaying-art");
         // The waveform, chapters, lyrics and a text item's text are asked at the same time, never in a row.
@@ -950,7 +957,7 @@ public class NowPlayingActivity extends Activity {
         main.removeCallbacks(sharePoll);
         main.removeCallbacks(hideOverlay);
         if (guardOff != null) { guardOff.run(); guardOff = null; }
-        for (ExecutorService e : new ExecutorService[] { io, artIo, padIo, powerIo, detailIo, startIo }) if (e != null) e.shutdownNow();
+        for (ExecutorService e : new ExecutorService[] { io, artIo, padIo, pageIo, powerIo, detailIo, startIo }) if (e != null) e.shutdownNow();
         // An anchor on its way still reaches the payload (it keeps it if home is away): not interrupted.
         if (anchorIo != null) anchorIo.shutdown();
         if (textStage != null) textStage.release();
@@ -962,6 +969,7 @@ public class NowPlayingActivity extends Activity {
         if (VideoLayout.backExitsFullscreen(layoutMode)) { toggleFullscreen(); return; }
         // The D-pad is a face of the control zone, not a panel over it: Back leaves the screen as from the player.
         // Back only goes to the cover: it is not remembered as the person's choice of stage.
+        if (pagesUp() && pageRemote.back()) return;
         if (stage != Stage.ART) { setStage(Stage.ART); return; }
         note("player.dismiss", "how", "back");
         keepWatching();
@@ -1295,6 +1303,7 @@ public class NowPlayingActivity extends Activity {
 
     /** Whether a touch at this point may become a swipe down to close. */
     private boolean dismissMayStart(int x, int y) {
+        if (pagesUp() && pageRemote.ownsDrag()) return false;
         // A video fills the window (landscape, fullscreen, picture-in-picture): a drag there is not a close.
         if (!layoutMode.allowsDismissSwipe()) return false;
         boolean ownDrag = false, scrolledList = false;
@@ -7085,6 +7094,7 @@ public class NowPlayingActivity extends Activity {
         volumeUpButton.setContentDescription("Volume up, " + name);
         paintReading(controls.reading);
         syncFaces(false);
+        syncPages();
     }
 
     /** The header's search: on a screen or speaker it is scoped to it (a result tapped there plays on it). */
@@ -8536,6 +8546,7 @@ public class NowPlayingActivity extends Activity {
 
     /** A line on the status line for a while (a press's answer); a newer one replaces it. */
     private void sayBriefly(String line, long ms) {
+        if (pagesUp()) pageRemote.say(line);
         final String said = line;
         volumeLine = said;
         render();
@@ -8768,6 +8779,97 @@ public class NowPlayingActivity extends Activity {
         });
         // TalkBack and switch access activate with a click, not a touch.
         b.setOnClickListener(v -> pressed.get());
+    }
+
+    // ── a magazine's pages on this phone, the screen following (PageRemote) ───
+
+    private PageRemote pageRemote;
+    /** The document whose pages were asked for, and what came; null while asked and for one that has no pictures. */
+    private String pagesAsked = "";
+    private PageBook pagesBook;
+
+    private boolean pagesUp() { return pageRemote != null && pageRemote.getVisibility() == View.VISIBLE; }
+
+    /**
+     * The pages take the whole screen while one is open that the screen lets this phone show and whose pictures are
+     * here. Until then, and on a screen that cannot follow, the reading face stands as it was.
+     */
+    private void syncPages() {
+        if (pageRemote == null) return;
+        DeviceSurface.Reading open = remote() ? remoteReading : null;
+        boolean follows = open != null && open.follows() && !isInPictureInPictureMode();
+        if (follows && !open.contentId.equals(pagesAsked)) askPages(open.contentId);
+        boolean up = follows && pagesBook != null && pagesBook.contentId.equals(open.contentId);
+        if (up) {
+            pageRemote.open(pagesBook);
+            pageRemote.show(open, targetName);
+        }
+        if (up == pagesUp()) return;
+        pageRemote.setVisibility(up ? View.VISIBLE : View.GONE);
+        col.setVisibility(up ? View.INVISIBLE : View.VISIBLE);
+        if (!up) pageRemote.open(null);
+        note("device.pages", "open", up);
+    }
+
+    private void askPages(String contentId) {
+        pagesAsked = contentId;
+        pagesBook = null;
+        pageIo.execute(() -> {
+            PageBook book = null;
+            boolean answered = false;
+            try {
+                JSONObject reply = new JSONObject(media.documentPages(contentId, 8000));
+                answered = reply.optJSONArray("pages") != null;
+                book = PageBook.parse(contentId, reply);
+            } catch (Exception unread) { Log.i(TAG, "document pages not read: " + unread.getClass().getSimpleName()); }
+            final PageBook got = book;
+            final boolean known = answered;
+            main.post(() -> {
+                if (!contentId.equals(pagesAsked)) return;
+                pagesBook = got;
+                // Not reached: asked again while it is still open.
+                if (!known) main.postDelayed(() -> { if (contentId.equals(pagesAsked) && pagesBook == null) { pagesAsked = ""; render(); } }, 5000);
+                render();
+            });
+        });
+    }
+
+    private final class PageHost implements PageRemote.Host {
+        @Override public void close() { read("close", null, null); }
+        @Override public void devices() { openTargets(); }
+        @Override public void more() { openMore(); }
+        @Override public void note(String name, Object... kv) { NowPlayingActivity.this.note(name, kv); }
+        @Override public void later(Runnable run, long ms) { main.postDelayed(run, ms); }
+        @Override public void refused() { pageRemote.refused(); }
+
+        @Override public void page(int page, PageLink.Answer answer) {
+            try { send(new JSONObject().put("action", "goTo").put("page", page), true, answer); }
+            catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
+        }
+
+        @Override public void view(int page, float zoom, float x, float y, PageLink.Answer answer) {
+            try { send(new JSONObject().put("action", "view").put("page", page).put("zoom", (double) zoom).put("x", (double) x).put("y", (double) y), false, answer); }
+            catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
+        }
+
+        /** {@code say}: a failure is worth a line. A view that failed is followed by another, or by the screen's own word. */
+        private void send(JSONObject request, boolean say, PageLink.Answer answer) throws org.json.JSONException {
+            final String device = target, name = targetName;
+            request.put("op", "screen-command").put("device", device).put("command", "reading");
+            if (padIo.isShutdown()) return;
+            padIo.execute(() -> {
+                JSONObject reply;
+                try { reply = new JSONObject(media.screenCommand(request, 4000)); } catch (Exception unreachable) { reply = null; }
+                final JSONObject answered = reply;
+                main.post(() -> {
+                    boolean ok = answered != null && answered.optInt("status", 0) == 200;
+                    answer.came(ok);
+                    if (ok || !say || !device.equals(target)) return;
+                    String line = ScreenPlayer.commandLine(answered, name);
+                    padLine(line.isEmpty() || line.startsWith("Not confirmed") ? name + " did not respond" : line);
+                });
+            });
+        }
     }
 
     // ── the reading face: a document open on the screen ──────────────────────
@@ -9564,6 +9666,10 @@ public class NowPlayingActivity extends Activity {
         player.addView(strip, stripLp);
 
         setContentView(root);
+        // Over everything, only while the phone shows a magazine's pages itself (syncPages).
+        pageRemote = new PageRemote(this, base, pageIo, new PageHost());
+        pageRemote.setVisibility(View.GONE);
+        root.addView(pageRemote, new FrameLayout.LayoutParams(-1, -1));
         // The bottom row stays above the navigation bar (phone 389): padded by the part of the page under it.
         dev.daysidestation.dayside.shellkit.NavClearance.apply(root, root.getPaddingBottom());
         applyPanes();
@@ -9999,6 +10105,7 @@ public class NowPlayingActivity extends Activity {
             t.style(okKey, Type.TITLE, t.onPrimary, true);
             okKey.setBackground(t.pressable(DaysideTheme.round(t.primary, dp(48))));
         }
+        if (pageRemote != null) pageRemote.style(t);
         // The reading face: the remote cluster's outlines, the page number in the ring's middle.
         if (readingFace != null) {
             npStyle(readingPage, NowPlayingFrame.SECONDARY_SP, t.ink, true);

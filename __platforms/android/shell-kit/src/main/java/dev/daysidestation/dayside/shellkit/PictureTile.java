@@ -17,6 +17,7 @@ import dev.daysidestation.dayside.shellkit.DaysideTheme.Type;
 public final class PictureTile extends FrameLayout {
     private static final int PICTURE_DP = 56;
     private final ImageView cover;
+    private final TextView title;
 
     public PictureTile(Context context, DaysideTheme t, int fallback, boolean round, String name, String more) {
         super(context);
@@ -41,12 +42,16 @@ public final class PictureTile extends FrameLayout {
         card.addView(cover, coverLp);
         LinearLayout words = new LinearLayout(context);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(line(t.text(context, name, Type.LABEL, t.ink, true), 2));
+        title = line(t.text(context, name, Type.LABEL, t.ink, true), 2);
+        words.addView(title);
         if (!more.isEmpty()) for (String fact : more.split("\n")) words.addView(line(t.text(context, fact, Type.CAPTION, t.inkMuted, false), 1));
         card.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         card.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         addView(card, new LayoutParams(-1, -1));
     }
+
+    /** For names that are sentences (an article's): up to this many lines, instead of two. */
+    public void nameLines(int most) { title.setMaxLines(most); }
 
     public void picture(Bitmap image) {
         cover.setImageTintList(null);

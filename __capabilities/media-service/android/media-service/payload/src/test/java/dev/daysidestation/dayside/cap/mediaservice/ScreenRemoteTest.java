@@ -971,6 +971,10 @@ public class ScreenRemoteTest {
         assertEquals(12, new JSONObject(calls.get(0).substring(calls.get(0).indexOf('{'))).getInt("page"));
         assertTrue(calls.get(1), calls.get(1).startsWith("POST https://home.example/api/v1/device/browser%3Aabcd1234ef/reading "));
         assertEquals("close takes nothing", 2, new JSONObject(calls.get(1).substring(calls.get(1).indexOf('{'))).length());
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "reading").put("action", "view").put("page", 48)
+                .put("zoom", 9.5).put("x", 0.33333).put("y", -1));
+        JSONObject view = new JSONObject(calls.get(2).substring(calls.get(2).indexOf('{')));
+        assertEquals("held inside the contract", "48 4.0 0.333 0.0", view.getInt("page") + " " + view.getDouble("zoom") + " " + view.getDouble("x") + " " + view.getDouble("y"));
     }
 
     @Test public void aReadingCommandOutsideTheContractIsRefusedBeforeSending() throws Exception {
@@ -984,6 +988,8 @@ public class ScreenRemoteTest {
                 new JSONObject().put("action", "goTo").put("page", 0),
                 new JSONObject().put("action", "goTo").put("page", 1.5),
                 new JSONObject().put("action", "goTo"),
+                new JSONObject().put("action", "view").put("zoom", 2).put("x", .5).put("y", .5),
+                new JSONObject().put("action", "view").put("page", 2).put("x", .5).put("y", .5),
         };
         for (JSONObject b : bad) {
             try { remote.command(b.put("device", "office-tv").put("command", "reading")); fail(b.toString()); }

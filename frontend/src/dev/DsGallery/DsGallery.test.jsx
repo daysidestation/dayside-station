@@ -8,6 +8,8 @@ import * as ui from '../../lib/ui/index.js';
 // Hooks (use*), constants and createAppLogger are excluded by name below.
 const EXEMPT = {
   AppView: 'A visibility wrapper for multi-view shells; it renders no chrome of its own.',
+  ViewOverlays: 'Tells the sheets and menus inside it whether their view is shown; it renders nothing.',
+  ChromeTools: 'Places the tools an app hands to AppChrome; it renders no chrome of its own.',
 };
 
 const renderGallery = () => render(<MemoryRouter><DsGallery /></MemoryRouter>);

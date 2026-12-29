@@ -1,7 +1,7 @@
 import { Suspense, useContext } from 'react';
 import { IconBooks, IconCalendar, IconUsers, IconTools, IconBroadcast } from '@tabler/icons-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AppChrome, AppThemeProvider, LoadingState } from '@/lib/ui';
+import { AppChrome, AppThemeProvider, LoadingState, StateMessage } from '@/lib/ui';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
 import { AssignmentList } from './Enrollment.jsx';
@@ -51,21 +51,24 @@ export function InstructApp({ api, SchoolWorkspace }) {
     ...(library && { libraryId: null, libraryNew: null }),
     ...(route?.learnerId && { participantId }), ...(route?.studyDay && { studyDay: day }),
   });
-  const tabs = destinations.map(([id, label, Icon]) => ({
+  const live = api.live !== false;
+  const tabs = destinations.filter(([id]) => live || id !== 'live').map(([id, label, Icon]) => ({
     id, label, state: location.state, icon: <Icon aria-hidden="true" size={20} />,
     href: id === 'tools' ? teacherLink(selected, { section: 'dashboard' })
       : instructLocation(selected, { view: id === 'courses' ? null : id }),
   }));
-  useDocumentTitle('Instruct · ' + (assigned ? 'Courses' : schedule ? 'Schedule' : library ? 'Library' : tabs.find(tab => tab.id === view).label));
+  useDocumentTitle('Instruct · ' + (assigned ? 'Courses' : schedule ? 'Schedule' : library ? 'Library' : destinations.find(([id]) => id === view)[1]));
   return <AppThemeProvider pack="health" className="instruct">
     <AppChrome app="Instruct" width="standard" appearance activeTab={assigned ? 'courses' : view} tabs={assigned ? tabs.slice(0, 1) : tabs}
-      account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: assigned ? undefined : () => navigate('/settings/sessions') }}>
+      account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: assigned || session?.administrator ? undefined : () => navigate('/settings/sessions') }}>
       <div key={session && scopedSessionKey(session)} className={native && !assigned ? 'instruct-tools' : 'instruct-overview'}>
         {assigned ? <Courses api={api} assigned /> : native ? <SchoolRead key={admissionKey(route, query)} load={api.checkAccess}>{(_, deny) =>
           <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace onDenied={deny} renderAssignments={participantId => <AssignmentList key={participantId} {...{ api, participantId, deny }} />} /></Suspense>}
         </SchoolRead> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
           : view === 'today' ? <Roster api={api}>{(data, deny) => <Today {...data} api={api} deny={deny} />}</Roster>
+            : view === 'live' && !live ? <StateMessage title="Live lessons are not available yet"
+              detail="A live lesson needs each learner to sign in, which this household has not set up." />
             : view === 'live' ? <Live api={api} key={query.get('lesson') || query.get('liveAssignment')} />
             : schedule ? <Schedule api={api} /> : library ? <Library api={api} key={query.get('libraryId')} /> : <Courses api={api} />}
       </div>

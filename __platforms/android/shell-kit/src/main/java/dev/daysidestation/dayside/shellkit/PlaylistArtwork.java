@@ -67,24 +67,44 @@ public final class PlaylistArtwork {
     private static Bitmap loadOne(String thumbnail, int maxSide) {
         Bitmap hit = cached(thumbnail, maxSide);
         if (hit != null) return hit;
-        byte[] encoded = keptBytes(thumbnail);
-        if (encoded == null) encoded = diskBytes(thumbnail);
+        byte[] encoded = saved(thumbnail);
         if (encoded == null) {
             long now = System.currentTimeMillis();
             long[] f = FAILED.get(thumbnail);
             if (!CoverCache.mayTry(f, now)) return null;
-            // A cover may answer with a redirect (the display route sends its Plex art to the proxy).
-            encoded = fetchFollowing(thumbnail, 3);
+            encoded = fetched(thumbnail);
             if (encoded == null) {
                 FAILED.put(thumbnail, CoverCache.failedAgain(f, now));
                 return null;
             }
             FAILED.remove(thumbnail);
-            toDisk(thumbnail, encoded);
         }
         Bitmap b = decode(encoded, maxSide);
         if (b != null) remember(thumbnail, maxSide, b);
         return b;
+    }
+
+    /**
+     * A picture too large for the covers' memory (a magazine's page), from disk, then the network: the caller holds
+     * it, and says when one that failed is asked for again (somebody is waiting for it). Off the main thread.
+     */
+    public static Bitmap page(String url, int maxSide) {
+        if (url == null || !url.startsWith("https://")) return null;
+        byte[] encoded = saved(url);
+        if (encoded == null) encoded = fetched(url);
+        return encoded == null ? null : decode(encoded, maxSide);
+    }
+
+    private static byte[] saved(String url) {
+        byte[] kept = keptBytes(url);
+        return kept != null ? kept : diskBytes(url);
+    }
+
+    /** A cover may answer with a redirect (the display route sends its Plex art to the proxy). */
+    private static byte[] fetched(String url) {
+        byte[] encoded = fetchFollowing(url, 3);
+        if (encoded != null) toDisk(url, encoded);
+        return encoded;
     }
 
     /**

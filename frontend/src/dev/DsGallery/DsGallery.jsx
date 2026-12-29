@@ -13,6 +13,7 @@ import {
   DateStepper, Button, Select, UiIcon, ConfirmModal, FormDialog, ActionMenu,
   Toast, ToastRegion, Skeleton, TouchButton, SubmitButton, PlaybackFrame,
   TopMoreList, TopMoreMenu, BootSurface, Kbd, ProportionBar, ContextMenu, ColorSchemeMenu,
+  ActionRow, MainAction, PlaybackHeader,
 } from '../../lib/ui/index.js';
 import { PlayerHeldCard, heldRecoveryModel } from '../../../../__capabilities/playback/browser/public.mjs';
 
@@ -259,6 +260,19 @@ function KioskExamples() {
           <PlaybackFrame header={<strong>Now playing</strong>} controls={<Button density="compact" variant="secondary">Pause</Button>}>
             <p>Content area</p>
           </PlaybackFrame>
+        </SectionCard>
+      </Demo>
+      <Demo primitives="PlaybackHeader DaysideWordmark">
+        <SectionCard title="Playback header">
+          <PlaybackHeader as="div" app="Player" onHome={() => {}} />
+        </SectionCard>
+      </Demo>
+      <Demo primitives="ActionRow MainAction">
+        <SectionCard title="Action row">
+          <ActionRow more={[{ label: 'Remove', icon: 'close', onSelect: () => {} }]}
+            main={<MainAction label="Read" onClick={() => {}} othersLabel="Other ways to read" others={[{ label: 'Original page', href: '/' }]} />}>
+            <Button variant="plain" density="compact">Save</Button>
+          </ActionRow>
         </SectionCard>
       </Demo>
     </>

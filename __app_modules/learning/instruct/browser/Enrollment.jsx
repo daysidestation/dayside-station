@@ -102,7 +102,8 @@ function Manage({ api, programs, preview, adopted, deny, initial }) {
         <Identity {...participant} />
         <h3>{active.title} · Revision {active.ref.revision}</h3>
         <p>Selections use confirmed progress. Unfinished work stays open after the last date.</p>
-        {active.entries.map(item => <Opportunity key={item.key + '/' + active.revision} {...{ item, definition, submit, active }}
+        {api.live === false && <p>Lessons can be planned here, but not started yet. Starting one needs the learner’s own sign-in.</p>}
+        {active.entries.map(item => <Opportunity key={item.key + '/' + active.revision} live={api.live !== false} {...{ item, definition, submit, active }}
           linked={item.key === query.get('assignmentId')} />)}
         {active.unallocated?.length > 0 && <details className="instruct-opportunity">
           <summary>Review unscheduled lessons ({active.unallocated.length})</summary>
@@ -122,7 +123,7 @@ function Manage({ api, programs, preview, adopted, deny, initial }) {
   </section>;
 }
 
-function Opportunity({ item, active, definition, submit, linked }) {
+function Opportunity({ live, item, active, definition, submit, linked }) {
   const location = useLocation();
   const anchor = useRef(null);
   useLayoutEffect(() => { if (linked) anchor.current?.focus(); }, [linked]);
@@ -158,9 +159,9 @@ function Opportunity({ item, active, definition, submit, linked }) {
       </div>;
     })}
     <nav>
-      {item.assignmentId && ['ready', 'launched'].includes(state) && <Link state={location.state}
+      {live && item.assignmentId && ['ready', 'launched'].includes(state) && <Link state={location.state}
         to={instructLocation(location, { view: 'live', lesson: null, liveAssignment: item.assignmentId })}>Open in Live</Link>}
-      {state === 'ready' && <Button density="compact" onClick={() => submit('launch', target)}>Launch lesson</Button>}
+      {live && state === 'ready' && <Button density="compact" onClick={() => submit('launch', target)}>Launch lesson</Button>}
       {reason === 'window' && <Button density="compact" onClick={() => submit('release', target)}>Release early</Button>}
       {canReschedule && <Button density="compact" variant="secondary" onClick={() => edit({ ...original,
         ...(reason === 'absent' ? { absent: false } : { skipped: reason !== 'skipped' }),

@@ -41,9 +41,23 @@ export function createLiveBrowserPolicy({ dataService, configService, sessionSto
     catalog: createFoundationActionCatalog(), memberships: { forAccount }, clock, logger,
     policies: { read: householdId => ({ householdId, revision: 1, grants }) },
   });
-  const current = user => user?.sid && sessionStore.list().some(row => row.id === user.sid && row.username === user.sub);
+  const session = (sid, accountId) => Boolean(sid && sessionStore.list().some(row => row.id === sid && row.username === accountId));
+  const current = user => session(user?.sid, user?.sub);
   return {
-    enabled,
+    enabled, forAccount, session, audit,
+    /** The account behind an admitted session, for an app that checks each operation itself. */
+    identify(user, householdId) {
+      const membership = user?.hid === householdId && current(user) ? forAccount(householdId, user.sub) : null;
+      return membership && {
+        householdId, membership, actor: { kind: 'account', id: user.sub }, session: { id: user.sid },
+        evidence: [{ kind: 'session', ref: user.sid, expiresAt: user.expiresAt }],
+      };
+    },
+    /** Whether that session, its roles and the policy itself still stand. */
+    isCurrent({ householdId, membership, session: held }) {
+      const now = enabled() && session(held?.id, membership?.accountId) ? forAccount(householdId, membership.accountId) : null;
+      return now !== null && now.roles.length === membership.roles.length && now.roles.every(role => membership.roles.includes(role));
+    },
     async run({ user, householdId, action }, effect) {
       if (!user || user.hid !== householdId || !current(user)) throw Object.assign(new Error('Session required'), { code: 'unauthenticated' });
       return service.runAuthorized({

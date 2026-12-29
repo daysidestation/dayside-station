@@ -13,7 +13,7 @@ import org.junit.Test;
 public class ScreenReaderCasesTest {
     @Test public void aSongAndAFilmReadAsTheyDoOnTheWeb() throws Exception {
         File file = new File("../../../../../shared/contracts/device-activity/reader-cases.json");
-        JSONArray cases = new JSONArray(new String(Files.readAllBytes(file.toPath())));
+        JSONArray cases = new JSONArray(new String(Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8));
         int run = 0;
         for (int i = 0; i < cases.length(); i++) {
             JSONObject c = cases.getJSONObject(i), row = c.getJSONObject("snapshot").getJSONArray("activities").optJSONObject(0);
