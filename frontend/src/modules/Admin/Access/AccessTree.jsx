@@ -38,12 +38,21 @@ export function useOpenRows(name, { filtering = false, filterKey = '', initial =
   return { isOpen, toggle, openAll, closeAll };
 }
 
+function RolePreview({ names }) {
+  const examples = names.slice(0, 5);
+  const remaining = names.length - examples.length;
+  const parts = remaining ? [...examples, TREE.moreNames(remaining)] : examples;
+  return <span className="access-tree__names">{parts.map((part, index) => <React.Fragment key={index}>
+    {index > 0 && ' '}<span>{part}{index < parts.length - 1 && ','}</span>
+  </React.Fragment>)}</span>;
+}
+
 /**
  * Nested rows for the role editor and household picker. A branch is a button
  * that opens it. The caller supplies its counts, leaf content and optional ticks.
  */
 export function TreeRows({ nodes, depth = 0, under = '', rows }) {
-  const { isOpen, toggle, branchCells, leafRow, lead, nameOf } = rows;
+  const { isOpen, toggle, branchCells, leafRow, lead, nameOf, rolePreview } = rows;
   return <ul className="access-tree__rows" onKeyDown={depth === 0 ? treeKeyDown : undefined}>{nodes.map(node => {
     const indent = { '--depth': depth };
     if (node.leaf) {
@@ -65,7 +74,9 @@ export function TreeRows({ nodes, depth = 0, under = '', rows }) {
           }}>
           <IconChevronRight className="access-tree__chevron" size={14} stroke={2} aria-hidden="true" />
           <span className={node.group ? 'access-tree__group-name' : 'access-tree__branch-name'}>{node.group && <DomainIcon id={node.key} />}{node.label}</span>
-          {node.group && !open && node.names?.length > 0 && <span className="access-tree__names">{node.names.join(', ')}</span>}
+          {node.group && !open && node.names?.length > 0 && (rolePreview
+            ? <RolePreview names={node.names} />
+            : <span className="access-tree__names">{node.names.join(', ')}</span>)}
         </UnstyledButton>
         {branchCells(node)}
       </div>

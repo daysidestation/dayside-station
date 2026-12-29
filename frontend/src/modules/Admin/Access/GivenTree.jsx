@@ -217,7 +217,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
       checked={state === 'all'} indeterminate={state === 'some'} disabled={pick.disabled || filteringPicker || !can || above}
       onChange={() => pick.onPaths(paths, state !== 'all')} />;
   };
-  const treeRows = { ...openRows, lead: tick,
+  const treeRows = { ...openRows, lead: tick, rolePreview: Boolean(outline),
     branchCells: node => {
       const under = leavesUnder(node);
       const paths = pick ? pathsOf(node) : [];
@@ -256,6 +256,11 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
           : quiet.has(row.id) ? through(row.id)?.also ?? null : through(row.id)?.node ?? null}</span>
       </>;
     } };
+  // The picker keeps full branches for grants. Its preview follows the visible services.
+  const groupsShown = pick ? tree.map(group => {
+    const visible = outline && filteringPicker ? matches.find(match => match.key === group.key) : group;
+    return { ...group, names: pathsOf(visible).map(path => `${path}.*`) };
+  }) : tree;
   return <div className={`access-tree access-tree--given${pick ? ' access-tree--pick' : ''}`}>
     <TreeControls onOpenAll={() => openRows.openAll(keys)} onCloseAll={() => openRows.closeAll(keys)}
       summary={outline ? (words.length ? ACTIONS.listed(total) : null) : pick ? ROLE_EDIT.heldOf(ticked.size, total)
@@ -264,7 +269,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={TREE.filter(outline ? ACTIONS.actions : label)} placeholder={TREE.filter(outline ? ACTIONS.actions : label)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={query} onChange={event => setQuery(event.currentTarget.value)} />}
     {filteringPicker && total > 0 && <p className="access__row-note" id={filterNote} role="status">{ROLE_EDIT.clearBranchFilter}</p>}
-    {total ? <TreeRows nodes={pick ? tree.map(group => ({ ...group, names: pathsOf(group).map(path => `${path}.*`) })) : tree} rows={treeRows} /> : <p className="access__none">{TREE.nothingMatches(query)}</p>}
+    {total ? <TreeRows nodes={groupsShown} rows={treeRows} /> : <p className="access__none">{TREE.nothingMatches(query)}</p>}
     {undeclared.length > 0 && <p className="access__row-note">{WHO.undeclared} <span className="access__run">{undeclared.map(id => <span key={id} className="access__id">{id}</span>)}</span></p>}
   </div>;
 }

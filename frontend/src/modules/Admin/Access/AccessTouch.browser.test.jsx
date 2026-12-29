@@ -1774,6 +1774,112 @@ it('Actions layout keeps the role filter beside its controls with many services 
   } finally { await page.close(); }
 }, 60000);
 
+const previewServices = [
+  'calendar', 'contacts', 'documents', 'downloads', 'household', 'inventory', 'messages', 'nfc',
+  'notifications', 'playlists', 'recordings', 'reminders', 'schedules', 'subscriptions', 'transcripts', 'weather',
+];
+
+async function expectRolePreview(tree, names) {
+  const group = tree.getByRole('button', { name: /^Shared services/, expanded: false });
+  const preview = group.locator('.access-tree__names');
+  const examples = names.slice(0, 5).join(', ');
+  const omitted = names.length - 5;
+  const expected = omitted > 0 ? examples + ', and ' + omitted + ' more' : examples;
+  expect.soft(await preview.innerText()).toBe(expected);
+  expect.soft(await tree.getByRole('button', { name: 'Shared services ' + expected, exact: true }).count()).toBe(1);
+  const layout = await group.evaluate(el => {
+    const row = el.closest('.access-tree__row');
+    const box = row.getBoundingClientRect();
+    const name = el.querySelector('.access-tree__group-name').getBoundingClientRect();
+    const figure = row.querySelector('.access-tree__figure').getBoundingClientRect();
+    const center = rect => (rect.top + rect.bottom) / 2;
+    const icons = [...el.querySelectorAll('svg')].map(icon => icon.getBoundingClientRect());
+    const text = el.querySelector('.access-tree__names');
+    const range = document.createRange();
+    // Count lines of text separately from the inline boxes that wrap each name.
+    const lines = [...text.children].flatMap(part => {
+      range.selectNodeContents(part);
+      return [...range.getClientRects()];
+    });
+    return {
+      clipped: [el, text].some(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1),
+      outside: [...icons, ...lines, figure].some(rect => rect.left < box.left - 1 || rect.right > box.right + 1 ||
+        rect.top < box.top - 1 || rect.bottom > box.bottom + 1),
+      iconSizes: icons.map(rect => Math.min(rect.width, rect.height)),
+      offsets: icons.map(rect => Math.abs(center(rect) - center(name))),
+      countOffset: Math.abs(center(figure) - center(name)),
+      lines: new Set(lines.map(rect => Math.round(rect.top))).size,
+    };
+  });
+  expect.soft(layout.clipped).toBe(false);
+  expect.soft(layout.outside).toBe(false);
+  expect.soft(layout.iconSizes).toHaveLength(2);
+  for (const size of layout.iconSizes) expect.soft(size).toBeGreaterThanOrEqual(14);
+  for (const offset of layout.offsets) expect.soft(offset).toBeLessThanOrEqual(3);
+  if (tree.page().viewportSize().width >= 900) {
+    expect.soft(layout.countOffset).toBeLessThanOrEqual(3);
+    expect.soft(layout.lines).toBeLessThanOrEqual(2);
+  }
+}
+
+it.each([1440, 900, 390])('Actions role preview shows complete names and a separate count at %i px', async width => {
+  const page = await open('/role/tutor', width, false, 'wideRoleTree', true);
+  try {
+    for (const picker of [false, true]) {
+      if (picker) await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      const tree = page.locator(picker ? '.access-tree--pick' : '.access-tree--given');
+      const group = tree.getByRole('button', { name: /^Shared services/ });
+      const filter = tree.getByRole('searchbox', { name: 'Filter actions' });
+      const collapse = tree.getByRole('button', { name: 'Collapse all' });
+      const ids = previewServices.map(service => service === 'nfc' ? 'nfc.tags.map' : service + '.read');
+      const names = picker ? previewServices.map(service => service + '.*') : ids;
+      await collapse.click();
+      await expectRolePreview(tree, names);
+      const figure = group.locator('xpath=..').locator('.access-tree__figure');
+      expect.soft(await figure.innerText()).toBe(picker ? '15 of 18 actions held' : '16');
+      const hit = await page.evaluate(tapAreas, { include: '.access-tree__control, .access-tree__filter input' });
+      expect.soft(hit.small).toEqual([]);
+      expect.soft(hit.meeting).toEqual([]);
+      expect.soft(hit.missed).toEqual([]);
+      expect.soft(hit.sideways).toEqual([]);
+      await group.tap();
+      expect(await group.getAttribute('aria-expanded')).toBe('true');
+      expect(await group.locator('.access-tree__names').count()).toBe(0);
+      await tree.getByRole('button', { name: 'Expand all' }).click();
+      const links = tree.locator('.access-tree__leaf-name');
+      for (const id of ids) expect.soft(await links.and(tree.getByRole('link', { name: id, exact: true })).count()).toBe(1);
+      expect.soft(await tree.evaluate(el => [el, el.closest('.ds-chrome__main'), ...el.querySelectorAll('.access-tree__row')]
+        .filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className))).toEqual([]);
+      await filter.fill('ns');
+      const matches = ['notifications', 'subscriptions', 'transcripts'];
+      expect(await links.allTextContents()).toEqual(matches.map(service => service + '.read'));
+      await collapse.click();
+      await expectRolePreview(tree, matches.map(service => service + (picker ? '.*' : '.read')));
+      await filter.fill('weather');
+      expect(await links.allTextContents()).toEqual(['weather.read']);
+      await filter.fill('');
+    }
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([1440, 900, 390])('Actions role preview keeps the last keyboard entry above the review footer at %i px', async width => {
+  const page = await open('/role/tutor', width, false, 'wideRoleTree', true);
+  try {
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('Tutor draft');
+    const dock = page.locator('.access-dock--bar');
+    await dock.waitFor();
+    const tree = page.locator('.access-tree--pick');
+    await tree.getByRole('button', { name: 'Expand all' }).click();
+    const last = tree.locator('.access-tree__leaf-name').last();
+    await tree.getByRole('button', { name: /^Shared services/ }).press('End');
+    await expectVisibleKeyboardFocus(last);
+    const clearance = await last.evaluate(el => document.querySelector('.access-dock').getBoundingClientRect().top -
+      el.getBoundingClientRect().bottom);
+    expect(clearance).toBeGreaterThanOrEqual(-1);
+  } finally { await page.close(); }
+}, 60000);
+
 it.each([1440, 320])('Actions layout aligns the role tree filter and keeps parent links tappable at %i px', async width => {
   const page = await open('/role/tutor', width, false, 'roleTree', true);
   try {

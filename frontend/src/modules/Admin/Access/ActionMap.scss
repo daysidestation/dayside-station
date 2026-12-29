@@ -566,6 +566,34 @@
   }
   .access-tree--given {
     .access-tree__controls { align-items: center; margin-bottom: 0; }
+    .access-tree__row--group > .access-tree__name {
+      display: grid;
+      // The 14px chevron spans nearly 20px halfway through its rotation.
+      grid-template-columns: 20px minmax(0, 1fr);
+      row-gap: 2px;
+      column-gap: 0;
+      align-items: center;
+      justify-items: start;
+      min-height: 44px;
+      align-content: start;
+      .access-tree__chevron { justify-self: center; }
+    }
+    .access-tree__group-name {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .access-domain-icon { flex: none; }
+    .access-tree__names {
+      grid-column: 2;
+      line-height: 1.4;
+      white-space: normal;
+      overflow: visible;
+      overflow-wrap: anywhere;
+      color: var(--ds-text-mid);
+      span { display: inline-block; max-width: 100%; }
+    }
     .access-tree__filter {
       margin: 0;
       .mantine-Input-input { min-height: 44px; padding-inline-start: 36px; }
@@ -616,6 +644,30 @@
     }
   }
   .access-map__tick { align-self: center; }
+}
+@container (min-width: 500px) {
+  .access.access-map .access-tree--given .access-tree__row--group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content minmax(95px, min(24%, 196px));
+    gap: 0;
+    padding-inline: 0;
+    align-items: start;
+    > .access-tree__name { margin-left: 0; align-self: start; }
+    .access-tree__group-name, .access-tree__figure { line-height: 1.4; }
+    .access-tree__figure { justify-self: end; align-self: start; margin-left: 0; white-space: nowrap; }
+  }
+  .access.access-map .access-tree--pick .access-tree__row--group {
+    grid-template-columns: 44px minmax(0, 1fr) max-content;
+    .access-tree__tick { justify-self: center; }
+    .access-tree__through { grid-column: 2 / -1; margin-left: 0; }
+    .access-tree__through:empty { display: none; }
+    .access-tree__name::after { left: 44px; }
+  }
+}
+@container (max-width: 499px) {
+  .access.access-map .access-tree--pick .access-tree__row--group > .access-tree__name {
+    flex-basis: calc(100% - 64px);
+  }
 }
 @container (min-width: 761px) {
   .access.access-map .access-tree--pick {

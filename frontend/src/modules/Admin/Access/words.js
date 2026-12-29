@@ -179,6 +179,7 @@ export const TREE = {
   tryFor: { anything: 'Try part of a name, an id, a path or a permission.' },
   back: kind => `All ${KIND[kind].many.replace(/^(?!APIs)./, letter => letter.toLowerCase())}`,
   sensitiveWord: 'sensitive',
+  moreNames: count => `and ${count.toLocaleString()} more`,
   some: (held, count) => `${held.toLocaleString()} of ${count.toLocaleString()}`,
   giveJob: path => `The role will hold ${path}.*: everything here now, and what is added under it later. It opens in the role’s Edit for review; nothing is saved until you publish.`,
   giveRole: 'Role', giveOpen: 'Open in the role editor', giveNew: 'New role with this',
