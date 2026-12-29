@@ -194,3 +194,43 @@ it('blocks the write when a grant expires while the provider is confirming a rec
   await expect(record(result('one'))).rejects.toThrow(/denied/);
   expect(store.compareAndSwap).not.toHaveBeenCalled();
 });
+
+it('offers only the earned successor in an open repeat and preserves original attempt attribution', async () => {
+  const { adjust, validateRun } = await import('../domain/Occurrence.mjs');
+  const { replay } = await import('../domain/Progression.mjs');
+  const { result, record, runs, run, service } = await fixture({ alternatives: [
+    { instructions: 'Piece B' }, { instructions: 'Piece C' },
+  ] });
+  const input = { key: third, slotId, input: 1 };
+  const before = result('first', third, { status: 'failed' });
+  const failed = await record(before);
+  expect(() => adjust(runs.get('run'), input, 'adult', now)).toThrow();
+  await record(result('late', second));
+  const advanced = runs.get('run');
+  const entry = value => schedule(value, now).find(item => item.key === third);
+  expect(entry(advanced).rows[0]).toMatchObject({ selection: 0, successor: 1 });
+  expect(() => adjust(advanced, { ...input, input: 2 }, 'adult', now)).toThrow();
+  const changed = { ...adjust(advanced, input, 'adult', now), revision: advanced.revision + 1 };
+  runs.set('run', changed);
+  const stepKey = cursorKey + ':1';
+  expect(changed.frozen[third]).toEqual(run.frozen[third]);
+  expect(changed.adjustments).toMatchObject([{ ...input, actorId: 'adult', stepKey, cursorRevision: 1, revision: 7 }]);
+  expect(entry(changed).rows[0]).toMatchObject({ selection: 1, reason: 'adjusted', stepKey });
+  expect(() => adjust(changed, input, 'adult', now)).toThrow();
+  const tampered = structuredClone(changed);
+  tampered.adjustments[0].stepKey = cursorKey + ':2';
+  expect(() => validateRun(tampered)).toThrow();
+  expect(await record(before)).toEqual(failed);
+  const old = await record(result('old', third));
+  expect(old).toMatchObject({ action: 'hold', position: 1, credit: false, stepKey: cursorKey + ':0' });
+  expect(entry(runs.get('run')).state).toBe('launched');
+  const active = (await service.bind(ctx).list()).find(item => item.key === third);
+  expect(active).toMatchObject({ stepKey, activity: 'Piece B', reason: 'waiting' });
+  const successor = result('new', third, { stepKey });
+  await expect(record(successor)).rejects.toThrow();
+  expect(await service.recordOutcome(ctx, successor, changed.revision)).toMatchObject({ credit: true, position: 2 });
+  const saved = runs.get('run');
+  expect(entry(saved).state).toBe('completed');
+  validateRun(saved);
+  expect(replay(saved).decisions).toEqual(saved.decisions);
+});

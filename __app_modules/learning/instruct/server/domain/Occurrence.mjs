@@ -77,6 +77,27 @@ function resolveRows(run, item, plan) {
   });
 }
 
+// Only a late mastery decision on another launch may unlock the next
+// published item. A missed lesson remains linked to its original step.
+function successor(run, snapshot, row, activity) {
+  if (snapshot.makeup || row.reason !== 'next' || activity.progression !== 'mastery' ||
+      activity.selection !== 'next' || !row.config || run.completedKeys.includes(snapshot.key)) return;
+  const cursor = run.cursors[row.cursorKey];
+  if (cursor?.revision !== row.cursorRevision + 1 || !run.decisions?.some(item =>
+    item.action === 'advance' && item.stepKey === row.stepKey && item.key !== snapshot.key &&
+    item.revision > snapshot.launchRevision) || run.decisions.some(item =>
+    item.key === snapshot.key && item.slotId === row.slotId && item.satisfied)) return;
+  return candidate(activity, cursor).selection;
+}
+
+export function activeRow(run, key, row) {
+  const adjustment = run.adjustments.find(item => item.key === key && item.slotId === row.slotId);
+  if (!adjustment) return row;
+  const { config, input: selection, stepKey, cursorRevision, revision } = adjustment;
+  return { ...row, selection, config, reason: 'adjusted',
+    ...(stepKey && { stepKey, cursorRevision, adjustmentRevision: revision }) };
+}
+
 function project(run, item, today, previous) {
   const { key, position, originalDate, effectiveDate, planId } = item;
   const plan = plansOf(run.program).find(row => row.id === planId);
@@ -85,9 +106,11 @@ function project(run, item, today, previous) {
   const waiting = reason => ({ ...base, state: 'waiting', reason });
   const frozen = run.frozen[key];
   if (frozen) {
-    const rows = frozen.rows.map(row => {
-      const adjustment = run.adjustments.find(value => value.key === key && value.slotId === row.slotId);
-      return adjustment ? { ...row, selection: adjustment.input, reason: 'adjusted', config: adjustment.config } : row;
+    const rows = frozen.rows.map((row, index) => {
+      const active = activeRow(run, key, row);
+      if (active !== row) return active;
+      const input = successor(run, frozen, row, plan.activities[index]);
+      return input === undefined ? row : { ...row, successor: input };
     });
     return { ...base, rows, assignmentId: key, state: run.completedKeys.includes(key) ? 'completed' : 'launched' };
   }
@@ -166,11 +189,18 @@ export function adjust(run, { key, slotId, input }, actorId, now) {
   const plan = plansOf(run.program).find(value => value.id === entry.planId);
   const row = entry.rows.find(value => value.slotId === slotId);
   const activity = plan?.activities.find(value => value.slotId === slotId);
-  invariant(entry.state === 'launched' && prerequisites(run, plan) && unresolved(row, activity),
-    'Only an unresolved choice can be filled.');
+  const switchStep = Number.isInteger(row?.successor) && input === row.successor;
+  invariant(entry.state === 'launched' && prerequisites(run, plan) && (unresolved(row, activity) || switchStep),
+    'Choose a missing item or the next confirmed step.');
   check(Number.isInteger(input) && choices(activity)[input], 'Choose a published item');
   const config = structuredClone(choices(activity)[input]);
-  return { ...run, adjustments: [...run.adjustments, { key, slotId, input, config, actorId, at: now }] };
+  const adjustment = { key, slotId, input, config, actorId, at: now };
+  if (switchStep) {
+    const cursorRevision = run.cursors[row.cursorKey].revision;
+    Object.assign(adjustment, { cursorRevision, stepKey: stepFor(row.cursorKey, activity, key, cursorRevision),
+      revision: run.revision + 1 });
+  }
+  return { ...run, adjustments: [...run.adjustments, adjustment] };
 }
 
 function sameChoices(original = [], proposed = []) {
@@ -271,6 +301,11 @@ export function validateRun(run) {
     for (const value of [cursor.last, cursor.carried]) check(value === undefined || (Number.isInteger(value) && choices(activity)[value]));
   }
   check(Array.isArray(run.completedPlans) && Array.isArray(run.completedKeys) && Array.isArray(run.adjustments));
+  check(run.decisions === undefined || Array.isArray(run.decisions));
+  if (!run.decisions?.length) {
+    check(!run.completedPlans.length && !run.completedKeys.length && Object.values(run.cursors).every(cursor =>
+      cursor.revision === 0 && cursor.last === undefined && cursor.carried === undefined && cursor.position === undefined));
+  }
   const { occurrences } = calendar(run.program, run.term, run.runId, run.createdAt);
   const keys = new Set(occurrences.map(value => value.key));
   for (const map of [run.frozen, run.early, run.missed]) check(Object.keys(map).every(key => keys.has(key)));
@@ -307,11 +342,16 @@ export function validateRun(run) {
       && JSON.stringify(snapshot.plan) === JSON.stringify(selectedPlan(run, snapshot)));
   }
   const adjusted = new Set();
-  for (const { key, slotId, input, actorId, at, config } of run.adjustments) {
+  for (const { key, slotId, input, actorId, at, config, stepKey, cursorRevision, revision } of run.adjustments) {
     const snapshot = run.frozen[key];
     const row = snapshot?.rows.find(value => value.slotId === slotId);
     const activity = plans.get(snapshot?.planId)?.activities.find(value => value.slotId === slotId);
-    check(unresolved(row, activity) && !snapshot.exception?.cells?.some(cell => cell.slotId === slotId && cell.kind === 'omit')
+    if (stepKey !== undefined) {
+      check(row && activity && Number.isSafeInteger(revision) && revision <= run.revision && revision > snapshot.launchRevision
+        && cursorRevision === row.cursorRevision + 1 && stepKey === stepFor(row.cursorKey, activity, key, cursorRevision));
+      check(run.decisions?.length && cursorRevision <= run.cursors[row.cursorKey]?.revision);
+    } else check(unresolved(row, activity) && cursorRevision === undefined && revision === undefined);
+    check(!snapshot.exception?.cells?.some(cell => cell.slotId === slotId && cell.kind === 'omit')
       && !adjusted.has(key + ':' + slotId) && actorId && Number.isFinite(at) && at >= snapshot.launchedAt
       && Number.isInteger(input) && config && JSON.stringify(config) === JSON.stringify(choices(activity)[input]));
     adjusted.add(key + ':' + slotId);

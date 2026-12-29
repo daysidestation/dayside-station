@@ -59,6 +59,10 @@ export function forecast(plans, term, { now, runId = 'preview', cursors = {} }) 
   const dates = expand(calendar, { ...range, runId, from: range.from ?? today }, exceptions);
   const repeat = planId === undefined ? (plans.length === 1 ? plans[0] : null) : plans.find(plan => plan.id === planId);
   check(planId === undefined || repeat, 'Choose a published lesson');
+  if (calendar.kind === 'on-demand') {
+    check(!(repeat ? [repeat] : plans).some(plan => plan.activities.some(activity => activity.progression === 'calendar')),
+      'Calendar activities require a dated schedule. Choose weekly or specific dates.');
+  }
   const memory = new Map(Object.entries(cursors));
   const edits = new Map(exceptions.map(edit => [edit.key, edit]));
   let position = 0;

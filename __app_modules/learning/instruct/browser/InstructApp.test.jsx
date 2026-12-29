@@ -599,3 +599,29 @@ it('blocks stale review actions, retries from a fresh read and clears Today on r
   expect(screen.queryByText('Sam')).toBeNull();
   expect(resolveReview.mock.calls[1][0]).toMatchObject({ action: 'acknowledge', expectedRevision: 3 });
 });
+
+it('offers an explicit logged switch to the confirmed successor on a launched mastery repeat', async () => {
+  const piece = { slotId: 'piece', selection: 'next', progression: 'mastery',
+    config: { instructions: 'Piece A' }, alternatives: [{ instructions: 'Piece B' }, { instructions: 'Piece C' }] };
+  const key = 'run:2026-12-25:1';
+  const enrollmentAction = vi.fn(async () => ({ runId: 'run', revision: 5 }));
+  const api = {
+    library: async () => ({ programs: [{ id: 'music', versions: [{ id: 'music', revision: 1, activities: [piece] }] }] }),
+    enrollments: async () => ({
+      learners: [{ id: 'sam', name: 'Sam' }],
+      runs: [{ runId: 'run', participantId: 'sam', title: 'Music', revision: 4, ref: { id: 'music', revision: 1 },
+        term: { exceptions: [] }, entries: [{ key, planId: 'music', title: 'Music', effectiveDate: '2026-12-25',
+          originalDate: '2026-12-25', state: 'launched', rows: [enrollmentAction.mock.calls.length
+            ? { slotId: 'piece', selection: 1, reason: 'adjusted', config: piece.alternatives[0] }
+            : { slotId: 'piece', selection: 0, reason: 'next', config: piece.config, successor: 1 }] }] }],
+    }),
+    enrollmentAction,
+  };
+  render(<MemoryRouter initialEntries={['/instruct?view=schedule&assignmentId=' + key]}><InstructApp api={api} /></MemoryRouter>);
+  await screen.findByText(/Activity · Piece A/);
+  expect(screen.queryByText(/Piece C/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to Piece B' }));
+  await screen.findByText(/Piece B · Logged adjustment/);
+  expect(enrollmentAction.mock.calls[0].slice(0, 2)).toEqual(['adjust', { key, slotId: 'piece', runId: 'run', input: 1, expectedRevision: 4 }]);
+  expect(screen.queryByRole('button', { name: 'Switch to Piece B' })).toBeNull();
+});

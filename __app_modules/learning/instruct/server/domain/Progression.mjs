@@ -1,7 +1,7 @@
 import { candidate } from '../../portable/term.mjs';
 import { rolloverDate } from '../../../../../__capabilities/series-planning/portable/planner.mjs';
 import { checkId, plansOf } from './Program.mjs';
-import { expectRevision, invariant } from './Occurrence.mjs';
+import { activeRow, adjust, expectRevision, invariant } from './Occurrence.mjs';
 
 const accepts = {
   completion: ['completed', 'passed'],
@@ -32,7 +32,7 @@ export function decide(policy, facts, cursor) {
   };
 }
 
-function target(run, key, slotId) {
+function target(run, key, slotId, stepKey) {
   const snapshot = run.frozen[key];
   const missed = !snapshot && run.missed[key];
   const original = (snapshot || missed)?.rows?.find(value => value.slotId === slotId);
@@ -41,12 +41,14 @@ function target(run, key, slotId) {
   const plan = plansOf(run.program).find(value => value.id === planId);
   const activity = plan.activities.find(value => value.slotId === slotId);
   const policy = activity.progression ?? 'completion';
-  const adjustment = run.adjustments.find(value => value.key === key && value.slotId === slotId);
-  const row = adjustment ? { ...original, selection: adjustment.input, config: adjustment.config, reason: 'adjusted' } : original;
-  const history = (run.decisions ?? []).filter(item => item.key === key && item.slotId === slotId);
+  const active = activeRow(run, key, original);
+  const historical = active.stepKey !== original.stepKey && stepKey === original.stepKey;
+  const row = historical ? original : active;
+  const history = (run.decisions ?? []).filter(item =>
+    item.key === key && item.slotId === slotId && item.stepKey === row.stepKey);
   const effectiveDate = snapshot?.effectiveDate ?? missed?.effectiveDate ??
     (run.term.calendar.kind === 'on-demand' ? null : run.term.exceptions.find(item => item.key === key)?.move ?? key.split(':')[1]);
-  return { row, policy, activity, history, snapshot, effectiveDate };
+  return { row, policy, activity, history, snapshot, effectiveDate, historical };
 }
 
 // Later evidence can answer a missing result, but must not silently
@@ -63,7 +65,7 @@ function outstanding(history) {
 function options(target, manual, today) {
   const { row, activity, policy, history, effectiveDate, snapshot } = target;
   const review = outstanding(history);
-  const done = history.some(item => item.satisfied);
+  const done = target.historical || history.some(item => item.satisfied);
   if (!row.config || (!snapshot && policy !== 'calendar')) return null;
   if (review) {
     const actions = [done ? 'acknowledge' : 'hold'];
@@ -88,8 +90,12 @@ export function pendingReviews(run, manual, now) {
   const today = rolloverDate({ calendar: run.term.calendar, now });
   const items = [];
   for (const [key, entry] of Object.entries({ ...run.missed, ...run.frozen })) {
-    for (const { slotId, stepKey } of entry.rows) {
-      const state = target(run, key, slotId);
+    const rows = entry.rows.flatMap(original => {
+      const active = activeRow(run, key, original);
+      return active.stepKey === original.stepKey ? [active] : [active, original];
+    });
+    for (const { slotId, stepKey } of rows) {
+      const state = target(run, key, slotId, stepKey);
       const pending = options(state, manual, today);
       if (!pending) continue;
       const { policy, row, activity, snapshot, effectiveDate } = state;
@@ -106,10 +112,10 @@ export function verifiedResult(run, result, expected) {
   checkId(attemptId);
   checkId(receiptId);
   if (supersedes !== undefined) checkId(supersedes);
-  const { activity, row, snapshot } = target(run, key, slotId);
+  const { activity, row, snapshot } = target(run, key, slotId, stepKey);
   invariant(snapshot && row.config && stepKey === row.stepKey && snapshot.participantId === participantId
     && activityRevision === snapshot.revision && provider === activity.provider && result.source === 'participant'
-    && result.eligible === true && Number.isSafeInteger(expected) && expected >= snapshot.launchRevision && expected <= run.revision,
+    && result.eligible === true && Number.isSafeInteger(expected) && expected >= (row.adjustmentRevision ?? snapshot.launchRevision) && expected <= run.revision,
   'Outcome does not match an eligible participant attempt.');
   invariant(['passed', 'completed', 'attended', 'failed', 'missing', 'disputed'].includes(status), 'Invalid outcome.');
   const facts = { source: 'participant', provider, receiptId, attemptId, key, slotId, stepKey, status,
@@ -128,7 +134,7 @@ export function verifiedResult(run, result, expected) {
 
 export function humanDecision(run, input, actorId, manual, now) {
   const { key, slotId, stepKey, action, expectedRevision } = input;
-  const state = target(run, key, slotId);
+  const state = target(run, key, slotId, stepKey);
   invariant(state.row.stepKey === stepKey, 'The activity changed.');
   const duplicate = state.history.find(item => item.revision === expectedRevision + 1 && item.actorId === actorId
     && item.command === action && item.source === 'instructor');
@@ -144,7 +150,7 @@ export function humanDecision(run, input, actorId, manual, now) {
 
 export function applyDecision(run, facts, actorId, now) {
   const { key, slotId, stepKey } = facts;
-  const { row, policy, snapshot, activity } = target(run, key, slotId);
+  const { row, policy, snapshot, activity } = target(run, key, slotId, stepKey);
   const { cursorKey, cursorRevision, selection } = row;
   const cursor = run.cursors[cursorKey] ?? { revision: 0 };
   const history = run.decisions ?? [];
@@ -172,7 +178,7 @@ export function applyDecision(run, facts, actorId, now) {
   }
   if (snapshot && !run.completedKeys.includes(key) && snapshot.rows.every(value =>
     ['omit', 'elapsed', 'exhausted'].includes(value.reason) ||
-    next.decisions.some(item => item.key === key && item.slotId === value.slotId && item.satisfied))) {
+    next.decisions.some(item => item.key === key && item.stepKey === activeRow(run, key, value).stepKey && item.satisfied))) {
     next.completedKeys = [...run.completedKeys, key];
     if (!run.completedPlans.includes(snapshot.planId)) next.completedPlans = [...run.completedPlans, snapshot.planId];
   }
@@ -183,8 +189,17 @@ export function applyDecision(run, facts, actorId, now) {
 // and facts, never a fresh native lookup, clock or current provider policy.
 export function replay(run) {
   invariant(Array.isArray(run.decisions), 'Invalid decision history.');
-  let state = { ...run, revision: 1, decisions: [], cursors: {}, completedKeys: [], completedPlans: [] };
-  for (const entry of run.decisions) {
+  const adjustments = run.adjustments.filter(item => item.revision === undefined);
+  let state = { ...run, revision: 1, decisions: [], cursors: {}, completedKeys: [], completedPlans: [], adjustments };
+  const changes = [...run.decisions, ...run.adjustments.filter(item => item.revision !== undefined)]
+    .sort((a, b) => a.revision - b.revision);
+  for (const entry of changes) {
+    if (entry.input !== undefined) {
+      invariant(entry.revision > state.revision, 'Invalid adjustment revision.');
+      state = adjust({ ...state, frozen: run.frozen, revision: entry.revision - 1 }, entry, entry.actorId, entry.at);
+      state.revision = entry.revision;
+      continue;
+    }
     const { key, actorId, at, expectedRevision, source, provider, command } = entry;
     invariant(typeof actorId === 'string' && actorId && Number.isFinite(at)
       && Number.isSafeInteger(expectedRevision) && expectedRevision >= state.revision

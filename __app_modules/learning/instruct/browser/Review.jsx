@@ -62,7 +62,7 @@ function Queue({ initial, api, deny }) {
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {!items.length ? <p>No activities awaiting review.</p> : <ul>{items.map(item =>
-      <li key={item.key + '/' + item.slotId}>
+      <li key={item.key + '/' + item.stepKey}>
         <div className="instruct-line">
           <Identity id={item.participantId} name={item.name} />
           <Status state="incomplete">{reasons[item.reason]}</Status>

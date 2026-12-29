@@ -50,11 +50,12 @@ it('validates a later frozen lesson against prerequisites in its full program', 
     lesson, { ...lesson, id: 'second', prerequisites: [lesson.id] },
   ] };
   const run = createRun({ runId: 'alpha', participantId: 'sam', program, term: { ...term, range: { count: 2 } }, now: 1 });
-  run.completedKeys.push('alpha:step:1');
-  run.completedPlans.push(lesson.id);
+  const { before, next: completed } = await accepted(run);
   await store.compareAndSwap('alpha', 0, run);
-  const next = { ...freeze(run, 'alpha:step:2', 'adult', 1), revision: 2 };
-  await store.compareAndSwap('alpha', 1, next);
+  await store.compareAndSwap('alpha', 1, before);
+  await store.compareAndSwap('alpha', 2, completed);
+  const next = { ...freeze(completed, 'alpha:step:2', 'adult', 1), revision: 4 };
+  await store.compareAndSwap('alpha', 3, next);
   expect((await store.read('alpha')).frozen['alpha:step:2'].plan.prerequisites).toEqual(['art']);
 });
 
@@ -79,10 +80,10 @@ it.each(['wrong step', 'negative revision', 'future revision', 'wrong attendance
     expect(io.writeFileAtomic).not.toHaveBeenCalled();
   });
 
-async function accepted() {
+async function accepted(run = initial()) {
   const { applyDecision, verifiedResult } = await import('../domain/Progression.mjs');
   const key = 'alpha:step:1';
-  const before = { ...freeze(initial(), key, 'adult', 1), revision: 2 };
+  const before = { ...freeze(run, key, 'adult', 1), revision: 2 };
   const result = { runId: 'alpha', participantId: 'sam', provider: 'instruct.prompt', key, slotId: 'warmup',
     stepKey: 'art:warmup:0', source: 'participant', eligible: true, activityRevision: 1,
     status: 'passed', receiptId: 'receipt', attemptId: 'attempt' };
@@ -117,5 +118,17 @@ it.each(['step', 'attempt', 'cursor', 'duplicate', 'receipt', 'credit', 'complet
     const { store, io } = fixture(JSON.stringify([next]));
     await expect(store.read('alpha')).rejects.toMatchObject({ name: 'InfrastructureError' });
     await expect(store.compareAndSwap('alpha', 3, { ...next, revision: 4 })).rejects.toMatchObject({ name: 'InfrastructureError' });
+    expect(io.writeFileAtomic).not.toHaveBeenCalled();
+  });
+
+it.each(['completed key', 'completed plan', 'advanced', 'last', 'carried'])(
+  'rejects history-free progress (%s) without writing', async invalid => {
+    const run = initial();
+    if (invalid === 'completed key') run.completedKeys.push('alpha:step:1');
+    else if (invalid === 'completed plan') run.completedPlans.push('art');
+    else run.cursors['art:warmup'] = invalid === 'advanced' ? { revision: 1 } : { revision: 0, [invalid]: 0 };
+    const { store, io } = fixture(JSON.stringify([run]));
+    await expect(store.read('alpha')).rejects.toMatchObject({ name: 'InfrastructureError' });
+    await expect(store.compareAndSwap('alpha', 1, { ...initial(), revision: 2 })).rejects.toMatchObject({ name: 'InfrastructureError' });
     expect(io.writeFileAtomic).not.toHaveBeenCalled();
   });

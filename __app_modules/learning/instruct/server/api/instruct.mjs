@@ -76,8 +76,8 @@ function projectLibrary({ programs, materials }) {
 
 function projectAssignment({ key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, rows, assignmentId, makeup }) {
   return { key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, assignmentId, makeup,
-    rows: rows.map(({ slotId, selection, reason, stepKey, config }) => ({
-      slotId, selection, reason, stepKey, config: config && projectConfig(config),
+    rows: rows.map(({ slotId, selection, reason, stepKey, successor, config }) => ({
+      slotId, selection, reason, stepKey, successor, config: config && projectConfig(config),
     })) };
 }
 

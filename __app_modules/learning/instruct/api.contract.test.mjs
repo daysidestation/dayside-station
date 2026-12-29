@@ -430,7 +430,8 @@ it('consumes only server-confirmed native evidence through installed composition
     }, router);
     const post = async (path, input) => (await request(app).post('/api/v1/instruct/' + path)
       .set('Sec-Fetch-Site', 'same-origin').send(input).expect(200)).body;
-    return { post, record: receiptId => recordOutcome(ctx, { provider, receiptId }, 2),
+    return { post, record: (receiptId, revision = 2) => recordOutcome(ctx, { provider, receiptId }, revision),
+      schedule: async () => (await request(app).get('/api/v1/instruct/enrollments').expect(200)).body.runs,
       queue: async () => (await request(app).get('/api/v1/instruct/reviews').expect(200)).body.items };
   };
   const first = install();
@@ -459,5 +460,25 @@ it('consumes only server-confirmed native evidence through installed composition
   expect(items).toMatchObject([{ reason: 'regrade', actions: ['acknowledge'] }]);
   expect(items[0]).not.toHaveProperty('attemptId');
   await restart.post('reviews/resolve', { key, slotId, stepKey, runId, expectedRevision: 5, action: 'acknowledge' });
+  expect(await install().queue()).toEqual([]);
+
+  const dates = ['1969-12-30', '1969-12-31'];
+  const { runId: weekly } = await restart.post('enrollments/enroll', { ref, participantId: 'sam',
+    term: { calendar: { kind: 'explicit', timezone: 'UTC', rollover: '00:00', dates }, range: {} } });
+  const [prior, repeat] = dates.map(date => weekly + ':' + date + ':1');
+  await restart.post('enrollments/launch', { runId: weekly, key: prior, expectedRevision: 1 });
+  await restart.post('enrollments/launch', { runId: weekly, key: repeat, expectedRevision: 2 });
+  results.set('prior', { ...attempt, runId: weekly, key: prior, receiptId: 'prior', attemptId: 'prior' });
+  await restart.record('prior');
+  const repeatRow = async () => (await install().schedule()).find(row => row.runId === weekly).entries[1].rows[0];
+  expect(await repeatRow()).toMatchObject({ stepKey, selection: 0, successor: 1 });
+  await restart.post('enrollments/adjust', { runId: weekly, key: repeat, slotId, input: 1, expectedRevision: 4 });
+  const { stepKey: successor } = await repeatRow();
+  expect(successor).toBe('music:piece:1');
+  results.set('repeat', { ...attempt, runId: weekly, key: repeat, receiptId: 'repeat', attemptId: 'repeat' });
+  expect(await install().record('repeat', 3)).toMatchObject({ credit: false, position: 1 });
+  expect(await install().queue()).toMatchObject([{ activity: 'Piece B', stepKey: successor }]);
+  results.set('next', { ...attempt, runId: weekly, key: repeat, receiptId: 'next', attemptId: 'next', stepKey: successor });
+  expect(await install().record('next', 5)).toMatchObject({ credit: true, position: 2 });
   expect(await install().queue()).toEqual([]);
 });

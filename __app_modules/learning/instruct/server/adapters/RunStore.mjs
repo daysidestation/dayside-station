@@ -9,10 +9,7 @@ import { replay, uniqueEvidence } from '../domain/Progression.mjs';
 
 function validate(run) {
   validateRun(run);
-  if (!Object.hasOwn(run, 'decisions')) {
-    invariant(Object.values(run.cursors).every(cursor => cursor.position === undefined), 'Missing decision history.');
-    return;
-  }
+  if (!run.decisions?.length) return;
   const restored = replay(run);
   for (const field of ['decisions', 'cursors', 'completedKeys', 'completedPlans']) {
     invariant(canonical(restored[field]) === canonical(run[field]), 'Inconsistent decision history.');

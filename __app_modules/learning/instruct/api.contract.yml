@@ -184,7 +184,7 @@ permissions:
   authority: admin
   relationship: null
 - id: instruct.adjust.write
-  label: Fill a missing lesson choice
+  label: Adjust a launched lesson choice
   serviceId: instruct
   resourceType: router
   scope: household
@@ -1016,6 +1016,7 @@ operations:
                                   slotId: {type: string}
                                   reason: {type: string}
                                   stepKey: {type: string}
+                                  successor: {type: integer, minimum: 0}
                                   selection: {type: [integer, 'null']}
                                   config:
                                     oneOf: [*activityConfig, {type: 'null'}]
@@ -1226,7 +1227,7 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.adjust.write}
   http:
-    description: Fill a missing lesson choice.
+    description: Fill a missing choice or switch to the next confirmed step.
     security: [{session: []}, {sessionCookie: []}]
     requestBody:
       required: true

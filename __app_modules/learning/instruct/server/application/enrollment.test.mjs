@@ -172,3 +172,12 @@ it.each(['short', 'skipped'])('shows unallocated requirements for a %s term with
     expect((await run()).unallocated).toEqual([]);
   }
 });
+
+it('rejects calendar progression before creating an unfinishable two-step on-demand enrollment', async () => {
+  const lesson = program();
+  lesson.activities[0].progression = 'calendar';
+  const { enroll, store } = await fixture(lesson);
+  await expect(enroll('alex', { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '03:00' }, range: { count: 2 } }))
+    .rejects.toThrow(/dated schedule/);
+  expect(store.compareAndSwap).toHaveBeenCalledTimes(1);
+});

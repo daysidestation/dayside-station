@@ -74,3 +74,10 @@ it('ignores obsolete Pick fallback on previously published Next activities', () 
   const legacy = { id: 'scale', activities: [{ slotId: 'practice', selection: 'next', fallback: 'hold', config: {} }] };
   expect(forecast([legacy], term, { now }).occurrences[1].rows[0]).toMatchObject({ selection: null, reason: 'exhausted' });
 });
+
+it('rejects a two-step on-demand preview whose first activity needs an elapsed date', () => {
+  const onDemand = { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '03:00' }, range: { count: 2 } };
+  const dated = { id: 'dated', activities: [{ slotId: 'intro', progression: 'calendar', config: {} }] };
+  expect(() => forecast([dated, plan], onDemand, { now })).toThrow(/dated schedule/);
+  expect(forecast([dated, plan], { ...onDemand, planId: plan.id }, { now }).occurrences).toHaveLength(2);
+});

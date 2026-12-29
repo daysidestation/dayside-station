@@ -144,6 +144,10 @@ function Opportunity({ item, active, definition, submit, linked }) {
         <p>{activity?.section || 'Activity'} · {row.config ? describe(row.config) :
           ({ omit: 'Omitted', exhausted: 'End of sequence', elapsed: 'Elapsed' })[row.reason] ?? 'Choice needed'}
           {row.reason === 'adjusted' && ' · Logged adjustment'}</p>
+        {activity && Number.isInteger(row.successor) && <Button density="compact" variant="secondary"
+          onClick={() => submit('adjust', { ...target, slotId: row.slotId, input: row.successor })}>
+          Switch to {describe(choices(activity)[row.successor])}
+        </Button>}
         {activity && ((state !== 'completed' && !row.config && ['request', 'hold'].includes(row.reason)) || canReschedule) && <Choice {...{ row, activity }} apply={input => {
           if (fixed) return submit('adjust', { ...target, slotId: row.slotId, input });
           const cells = (original.cells ?? []).filter(cell => cell.slotId !== row.slotId);
