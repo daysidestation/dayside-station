@@ -193,12 +193,14 @@ it('lists what the app on a screen says can be done, and does one', async () => 
 
 it('lists the hardware each device can see, and says in words why an interface cannot be read', async () => {
   const devices = [
-    { id: 'den-tv', readAt: null, current: true, interfaces: { usb: { state: 'read', items: [{ key: 'usb:1a2b:0001', name: null }] }, wifi: { state: 'not_readable', reason: 'permission', items: [] } } },
-    { id: 'desk-pc', readAt: null, current: false, interfaces: {} }];
+    { id: 'den-tv', readAt: null, receivedAt: '2026-01-01T10:00:00.000Z', current: true, interfaces: { usb: { state: 'read', items: [{ key: 'usb:1a2b:0001', name: null }] }, wifi: { state: 'not_readable', reason: 'permission', items: [] } } },
+    { id: 'desk-pc', readAt: null, receivedAt: '2026-01-01T08:00:00.000Z', current: false, interfaces: {} }];
   const fetch = vi.fn(async () => Response.json({ ok: true, devices }));
   const { out } = await run('hardware', { fetch });
   expect(new URL(fetch.mock.calls[0][0]).pathname).toBe('/api/v1/fleet/hardware');
-  expect(out).toMatchObject({ count: 2, devices: [{ id: 'den-tv' }, { id: 'desk-pc' }] });
+  expect(out).toMatchObject({ count: 2, devices: [{ id: 'den-tv' }, { id: 'desk-pc',
+    receivedAt: '2026-01-01T08:00:00.000Z', note: 'An old list: it says what was connected at receivedAt, not now' }] });
+  expect(out.devices[0]).not.toHaveProperty('note');
   const one = (await run('hardware den-tv', { fetch })).out;
   expect(one.interfaces.wifi).toEqual({ state: 'not_readable', reason: 'The device has no permission to read it', items: [] });
   expect(one.interfaces.usb).toEqual(devices[0].interfaces.usb);

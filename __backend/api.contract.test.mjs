@@ -534,7 +534,10 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   // After a start nobody gets the piano for as long as one lease lasts.
   clockTime += 24000;
   await grant('screen-b').expect(403);
-  f.validate('POST', base + '/:deviceId/piano/grant', await grant('screen-a').expect(200), claim);
+  const granted = await grant('screen-a').expect(200);
+  f.validate('POST', base + '/:deviceId/piano/grant', granted, claim);
+  const { sample } = f.compiled.openApi.paths[base + '/{deviceId}/piano/grant'].post.responses['200'].content['application/json'].examples;
+  expect(sample.value.ttlMs).toBe(granted.body.ttlMs);
   await grant('screen-a').expect(409);
   f.validate('GET', base + '/:deviceId/screens', screens);
   for (const method of ['get', 'head']) {

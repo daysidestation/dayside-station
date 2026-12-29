@@ -12,17 +12,17 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 it('gives back what it kept, for each household', () => {
-  const devices = { 'den-tv': { receivedAt: '2026-01-01T10:00:00.000Z', interfaces: {
-    usb: { state: 'read', items: [{ key: 'usb:1a2b:0001', connected: true }], gone: [] } } } };
+  const kept = { holders: { 'usb:1a2b:0001:0123456789ab': 'den-tv' }, devices: { 'den-tv': { receivedAt: '2026-01-01T10:00:00.000Z', interfaces: {
+    usb: { state: 'read', items: [{ key: 'usb:1a2b:0001', connected: true }], gone: [] } } } } };
   expect(store.load('home')).toBeNull();
-  store.save('home', devices);
-  expect(store.load('home')).toEqual(devices);
+  store.save('home', kept);
+  expect(store.load('home')).toEqual(kept);
   expect(store.load('other')).toBeNull();
 });
 
-it.each(['devices: [broken', '', 'text', 'schema: 2\ndevices: {}\n', 'schema: 1\ndevices:\n  den-tv: text\n',
-  'schema: 1\ndevices:\n  den-tv: { receivedAt: never, interfaces: {} }\n',
-  'schema: 1\ndevices:\n  den-tv: { receivedAt: "2026-01-01T10:00:00.000Z", interfaces: { usb: { state: read } } }\n'])('throws on a file it cannot use: %j', text => {
+it.each(['devices: [broken', '', 'text', 'schema: 2\nholders: {}\ndevices: {}\n', 'schema: 1\ndevices: {}\n', 'schema: 1\nholders: {}\ndevices:\n  den-tv: text\n',
+  'schema: 1\nholders: {}\ndevices:\n  den-tv: { receivedAt: never, interfaces: {} }\n',
+  'schema: 1\nholders: {}\ndevices:\n  den-tv: { receivedAt: "2026-01-01T10:00:00.000Z", interfaces: { usb: { state: read } } }\n'])('throws on a file it cannot use: %j', text => {
   mkdirSync(path.join(root, 'home/hardware'), { recursive: true });
   writeFileSync(path.join(root, 'home/hardware/hardware-manifests.yml'), text);
   expect(() => store.load('home')).toThrow();
@@ -30,5 +30,5 @@ it.each(['devices: [broken', '', 'text', 'schema: 2\ndevices: {}\n', 'schema: 1\
 
 it('throws when it cannot write', () => {
   writeFileSync(path.join(root, 'home'), 'a file where the folder should be');
-  expect(() => store.save('home', {})).toThrow();
+  expect(() => store.save('home', { devices: {}, holders: {} })).toThrow();
 });

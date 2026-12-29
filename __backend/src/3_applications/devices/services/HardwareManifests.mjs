@@ -11,6 +11,8 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 const KEPT_MS = 30 * DAY_MS;
 /** How far a device's clock may be from this one. */
 const NEAR_MS = 10 * MINUTE_MS;
+/** A device that sent no manifest for this long is not known to see now what it listed. */
+const CURRENT_MS = 10 * MINUTE_MS;
 
 const near = (time, now) => Math.abs(Date.parse(time) - now) <= NEAR_MS;
 const byKey = (a, b) => (a.key < b.key ? -1 : Number(a.key > b.key));
@@ -30,6 +32,21 @@ function merge({ state, reason, items = [] }, before, beforeAt, now) {
     // Nobody looked when it could not be read, so the last answer stands.
     .map(item => (state === 'read' ? { ...item, connected: false } : item));
   return { state, ...(reason && { reason }), items: items.map(item => listed(item, now)).sort(byKey), gone: gone.sort(byKey) };
+}
+
+/** The equipment a device has now that is one of a kind: a serial or an address. */
+const ownKeys = device => Object.values(device?.interfaces ?? {}).flatMap(section => section.items)
+  .filter(item => item.basis === 'id' && item.connected).map(item => item.key);
+
+/** What was received while the saved lists could not be read, with those lists as its past. */
+function join(device, saved, now) {
+  if (!saved) return device;
+  const interfaces = Object.fromEntries(Object.entries(device.interfaces).map(([kind, section]) => {
+    const known = new Set(section.gone.map(item => item.key));
+    const { gone, ...rest } = merge(section, saved.interfaces[kind], saved.receivedAt, now);
+    return [kind, { ...rest, gone: [...section.gone, ...gone.filter(item => !known.has(item.key))].sort(byKey) }];
+  }));
+  return { ...device, interfaces };
 }
 
 export class HardwareManifests {
@@ -68,59 +85,85 @@ export class HardwareManifests {
     const last = home.devices.get(deviceId);
     const interfaces = Object.fromEntries(Object.entries(manifest.interfaces)
       .map(([kind, section]) => [kind, merge(section, last?.interfaces[kind], last?.receivedAt, now)]));
-    // Taken out first, so the map is in order of arrival.
-    home.devices.delete(deviceId);
-    home.devices.set(deviceId, { receivedAt: new Date(now).toISOString(),
-      ...(near(manifest.readAt, now) && { readAt: manifest.readAt }), interfaces });
+    const device = { receivedAt: new Date(now).toISOString(), ...(near(manifest.readAt, now) && { readAt: manifest.readAt }), interfaces };
+    home.devices.set(deviceId, device);
     home.current.add(deviceId);
-    const changed = JSON.stringify(interfaces) !== JSON.stringify(last?.interfaces);
+    const moved = this.#hold(home, deviceId, ownKeys(device));
+    const changed = moved || JSON.stringify(interfaces) !== JSON.stringify(last?.interfaces);
     // Once a day for the times: after a restart they say when something was last listed.
     if (changed || home.unsaved || now - home.savedAt >= DAY_MS) this.#save(householdId, home, now);
     return true;
   }
 
+  /**
+   * One serial or address is one piece of equipment, and it is where it was listed last. Returns whether a move must be
+   * written: two devices that both keep listing the same one would otherwise write with every report.
+   */
+  #hold({ devices, holders, savedHolders }, deviceId, keys) {
+    let moved = false;
+    for (const key of keys) {
+      const before = holders.get(key);
+      holders.set(key, deviceId);
+      if (savedHolders.get(key) !== deviceId && (before === deviceId || !ownKeys(devices.get(before)).includes(key))) moved = true;
+    }
+    return moved;
+  }
+
   /** Every device's last list, with the household's names. */
   list(householdId) {
-    const { devices, current } = this.#home(householdId);
+    const { devices, current, holders } = this.#home(householdId);
     const now = this.#clock.now();
     const nameOf = this.#names.lookup(householdId);
-    // One serial or address is one piece of equipment, and it is where it was reported last.
-    const holder = new Map();
-    for (const [id, { interfaces }] of devices) {
-      for (const { items } of Object.values(interfaces)) {
-        for (const item of items) if (item.basis === 'id' && item.connected) holder.set(item.key, id);
-      }
-    }
     const show = (id, { receivedAt, interfaces }) => Object.fromEntries(Object.entries(interfaces).map(([kind, { items, gone, ...state }]) => {
-      const elsewhere = item => item.connected && holder.has(item.key) && holder.get(item.key) !== id;
+      const elsewhere = item => item.basis === 'id' && item.connected && holders.has(item.key) && holders.get(item.key) !== id;
       const past = [...items.filter(elsewhere).map(item => ({ ...item, lastSeenAt: receivedAt })), ...gone]
         .filter(kept(now)).map(item => (elsewhere(item) ? { ...item, connected: false } : item));
       const rows = [...items.filter(item => !elsewhere(item)), ...past].sort(byKey);
       return [kind, { ...state, items: rows.map(({ name = null, ...item }) => ({ ...item, name: nameOf(id, item.key), reportedName: name })) }];
     }));
     return { devices: [...devices].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, device]) => (
-      { id, readAt: device.readAt ?? null, current: current.has(id), interfaces: show(id, device) })) };
+      { id, readAt: device.readAt ?? null, receivedAt: device.receivedAt,
+        current: current.has(id) && now - Date.parse(device.receivedAt) <= CURRENT_MS, interfaces: show(id, device) })) };
   }
 
-  /** A household's devices, read from the store once. `current` has those that reported since then. */
+  /**
+   * A household's devices, read from the store once. `current` has those that reported since then, `holders` the device
+   * each piece of equipment was listed by last. Until the store can be read, reports are only kept in memory.
+   */
   #home(householdId) {
     let home = this.#homes.get(householdId);
     if (!home) {
-      let saved = {};
-      try { saved = this.#store.load(householdId) ?? {}; } catch (error) {
-        this.#logger?.warn?.('hardware.manifests.unreadable', { error: error.code ?? error.name });
-      }
-      const devices = Object.entries(saved).sort(([, a], [, b]) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
-      home = { devices: new Map(devices), current: new Set(), savedAt: Date.parse(devices.at(-1)?.[1].receivedAt) || 0, unsaved: false };
+      home = { devices: new Map(), current: new Set(), holders: new Map(), savedHolders: new Map(), savedAt: 0, loaded: false, unread: false, unsaved: false };
       this.#homes.set(householdId, home);
     }
+    if (!home.loaded) this.#load(householdId, home);
     return home;
   }
 
+  #load(householdId, home) {
+    let saved;
+    try { saved = this.#store.load(householdId) ?? { devices: {}, holders: {} }; } catch (error) {
+      if (!home.unread) this.#logger?.warn?.('hardware.manifests.unreadable', { error: error.code ?? error.name });
+      home.unread = true;
+      return;
+    }
+    const now = this.#clock.now();
+    const devices = new Map(Object.entries(saved.devices));
+    // Reports that came in before this are written with the next one.
+    const savedAt = home.devices.size ? 0 : Math.max(0, ...[...devices.values()].map(device => Date.parse(device.receivedAt)));
+    for (const [id, device] of home.devices) devices.set(id, join(device, devices.get(id), now));
+    const savedHolders = new Map(Object.entries(saved.holders));
+    Object.assign(home, { devices, savedHolders, holders: new Map([...savedHolders, ...home.holders]), savedAt, loaded: true });
+  }
+
   #save(householdId, home, now) {
+    if (!home.loaded) return;
+    const known = new Set([...home.devices.values()].flatMap(device => Object.values(device.interfaces))
+      .flatMap(({ items, gone }) => [...items, ...gone]).map(item => item.key));
+    for (const key of home.holders.keys()) if (!known.has(key)) home.holders.delete(key);
     try {
-      this.#store.save(householdId, Object.fromEntries(home.devices));
-      Object.assign(home, { savedAt: now, unsaved: false });
+      this.#store.save(householdId, { devices: Object.fromEntries(home.devices), holders: Object.fromEntries(home.holders) });
+      Object.assign(home, { savedAt: now, savedHolders: new Map(home.holders), unsaved: false });
     } catch (error) {
       if (!home.unsaved) this.#logger?.warn?.('hardware.manifests.save-failed', { error: error.message });
       home.unsaved = true;

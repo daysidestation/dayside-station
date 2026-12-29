@@ -129,7 +129,7 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   let operator = 'account:owner';
   const camera = { key: 'usb:1a2b:0001:0123456789ab', basis: 'id', type: 'device', name: 'North camera', reportedName: 'Webcam', connected: false,
     lastSeenAt: '2026-01-01T07:00:00.000Z', place: '1-4', functions: ['video-input'] };
-  const hardwareManifests = { list: vi.fn(() => ({ devices: [{ id: 'den-tv', readAt: null, current: true,
+  const hardwareManifests = { list: vi.fn(() => ({ devices: [{ id: 'den-tv', readAt: null, receivedAt: '2026-01-01T08:00:00.000Z', current: true,
     interfaces: { usb: { state: 'read', items: [camera] }, wifi: { state: 'not_readable', reason: 'permission', items: [] } } }] })) };
   const fleet = '/api/v1/fleet', shutdown = '/api/v1/shutdown';
   const { allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 15, mount(app) {

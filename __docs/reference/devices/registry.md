@@ -12,7 +12,8 @@ the sources set up in [deviceRegistry.mjs](../../../__backend/src/5_composition/
 | `GET /api/v1/fleet/:id` | One source's details and recent log events |
 
 All four need the installation owner's `installation.fleet.read`. The hardware list holds network addresses, so its route
-also asks for a signed-in administrator or the `device-operator` key while the access rules are not enforced.
+also asks for a signed-in administrator or the `device-operator` key while the access rules are not enforced. The key opens
+`GET` only, not `HEAD`.
 
 ## What goes into a record
 
@@ -76,10 +77,16 @@ each device in `hardware/hardware-manifests.yml`, with the server's time.
 
 - What a device no longer lists stays for 30 days, with `connected: false` and `lastSeenAt`.
 - An interface that becomes `not_readable` keeps its last items as they were, with their time.
-- An item with an ID of its own is connected only to the device that reported it last.
+- An item with an ID of its own is connected only to the device that listed it last. That stays so when that device stops
+  listing it or the server restarts: only a new list from another device connects it there.
 - `name` is [the household's name](hardware-names.md) and `reportedName` the device's.
-- `current` is false until the device reports after a server restart.
+- `receivedAt` is when the server received the last list. `current` is false once that is more than 10 minutes ago, and
+  after a server restart until the device sends a list. `connected` then says how it was at `receivedAt`. A device that
+  sleeps for longer than that is not current while it sleeps.
 - The file is written when something changes, and at most once a day for the times alone.
+- While the file cannot be read, lists are only kept in memory and the file is left as it is
+  (`hardware.manifests.unreadable` in the log). When it can be read again, the two are joined. Only a missing file means
+  that nothing was kept.
 
 `hardware.manifest.dropped` in the log gives the number of items sent and kept when some were not understood, as from a
 newer build. `dscli device hardware [ID]` prints the list.

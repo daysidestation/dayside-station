@@ -29,7 +29,7 @@ beforeEach(() => {
   names = new HardwareNames({ store: { read: () => named }, reports: {} });
   store = {
     load: vi.fn(home => (home === 'home' ? structuredClone(saved) : null)),
-    save: vi.fn((_home, devices) => { if (broken) throw new Error('disk full'); saved = structuredClone(devices); }),
+    save: vi.fn((_home, kept) => { if (broken) throw new Error('disk full'); saved = structuredClone(kept); }),
   };
   manifests = start();
 });
@@ -38,7 +38,7 @@ it('lists what a device sees, with the household name beside the reported one', 
   expect(send({ usb: read(camera(), item(KEYBOARD, { name: 'Keyboard' })), display: { state: 'not_readable', reason: 'permission' } }, { readAt: at() })).toBe(true);
   send({ usb: read(item(KEYBOARD)) }, { host: 'desk-pc' });
   expect(manifests.list('home').devices.map(row => row.id)).toEqual(['den-tv', 'desk-pc']);
-  expect(device()).toMatchObject({ id: 'den-tv', readAt: at(), current: true });
+  expect(device()).toMatchObject({ id: 'den-tv', readAt: at(), receivedAt: at(), current: true });
   expect(usb()).toEqual([
     { key: CAMERA, basis: 'id', type: 'device', name: 'North camera', reportedName: 'Webcam', connected: true, place: '1-4', functions: ['video-input'] },
     { key: KEYBOARD, basis: 'model', type: 'device', name: 'Den keyboard', reportedName: 'Keyboard', connected: true },
@@ -89,7 +89,7 @@ it('keeps an item that is gone for 30 days after it was last listed', () => {
   now += 1;
   expect(usb()).toEqual([]);
   send({ usb: read() });
-  expect(saved['den-tv'].interfaces.usb.gone).toEqual([]);
+  expect(saved.devices['den-tv'].interfaces.usb.gone).toEqual([]);
 });
 
 it('shows an item that comes back once, as connected', () => {
@@ -125,6 +125,47 @@ it('follows a piece of equipment to the device that reported it last, under one 
   expect(usb()).toEqual([]);
 });
 
+it.each([['lists nothing', read()], ['can no longer look', { state: 'not_readable', reason: 'failed' }]])('does not give moved equipment back to a device that said nothing since, when its new device %s', (_case, later) => {
+  send({ usb: read(camera()) });
+  now += MINUTE;
+  send({ usb: read(camera()) }, { host: 'desk-pc' });
+  now += MINUTE;
+  send({ usb: later }, { host: 'desk-pc' });
+  expect(usb()).toMatchObject([{ key: CAMERA, connected: false, lastSeenAt: at() }]);
+  manifests = start();
+  expect(usb()).toMatchObject([{ key: CAMERA, connected: false, lastSeenAt: at() }]);
+  send({ usb: read(camera()) });
+  expect(usb()).toMatchObject([{ key: CAMERA, connected: true }]);
+  manifests = start();
+  expect(usb()).toMatchObject([{ key: CAMERA, connected: true }]);
+});
+
+it('does not write for two devices that both have one piece of equipment', () => {
+  const both = () => { send({ usb: read(camera()) }); send({ usb: read(camera()) }, { host: 'desk-pc' }); };
+  both();
+  store.save.mockClear();
+  both();
+  both();
+  expect(store.save).not.toHaveBeenCalled();
+  // One of them falls away: the other has it for good, and that is written once.
+  send({ usb: read(camera()) });
+  send({ usb: read(camera()) });
+  send({ usb: read(camera()) });
+  expect(store.save.mock.calls.length).toBeLessThanOrEqual(1);
+  manifests = start();
+  expect([usb()[0].connected, usb('desk-pc')[0].connected]).toEqual([true, false]);
+});
+
+it('is not current ten minutes after the last manifest', () => {
+  send({});
+  now += 10 * MINUTE;
+  expect(device()).toMatchObject({ current: true, receivedAt: at() });
+  now += 1;
+  expect(device()).toMatchObject({ current: false, receivedAt: at() });
+  send({});
+  expect(device().current).toBe(true);
+});
+
 it('leaves equipment where it is connected when another device only knows it', () => {
   send({ bluetooth: read(item(SPEAKER)) });
   now += MINUTE;
@@ -144,11 +185,28 @@ it('answers with the kept lists after a restart, as not current until the device
   expect(usb()).toMatchObject([{ key: CAMERA, connected: false, lastSeenAt: at() }]);
 });
 
-it('starts without lists when the saved ones cannot be read', () => {
-  store.load.mockImplementation(() => { throw Object.assign(new Error('text of the file'), { code: 'YAML_MALFORMED' }); });
+it('never writes over saved lists it cannot read, and takes them up again when it can', () => {
+  send({ usb: read(camera()) });
+  send({ usb: read(camera({ place: '2-1' })) }, { host: 'desk-pc' });
+  const before = structuredClone(saved);
+  store.load.mockImplementation(() => { throw Object.assign(new Error('text of the file'), { code: 'EIO' }); });
+  store.save.mockClear();
+  manifests = start();
+  now += MINUTE;
   expect(manifests.list('home')).toEqual({ devices: [] });
-  expect(send({ usb: read(camera()) })).toBe(true);
-  expect(logger.warn.mock.calls).toEqual([['hardware.manifests.unreadable', { error: 'YAML_MALFORMED' }]]);
+  expect(send({ usb: read() })).toBe(true);
+  expect(send({ usb: read(item(KEYBOARD)) })).toBe(true);
+  expect(usb()).toMatchObject([{ key: KEYBOARD, connected: true }]);
+  expect(store.save).not.toHaveBeenCalled();
+  expect(saved).toEqual(before);
+  expect(logger.warn.mock.calls).toEqual([['hardware.manifests.unreadable', { error: 'EIO' }]]);
+  store.load.mockImplementation(() => structuredClone(saved));
+  expect(device('desk-pc').current).toBe(false);
+  expect(device().current).toBe(true);
+  expect(usb()).toMatchObject([{ key: CAMERA, connected: false, lastSeenAt: at() }, { key: KEYBOARD, connected: true }]);
+  send({ usb: read(item(KEYBOARD)) });
+  expect(Object.keys(saved.devices).sort()).toEqual(['den-tv', 'desk-pc']);
+  expect(saved.devices['den-tv'].interfaces.usb.gone).toHaveLength(1);
 });
 
 it('writes only when something appears, disappears or changes, and once a day for the time', () => {
@@ -173,5 +231,5 @@ it('logs a failed write once, still takes the report, and writes it with the nex
   expect(logger.warn.mock.calls).toEqual([['hardware.manifests.save-failed', { error: 'disk full' }]]);
   broken = false;
   send({ usb: read(camera()) });
-  expect(saved['den-tv'].interfaces.usb.items).toHaveLength(1);
+  expect(saved.devices['den-tv'].interfaces.usb.items).toHaveLength(1);
 });

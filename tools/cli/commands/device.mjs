@@ -180,7 +180,8 @@ const NOT_READABLE = {
   failed: 'The device tried to read it and could not',
   not_reported: 'The device does not report it',
 };
-const hardwareOf = ({ interfaces, ...device }) => ({ ...device, interfaces: Object.fromEntries(Object.entries(interfaces)
+const OLD_LIST = 'An old list: it says what was connected at receivedAt, not now';
+const hardwareOf = ({ interfaces, ...device }) => ({ ...device, ...(!device.current && { note: OLD_LIST }), interfaces: Object.fromEntries(Object.entries(interfaces)
   .map(([kind, section]) => [kind, section.reason ? { ...section, reason: NOT_READABLE[section.reason] ?? section.reason } : section])) });
 
 /** The station's own answer about what each device can do, by id. */
