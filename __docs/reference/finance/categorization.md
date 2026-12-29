@@ -7,8 +7,8 @@ Code:
 
 | Piece | File |
 |---|---|
-| Service (rules, LLM, Jev, Buxfer write) | `__backend/src/3_applications/finance/TransactionCategorizationService.mjs` |
-| Jev category judge | `__backend/src/3_applications/finance/TransactionCategoryJudge.mjs` |
+| Service (rules, LLM, Jev, provider write) | `__app_modules/money/finance/server/application/TransactionCategorizationService.mjs` |
+| Jev category judge | `__app_modules/money/finance/server/application/TransactionCategoryJudge.mjs` |
 | Wiring | `createFinanceServices` in `__backend/src/5_composition/bootstrap.mjs`, called from `__backend/src/app.mjs` |
 | Config read | `YamlFinanceDatastore.getCategorizationConfig` |
 | Offline replay | `tools/cli/finance-jev-replay.cli.mjs` |
@@ -23,11 +23,18 @@ Callers: the hourly `FinanceHarvestService` (apply) and
 
 For each transaction in the batch:
 
+0. **Read-only rows are set aside.** A row the provider has refused to edit
+   (see "Confirmed writes" below) takes no part in the rule step or the LLM
+   step, on apply, preview and `getUncategorized` alike.
 1. **Description rules.** `descriptionRules` are regexes tried in order. The
    first matching rule wins; a description already equal to that rule's
-   `rename` matches nothing. A match renames the transaction and, if the rule
-   has a `tag`, tags it. On the apply path the Buxfer update is fired without
-   being awaited.
+   `rename` matches nothing. One exception: a rule with an `account` still
+   matches a row on that account that already carries the rule's name when the
+   row's first tag differs from the rule's `tag`. Such a name can be shared
+   with rows on other accounts, so the provider or the LLM may have tagged it
+   wrongly, and the rule corrects the tag. A match renames the transaction and,
+   if the rule has a `tag`, tags it. On the apply path the provider update is
+   awaited, and the row changes locally only after the provider took it.
 2. **Does it need the LLM?** `#needsCategorization` is true when the
    transaction has **no tag**, or its description matches a **raw pattern**
    (`^Direct`, `Pwp`, `^xx`, `as of`, `*`, fullwidth `（`, `Privacycom`).
@@ -46,8 +53,26 @@ For each transaction in the batch:
    - LLM category not in `validTags` → the row fails (`Invalid category: …`).
    - Otherwise the LLM category is used (`categoryVia: 'llm'`).
 5. **Write.** On the apply path a success writes
-   `{ description: friendlyName, tags: category, memo }` to Buxfer.
+   `{ description: friendlyName, tags: category, memo }` to the provider.
    `processed[]` and `suggestions[]` entries carry `categoryVia`.
+
+**Confirmed writes.** `categorize()` returns `{ processed, failed, skipped }`.
+`processed` lists only changes the provider accepted, from the rule step and the
+LLM step alike, and only those rows are changed in the batch the harvest saves.
+
+| The provider's answer to a write | Row in the batch | Reported in |
+|---|---|---|
+| Accepted | renamed and tagged | `processed` |
+| Refused with code `UNSUPPORTED_OPERATION` (read-only row, such as a line of a YNAB split) | unchanged | `skipped`; logs `categorization.readOnly` |
+| Any other error | unchanged | `failed`, with the error as `reason`; tried again next run |
+
+A row whose rule write failed is not handed to the LLM in that run: the rule
+still owns it and applies on the next run. The service learns that a row is
+read-only from the provider's refusal, so the first sight of such a row costs
+one write attempt (and, for an untagged or raw-looking row, one LLM call). After
+that the id is remembered for the life of the process and the row is set aside
+before both steps. The memory is not stored; a restart costs one more attempt
+per read-only row.
 
 **Apply and preview decide alike.** `categorize()` (apply) and `preview()`
 (dry run) share the rule matcher (`#compileRules` / `#matchRule`) and the same
@@ -165,6 +190,8 @@ Events (structured log; the service logs through the backend's `finance` child l
 | `categorization.jev.failed` | warn | `id`, `error`, `ms`. The Jev call failed; no compare is logged for that row. |
 | `categorization.jev.policy.invalid` | warn | `mode`, `confidenceFloor`, `using` |
 | `categorization.settled` | info | `id`, `friendlyName` |
+| `categorization.readOnly` | info | `id`, `reason`. The provider refused the edit; the row is set aside from now on. |
+| `categorization.rule.updateFailed` | error | `id`, `error`. A rule write failed for another reason; the row is in `failed`. |
 | `categorization.success` | info | `id`, `date`, `friendlyName`, `category`, `categoryVia` |
 | `finance.categorization.enabled` | info | `validTags` (count), `jev` (bool) |
 

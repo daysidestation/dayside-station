@@ -25,7 +25,7 @@ describe('PrinterSink claim-tier mapping', () => {
   it('verified outcome is ok', async () => {
     const { sink } = wire({ dispatched: true, verified: true, verification: 'verified' });
     const result = await sink.emit(SECTIONS, { printer: 'kitchen' });
-    expect(result).toEqual({ status: 'ok' });
+    expect(result).toEqual({ status: 'ok', detail: { dispatched: true, confirmed: true } });
   });
 
   it('dispatched with an UNREADABLE status is ok — silence is not failure', async () => {
@@ -33,7 +33,7 @@ describe('PrinterSink claim-tier mapping', () => {
 
     const result = await sink.emit(SECTIONS, { printer: 'kitchen' });
 
-    expect(result).toEqual({ status: 'ok' });
+    expect(result).toEqual({ status: 'ok', detail: { dispatched: true, confirmed: false } });
     // Never logged as an error; still reaches the log store at info/warn.
     expect(logger.error).not.toHaveBeenCalled();
     expect(logger.debug).not.toHaveBeenCalled();
@@ -46,25 +46,41 @@ describe('PrinterSink claim-tier mapping', () => {
 
     const result = await sink.emit(SECTIONS, { printer: 'kitchen' });
 
-    expect(result).toEqual({ status: 'error' });
+    expect(result).toEqual({ status: 'error', detail: { dispatched: true, confirmed: false } });
     expect(logger.debug).not.toHaveBeenCalled();
   });
 
   it('never dispatched is an error', async () => {
     const { sink } = wire({ dispatched: false, verified: false, verification: 'unreadable' });
     const result = await sink.emit(SECTIONS, { printer: 'kitchen' });
-    expect(result).toEqual({ status: 'error' });
+    expect(result).toEqual({ status: 'error', detail: { dispatched: false, confirmed: false } });
   });
 
   it('a bare true is back-compat ok', async () => {
     const { sink } = wire(true);
     const result = await sink.emit(SECTIONS, { printer: 'kitchen' });
-    expect(result).toEqual({ status: 'ok' });
+    expect(result).toEqual({ status: 'ok', detail: { dispatched: true, confirmed: true } });
   });
 
   it('a bare false is an error', async () => {
     const { sink } = wire(false);
     const result = await sink.emit(SECTIONS, { printer: 'kitchen' });
-    expect(result).toEqual({ status: 'error' });
+    expect(result).toEqual({ status: 'error', detail: { dispatched: false, confirmed: false } });
+  });
+});
+
+describe('AUD10: the sink result says what is known about paper', () => {
+  it('no answer after dispatch is sent once and never sent again', async () => {
+    const { sink, printer } = wire({ dispatched: true, verified: false, verification: 'unreadable' });
+    const result = await sink.emit(SECTIONS, { printer: 'kitchen' });
+    expect(result.detail).toEqual({ dispatched: true, confirmed: false });
+    expect(printer.print).toHaveBeenCalledTimes(1);
+  });
+
+  it('a dry run reaches no printer and claims no dispatch', async () => {
+    const { sink, printer } = wire(true);
+    const result = await sink.emit(SECTIONS, { printer: 'kitchen' }, { dryRun: true });
+    expect(result).toEqual({ status: 'ok', detail: { preview: 'text', dryRun: true, dispatched: false, confirmed: false } });
+    expect(printer.print).not.toHaveBeenCalled();
   });
 });

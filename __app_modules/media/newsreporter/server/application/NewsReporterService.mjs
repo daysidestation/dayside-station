@@ -10,9 +10,15 @@
  * directly in asserted logic.
  *
  * Run outcomes:
- *   - 'ok'    : printed (≥1 sink succeeded).
+ *   - 'ok'    : at least one sink did its work. For a printer sink that means
+ *               the job was dispatched and no fault came back; whether paper is
+ *               confirmed is in that sink result's `detail` ({ dispatched,
+ *               confirmed }). A dry run is 'ok' with nothing dispatched.
  *   - 'empty' : all sources returned [], or the LLM returned no sections; no print.
- *   - 'error' : a source threw, consolidation failed, or every sink failed; no print.
+ *   - 'error' : a source threw, consolidation failed, or every sink failed.
+ *
+ * 'error' is a resolved result here so the manual-run route can answer with it.
+ * NewsReporterJobExecutor turns it into a rejection for the scheduler.
  *
  * `overrides` ({} == exact scheduled behavior):
  *   date    — resolve {{yesterday}}/{{date}} against this calendar day.
