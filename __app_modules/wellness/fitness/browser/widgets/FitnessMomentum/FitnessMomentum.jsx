@@ -9,7 +9,7 @@ import GemIcon from '@/lib/icons/GemIcon.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 import { createPortal } from 'react-dom';
 import RewardCollection from '@/lib/economy/RewardCollection.jsx';
-import { FitnessRewardsContext, usePersonalFitnessRewards } from '../../player/overlays/WorkoutCoinCeremony.jsx';
+import { FitnessRewardsContext } from '../../player/overlays/WorkoutCoinCeremony.jsx';
 import { keyDirection, nextInDirection } from '../../lib/homePadNav/spatialFocus.js';
 import { useGamepadKeys } from "../../lib/useGamepadKeys.js";
 import { computeMomentum, mondayWeekStart } from "./momentum.js";
@@ -123,8 +123,9 @@ function Rail({ purse, name, onOpen }) {
 }
 
 function Competition({ view: rosterView, error, learnerId, opener, onClose }) {
-  const personal = usePersonalFitnessRewards(learnerId);
-  const view = personal.view ?? rosterView;
+  const { personal, setBoardOpen } = useContext(FitnessRewardsContext);
+  const verified = learnerId && personal?.view?.learnerId === learnerId;
+  const view = verified ? personal.view : rosterView;
   const panel = useRef(null);
   const selected = useRef(null);
   const idle = useRef(null);
@@ -134,9 +135,14 @@ function Competition({ view: rosterView, error, learnerId, opener, onClose }) {
     idle.current = setTimeout(onClose, 45000);
   };
   useLayoutEffect(() => {
+    setBoardOpen?.(true);
     reset();
-    return () => { clearTimeout(idle.current); opener.focus(); };
-  }, [opener]);
+    return () => {
+      setBoardOpen?.(false);
+      clearTimeout(idle.current);
+      opener.focus();
+    };
+  }, [opener, setBoardOpen]);
   useLayoutEffect(() => {
     const buttons = [...panel.current.querySelectorAll('button')];
     const { contest, goal } = selected.current ?? {};
@@ -179,7 +185,7 @@ function Competition({ view: rosterView, error, learnerId, opener, onClose }) {
       <button type="button" onClick={onClose}>Close rewards</button>
       <p role="status">{personal.loading ? 'Loading rewards…' : 'Rewards unavailable'}</p>
     </div> : <RewardCollection context="fitness" layout="competition" interaction="gamepad" sections={['wallet', 'goals', 'contests']}
-      view={view} error={personal.view ? personal.error : error} detail={detail} onDetailChange={next => { selected.current = next; setDetail(next); }}
+      view={view} error={verified ? personal.error : error} detail={detail} onDetailChange={next => { selected.current = next; setDetail(next); }}
       onBack={() => setDetail(null)} onClose={onClose} />}
   </div>, document.body);
 }
@@ -216,7 +222,7 @@ export default function FitnessMomentum() {
   // Before the first fetch resolves it is null/undefined → render a right-sized
   // skeleton (same layout as loaded) so hydration doesn't reflow the cards.
   const rawSessions = useScreenData('sessions');
-  const { view, error, scope, loading: reserveRails, paused, selectable = [] } = useContext(FitnessRewardsContext);
+  const { view, error, scope, loading: reserveRails, paused, selectable = [], selectRider } = useContext(FitnessRewardsContext);
   const sessionsKnown = rawSessions != null;
   // The last good card for THIS week, painted until the fresh reads land. Another week's is dropped.
   const weekStart = mondayWeekStart();
@@ -228,8 +234,11 @@ export default function FitnessMomentum() {
   }
   const { roster, householdLabel, compareWeeks, zoneRingRates } = useFitnessScreen();
   const [board, setBoard] = useState(null);
-  const openBoard = (event, learnerId) => setBoard({ scope, learnerId, opener: event.currentTarget });
-  const showBoard = board && board.scope === scope && (view || board.learnerId) && !paused;
+  const openBoard = (event, learnerId) => {
+    selectRider?.(learnerId);
+    setBoard({ scope, learnerId, opener: event.currentTarget });
+  };
+  const showBoard = board && board.scope === scope && (view || selectable.includes(board.learnerId)) && !paused;
   useEffect(() => {
     if (board && !showBoard) setBoard(null);
   }, [board, showBoard]);

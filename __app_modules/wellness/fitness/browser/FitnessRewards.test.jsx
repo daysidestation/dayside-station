@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccessSessionContext } from '@/modules/Auth/useAccessSession.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import getLogger from '@/lib/logging/Logger.js';
+import { wsService } from '@/services/WebSocketService.js';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { playCoinCue } from '@/lib/economy/coinCeremonyAudio.js';
 import WorkoutCoinCeremony, { isRunOnScreen } from './player/overlays/WorkoutCoinCeremony.jsx';
@@ -69,6 +71,8 @@ it('Keep the shared display private', async () => {
   expect(board.getByText('24 Silver')).toBeVisible();
   expect(board.getByRole('heading', { name: /Ring count/ })).toBeVisible();
   expect(playedDuringWorkout).toBe(0);
+  expect(screen.queryByText('+4 Silver')).toBeNull();
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
   expect(screen.getByText('+4 Silver')).toBeVisible();
   expect(playCoinCue).toHaveBeenCalledTimes(1);
 });
@@ -201,4 +205,84 @@ it('keeps a confirmed payment through a sensor refresh for the same active rider
   rerender(host({ roster: riders.map(row => ({ ...row, heartRate: 88 })) }));
   await act(async () => respond(await api('/ride/paid')));
   expect(screen.getByText('+4 Silver')).toBeVisible();
+});
+
+it('waits for the opaque competition board to close before sounding and showing a receipt', async () => {
+  vi.useFakeTimers();
+  render(host());
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
+  await finish();
+  act(() => vi.advanceTimersByTime(8000));
+  expect(playCoinCue).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  expect(screen.getByText('+4 Silver')).toBeVisible();
+  expect(playCoinCue).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])('delivers only the verified self feed while its rider remains, removed=%s', async removed => {
+  delete window.dayside;
+  const api = DaysideAPI.getMockImplementation();
+  const callbacks = new Set();
+  wsService.subscribeTopic.mockImplementation((topic, wake) => {
+    callbacks.add(wake);
+    return () => callbacks.delete(wake);
+  });
+  DaysideAPI.mockImplementation(async path => {
+    if (!path.includes('learnerId=one')) throw Object.assign(new Error('No roster'), { status: 403 });
+    if (path.includes('/events') && path.includes('after=')) return {
+      cursor: 'next', events: ['two', 'one'].map(id => ({ id, transactionRef: id, subjects: [id],
+        amount: id === 'one' ? 7 : 9, contexts: ['fitness'], type: 'silver.earned', occurredAt: new Date().toISOString() })),
+    };
+    return api(path);
+  });
+  const { rerender } = render(host());
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: 'Open rewards for One' }));
+  await act(async () => {});
+  expect(screen.getByText('Ride five days')).toBeVisible();
+  await act(async () => { callbacks.forEach(wake => wake({ type: 'changed' })); });
+  expect(playCoinCue).not.toHaveBeenCalled();
+  expect(DaysideAPI.mock.calls.some(([path]) => path.includes('/events?context=fitness&learnerId=one&after='))).toBe(true);
+  if (removed) {
+    rerender(host({ roster: [riders[1]] }));
+    await act(async () => {});
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(playCoinCue).not.toHaveBeenCalled();
+    expect(screen.queryByText('+7 Silver')).toBeNull();
+  } else {
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(screen.getByText('+7 Silver')).toBeVisible();
+    expect(screen.queryByText('+9 Silver')).toBeNull();
+    expect(playCoinCue).toHaveBeenCalledTimes(1);
+  }
+});
+
+it('logs a failed receipt without sensitive details and ignores a cancelled request', async () => {
+  const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => {});
+  try {
+    const api = DaysideAPI.getMockImplementation();
+    let reject;
+    DaysideAPI.mockImplementation(path => path.endsWith('/paid') ? new Promise((_, fail) => { reject = fail; }) : api(path));
+    const { rerender } = render(host());
+    await act(async () => {});
+    await finish();
+    await act(async () => reject(new Error('private details')));
+    expect(warn.mock.calls).toEqual([['fitness.workout.receipt-unavailable']]);
+    await finish();
+    rerender(host({ sessionId: null }));
+    await act(async () => reject(new Error('aborted')));
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('retains authorized receipt delivery when the sole active rider also has personal goals', async () => {
+  delete window.dayside;
+  render(host({ roster: [riders[0]] }));
+  await act(async () => {});
+  await finish();
+  expect(screen.getByText('+4 Silver')).toBeVisible();
+  expect(screen.queryByText('+8 Silver')).toBeNull();
 });

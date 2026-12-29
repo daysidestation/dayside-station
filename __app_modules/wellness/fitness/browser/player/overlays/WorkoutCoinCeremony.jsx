@@ -1,4 +1,5 @@
 import React, { createContext, useEffect, useState } from 'react';
+import getLogger from '@/lib/logging/Logger.js';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { RewardCeremonies, useRewards } from '@/lib/economy/RewardCollection.jsx';
 import { isPublicDisplay } from '@/modules/Station/isPublicDisplay.js';
@@ -31,7 +32,8 @@ function WorkoutPayments({ options, sessionId, paused, refresh }) {
         if (!signal.aborted && String(paid.sessionId) === sessionId && Array.isArray(paid.learners)) {
           setPaid({ ...paid, learners: paid.learners.filter(row => participants.includes(row.learnerId)) });
         }
-      } catch {
+      } catch (error) {
+        if (!signal.aborted && error?.name !== 'AbortError') getLogger().warn('fitness.workout.receipt-unavailable');
         // The event feed also delivers committed payments, including late saves.
       }
     };
@@ -47,7 +49,7 @@ function WorkoutPayments({ options, sessionId, paused, refresh }) {
 
 const fitness = row => row.contexts?.includes('fitness');
 
-export function usePersonalFitnessRewards(learnerId) {
+function usePersonalFitnessRewards(learnerId) {
   const read = useRewards({ context: 'fitness', audience: 'personal', learnerId });
   const { view } = read;
   if (!learnerId || view?.learnerId !== learnerId || !view.actions?.includes('earnings.history')
@@ -68,22 +70,36 @@ export default function WorkoutCoinCeremony({ sessionId, roster, paused, childre
   const options = { context: 'fitness', audience: 'participants', participants };
   const room = isPublicDisplay();
   const rosterRead = useRewards(options);
-  // An account may have self access without permission to read a roster.
-  const learnerId = !room && participants.length === 1 ? participants[0] : null;
+  const scope = JSON.stringify([sessionId, participants, room]);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [selection, setSelection] = useState(null);
+  // Keep the selected rider's verified feed alive when the dialog closes.
+  // A change of workout or membership invalidates it in the same render.
+  const selected = selection?.scope === scope ? selection.learnerId : null;
+  useEffect(() => {
+    if (selection && selection.scope !== scope) setSelection(null);
+  }, [scope, selection]);
+  const single = !room && participants.length === 1;
+  const candidate = single ? participants[0] : selected;
+  const learnerId = !room && participants.includes(candidate) ? candidate : null;
   const personal = usePersonalFitnessRewards(learnerId);
-  const self = Boolean(personal.view);
-  const { view, error, loading, refresh } = self ? personal : rosterRead;
-  const scope = JSON.stringify([sessionId, participants, room, self]);
-  const approved = view?.learners.filter(row => participants.includes(row.learnerId)) ?? [];
-  const visible = approved.length && view.mode !== 'off' ? {
-    ...view, learners: approved, contests: view.contests.filter(fitness),
-    goals: self ? view.goals : [],
+  const self = personal.view;
+  const { view, error, loading } = single && self ? personal : rosterRead;
+  // Keep the identity and focus of the entry button stable during verification.
+  const visible = view?.learners.length && view.mode !== 'off' ? {
+    ...view, contests: view.contests.filter(fitness), goals: single && self ? self.goals : [],
   } : null;
   const selectable = !room && participants.length > 1 && (visible || error?.status === 403) ? participants : [];
-  const feed = self && !rosterRead.view ? { context: 'fitness', audience: 'personal', learnerId } : options;
-  return <FitnessRewardsContext.Provider value={{ view: visible, error, loading, scope, paused, selectable }}>
+  const feedView = self ?? visible;
+  // A single authorized roster already limits receipts to this same rider.
+  const personalFeed = self && (!single || !rosterRead.view);
+  const feed = personalFeed ? { context: 'fitness', audience: 'personal', learnerId } : options;
+  const selectRider = id => setSelection(id ? { scope, learnerId: id } : null);
+  return <FitnessRewardsContext.Provider value={{ view: visible, error, loading, scope, paused, selectable,
+    personal, selectRider, setBoardOpen }}>
     {children}
-    {visible && <WorkoutPayments key={scope + feed.audience} sessionId={String(sessionId)} paused={paused} refresh={refresh}
-      options={{ ...feed, mode: view.mode, learners: approved, rules: [...visible.contests, ...visible.goals] }} />}
+    {feedView && <WorkoutPayments key={JSON.stringify([scope, feed.learnerId])} sessionId={String(sessionId)}
+      paused={paused || boardOpen} refresh={self ? personal.refresh : rosterRead.refresh}
+      options={{ ...feed, mode: feedView.mode, learners: feedView.learners, rules: [...feedView.contests, ...feedView.goals] }} />}
   </FitnessRewardsContext.Provider>;
 }
