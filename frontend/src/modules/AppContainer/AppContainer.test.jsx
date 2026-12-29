@@ -409,3 +409,52 @@ it('suspends the supplied station input stream and drops results after caller re
   expect(result).not.toHaveBeenCalled();
   expect(exit).toHaveBeenCalledOnce();
 });
+
+it('offers standalone remote Back to nested UI before guarding one dismissal',async()=>{
+  const {StandaloneApp}=await import('./AppContainer.jsx');
+  const {deliverPress,ActionBus}=await import('../../../../__capabilities/screen-host/browser/input.mjs');
+  const bus=new ActionBus();
+  const save=Promise.withResolvers(), guard=vi.fn(()=>save.promise), navigate=vi.fn();
+  const nested=vi.fn(event=>event.preventDefault());
+  function Recording(){
+    const {lifecycle}=usePresentation();
+    React.useEffect(()=>lifecycle.guard(guard),[lifecycle]);
+    React.useEffect(()=>{
+      document.addEventListener('keydown',nested,{once:true});
+      return ()=>document.removeEventListener('keydown',nested);
+    },[]);
+    return <span>waiting for Back</span>;
+  }
+  vi.spyOn(registry,'getApp').mockReturnValue({component:async()=>({default:Recording})});
+  history.pushState({},'', '/app/probe');
+  render(<StandaloneApp open="probe" navigate={navigate}/>);
+  await screen.findByText('waiting for Back');
+  const press=()=>act(async()=>{deliverPress(bus,{action:'escape'},{__remoteSynthetic:true});});
+  await press();
+  expect(nested).toHaveBeenCalledOnce();
+  expect(guard).not.toHaveBeenCalled();
+  await press();
+  await press();
+  expect(guard).toHaveBeenCalledOnce();
+  expect(navigate).not.toHaveBeenCalled();
+  await act(async()=>save.resolve({allow:true}));
+  expect(navigate).toHaveBeenCalledOnce();
+});
+
+it('remembers a direct link home destination across a reload of the Back entry',async()=>{
+  const {StandaloneApp}=await import('./AppContainer.jsx');
+  const navigate=vi.fn();
+  const entry={component:async()=>({default:({clear})=><button onClick={()=>clear()}>leave app</button>})};
+  vi.spyOn(registry,'getApp').mockReturnValue(entry);
+  history.replaceState({idx:0},'', '/app/probe');
+  const length=vi.spyOn(history,'length','get').mockReturnValue(1);
+  const page=()=>render(<StandaloneApp open="probe" navigate={navigate}/>);
+  const first=page();
+  await screen.findByText('leave app');
+  first.unmount();
+  length.mockReturnValue(2);
+  page();
+  const button=await screen.findByText('leave app');
+  await act(async()=>fireEvent.click(button));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('/');
+});

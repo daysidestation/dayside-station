@@ -6,10 +6,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { StationApp, useStation } from '../../../__capabilities/screen-host/browser/station.mjs';
 import { DaysideAPI } from '../../../frontend/src/lib/api.mjs';
 import { wsService } from '../../../frontend/src/services/WebSocketService.js';
-import { PianoMixProvider } from '../../../__app_modules/learning/piano/browser/PianoKiosk/PianoMixContext.jsx';
 import { usePianoMix } from '../../../__app_modules/learning/piano/browser/PianoKiosk/usePianoMix.js';
 import FitnessApp from '../../../__app_modules/wellness/fitness/browser/FitnessApp.jsx';
-import PianoApp from '../../../__app_modules/learning/piano/browser/PianoApp.jsx';
+import PianoApp, { PianoStationMix } from '../../../__app_modules/learning/piano/browser/PianoApp.jsx';
 import OwnedPiano from '../../../frontend/src/composition/screens/widgets/OwnedPiano.jsx';
 
 vi.mock('../../../frontend/src/lib/logging/Logger.js', async original => ({
@@ -34,7 +33,7 @@ vi.mock('../../../__app_modules/wellness/fitness/browser/context/FitnessContext.
 vi.mock('../../../__app_modules/learning/piano/browser/PianoKiosk/PianoMidiContext.jsx', async original => ({
   ...await original(),
   usePianoMidi: () => ({ outputConnected: true, sendControlChange: fixture.cc }),
-  PianoMidiProvider: props => <PianoMixProvider><Probe {...props} /></PianoMixProvider>,
+  PianoMidiProvider: props => <PianoStationMix><Probe {...props} /></PianoStationMix>,
 }));
 vi.mock('../../../__app_modules/learning/piano/browser/widget.mjs', () => ({ PianoVisualizer: () => <Probe /> }));
 vi.mock('../../../__capabilities/screen-host/browser/piano.mjs', () => ({

@@ -315,12 +315,19 @@ function AppSession({open, mode, clear, appHost, registerHost, onDecision, parti
   }, [host, mode, initial, registerHost]);
   useEffect(() => {
     const escape = event => {
-      if (event.key !== 'Escape' || ((appHost || registerHost) && event.__gamepadSynthetic)) return;
-      queueMicrotask(() => { if (!event.defaultPrevented) host.close(); });
+      if (event.key !== 'Escape') return;
+      // Screen and menu hosts already received the bus action. A standalone
+      // page receives device Back only through deliverPress's window fallback.
+      if (event.__gamepadSynthetic && !standalone && (appHost || registerHost)) return;
+      queueMicrotask(() => {
+        if (event.defaultPrevented) return;
+        if (event.__gamepadSynthetic) host.back();
+        else host.close();
+      });
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [appHost, registerHost, host]);
+  }, [appHost, registerHost, host, standalone]);
   const top = frames.findLast(frame => frame.scope && !frame.scope.signal.aborted);
   return <PreviewContext.Provider value={Boolean(preview)}>
     {frames.map(frame => <AppFrame key={frame.key} frame={frame} host={host} visible={frame===top}
@@ -337,14 +344,21 @@ export default function AppContainer({mode, ...props}) {
 
 export function StandaloneApp({navigate, open}) {
   const [host] = useState(createAppHost);
-  const [destination] = useState(() => standaloneDestination(window.history));
+  const [destination] = useState(() => {
+    const {history, location} = window;
+    const saved = history.state;
+    if (saved?.appBack === location.href && (saved.destination === '/' || saved.destination === -1)) {
+      return saved.destination;
+    }
+    return standaloneDestination(history);
+  });
   const leaving = useRef(false);
   useLayoutEffect(() => {
     // Keep Back on this route until its active frame permits departure. Keep
     // BrowserRouter's key and index intact, including during effect replay.
     const {history} = window;
     const url = window.location.href;
-    const state = {...history.state, appBack: url};
+    const state = {...history.state, appBack: url, destination};
     if (history.state?.appBack !== url) history.pushState(state, '', url);
     const back = event => {
       if (leaving.current) return;
@@ -354,7 +368,7 @@ export function StandaloneApp({navigate, open}) {
     };
     window.addEventListener('popstate', back, true);
     return () => window.removeEventListener('popstate', back, true);
-  }, [host]);
+  }, [host, destination]);
   return <AppContainer standalone mode="standalone" appHost={host} open={open}
     clear={() => {
       leaving.current = true;

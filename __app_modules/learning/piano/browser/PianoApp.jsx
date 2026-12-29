@@ -71,6 +71,7 @@ import { Composer } from './PianoKiosk/modes/Composer/Composer.jsx';
 import PianoTest from './PianoKiosk/modes/Test/PianoTest.jsx';
 import KeepAliveVideo from './PianoKiosk/KeepAliveVideo.jsx';
 import PianoDesignScale from './PianoKiosk/PianoDesignScale.jsx';
+import { useAudioChannel } from '../../../../__capabilities/audio-mix/browser/public.js';
 import { PianoMixProvider } from './PianoKiosk/PianoMixContext.jsx';
 import { PianoConnectionProvider } from './PianoKiosk/PianoConnectionContext.jsx';
 import { usePianoUser } from './PianoKiosk/PianoUserContext.jsx';
@@ -364,6 +365,13 @@ function PianoShutdownGate({ children }) {
   return shutdown.locked ? <ShutdownBlackout /> : children;
 }
 
+// Only the station owns a device mix. Sheet-music and embedded surfaces
+// can use the local balance without loading station services.
+export function PianoStationMix({ children }) {
+  const { gain } = useAudioChannel('master');
+  return <PianoMixProvider masterGain={gain}>{children}</PianoMixProvider>;
+}
+
 /** Resolves the active piano from the route + roster, then wires MIDI + shell. */
 function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
   const params = useParams();
@@ -410,7 +418,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
               <KioskLaunchListener />
               {/* Key-mash watch: shell level, every screen (config `mashing:`; off when absent). */}
               <MashWatch />
-              <PianoMixProvider>
+              <PianoStationMix>
                 <PianoFleetPublisher />
                 <PianoSoundProvider>
                   <PianoConnectionProvider>
@@ -419,7 +427,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
                     </PianoPresetProvider>
                   </PianoConnectionProvider>
                 </PianoSoundProvider>
-              </PianoMixProvider>
+              </PianoStationMix>
               </StageProvider>
             </PianoPlaybackProvider>
           </PianoScreenControlProvider>
