@@ -10,6 +10,7 @@ function payout(delta, earnedWeek) {
 function fixture(ledger, oldRate = 0.1) {
   const api = weeklyPreview({
     listUsers: () => Object.keys(ledger),
+    legacyRate: () => 0.2,
     economy: () => ({
       hasUser: id => id in ledger,
       getHistory: async id => ledger[id],
@@ -19,7 +20,8 @@ function fixture(ledger, oldRate = 0.1) {
       learners: [{ learnerId: 'kid', lines: [] }], rulesRevision: 18, windows: { school: { from: week } },
     }) }),
     terms: () => ({
-      forWeek: async date => ({ week: date, silverToGold: date === week ? 0.2 : oldRate, revision: 18, rules: { rules: [] } }),
+      earningsFor: async () => ({ rules: { revision: 18, rules: [] }, draw: [] }),
+      forWeek: async date => oldRate === null ? null : ({ week: date, silverToGold: date === week ? 0.2 : oldRate, revision: 18, rules: { rules: [] } }),
       currentWeek: () => week,
       closeMs: date => Date.parse(date) + 7 * 86400000 - 1800000,
     }),
@@ -54,4 +56,16 @@ it('projects only incremental credit after an old close and includes a missing c
   expect((await fixture({ kid: history }, 1/3)).postings).toEqual([delta, current]);
   expect((await fixture({ kid: history.filter(row => row !== credit) }, 1/3)).postings)
     .toEqual([expect.objectContaining({ ref, creditMicros: 333333 }), delta, current]);
+});
+
+it('previews the missing legacy Gold credit at its recorded rate and skips a completed pair', async () => {
+  const ref = 'close:kid:' + week;
+  const debit = { kind: 'convert', ref, currency: 'silver', delta: -10, source: 'week-close',
+    meta: { weekId: week, got: 1, rate: 0.1, from: 'silver', to: 'gold' } };
+  const history = [payout(10, week), debit, payout(4, week)];
+  expect((await fixture({ kid: history }, null)).postings).toEqual([
+    { ref, week, beneficiary: 'kid', source: 'silver', rate: 0.1, debit: 10, creditMicros: 1000000 },
+  ]);
+  history.push({ ...debit, currency: 'gold', delta: 1, ref: ref + ':gold' });
+  expect((await fixture({ kid: history }, null)).postings).toEqual([]);
 });

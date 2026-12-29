@@ -15,7 +15,7 @@ import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index
 import { shortId } from '#system/utils/id.mjs';
 import { studyDayForInstant } from "../../../../learning/school/server/domain-study-day.mjs";
 
-import { weeklyCredit, weeklySilver } from './settlementPlan.mjs';
+import { isConversionRate, repairFigures, weeklyCredit, weeklySilver } from './settlementPlan.mjs';
 
 const STALE_SESSION_MS = 5 * 60 * 1000; // no settle for 5 min → session considered dead
 // How long after the purchase the server still believes a "played under a
@@ -28,28 +28,6 @@ const isPlayedMs = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
 // `amount` at `rate` in `to`: exact for gold and pearls (fractional), floored whole coins otherwise (domain/coins.mjs).
 export { convertedAmount };
-
-const isRate = (rate) => typeof rate === 'number' && Number.isFinite(rate) && rate > 0;
-
-/**
- * What a lone first half of a conversion says the pair is, checked: a
- * negative delta, `meta.from` matching, a real `meta.to`, a positive rate
- * and a `got` valid in `meta.to` (whole, or fractional for gold) no more than
- * that rate gives. Anything else is refused,
- * since repairing from it would mint coins nobody can account for.
- */
-function repairFigures(fromHalf, from, ref, maxCredit = null) {
-  const m = fromHalf.meta;
-  const refuse = (why) => { throw new ValidationError(`convert ${ref}: cannot repair, ${why}`, { code: 'BAD_CONVERT_HALF' }); };
-  if (!isCoinAmount(from, -fromHalf.delta)) refuse(`the ${from} half has delta ${fromHalf.delta}`);
-  if (m == null || typeof m !== 'object') refuse('the first half has no meta');
-  if (m.from !== from) refuse(`meta.from is ${m.from}, not ${from}`);
-  if (!CURRENCIES.includes(m.to) || m.to === from) refuse(`meta.to is ${m.to}`);
-  if (!isRate(m.rate)) refuse(`meta.rate is ${m.rate}`);
-  const spent = -fromHalf.delta;
-  if (!isCoinAmount(m.to, m.got) || quantize(m.to, m.got) > (maxCredit ?? convertedAmount(spent, m.rate, m.to))) refuse(`meta.got is ${m.got}`);
-  return { to: m.to, rate: m.rate, spent, got: m.got };
-}
 
 export class EconomyService {
   #ds; #configProjection; #logger; #clock; #newTransactionId; #newSessionId; #timezone; #boundaryHour; #events;
@@ -421,7 +399,7 @@ export class EconomyService {
     if (!CURRENCIES.includes(from) || !CURRENCIES.includes(to) || from === to) {
       throw new ValidationError(`convert needs two different currencies, got ${from} → ${to}`);
     }
-    if (!isRate(rate)) throw new ValidationError(`convert rate must be a positive number, got ${rate}`);
+    if (!isConversionRate(rate)) throw new ValidationError(`convert rate must be a positive number, got ${rate}`);
     if (typeof ref !== 'string' || !ref.trim()) throw new ValidationError('convert ref is required');
     const postPair = async (ref) => {
       const txns = this.#ds.readAllTransactions(userId, { strict: true });

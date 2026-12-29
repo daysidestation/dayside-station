@@ -1,6 +1,29 @@
-import { foldBalances, isPayoutEntry } from '../domain/entities/Transaction.mjs';
-import { toUnits, fromUnits } from '../domain/coins.mjs';
+import { ValidationError } from '#domains/core/errors/index.mjs';
+import { CURRENCIES, foldBalances, isPayoutEntry } from '../domain/entities/Transaction.mjs';
+import { convertedAmount, isCoinAmount, quantize, toUnits, fromUnits } from '../domain/coins.mjs';
 import { validGold } from '../../portable/gemPrizes.mjs';
+
+export const isConversionRate = (rate) => typeof rate === 'number' && Number.isFinite(rate) && rate > 0;
+
+/**
+ * What a lone first half of a conversion says the pair is, checked: a
+ * negative delta, `meta.from` matching, a real `meta.to`, a positive rate
+ * and a `got` valid in `meta.to` (whole, or fractional for gold) no more than
+ * that rate gives. Anything else is refused,
+ * since repairing from it would mint coins nobody can account for.
+ */
+export function repairFigures(fromHalf, from, ref, maxCredit = null) {
+  const m = fromHalf.meta;
+  const refuse = (why) => { throw new ValidationError(`convert ${ref}: cannot repair, ${why}`, { code: 'BAD_CONVERT_HALF' }); };
+  if (!isCoinAmount(from, -fromHalf.delta)) refuse(`the ${from} half has delta ${fromHalf.delta}`);
+  if (m == null || typeof m !== 'object') refuse('the first half has no meta');
+  if (m.from !== from) refuse(`meta.from is ${m.from}, not ${from}`);
+  if (!CURRENCIES.includes(m.to) || m.to === from) refuse(`meta.to is ${m.to}`);
+  if (!isConversionRate(m.rate)) refuse(`meta.rate is ${m.rate}`);
+  const spent = -fromHalf.delta;
+  if (!isCoinAmount(m.to, m.got) || quantize(m.to, m.got) > (maxCredit ?? convertedAmount(spent, m.rate, m.to))) refuse(`meta.got is ${m.got}`);
+  return { to: m.to, rate: m.rate, spent, got: m.got };
+}
 
 export function closeRef(learnerId, weekId) {
   return `close:${learnerId}:${weekId}`;
@@ -127,8 +150,14 @@ export function projectCloseSilver(id, history, schedule, { historical = false, 
     const { week, silverToGold: rate } = terms;
     const base = closeRef(id, week);
     if (legacy) {
-      if (txns.some(t => t.kind === 'convert' && t.ref === base)) continue;
-      return settlementPlan(terms, [], [], { [id]: foldBalances(txns).silver });
+      const debit = txns.find(t => t.kind === 'convert' && t.ref === base && (t.currency ?? 'silver') === 'silver');
+      if (!debit) return settlementPlan(terms, [], [], { [id]: foldBalances(txns).silver });
+      // Legacy closes are one pair per week. Later Silver waits for next
+      // week, even if the first credit still needs repair.
+      const original = repairFigures(debit, 'silver', base);
+      if (original.to !== 'gold' || txns.some(t => t.kind === 'convert' && t.ref === base + ':gold' && t.currency === 'gold')) return [];
+      return [{ ref: base, source: 'silver', beneficiary: id, week, rate: original.rate,
+        debit: original.spent, creditMicros: toUnits(original.got) }];
     }
     let pending = weeklySilver(txns, terms, cutoff, base);
     if (historical && terms === schedule.at(-1).terms) {
