@@ -13,15 +13,16 @@
  *
  *   1. TV power off (`tvState.isOn()`, a thin wrap of `TVControlAdapter` /
  *      the HA `binary_sensor.living_room_tv_state` sensor) → idle.
- *   2. Power on AND `playback.playingRecently()` (recent `playback.log`
- *      frames) → active (occupant always null — the living room never
- *      knows WHO is watching).
- *   3. Power on with no recent frames → idle (paused/menu is idle — the
- *      same deploy-gate semantics: a paused tab does not block).
+ *   2. Power on AND `playback.playingRecently()` → active (occupant always
+ *      null: the living room never knows WHO is watching). The tracker is
+ *      scoped to this TV's device id, so playback on another screen, or a
+ *      progress event with no screen identity, never counts.
+ *   3. Power on with no recent activity from this TV → idle (paused/menu is
+ *      idle, the same deploy-gate semantics: a paused tab does not block).
  *
- * `tvState.isOn()` throwing → unknown (fail closed) — an unreachable power
- * sensor must not be read as either "definitely off" (would clobber) or
- * "definitely on" (would page an admin for nothing).
+ * `tvState.isOn()` or `playback.playingRecently()` throwing → unknown (fail
+ * closed). An unreadable sensor must not be read as either "definitely off"
+ * (would clobber) or "definitely on" (would page an admin for nothing).
  */
 export class LivingroomTvSurface {
   #wakeAndLoad;
@@ -68,7 +69,13 @@ export class LivingroomTvSurface {
       return { state: 'unknown', occupantId: null };
     }
     if (!isOn) return { state: 'idle', occupantId: null };
-    const playingRecently = this.#playback ? Boolean(this.#playback.playingRecently()) : false;
+    let playingRecently;
+    try {
+      playingRecently = this.#playback ? Boolean(this.#playback.playingRecently()) : false;
+    } catch (err) {
+      this.#logger.warn?.('donow.livingroom-tv.occupancy-failed', { error: err?.message || String(err) });
+      return { state: 'unknown', occupantId: null };
+    }
     return { state: playingRecently ? 'active' : 'idle', occupantId: null };
   }
 

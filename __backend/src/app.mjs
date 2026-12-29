@@ -3818,6 +3818,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       wakeAndLoadService,
       playbackHubContainer,
       schoolService,
+      // Per-device "is this screen playing": the living-room TV's occupancy.
+      screenActivity: screenContentTracker,
       notificationService: notificationStack.notificationService,
       resolveApprover: recipientForNotifyService,
       logger: donowLogger,
