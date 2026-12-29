@@ -20,7 +20,9 @@ export const SWEEP = Object.freeze({ from: 1500, to: 340, step: 10 });
  * taken; `screen-playing` has one screen playing a film. `signed-out-reversed`
  * loads the done-rule pages with the answers arriving in the opposite order
  * (`latencyFor` in the fixture), so a layout that only holds still under one
- * order is caught.
+ * order is caught. `signed-in-reversed` does the same signed in, with a lesson
+ * open on one screen: that is known only from the screen's activities, which
+ * arrive after every screen's state.
  */
 export const CONDITION_SETS = Object.freeze([
   { id: 'signed-out', signedIn: false, firstUseCard: false, playing: false, sweep: true },
@@ -28,6 +30,7 @@ export const CONDITION_SETS = Object.freeze([
   { id: 'as-audited', signedIn: false, firstUseCard: true, playing: false, sweep: false },
   { id: 'screen-playing', signedIn: true, firstUseCard: false, playing: true, sweep: false },
   { id: 'signed-out-reversed', signedIn: false, firstUseCard: false, playing: false, sweep: false, answerOrder: 'reversed', pages: ['devices', 'home', 'browse-root'] },
+  { id: 'signed-in-reversed', signedIn: true, firstUseCard: false, playing: false, inUse: true, sweep: false, answerOrder: 'reversed', pages: ['devices', 'home', 'browse-root'] },
 ]);
 
 /** The pages one condition set loads: all of them unless it names its own. */

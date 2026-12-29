@@ -10,7 +10,7 @@ export const EXIT = Object.freeze({ pass: 0, overLimit: 1, harnessBroke: 2 });
 
 /** The pages and condition sets the done rule names. */
 const DONE_RULE_PAGES = new Set(['devices', 'home', 'browse-root', 'browse-library']);
-const DONE_RULE_SETS = new Set(['signed-out', 'signed-in', 'signed-out-reversed']);
+const DONE_RULE_SETS = new Set(['signed-out', 'signed-in', 'signed-out-reversed', 'signed-in-reversed']);
 /** The "lost touch with the house" warning drawn on a load whose connection was never lost. */
 export const falseLostTouch = (row) => row.lostTouch?.seen === true && row.connectionLost !== true;
 const inDoneRule = (row) => DONE_RULE_PAGES.has(row.page) && DONE_RULE_SETS.has(row.set);

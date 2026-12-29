@@ -93,7 +93,7 @@ export function playingFrame(deviceId = 'den-tv') {
     snapshot: {
       sessionId: deviceId, state: 'playing', position: 620, currentItem: STATE_ITEM,
       queue: { items: [STATE_ITEM], currentIndex: 0, upNextCount: 0 },
-      config: { shuffle: false, repeat: 'off', volume: 50, playbackRate: 1 },
+      config: { shader: null, shuffle: false, repeat: 'off', volume: 50, playbackRate: 1 },
       meta: { ownerId: deviceId, updatedAt: ts, playbackOwner: {
         ownerInstanceId: deviceId, playbackRevision: 1, queueRevision: 1, sessionId: deviceId,
         contentId: STATE_ITEM.contentId, queueItemId: STATE_ITEM.queueItemId,
@@ -102,19 +102,29 @@ export function playingFrame(deviceId = 'den-tv') {
   };
 }
 
+/** The frame of a screen that is on and plays nothing. */
+export function idleFrame(deviceId) {
+  const { snapshot, ...frame } = playingFrame(deviceId);
+  const playbackOwner = { ...snapshot.meta.playbackOwner, contentId: null, queueItemId: null };
+  return { ...frame, snapshot: {
+    ...snapshot, state: 'idle', position: 0, currentItem: null,
+    queue: { items: [], currentIndex: -1, upNextCount: 0 }, meta: { ...snapshot.meta, playbackOwner },
+  } };
+}
+
 /**
  * What the station sends back for one message from the page: for a subscribe
  * that names screens' states, the last report of each screen that has one,
  * then the message that says it has finished (`subscribeClient` in
  * WebSocketEventBus.mjs).
  */
-export function subscribeReplies(message, { playing }) {
+export function subscribeReplies(message, { playing, inUse = false }) {
   if (message?.type !== 'bus_command' || message.action !== 'subscribe') return [];
   const topics = (message.topics ?? []).filter((topic) => topic.startsWith('device-state:'));
   if (!topics.length) return [];
-  const reported = playing ? topics.filter((topic) => topic === 'device-state:den-tv') : [];
+  const reports = { ...(playing && { 'device-state:den-tv': playingFrame() }), ...(inUse && { 'device-state:hall-tablet': idleFrame('hall-tablet') }) };
   return [
-    ...reported.map(() => ({ ...playingFrame(), reason: 'initial', ageMs: 0 })),
+    ...topics.filter((topic) => reports[topic]).map((topic) => ({ ...reports[topic], reason: 'initial', ageMs: 0 })),
     buildDeviceStateReplayComplete({ topics }),
   ];
 }
@@ -128,7 +138,7 @@ export function subscribeReplies(message, { playing }) {
 export const LATENCY_MS = Object.freeze({
   shell: 40, config: 120, screens: 180, devices: 220, carryOn: 300, list: 300, info: 260,
   suggestions: 360, history: 400, picks: 450, occasions: 500, recent: 650, other: 150, 'known-empty': 150, art: 600,
-  socket: 300, replay: 50, screenReport: 400, houseGoesAway: 1500,
+  activity: 80, lateActivity: 350, activityHold: 5000, socket: 300, replay: 50, screenReport: 400, houseGoesAway: 1500,
 });
 
 // The reads whose order can differ from one house, or one evening, to the next.
@@ -137,20 +147,47 @@ const DATA_SPAN = Math.min(...DATA_PACES.map((pace) => LATENCY_MS[pace])) + Math
 
 /**
  * How long one answer takes under an arrival order. `reversed` mirrors the
- * data reads: the first to arrive becomes the last. The page's own start, its
- * pictures and its socket keep their time.
+ * data reads: the first to arrive becomes the last. What each screen is in use
+ * for is read in two steps, three screens at a time, so it is late by a time of
+ * its own: after the screens' states, inside the time the page gives it. The
+ * page's own start, its pictures and its socket keep their time.
  * @param {string} pace @param {'planned'|'reversed'} [order]
  */
 export function latencyFor(pace, order = 'planned') {
+  if (pace === 'activity' && order === 'reversed') return LATENCY_MS.lateActivity;
   return order === 'reversed' && DATA_PACES.includes(pace) ? DATA_SPAN - LATENCY_MS[pace] : LATENCY_MS[pace];
 }
 
+const ACTIVITY_REVISION = 7;
+// Something is on that is no playback, so it shows only in this read and never in the screen's state.
+const LESSON = { id: 'learning.session', schema: 'learning.session', version: 1, label: 'Fractions', primary: true, payload: { courseId: 'fractions', phase: 'lesson' } };
+
 /**
- * The household's answer to one read, as [how long it takes, the body], or
- * null when it has no case for the read. Never an empty answer by default: a
+ * What one screen is in use for, as `GET /device/:id/activities` answers
+ * (`readActivities` in the device router): 401 when nobody is signed in; the
+ * summary, then its rows, of one revision; and a read that names the revision
+ * it already has is held until it changes, five seconds at most.
+ */
+function activityAnswer(deviceId, query, { signedIn, playing, inUse }) {
+  if (!signedIn) return ['activity', null, 401];
+  const now = Date.now();
+  const on = {
+    'den-tv': playing && { id: 'media.playback', schema: 'media.playback', version: 1, label: FILM.title, primary: true, payload: playingFrame().snapshot },
+    'hall-tablet': inUse && LESSON,
+  }[deviceId];
+  const page = {
+    version: 1, deviceId, revision: ACTIVITY_REVISION, observedAt: now, lastContactAt: now, status: {},
+    activities: on ? [on] : [],
+  };
+  return [query.get('since') === String(ACTIVITY_REVISION) ? 'activityHold' : 'activity', page];
+}
+
+/**
+ * The household's answer to one read, as [how long it takes, the body, the
+ * status when it is not 200], or null when it has no case for the read. Never an empty answer by default: a
  * read the page renamed must be noticed, not fed nothing.
  */
-export function answerFor(pathname, search, { signedIn, playing }) {
+export function answerFor(pathname, search, { signedIn, playing, inUse = false }) {
   const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
   if (path === 'auth/context') {
     return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
@@ -219,7 +256,9 @@ export function answerFor(pathname, search, { signedIn, playing }) {
   if (path === 'media/screens/den-tv/played-earlier') return ['other', { deviceId: 'fleet:den-tv', items: [{ ...FILM, startedAt: hoursAgo(3) }] }];
   // Read per screen; this household has nothing to say in any of them.
   if (/^media\/screens\/[^/]+\/played-earlier$/.test(path)) return ['other', { items: [] }];
-  if (/^device\/[^/]+\/(activities|start-status)$/.test(path)) return ['known-empty', {}];
+  if (/^device\/[^/]+\/start-status$/.test(path)) return ['known-empty', {}];
+  const activities = /^device\/([^/]+)\/activities$/.exec(path);
+  if (activities) return activityAnswer(activities[1], new URLSearchParams(search), { signedIn, playing, inUse });
   return null;
 }
 
@@ -242,7 +281,7 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/activities$/, /^POST media\/scree
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
@@ -310,9 +349,9 @@ export async function serveHousehold(page, origin, conditions) {
     }
     const answer = answerFor(pathname, search, conditions);
     if (!answer) return refuse();
-    const [pace, json] = answer;
+    const [pace, json, status = 200] = answer;
     await wait(latencyFor(pace, conditions.answerOrder));
-    const sent = await inTurn(() => route.fulfill({ json })).then(() => true, () => false /* the page moved on before the answer */);
+    const sent = await inTurn(() => (status === 200 ? route.fulfill({ json }) : route.fulfill({ status, body: '' }))).then(() => true, () => false /* the page moved on before the answer */);
     if (sent) delivered.answered.add(path);
     if (sent && path === 'auth/context') delivered.signedIn = json.browserAccess?.signedIn === true;
   });

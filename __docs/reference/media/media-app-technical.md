@@ -4679,9 +4679,10 @@ row's verdict says `lost touch`, and the summary and the done rule count it.
 | `as-audited` | no | showing | no |
 | `screen-playing` | yes | answered | one screen plays a film |
 | `signed-out-reversed` | no | answered | no |
+| `signed-in-reversed` | yes | answered | no, but a lesson is open on one screen |
 
-`signed-out-reversed` loads Devices, Home and Browse root only, with the data
-answers arriving in the opposite order (13.5). Its rows say `reversed` under
+The two reversed sets load Devices, Home and Browse root only, with the data
+answers arriving in the opposite order (13.5). Their rows say `reversed` under
 "Answer order" and count in the done rule.
 
 ### 13.2 The ragged-art rules
@@ -4723,7 +4724,9 @@ item (Favourites) and one with none (today's picks); eight screens. Answers
 arrive after fixed, staggered delays, pictures after 600 ms, and the live socket
 opens 300 ms after the page first draws, as it does over a network. It answers a
 subscribe as the station does: the last report of each screen that has one, then
-`device-state:replay-complete`. A request
+`device-state:replay-complete`. A screen's activities are answered as the device
+router does: 401 signed out; signed in, the summary and then its rows, and a
+read that names the revision it has is held for five seconds. A request
 the fixture has no case for gets a 404, is listed in the results and breaks
 the run (exit 2): the fixture has to be taught the new read before anything is
 measured with it.
@@ -4777,10 +4780,12 @@ rules:
   the sum of every shift in the load, which does not depend on timing.
 
 **Arrival order.** The fixed delays give one order of answers. The
-`signed-out-reversed` set mirrors the data reads (`latencyFor`): the search
+reversed sets mirror the data reads (`latencyFor`): the search
 scopes and the screens, first in the planned order, arrive last, and recently
 added and Occasions arrive first. The page's start, its pictures and its socket
-keep their time. So each done-rule page is measured with a given answer early
+keep their time. Each screen's activities arrive after the screens' states in
+that order, which is when a page that did not wait for them would move the
+screen in use. So each done-rule page is measured with a given answer early
 and with it late.
 
 What this still cannot see: two orders are not every order, and because each

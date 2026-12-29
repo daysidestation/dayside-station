@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CASES, LATENCY_MS, LONG_TITLE, PAGES, answerFor, artBody, latencyFor, subscribeReplies } from './worstCaseHousehold.fixture.mjs';
+import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
+import { validateSessionSnapshot } from '../../../../../shared/contracts/media/shapes.mjs';
+import { CASES, LATENCY_MS, LONG_TITLE, PAGES, answerFor, artBody, idleFrame, latencyFor, playingFrame, subscribeReplies } from './worstCaseHousehold.fixture.mjs';
 import { CONDITION_SETS, CONTROLS, EXPECTED, VIEWPORTS, pagesFor } from './plan.mjs';
 
 describe('the sample household', () => {
@@ -70,11 +72,41 @@ describe('the sample household', () => {
     for (const pace of ['shell', 'art', 'socket', 'screenReport']) expect(latencyFor(pace, 'reversed')).toBe(LATENCY_MS[pace]);
   });
 
+  it('reports screens in the shape the station accepts', () => {
+    for (const frame of [playingFrame(), idleFrame('hall-tablet')]) expect(validateSessionSnapshot(frame.snapshot).errors).toEqual([]);
+  });
+
+  it('answers what a screen is in use for as the station does', () => {
+    const read = (search, conditions) => answerFor('/api/v1/device/hall-tablet/activities', `?version=1${search}`, { signedIn: true, playing: false, ...conditions });
+    expect(read('', { signedIn: false })).toEqual(['activity', null, 401]);
+    const [pace, summary] = read('', { inUse: true });
+    expect(pace).toBe('activity');
+    expect(readSnapshot(summary).activities.map((row) => row.schema)).toEqual(['learning.session']);
+    expect(read(`&view=detail&revision=${summary.revision}`, { inUse: true })[1].revision).toBe(summary.revision);
+    // Nothing has changed since: the read is held.
+    expect(read(`&since=${summary.revision}`, { inUse: true })[0]).toBe('activityHold');
+    expect(readSnapshot(read('')[1]).activities).toEqual([]);
+    // A screen that plays says so here as well, in a form the page accepts.
+    const film = readSnapshot(answerFor('/api/v1/device/den-tv/activities', '?version=1', { signedIn: true, playing: true })[1]).activities;
+    expect(film.map((row) => [row.schema, row.payload.currentItem?.title])).toEqual([['media.playback', 'The Paper Kite']]);
+    // The screen with the lesson reports itself on and idle: only this read says what it is in use for.
+    expect(subscribeReplies({ type: 'bus_command', action: 'subscribe', topics: ['device-state:hall-tablet'] }, { inUse: true })[0])
+      .toMatchObject({ topic: 'device-state:hall-tablet', snapshot: { state: 'idle', currentItem: null } });
+    // Late means after the screens' states, in the order that looks for it.
+    expect(latencyFor('activity', 'reversed')).toBeGreaterThan(LATENCY_MS.replay);
+  });
+
+  it('measures the done-rule pages signed in, with a screen in use, under the reversed order', () => {
+    const reversed = CONDITION_SETS.find((set) => set.id === 'signed-in-reversed');
+    expect(reversed).toMatchObject({ signedIn: true, inUse: true, playing: false, answerOrder: 'reversed' });
+    expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'home', 'browse-root']);
+  });
+
   it('measures the done-rule pages signed out under the reversed order as well', () => {
     const reversed = CONDITION_SETS.find((set) => set.id === 'signed-out-reversed');
     expect(reversed).toMatchObject({ signedIn: false, firstUseCard: false, playing: false, answerOrder: 'reversed', sweep: false });
     expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'home', 'browse-root']);
     expect(pagesFor(CONDITION_SETS[0])).toHaveLength(PAGES.length);
-    expect(EXPECTED.rows).toBe((4 * PAGES.length + 3) * VIEWPORTS.length);
+    expect(EXPECTED.rows).toBe((4 * PAGES.length + 6) * VIEWPORTS.length);
   });
 });
