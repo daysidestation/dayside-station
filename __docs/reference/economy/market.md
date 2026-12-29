@@ -314,7 +314,8 @@ A parent's grant is unlimited ("family time", `POST …/parent/grants`).
   When the arcade meter sees a game start there, `MarketArcadeGrants` opens the
   grant; the arcade's `EnforceArcadeGameBudget` keeps doing what it did — the
   countdown film, the spoken warnings at the market's rungs, the adb stop — with
-  the grant's ceiling from the market. A game switch continues the same sitting.
+  the grant's ceiling from the market. A game switch continues the same sitting
+  (see Sessions on a sitting, below).
   Unpaid play on an enforced device follows `market.arcade.unpaid`
   (`stop`, the fallback, or `allow`). Enforcement itself stays behind
   `games.yml arcade_sessions.mode: enabled`. With it on, **launching** is gated
@@ -330,6 +331,53 @@ A parent's grant is unlimited ("family time", `POST …/parent/grants`).
   down every second, warnings show and are spoken, and at zero the game saves
   what it can and stops. No prepaid time: "No game time left. Buy some at the
   Bank."
+
+### Sessions on a sitting
+
+The arcade reports each session's own cumulative played time. A paid sitting
+can span several sessions, so the grant keeps, per session, the offset that
+turns the session's figure into the sitting's: `grant.sessions[<sessionId>] =
+{ offsetMs, at }`, written by `MarketService.sessionOffsetFor` and read by
+`MarketArcadeGrants` on every report. Nothing about it lives in server memory,
+so a restart reads the same offset and the next sample charges only the
+increase: a sitting at 60,000 ms whose session then reports 61,000 ms stands at
+61,000 ms.
+
+| The session is | Offset |
+|---|---|
+| already in `grant.sessions` | the stored one |
+| the session the grant was opened for (`sessionRef`) | 0 |
+| any other session (a switch to another game) | the sitting's total so far |
+| met by a grant stored before offsets were kept, and not its `sessionRef` | the sitting's total less the session's own play, never below 0: the session is taken up at the total, so play it may already have reported is not counted twice (`economy.arcade.session-adopted`, warn; the row carries `adopted: true`) |
+
+The same report twice charges once (played time only ever rises to the
+reported figure). A session that ends finds its grant by the stored offset or
+`sessionRef`, also after a restart. A self-metered or unlimited grant gets no
+offsets and no reports from the arcade.
+
+Piano game time is a different book in a different unit: seconds of the
+household study day in the Piano game budget. It is never converted into
+Arcade milliseconds and never drawn from a market grant.
+
+### Who answers for a session's time
+
+The arcade asks one grants port, `CompositeArcadeGameTimeGrants` (in the
+arcade's adapters), which asks the market first and the arcade's own grant
+ledger only when the market abstains.
+
+| `MarketArcadeGrants.forSession` | Means | Local ledger asked |
+|---|---|---|
+| `null` | abstains: the market config is invalid, the market is not `live`, or the session is unpaid and `market.arcade.unpaid: allow` | yes |
+| `{ grantedMs: 0, grantRef: 'unpaid' }` | no paid time on this device (`unpaid: stop`): the game is stopped | no |
+| `{ grantedMs: null }` | unlimited: an admin, family time, or a self-metered grant | no |
+| `{ grantedMs: <ms> }` | the sitting's ceiling for this session | no |
+| throws (the market store cannot be read, a report is refused) | a failure, not abstention: the arcade skips this check (`arcade.budget.grant_unavailable`) and asks again on the next one | no |
+
+An invalid market config and a failing market are different on purpose. An
+invalid config means the market is not selling, so the household's local
+grants apply. A failure means the market may hold a paid sitting it could not
+read, so local time must not stand in for it and nothing is stopped on that
+check.
 
 ## Policies
 
