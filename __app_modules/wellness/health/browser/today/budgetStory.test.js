@@ -137,7 +137,7 @@ describe('budgetStory — a plan capped at break even', () => {
   });
 
   it('judge: no workout tier, no workout mentioned', () => {
-    expect(say(budgetStory(cappedTop(1300), past))).toEqual({
+    expect(say(budgetStory(cappedTop(1300, { zone: 'declared', declared: 'done' }), past))).toEqual({
       job: 'judge', value: null, text: 'On plan', sub: 'ended 100 under break even',
     });
   });
@@ -230,5 +230,55 @@ describe('budgetStory — shared assessment parity', () => {
   it('keeps omitted dates live unless an explicit closure finishes the day', () => {
     expect(budgetStory(budget(1300)).job).toBe('afford');
     expect(budgetStory(budget(1300, 0, { declared: 'done' })).job).toBe('judge');
+  });
+});
+
+describe('budgetStory: an unknown day gets no verdict (J14-A)', () => {
+  const closed = (food, extra = {}) => ({ food, range: { floor: 1200, top: 1800 }, zone: 'over', declared: 'done', ...extra });
+
+  it('missing exercise: food over the base plan is not a missed plan', () => {
+    for (const exercise of [undefined, null, Number.NaN]) {
+      const input = closed(1900, { exercise });
+      expect(assessBudgetDay(input, past)).toMatchObject({ net: null, planState: 'unknown' });
+      expect(say(budgetStory(input, past))).toEqual({
+        job: 'judge', value: null, text: 'Exercise unavailable', sub: '1,900 eaten · no verdict',
+      });
+    }
+  });
+
+  it('an explicit zero is a known burn and still gets a verdict', () => {
+    expect(budgetStory(closed(1900, { exercise: 0 }), past).text).toBe('Missed plan by 100');
+  });
+
+  it('missing food is not an empty log', () => {
+    expect(say(budgetStory(closed(undefined, { exercise: 0, zone: 'declared' }), past))).toEqual({
+      job: 'judge', value: null, text: 'Food total unavailable', sub: 'no verdict',
+    });
+  });
+
+  it('missing exercise on a live day says neither what is free nor what is over', () => {
+    const input = closed(1900, { declared: null });
+    expect(say(budgetStory(input, { ...live, baseline: closed(1500, { declared: null }) }))).toEqual({
+      job: 'trust', value: null, text: 'Exercise unavailable', sub: '1,900 eaten · no verdict',
+    });
+  });
+
+  it('a day whose logging floor is unknown gets no verdict', () => {
+    expect(budgetStory({ food: 1900, exercise: 0, range: { top: 1800 }, zone: 'over', declared: null }, past))
+      .toMatchObject({ text: 'No verdict', sub: '1,900 eaten' });
+  });
+
+  it('reconstructed protein leaves the calorie verdict alone', () => {
+    const input = closed(1900, { exercise: 0, macros: { protein: 90 } });
+    expect(assessBudgetDay(input, { ...past, provenance: 'reconstructed' })).toMatchObject({ proteinKnown: false, planState: 'over' });
+    expect(budgetStory(input, past).text).toBe('Missed plan by 100');
+  });
+
+  it('a fraction over the plan is judged before rounding and never reads as zero', () => {
+    const input = closed(1800.4, { exercise: 0 });
+    expect(assessBudgetDay(input, past).planState).toBe('over');
+    expect(budgetStory(input, past).text).toBe('Missed plan by less than 1');
+    expect(budgetStory(closed(1799.6, { exercise: 0, maintenance: 1800, zone: 'in-range' }), past))
+      .toMatchObject({ text: 'On plan', sub: 'ended less than 1 under break even' });
   });
 });

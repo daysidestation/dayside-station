@@ -10,6 +10,9 @@ it('counts exercise once and distinguishes open from final', () => {
   expect(read({range:{floor:1200,top:2400},food:2300})).toMatchObject({goalLeft:0,toEven:0,signed:0,tone:'neutral'})
   expect(read({maintenance:null}).signed).toBeNull()
   expect(read({error:'NO_WEIGHT_DATA'}).state).toBe('gap')
+  // Unknown exercise is not zero burned: no goal position and no balance (J14-A).
+  expect(read({exercise:undefined})).toMatchObject({state:'gap',goalLeft:null,toEven:null,signed:null})
+  expect(read({exercise:0})).toMatchObject({goalLeft:150,toEven:550,signed:-550})
   const low = {food:0,complete:false,zone:'incomplete',loggingStatus:'unlogged'}
   expect(read(low)).toMatchObject({state:'incomplete',signed:null})
   expect(read({...low,complete:true,declared:'fasting'})).toMatchObject({state:'fasting',signed:-2300})
@@ -21,7 +24,7 @@ it('counts exercise once and distinguishes open from final', () => {
 const today = '2026-12-26'
 const read = patch => dailyBalance({
   date: '2026-12-25', range: { floor: 1200, top: 1600 },
-  maintenance: 2000, food: 1800, complete: true, zone: 'over', ...patch,
+  maintenance: 2000, food: 1800, exercise: 0, complete: true, zone: 'over', ...patch,
 }, today)
 
 it('keeps today open even after skipping a meal until the day is closed', () => {

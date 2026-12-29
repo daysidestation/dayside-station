@@ -29,7 +29,7 @@ const today = '2026-12-31';
 const budget = { range: { floor: 1200, top: 1210 }, exercise: 100, maintenance: 1220,
   food: 1250, zone: 'in-range', complete: true, budget: 1210 };
 const days = [500, 4100, 1200, 1500].map((food, index) => ({
-  date: '2026-12-' + (28 + index), food, maintenance: 2500, complete: true, declared: 'done', range: budget.range,
+  date: '2026-12-' + (28 + index), food, exercise: 0, maintenance: 2500, complete: true, declared: 'done', range: budget.range,
 }));
 const chart = renderToStaticMarkup(h(MantineProvider, null, h(DailyBalanceChart, { days, today })));
 const diary = renderToStaticMarkup(h(MantineProvider, null,

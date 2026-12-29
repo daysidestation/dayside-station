@@ -255,3 +255,29 @@ describe('EquationStrip — goal position and energy balance', () => {
     expect(screen.queryByTestId('budget-sub')).toBeNull();
   });
 });
+
+describe('EquationStrip: exercise unknown (J14-A)', () => {
+  const closed = { range: { floor: 1200, top: 1800 }, maintenance: 1850, food: 1900, zone: 'over', declared: 'done', complete: true, remaining: 100, status: 'over' };
+
+  it('a finished day shows what was eaten and no verdict anywhere on the card', () => {
+    const { container } = strip({ budget: closed });
+    expect(screen.getByTestId('budget-headline')).toHaveTextContent('Estimated balance unavailable');
+    expect(screen.getByTestId('budget-sub')).toHaveTextContent('Exercise unavailable: no goal verdict');
+    expect(screen.getByTestId('budget-terms')).toHaveTextContent('1,900 eaten');
+    expect(container.textContent).not.toMatch(/over goal|missed plan|surplus/i);
+    expect(screen.getByTestId('budget-ruler')).toHaveAttribute('data-budget-tone', 'unknown');
+    expect(screen.getByRole('table', { name: 'Calorie accounting' })).toHaveTextContent(/Adjusted ceilingUnavailable.*ExerciseUnavailable.*Estimated expenditureUnavailable/);
+  });
+
+  it('a live day marks both allowances unavailable', () => {
+    strip({ date: '2026-09-23', budget: { ...closed, declared: null } });
+    expect(screen.getByRole('group', { name: 'Daily allowances' }))
+      .toHaveTextContent(/Goal unavailable.*Estimated break-even unavailable/);
+  });
+
+  it('an explicit zero keeps its verdict', () => {
+    strip({ budget: { ...closed, exercise: 0 } });
+    expect(screen.getByTestId('budget-headline')).toHaveTextContent('50 kcal Estimated surplus');
+    expect(screen.getByTestId('budget-sub')).toHaveTextContent('100 kcal over goal range');
+  });
+});

@@ -5,6 +5,11 @@ import { zoneFor } from './budgetZone.mjs';
 
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
 
+/** Whether the day's burn is a known number. Zero is known; missing is not. */
+export function isExerciseKnown(budget) {
+  return finite(budget?.exercise);
+}
+
 /** A skipped meal can complete a log, but only a day closure finishes today. */
 export function isFinishedDay({ date, today, declared } = {}) {
   return Boolean(date && today && date < today) || declared === 'done' || declared === 'fasting';
@@ -33,7 +38,7 @@ export function assessBudgetDay(budget, { date = null, today = null, provenance 
   const lines = budgetLines(budget);
   const position = zoneFor(budget);
   const foodKnown = finite(budget.food);
-  const exerciseKnown = finite(budget.exercise);
+  const exerciseKnown = isExerciseKnown(budget);
   const floorKnown = finite(budget.range?.floor);
   const topKnown = finite(budget.range?.top);
   const closed = budget.declared === 'done' || budget.declared === 'fasting';
@@ -42,7 +47,7 @@ export function assessBudgetDay(budget, { date = null, today = null, provenance 
   result.exercise = exerciseKnown ? lines.exercise : null;
   result.net = foodKnown && exerciseKnown ? position.net : null;
   result.floorFood = floorKnown ? lines.floor : null;
-  // Missing exercise must not silently cap a known base plan using a zero burn.
+  // Missing exercise must not cap a known base plan using a zero burn.
   result.basePlan = topKnown ? (exerciseKnown || lines.even == null ? lines.top : budget.range.top) : null;
   result.planFood = topKnown && exerciseKnown ? lines.ceiling : null;
   result.breakEvenFood = exerciseKnown ? lines.even : null;

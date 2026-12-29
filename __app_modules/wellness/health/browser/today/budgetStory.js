@@ -7,6 +7,8 @@
 //   contain  live, past the plan — how far to break even
 //   judge    finished (past date, or closed done/fasted) — the verdict
 //
+// Food or exercise the day does not know is said so, with no number to judge by.
+//
 // One vocabulary everywhere: free, workout, deficit, to break even, over plan.
 // Pure: the card, its tests and the drag preview all read the same sentence.
 import { priceLadder, priceOf } from "../../portable/contracts/health/budgetTiers.mjs";
@@ -14,6 +16,8 @@ import { assessBudgetDay } from "../../portable/contracts/health/budgetAssessmen
 export { isFinishedDay } from "../../portable/contracts/health/budgetAssessment.mjs";
 
 const n = (v) => Math.round(Number(v || 0)).toLocaleString('en-US');
+// A verdict is decided on the exact figures, so a real difference never prints as 0.
+const gap = (v) => (v > 0 && v < 0.5 ? 'less than 1' : n(v));
 const join = (parts) => parts.filter(Boolean).join(' · ') || null;
 const PRICE_WORDS = { free: 'free', workout: 'workout', deficit: 'deficit', over: 'over plan', gain: 'past break even' };
 
@@ -25,14 +29,14 @@ function priceLine(budget, baseline) {
   return `this costs ${priceOf(baseline, delta).map(p => `${n(p.kcal)} ${PRICE_WORDS[p.key]}`).join(' + ')}`;
 }
 
-function judge({ lines: L, spend, over, gain, tiers }, budget) {
+function judge({ lines: L, spend, tiers }, budget, { overPlanKcal: over, surplusKcal: gain }) {
   const ended = L.even == null ? null : L.food === L.even
-    ? 'ended at break even' : `ended ${n(L.even - L.food)} under break even`;
+    ? 'ended at break even' : `ended ${gap(L.even - L.food)} under break even`;
   if (budget.zone === 'incomplete') {
     return { value: null, text: 'Incomplete log', sub: `${n(L.food)} logged, under the ${n(L.floor)} floor · no verdict` };
   }
-  if (spend === 'gain') return { value: null, text: `Surplus of ${n(gain)}`, sub: over > gain ? `missed plan by ${n(over)}` : null };
-  if (spend === 'over') return { value: null, text: `Missed plan by ${n(over)}`, sub: ended };
+  if (spend === 'gain') return { value: null, text: `Surplus of ${gap(gain)}`, sub: Math.round(over) > Math.round(gain) ? `missed plan by ${gap(over)}` : null };
+  if (spend === 'over') return { value: null, text: `Missed plan by ${gap(over)}`, sub: ended };
   if (budget.declared === 'fasting') return { value: null, text: 'Fasted', sub: ended };
   // Capped at break even, the workout tier can be narrower than the burn, or absent.
   const workout = tiers.find(t => t.key === 'workout');
@@ -41,6 +45,15 @@ function judge({ lines: L, spend, over, gain, tiers }, budget) {
     : spend === 'workout' ? `ate back ${n(workout.used)} of ${n(room)} workout`
       : `workout banked (${n(room)})`;
   return { value: null, text: 'On plan', sub: join([spent, ended]) };
+}
+
+/** Why the day supports no verdict, or null when the assessment knows enough. */
+function unknown(assessment, budget) {
+  if (assessment.food == null) return { value: null, text: 'Food total unavailable', sub: 'no verdict' };
+  if (assessment.finished && budget.zone === 'incomplete') return null; // judge() names the short log
+  if (assessment.net == null) return { value: null, text: 'Exercise unavailable', sub: `${n(assessment.food)} eaten · no verdict` };
+  if (assessment.finished && assessment.planState === 'unknown') return { value: null, text: 'No verdict', sub: `${n(assessment.food)} eaten` };
+  return null;
 }
 
 function live({ lines: L, spend, over, gain, tiers }) {
@@ -77,13 +90,16 @@ function live({ lines: L, spend, over, gain, tiers }) {
  */
 export function budgetStory(budget, { date = null, today = null, baseline = null } = {}) {
   const ladder = priceLadder(budget);
-  const { finished } = assessBudgetDay(budget, { date, today });
+  const assessment = assessBudgetDay(budget, { date, today });
+  const { finished } = assessment;
   // An unverified log still leads with the free number (the morning's Afford
   // job); the dimmed bar and the sub-line say it rests on a complete log.
   const tentative = !finished && budget.zone === 'incomplete';
+  const missing = unknown(assessment, budget);
   let job;
   let told;
-  if (finished) { job = 'judge'; told = judge(ladder, budget); }
+  if (missing) { job = finished ? 'judge' : 'trust'; told = missing; }
+  else if (finished) { job = 'judge'; told = judge(ladder, budget, assessment); }
   else if (tentative) {
     const { lines: L } = ladder;
     job = 'trust';
@@ -94,7 +110,7 @@ export function budgetStory(budget, { date = null, today = null, baseline = null
     job = ladder.spend === 'over' || ladder.spend === 'gain' ? 'contain' : 'afford';
     told = live(ladder);
   }
-  const priced = !finished && baseline ? priceLine(budget, baseline) : null;
+  const priced = !finished && !missing && baseline ? priceLine(budget, baseline) : null;
   return { job, ...told, sub: priced ?? told.sub, finished, tentative, ladder };
 }
 

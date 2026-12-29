@@ -246,6 +246,14 @@ in four situations, and its headline answers whichever one applies
 | **Contain** | live day, past the ceiling | "302 kcal to break even" / "198 over plan"; past it: "198 kcal past break even" |
 | **Judge** | a past date, or today closed as Done/Fasted | "On plan" / "workout banked (311) · ended 1,132 under break even"; "ate back N of M workout"; "Missed plan by N"; "Surplus of N"; "Fasted"; an unclosed past day under the floor reads "Incomplete log … no verdict" |
 
+**Unknown is not zero.** When the day has no food or no exercise figure,
+`assessBudgetDay` leaves its net and plan state unknown. The card then says
+"Exercise unavailable" (or "Food total unavailable") with no verdict, both
+allowances and the exercise lines of the accounting read unavailable, and the
+week strip shows a gap. An explicit zero is a known burn and is judged. Verdicts
+are decided on the exact figures: a difference under half a calorie reads "less
+than 1".
+
 A skipped meal makes a day trustworthy (`zone: declared`) but does **not** finish it.
 Trust still leads with the free number while there is base-plan room; at an exact
 capped limit it names that limit instead of saying "0 free". Dimming and the
