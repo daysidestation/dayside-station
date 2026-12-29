@@ -90,6 +90,67 @@ describe('ContentCombobox (hook wiring)', () => {
     expect(currentHook.openWithSiblings).toHaveBeenCalledTimes(1);
   });
 
+  describe('the search\'s own controls, first in the dropdown', () => {
+    const searching = () => makeHook({ state: { ...initialState(''), mode: Modes.SEARCH, search: 'hy', results: [{ id: 'hymn:1', title: 'Hymn 1', source: 'hymn' }] } });
+    const header = <><button type="button">All</button><button type="button">Films</button></>;
+
+    it('Tab goes from the box to the first, Shift+Tab back, and the search stays open', async () => {
+      currentHook = searching();
+      renderCombobox({ dropdownHeader: header });
+      const box = screen.getByRole('textbox');
+      const first = await screen.findByText('All');
+      box.focus();
+      fireEvent.keyDown(box, { key: 'Tab' });
+      expect(first).toHaveFocus();
+      // Between them too: Safari's own Tab steps over buttons.
+      fireEvent.keyDown(first, { key: 'Tab' });
+      expect(screen.getByText('Films')).toHaveFocus();
+      fireEvent.keyDown(screen.getByText('Films'), { key: 'Tab', shiftKey: true });
+      expect(first).toHaveFocus();
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+      expect(box).toHaveFocus();
+      expect(currentHook.commit).not.toHaveBeenCalled();
+    });
+
+    it('an arrow in them goes back to the box and moves through the results', async () => {
+      currentHook = searching();
+      renderCombobox({ dropdownHeader: header });
+      const films = await screen.findByText('Films');
+      films.focus();
+      fireEvent.keyDown(films, { key: 'ArrowDown' });
+      expect(screen.getByRole('textbox')).toHaveFocus();
+      expect(currentHook.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'ARROW', dir: 1 }));
+    });
+
+    it('Tab past the last leaves the search, and without them Tab in the box does', async () => {
+      currentHook = searching();
+      const view = renderCombobox({ dropdownHeader: header });
+      const films = await screen.findByText('Films');
+      films.focus();
+      fireEvent.keyDown(films, { key: 'Tab' });
+      expect(currentHook.commit).toHaveBeenCalledWith('tab', expect.anything());
+      view.unmount();
+      currentHook = searching();
+      renderCombobox();
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' });
+      expect(currentHook.commit).toHaveBeenCalledWith('tab', expect.anything());
+    });
+
+    it('the box\'s tag shows beside kept words once the list is closed, not in an empty box', () => {
+      currentHook = searching();
+      const open = renderCombobox({ boxTag: 'Films' });
+      expect(screen.queryByTestId('combobox-box-tag')).toBeNull();
+      open.unmount();
+      currentHook = makeHook({ state: { search: 'hy' } });
+      const view = renderCombobox({ boxTag: 'Films' });
+      expect(screen.getByTestId('combobox-box-tag')).toHaveTextContent('Films');
+      view.unmount();
+      currentHook = makeHook();
+      renderCombobox({ boxTag: 'Films' });
+      expect(screen.queryByTestId('combobox-box-tag')).toBeNull();
+    });
+  });
+
   // The dropdown is portaled to <body>, so a consumer cannot style it through
   // its own wrapper. dropdownClassName is the hook for that (Media's dock sets a
   // minimum width so row titles and actions fit beside a narrow input).

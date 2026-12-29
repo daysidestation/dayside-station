@@ -85,7 +85,7 @@ function receiverSnapshot(state) {
 
 async function openSearch(page, phone) {
   if (!phone) {
-    const input = page.getByRole('textbox', { name: 'Search media…', exact: true });
+    const input = page.getByRole('textbox', { name: 'Search the library…', exact: true });
     await expect(input).toBeVisible({ timeout: 30000 });
     return input;
   }

@@ -23,7 +23,7 @@ for (const [size, viewport] of SIZES) {
       expect(await smallTargets(page), 'home: ').toEqual([]);
       const phone = isPhone(page);
       expect(await offscreenControls(page, [
-        phone ? '[data-testid="app-tab-search"]' : '[data-testid="media-search-bar"] input, input[placeholder="Search media…"]',
+        phone ? '[data-testid="app-tab-search"]' : '[data-testid="media-search-bar"] input, input[placeholder="Search the library…"]',
         // The destination control is always in the header. The house indicator appears
         // only while something plays, and only on wider screens, so it is not a fixed fixture.
         '[data-testid="media-dock"] [data-testid="search-destination-chip"]', '[data-testid="settings-menu-trigger"]',
@@ -228,7 +228,7 @@ for (const [size, viewport] of SIZES) {
         // Tab in the search box cycles where ▶ plays (the destination chip) and
         // keeps focus there; Esc lets go of the box (a second Esc once the list
         // is closed), and Tab then moves on.
-        if (await page.evaluate(() => document.activeElement?.matches?.('input[aria-label="Search media…"]'))) {
+        if (await page.evaluate(() => document.activeElement?.matches?.('input[aria-label="Search the library…"]'))) {
           await page.keyboard.press('Escape');
           await page.keyboard.press('Escape');
         }
@@ -292,7 +292,7 @@ test.describe('keyboard shortcut', () => {
     await skipFirstUse(page);
     await page.mouse.click(700, 600);
     await page.keyboard.press('/');
-    await expect(page.getByRole('textbox', { name: 'Search media…' })).toBeFocused();
+    await expect(page.getByRole('textbox', { name: 'Search the library…' })).toBeFocused();
   });
 });
 
@@ -303,7 +303,7 @@ test.describe('keyboard shortcut (phone)', () => {
     await skipFirstUse(page);
     await page.mouse.click(200, 500);
     await page.keyboard.press('/');
-    await expect(page.getByRole('searchbox', { name: 'Search media', exact: true })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Search the library', exact: true })).toBeVisible();
   });
 });
 
@@ -407,7 +407,7 @@ test.describe('one-thumb reach (phone)', () => {
     await expect(searchTab).toBeVisible();
     expect(await centreY(searchTab), 'Search tab centre y').toBeGreaterThan(lowerZone);
     await searchTab.click();
-    await expect(page.getByRole('searchbox', { name: 'Search media', exact: true })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Search the library', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close search' }).click();
 
     // Play/pause on the handle.

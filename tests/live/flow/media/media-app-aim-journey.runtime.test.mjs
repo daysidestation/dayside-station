@@ -152,7 +152,7 @@ for (const [device, viewport] of [
       await route.continue();
     });
     await page.goto('/library');
-    const search = page.getByRole('textbox', { name: 'Search media…' });
+    const search = page.getByRole('textbox', { name: 'Search the library…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('tuttle twins');
     const collection = page.getByTestId('combobox-option-plex:663508');

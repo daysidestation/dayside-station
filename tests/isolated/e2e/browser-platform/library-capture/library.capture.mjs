@@ -7,7 +7,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { judgeCollection, judgeOverflow, judgePhoneHeader, layoutShiftScore, overflowGrew } from './judgements.mjs';
 import {
-  collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, measurePhoneHeader, measureTopBar, observeConditions, picturesSettled,
+  collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, filtersInTopBar, measurePhoneHeader, measureTopBar, observeConditions, picturesSettled,
   recordBrokenPictures, recordLayoutShifts, watchConditions,
 } from './pageProbes.mjs';
 import { CONDITION_SETS, PHONE_BELOW, SCREENSHOT_MARKS_MS, SWEEP, VIEWPORTS, pagesFor } from './plan.mjs';
@@ -113,9 +113,9 @@ for (const conditions of CONDITION_SETS.filter((set) => set.sweep)) {
     const { unanswered, delivered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
     await page.goto('/media');
     await expect(page.getByTestId('home-view')).toBeVisible();
-    // The bar is measured once its own reads are in and drawn: the search scopes and the screens.
+    // The bar is measured once its own reads are in: the search filters and the screens.
     await expect.poll(() => BAR_READS.every((read) => delivered.answered.has(read)), { timeout: 20_000 }).toBe(true);
-    await expect(page.getByTestId('media-dock')).toContainText('Films');
+    await settled(page);
     if (conditions.playing) await expect(page.getByTestId('house-indicator')).toBeVisible();
     const failures = [];
     let widths = 0;
@@ -125,6 +125,8 @@ for (const conditions of CONDITION_SETS.filter((set) => set.sweep)) {
       const pairs = await page.evaluate(measureTopBar);
       widths += 1;
       if (!pairs) { failures.push({ width, parent: '(page)', ...judgeOverflow({ parent: null, children: [] }).failures[0] }); continue; }
+      // At rest the bar holds no search filters: they read as page links there.
+      for (const name of await page.evaluate(filtersInTopBar)) failures.push({ width, parent: 'media-dock', name, by: 0 });
       for (const pair of pairs) {
         for (const failure of judgeOverflow(pair).failures) failures.push({ width, parent: pair.name, ...failure });
       }

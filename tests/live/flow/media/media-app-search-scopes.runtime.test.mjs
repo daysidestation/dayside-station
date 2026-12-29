@@ -25,7 +25,7 @@ async function openSearch(page, isPhone) {
   }
 
   await expect(page.getByTestId('media-search-bar')).toBeVisible({ timeout: 30000 });
-  const input = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const input = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   await input.click();
   return input;
 }
@@ -66,8 +66,9 @@ function resultRows(page, isPhone) {
     : page.locator('[data-testid^="combobox-option-"]');
 }
 
+// The filters are in the open search: the phone's sheet, or the list under the box.
 function scopeChip(page, isPhone, key) {
-  const surface = isPhone ? page.getByTestId('search-mode') : page.getByTestId('media-search-bar');
+  const surface = isPhone ? page.getByTestId('search-mode') : page.locator('.media-search-dropdown');
   return surface.getByTestId(`scope-chip-${key}`);
 }
 

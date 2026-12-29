@@ -2111,13 +2111,13 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
-- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:753-756`).
+- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:730-733`).
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork has its own placeholder (`ResultRow.jsx:352`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:784-808`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:761-785`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:476-480`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
-- Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:132`, `SearchMode.jsx:388`). Skeleton rows and a failed line exist (`SearchMode.jsx:585,666-668`).
+- Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:388`). Skeleton rows and a failed line exist (`SearchMode.jsx:585,666-668`).
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
-- Input: Up and Down move through results (`ContentCombobox.jsx:524-526`, `SearchMode.jsx:598`); row actions are buttons.
+- Input: Up and Down move through results (`ContentCombobox.jsx:568-570`, `SearchMode.jsx:598`); row actions are buttons.
 - Target ability, D2; Viewer, E4: none.
 
 **History** (`browse/HistoryView.jsx`)
@@ -2145,7 +2145,7 @@ Paths are under `B/` unless they start elsewhere.
 **Plays-on list** (`search/DestinationList.jsx`)
 - Art shape: rows are screens, with icons.
 - Presence, B1; Outcome, B1: a screen not heard from reads "Ready" (`cast/castCopy.js:117-125`), with no freshness check and no state for a device list still loading.
-- Length: name and status are cut with an ellipsis (`search/Search.scss:419,432`).
+- Length: name and status are cut with an ellipsis (`search/Search.scss:424,437`).
 - Count: three screens and the current one, then "More (k)" (`:191,278-292`); with no other screen, This device alone (`:308`).
 - Kind: the list is built for the item's kind (`:65`).
 - Input: a menu, with arrow keys, and focus moves to the first new row after More (`:148-149,207-211,268`).
@@ -2165,7 +2165,7 @@ Paths are under `B/` unless they start elsewhere.
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
 - Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:548-562`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:556-570`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
 - Outcome: the Remote says offline, out of date or unavailable and disables its controls (`shell/PeekPanel.jsx:165-168,248-249`, `:384-411`); the local queue has no read to wait for.
 - Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
@@ -2204,9 +2204,9 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Mini player** (`shell/MiniPlayer.jsx`)
-- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:354-357`).
+- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:362-365`).
 - Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
-- Length: one line with an ellipsis (`MediaShell.scss:423-436`).
+- Length: one line with an ellipsis (`MediaShell.scss:431-444`).
 - Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).
 - Outcome: a stopped load is named (`:57`); hidden while the full controls show (`:149`).
 - Kind: video and sound are told apart by format (`:113-115`).
@@ -2226,7 +2226,7 @@ surface: the art is the interface, the chrome stays out of its way.
 values, and the Media pack adds no palette and no typeface. `--media-ink` is the page, `surface` what is
 raised above it, `line` hairlines, `text` and `muted` the two text tones. The filled blue
 (`--mantine-primary-color-filled`, white on it) appears **only** on the one main action, such as Play or
-Resume. `--media-accent` marks the selected scope's underline, the rail's 3 px selected marker and focus
+Resume. `--media-accent` marks the rail's 3 px selected marker and focus
 rings. Never on per-tile bars, filled pills or progress. Body text is Roboto Condensed, page and row
 headings are Gabarito. Scale: row heading
 1.25 rem / 600, tile title 0.9375 rem / 600 / line-height 1.3, meta 0.8125 rem /
@@ -2325,12 +2325,14 @@ read the same are one row.
 
 **Header, scope and house indicator.** The destination is its own 44 px
 control after the search box ("Plays on Office Screen", at most 18rem, 13rem
-below 1100 px, a long name ellipsised). Below 1100 px the search box is as wide
-as the longest name leaves room for, so it is one width for every destination
-and never runs past the bar; with something playing it is shorter, 12rem at the
-least, and the house indicator's words are cut first. On a phone the header is one row,
-57 px: brand, destination, gear (`shell/Dock.jsx`). Scope
-is one segmented control, the same 44 px height as the search field. The house
+below 1100 px, a long name ellipsised). The search box is as wide
+as the longest name leaves room for (56rem at most), so it is one width for every
+destination and never runs past the bar; with something playing it is shorter, 12rem at the
+least (24rem from 1100 px), and the house indicator's words are cut first. On a phone the header is one row,
+57 px: brand, destination, gear (`shell/Dock.jsx`). The
+search filters (All, Films, Music…) are not in the header: they are the first
+row of the open search, as outlined pills, the chosen one filled. Opening or
+closing the search, or choosing a filter, moves nothing in the header. The house
 indicator hides at 0, otherwise "N playing" with a small dot at the same height;
 on a phone the bottom bar's Devices has the mark instead.
 
@@ -2999,7 +3001,8 @@ contexts plays come from are the things the start page offers to start.
 The header holds two jobs, and each gets its own control.
 
 **What** (job 4): "What do I want to see, play or explore?" This is the search
-box. Everything inside its border is about the query: the text and its scope.
+box. Everything inside its border is about the query: the text and,
+once one is chosen, the name of its scope. The scopes to choose from open with the search.
 
 **Where**: "Where will this play?" It has two parts, and the first is far more
 common than the second.
@@ -3271,7 +3274,7 @@ and a **canvas** that shows exactly one view at a time:
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ DOCK  All Video Music Books  [search…]  Plays on Mac ▾     │
+│ DOCK  brand  [search…………………………………]   Plays on Mac ▾       │
 │                                   • 2 playing, 1 paused   ⚙│
 │ phone: brand · Plays on Mac ▾ · ⚙  (one row)               │
 ├──────┬─────────────────────────────────────────────────────┤
@@ -3289,8 +3292,8 @@ and a **canvas** that shows exactly one view at a time:
 
 **The dock is the app's constant.** It carries:
 
-- the **search bar** with the scope control (All / Video / Music / Books, a
-  text-weight and underline segmented control) — search is always
+- the **search bar**; its filters (All / Video / Music / Books) are
+  the first row of the open search, never in the header at rest — search is always
   one keystroke away (`/` focuses it on a laptop and opens it on a phone),
   never a destination page; results drop down inline, with what this person
   picked for these words before first. A row tap opens the item (its detail
@@ -3483,9 +3486,9 @@ replaces them; with both empty the quiet placeholder stays. Code:
 prop. Logs: `search.recents-shown {continue, searches}`,
 `search.recent-picked {kind}`.
 
-At tablet-up widths the dock shows the persistent search bar (with inline
-scope chips), the aim line and the house indicator. On a laptop the aim label,
-chips and field get room to read in full (no clipped chip or truncated name).
+At tablet-up widths the dock shows the persistent search box, the aim line and
+the house indicator. On a laptop the aim label and field get room to read in
+full.
 The left search icon remains `pointer-events: none` — it is decoration, never
 a tap target.
 

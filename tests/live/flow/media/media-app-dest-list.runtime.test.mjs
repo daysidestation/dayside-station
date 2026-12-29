@@ -128,8 +128,9 @@ for (const [label, vp] of [['laptop', VIEWPORTS.laptop], ['tablet', VIEWPORTS.ta
     expect(Math.abs(await width() - longWidth), 'box width, long name vs This browser').toBeLessThanOrEqual(1);
     expect(Math.abs(await field() - longField), 'text field width, long name vs This browser').toBeLessThanOrEqual(1);
 
-    // A scope chip chosen beside it (its sub-scopes appear) must not push the box.
-    const scope = searchSurface(page, vp).locator('.media-scope-chip-row').first().locator('[data-testid^="scope-chip-"]').nth(1);
+    // A filter chosen in the open search (its sub-scopes appear) must not push the box.
+    await input.click();
+    const scope = page.locator('.media-scope-chip-row').first().locator('[data-testid^="scope-chip-"]').nth(1);
     await scope.click();
     // Chosen: pressed, or (a scope with sub-scopes) expanded.
     await expect.poll(async () => (await scope.getAttribute('aria-pressed')) === 'true'

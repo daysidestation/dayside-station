@@ -22,8 +22,8 @@ test.describe('LibraryApp — design screenshots', () => {
     await page.waitForSelector('[data-testid="home-view"]');
     await snap(page, '01-home-idle');
 
-    // 02 search results — the dock's "Search media…" textbox; results are combobox options.
-    const searchBox = page.getByRole('textbox', { name: 'Search media…' });
+    // 02 search results — the dock's "Search the library…" textbox; results are combobox options.
+    const searchBox = page.getByRole('textbox', { name: 'Search the library…' });
     await searchBox.click();
     await searchBox.fill('Arrival');
     await page.waitForSelector('[data-testid^="combobox-option-"]', { timeout: 20000 });

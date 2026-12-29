@@ -191,6 +191,12 @@ export function measureTopBar() {
   return pairs;
 }
 
+/** The search filters drawn in the header. They belong to an open search, so at rest there are none. */
+export function filtersInTopBar() {
+  return [...document.querySelectorAll('[data-testid="media-dock"] [data-testid^="scope-chip"]')]
+    .filter((element) => element.getBoundingClientRect().width > 0).map((element) => element.dataset.testid);
+}
+
 /** The header's height and where each control drawn in it sits, or null when there is none. */
 export function measurePhoneHeader() {
   const bar = document.querySelector('[data-testid="media-dock"]');

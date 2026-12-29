@@ -34,10 +34,10 @@ export async function searchFor(page, text) {
   if (isPhone(page)) {
     await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
     await page.getByTestId('app-tab-search').click();
-    await page.getByRole('searchbox', { name: 'Search media', exact: true }).fill(text);
+    await page.getByRole('searchbox', { name: 'Search the library', exact: true }).fill(text);
     await expect(page.getByTestId('search-mode-results').getByText(text, { exact: true }).first()).toBeVisible({ timeout: 20000 });
   } else {
-    const search = page.getByRole('textbox', { name: 'Search media…' });
+    const search = page.getByRole('textbox', { name: 'Search the library…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     const option = page.getByRole('option').filter({ hasText: text }).first();
     // The first keystrokes can land before the search surface has settled; type again once.

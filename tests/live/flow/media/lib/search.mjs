@@ -22,7 +22,7 @@ export async function openSearch(page, vp) {
     await expect(page.getByTestId('search-mode')).toBeVisible();
     return page.getByTestId('search-mode-input');
   }
-  const input = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const input = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   await expect(input).toBeVisible({ timeout: 30000 });
   // Click where the words go (just past the search icon), as a person does:
   // the box's right part is the destination chip, and at tablet widths the

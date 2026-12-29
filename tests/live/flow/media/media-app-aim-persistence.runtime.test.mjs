@@ -23,7 +23,7 @@ async function openDestinationSurface(page, surface) {
     return;
   }
 
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('tuttle twins');
   const collection = page.getByTestId('combobox-option-plex:663508');
   await expect(collection).toBeVisible({ timeout: 30000 });
@@ -123,7 +123,7 @@ test('[PLACE.2a/AC4] the aim is sticky after two hours, with sent playback activ
 
   await aimAt(sender, 'acceptance-media', { fork: true });
 
-  const search = sender.getByRole('textbox', { name: 'Search media…' });
+  const search = sender.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('arrival');
   // A row opens the info view; only PLAY plays.
   await playResult(sender, sender.getByTestId('combobox-option-plex:55854'));

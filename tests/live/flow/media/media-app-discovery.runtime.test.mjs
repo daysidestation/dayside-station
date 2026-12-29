@@ -5,7 +5,7 @@ import { searchFor } from './lib/mediaDriver.mjs';
 import { aimHere } from './lib/aim.mjs';
 import { answerSpotChooser, openRowMenuAll } from './lib/search.mjs';
 
-// The header search is the dock's "Search media…" textbox (laptop width, the
+// The header search is the dock's "Search the library…" textbox (laptop width, the
 // default here); results are combobox options whose ⋯ menu carries the verbs.
 // There is no media-search-input / result-row / inline-peek surface any more:
 // a result's detail is the Open detail verb (FIND.8a).

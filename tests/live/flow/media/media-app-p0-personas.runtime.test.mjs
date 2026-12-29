@@ -76,7 +76,7 @@ async function typeQuery(d) {
     await d.page.getByTestId('search-mode-input').fill(FIXTURE.query);
     await expect(d.page.getByTestId(`search-mode-result-${FIXTURE.id}`)).toBeVisible({ timeout: 30000 });
   } else {
-    const input = d.page.getByRole('textbox', { name: 'Search media…' });
+    const input = d.page.getByRole('textbox', { name: 'Search the library…' });
     await input.fill('');
     await input.fill(FIXTURE.query);
     await expect(d.page.getByTestId(`combobox-option-${FIXTURE.id}`)).toBeVisible({ timeout: 30000 });

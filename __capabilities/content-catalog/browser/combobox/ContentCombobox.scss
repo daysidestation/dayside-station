@@ -12,6 +12,26 @@
 // orientation row, the last breadcrumb crumb) inherited the body's dark default
 // and rendered dark-on-dark. Pin a bright base here; explicit `c="dimmed"` and
 // the highlight `color: white` rules still override where intended.
+// The kind searched, in words beside the clear button.
+.content-combobox-box-tag {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 100%;
+  padding-right: 6px;
+  min-width: 0;
+
+  &__words {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--mantine-color-dark-1);
+    font-size: 0.8125rem;
+    pointer-events: none;
+  }
+}
+
 .content-combobox-dropdown {
   color: var(--ds-text-primary, #E8EAF0);
   display: flex;

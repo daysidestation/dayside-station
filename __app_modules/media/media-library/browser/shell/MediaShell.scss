@@ -580,62 +580,31 @@
 }
 
 // ---- Search bar + dropdown ---------------------------------------------------
+// The bar takes the row's spare width; the box in it has one width per page
+// width (owner ruling 2026-11-27): what the longest destination name leaves
+// (13rem, 18rem from 1100 px: Search.scss), up to a readable most. It never
+// resizes when the destination's name changes, the list opens or a filter is
+// chosen. Something playing adds the house indicator to the row: its words are
+// cut before the box is too short to type in.
 .media-search-bar {
+  --media-search-box: calc(100vw - 30.75rem);
   position: relative;
   flex: 1;
-  // Something playing adds the house indicator to the row: its words are cut
-  // before the box is too short to type in.
   min-width: 12rem;
-  max-width: 720px;
 
-  .media-search-controls {
-    display: flex;
-    align-items: center;
-    gap: var(--mantine-spacing-xs);
-    min-width: 0;
-
-    // The scope chips give way (scroll sideways) when they need more room; the
-    // search box beside them does so only once they have none left.
-    .media-scope-chips {
-      flex: 0 1000 auto;
-      min-width: 0;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-  }
-
-  // Base chip styling (.media-scope-chips / .media-scope-chip) is co-located
-  // in search/Search.scss with the ScopeChips component; this file only
-  // covers dock-row placement.
-  .scope-error { color: var(--mantine-color-red-5); display: inline-flex; }
-
-  // One fixed width per breakpoint (owner ruling 2026-11-27): the box never
-  // resizes when the destination's name changes, the ▾ list opens, or a scope
-  // chip is chosen. The destination slot inside it is fixed too (Search.scss),
-  // so the text field keeps one width as well.
-  // On a tablet the row is too short for the full box beside a long name, so it
-  // is what the longest name (13rem, Search.scss) leaves.
-  --media-search-box: min(24rem, calc(100vw - 30.75rem));
-  .media-search-input-wrap {
-    flex: 0 1 var(--media-search-box);
-    min-width: 0;
-  }
-
-  // Laptop: the dock row has room the three controls were not given — the aim
-  // label read "Browser ac5…" and the scope chips were clipped mid-chip.
   @media (min-width: 1100px) {
-    max-width: 920px;
-    --media-search-box: 30rem;
+    --media-search-box: min(56rem, calc(100vw - 38rem));
+    min-width: 24rem;
   }
 
-  @media (min-width: 1400px) {
-    max-width: 1040px;
-    --media-search-box: 37.5rem;
+  .media-search-input-wrap {
+    width: var(--media-search-box);
+    max-width: 100%;
   }
 }
 
 // The results dropdown is portaled to <body> and Mantine sizes it to the input,
-// which in the dock row is ~210px wide. A result row needs more: at that width
+// which beside a playing screen can be ~200px wide. A result row needs more: at that width
 // its badge and ⋮ actions sat past the right edge, and opening them scrolled
 // the whole list sideways, hiding every title. Mantine's shift keeps the wider
 // dropdown on screen; the phone uses the full-screen SearchMode instead.

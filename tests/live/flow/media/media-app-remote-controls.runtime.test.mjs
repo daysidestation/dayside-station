@@ -109,7 +109,7 @@ async function startArrivalJourney(context, sender, {
     result = sender.getByTestId(`search-mode-result-${media.contentId}`);
   } else {
     await aimAt(sender, 'acceptance-media', { fork: true });
-    searchInput = sender.getByRole('textbox', { name: 'Search media…' });
+    searchInput = sender.getByRole('textbox', { name: 'Search the library…' });
     result = sender.getByTestId(`combobox-option-${media.contentId}`);
   }
 
@@ -370,7 +370,7 @@ for (const { label, viewport, navTestId, mobile } of [
 test('Add preserves playback and reports its position before Peek Next and Previous traverse the receiver queue', async ({ context, page: sender }) => {
   test.setTimeout(150000);
   const { receiver, native } = await startArrivalJourney(context, sender);
-  const search = sender.getByRole('textbox', { name: 'Search media…' });
+  const search = sender.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('disclosure day');
   const more = sender.getByTestId('result-more-plex:697368');
   await expect(more).toBeVisible({ timeout: 30000 });

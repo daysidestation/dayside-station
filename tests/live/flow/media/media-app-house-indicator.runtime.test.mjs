@@ -45,7 +45,7 @@ async function startArrival(context, sender, phone) {
     result = searchMode.getByTestId('search-mode-result-plex:55854');
   } else {
     await aimAt(sender, 'acceptance-media', { fork: true });
-    input = sender.getByRole('textbox', { name: 'Search media…' });
+    input = sender.getByRole('textbox', { name: 'Search the library…' });
     result = sender.getByTestId('combobox-option-plex:55854');
   }
   await input.fill('arrival');

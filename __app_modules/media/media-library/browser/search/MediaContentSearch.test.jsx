@@ -159,7 +159,11 @@ describe('MediaContentSearch', () => {
     render(<MediaContentSearch />);
 
     expect(screen.queryByTestId('destination-line')).toBeNull();
+    // The filters come with the open list, never beside the box.
+    expect(screen.queryByTestId('scope-chips')).toBeNull();
+    render(<>{comboboxProps.dropdownHeader}</>);
     expect(screen.getByTestId('scope-chips')).toBeInTheDocument();
+    expect(comboboxProps.boxTag).toBeNull();
   });
 
   it('logs the destination a selection was routed to', () => {
@@ -209,6 +213,7 @@ describe('MediaContentSearch', () => {
     expect(comboboxProps.fallbackSearchParams).toBe(''); // scopes[0]'s params — catalog-wide
     expect(comboboxProps.scopeKey).toBe('music-ambient');
     expect(comboboxProps.scopeLabel).toBe('Ambient');
+    expect(comboboxProps.boxTag).toBe('Ambient');
   });
 
   // 2026-12-02: a scope that finds nothing looks everywhere else in the

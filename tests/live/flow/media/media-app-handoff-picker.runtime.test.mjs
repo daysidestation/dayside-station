@@ -9,7 +9,7 @@ test('NowPlaying hand-off shows truthful aim plus an explicit move/keep choice',
   await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
   await page.goto('/library');
 
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   await search.fill('lonesome');
   const option = page.getByRole('option').filter({ hasText: 'Lonesome' }).first();

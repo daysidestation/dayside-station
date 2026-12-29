@@ -1,23 +1,11 @@
 // frontend/src/modules/Media/search/ScopeChips.jsx
-// Tappable scope chips replacing the native scope select element (spec D5). A
-// 360px dock rendered the select at 96px/13px, and CSS hid it entirely
-// while the search field had focus — the one moment scope mattered. Chips
-// are laid out as a horizontally scrollable row instead of squeezing a
-// fixed-width control, so a chip never gets shrunk into unreadability the
-// way the select did.
+// Filters of the search: which kind of thing it looks for (All, Films, Music…).
+// They belong to an open search and are shown only with it: as the first row of
+// the header search's list (MediaContentSearch, wrapping there), and in the
+// phone's full-screen search (SearchMode, one row that scrolls sideways).
 //
-// Interim state: on today's dock, MediaShell.scss still hides
-// .media-scope-chips on mobile while the search field has focus, same as
-// the select before it — the dock row genuinely doesn't have room for both
-// at once. That collapse goes away when Task 13's full-screen Search Mode
-// (spec D1) lands: the mobile dock stops carrying scope at all, and this
-// component mounts inside the full-screen surface instead, where width
-// isn't contested.
-//
-// No props — everything comes from useSearchContext(), so this exact
-// component mounts unchanged inside the desktop popover header (here, via
-// MediaContentSearch) and the full-screen mobile Search Mode surface
-// (Task 13).
+// No props: everything comes from useSearchContext(), so both places mount the
+// same component.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { IconRefresh } from '@tabler/icons-react';
 import { useSearchContext } from "./useSearchContext.js";
@@ -39,7 +27,7 @@ export function ScopeChips() {
     return owner?.key ?? null;
   });
 
-  // The row scrolls sideways beside the box: keep the chosen scope in sight,
+  // On a phone the row scrolls sideways: keep the chosen scope in sight,
   // so a narrowed search always shows what it is narrowed to (2026-12-02).
   const rootRef = useRef(null);
   const firstRenderRef = useRef(true);
@@ -85,14 +73,11 @@ export function ScopeChips() {
             type="button"
             className="media-scope-chip"
             data-testid={`scope-chip-${scope.key}`}
-            data-ignore-outside-clicks
             aria-pressed={scope.children?.length > 0 && scope.params == null
               ? undefined
               : scope.key === currentScopeKey}
             aria-expanded={scope.children?.length > 0 ? scope.key === expandedKey : undefined}
-            // Desktop scope chips live beside the active Combobox input. Keep
-            // its focus through a pointer click so Mantine does not interpret
-            // this in-surface narrowing action as an outside dismissal.
+            // A press keeps the box's focus: losing it would close the search.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => handleTopLevelClick(scope)}
           >
@@ -112,7 +97,6 @@ export function ScopeChips() {
               type="button"
               className="media-scope-chip"
               data-testid={`scope-chip-${child.key}`}
-              data-ignore-outside-clicks
               aria-pressed={child.key === currentScopeKey}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => selectScope(child)}

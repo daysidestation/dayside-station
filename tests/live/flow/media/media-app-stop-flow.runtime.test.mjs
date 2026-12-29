@@ -11,7 +11,7 @@ test.describe('LibraryApp — Stop flow', () => {
 
   test('Stop on the bar clears the item at once, and Undo in the toast brings it back paused (owner ruling 2026-11-27)', async ({ page }) => {
     await page.goto('/library');
-    const search = page.getByRole('textbox', { name: 'Search media…' });
+    const search = page.getByRole('textbox', { name: 'Search the library…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('lonesome');
     const option = page.getByRole('option').filter({ hasText: 'Lonesome' }).first();
@@ -33,7 +33,7 @@ test.describe('LibraryApp — Stop flow', () => {
 
     // Nothing brings the stopped session back on reload.
     await page.reload();
-    await expect(page.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole('textbox', { name: 'Search the library…' })).toBeVisible({ timeout: 30000 });
     await page.waitForTimeout(1500);
     await expect(page.getByTestId('media-mini-player')).toHaveCount(0);
   });

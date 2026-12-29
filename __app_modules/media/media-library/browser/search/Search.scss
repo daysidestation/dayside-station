@@ -4,15 +4,10 @@
 // search experience adds on top: the inline "still searching" row, the
 // non-interactive result title, and the scope chip rows.
 
-// ---- Scope chips (spec D5) --------------------------------------------------
-// Replaces the native scope <select>, which rendered at 96px/13px on a 360px
-// dock and was CSS-hidden entirely while the search field had focus — the
-// one moment scope mattered (see MediaShell.scss's mobile-only block). Chips
-// scroll horizontally within their own row instead of being squeezed by a
-// fixed-width control or hidden outright.
 @use "../theme/ink" as *;
 @use "../theme/motion" as *;
 
+// ---- Scope chips: filters of the search ------------------------------------
 .media-scope-chips {
   display: flex;
   flex-direction: column;
@@ -22,7 +17,7 @@
 
 .media-scope-chip-row {
   display: flex;
-  gap: 0;
+  gap: 6px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -31,44 +26,54 @@
   &::-webkit-scrollbar { display: none; }
 }
 
-// Segmented control: plain text segments, the selected one in text colour at
-// a heavier weight with an accent underline. No filled shapes; 44 px tall (the
-// same as the search field).
+// Filter pills in the neutral tones: outlined, and filled when chosen. The
+// press area is 44 px tall; the pill inside it is 32 px.
 .media-scope-chip {
   position: relative;
+  z-index: 0;
   flex-shrink: 0;
   min-height: 44px; // touch target floor
   min-width: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: transparent;
   color: var(--media-muted);
   border: 0;
-  border-radius: 0;
-  font-size: 0.9375rem;
-  font-weight: 400;
+  font-size: 0.875rem;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: color var(--ds-motion-fast) var(--ds-motion-easing);
 
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 6px 0;
+    border: 1px solid var(--media-control-line);
+    border-radius: 999px;
+  }
+
   &:hover { color: var(--media-text); }
+
+  // A group opened to show its own kinds.
+  &[aria-expanded='true'] { color: var(--media-text); }
 
   &[aria-pressed='true'] {
     color: var(--media-text);
-    font-weight: 600;
-
-    &::after {
-      content: '';
-      position: absolute;
-      left: 12px;
-      right: 12px;
-      bottom: 4px;
-      height: 2px;
-      background: var(--media-accent);
-    }
+    &::before { background: chalk(0.16); border-color: var(--media-text); }
   }
+}
+
+// In the header search's list every filter is in sight: the rows wrap.
+.media-search-dropdown .media-scope-chips {
+  gap: 0;
+  padding: 2px 8px 4px;
+  border-bottom: 1px solid var(--media-line);
+
+  .media-scope-chip-row { flex-wrap: wrap; overflow: visible; row-gap: 0; }
 }
 
 .media-scope-retry {

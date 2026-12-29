@@ -122,8 +122,9 @@ test('desktop Media retries and widens when the same scoped query is entered aga
   await page.goto('/media');
   await page.getByTestId('app-nav-browse').click();
   const scope = page.getByRole('button', { name: 'Video', exact: true });
+  const search = page.getByRole('textbox', { name: /^Search (the library|Video)…$/ });
+  await search.click();
   await scope.click();
-  const search = page.getByRole('textbox', { name: /^Search (media|Video)…$/ });
   const result = page.getByTestId('combobox-option-plex:43');
   const oneSearch = [[title, 'video', null], [title, 'video', 'plex'], [title, null, null]];
 

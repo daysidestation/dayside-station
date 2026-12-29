@@ -37,7 +37,7 @@ async function startLocalPlaybackFromBrowse(page, surface) {
     await page.getByTestId('search-mode-input').fill('arrival');
   } else {
     await aimHere(page);
-    const input = page.getByRole('textbox', { name: 'Search media…', exact: true });
+    const input = page.getByRole('textbox', { name: 'Search the library…', exact: true });
     await input.fill('arrival');
   }
   await page.getByTestId('result-play-all-plex:55854').click();
@@ -128,7 +128,7 @@ for (const [surface, viewport] of surfaces.filter(([surface]) => surface !== 'ph
     await primary(page, surface, 'browse').click();
     await expect(page.getByTestId('browse-view')).toBeVisible();
 
-    const input = page.getByRole('textbox', { name: 'Search media…', exact: true });
+    const input = page.getByRole('textbox', { name: 'Search the library…', exact: true });
     await input.fill('Frozen');
     const resultOptions = page.locator('[data-testid^="combobox-option-"]');
     await expect(resultOptions.first()).toBeVisible({ timeout: 30000 });

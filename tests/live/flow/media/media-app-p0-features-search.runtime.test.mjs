@@ -27,7 +27,7 @@ async function openMedia(page) {
 test('[FIND.4a/AC4] desktop: an id for a source that does not exist settles to "No results" within seconds', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openMedia(page);
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   const started = Date.now();
   await search.fill('plex-main:12345');
@@ -44,7 +44,7 @@ test('[FIND.4a/AC4] phone: the same id settles to a stated outcome in the full-s
   await page.setViewportSize({ width: 390, height: 844 });
   await openMedia(page);
   await page.getByTestId('app-tab-search').click();
-  const box = page.getByRole('searchbox', { name: 'Search media', exact: true });
+  const box = page.getByRole('searchbox', { name: 'Search the library', exact: true });
   const started = Date.now();
   await box.fill('plex-main:12345');
   await expect(page.getByTestId('search-mode-empty')).toContainText(/No results for/i, { timeout: SETTLE_MS });

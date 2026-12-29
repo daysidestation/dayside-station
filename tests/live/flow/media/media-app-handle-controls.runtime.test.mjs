@@ -263,7 +263,7 @@ test('PLAY.10a/AC2 — with Add only on, Play from this device is added and says
   await gotoMedia(page);
   // Aim at the receiver with the ordinary chip, then Play a search result.
   await aimAt(page, A, { fork: true });
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('Keepy Uppy');
   // Not playResult: its evidence that a play started is the handle, and an
   // add never moves the handle (it keeps the screen's own session). Waiting
@@ -496,7 +496,7 @@ test('PLACE.4a — several screens: labelled, aim names both, same-room drift wa
         await expect(row).toBeVisible({ timeout: 30000 });
         return row;
       }
-      const input = page.getByRole('textbox', { name: 'Search media…' });
+      const input = page.getByRole('textbox', { name: 'Search the library…' });
       await input.fill(query);
       const row = page.getByTestId(`combobox-option-${contentId}`);
       await expect(row).toBeVisible({ timeout: 30000 });
