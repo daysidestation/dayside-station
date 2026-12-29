@@ -27,7 +27,7 @@ function stopwatch() {
 
 function post(deviceId, op, grant) {
   const body = { op, instanceId: instance(), generation: grant?.generation, sessionId: grant?.sessionId };
-  return DaysideAPI('api/v1/device/' + encodeURIComponent(deviceId) + '/pair/grant', body, 'POST');
+  return DaysideAPI('api/v1/device/' + encodeURIComponent(deviceId) + '/piano/grant', body, 'POST');
 }
 
 export function usePianoGrant(deviceId, pair) {

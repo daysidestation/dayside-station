@@ -18,7 +18,7 @@ let app, current, atHandler, person;
 const routes = ['GET /display/:source/*splat', 'GET /info/:source/*splat', 'GET /content/manifest/:source{/*splat}', 'GET /proxy/komga/page/:bookId/:page', 'POST /content/progress/:source{/*splat}', 'GET /home/weather', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
-  'GET /device/:deviceId', 'GET /device/:deviceId/pair', 'GET /device/:deviceId/screen/override', 'DELETE /device/:deviceId/screen/override', 'POST /device/:deviceId/screen/override', 'GET /prewarm/:token', 'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
+  'GET /device/:deviceId', 'GET /device/:deviceId/screens', 'GET /device/:deviceId/screen/override', 'DELETE /device/:deviceId/screen/override', 'POST /device/:deviceId/screen/override', 'GET /prewarm/:token', 'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
   'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /client-log', 'POST /system/reload',
   'GET /shutdown/status', 'GET /proxy/media{/*splat}', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
   'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
@@ -65,11 +65,11 @@ const call = (method, path, headers = {}) => request(app)[method]('/api/v1' + pa
 const own = { Origin: origin };
 const refused = res => { if (![401, 403, 503].includes(res.status)) throw new Error(`${res.request.method} ${res.request.url} answered ${res.status} ${res.text}`); };
 
-it.each([['tv', 'monitor'], ['monitor', 'tv']])('lets the paired %s read only its own place in the pair', async (id, other) => {
+it.each([['tv', 'monitor'], ['monitor', 'tv']])('lets the paired %s read only the screens of its own device', async (id, other) => {
   current = { ...current, id, grants: sharedScreenGrants(id, [{ id: 'media', act: false }]) };
   for (const method of ['get', 'head']) {
-    await call(method, `/device/${id}/pair`).expect(200);
-    await call(method, `/device/${other}/pair`).expect(403);
+    await call(method, `/device/${id}/screens`).expect(200);
+    await call(method, `/device/${other}/screens`).expect(403);
   }
   expect(ran).toHaveBeenCalledTimes(2);
 });

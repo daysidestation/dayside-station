@@ -45,9 +45,9 @@ export class ScreenPairService {
    * @param {(pair: object) => void} [deps.onHold] something is about to move from one screen to the other
    * @param {(pair: object, page: string) => void} [deps.onSettled] the charge has changed, and the move is over
    */
-  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, isLoading = () => false, onHold = () => {}, onSettled = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
+  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, isLoading = () => false, onHold = () => {}, onSettled = () => {}, screenOf = page => ({ id: page, name: page }), companion = () => null, scheduler, clock = Date, logger = null }) {
     this.#listed = pairs;
-    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, isLoading, onHold, onSettled, nameOf, companion, scheduler, clock, logger };
+    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, isLoading, onHold, onSettled, screenOf, companion, scheduler, clock, logger };
   }
 
   /** @returns {() => void} stops it */
@@ -102,13 +102,13 @@ export class ScreenPairService {
   }
 
   async #move(pair, lead, learn) {
-    const { sessions, logger, nameOf } = this.#deps;
+    const { sessions, logger, screenOf } = this.#deps;
     const was = pair.lead;
     const from = was && pair[was];
     const to = pair[lead];
     const open = from && !learn ? this.#open(from) : null;
     const moveId = open ? uuid() : null;
-    const move = { moveId, moveFrom: from, moveFromName: nameOf(from), moveTo: to, moveToName: nameOf(to) };
+    const move = { moveId, moveFrom: from, moveFromName: screenOf(from).name, moveTo: to, moveToName: screenOf(to).name };
     const tell = action => sessions.transport(from, { action, commandId: uuid(), move });
     if (open && open.state !== 'paused') await tell('pause').catch(() => {});
     this.#select(pair, lead, moveId);
@@ -151,7 +151,7 @@ export class ScreenPairService {
   #tell(pair) {
     pair.revision = ++this.#revision;
     this.#deps.grants?.changeOwner(pair.tv, pair.lead && pair[pair.lead]);
-    for (const id of [pair.tv, pair.monitor]) this.#deps.onLead(id, this.answer(id));
+    for (const id of [pair.tv, pair.monitor]) this.#deps.onLead(id, this.view(id));
   }
 
   #of(deviceId) {
@@ -168,16 +168,31 @@ export class ScreenPairService {
     if (!pair) return null;
     return { epoch: this.#epoch, revision: pair.revision ?? 0, ready: pair.lead !== null,
       tv: deviceId === pair.tv, lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
-      displays: this.displays(pair.tv), companion: this.#deps.companion() };
+      displays: this.displays(pair.tv) };
   }
 
-  /** Each screen of a device with two, for its report: on or off as far as known, and which one is the main one. */
+  /**
+   * What the page of one screen is told: the screens of its device, as everybody else sees them, and what to show beside
+   * the main one. `ready` is false while the station does not know which is the main one.
+   */
+  view(page) {
+    const { ready, epoch, revision } = this.answer(page) ?? { ready: true };
+    const screens = this.screens(page);
+    return screens.length ? { screens, ready, epoch, revision, companion: this.#deps.companion() } : { screens, ready };
+  }
+
+  /** Each screen of a device with two, its TV first: on or off as far as known, and which one is the main one. */
   screens(deviceId) {
     const pair = this.#of(deviceId);
     if (!pair) return [];
     const role = screen => (pair.lead ? (pair.lead === screen ? 'main' : 'sidecar') : null);
-    return [{ page: pair.tv, power: pair.state ?? 'unknown', role: role('tv') },
-      { page: pair.monitor, power: this.#deps.readReport(pair.monitor)?.online ? 'on' : 'unknown', role: role('monitor') }];
+    return [{ ...this.#named(pair.tv), power: pair.state ?? 'unknown', role: role('tv') },
+      { ...this.#named(pair.monitor), power: this.#deps.readReport(pair.monitor)?.online ? 'on' : 'unknown', role: role('monitor') }];
+  }
+
+  #named(page) {
+    const { id, name } = this.#deps.screenOf(page);
+    return { id, name, page };
   }
 
   /** The displays of a device that is the TV of a pair, with their state. */

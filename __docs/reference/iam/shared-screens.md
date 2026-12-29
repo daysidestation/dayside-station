@@ -144,10 +144,10 @@ screen can also act there.
 | `party-games` | Which party games there are | Picks teams and hosts a game, so it also shows the host's secrets |
 | Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, sound mix and power; reports what it is showing, a page that failed to start and its app's log |
 
-For two displays that share playback, the pair state says which display is
+For two displays that share playback, the list of screens says which display is
 in charge. The access check for GET and HEAD on
-`/api/v1/device/:deviceId/pair` uses `device.read`. An enrolled screen
-may read its own address and listen to `screen-pair:<its own device ID>`.
+`/api/v1/device/:deviceId/screens` uses `device.read`. An enrolled screen
+may read its own address and listen to `device-screens:<its own device ID>`.
 It cannot use that grant to read the other display's address or publish an
 update. The server follows display power and activity to select the lead.
 A person needs `device.read` on the requested screen to pass this check.

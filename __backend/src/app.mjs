@@ -937,10 +937,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Which of two screens in a room is in charge. Built once the devices are; asked for only when a screen calls.
   let pairService = null;
   const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [],
-    screens: id => (pairService?.screens(id) ?? []).map(({ page, ...screen }) => {
-      const { id: screenId, name } = deviceScreens.list().flatMap(device => device.screens).find(row => row.page === page);
-      return { id: screenId, name, page, ...screen };
-    }) };
+    screens: id => pairService?.screens(id) ?? [], view: id => pairService?.view(id) };
   const screenGrants = new ScreenGrantService({ householdId: configService.getDefaultHouseholdId(),
     clock: installationClock, answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
   const jobDispatch = createJobDispatch({

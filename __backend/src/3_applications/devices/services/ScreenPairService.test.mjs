@@ -22,16 +22,19 @@ beforeEach(() => {
   readPower = vi.fn(async () => ({ tv: power }));
   pairs = make();
 });
-const make = (listed = [{ tv: 'den-tv', monitor: 'den-desk', display: 'tv' }], onLead = (id, { lead }) => told.push([id, lead])) => new ScreenPairService({ pairs: () => listed, readPower,
+const make = (listed = [{ tv: 'den-tv', monitor: 'den-desk', display: 'tv' }], onLead = (id, view) => told.push([id, main(view) === id])) => new ScreenPairService({ pairs: () => listed, readPower,
   readReport: () => ({ online, report: { displays: [{ id: 'tv', connected }] } }), activitiesOf: id => activities[id] ?? [], sessions,
   onLead, scheduler: {}, clock: { now: () => now } });
+const main = ({ screens }) => screens.find(screen => screen.role === 'main')?.page;
 const after = async (ms) => { now += ms; await pairs.tick(); };
 const lead = () => ['den-tv', 'den-desk'].find(id => pairs.answer(id).lead) ?? null;
 const settle = async (value) => { power = value; await after(3000); await after(4000); };
 
 it('says nothing about a screen outside a pair, and reads nothing without one', async () => {
   expect(pairs.answer('gym')).toBeNull();
-  expect(pairs.answer('den-tv')).toEqual({ tv: true, lead: null, other: 'den-desk', displays: [], companion: null, epoch: expect.any(String), revision: 0, ready: false });
+  expect(pairs.view('gym')).toEqual({ screens: [], ready: true });
+  expect(pairs.view('den-desk')).toMatchObject({ ready: false, screens: [{ page: 'den-tv', role: null }, { page: 'den-desk', role: null }] });
+  expect(pairs.answer('den-tv')).toEqual({ tv: true, lead: null, other: 'den-desk', displays: [], epoch: expect.any(String), revision: 0, ready: false });
   online = false;
   await after(3000);
   pairs = make([]);
@@ -198,7 +201,7 @@ it('versions ownership changes and film rollback for both screens', async () => 
   await settle('on');
   const tv = updates.filter(e => e.id === 'den-tv');
   const monitor = updates.filter(e => e.id === 'den-desk');
-  expect(tv.slice(-2).map(e => e.lead)).toEqual([true, false]);
+  expect(tv.slice(-2).map(e => main(e) === 'den-tv')).toEqual([true, false]);
   tv.forEach(({ revision, epoch }, i) => {
     expect(revision).toBeGreaterThan(tv[i - 1]?.revision ?? 0);
     expect(monitor[i]).toMatchObject({ revision, epoch });
