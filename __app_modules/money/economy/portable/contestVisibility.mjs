@@ -8,6 +8,7 @@ export function visibleContest(row, visible) {
     : row.status === 'pending' && !contenderIds.length && (row.contenderIds.length || (row.leaderIds.length && !leaderIds.length));
   return {
     ...row, holderIds, contenderIds, leaderIds,
+    ...(hidden ? { redacted: true } : {}),
     status: hidden ? 'unknown' : row.status,
     tied: !hidden && (row.tied ?? (row.holderIds.length || row.contenderIds.length) > 1),
     standings: row.standings.filter(entry => visible(entry.learnerId)),

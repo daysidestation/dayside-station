@@ -1,3 +1,4 @@
+import { visibleContest } from '../../portable/contestVisibility.mjs';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -199,4 +200,18 @@ it('completes a cancelled chest animation once and drops pending opens on unmoun
   unmount();
   act(() => vi.advanceTimersByTime(600));
   expect(onOpen).toHaveBeenCalledTimes(1);
+});
+
+it('counts personal wins beside redacted results but preserves unavailable evidence', () => {
+  const self = id => id === 'a';
+  const contests = [
+    view.contests[0],
+    { ...race, contestId: 'lead', contenderIds: ['b'], leaderIds: ['b'] },
+    { ...race, contestId: 'winner', status: 'won', holderIds: ['b'] },
+  ].map(row => visibleContest(visibleContest(row, self), self));
+  const { rerender } = render(<Host view={{ ...view, contests }} />);
+  expect(screen.getByLabelText('Weekly earnings').textContent).toContain('1 Gem');
+  const missing = { ...race, contestId: 'missing', status: 'unknown' };
+  rerender(<Host view={{ ...view, contests: [...contests, visibleContest(missing, self)] }} />);
+  expect(screen.getByLabelText('Weekly earnings').textContent).toContain('Unavailable Gems');
 });

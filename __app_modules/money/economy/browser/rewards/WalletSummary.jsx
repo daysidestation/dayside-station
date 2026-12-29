@@ -72,7 +72,7 @@ export function WeeklySummary({ view }) {
   const pearls = view.goals?.some(g => g.state === 'indeterminate' || !Number.isFinite(g.awardedAmount))
     ? null : view.goals?.reduce((total, g) => total + g.awardedAmount, 0);
   // A jointly held Gem is still one winning contest. Only settlement prices the split.
-  const gems = view.contests?.some(c => c.status === 'unknown')
+  const gems = view.contests?.some(c => c.status === 'unknown' && !c.redacted)
     ? null : view.contests?.filter(c => c.holderIds.includes(view.learnerId)).length;
   return <div className="ec-weekly" aria-label="Weekly earnings">
     <small><RewardAmount amount={view.period?.earned} unit="Silver" /> earned</small>

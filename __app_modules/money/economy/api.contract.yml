@@ -163,6 +163,7 @@ components:
         contexts: {type: array, items: {type: string}}
         label: {type: string}
         status: {enum: [pending, won, unclaimed, unknown]}
+        redacted: {type: boolean, description: "A result exists outside the permitted audience. It does not affect the selected learner's win count."}
         stone: {type: [string, "null"]}
         color: {type: [string, "null"]}
         value: {type: [number, "null"]}
