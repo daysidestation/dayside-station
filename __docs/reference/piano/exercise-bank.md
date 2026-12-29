@@ -10,7 +10,7 @@ The frontend adapter boundary is
 converts authored values to quarter offsets once and selects the matcher:
 `cued` is timed, untimed `ordering: any` is held, and untimed strict material is
 cursor-based. Unknown note values are rejected in cued mode rather than being
-silently replaced with synthetic spacing. Adaptive rhythm challenges default
+replaced with synthetic spacing. Adaptive rhythm challenges default
 to cued mode and carry an exact generated requirement and starting BPM.
 
 Prepared game challenges expose three authoritative structures:
@@ -140,7 +140,7 @@ per-hand arrays in the current Hanon lesson files, so conversion is mechanical.
 `treble`, `bass`, or `grand`. Distinct from `hand`: a left hand can read treble,
 and reading an unfamiliar clef is a real difficulty that shows up as pitch
 errors. Single-hand material can therefore be expanded across both clefs and be
-genuinely two different exercises.
+two different exercises.
 
 Staff is **notational only and never moves a pitch**. The same notes read in
 another clef are the same notes. Moving register is what the `octave` axis is
@@ -288,7 +288,7 @@ milestones rather than extra steps.
 
 A guest may practice, with persistence reported as `skipped-guest`, but may not
 start a Pass challenge. The UI asks for a persistent piano profile instead of
-silently downgrading challenge intent to practice; that preserves the requested
+downgrading challenge intent to practice; that preserves the requested
 purpose and prevents identity-free curricular evidence.
 
 `ExerciseRun.jsx` selects the common assessment matcher from the authored
@@ -298,7 +298,7 @@ same rubric/gate evaluator in `performance/assessmentSession.js`; only the
 notation cursor, feedback text, and practice/challenge navigation remain local
 to the Exercises workspace.
 
-Exercise notation uses the original sequence cursor from commit `39cf60b81`:
+Exercise notation marks the current note with a sequence cursor:
 a rounded yellow overlay behind the current note (30% fill, 50% border).
 
 **The lane is measured and drawn in the SVG ROOT'S USER SPACE.** The rect is
@@ -306,11 +306,11 @@ portalled into a group at the root, so its `x`/`y` are user units that the
 viewBox scales — and `AbcRenderer`'s `fitContent` rewrites the viewBox to hug
 the engraving, so that scale is never 1. `element.getCTM()` is therefore the
 WRONG matrix: it maps to the *viewport* and includes the viewBox, inflating
-every lane coordinate by that factor. Between 2026-09-07 and 2026-09-18 this
-put the single-staff lane entirely off the page (4.1x on a one-hand eighth-note
-scale) and both grand-staff lanes onto the wrong stave or past the bottom edge
-(2.1x) — a timed run asking a child to follow a cursor that was not on screen.
-The correct mapping, which `ScorePassage` already used, composes
+every lane coordinate by that factor. That error puts
+the single-staff lane off the page (4.1x on a one-hand eighth-note scale) and
+both grand-staff lanes onto the wrong stave or past the bottom edge (2.1x), so a
+timed run asks a child to follow a cursor that is not on screen.
+The correct mapping, which `ScorePassage` shares, composes
 `svg.getScreenCTM().inverse()` with the element's own screen matrix: the
 viewBox cancels and only the transforms *between* element and root survive.
 
@@ -336,11 +336,12 @@ register holds it, never on both staves of a grand staff at once.
 earlier entry is a *sustain*: logged, never drawn, and it arms no verdict. This
 is what keeps legato playing — which is how a scale is played — from turning a
 correctly-played note into an accusation one entry later. The rule is
-`attemptUnderWay` / `classifyHeldPitch` in `MusicNotation/model/heldPitch.js`,
+`attemptUnderWay` / `classifyHeldPitch` in `__capabilities/music-notation/browser/model/heldPitch.js`,
 shared by both the sequence staff and the engraved (abc) staff. The engraved
 renderer follows the same contract, without blue.
 
-**Note values.** Every generator in `MusicNotation/renderers/abc.js` writes
+**Note values.** Every generator in
+`__capabilities/music-notation/browser/renderers/abc.js` writes
 `L:1/4`, so material the bank declares no `value` for engraves as plain quarter
 noteheads — no flag, no beam, no rhythm claimed — identically on the single
 staff and the grand staff. Declared eighths and shorter are beamed four to a
@@ -389,10 +390,10 @@ marker border. These visual states use the existing 50 ms musical clock,
 without a second timer, and reserve the score, rep/set progress, and keyboard
 areas. Beat visuals stop at the end of the musical timeline.
 
-Learn Lab timed rungs select **Very slow**, **Slow**, **Steady**, **Nearly
-there**, or **Full speed** through a modal sheet, at 25%, 40%, 60%, 80%, or
-100% of the score tempo map. Bounds filter those choices; Mastery and Test Out
-remain locked to Full speed. Timed and metronome Learn rungs also offer **Soft**,
+Learn's own tempo choices are in [sheet-music-player.md](./sheet-music-player.md). Outside
+the coached drill it offers six named stages (`tempoStages.js`): **Extra slow** 15%, **Very
+slow** 25%, **Slow** 40%, **Steady** 60%, **Nearly there** 80% and **Full speed** 100% of the
+score tempo map, filtered by the configured bounds. Timed and metronome Learn rungs also offer **Soft**,
 **Medium**, **Loud** (default), and **Max** click levels at gains 0.08, 0.18,
 0.36, and 0.60, persisted per browser under `piano.learn.click-level`. A level
 change updates scheduled audio gain without shifting its beat grid or
@@ -424,11 +425,10 @@ entry with no pitch draws no column but keeps its index). A stage showing a
 window of a deck re-keys it with `windowOfVerdicts`. Without `verdicts` (free,
 metronome and held runs) every renderer behaves as described above.
 
-This replaced the staff's own judging, which painted green whenever the held
-key matched the clock cursor's note. The cursor sits on a note from its onset
-to the next one, so a child up to one beat late saw green while the grader
-charged the note to the next beat (2026-09-22: every note ~450 ms late, green
-on screen, scored 0).
+A staff must not judge for itself by comparing the held key with the clock
+cursor's note. The cursor sits on a note from its onset to the next one, so a
+child up to one beat late would see green while the grader charges the note to
+the next beat (every note ~450 ms late: green on screen, scored 0).
 
 The cursor lane is lit while the current event's window is open
 (`timedWindowOpen`) and dimmed between windows (`is-window-open` /

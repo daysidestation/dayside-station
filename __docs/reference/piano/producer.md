@@ -1,21 +1,18 @@
 # Piano Producer — Architecture Reference
 
-> **Status (2026-08-10):** Release candidate. The direct route is enabled, but
-> the Piano home-menu tile remains intentionally disabled until the mounted
-> schema/prefab writes and the physical SM-T590 audio/WebView check pass.
-> **Design:** `ops:docs/superpowers/specs/2026-07-01-piano-producer-overhaul-design.md`
-> **Requirements:** `ops:docs/superpowers/specs/2026-07-01-piano-producer-song-builder-requirements.md`
-> **Delivery history:** `ops:docs/superpowers/plans/2026-07-01-piano-producer-overhaul-STATUS.md`
-> This is the durable map. The design doc is the frozen intent; this describes
-> what the code actually does. It is a sibling of [README.md](./README.md) (the
-> whole-kiosk map) and [performance.md](./performance.md).
+> The mode is built. Its tile is disabled ("Coming soon", `pianoModes.js`) until
+> the audible check in §10 passes on the piano tablet; the direct route
+> `producer/*` works. It is a sibling of [README.md](./README.md) (the whole-kiosk
+> map) and [performance.md](./performance.md).
+> **Design history:** `ops:docs/superpowers/specs/2026-07-01-piano-producer-overhaul-design.md`,
+> `ops:docs/superpowers/specs/2026-07-01-piano-producer-song-builder-requirements.md`
 
 ---
 
 ## 1. Overview
 
 Producer is the Piano Kiosk's **jam-first, multi-instrument song builder**. It
-replaced a single-section loop-jam mode with a touch-first DAW: pick a chord
+is a touch-first DAW: pick a chord
 loop, stack a bass voice and a groove on top, mix them live (gain / mute / solo
 / transpose / tap-tempo), record your own passes over the top, and — only if you
 want to — promote what you're playing into named sections and arrange them into
@@ -46,22 +43,22 @@ song via the store).
 ### Layer stack
 
 ```
-                     shared/music/  (pure engine, node:test)
+       __capabilities/music-notation/portable/  (pure engine)
   harmonicTimeline ─ consonance ─ melodyFit ─ loopScheduler ─
   arrangementScheduler ─ percussion
                               │  events { t, type, note, velocity, channel }
                               ▼
-  useProducerTransport (rAF wall-clock, bar-aligned)  ──►  voiceRouter
+  useProducerTransport (bar-aligned planning)  ──►  voiceRouter
                               ▲                                 │ per-channel
      workspaceReducer / draftReducer                           ▼
         (toTransportLayers seam)                    [ onboardGmTier ] tier 1
                               ▲                      [ gmSynthTier  ] tier 2 (guaranteed)
-              Producer.jsx shell + UI band          (APK sfizz tier — future)
+              Producer.jsx shell + UI band
 ```
 
 ---
 
-## 2. Engine layer (`shared/music/`)
+## 2. Engine layer (`__capabilities/music-notation/portable/`)
 
 Pure functions, no DOM/React/timers. These are the reusable music primitives;
 the React transport consumes their output.
@@ -79,7 +76,7 @@ pc scoring with a strong-beat bonus and a slot-0 bass anchor for tie-breaks) —
 probabilistic key-finding. The production library does not trust that heuristic
 to decide playback transposition.
 
-**Runtime enrichment (`__backend/.../piano/loopManifest.mjs`)** walks the five
+**Runtime enrichment (`__app_modules/learning/piano/server/application/loopManifest.mjs`)** walks the five
 MusicXML brick folders, parses the notes and metadata, joins the conversion
 ledger by output path, recovers the authored tonic from the first analyzed chord
 root plus first Roman degree, and builds the manifest served at
@@ -110,7 +107,7 @@ chord quality. **Worst slot decides** — one clashing bar disqualifies the pair
 
 `slotConsonant(pcs)` is the per-slot test. It accepts a set iff **some rotation**
 of it is a subset of some chord-quality template (`CHORD_TEMPLATES`: root, power,
-maj/min/dim/aug, sus2/4, the 7ths, add9s, 9ths). The rotation rule is load-bearing:
+maj/min/dim/aug, sus2/4, the 7ths, add9s, 9ths). The rotation rule is required:
 templates are written on their own chord root, but slot sets are root-relative to
 the *loop* root, so a V triad rel-C = `{2,7,11}` matches only when re-rooted on G.
 
@@ -121,9 +118,8 @@ Known deliberate leniencies: bare dyads (tritone, semitone) read as incomplete-c
 shells rather than clashes; the specificity grading upstream keeps such bare dyads
 rare.
 
-This supersedes `harmonicSignature.areStackable` (roman-label matching) as the
-gate; `areStackable` survives only inside `layerMatch` as a same-signature ranking
-signal.
+`harmonicSignature.areStackable` (roman-label matching) is not a gate; it is only a
+same-signature ranking signal inside `layerMatch`.
 
 ### Melody-over-harmony fit — `melodyFit.mjs`
 
@@ -141,7 +137,7 @@ Turns a canonical loop's notes into timed `{ t, type, note, velocity, channel }`
 events for the kiosk's existing `scheduleNotes`. Each layer carries a `channel`
 (0..15) and `gain` (0..1). **Gain scales note-on velocity**, clamped 1..127
 (velocity-0 note-ons would read as note-offs downstream); gain ≤ 0 emits *no*
-events at all. Defaults keep the existing Studio call sites working.
+events at all. 
 
 ### Arrangement scheduler — `arrangementScheduler.mjs`
 
@@ -165,23 +161,21 @@ builds a channel-9 click stream (accented beat 1) the transport overlays for
 count-ins and blank-page recording. `isDrumTrack` / `detectFeel` (straight vs
 swing via offbeat-displacement analysis) serve the ingest CLI's groove labeling.
 
-> **Note the drum channel is 0-indexed 9.** The design doc says "channel 10"
-> (musician's 1-indexed GM percussion channel); everywhere in the code that is
-> `DRUM_CHANNEL = 9`.
+> **The drum channel is 0-indexed 9** (`DRUM_CHANNEL`): a musician's GM channel 10.
 
 ---
 
 ## 3. Sound layer — the tiered VoiceRouter
 
-`producer/voiceRouter.js` replaces direct `pressNote` for **loop playback**. It
+`producer/voiceRouter.js` carries **loop playback**. It
 takes `(channel, note, velocity)` and delivers each event to the best available
-**tier**, per-channel. The player's *own* keys are untouched — they still go
-through the existing `pressNote`/`releaseNote` path; only backing loops route
+**tier**, per-channel. The player's *own* keys go
+through the `pressNote`/`releaseNote` path; only backing loops route
 through the router.
 
 Tiers are supplied in priority order:
 
-1. **`onboardGmTier`** (tier 1) — the Roland's onboard GM engine over BLE-MIDI.
+1. **`onboardGmTier`** (tier 1) — the piano's onboard GM engine over MIDI.
    Gated by the capability flag `config.producer.voiceTiers.onboardGm` (set from
    the GM probe, §7). Sends raw channel note/PC/CC through `useWebMidiBLE`'s
    senders (keeping the BLE "one-turn-late" flush fix). Gain is approximated by
@@ -189,8 +183,6 @@ Tiers are supplied in priority order:
 2. **`gmSynthTier`** (tier 2) — the **guaranteed** path. Wraps `gmSynth.js`, a
    browser General MIDI synth on `webaudiofont` that renders locally in Web Audio
    regardless of hardware. `supports()` is always true. Also the metronome's home.
-3. **APK multi-channel sfizz** — future native tier; the router contract is designed
-   so it drops in without touching Producer.
 
 Channels are **0-indexed** (0..15), drums on 9. The router owns:
 velocity-0 → note-off normalization; **sticky note-off** (the note-off goes to the
@@ -292,13 +284,15 @@ into arrangement-scheduler inputs.
 
 ### `useProducerTransport.js`
 
-Evolves `useLoopTransport`'s proven rAF wall-clock skeleton into a multi-channel,
-bar-aligned transport that dispatches through the voiceRouter (never
-pressNote/releaseNote):
+A multi-channel, bar-aligned transport that dispatches through the voiceRouter (never
+pressNote/releaseNote). The page plans the bars; on the onboard tier inside the Android
+app each note is queued to the app's sequencer 120 ms ahead (`appClockOut.js`,
+`APP_CLOCK_DELAY_MS`), so a late page frame does not move it. Without the app feature the
+page sends each note itself.
 
 - **Stack mode** (`arrangement == null`) — loops one `buildLoopCycle` forever.
 - **Bar-aligned mutation** — layer/bpm changes mid-play do *not* restart playback;
-  the old cycle keeps sounding until the next bar boundary, where the new cycle is
+  the current cycle sounds until the next bar boundary, where the new cycle is
   swapped in phase-matched (all sounding loop notes released at the seam — a
   sub-frame gap at the bar line, musically acceptable).
 - **Arrangement mode** — walks `compileArrangement` blocks by wall-clock; `onBlock`
@@ -327,7 +321,7 @@ Three bands (`modes/Producer/Producer.jsx` + `Producer.scss`):
   workspace is empty, DAW `ChannelStrip`s once it isn't. Song shows the structure
   rail (`SongView`). The library surface is full-bleed.
 - **Band 3 — PianoKeyboard**: always live; the player's own playing goes through
-  the untouched `pressNote` path, `loopNotes` from the router tap.
+  the `pressNote` path, `loopNotes` from the router tap.
 
 **Play mode is sticky:** what the play button starts depends on the *active tab at
 play time* (Song tab with a playable arrangement plays the song, else the jam
@@ -340,11 +334,11 @@ stack), then locks until stop — switching tabs mid-play is a read, not a mode 
   "Show all" lifts the gate (non-stackable cards get a ⚠ but adding is *allowed* —
   guardrails are defaults, not prisons). Melodic candidates ranked by `melodyFit`.
   **"Goes with →"** re-anchors the browse with any card as the base. Capped at 120
-  cards (simple + honest at ~3.2k entries).
+  cards (the library holds thousands of entries).
 - **Explicit audition** (`usePeek.js`) — every card has a visible Preview/Stop
   button. It auditions over the jam (or solo + metronome if stopped), conformed
-  to the current key/tempo, and never adds the material. The older 150 ms hold
-  gesture remains only as a backward-compatible shortcut. A tiny second playback
+  to the current key/tempo, and never adds the material. A 150 ms hold is a
+  shortcut for the same. A tiny second playback
   path uses reserved channel 15 for pitched material and 9 for grooves.
 - **`ChannelStrip.jsx`** — glyph · identity (roman/contour or title) · voice chip
   (→ `VoicePicker`) · latching M/S · `GainStrip` (segmented tap-to-set, log curve,
@@ -360,11 +354,9 @@ stack), then locks until stop — switching tabs mid-play is a read, not a mode 
   = roman signature (harmonic) / degree contour (melodic) / onset pattern (groove) /
   composite (stack/section/song). Human titles shown when they exist; never fabricated.
 
-The Loop stage also exposes the recovery and orientation verbs that were missing
-from the disabled build: **New**, two-tap **Clear loop**, **Undo**, **Keep to My
+The Loop stage also has the recovery and orientation verbs: **New**, two-tap **Clear loop**, **Undo**, **Keep to My
 Loops**, and **Add to song / Update section**. “Add a layer” opens one role-first
-sheet (browse Chords/Bass/Drums/Melody, record, build drums, or build chords), so
-the user no longer has to infer which disconnected surface creates which object.
+sheet (browse Chords/Bass/Drums/Melody, record, build drums, or build chords).
 
 ---
 
@@ -379,7 +371,7 @@ immediately and keep thickening. `undoPass()` / `clearTake()` / `keep()` → ret
 
 It is a **wall-clock-anchored pure machine**, not a transport consumer: every
 note/tick carries its own `wallMs` and the hook derives bar/tick math from the
-anchor alone (works over a silent metronome, a playing jam, or a scripted test
+anchor alone (works over a muted metronome, a playing jam, or a scripted test
 clock). Integration prescription: every injected time must share one monotonic
 `performance.now()` domain (re-stamp MIDI events; never mix in a `Date.now` anchor).
 
@@ -397,7 +389,7 @@ buttons (Undo pass / Clear / Keep), snap toggle, confirmable kind chip. An open
 capture session forces stack mode (it reads the jam cycle length as its geometry).
 The main transport Stop also disarms capture: it drops only the incomplete pass,
 keeps completed passes visible for Keep/Undo/Clear, releases drum monitors, and
-offers Resume against a fresh aligned anchor instead of claiming a silent loop is
+offers Resume against a fresh aligned anchor instead of claiming a stopped loop is
 still recording.
 
 ### Builders and their audio contract
@@ -454,16 +446,16 @@ Required heavy field per family: `loops → notes`, `crate → layers`, `songs �
 Creates and updates are normalized through
 `__app_modules/learning/piano/server/application/producerRecords.mjs` to `schemaVersion: 2`; all
 creates, reads, and updates are validated for shape, musical-content hash, and
-referential integrity. Runtime reads never silently repair stored YAML: an invalid
+referential integrity. Runtime reads never repair stored YAML: an invalid
 direct read returns `422 PRODUCER_RECORD_INVALID`, while a light list quarantines
 bad records in `invalidRecords` and preserves healthy cards. The frontend displays
-a persistent repair warning with Retry instead of silently dropping saved work.
+a persistent repair warning with Retry instead of dropping saved work.
 References must point to a loop that is itself schema- and hash-valid; mere file
 existence is not enough. A song or crate item that points at corrupt material is
 quarantined with it.
 Records carry `revision`,
 `contentHash`, timestamps, and a non-empty title. PATCH accepts
-`expectedRevision`; a stale writer receives 409 instead of silently overwriting a
+`expectedRevision`; a stale writer receives 409 instead of overwriting a
 newer edit, and the response is the full validated record. Loop refs, carried refs,
 section ids, arrangement entries, channels, roles, lengths, and song key/tempo are
 all checked before a write.
@@ -486,7 +478,7 @@ reverses it. The Crate uses the same take→loop rewrite.
 Loading a saved song preserves its id and revision. **Update** patches that
 record with optimistic concurrency; **Save As** deliberately creates a new id.
 New capture/builder takes use `crypto.randomUUID()` where available, with a
-collision-resistant old-WebView fallback; session-resetting `take-1` ids are gone.
+collision-resistant old-WebView fallback.
 Content hashing uses native Web Crypto where available and an exact-wire-compatible
 `crypto-js` SHA-256 fallback on older Android WebViews.
 
@@ -494,14 +486,14 @@ Saved songs, crate stacks, prefabs, and resume snapshots load **all-or-nothing**
 Every referenced library layer is fetched and proven to contain playable notes
 before the shell changes the draft or workspace. Missing, corrupt, unresolved,
 or empty material leaves the current work intact and produces a visible
-"Load stopped" explanation; it can no longer become a plausible-looking silent
+"Load stopped" explanation; it never becomes an empty
 layer or partial arrangement.
 
 ### Resume snapshot — `useResumeSnapshot.js`
 
 The lazy safety net: while the transport plays, the whole `workspace` + `draft`
 snapshot to `localStorage` (`piano.producer.snapshot.v1`) every 4 bars. On the
-next visit a quiet "Resume where you left off?" chip appears (within a 24 h
+next visit a small "Resume where you left off?" chip appears (within a 24 h
 window); it never auto-applies, and starting anything new clears it. Quota-safe:
 falls back to dropping `notesById`, then skips with a warn (all access try/catch'd).
 When cached notes are absent, resume strictly reloads every library layer before
@@ -511,8 +503,8 @@ applying the snapshot.
 
 Curated, **read-only** example stacks and songs authored as YAML in the media tree,
 served through the same local-stream route as the loop index
-(`/api/v1/local/stream/midi/prefabs/...`) — no backend change needed. References are
-by exact library path (legacy unique slugs remain supported), resolved at load time
+(`/api/v1/local/stream/midi/prefabs/...`) (no backend code of its own). References are
+by exact library path (unique slugs also resolve), resolved at load time
 against the live manifest (`prefabHydrate`), so prefabs never embed fat timelines.
 Resolution fails closed if even one reference is missing; Producer never drops the
 missing layer and plays the survivors as if the starter were healthy.
@@ -542,31 +534,30 @@ an indefinite solo preview cannot black out the kiosk while continuing to sound.
 
 ## 8. Content ops — growing the library
 
-All content lives in the **Dropbox media tree, not the repo** — only the
-generators/loaders are committed. To grow or seed a fresh/other-household tree:
+All content lives in the **media tree, not the repo** — only the generators and
+loaders are committed. The runtime manifest reads the MusicXML bricks and the
+conversion ledger, not `index.yml`, so a new loop is playable only after
+`midi-to-musicxml` has converted it. To grow or seed a tree:
 
 | Goal | Tool |
 |---|---|
-| Ingest new loops (incl. grooves — detects channel-9 / GM-drum-range material, tags `type: groove`, `feel`, `bpm`) | `tools/cli/midi-ingest.mjs` |
-| Enrich harmonic loops with timelines (the browse guardrail data) | `tools/cli/loop-enrich.cli.mjs` (`--dry-run` reports analyzed/flagged/failed) |
+| Build the canonical `loops/` MIDI tree and its `index.yml` (incl. grooves — detects channel-9 / GM-drum-range material, tags `type: groove`, `feel`, `bpm`) | `tools/cli/midi-ingest.mjs` |
+| Convert that tree to MusicXML bricks and write the ledger | `__app_modules/learning/piano/cli/midi-to-musicxml.mjs` |
+| Add harmonic timelines to `index.yml` (offline analysis; the runtime computes its own) | `tools/cli/loop-enrich.cli.mjs` (`--dry-run` reports analyzed/flagged/failed) |
 | Seed starter grooves (rock/pop/waltz/latin/brush, channel-9 MIDI) | `tools/cli/make-starter-grooves.mjs` → then run `midi-ingest` |
 | Seed example stacks + songs (prefabs) | `tools/cli/make-piano-prefabs.mjs` (re-reads + asserts every referenced slug exists before reporting success) |
 
-Production lifecycle tools added by the 2026-08 remediation:
+Release tools:
 
 | Gate | Command | Write behavior |
 |---|---|---|
-| Audit/migrate household records to v2 and repair stale library paths from the ingest ledger | `npm run piano:producer:migrate -- --root … --ledger … --media-root …` | Dry-run by default; `--apply` makes a sibling timestamped backup, validates the complete graph, then atomically replaces records; rerun with `--require-clean` to make any residual change fail the release gate |
 | Curate starter prefab stacks/songs | `npm run piano:producer:prefabs -- --root …/midi/prefabs --media-root …/midi` | Dry-run by default; `--apply` validates every media ref, backs up the prefab tree, then writes atomically |
 | Certify ledger, manifest, files, playable notes, harmony verdicts, grooves, prefab runtime hydration/refs/counts, and cold manifest-build time | `npm run piano:producer:certify -- --media-root … --ledger … --prefabs …` | Read-only; exits nonzero on any release failure, including empty grooves, structurally invalid prefabs, role/type mismatches, refs to failed/review material, or a cold build over 5 s |
 
-The migrator reports duplicate musical content but does **not** delete it. Cleanup
-is a separate product/data-retention decision, not a migration side effect.
-
 `loop-enrich` backs up `index.yml` before writing and is idempotent (a clean
 recompute clears stale `needsReview` flags). `make-piano-prefabs` and
-`make-starter-grooves` are deterministic (no randomness). On Dropbox CloudStorage a
-read failure may just be an online-only file — materialize and rerun.
+`make-starter-grooves` are deterministic (no randomness). On a cloud-synced
+folder a read failure may be an online-only file: download it and rerun.
 
 ---
 
@@ -624,80 +615,41 @@ meta: { title?, author, keyShift, bpm }
 
 ## 10. Testing
 
-| Suite | Command | Count |
-|---|---|---|
-| Producer frontend (Vitest) | `cd frontend && npx vitest run src/modules/Piano/PianoKiosk/modes/Producer src/modules/Piano/PianoKiosk/producer --reporter=dot --silent` | 759 |
-| Producer lint | `cd frontend && npx eslint src/modules/Piano/PianoKiosk/modes/Producer src/modules/Piano/PianoKiosk/producer --ext js,jsx --report-unused-disable-directives --max-warnings 0` | 0 errors, 0 warnings |
-| Scheduler (node:test) | `node --test shared/music/loopScheduler.test.mjs` | 27 |
-| Schema + API (Vitest/Supertest) | `npm run test:file -- tests/isolated/api/piano-producer.test.mjs __backend/src/3_applications/piano/{producerRecords,loopManifest}.test.mjs` | 53 |
-| Migration/prefab/catalog tools (node:test) | `node --test ops:retired/cli/piano-producer-migrate.cli.test.mjs cli/piano-producer-prefabs.cli.test.mjs cli/piano-producer-catalog.cli.test.mjs` | 10 |
-| Read-only runtime at 1280×800 | `npm run piano:producer:test:runtime:readonly` | 6 pass, 3 persistence checks intentionally skipped |
-| Production bundle | `npm run build --prefix frontend` | must exit 0 |
+| Suite | Command |
+|---|---|
+| Producer frontend | `npm run test:file -- __app_modules/learning/piano/browser/PianoKiosk/modes/Producer __app_modules/learning/piano/browser/PianoKiosk/producer` |
+| Pure engine | `npm run test:file -- __capabilities/music-notation/portable` |
+| Schema + API | `npm run test:file -- tests/isolated/api/piano-producer.test.mjs __app_modules/learning/piano/server/application/producerRecords.test.mjs __app_modules/learning/piano/server/application/loopManifest.test.mjs` |
+| Prefab and catalog tools | `npm run test:file -- __app_modules/learning/piano/cli/piano-producer-prefabs.cli.test.mjs __app_modules/learning/piano/cli/piano-producer-catalog.cli.test.mjs` |
+| Read-only journey at 1280×800 | `npm run piano:producer:test:runtime:readonly` (the persistence checks are skipped on purpose) |
 
-`shared/music` stays pure (no React/fetch/`Date.now` in logic paths); every new
-component/hook uses the structured logger (CLAUDE.md → Logging).
+The engine stays pure (no React/fetch/`Date.now` in logic paths); every component
+and hook uses the structured logger.
 
-### Seven hard release gates
+### Before the tile is enabled
 
-These are binary product gates, not estimates of code completeness. Producer
-stays out of the Piano menu until every row is **PASS**.
+The tile stays disabled until one musical journey works on the actual tablet. A
+screenshot or DOM assertion does not replace listening. Check, in order:
 
-| Gate | End-user promise | Strict exit criterion | 2026-08-10 evidence/status |
-|---|---|---|---|
-| 1. One key model | Changing key never double-transposes, silently changes the source key, or moves drums | One authoritative target-minus-source function is used by Loop, Preview, Song, save, and reload; grooves always return zero; all 144 source/target pairs pass | **PASS** — `keyModel` and exhaustive tests |
-| 2. Stable identity | Saving, reloading, or making two takes cannot accidentally merge different music | New takes have collision-resistant ids; musical content has a stable hash; same-session, reset-session, and save/reload identity tests pass | **PASS** — UUID/fallback ids plus SHA-256 content identity |
-| 3. Trustworthy household data | Every saved loop, stack, and song opens without dangling material or silent loss | Every mounted record is schema v2, graph-valid, revisioned, and hashed; every library ref resolves exactly once; migration has a verified backup; post-apply dry run reports zero changes/errors | **PASS** — all 130 mounted records were migrated backup-first; 63 stale ref occurrences were repaired; `--require-clean` exits zero with `changed: []`, no repairs, and no errors/warnings |
-| 4. Coherent first journey | A first-time player can start, audition without adding, layer, recover, and promote without guessing which screen owns the action | The 1280×800 read-only journey proves direct entry, capture Stop/paused/Resume, visible Preview/Stop, exact chord identity, layer add, guardrail, transport, tempo/key changes, and Add to song; component tests prove New/Clear/Undo and no hidden-gesture dependency | **PASS** — 6 browser checks pass; 3 write checks intentionally skipped |
-| 5. Useful builders | Chord and drum builders produce musical, editable loops instead of disconnected demos | Both support 1–16 bars, explicit Preview/Stop through the production router, dynamics/accents, deterministic commit shape, and add the result to the same Loop workspace | **PASS (automated)** — component/model/router tests pass; audible acceptance belongs to gate 7 |
-| 6. Honest starter catalog | Prefabs and search give a new player enough valid material to finish a loop and song | Ledger count equals manifest and files; every entry has playable notes; harmony failures remain visible; at least 8 grooves, 6 prefab stacks, and 3 prefab songs; every prefab hydrates through the runtime resolver with valid roles, carried refs, sections, repeats, and non-review/harmony-valid material; cold certification stays within budget; certifier exits zero | **PASS** — backup-first curation produced 7 stacks/4 songs and repaired the failed-harmony starter ref; the post-apply plan is empty and the full certifier exits zero in 1.002 s |
-| 7. Ship what was tested | The enabled tile works as one musical journey on the actual kiosk, not merely as independently testable controls | Gates 1–6 pass; bundle and lint pass; the GM probe produces an explicit voice-tier verdict; browser-synth latency/polyphony pass; the dev browser and physical SM-T590 pass every row in the acceptance record below with audible confirmation; stop/panic leaves silence; only then enable and smoke-test the menu tile | **BLOCKED EXTERNALLY** — automated prerequisites pass, but the tablet is unreachable and no explicit onboard-GM verdict exists |
+1. **Voice tier.** `/piano/test/gm-probe` gives a distinct channel-2 bass voice and a
+   channel-10 drum map; then set `producer.voiceTiers.onboardGm` to `true`, otherwise to
+   `false`. An absent value counts as `false`, but is not a completed probe.
+2. **Browser synth.** `/piano/test/gm-synth` starts on the first tap, plays the
+   piano/bass/strings overlap without glitches, and has an acceptable tap-to-sound delay.
+3. **Builders.** Preview of a chord loop and a drum loop is audible, Stop is immediate,
+   repeated previews do not stack, and committing adds what was heard.
+4. **Loop jam.** Chord, bass and groove together; gain, mute, solo, transpose, tap tempo
+   and live playing each have an audible effect, with no stuck note, no phase jump and no
+   transposed drums.
+5. **Capture.** Record two passes against nothing and against a jam: count-in, alignment,
+   Undo pass, Clear and Keep. In drum mode the physical keys may also sound the piano
+   itself; decide whether that is acceptable.
+6. **Loop to song.** Add to song, fill sections, change repeats, jump, return and update a
+   section; the layers and mix survive each step.
+7. **Persistence.** Save As makes one song, Update keeps its id, a reload restores
+   everything, and a forced stale update shows a conflict.
+8. **Stop and leave.** Every path releases all notes at once.
+9. **Kiosk.** Controls are readable and reachable at 1280×800, and screen-off, MIDI wake
+   and recovery without a piano work.
 
-### Gate 7 physical acceptance record
-
-Gate 7 is a release test, not a demo. Record the date, tester, build SHA, device,
-and a short audible observation for every row. A screenshot or DOM assertion
-cannot substitute for listening, and a row cannot be waived because its isolated
-component test passed.
-
-| Journey slice | Strict PASS evidence | Current status |
-|---|---|---|
-| Hardware voice verdict | At the piano, `/piano/test/gm-probe` produces a distinct channel-2 bass voice **and** channel-10 drum map before `producer.voiceTiers.onboardGm` is set `true`; otherwise it is explicitly set `false`. An absent value is safe at runtime—`Producer.jsx` coerces it to `false`—but is not a completed probe. | **PENDING** — mounted config has no explicit verdict; do not change it before listening |
-| Browser synth fitness | On the SM-T590, `/piano/test/gm-synth` unlocks on the first tap, the piano/bass/strings overlap remains glitch-free, the drum bar is distinct, and tap-to-sound latency is acceptable for playing. | **PENDING** — requires the physical tablet and human hearing |
-| Builder audition | Build both a chord loop and drum loop; Preview is audible through the production router, Stop is immediate, repeated Preview/Stop does not stack voices, and committing each result adds the exact auditioned material to Loop. | **PENDING** — automated routing/shape checks pass; audible check remains |
-| Loop jam | In both the dev browser and SM-T590, start from a chord, add a bass with a bass voice and a groove, then exercise gain, mute, solo, transpose, tap tempo, and live piano playing while it loops. Every control must have an immediate, intelligible audible effect with no drum transposition, double transpose, phase jump, or stuck note. | **PENDING** — requires human musical-use evaluation |
-| Capture and overdub | On the tablet, arm against silence and against a running jam; record two passes; verify count-in/alignment, Undo pass, Clear, Keep, and continued looping. Touch drum pads must monitor only drums. If physical piano keys also sound the piano in drum mode, that limitation must be visibly disclosed and judged acceptable before release. | **PENDING** — the physical-key local-control behavior is not yet accepted |
-| Loop → Song journey | Add the current Loop to a song, create/fill sections, change repeats, play the arrangement, jump sections, return to Loop, and update a section. The audible layer identity and mix must survive every transition. | **PENDING** — requires audible device pass |
-| Persistence round trip | Save As creates one song; Update preserves its id and advances its revision; reload restores sections, arrangement, sources, voices, gains, key, tempo, and audible output. A forced stale update must remain a visible conflict, not overwrite. | **PENDING** — gates 3 and 6 now pass; the controlled physical write/reload/conflict check and cleanup remain |
-| Stop, panic, and teardown | Stop during Preview, Loop, Song, count-in, capture, and section transition; leave Producer and re-enter. Each path releases every browser/onboard note immediately, with no delayed or stuck sound. | **PENDING** — requires audible device pass |
-| Kiosk ergonomics and recovery | At 1280×800, all primary controls and confirmations are readable, reachable, and reliably tappable without clipping or accidental gestures. The configured screensaver device, manual screen-off confirmation, MIDI wake, and non-MIDI recovery path all work, including the disconnected-piano case. | **PENDING** — config exists, but behavior still needs on-device confirmation |
-| Menu release smoke test | Only after every earlier gate is PASS: enable the Producer menu item, enter via the tile, complete a short chord→bass→groove→song→save run, exit, and confirm silence. | **LOCKED** — `PianoMenu.jsx` intentionally remains disabled |
-
-### Current mounted certification and release boundary (2026-08-10)
-
-- Household mount: all 70 loops, 53 crate items, and 7 songs are now schema v2;
-  63 stale library-reference occurrences were repaired from unique ledger-backed
-  matches. Duplicate-content groups were reported and preserved. The backup-first
-  apply created a 130-file sibling backup, live and backup counts agree, and
-  `--require-clean` exits zero with `changed: []`, no repairs, no errors/warnings,
-  and `valid: true`.
-- Catalog: ledger 3,231 = manifest 3,231 with exact path-set parity; 1,655 chord progressions, 23 basslines,
-  1,154 melodies, 391 ideas, 8 grooves; 307 explicit harmony failures propagate
-  to the manifest; zero `needsReview`; recent strengthened-certifier builds take
-  0.57–1.34 s against a 5 s budget.
-- The mounted prefab tree now has 7 stacks and 4 songs. The backup-first apply
-  added four stacks and two songs, repaired the exact failed-harmony reference in
-  `lofi-groove-bed`, and preserved the prior six-file tree in a sibling backup.
-  A second curation dry run reports no additions or updates. The complete catalog
-  certifier exits zero with no errors or warnings and a 1.002 s cold build.
-- The entire Producer directory lint scope is zero-warning, the production bundle
-  succeeds, the schema/API suite passes 53/53, the data-tool suite passes 10/10,
-  and the read-only 1280×800 journey passes (6 checks; 3 persistence writes remain
-  intentionally skipped until the controlled physical round trip).
-- Remaining hard stops before changing `PianoMenu.jsx`: complete every Gate 7 row.
-  That includes the explicit GM capability verdict, browser-synth latency/polyphony, full
-  chord+bass+groove mix manipulation, builder audition, capture/overdub, Loop→Song,
-  persistence, stop/panic/teardown, and screensaver/touch recovery checks. Headless
-  state checks are not accepted as a substitute for hearing the audio path. The
-  tablet was rechecked from both the workstation and production container on
-  2026-08-10; neither had an ADB device and the configured tablet endpoint was
-  network-unreachable.
+Then enable the tile in `pianoModes.js`, make a short song from it, save and leave.
