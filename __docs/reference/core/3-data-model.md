@@ -17,6 +17,10 @@ There is no shared Session, Item or Transaction class. The same word names diffe
 - One owner writes it. Others ask that owner, or read what it publishes.
 - A missing file means "none yet". A file that cannot be read, or has the wrong shape, stops the write: it is never
   treated as empty. See the [DDD reference](layers-of-abstraction/ddd-reference.md).
+- Household records are keyed by household and ID, in `data/` and in `media/`. Two households can hold the same ID.
+- An ordinary `DataService` read returns a stored `false`, `0` or empty text. Its null means missing, unreadable or a
+  stored null: `readStrictEntry` tells them apart. `writeAtomic` answers false only when the old document is still there;
+  `writeAtomicResult` also says when the new one is in place but could not be flushed to disk.
 - Times are stored with their unit in the name or the contract: epoch milliseconds, a UTC instant, or a household day.
 - An event tells others to read again. The record stays the truth. See [Business events](business-events.md).
 
@@ -24,7 +28,7 @@ There is no shared Session, Item or Transaction class. The same word names diffe
 
 | Owner and record | Key and scope | Stored as | Published | Keep and repair |
 |---|---|---|---|---|
-| **Fitness** workout session | 14-digit local start time, per household | YAML per session, screenshots beside it | `fitness.session.ended`, history API | Kept. Merging and frames: [Fitness architecture](../fitness/fitness-system-architecture.md) |
+| **Fitness** workout session | 14-digit local start time, per household, also in the media path | YAML per session; frames and their manifest in the household's media folder | `fitness.session.ended`, history API | Kept. Merging and frames: [Fitness architecture](../fitness/fitness-system-architecture.md) |
 | **Health** food log | Log ID per person; each food has its own ID | YAML, active and monthly archive; the active record wins | Health and Lifelog reads | Deleted foods leave a marker. [Data pipeline](../health/data-pipeline.md) |
 | **Finance** bank transaction | Provider's transaction ID, per household | YAML from the provider | Finance reads | Fetched again from the provider |
 | **Finance** memos and pairs | Transaction ID | One YAML map each | Finance reads | Written by hand, so they cannot be fetched again. [Finance](../finance/annotations.md) |

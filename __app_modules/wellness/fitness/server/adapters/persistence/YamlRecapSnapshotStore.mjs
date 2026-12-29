@@ -31,13 +31,12 @@ export class YamlRecapSnapshotStore extends IRecapSnapshotStore {
   }
 
   async listCaptures(sessionId, householdId) {
-    const paths = this.#datastore.getStoragePaths(sessionId, householdId);
-    const screenshotsDir = paths?.screenshotsDir;
+    const captureDirs = this.#datastore.getStoragePaths(sessionId, householdId)?.captureDirs ?? [];
     const data = await this.#datastore.findById(sessionId, householdId);
     const captures = data?.snapshots?.captures || [];
     const resolved = captures
       .map(c => {
-        const absolutePath = this.#resolve(screenshotsDir, c);
+        const absolutePath = this.#resolve(captureDirs, c);
         if (!absolutePath) return null;
         const captureId = Object.freeze({ kind: 'recap-capture' });
         captureLocations.set(captureId, absolutePath);
@@ -82,9 +81,9 @@ export class YamlRecapSnapshotStore extends IRecapSnapshotStore {
    */
   async moveToTrash(sessionId, householdId, { now = Date.now() } = {}) {
     const paths = this.#datastore.getStoragePaths(sessionId, householdId);
-    const screenshotsDir = paths?.screenshotsDir;
+    const sources = this.#frameFolders(paths);
     const trashDir = paths?.trashDir;
-    if (!screenshotsDir || !this.#exists(screenshotsDir)) return null;
+    if (sources.length === 0) return null;
     if (!trashDir) {
       throw new InfrastructureError('moveToTrash requires a trashDir from storage paths', { code: 'MISSING_TRASH_DIR' });
     }
@@ -93,7 +92,9 @@ export class YamlRecapSnapshotStore extends IRecapSnapshotStore {
       // Clear any stale trash entry for this session, then move the frames in.
       await this.#removeDir(trashDir);
       await this.#ensureDir(trashDir);
-      await this.#rename(screenshotsDir, dest);
+      for (const dir of sources) {
+        await this.#rename(dir, dir === paths.screenshotsDir ? dest : path.join(trashDir, 'screenshots-shared'));
+      }
       // Stamp the trash entry so retention ages it from when it was trashed.
       const t = new Date(now);
       try { this.#setTimes(trashDir, t, t); } catch { /* mtime stamp best-effort */ }
@@ -119,19 +120,21 @@ export class YamlRecapSnapshotStore extends IRecapSnapshotStore {
    */
   async cleanup(sessionId, householdId, { archive = false } = {}) {
     const paths = this.#datastore.getStoragePaths(sessionId, householdId);
-    const screenshotsDir = paths?.screenshotsDir;
-    if (!screenshotsDir || !this.#exists(screenshotsDir)) return;
+    const sources = this.#frameFolders(paths);
+    if (sources.length === 0) return;
     try {
       if (archive) {
-        const dest = path.join(path.dirname(screenshotsDir), 'screenshots_archive');
-        await this.#removeDir(dest);
-        await this.#rename(screenshotsDir, dest);
-        this.#logger.info?.('recap.snapshots.archived', { sessionId, dest });
+        for (const dir of sources) {
+          const dest = path.join(path.dirname(dir), 'screenshots_archive');
+          await this.#removeDir(dest);
+          await this.#rename(dir, dest);
+          this.#logger.info?.('recap.snapshots.archived', { sessionId, dest });
+        }
         return;
       }
       if (!paths?.trashDir) {
         this.#logger.warn?.('recap.snapshots.cleanup_skipped', {
-          sessionId, reason: 'no-trash-dir', screenshotsDir
+          sessionId, reason: 'no-trash-dir', screenshotsDir: paths.screenshotsDir
         });
         return;
       }
@@ -143,16 +146,18 @@ export class YamlRecapSnapshotStore extends IRecapSnapshotStore {
   }
 
   // Prefer the recorded absolute/relative path; fall back to dir + filename.
-  #resolve(screenshotsDir, capture) {
+  #resolve(captureDirs, capture) {
     if (capture.path && path.isAbsolute(capture.path) && this.#exists(capture.path)) return capture.path;
-    if (screenshotsDir && capture.filename) {
-      const p = path.join(screenshotsDir, capture.filename);
-      if (this.#exists(p)) return p;
+    if (capture.filename) {
+      const found = captureDirs.map((dir) => path.join(dir, capture.filename)).find((file) => this.#exists(file));
+      if (found) return found;
     }
     if (capture.path && this.#exists(capture.path)) return capture.path;
     return null;
   }
 
+  // The folders that hold frames now: the household's own, and the old shared one when it is the only owner.
+  #frameFolders(paths) { return (paths?.captureDirs ?? []).filter((dir) => this.#exists(dir)); }
   #exists(filePath) { return fileExists(filePath); }
   #removeDir(dirPath) { return deleteDirAsync(dirPath, { force: true }); }
   #ensureDir(dirPath) { return ensureDirAsync(dirPath); }

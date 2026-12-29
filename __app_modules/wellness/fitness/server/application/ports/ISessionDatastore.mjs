@@ -156,10 +156,11 @@ export class ISessionDatastore {
   }
 
   /**
-   * Get storage paths for a session
+   * Get storage paths for a session. Media paths carry the household. `captureDirs` lists every
+   * folder that can hold the session's frames, `screenshotsDir` (the one to write to) first.
    * @param {string} sessionId - Session ID
    * @param {string} householdId - Household ID
-   * @returns {{sessionDate: string, sessionsDir: string, screenshotsDir: string}}
+   * @returns {{sessionDate: string, sessionsDir: string, screenshotsDir: string, captureDirs: string[]}}
    */
   getStoragePaths(sessionId, householdId) {
     throw new Error('ISessionDatastore.getStoragePaths must be implemented');

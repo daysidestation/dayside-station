@@ -17,7 +17,7 @@ describe('FilesystemScreenshotStore', () => {
     const addSnapshot = vi.fn(async () => {});
     const store = new FilesystemScreenshotStore({ sessionService: {
       getStoragePaths: () => ({
-        sessionDate: '2026-08-28', screenshotsDir,
+        sessionDate: '2026-08-28', screenshotsDir, captureDirs: [screenshotsDir],
         screenshotsRelativeBase: 'fitness/2026-08-28/screenshots',
       }),
       addSnapshot,
@@ -56,7 +56,7 @@ describe('FilesystemScreenshotStore', () => {
     const store = new FilesystemScreenshotStore({
       sessionService: {
         getStoragePaths: () => ({
-          sessionDate: '2026-08-28', screenshotsDir,
+          sessionDate: '2026-08-28', screenshotsDir, captureDirs: [screenshotsDir],
           screenshotsRelativeBase: 'fitness/2026-08-28/screenshots',
         }),
         addSnapshot,
@@ -91,7 +91,7 @@ describe('FilesystemScreenshotStore', () => {
     const logger = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     const store = new FilesystemScreenshotStore({
       sessionService: {
-        getStoragePaths: () => ({ sessionDate: '2026-08-28', screenshotsDir, screenshotsRelativeBase: 'x' }),
+        getStoragePaths: () => ({ sessionDate: '2026-08-28', screenshotsDir, captureDirs: [screenshotsDir], screenshotsRelativeBase: 'x' }),
         addSnapshot: vi.fn(async () => {}),
       },
       logger,
@@ -113,7 +113,7 @@ describe('FilesystemScreenshotStore', () => {
     const store = new FilesystemScreenshotStore({
       sessionService: {
         getStoragePaths: () => ({
-          sessionDate: '2026-08-28', screenshotsDir,
+          sessionDate: '2026-08-28', screenshotsDir, captureDirs: [screenshotsDir],
           screenshotsRelativeBase: 'fitness/2026-08-28/screenshots',
         }),
         addSnapshot,

@@ -45,8 +45,9 @@ fitness UI. Capture pauses while the tab is hidden and serializes uploads (one i
 a time) so a slow network can't pile up requests.
 
 Each upload is recorded against the session as a capture record carrying its role, index,
-timestamp, and filename. The raw image files land under the session's screenshots folder in
-the media tree; the capture records live in the session's persisted document.
+timestamp, and filename. The raw image files land under the household's folder for
+the session in the media tree, with the capture records beside them in `snapshots.yml`
+([Session media](fitness-system-architecture.md#session-media)).
 
 **A frame is never overwritten by a later one.** The frame index is a per-role counter that
 resets only when the session itself changes — pausing and resuming capture mid-session
@@ -200,15 +201,15 @@ a slow storage leak of roughly 300 MB per session. That is why the permanent cop
 and reserved for recaps that actually need it. If no trash root is configured there is nowhere
 safe to put the frames, so they are left in place rather than destroyed.
 
-Cleanup is a **soft delete**: the session's `screenshots/` dir is **moved into a sibling
-`_trash` root** (`media/apps/fitness/_trash/<date>/<id>/`), never hard-deleted inline. The MP4
+Cleanup is a **soft delete**: the session's `screenshots/` dir is **moved into the
+household's `_trash` root** (`media/fitness/households/<household>/_trash/<date>/<id>/`), never hard-deleted inline. The MP4
 is the durable artifact; the raw frames stay fully recoverable in `_trash`. The trash entry's
 mtime is stamped to the moment it was trashed, which drives retention.
 
 A separate **trash-retention sweep** is the only step that hard-deletes. It runs daily, walks
-the `_trash` root, and permanently removes entries that have sat there longer than the
-retention window (**7 days**), then prunes the emptied date dirs. It is bound to the `_trash`
-root and only ever deletes paths under it — it can never reach the live `sessions/` tree.
+every household's `_trash` root and the old shared one, and permanently removes entries that have sat there longer than the
+retention window (**7 days**), then prunes the emptied date dirs. It is bound to those
+roots and only ever deletes paths under them: it can never reach the live `sessions/` tree.
 
 The net lifecycle: **capture → confirmed recap → frames moved to `_trash` → (7 days later)
 hard-deleted.** Nothing outside `_trash` is ever hard-deleted, and everything is recoverable

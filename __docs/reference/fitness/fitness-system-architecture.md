@@ -760,8 +760,40 @@ none from the request body. The legacy root `id` and the `integrity` stamp are n
 extension fields: the first is read as `sessionId`, the second is recomputed on every save.
 
 **Storage paths:**
-- Session YAML: `household/history/fitness/{YYYY-MM-DD}/{sessionId}.yml`
-- Screenshots: `{mediaRoot}/apps/fitness/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/`
+- Session YAML: `household[-{id}]/fitness/log/{YYYY-MM-DD}/{sessionId}.yml`
+- Frames: `{mediaRoot}/fitness/households/{household}/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/`
+- Frame manifest: `snapshots.yml` in the same session folder
+- Trash after a recap: `{mediaRoot}/fitness/households/{household}/_trash/{YYYY-MM-DD}/{sessionId}/`
+
+#### Session media
+
+The household is part of the media key. A session ID is a start time, so two households can
+hold the same one, and writing, reading or deleting one household's frames never touches the
+other's. The rendered recap video is outside this rule: it is in `video/fitness/`, named by
+session ID, riders and title.
+
+**The old shared folder.** Older versions wrote to `{mediaRoot}/fitness/sessions/{date}/{id}/`,
+with no household in the path. Nothing new is written there. `LegacySessionMedia` decides who
+owns such a folder by looking for the session's YAML in every household:
+
+| Households with that session | What the server does |
+|---|---|
+| One | That household reads it beside its new folder. Deleting the session, merging it away or finishing its recap treats those frames like the others |
+| Several | Nobody reads it. It is never moved or deleted. A merge that would need its frames is refused with `LEGACY_MEDIA_OWNER_UNCLEAR` |
+| None | Nobody reads it. It is never moved or deleted |
+
+When one of several claimants deletes its session, `{mediaRoot}/fitness/legacy-media-quarantine.yml`
+keeps both names, so the other does not inherit the pictures. If that list cannot be read, no
+shared folder has an owner. Starting the server or reading a session moves nothing.
+
+**Moving the old folders** is an operator's command. It lists every shared folder with its
+claimants and changes nothing until `--apply` is given, and then moves only those with one
+owner. Run it when no workout is being recorded:
+
+```bash
+node tools/cli/fitness.cli.mjs media scope-households            # dry run
+node tools/cli/fitness.cli.mjs media scope-households --apply
+```
 
 ---
 
