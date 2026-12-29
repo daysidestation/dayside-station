@@ -1,6 +1,6 @@
 # Dayside Instruct platform design
 
-December 28, 2026 · Proposed for review. The shared instructional domain (approach B), parent experience, capability taxonomy, grantable standing observation of app activity and conditional progression are agreed. The contract shapes, lifecycle, defaults and release boundaries below are design proposals.
+December 28, 2026 · Proposed for review. The shared instructional domain (approach B), parent experience, capability taxonomy, grantable standing observation of app activity, conditional progression and recurring syllabus planning are agreed. The contract shapes, lifecycle, defaults and release boundaries below are design proposals.
 
 ## Intent and acceptance test
 
@@ -46,14 +46,75 @@ B lets the lesson author combine providers without making one provider responsib
 |---|---|
 | Relationship | Household, instructor or guardian, participant, discipline or narrower assignment, validity and responsibility. Multiple instructors allowed. Links to IAM decisions, grants no authority itself. |
 | Resource reference | Provider, stable ID, revision and optional typed selector. Shared material can be referenced in multiple contexts. Resolve authorized access at use time. Never embed credentials, absolute paths or temporary media URLs. |
-| Curriculum and course | A curriculum organizes courses. A published course revision orders lesson references and prerequisites with optional competency goals. Standalone lessons are valid. |
+| Curriculum and course | A curriculum organizes courses. A published course revision provides ordered lesson references, prerequisites and optional competency goals. Standalone lessons are valid. |
+| Syllabus | A reusable delivery plan for a course revision. Recurring templates bind activity slots to selection and progression policies. |
+| Occurrence | A planned lesson opportunity with a stable identity, effective date or self-paced position and local exceptions. |
 | Lesson | Versioned plan of named activities, entry point, transitions, materials and instructor notes. An activity names an objective and a provider definition. A lesson can use more than one provider. |
 | Cue | Reusable prepared instruction within an activity. Binds presentation, an optional typed action, actor, completion signal and next decision. Many cues may operate on the same running activity. |
-| Enrollment | Participant, course revision, pacing, dates, accommodations and approved overrides. Assignment binds work to a participant, due window and completion criteria. An appointment schedules a meeting independently of the work. |
+| Enrollment | Participant, course and syllabus revisions, pacing, dates, accommodations and approved overrides. Assignment binds work to a participant, due window and completion criteria. An appointment schedules a meeting independently of the work. |
 | Session | One execution of a resolved plan with participants, endpoints, delivery mode, active activity instances, cue cursor, control and checkpoints. A session may span many attempts. |
 | Evidence and assessment | Provider-owned observation, artifact revision or outcome reference. Assessments record author, rubric or comment, visibility, provenance and superseded judgment. Progress derives from accepted results. |
 
-Draft → validate → publish immutable revision → retire from new selection. Pin reused cues and resources by revision. Materialize course defaults, enrollment changes and one-session preparation in that order. Preview the resolved plan before launch. Live detours affect only this run. Saving a variation creates a draft. Existing enrollments upgrade explicitly with a preview of changed requirements and mapped progress. Never silently replace missing content or reinterpret old results.
+Draft → validate → publish immutable revision → retire from new selection. Pin reused cues and resources by revision. Resolve the enrollment and occurrence as described below. Preview the resolved plan before launch. Live detours affect only this run. Saving a variation creates a draft. Existing enrollments upgrade explicitly with a preview of changed requirements and mapped progress. Never silently replace missing content or reinterpret old results.
+
+## Syllabi and recurring instruction
+
+A course defines available work and prerequisites. A syllabus specifies how to teach that course over time. Multiple syllabi can use the same course revision, for example a twelve-week guided term and a self-paced sequence. A standalone lesson can still run directly or serve as the repeating template of a single-lesson course.
+
+    Published course revision
+      └─ Syllabus revision · reusable, no participant IDs
+          ├─ Term, cadence, ordered lesson templates and exceptions
+          └─ Enrollment · participant, start date and pacing adjustments
+              └─ Occurrence · one planned opportunity, even if skipped
+                  └─ Resolved lesson · frozen at first launch
+                      └─ Session(s) · execution, attempts and evidence
+
+A syllabus defines a bounded number of meetings, an end date or ongoing delivery with a bounded preview window. Support weekly local dates with an effective start, time zone and rollover, plus explicit dates for irregular sessions. Self-paced work uses ordered opportunities on demand. Keep a scheduled appointment's actual start and duration separate from the planning date. A course can assign a different prepared lesson to each opportunity, repeat a structured template, or combine both through dated substitutions.
+
+### Author the whole term
+
+In Library, edit the reusable structure and preview a sample term. In Schedule, inspect one enrollment's actual plan. Rows are stable activity slots, columns are opportunities. Opening a cell previews its resolved lesson materials, cues and selection reason. Show predictions distinctly from fixed choices and completed history. Preview edits before applying them to one occurrence, this and future unstarted occurrences, or a new syllabus revision.
+
+| Template slot | Selection | Advance when | Week 1 | Week 2 | Week 3 |
+|---|---|---|---|---|---|
+| Warm-up | Rotate | Attended | A | B | C |
+| Technique | Next in sequence | Completed | Drill 1 | Drill 2 | Drill 3 |
+| Repertoire | Next in sequence | Mastered | Piece A | Piece A | Piece B |
+| Discussion | Pick | Instructor decides | Clip 1 | Guest demonstration | Clip 3 |
+| Review | Repeat | Calendar | Debrief | Debrief | Debrief |
+
+Here Piece A was mastered in week two. Before that result, week three shows a conditional choice, never a promise of advancement. One lesson can advance each slot independently. The activity's own cues govern what happens within the lesson.
+
+### Shared planning boundary
+
+Extract reusable parts of [Household Agenda](../../../__docs/reference/household/agenda.md) into a proposed shared series planning capability. Keep it portable and pure. Both apps supply their own adapters through public entries. A syllabus never becomes a household meeting. No Instruct import of private Agenda code.
+
+| Layer | Responsibility |
+|---|---|
+| Shared planning | Extract date calculation, row availability, effective-dated changes, one-time overrides, ordered selection and preview from Agenda's `portable/occurrences.mjs`, `presence.mjs` and `resolveTable.mjs`. Accept opaque, stable item references and explicit cursor inputs. Reuse the content catalog's existing `ListDraftEditor` and extract date-column controls where their behavior matches. |
+| Agenda | Preserve household series and occurrence files, participant rotation, presenters, substitutions, held-date closure, journal, undo, launch and household permissions. Keep the existing adapter and planner behavior compatible. |
+| Instruct | Own syllabus revisions, enrollment calendars, instructional progression decisions, assignment projections and accepted evidence for its courses. Supply domain-specific cell editors and authorization. The shared planner cannot grant access, grade work or infer attendance. |
+| Learning and native apps | Follow the [Learning architecture](../../../__docs/reference/learning/architecture.md) for published lessons, participant launch, rooms, roles and results. Keep native planners and credit authoritative. School's existing learner-free syllabus materializes into an enrollment. Preserve its ID, profile, policies, term, passing criteria, `timingTemplate`, `schedule` and unknown fields through native writes. Do not mirror it into a second scheduler. |
+
+Proposed interfaces separate selection from permission to advance.
+
+- **Planning** — `expand(calendar, range, exceptions)` returns stable occurrence keys and effective dates. `resolve(template, occurrence, cursorBySlot, sequences, overrides)` returns ordered selections, provenance, diagnostics and candidate cursor changes. Accept explicit inputs for clocks and catalog versions. Browser and server use the same functions. Server rechecks revisions, identity and permissions before committing.
+- **Selection** — `repeat` keeps a value, `next` walks a pinned ordered source, `rotate` cycles eligible items and `pick` takes an explicit choice with a declared fallback of hold, omit or request input. A one-time substitution preserves the underlying sequence. Evidence from a substitute satisfies the original requirement only through an explicit equivalence approved under the assignment criteria. An explicit carry-forward edit changes future selections. Surface missing items, exhausted sequences and unsupported capabilities for repair or an authored fallback. Never wrap a finite sequence implicitly.
+- **Progression** — `decide(policy, occurrence, slot, facts, cursor)` returns hold, advance, select a declared branch, or require review with a reason. Agenda supplies its existing held-and-enabled rule. Instruct chooses per slot from elapsed calendar opportunity, verified attendance, accepted completion, demonstrated mastery, instructor decision or bounded adaptive rules. Only a confirmed decision commits a candidate cursor. Future projections can simulate assumptions without writing state.
+
+### Calendar and progress invariants
+
+1. Materialize the pinned syllabus into the enrollment with stable slot IDs. Track a cursor for each enrollment and slot, separately from the last item actually presented. Shared appointments may serve multiple enrollments. One learner's progress can never consume another's sequence.
+2. Identify an occurrence by enrollment and stable original opportunity key, including an ordinal for same-day additions. Moving it changes its effective date only. Apply course defaults, syllabus, enrollment adjustments, dated exceptions and session preparation in order. Recompute only unstarted forecasts in effective order. Flag collisions and edits that cross frozen history for explicit resolution.
+3. Skip and restore an unstarted opportunity without consuming sequence entries. An omitted slot makes no progress. An unskipped calendar slot can elapse without attendance. Mark missed work separately and allow a make-up linked to the original requirement. A missed appointment never establishes participation or credit. Show unfinished requirements at term end for extension, reassignment or review.
+4. Freeze the resolved plan and revision at first launch. Preserve the actual selections, exceptions and decision history at close. Ending a session or crossing midnight cannot establish mastery. Missing evidence holds the affected slot pending review. A late result may change future projections only. Retain the occurrence, slot and attempt IDs on every evidence receipt. Commit progression atomically by enrollment, stable slot and requirement ID against the expected cursor revision.
+5. Existing series edits must preserve launched snapshots and prior decisions. Preview changes to future dates, displaced overrides and outstanding assignments. Require explicit reconciliation for removed slots. Use optimistic version checks and reject stale edits. A published template edit creates a new revision with opt-in adoption.
+
+### From forecast to assignment
+
+A forecast is visible for planning only. Release an assignment into native work lists when its window opens and required prerequisites are met. Default to the effective planning day after local rollover, or the next eligible step for self-paced work. An authorized early release may change the window, never the prerequisites. Resolve actual selections against confirmed progress at release and recheck before launch. Show changes to unstarted assignments under the same ID. If a required choice is unresolved, show a waiting reason and allow independent slots to proceed where the lesson permits it.
+
+An advancement requirement has its own stable ID. Repeating the same unresolved mastery step in weeks one and two, or scheduling a make-up, keeps that ID. Either eligible attempt can satisfy it. The first accepted success advances once. Later results remain evidence for that requirement and cannot advance its successor. A genuinely new repetition, such as the next week's attendance goal or another pass through a rotation, receives a fresh ID even when its resource is identical. A pending mastery decision can therefore release Piece A again, never a predicted Piece B. If mastery arrives after the new lesson starts, preserve its snapshot and offer the instructor the next piece as an explicit adjustment.
 
 ## The unit of instruction
 
@@ -128,12 +189,12 @@ Proposed defaults for review. A provider can support these ports incrementally. 
 
 - **Assignment projection.** Native apps request authorized work for a verified participant through a shared list, launch and resume interface. Show one assignment under its stable ID in the relevant native views, including the next compatible host. For a mixed course the source host keeps a continuation link. A host capable of rendering another provider's activity can stay in place. Showing a reader inside a lesson does not require a separate reading enrollment.
 - **Handoff.** When a step needs another host, checkpoint and offer an explicit continuation there. On another device the participant opens the pending item in the target app. A short-lived, single-use handoff references the run and cursor revision. Recheck participant, endpoint and grants on redemption, transfer execution once, invalidate the old command lease and keep the source paused until acknowledgment. Expiry permits a fresh offer. No automatic device takeover.
-- **One schedule owner.** Existing native enrollments keep their native planner and write path. An Instruct-authored course owns its schedule and publishes projections into compatible native agendas without creating duplicate native obligations. Reference existing work by ID when intentionally linked. Show conflicts for resolution by the owning planner. Never silently overwrite dates or bypass native prerequisites.
+- **One schedule owner.** Existing native enrollments keep their native planner and write path. An Instruct-managed enrollment owns its schedule and publishes projections into compatible native agendas without creating duplicate native obligations. Reference existing work by ID when intentionally linked. Show conflicts for resolution by the owning planner. Never silently overwrite dates or bypass native prerequisites.
 - **Result matching.** Use the assignment, participant, activity revision, attempt and provider receipt to match a result exactly once. Unrelated practice stays in history unless a permitted reviewer explicitly links it under the assignment's acceptance criteria. No automatic double credit. Regrades append superseding judgments, recalculate pending progression and flag affected started or completed work for review. Preserve historical decisions and avoid automatic rollback of completed work.
 
 ## Session coordination
 
-1. Resolve an enrollment, ad hoc plan or authorized running activity. Bind the actual participant identity and endpoint separately. Silent observation can attach to an existing activity without creating an appointment, call or new attempt.
+1. Resolve a scheduled occurrence, on-demand enrollment step, ad hoc plan or authorized running activity. Bind the actual participant identity and endpoint separately. Silent observation can attach to an existing activity without creating an appointment, call or new attempt.
 2. Preflight required providers and devices. Present explicit alternatives for missing prerequisites. A laptop instructor can select webcam, mic and optional MIDI input. The participant stays in the native app. Design for one directing instructor and one participant per initial run, with additional authorized observers. Use actor and endpoint IDs throughout. Group scheduling and simultaneous breakout instruction are deferred.
 3. Start a durable run in ready, then active. Persist cursor, attempt, provider handles, evidence receipts and ordered decisions. Waiting, paused and reconnecting are distinct from completed, failed and abandoned. Resume from the last acknowledged revision. Finalize once, release media and controls, reconcile results and schedule follow-up.
 4. One director holds a short, renewable command lease per target. Local takeover wins immediately. Validate actor, command scope, lease, target identity and monotonic sequence at dispatch. Reject duplicates and stale commands. Resolve simultaneous participant input against the provider revision. Reconnect from a fresh snapshot without replaying commands. On lost contact expire control within 30 seconds, release held notes and restore safe local behavior. A failed call alone does not erase work.
@@ -197,11 +258,17 @@ Maintain `/school/teacher` and `/school/teacher-next` aliases including learner,
 
 Run the last two with fake providers in contract tests. Require registration-only integration, no core edits, no domain switch statements and no new generic fields. Uninstall one provider and verify unrelated lessons still run. Exercise version mismatch, denied content, duplicate completion, offline recovery, handoff, unsupported displays and missing evidence. Test a single instructor with different grants for two participants, a guardian with standing observation only and an author with no roster access. Verify denial through direct calls, deep links, projections, live delivery and revocation during use.
 
+### Recurring planning acceptance tests
+
+- Compare Agenda before and after extraction using identical fixtures for weekly dates across daylight saving, rollover, absences, skipped dates, moves, one-time picks, rotation and frozen history. Assert identical browser previews, server resolutions and persisted Agenda formats.
+- Preview a twelve-week syllabus for two enrollments. Skip a holiday, move a meeting, substitute one drill, hold one participant on a piece and advance the other. Verify stable links, independent cursors, no duplicate assignments and no progress writes from preview.
+- Retry a completion, receive a late assessment, resume a session and edit future cadence. Confirm that each requirement advances once, started plans stay fixed and stale edits fail. Round-trip existing School syllabi without dropping timing or scheduling fields.
+
 ## Proposed delivery boundaries
 
-1. Prove portable contracts, authority and extension tests with synthetic providers before migrating product behavior.
+1. Prove portable contracts, authority and extension tests with synthetic providers. Characterize Agenda behavior before extracting planning functions behind its existing interfaces.
 2. Establish the WebApp, parent oversight and Teacher parity with safe scoped reads and writes. Preserve existing admin access while restricted paths remain gated.
-3. Deliver versioned authoring, enrollment, adaptive independent runs and durable review through native providers.
+3. Deliver versioned authoring, recurring syllabus previews, enrollment calendars, adaptive independent runs and durable review through native providers.
 4. Add live coordination, observation, media and leased control incrementally against the same plans. Verify each discipline end to end on its actual host before enabling it.
 
 These boundaries describe dependencies. The implementation plan follows design approval. Builders choose concrete storage, component layout, codec, interface syntax, provider packaging within reviewed entry boundaries and the order of individual adapter migrations. Any change to grant semantics, native credit ownership or the extension guarantees requires design review.
