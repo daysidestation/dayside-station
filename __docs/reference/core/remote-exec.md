@@ -40,6 +40,3 @@ refused with exit 2. `restrict` also turns off forwarding and a TTY. A device co
 From the container: send `amixer set Master mute` and `… unmute` the way the adapter does (base64,
 the key and known_hosts above) and see the mixer change; send `cat /etc/passwd` and see
 `refused:`. After a restart, `GET /api/v1/device/<id>` shows `osControl: true`.
-
-Before 2026-11-30 there was no `remote_exec` config, so the office screen's volume could not be
-set from the app (found while testing a share on that screen).
