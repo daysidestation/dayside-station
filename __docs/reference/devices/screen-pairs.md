@@ -92,9 +92,12 @@ still treat the older per-page rows as the same device.
 
 ## Who may write piano practice
 
-The page of the main screen holds a permission (`POST /api/v1/device/:id/piano/grant`) for 12 seconds and renews it every 2. A renewal that is answered late still counts,
-from when it was sent, so a busy station does not take the piano away in the middle of an exercise. After a restart, or when a
-page vanishes without letting go, the next page waits those 12 seconds.
+The page of the main screen holds a permission (`POST /api/v1/device/:id/piano/grant`) for 24 seconds and renews it every 2. A renewal that is answered late still counts,
+from when it was sent, so a busy station does not take the piano away in the middle of an exercise. A page that reloads
+lets go on its way out. After a restart, or when a page vanishes without letting go, the next page waits those 24 seconds.
+
+The station answers 409 when another page still holds the permission or the renewal came too late. That is not an
+access refusal, and the [access mode](../iam/access-mode.md) does not change it.
 
 ## The scores of a game
 

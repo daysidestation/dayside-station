@@ -33,10 +33,12 @@ function read(key) {
 }
 
 export const hardwareKey = key => read(key) !== null;
+/** What a key stands on: the device's own ID (`id`), its model only (`model`), or where it is (`place`). */
+export const basisOf = key => read(key)?.basis ?? null;
 export const interfaceOf = key => read(key)?.kind ?? null;
 
 /** Whether a key is what its basis says, so a guess is never shown as certain. */
 export function keyFits(key, basis) {
-  const found = read(key);
-  return found !== null && found.basis === basis;
+  const found = basisOf(key);
+  return found !== null && found === basis;
 }

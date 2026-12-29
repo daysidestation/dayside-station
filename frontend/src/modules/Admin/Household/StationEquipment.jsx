@@ -16,6 +16,11 @@ const KINDS = {
   'video-input': 'Camera', 'audio-input': 'Microphone', 'audio-output': 'Speaker', serial: 'Serial adapter',
 };
 const kindText = kind => (Object.hasOwn(KINDS, kind ?? '') && KINDS[kind]) || (kind ? kind.charAt(0).toUpperCase() + kind.slice(1).replaceAll('-', ' ') : '');
+// What a name belongs to, when that is not the device itself.
+const BELONGS = {
+  place: 'This name belongs to the port.',
+  model: 'This name is for this machine only. Any device of the same model here gets it.',
+};
 const count = (n, words) => (n === 0 ? null : `${n} ${words}`);
 
 /** What is attached to each station. A failed refresh keeps the last answer; a save's answer replaces it. */
@@ -65,6 +70,7 @@ function NameCell({ row, onRename }) {
   const wasEditing = useRef(false);
   const editing = draft !== null;
   const shown = row.name ?? row.label;
+  const hint = Object.hasOwn(BELONGS, row.keyBasis ?? '') ? BELONGS[row.keyBasis] : null;
 
   useEffect(() => {
     if (wasEditing.current && !editing) button.current?.focus();
@@ -105,6 +111,7 @@ function NameCell({ row, onRename }) {
       <form className="devices__rename" onSubmit={event => { event.preventDefault(); save(draft.trim()); }}
         onKeyDown={event => { if (event.key === 'Escape' && !saving) close(); }}>
         <TextInput size="xs" w="14rem" aria-label={`Name for ${row.label}`} placeholder={row.label} autoFocus autoComplete="off" maxLength={MAX}
+          description={hint} inputWrapperOrder={['input', 'description', 'error']}
           value={draft} error={error} readOnly={saving} onChange={event => { setDraft(event.currentTarget.value); setError(null); }} />
         <Button type="submit" size="xs" loading={saving}>Save</Button>
         {row.name && <Button size="xs" variant="subtle" disabled={saving} onClick={() => save('')}>Remove name</Button>}
@@ -118,7 +125,7 @@ function Station({ station, title, onRename }) {
   const rows = useSteadyOrder(station.equipment);
   return (
     <section aria-label={title}>
-      <h3>{title}{!station.online && <small>Not in touch now. This is what it last reported.</small>}</h3>
+      <h3>{title}{station.host !== null && !station.online && <small>Not in touch now. This is what it last reported.</small>}</h3>
       <Table.ScrollContainer minWidth={480}>
         <Table>
           <Table.Thead><Table.Tr><Table.Th colSpan={2}>Name</Table.Th><Table.Th>Kind</Table.Th><Table.Th>Where</Table.Th></Table.Tr></Table.Thead>
@@ -146,7 +153,8 @@ export function StationEquipment({ names }) {
   return (
     <FoldedSection title="Station equipment" line={line}>
       <div className="devices__equipment">
-        {stations.map(station => <Station key={station.host} station={station} title={names[station.host] ?? station.host} onRename={rename} />)}
+        {stations.map(station => <Station key={station.host ?? ''} station={station} onRename={rename}
+          title={station.host === null ? 'Not seen on any station' : names[station.host] ?? station.host} />)}
       </div>
     </FoldedSection>
   );

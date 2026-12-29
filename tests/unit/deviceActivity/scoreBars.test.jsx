@@ -56,6 +56,7 @@ it('the score player says which bars its page shows; a page turn is one change a
     <ScorePlayer score={{ id: 'files:solo.musicxml', musicXml: SOLO, title: 'Solo' }} /></MemoryRouter></PianoActivity>);
   await act(async () => {});
   expect(bars()).toEqual({ key: 'bars', kind: 'sequence', unit: 'items', noun: 'measure', direction: 'up', rate: 0, advancing: false, contentId: 'files:solo.musicxml', current: 1, to: 2, total: 5 });
+  expect(practice().exercise).toBe('Solo'); // every viewer prints this, so it is the title and never the file
   expect(keepsScreen([...entries.values()].map(e => e.value))).toBe(true);
   sent = [JSON.stringify(bars())];
   act(() => midi.notes.noteOn(60, 80, Date.now()));

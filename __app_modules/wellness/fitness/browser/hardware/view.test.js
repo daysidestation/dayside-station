@@ -110,7 +110,7 @@ group('what the Hardware screen says', () => {
     raw.slots.find(s => s.id === 'yellow').label = 'ANT+ stick';
     const parsed = parseHardware({ ...raw, history: [], events: [] });
     expect(parsed).toBeTruthy();
-    const names = new HardwareNames({ reports: {}, store: { read: () => ({ gym: { [key]: { name: 'Shelf receiver' } } }) } });
+    const names = new HardwareNames({ reports: {}, store: { read: () => ({ hosts: { gym: { [key]: { name: 'Shelf receiver' } } } }) } });
     const view = describe({ ...report(), snapshot: names.apply('home', 'gym', parsed) });
     expect(view.title).toBe('Check the plug in Webcam hub, port 1');
     expect(view.text).toContain('the Shelf receiver is missing');

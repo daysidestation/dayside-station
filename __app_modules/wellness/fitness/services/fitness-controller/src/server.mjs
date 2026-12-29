@@ -24,7 +24,7 @@ import { createFitnessReceiverControl } from "./receiverControl.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
 import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
 import { createStationFetch, openStationSocket } from "./stationFetch.mjs";
-import { SERIAL_DEVICE, serialDevice } from "./serialDevice.mjs";
+import { serialDevice, writeSerial } from "./serialDevice.mjs";
 import { startBleStatusBroadcast, createBleStatusSender } from "./bleStatusBroadcast.mjs";
 import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
@@ -541,8 +541,7 @@ async function sendTVCommand(command) {
     const hexCommand = command.replace(/\s/g, '');
     const buffer = Buffer.from(hexCommand, 'hex');
     
-    const { writeFile } = await import('fs/promises');
-    await writeFile(serialDevice(), buffer);
+    await writeSerial(buffer);
     
     console.log(`📺 TV command sent: ${command}`);
     return { success: true, message: 'Command sent successfully' };
@@ -736,7 +735,7 @@ async function startServer() {
   await receiverControl?.listen();
   console.log('🚀 Starting Fitness Controller Server...');
   console.log(`📡 DaysideStation WebSocket: ${DAYSIDE_PORT == 443 ? 'wss' : 'ws'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`);
-  console.log(`📺 TV Control Device: ${SERIAL_DEVICE}`);
+  console.log(`📺 TV Control Device: ${serialDevice()}`);
   
   // Initialize ANT+ first
   try {

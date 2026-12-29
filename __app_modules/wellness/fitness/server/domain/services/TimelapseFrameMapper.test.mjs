@@ -185,3 +185,24 @@ test('describeCoverage reports clean coverage when captures track the timeline',
   assert.equal(cov.camera.longestHeldFrames, 1);
   assert.equal(cov.camera.coverageRatio, 1);
 });
+
+test('reads each capture date once, however many frames there are', () => {
+  const s = fakeSession();
+  const start = Date.parse('2026-12-29T13:20:00Z');
+  s.startTime = start;
+  s.endTime = start + 600_000;
+  let reads = 0;
+  s.snapshots.captures = Array.from({ length: 600 }, (_, i) => ({
+    index: i, filename: `${i}.jpg`, role: i % 2 ? 'player' : 'camera',
+    get timestamp() { reads++; return new Date(start + i * 1000).toISOString(); },
+  }));
+  const mapper = new TimelapseFrameMapper();
+  const frames = mapper.buildFrames(s, { speedup: 10, outputFps: 10 });
+  mapper.describeCoverage(s, { speedup: 10, outputFps: 10 });
+  assert.equal(frames.length, 600);
+  assert.equal(frames[0].playerTimestamp, start + 1000);
+  // Halfway between two camera pictures, the earlier one is shown.
+  assert.equal(frames[3].cameraTimestamp, start + 2000);
+  assert.equal(frames[599].cameraTimestamp, start + 598_000);
+  assert.ok(reads < 600 * 60, `${reads} dates read`);
+});

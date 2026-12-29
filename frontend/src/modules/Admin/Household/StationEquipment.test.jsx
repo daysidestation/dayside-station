@@ -85,6 +85,27 @@ it('says when a station is not in touch and still takes a name', async () => {
   expect(screen.getByRole('button', { name: 'Name Receiver A' })).toBeEnabled();
 });
 
+it('shows a device that no station has once, and renames it without a station', async () => {
+  stations = [...stations, { host: null, online: false, equipment: [item({ key: 'usb:0fcf:1008:aaaabbbbcccc', keyBasis: 'id', name: 'Spare receiver', label: 'New device', kind: null, location: null, connected: false })] }];
+  await show();
+  const group = within(screen.getByRole('region', { name: 'Not seen on any station' }));
+  expect(group.getByText('Not connected')).toBeVisible();
+  expect(group.queryByText(/Not in touch/)).toBeNull();
+  press('Rename Spare receiver');
+  press('Remove name');
+  await waitFor(() => expect(writes()).toEqual([[PATH, { host: null, key: 'usb:0fcf:1008:aaaabbbbcccc', name: '' }]]));
+});
+
+it.each([['place', 'This name belongs to the port.'], ['model', 'This name is for this machine only. Any device of the same model here gets it.'], ['id', null]])(
+  'says while naming what a name with a %s key belongs to', async (keyBasis, words) => {
+    stations = [{ ...stations[0], equipment: [item({ keyBasis })] }];
+    await show();
+    expect(screen.queryByText(/^This name/)).toBeNull();
+    press('Name Receiver A');
+    expect(screen.queryByText(/^This name/)?.textContent ?? null).toBe(words);
+    if (words) expect(screen.getByLabelText('Name for Receiver A')).toHaveAccessibleDescription(words);
+  });
+
 it('shows nothing for a household whose stations report no equipment, and says when it cannot tell', async () => {
   stations = [];
   const { unmount } = render(<MantineProvider><StationEquipment names={{}} /></MantineProvider>);

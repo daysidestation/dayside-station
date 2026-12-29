@@ -2,12 +2,17 @@
 # Copy to hardware/hardware-names.yml in the household folder, or let
 # Admin > Devices > Station equipment write it. No restart or new build is needed.
 #
-# A station is listed by its device id. Each piece of equipment is listed by
-# exactly the key that station reports: `dscli device equipment den-tv` prints
-# them. The last part of a USB key is a short hash of the serial number, never
-# the number itself.
+# Each piece of equipment is listed by exactly the key its station reports:
+# `dscli device equipment den-tv` prints them, with a keyBasis. The last part of
+# a USB key is a short hash of the serial number, never the number itself.
 schema: 1
+
+# keyBasis id: a device with a serial number of its own, on any station.
+names:
+  "usb:0fcf:1009:0a1b2c3d4e5f": { name: North receiver, icon: receiver, note: On the long cable }
+
+# keyBasis model or place: only on the station it is listed under, by device id.
 hosts:
   den-tv:
-    "usb:0fcf:1009:0a1b2c3d4e5f": { name: North receiver, icon: receiver, note: On the long cable }
+    "usb:1a2b:3c4d": { name: Den camera }
     "display:HDMI-A-1": { name: Projector }

@@ -52,6 +52,8 @@ export function useScorePlace(kind, value) {
 }
 
 /**
+ * @param {string|null} exercise its title as the learner reads it: every viewer of this screen prints it
+ * @param {boolean} performing
  * @param {{contentId, from, to, count?, label?, next?}|null} [at] the bars of the exercise's document on screen, as
  *   measure indices from 0; they are reported counted from 1
  */
