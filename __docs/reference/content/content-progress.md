@@ -10,15 +10,16 @@ Each interaction with playable content produces a progress record:
 
 ```json
 {
-  "contentId": "plex-main:12345",
-  "source": "plex-main",
+  "contentId": "plex:12345",
+  "source": "plex",
   "localId": "12345",
   "percent": 45,
   "playhead": 594,
   "duration": 1320,
   "lastPlayed": "2026-02-08T20:30:00Z",
   "playCount": 2,
-  "isWatched": false
+  "watchTime": 610,
+  "completedAt": null
 }
 ```
 
@@ -32,7 +33,8 @@ Each interaction with playable content produces a progress record:
 | `duration` | number (seconds) | Total content duration |
 | `lastPlayed` | ISO timestamp | When the content was last accessed |
 | `playCount` | number | How many times the content has been played |
-| `isWatched` | boolean | Whether the content is considered "watched" |
+| `watchTime` | number (seconds) | Time spent playing it |
+| `completedAt` | ISO timestamp | When it was finished, or `null` |
 
 ### Per-screen spots
 
@@ -198,13 +200,7 @@ DaysideStation maintains its own progress records for:
 
 Some adapters store progress under a path different from their source name. For example, the readalong adapter has `source: 'readalong'` but stores scripture progress under the `'scriptures'` storage path (configured via `storagePaths` in `content-prefixes.yml`).
 
-When building PlayableItems, adapters set `storagePath` on items that use non-default storage. `QueueService.resolveQueue()` uses this to look up progress from the correct location — it loads from both source directories (`getAllFromAllLibraries`) and explicit storagePaths (`getAll`).
-
-### Client-Level Progress
-
-The frontend maintains transient progress in `localStorage` for:
-- Watched duration within a session (survives page refreshes)
-- Resume position when navigating away and returning
+When building PlayableItems, adapters set `storagePath` on items that use non-default storage. `QueueService.resolveQueue()` reads both the source's own files (`listSourceProgress`) and the files a `storagePath` names (`listProgress`).
 
 ---
 
@@ -219,7 +215,7 @@ Source adapter returns items
 ContentQueryService.enrichWithWatchState(items, source)
         │
         ▼
-Items now include: percent, playhead, lastPlayed, isWatched
+Items now include: percent, playhead, duration, watchTime, lastPlayed, completedAt, watched
 ```
 
 Enriched fields are mapped to the API response contract:
@@ -242,10 +238,17 @@ Each strategy defines a `filter`, `sort`, and `pick` behavior:
 
 | Strategy | Filter | Sort | Pick | Use Case |
 |----------|--------|------|------|----------|
-| **watchlist** | watched | priority, source_order | first | Watchlists with priority metadata |
-| **sequential** | watched | source_order | first | Conferences, series — skip watched, play next in order |
-| **binge** | (none) | source_order | first | Play all in order regardless of watch state |
-| **random** | (none) | random | first | Shuffle from any eligible items |
+| **watchlist** | skip and wait dates, hold, watched, days | priority | first | Watchlists |
+| **program** | skip and wait dates, hold, days | source order | all | Programs |
+| **sequential** | watched | source order | first | Conferences and readings: the next one in order |
+| **binge** | watched | source order | all | Everything not yet watched |
+| **album** | none | track order | all | Albums |
+| **playlist** | none | source order | all | Playlists |
+| **discovery** | none | random | first | Any item |
+| **chronological** | none | date, oldest first | all | Results by person or time |
+| **slideshow** | none | random | all | Pictures |
+| **freshvideo** | watched | date, newest first | first | Downloaded news |
+| **rotation** | watched, or served in the last 14 days | random | first | Shuffle without repeats. When all are used, the least recently played |
 
 ### Pipeline
 
@@ -262,26 +265,29 @@ All items
 
 ### Container Type Inference
 
-When the Play API resolves a container (e.g., a conference or TV show), `ContentQueryService` asks the adapter for the container type via `adapter.getContainerType(id)`. The `ItemSelectionService` then maps the container type to a named strategy via inference rules:
+When the Play API resolves a container, `ContentQueryService` asks the source for its type (`getContainerType(id)`). A source
+without that method counts as `watchlist`. The first matching rule picks the strategy:
 
-| Container Type | Inferred Strategy | Effect |
-|---------------|-------------------|--------|
-| `watchlist` | watchlist | Priority-sorted, skip watched |
-| `conference` | sequential | Source-order, skip watched, pick first unwatched |
-| `series` | sequential | Source-order, skip watched |
-| `playlist` | binge | Play all in order |
+| Signal | Strategy |
+|---------------|-------------------|
+| Type `watchlist` or `folder` | watchlist |
+| Type `program` | program |
+| Type `sequential` or `conference` | sequential |
+| Type `freshvideo`, `album`, `playlist` | the strategy of that name |
+| A query by person or time | chronological |
+| A query by text | discovery |
+| The `display` action | slideshow |
+| None of these | discovery |
 
-Inference rules are ordered — the first matching rule wins. If no rule matches, the default strategy is `watchlist`.
-
-This mechanism allows new container types to map to existing strategies by adding a single inference rule — no new strategy code needed.
+A request or a program slot may name a strategy itself.
 
 ### Usage Contexts
 
 | Context | Typical Strategy |
 |---------|-----------------|
-| Watchlist "next up" | watchlist (unwatched-first with priority) |
+| Watchlist "next up" | watchlist |
 | Conference talks | sequential (skip watched, source order) |
-| Program scheduling | Strategy defined per program in config |
+| Program slot | Its `strategy:`, else in progress, then first unwatched |
 | Queue building | Ordered by source, filtered by unwatched |
 | Search results | Relevance-based, no watch state filtering |
 
@@ -291,17 +297,11 @@ This mechanism allows new container types to map to existing strategies by addin
 
 ### Singalong / Readalong
 
-Progress is tracked by completion (did the user reach the end?). The scroller components report progress as the user scrolls through content.
+Progress is tracked by completion (did the user reach the end?). The scroller reports progress as the recording plays.
 
 ### Apps (PlayableAppShell)
 
-Apps report progress optionally via the Playable Contract:
-
-```javascript
-onPlaybackMetrics({ seconds: 15, duration: 30, isPaused: false })
-```
-
-If an app doesn't report progress, the queue treats it as 0% until it calls `advance()`, at which point it's marked 100%.
+An app in a queue reports no progress. Closing it ends the item.
 
 ---
 
@@ -321,16 +321,17 @@ legacy single-playhead write.
 
 ```json
 {
-  "contentId": "plex-main:12345",
+  "type": "plex",
+  "assetId": "plex:12345",
+  "title": "Example episode",
   "percent": 45,
-  "playhead": 594,
-  "duration": 1320
+  "seconds": 594
 }
 ```
 
-### Automatic Logging
+`type`, `assetId` and `percent` are required. A report under 10 seconds is refused, unless the item is 90% done.
 
-The Player component logs progress at regular intervals during playback. Progress is also logged on:
-- Playback pause
-- Queue advancement (current item marked with final position)
-- Page unload (via `beforeunload` event)
+### When the Player reports
+
+Every 10 seconds while playing, on a pause, at the end, and when the item is left. Leaving an item before 10 seconds saves
+nothing, unless it was 90% done.

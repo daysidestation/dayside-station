@@ -9,63 +9,34 @@ Watchlists are ordered content playlists with **watch-state awareness**, **sched
 Watchlist YAML files live at:
 
 ```
-data/household/config/lists/watchlists/{name}.yml
+data/content/lists/watchlists/{name}.yml
 ```
 
-Each file is either a **bare array** of items (legacy, most common) or an **object** with `title`, `items`, and optional `sections`.
+Each file is either a **bare array** of items or an **object** with `title`, `items`, and optional `sections`.
 
 ---
 
 ## YAML Format
 
-### Current (Legacy) Format — Bare Array
-
-Most watchlists use a flat array where each item has `src` + `media_key` to identify content, plus scheduling and state fields.
+An item names its content in one of two ways: `input`, as in menus and programs, or `src` with `media_key`, which reads as
+`{src}:{media_key}`. Admin saves `input` for the items it edits.
 
 ```yaml
-# data/household/config/lists/watchlists/cfmscripturekc.yml
-- skip_after: '2025-01-26'
-  program: Rex Pinnegar
-  wait_until: '2025-01-12'
-  progress: 100
+# data/content/lists/watchlists/study.yml
+- label: Chapter 1
+  input: readalong:scripture/dc/rex/37707
+  program: Example Program
   priority: High
-  media_key: dc/rex/37707
-  src: scriptures
-  watched: true
-  uid: 680b8136-82af-4fa8-8c70-fd9ebb07719d
-  label: D&C 1
-```
-
-```yaml
-# data/household/config/lists/watchlists/comefollowme2025.yml
-- skip_after: '2025-05-04'
-  program: BibleProject
-  wait_until: '2025-04-27'
-  priority: Medium
-  media_key: '10005'
-  summary: D&C 42:30-31
+  wait_until: '2025-01-12'
+  skip_after: '2025-01-26'
+  uid: 11111111-1111-4111-8111-111111111111
+- label: Generosity
   src: plex
-  uid: a8543aa3-2900-45c6-8799-4a6085a340f6
-  label: Generosity
+  media_key: '10005'
+  priority: Medium
+  summary: Chapter 42
+  uid: 22222222-2222-4222-8222-222222222222
 ```
-
-### Target (To-Be) Format — Action-as-Key
-
-```yaml
-title: Family Movies
-strategy: unwatched-first
-items:
-  - contentId: plex:10001
-    priority: 1
-  - contentId: plex:10002
-  - contentId: plex:10003
-    hold: true
-    holdReason: "Too scary for youngest"
-  - contentId: plex:10004
-    waitUntil: "2026-03-01"
-```
-
-The `listConfigNormalizer.mjs` handles both formats transparently — legacy `src` + `media_key` is normalized to `play: { contentId: '{src}:{media_key}' }` at read time.
 
 ---
 
@@ -73,17 +44,17 @@ The `listConfigNormalizer.mjs` handles both formats transparently — legacy `sr
 
 | Field | Type | Purpose |
 |-------|------|---------|
-| `src` | string | Source adapter name (legacy format — `scriptures`, `plex`, etc.) |
-| `media_key` | string | Content path within source (legacy format — `dc/rex/37707`, `10005`) |
+| `input` | string | Content id |
+| `src`, `media_key` | string | The two halves of a content id, instead of `input` |
 | `label` / `title` | string | Display name. When both exist, `label` is the admin-authored display override and `title` is the underlying/fallback title. |
-| `program` | string | Grouping label for display (e.g., "BibleProject", "Rex Pinnegar") |
+| `program` | string | Grouping label for display (e.g., a course name) |
 | `priority` | string | Selection priority: `urgent`, `high` (alias: `High`), `medium` (alias: `Medium`), `low` |
 | `wait_until` | date string | Item is invisible before this date |
 | `skip_after` | date string | Auto-skip if still unwatched by this date |
 | `watched` | boolean | Explicitly marked as watched |
 | `progress` | number | Completion percentage (0–100) |
 | `hold` | boolean | Temporarily excluded from selection |
-| `days` | string/array | Day-of-week restriction (e.g., `'Weekdays'`, `'M•W•F'`, `['M', 'W', 'F']`) |
+| `days` | string/array | Day-of-week restriction (e.g., `'Weekdays'`, `'M•W•F'`, `['M', 'W', 'F']`). Programs apply it to their slots; playing a watchlist does not |
 | `uid` | UUID string | Stable identity for watch-state memory lookup |
 | `summary` | string | Supplementary text (e.g., scripture reference) |
 | `shuffle` | boolean | Randomize playback order when this item is a container |
@@ -94,7 +65,7 @@ The `listConfigNormalizer.mjs` handles both formats transparently — legacy `sr
 
 ### Scheduling Window
 
-The `wait_until` and `skip_after` fields create a **visibility window**. This is the core mechanism for curriculum-aligned watchlists like Come Follow Me:
+The `wait_until` and `skip_after` fields create a **visibility window**. This is the core mechanism for curriculum-aligned watchlists with a weekly reading:
 
 ```
                  wait_until          skip_after
@@ -114,12 +85,11 @@ Watchlists support **sections** for grouping items within a single file. Section
 ```yaml
 title: Scripture Study
 sections:
-  - title: Come Follow Me
+  - title: Weekly reading
     priority: High
     items:
-      - label: D&C 1
-        src: scriptures
-        media_key: dc/rex/37707
+      - label: Chapter 1
+        input: readalong:scripture/dc/rex/37707
   - title: Supplemental
     priority: Medium
     items:
@@ -130,7 +100,7 @@ sections:
 
 ### Inheritable Fields
 
-These fields cascade from list → section → item (via `applyCascade()` in `listConfigNormalizer.mjs`):
+These fields cascade from list → section → item (via `applyCascade()` in `listConfigCodec.mjs`):
 
 `priority`, `hold`, `watched`, `skip_after`, `wait_until`, `playbackrate`, `continuous`, `shuffle`, `days`, `applySchedule`, `active`, `fixed_order`
 
@@ -213,10 +183,10 @@ unwatched item, because the cascade only relaxes a filter that has emptied the l
 
 `ListAdapter` (`__capabilities/content-catalog/server/adapters/providers/list/ListAdapter.mjs`) handles the `watchlist:` content ID prefix.
 
-**Resolution flow for `watchlist:comefollowme2025`:**
+**Resolution flow for `watchlist:study`:**
 
-1. Parse compound ID → `(prefix=watchlist, name=comefollowme2025)`
-2. Load YAML file from `data/household/config/lists/watchlists/comefollowme2025.yml`
+1. Parse compound ID → `(prefix=watchlist, name=study)`
+2. Load YAML file from `data/content/lists/watchlists/study.yml`
 3. Normalize via `normalizeListConfig()` → canonical `{ title, sections: [{ items }] }` format
 4. Build `Item` objects for each entry via `_buildListItems()`:
    - Normalize `src:media_key` → `contentId`
@@ -225,14 +195,14 @@ unwatched item, because the cascade only relaxes a filter that has emptied the l
    - Attach scheduling metadata (hold, skipAfter, waitUntil) to item metadata
    - Construct action objects (play, queue, list) for the frontend
 
-### Config Normalizer: listConfigNormalizer.mjs
+### List file format: listConfigCodec.mjs
 
-`__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs`
+`__capabilities/content-catalog/server/domain/utils/listConfigCodec.mjs`
 
 | Function | Purpose |
 |----------|---------|
 | `normalizeListConfig(raw)` | Accepts bare array, `{ items }`, or `{ sections }` — produces canonical `{ title, sections }` |
-| `normalizeListItem(item)` | Translates legacy `{ src, media_key }` → `{ play: { contentId } }` |
+| `normalizeListItem(item)` | Translates `input` + `action`, or `src` + `media_key`, → an action key such as `{ play: { contentId } }` |
 | `applyCascade(config)` | Resolves field inheritance: list metadata → section → item |
 | `extractContentId(item)` | Pulls content ID from any action key format |
 | `serializeListConfig(config)` | Converts back to YAML-ready object for persistence |
@@ -260,14 +230,13 @@ unwatched item, because the cascade only relaxes a filter that has emptied the l
 |--------|---------|
 | `listByType('watchlists', hid)` | List all watchlist files |
 | `getList(type, name, hid)` | Load watchlist with denormalized items |
-| `createList(type, name, hid)` | Create a new watchlist file |
-| `deleteList(type, name, hid)` | Delete a watchlist file |
-| `addItem(type, name, item, hid)` | Add an item to the watchlist |
-| `updateItem(type, name, index, item, hid)` | Update a specific item |
-| `deleteItem(type, name, index, hid)` | Remove a specific item |
-| `reorderItems(type, name, order, hid)` | Reorder items within a section |
-| `addSection`, `splitSection`, `reorderSections`, `deleteSection` | Section management |
-| `updateSettings(type, name, settings, hid)` | Update list-level metadata (title, description, image) |
+| `createList`, `deleteList` | Create or delete the file |
+| `addItem(type, name, hid, item, sectionIndex)` | Add an item |
+| `updateItem(type, name, hid, index, updates, sectionIndex)`, `deleteItem` | Change or remove an item |
+| `moveItem`, `swapItems`, `replaceContents` | Reorder items |
+| `addSection`, `updateSection`, `splitSection`, `reorderSections`, `deleteSection` | Section management |
+| `updateSettings` | List-level metadata (title, description, image) |
+| `watchlistDocument` | The whole watchlist as one document, for the watchlist editor |
 
 Persistence is handled by `YamlListDatastore` (`__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs`), implementing the `IListStore` port.
 
@@ -297,6 +266,8 @@ The list router enriches items with watch state via `ContentQueryService.enrichW
 | `/api/v1/admin/content/lists/watchlists/{name}/items` | POST | Add item |
 | `/api/v1/admin/content/lists/watchlists/{name}/items/{index}` | PUT | Update item |
 | `/api/v1/admin/content/lists/watchlists/{name}/items/{index}` | DELETE | Delete item |
+| `/api/v1/admin/content/lists/watchlists/{name}/items/move`, `/items/swap` | PUT | Move an item, or swap two |
+| `/api/v1/admin/content/lists/watchlists/{name}/document` | GET, PUT | The watchlist as one document; POST `/document/preview` shows what a change would play |
 | `/api/v1/admin/content/lists/watchlists/{name}/sections` | POST | Add section |
 | `/api/v1/admin/content/lists/watchlists/{name}/sections/{index}` | PUT/DELETE | Update/delete section |
 | `/api/v1/admin/content/lists/watchlists/{name}/sections/reorder` | PUT | Reorder sections |
@@ -319,33 +290,15 @@ The list router enriches items with watch state via `ContentQueryService.enrichW
 
 CRUD operations come from the `useAdminLists` hook (`frontend/src/hooks/admin/useAdminLists.js`).
 
-### TV App
-
-The TV app fetches its main menu (which may contain watchlist references) like:
-
-```javascript
-DaysideAPI("api/v1/list/watchlist/TVApp/recent_on_top")
-```
-
-Programs reference watchlists as items:
-
-```yaml
-- label: Come Follow Me Supplement
-  input: 'watchlist: comefollowme2025'
-```
-
-When a program plays a watchlist item, `ListAdapter._getNextPlayableFromChild()` runs the watchlist selection strategy: first in-progress, then first unwatched, then first overall.
-
 ---
 
 ## Watchlists in Programs
 
 Watchlists are frequently referenced as items within **programs** (time-sequenced content). When a program encounters a `watchlist:` item:
 
-1. The `ListAdapter` resolves the watchlist name
-2. `ItemSelectionService` applies the `watchlist` strategy
-3. The **single "next up" item** is returned to the program queue
-4. The program advances to its next slot after playback
+1. `ListAdapter` sorts the watchlist's items by priority and drops those on hold, finished or outside their dates.
+2. It takes one item: the one in progress, else the first not yet watched, else the first.
+3. That item plays in the slot, and the program goes on to the next slot.
 
 This creates a "daily pick" pattern — each time the program runs, the watchlist surfaces its highest-priority eligible item.
 
@@ -353,13 +306,13 @@ This creates a "daily pick" pattern — each time the program runs, the watchlis
 
 ## Content ID Patterns in Watchlists
 
-Watchlist items reference content via compound IDs that pass through the full resolution chain:
+Watchlist items reference content via compound IDs ([ContentIdResolver](content-id-resolver.md)):
 
 | Pattern | Source | Example |
 |---------|--------|---------|
 | `plex:{ratingKey}` | Plex media | `plex:10005` |
-| `scriptures:{volume}/{version}/{verseId}` | Scripture read-along | `scriptures:dc/rex/37707` |
-| `watchlist:{name}` | Nested watchlist (acts as "next up" selector) | `watchlist:comefollowme2025` |
+| `readalong:scripture/{volume}/{version}/{verseId}` | Scripture read-along | `readalong:scripture/dc/rex/37707` |
+| `watchlist:{name}` | Nested watchlist (acts as "next up" selector) | `watchlist:study` |
 | `talk:{conference}` | Conference talk collection | `talk:ldsgc` |
 | `singalong:{collection}/{id}` | Hymn/song | `singalong:hymn/198` |
 
@@ -370,7 +323,7 @@ Watchlist items reference content via compound IDs that pass through the full re
 | File | Layer | Purpose |
 |------|-------|---------|
 | `__capabilities/content-catalog/server/adapters/providers/list/ListAdapter.mjs` | Adapter | Content resolution, watch-state enrichment |
-| `__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs` | Adapter | YAML format normalization, cascade inheritance |
+| `__capabilities/content-catalog/server/domain/utils/listConfigCodec.mjs` | Domain | YAML format normalization, cascade inheritance |
 | `__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs` | Adapter | YAML file read/write persistence |
 | `__capabilities/content-catalog/server/domain/services/ItemSelectionService.mjs` | Domain | Strategy-based item selection pipeline |
 | `__capabilities/content-catalog/server/domain/services/QueueService.mjs` | Domain | Filter/sort primitives (priority, watched, dates) |
@@ -394,5 +347,5 @@ metadata:
 These options reach the existing player start contract: ignore saved resume progress
 and begin at zero. They do not erase watch history or change launches from other
 menus. Explicit action options override item-level fields, which override these
-menu defaults. Legacy item `resume` and `seconds` fields survive configuration
+menu defaults. Item `resume` and `seconds` fields survive configuration
 normalization and serialization. Open/Display actions are unaffected.
