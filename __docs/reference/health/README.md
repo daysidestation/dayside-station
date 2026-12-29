@@ -367,6 +367,9 @@ reloaded day will. It does not recalculate goals, burn or the range. The overlay
    `CalorieReconciliationService.estimateCaloriesFromHR`, using the day's weight and the
    goals' `birthYear`/`sex`). When Strava catches up and links the activity, the ledger
    row replaces the estimate. Merge rules: `3_applications/health/homeWorkouts.mjs`.
+   If the session store cannot be read, the day keeps its ledger exercise and carries
+   `exerciseIncomplete: true`. Its burn is then unknown and the day gets no verdict.
+   A day with no home sessions has no such field.
 8. Reads the day's closure (`users/{id}/day_closed.yml`) for `declared`; an unreadable
    closure file logs `health.budget.closures_unreadable` and reads as not declared.
 9. Returns `{ date, budget, maintenance, deficit, deficitSource, range: {floor, top},

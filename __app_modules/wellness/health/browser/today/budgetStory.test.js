@@ -246,6 +246,10 @@ describe('budgetStory: an unknown day gets no verdict (J14-A)', () => {
     }
   });
 
+  it('exercise the server could only partly read is unknown too', () => {
+    expect(budgetStory(closed(1900, { exercise: 50, exerciseIncomplete: true }), past).text).toBe('Exercise unavailable');
+  });
+
   it('an explicit zero is a known burn and still gets a verdict', () => {
     expect(budgetStory(closed(1900, { exercise: 0 }), past).text).toBe('Missed plan by 100');
   });

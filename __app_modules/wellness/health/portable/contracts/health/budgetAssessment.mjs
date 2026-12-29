@@ -5,9 +5,9 @@ import { zoneFor } from './budgetZone.mjs';
 
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
 
-/** Whether the day's burn is a known number. Zero is known; missing is not. */
+/** Whether the day's burn is a known number. Zero is known; missing or partly read is not. */
 export function isExerciseKnown(budget) {
-  return finite(budget?.exercise);
+  return finite(budget?.exercise) && budget.exerciseIncomplete !== true;
 }
 
 /** A skipped meal can complete a log, but only a day closure finishes today. */

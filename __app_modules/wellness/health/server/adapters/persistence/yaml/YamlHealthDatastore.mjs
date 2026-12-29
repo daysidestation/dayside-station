@@ -15,6 +15,7 @@
  */
 
 import { workoutPulse } from '../../../../../../../shared/contracts/workoutPulse.mjs';
+import { eachDate } from '../../../../portable/contracts/health/isoDate.mjs';
 import { IHealthDataDatastore } from "../../../application/health/ports/IHealthDataDatastore.mjs";
 import { dehydrateHealthDataRecord } from "./HealthMetricRecordCodec.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -452,31 +453,35 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * Get all workouts for a specific date
    * @param {string} userId
    * @param {string} date - YYYY-MM-DD
-   * @returns {Promise<Object>} { ledgers: [rows, ...] (one list per source, in order of trust), home: [] }
+   * @returns {Promise<Object>} { ledgers: [rows, ...] (one list per source, in order of trust), home: [] },
+   *   with `homeUnreadable: true` when the home sessions could not be read
    */
   async getWorkoutsForDate(userId, date) {
     const [observations, home] = await this.#workoutSources(userId, date, date);
     return {
       ledgers: observations.map(({ workouts }, i) => i ? workouts[date] || [] : (workouts[date] || []).map(row => this.withPulse(userId, date, row))),
-      home: home[date] || [],
+      home: home.byDate[date] || [],
+      ...(home.unreadable ? { homeUnreadable: true } : {}),
     };
   }
 
   /**
    * Home Fitness-app sessions this user took part in, keyed by date, in the
    * shape the budget's merge expects. The fitness store is optional and never
-   * allowed to take the workout views down: a failure logs and reads as none.
+   * allowed to take the workout views down: a failure logs and is reported as
+   * `unreadable`, so a caller can tell it from a day with no sessions.
+   * @returns {Promise<{ byDate: Object<string, Object[]>, unreadable: boolean }>}
    * @private
    */
   async #homeSessionsByDate(userId, startDate, endDate) {
-    if (!this.#homeSessionStore?.findInRange) return {};
+    if (!this.#homeSessionStore?.findInRange) return { byDate: {}, unreadable: false };
     const username = userId ? this.#resolveUsername(userId) : this.#getDefaultUsername();
     let sessions;
     try {
       sessions = await this.#homeSessionStore.findInRange(startDate, endDate);
     } catch (err) {
       this.#logger.warn?.('health.store.home_sessions_unreadable', { userId, startDate, endDate, error: err.message });
-      return {};
+      return { byDate: {}, unreadable: true };
     }
     const out = {};
     for (const s of sessions || []) {
@@ -496,7 +501,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
         avgHeartrate: me.hrAvg ?? null,
       });
     }
-    return out;
+    return { byDate: out, unreadable: false };
   }
 
   /**
@@ -505,7 +510,8 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * `getWorkoutsForDate` re-reads every source on every call, so a
    * 62-day budget range through it would be dozens of whole-file loads on a single
    * request. Same shape per day as `getWorkoutsForDate`; dates with nothing
-   * logged are simply absent from the result.
+   * logged are absent from the result, except that every date is present and
+   * marked `homeUnreadable` when the home sessions could not be read.
    *
    * @param {string} userId
    * @param {string} startDate - YYYY-MM-DD (inclusive)
@@ -520,10 +526,11 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
       if (!out[date]) out[date] = { ledgers: observations.map(() => []), home: [] };
       return out[date];
     };
-    for (const [date, list] of Object.entries(home)) {
+    for (const [date, list] of Object.entries(home.byDate)) {
       const bucket = slot(date);
       if (bucket) bucket.home = list;
     }
+    if (home.unreadable) for (const date of eachDate(startDate, endDate)) slot(date).homeUnreadable = true;
     observations.forEach(({ workouts }, index) => {
       for (const [date, list] of Object.entries(workouts)) {
         const bucket = slot(date);
