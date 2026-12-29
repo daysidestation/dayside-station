@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { parseDeviceReport, parseVitals } from './deviceReport.mjs';
+
+const manifest = JSON.parse(readFileSync(new URL('./fixtures/hardware-manifest.v1.json', import.meta.url), 'utf8'));
 
 const full = {
   protocol: 'device-report.v1', deviceId: 'den-tv', bootedAt: '2026-01-01T01:00:00Z', nextReportWithin: 60,
@@ -20,6 +23,15 @@ describe('device report', () => {
   it('takes a small board that sends only its build', () => {
     expect(parseDeviceReport({ protocol: 'device-report.v1', deviceId: 'mat', build: { id: '1.2' } }))
       .toEqual({ ok: true, report: { protocol: 'device-report.v1', deviceId: 'mat', build: { id: '1.2' }, vitals: {} } });
+  });
+
+  it('carries the hardware manifest, and drops one it cannot read without refusing the report', () => {
+    expect(parseDeviceReport({ ...full, manifest }).report.manifest).toMatchObject({ schema: 'hardware-manifest.v1', readAt: manifest.readAt });
+    expect(parseDeviceReport(full).report).not.toHaveProperty('manifest');
+    for (const bad of [null, 'usb', { schema: 'hardware-manifest.v9', interfaces: {} }]) {
+      const { ok, report } = parseDeviceReport({ ...full, manifest: bad });
+      expect([ok, report.build.id, 'manifest' in report]).toEqual([true, full.build.id, false]);
+    }
   });
 
   it('refuses another protocol, a bad id and a missing build', () => {
