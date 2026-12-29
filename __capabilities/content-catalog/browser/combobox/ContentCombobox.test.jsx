@@ -136,10 +136,10 @@ describe('ContentCombobox (hook wiring)', () => {
       expect(currentHook.commit).toHaveBeenCalledWith('tab', expect.anything());
     });
 
-    it('the box\'s tag shows beside kept words once the list is closed, not in an empty box', () => {
+    it('the box\'s tag shows beside its words, with the list open or closed, not in an empty box', () => {
       currentHook = searching();
       const open = renderCombobox({ boxTag: 'Films' });
-      expect(screen.queryByTestId('combobox-box-tag')).toBeNull();
+      expect(screen.getByTestId('combobox-box-tag')).toHaveTextContent('Films');
       open.unmount();
       currentHook = makeHook({ state: { search: 'hy' } });
       const view = renderCombobox({ boxTag: 'Films' });

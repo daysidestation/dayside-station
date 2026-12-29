@@ -12,7 +12,7 @@ vi.mock("./NavProvider.jsx", () => ({
   useNav: () => ({ ...navState, goToArea: goToAreaMock }),
 }));
 
-const nothingOn = { playing: 0, paused: 0, live: [], old: 0 };
+const nothingOn = { playing: 0, paused: 0, onNow: 0, onBefore: 0 };
 let fleetSummary = nothingOn;
 vi.mock("../fleet/useFleetSummary.js", () => ({
   useFleetSummary: () => fleetSummary,
@@ -31,7 +31,6 @@ beforeEach(() => {
 });
 
 describe('PrimaryNav', () => {
-  const lesson = { status: { reachable: true } };
   const devicesTab = (summary) => {
     fleetSummary = { ...nothingOn, ...summary };
     renderWithMantine(<TabBar />);
@@ -45,13 +44,13 @@ describe('PrimaryNav', () => {
   });
 
   it.each([
-    ['playing', { playing: 1, live: [lesson] }, 'Devices (1 playing)', 'playing'],
-    ['playing and paused', { playing: 2, paused: 1 }, 'Devices (2 playing, 1 paused)', 'playing'],
-    ['paused', { paused: 1 }, 'Devices (1 paused)', 'on'],
-    ['in use', { live: [lesson, lesson] }, 'Devices (2 in use)', 'on'],
-    ['in use, one of them old', { live: [lesson, lesson], old: 1 }, 'Devices (1 in use)', 'on'],
-    ['only old activity', { live: [lesson, lesson], old: 2 }, 'Devices (2 in use, out of date)', 'old'],
-    ['paused beside old activity', { paused: 1, live: [lesson], old: 1 }, 'Devices (1 paused)', 'on'],
+    ['playing', { playing: 1, onNow: 1 }, 'Devices (1 playing)', 'playing'],
+    ['playing and paused', { playing: 2, paused: 1, onNow: 3 }, 'Devices (2 playing, 1 paused)', 'playing'],
+    ['paused', { paused: 1, onNow: 1 }, 'Devices (1 paused)', 'on'],
+    ['in use', { onNow: 2 }, 'Devices (2 in use)', 'on'],
+    ['in use, one of them old', { onNow: 1, onBefore: 1 }, 'Devices (1 in use)', 'on'],
+    ['only old activity', { onBefore: 2 }, 'Devices (2 in use, out of date)', 'old'],
+    ['paused beside old activity', { paused: 1, onNow: 1, onBefore: 1 }, 'Devices (1 paused)', 'on'],
   ])('the phone bar marks Devices: %s', (_case, summary, name, state) => {
     expect(devicesTab(summary)).toHaveAccessibleName(name);
     expect(mark()).toHaveAttribute('data-state', state);
@@ -60,7 +59,7 @@ describe('PrimaryNav', () => {
   });
 
   it('the rail has no mark: the header beside it says what is on', () => {
-    fleetSummary = { ...nothingOn, playing: 3 };
+    fleetSummary = { ...nothingOn, playing: 3, onNow: 3 };
     renderWithMantine(<NavRail />);
     expect(screen.getByTestId('app-nav-fleet')).toHaveAccessibleName('Devices');
   });

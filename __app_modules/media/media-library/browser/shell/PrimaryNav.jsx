@@ -23,12 +23,11 @@ const ITEMS = [
  * something is on now, hollow when all that is known is old.
  * @returns {{ state: 'playing'|'on'|'old', words: string }|null}
  */
-export function houseMark({ playing = 0, paused = 0, live = [], old = 0 }) {
+export function houseMark({ playing = 0, paused = 0, onNow = 0, onBefore = 0 }) {
   const parts = [playing > 0 && `${playing} playing`, paused > 0 && `${paused} paused`].filter(Boolean);
   if (parts.length) return { state: playing > 0 ? 'playing' : 'on', words: parts.join(', ') };
-  const fresh = live.length - old;
-  if (fresh > 0) return { state: 'on', words: `${fresh} in use` };
-  return old > 0 ? { state: 'old', words: `${old} in use, out of date` } : null;
+  if (onNow > 0) return { state: 'on', words: `${onNow} in use` };
+  return onBefore > 0 ? { state: 'old', words: `${onBefore} in use, out of date` } : null;
 }
 
 function navItems(area, goToArea, idPrefix, mark = null) {

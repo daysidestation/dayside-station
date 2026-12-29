@@ -13,6 +13,8 @@ function focusFirstAction(dropdown) {
 // scrolls; one too wide wraps its words: no entry is ever outside the window.
 const IN_WINDOW = { flip: true, shift: { crossAxis: true, padding: 8 } };
 const FITS = { maxHeight: 'calc(100dvh - 16px)', maxWidth: 'calc(100vw - 16px)', overflowY: 'auto' };
+/** The same rule for a menu that cannot be an ActionMenu: one with a field in it keeps Mantine's own Tab order. */
+export const MENU_IN_WINDOW = { middlewares: IN_WINDOW, styles: { dropdown: FITS } };
 
 /** Enter a transient action menu and return to the trigger for Escape or Tab traversal. */
 export function ActionMenu({ trigger, dropdownProps, children, disabled, ...positioning }) {

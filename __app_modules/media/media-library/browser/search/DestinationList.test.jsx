@@ -160,6 +160,9 @@ describe('DestinationMenu', () => {
     open();
     expect(screen.getByTestId('dest-list-status-office-tv')).toHaveTextContent('Asleep · will wake');
     expect(screen.getByTestId('dest-list-status-bedroom-tv')).toHaveTextContent('Playing Bluey · will be replaced');
+    // The title is an element of its own, so a long one is cut without what follows it.
+    expect(screen.getByText('Playing Bluey')).toHaveClass('media-dest-list-row-now');
+    expect(screen.getByText('will be replaced')).toBeInTheDocument();
     expect(screen.getByTestId('dest-list-status-livingroom-tv')).toHaveTextContent('Ready');
   });
 

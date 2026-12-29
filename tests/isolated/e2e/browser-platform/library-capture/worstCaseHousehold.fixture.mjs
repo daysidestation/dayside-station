@@ -73,6 +73,7 @@ const sitting = (id, screen, label, startedAt, items, kind = 'media') => ({
 const played = (entry, startedAt) => ({ contentId: entry.contentId, title: entry.title, thumbnail: entry.thumbnail, type: entry.type, startedAt });
 
 // A house with a screen or speaker in most rooms: a short list hides how far a late line pushes the rest.
+// Each one takes content (`content_control`), or no list of devices to play on would name it.
 const SCREENS = [
   { id: 'den-tv', name: 'Den TV', room: 'Den', type: 'shield-tv' },
   // The screen whose name equals its room.
@@ -206,7 +207,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     { key: 'music', label: 'Music', icon: 'music', params: 'source=plex&plex.libraryId=9' },
   ] }];
   if (path === 'media/screens') return ['screens', { screens: screensIn({ longNames }).map(({ id, name, room }) => ({ id: `fleet:${id}`, name, room })) }];
-  if (path === 'device/config') return ['devices', { devices: Object.fromEntries(screensIn({ longNames }).map(({ id, name, type }) => [id, { name, type, fleet: true }])) }];
+  if (path === 'device/config') return ['devices', { devices: Object.fromEntries(screensIn({ longNames }).map(({ id, name, type }) => [id, { name, type, fleet: true, content_control: { provider: 'dayside-android' } }])) }];
   if (path === 'device/activities') return ['devices', { devices: [] }];
   if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, rows: [
     { id: 'carry-on', title: 'Carry on', items: CASES.map(suggestion) },

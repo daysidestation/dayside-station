@@ -59,6 +59,9 @@ for (const width of [770, 900, 1200, 1440]) {
     await box.click();
     // Every filter is whole and inside the panel, above anything it lists.
     const edges = await panel.boundingBox();
+    // The panel starts where its box does: the brand and the rail stay in sight.
+    expect(Math.abs(edges.x - (await box.boundingBox()).x)).toBeLessThanOrEqual(2);
+    expect(edges.x + edges.width).toBeLessThanOrEqual(width);
     for (const { label } of SCOPES) {
       const chip = panel.getByRole('button', { name: label, exact: true });
       await expect(chip).toBeInViewport({ ratio: 1 });
@@ -78,16 +81,24 @@ for (const width of [770, 900, 1200, 1440]) {
     await expect(panel.getByRole('button', { name: 'Films', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(box).toBeFocused();
     expect(await headerBoxes(page)).toEqual(atRest);
+    // The box names the filter while it is open, as when it is closed.
+    const tag = page.getByTestId('combobox-box-tag');
+    await expect(tag).toHaveText('Films');
 
-    // A group opens its own kinds in place.
-    await panel.getByRole('button', { name: 'Music', exact: true }).click();
+    // A group opens its own kinds in place. It looks open; only the chosen filter looks chosen.
+    const music = panel.getByRole('button', { name: 'Music', exact: true });
+    await music.click();
     await expect(panel.getByRole('button', { name: 'Hymns', exact: true })).toBeVisible();
     await expect(box).toBeFocused();
+    await page.mouse.move(0, 0);
+    const colour = (name) => panel.getByRole('button', { name, exact: true }).evaluate((element) => getComputedStyle(element).color);
+    await expect.poll(() => colour('Music')).toBe(await colour('Series'));
+    expect(await colour('Films')).not.toBe(await colour('Series'));
+    await expect(music.locator('svg')).toBeVisible();
 
     // Closed, the words stay and the box still says what they search.
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
-    const tag = page.getByTestId('combobox-box-tag');
     await expect(tag).toHaveText('Films');
     expect(await tag.evaluate((element) => element.scrollWidth - element.clientWidth), 'the name is whole').toBeLessThanOrEqual(0);
     expect(await page.evaluate(filtersInTopBar)).toEqual([]);
@@ -146,9 +157,8 @@ test('a tablet with something playing keeps the box and the tag usable', async (
   const { box, panel } = await open(page, baseURL, 780, { playing: true });
   await box.fill('one');
   await panel.getByRole('button', { name: 'Audiobooks', exact: true }).click();
-  // All the room is for typing while the open list shows the choice.
-  await expect(page.getByTestId('combobox-box-tag')).toHaveCount(0);
-  expect(await box.evaluate((input) => input.clientWidth - parseFloat(getComputedStyle(input).paddingLeft) - parseFloat(getComputedStyle(input).paddingRight))).toBeGreaterThan(100);
+  await expect(page.getByTestId('combobox-box-tag')).toBeVisible();
+  expect(await box.evaluate((input) => input.clientWidth - parseFloat(getComputedStyle(input).paddingLeft) - parseFloat(getComputedStyle(input).paddingRight))).toBeGreaterThan(70);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('combobox-box-tag')).toBeVisible();
   expect(await overflowing(page)).toEqual([]);

@@ -95,8 +95,8 @@ filters them out. For Plex scopes, omit `capability=playable` and rely on
   already in the box. The search surfaces report the box's words to
   `SearchProvider.noteSearchWords(text)` (the desktop box through
   `ContentCombobox`'s `onSearchTextChange`). While a scope other than All is on,
-  the box's placeholder names it ("Search Music…"), with words kept in the
-  header's box after its list closes the name stands at the right end, and the chosen chip is
+  the box's placeholder names it ("Search Music…"), with words in the
+  header's box the name stands at its right end, its list open or closed (a box too short for both, with large text, keeps the words), and the chosen chip is
   scrolled into view. Why: the desktop box lives as long as the page; on
   2026-12-02 a Music scope picked at 00:10 was still on at 04:09 and a film
   search ran in Music and found nothing.

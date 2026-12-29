@@ -13,7 +13,8 @@
 // fleet/screenRanking.js — the screen ▶ would use, then habit weight, then
 // what is on now, then by name — the top three, then More (k) in place. Each
 // row says what a play there would do: "Ready", "Asleep · will wake",
-// "Playing <title> · will be replaced". Another app's screen
+// "Playing <title> · will be replaced" (a long title is cut; what the play does
+// never is). Another app's screen
 // (fleet/appScreens.js: a piano or Fitness kiosk) is always under More unless
 // it is the current choice. Then this page (fleet/thisPage.js), always one press
 // away, and, for a one-off play, "Choose several screens…" (the multi-screen
@@ -46,6 +47,7 @@ export const HERE_ROW_ID = 'local';
 // Above the search results (Mantine popover layer, 300) and the item dialogs.
 const LIST_Z_INDEX = 600;
 const LIST_EDGE_PX = 5;
+const PLAYS_HERE = Object.freeze({ text: 'Plays here', tone: 'idle' });
 
 /** How far from each side the list stays: its usual gap, past any notch (the variables are in ds.scss). */
 function insideSafeArea() {
@@ -66,9 +68,13 @@ export function destinationScreens({ devices = [], item = null, localId = null, 
   return rankScreens(screens, { preferredIds: preferred, weights });
 }
 
+/** Two parts of one line: how the screen is now, and what a play would do about it. */
+const consequence = (now, then, tone) => ({ text: `${now} · ${then}`, now, then, tone, disabled: false });
+
 /**
  * What a play on this screen would do, in words. Pure.
- * @returns {{ text: string, tone: 'idle'|'off'|'active', disabled: boolean }}
+ * @returns {{ text: string, now?: string, then?: string, tone: 'idle'|'off'|'active', disabled: boolean }}
+ *   `now` and `then`: the two parts of `text`, when it has two.
  */
 export function destinationConsequence({ entry = null, device = null, contentId = null, oneOff = false } = {}) {
   // A phone listens only while its app is open: a play would sit unheard.
@@ -76,15 +82,15 @@ export function destinationConsequence({ entry = null, device = null, contentId 
     return { text: 'Open the app on the phone first', tone: 'off', disabled: oneOff };
   }
   const plain = pickerStatus(entry, device);
-  if (plain.tone === 'off') return { text: 'Asleep · will wake', tone: 'off', disabled: false };
+  if (plain.tone === 'off') return consequence('Asleep', 'will wake', 'off');
   if (plain.tone === 'active') {
     const snap = entry?.snapshot;
     const title = snap?.currentItem?.title ?? '';
     const paused = snap?.state === 'paused';
     if (contentId && snap?.currentItem?.contentId === contentId) {
-      return { text: paused ? 'Paused on this · will start over' : 'Playing this · will start over', tone: 'active', disabled: false };
+      return consequence(paused ? 'Paused on this' : 'Playing this', 'will start over', 'active');
     }
-    return { text: `${paused ? 'Paused on' : 'Playing'} ${title} · will be replaced`, tone: 'active', disabled: false };
+    return consequence(`${paused ? 'Paused on' : 'Playing'} ${title}`, 'will be replaced', 'active');
   }
   return { text: 'Ready', tone: 'idle', disabled: false };
 }
@@ -110,11 +116,16 @@ function useLiveEntry(deviceId) {
   return useSyncExternalStore(subscribe, get, get);
 }
 
-function RowBody({ name, status, tone, testId }) {
+function RowBody({ name, state, testId }) {
   return (
     <span className="media-dest-list-row-text">
       <span className="media-dest-list-row-name">{name}</span>
-      {status && <span className="media-dest-list-row-status" data-tone={tone} data-testid={testId}>{status}</span>}
+      <span className="media-dest-list-row-status" data-tone={state.tone} data-testid={testId}>
+        {state.then ? <>
+          <span className="media-dest-list-row-now">{state.now}</span>
+          <span className="media-dest-list-row-then"><span className="media-dest-list-row-dot"> · </span><span>{state.then}</span></span>
+        </> : state.text}
+      </span>
     </span>
   );
 }
@@ -136,7 +147,7 @@ function ScreenRow({ device, checked, rank, onPick, testId, contentId, oneOff, m
       rightSection={checked ? <IconCheck size={16} stroke={2.2} aria-label="Current" /> : null}
       onClick={() => onPick([device.id], rank)}
     >
-      <RowBody name={deviceName(device)} status={state.text} tone={state.tone} testId={`${testId}-status-${device.id}`} />
+      <RowBody name={deviceName(device)} state={state} testId={`${testId}-status-${device.id}`} />
     </Menu.Item>
   );
 }
@@ -241,8 +252,12 @@ export function DestinationMenu({
     }
   };
 
-  // Moved sideways off a notch or a rounded edge, as the header itself is.
-  const middlewares = useMemo(() => ({ flip: true, shift: { padding: opened ? insideSafeArea() : LIST_EDGE_PX } }), [opened]);
+  // Moved sideways off a notch or a rounded edge, as the header itself is, and
+  // no taller than the room beside its control: a longer list scrolls.
+  const middlewares = useMemo(() => {
+    const padding = opened ? insideSafeArea() : LIST_EDGE_PX;
+    return { flip: true, shift: { padding }, size: { padding } };
+  }, [opened]);
   const here = thisPage();
   const ranked = [...split.top, ...split.more];
   const rankOf = (device) => ranked.indexOf(device) + 1;
@@ -310,7 +325,7 @@ export function DestinationMenu({
           rightSection={checkedId === HERE_ROW_ID ? <IconCheck size={16} stroke={2.2} aria-label="Current" /> : null}
           onClick={() => pick(NO_IDS, ranked.length + 1)}
         >
-          <RowBody name={here.name} status="Plays here" tone="idle" />
+          <RowBody name={here.name} state={PLAYS_HERE} />
         </Menu.Item>
         {onChooseSeveral && (
           <Menu.Item

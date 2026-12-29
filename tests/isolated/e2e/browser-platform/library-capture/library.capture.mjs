@@ -67,7 +67,7 @@ for (const conditions of CONDITION_SETS) {
         const header = viewport.width < PHONE_BELOW ? judgePhoneHeader(await page.evaluate(measurePhoneHeader)) : null;
         if (conditions.longNames) await expect(page.getByTestId('search-destination-chip')).toHaveAccessibleName(new RegExp(LONG_DEVICE_NAME));
         // The long names are the ones that push a button past its edge.
-        const edges = conditions.longNames ? judgeRightEdges(await page.evaluate(measureRightEdges)) : null;
+        const edgesAtRest = conditions.longNames ? await page.evaluate(measureRightEdges) : null;
 
         const shifts = await page.evaluate(() => window.__libraryCaptureShifts);
         const layoutShift = {
@@ -89,6 +89,14 @@ for (const conditions of CONDITION_SETS) {
           failures.push({ container: '(page)', mix: null, code: 'picture-not-loaded', detail: `${src}: did not load` });
         }
         expect(pictures.covers, `${target.name} must load at least ${target.covers} cover pictures`).toBeGreaterThanOrEqual(target.covers);
+
+        // Last, since it changes the page: the list of devices, with a long title playing on one of them.
+        let edges = null;
+        if (edgesAtRest) {
+          await page.getByTestId('search-destination-chip').click();
+          await expect(page.getByTestId('dest-list-status-den-tv')).toContainText('will be replaced');
+          edges = judgeRightEdges([...edgesAtRest, ...await page.evaluate(measureRightEdges)]);
+        }
 
         write('rows', `${conditions.id}--${target.id}--${viewport.width}.json`, {
           commit: COMMIT, dirty: DIRTY, set: conditions.id, answerOrder: conditions.answerOrder ?? 'planned', page: target.id, pageName: target.name, url: target.url,

@@ -642,6 +642,7 @@ describe('trusted browser aliases', () => {
       return null;
     }
     const view = render(<FleetProvider><Reader /></FleetProvider>);
+    act(() => statusSubscribers.at(-1)({ connected: true }));
     const feed = playbackSubscribers.at(-1).callback;
     const play = (state = 'playing', connected = true) => feed({
       deviceId: 'browser:new', identity: { clientId: 'new' }, state, connected, sessionId: 'selected',

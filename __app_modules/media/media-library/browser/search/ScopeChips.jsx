@@ -7,7 +7,7 @@
 // No props: everything comes from useSearchContext(), so both places mount the
 // same component.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { IconRefresh } from '@tabler/icons-react';
+import { IconChevronDown, IconRefresh } from '@tabler/icons-react';
 import { useSearchContext } from "./useSearchContext.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { Button } from '@/lib/ui/Button.jsx';
@@ -82,6 +82,7 @@ export function ScopeChips() {
             onClick={() => handleTopLevelClick(scope)}
           >
             {scope.label}
+            {scope.children?.length > 0 && <IconChevronDown className="media-scope-chip-caret" size={14} stroke={2} aria-hidden />}
           </Button>
         ))}
       </div>

@@ -32,7 +32,7 @@
   position: relative;
   z-index: 0;
   flex-shrink: 0;
-  min-height: 44px; // touch target floor
+  min-height: max(44px, 2rem); // touch target floor
   min-width: 44px;
   padding: 0 14px;
   display: inline-flex;
@@ -58,8 +58,11 @@
 
   &:hover { color: var(--media-text); }
 
-  // A group opened to show its own kinds.
-  &[aria-expanded='true'] { color: var(--media-text); }
+  // A group that holds its own kinds. Open, its arrow turns over and the kinds
+  // are in the row below; it is never lit, since only a chosen filter is.
+  &[aria-expanded] { gap: 4px; padding-right: 10px; }
+  .media-scope-chip-caret { transition: transform var(--ds-motion-fast) var(--ds-motion-easing); }
+  &[aria-expanded='true'] .media-scope-chip-caret { transform: rotate(180deg); }
 
   &[aria-pressed='true'] {
     color: var(--media-text);
@@ -126,10 +129,9 @@
 // (frontend/src/modules/Content/combobox/StreamStatusLine.jsx).
 
 // ---- Search Mode (spec D1-D2, Task 13) --------------------------------------
-// Full-screen mobile search surface, reachable only via the Dock launcher
-// (mobile-only there — see MediaShell.scss). Not itself breakpoint-gated:
-// it just never mounts at tablet-up widths in practice, since nothing in
-// that layout can open it.
+// Full-screen mobile search surface, opened by the bottom bar's Search and by "/". Not
+// itself breakpoint-gated: on a tablet and up the header's own box takes the
+// search instead, and nothing there opens it.
 .search-mode {
   position: fixed;
   inset: 0;
@@ -394,7 +396,7 @@
 }
 
 // Narrower docks: the control gives way before the search box does.
-@media (max-width: 1099px) {
+@container (max-width: 65.7rem) {
   .media-dock > .media-destination-group,
   .media-dock .media-destination-anchor > .media-destination-group { max-width: 13rem; }
 }
@@ -410,15 +412,21 @@
 // Portaled out of the app root on desktop, so Mantine tokens, not --media-*.
 .media-dest-list {
   min-width: min(17rem, calc(100vw - 32px));
-  max-width: min(22rem, calc(100vw - 32px));
+  // The placement writes the room there is as an inline style; the list is never this wide.
+  max-width: min(22rem, calc(100vw - 32px)) !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 
   .media-dest-list-row { min-height: 44px; }
+  // Mantine's label is as wide as its words unless told otherwise.
+  .mantine-Menu-itemLabel { min-width: 0; }
   .media-dest-list-row[data-current] { background: chalk(0.05); }
 
   .media-dest-list-row-text {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    overflow: hidden; // hides the dot of a wrapped status
   }
 
   .media-dest-list-row-name {
@@ -434,14 +442,41 @@
     font-size: 0.8125rem;
   }
 
+  // "Playing <title> · will be replaced": the title is cut, and what the play
+  // does stays whole, on a line of its own when the text is large. The dot sits
+  // in the gap between the two, so at the start of a line it is out of sight.
   .media-dest-list-row-status {
+    display: flex;
+    flex-wrap: wrap;
+    margin-left: -1em;
     color: var(--mantine-color-dark-1);
     font-size: 0.75rem;
+    padding-left: 1em;
+
+    &[data-tone="active"] { color: var(--mantine-color-dark-0); }
+    &:has(> .media-dest-list-row-then) {
+      padding-left: 0;
+      > * { margin-left: 1em; }
+    }
+  }
+  .media-dest-list-row-now {
+    flex: 1 1 8em;
+    max-width: max-content;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-
-    &[data-tone="active"] { color: var(--mantine-color-dark-0); }
+  }
+  .media-dest-list-row-then {
+    position: relative;
+    flex: none;
+    white-space: nowrap;
+  }
+  .media-dest-list-row-dot {
+    position: absolute;
+    left: -1em;
+    width: 1em;
+    text-align: center;
   }
 }
 

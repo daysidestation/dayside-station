@@ -930,8 +930,8 @@ export function ContentCombobox({
   const hasUnresolvedSourceFailures = sourceErrors.length > 0;
   const showFreeform = allowFreeform && !!search && search !== value && !isBrowse && !streamError && !hasUnresolvedSourceFailures && search.length >= 2;
 
-  // While the list is open its filters show the choice, and the room is for typing.
-  const tag = displayValue && !isEditing ? boxTag : null;
+  // A box under 11.5rem has room for the words typed or for the tag: it keeps the words (`rightSectionWidth`).
+  const tag = displayValue ? boxTag : null;
   // The loader / clear control at the input's right end.
   const rightControl = (isSearching || browseLoading) ? <Loader size="xs" /> : (retainQueryOnClose && search ? (
     <ActionIcon
@@ -971,6 +971,8 @@ export function ContentCombobox({
       onOptionSubmit={handleOptionSubmit}
       withinPortal={withinPortal}
       floatingStrategy={withinPortal ? 'fixed' : 'absolute'}
+      // A list made wider than its box grows from the box's own start.
+      position="bottom-start"
       middlewares={{ size: { padding: 5 } }}
     >
       <Combobox.Target withKeyboardNavigation={false}>
@@ -1018,7 +1020,7 @@ export function ContentCombobox({
               {rightControl}
             </span>
           ) : rightControl}
-          rightSectionWidth={tag ? `calc(3.75rem + min(${Math.min(tag.length, BOX_TAG_CH)}ch, 30%))` : undefined}
+          rightSectionWidth={tag ? `calc(3.25rem + clamp(0px, (100% - 11.5rem) * 999, min(${Math.min(tag.length, BOX_TAG_CH)}ch, 30%)))` : undefined}
         />
       </Combobox.Target>
       {search === null && !renderValue && resolvedTitle && (

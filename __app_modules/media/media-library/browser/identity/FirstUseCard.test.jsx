@@ -27,7 +27,7 @@ describe('FirstUseCard', () => {
   it('names the device and remembers the answer', async () => {
     wrap();
     expect(screen.getByRole('dialog', { name: 'What should we call this device?' })).toBeInTheDocument();
-    expect(screen.getByTestId('first-use-aim')).toHaveTextContent('Things you play go to the device shown here. Tap it to change.');
+    expect(screen.getByTestId('first-use-aim')).toHaveTextContent('Things you play go to the device named at the top of the page. Tap its name to change it.');
     expect(screen.getByTestId('first-use-name')).toHaveValue(suggestDeviceName());
     expect(screen.getByTestId('first-use-skip')).toHaveTextContent('Not now');
     fireEvent.change(screen.getByTestId('first-use-name'), { target: { value: "Dad's phone" } });

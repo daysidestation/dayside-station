@@ -761,8 +761,8 @@ the search box; in a phone's header, where the popover docks above the bottom
 bar so it covers neither the header nor the first rows): "What should
 we call this device?", the name field prefilled with a default for the kind of
 device ("iPhone", "Android tablet", "Mac"), **Save** or **Not now**, and one
-sentence explaining where taps go ("Things you play go to the device shown
-here. Tap it to change."). Either answer is remembered
+sentence explaining where taps go ("Things you play go to the device named at
+the top of the page. Tap its name to change it."). Either answer is remembered
 (`media-app.first-use-done`) and the popover never returns on that device;
 Escape counts as Not now. It is an overlay, never page content — Home no longer
 carries a card.
@@ -836,8 +836,10 @@ boxes:
   "Out of date", until it is read again, for two minutes at most. A read that
   hangs for 15 seconds has failed. A refused read takes it away at once.
   The house indicator still counts it, muted, and says "Out of date": in
-  sight for a single activity, in the button's name for a count. What is fresh
-  beside it keeps its look. On a phone the mark on the bottom bar's Devices
+  sight for a single activity, in the button's name for a count. "Playing" and
+  "paused" are said only of what was heard lately, over a link that is open
+  (`fleet/useFleetSummary.js`): a screen that has gone unheard counts as out of
+  date. What is fresh beside it keeps its look. On a phone the mark on the bottom bar's Devices
   turns to a hollow ring, and its words say "out of date".
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
@@ -1186,7 +1188,10 @@ are not rows), ranked by `fleet/screenRanking.js` — the screen ▶ would use,
 then habit weight, then what is on now, then by name — the top three, then
 **More (k)** in place. Each row says what a play there would do: **Ready**,
 **Asleep · will wake**, **Playing <title> · will be replaced** (or "Paused on
-…", or "Playing this · will start over" for the item itself). The current
+…", or "Playing this · will start over" for the item itself). A long title is
+cut; what the play does stays whole, on a line of its own when the text is
+large. The list is never taller than the room beside its control: a longer one
+scrolls. The current
 choice carries a ✓. **This browser** (or **This phone**) is always the row after the screens, one
 press away. A one-off list ends with a quieter **Choose several screens…**,
 which opens the several-screen picker (`cast/DispatchTargetPicker.jsx`).
@@ -2107,13 +2112,13 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page itself has a skeleton, a failed line and an empty state (`DetailView.jsx:103-114,213`).
 - Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx:120-122`, `ReadActionRow.jsx`, `DetailView.jsx:122-124`).
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
-- Target ability, D2: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:65`), but Play's main part follows the aim unchecked.
+- Target ability, D2: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`), but Play's main part follows the aim unchecked.
 - Viewer, E4: none.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
-- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:724-727`).
+- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:748-751`).
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork has its own placeholder (`ResultRow.jsx:352`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:755-779`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:779-803`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:476-480`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:388`). Skeleton rows and a failed line exist (`SearchMode.jsx:585,666-668`).
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
@@ -2145,11 +2150,11 @@ Paths are under `B/` unless they start elsewhere.
 **Plays-on list** (`search/DestinationList.jsx`)
 - Art shape: rows are screens, with icons.
 - Presence, B1; Outcome, B1: a screen not heard from reads "Ready" (`cast/castCopy.js:117-125`), with no freshness check and no state for a device list still loading.
-- Length: name and status are cut with an ellipsis (`search/Search.scss:424,437`).
-- Count: three screens and the current one, then "More (k)" (`:191,278-292`); with no other screen, This device alone (`:308`).
-- Kind: the list is built for the item's kind (`:65`).
-- Input: a menu, with arrow keys, and focus moves to the first new row after More (`:148-149,207-211,268`).
-- Target ability: screens that cannot take the kind are left out (`:65`); a phone whose app is not open is said so and disabled for a one-off (`:76-77`).
+- Length: the name and a playing title are cut with an ellipsis; what the play does is not (`search/Search.scss`, `.media-dest-list`).
+- Count: three screens and the current one, then "More (k)" (`:202,293-307`); with no other screen, This device alone (`:323`).
+- Kind: the list is built for the item's kind (`:67`).
+- Input: a menu, with arrow keys, and focus moves to the first new row after More (`:159-160,218-222,283`).
+- Target ability: screens that cannot take the kind are left out (`:67`); a phone whose app is not open is said so and disabled for a one-off (`:82-83`).
 - Viewer, E4: none.
 
 **Play-on picker** (`cast/DispatchTargetPicker.jsx`, `cast/useDispatchTargetPicker.js`)
@@ -2165,7 +2170,7 @@ Paths are under `B/` unless they start elsewhere.
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
 - Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:550-564`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:593-607`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
 - Outcome: the Remote says offline, out of date or unavailable and disables its controls (`shell/PeekPanel.jsx:165-168,248-249`, `:384-411`); the local queue has no read to wait for.
 - Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
@@ -2204,9 +2209,9 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Mini player** (`shell/MiniPlayer.jsx`)
-- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:356-359`).
+- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:399-402`).
 - Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
-- Length: one line with an ellipsis (`MediaShell.scss:425-438`).
+- Length: one line with an ellipsis (`MediaShell.scss:468-481`).
 - Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).
 - Outcome: a stopped load is named (`:57`); hidden while the full controls show (`:149`).
 - Kind: video and sound are told apart by format (`:113-115`).
@@ -2328,10 +2333,15 @@ control after the search box ("Plays on Office Screen", at most 18rem, 13rem
 below 1100 px, a long name ellipsised). The search box is as wide
 as the longest name leaves room for (56rem at most), so it is one width for every
 destination and never runs past the bar; with something playing it is shorter, 12rem at the
-least (24rem from 1100 px), and the house indicator's words are cut first. On a phone the header is one row,
+least (24rem from 1100 px), and the house indicator's words are cut first; below
+900 px, with no room for a title, it says how many devices are on ("1 on"). The row counts its room in units of its
+own text, so large text on a wide page gives up the same things, and last the
+brand's words. The
+open list starts at the box's left edge, so it covers neither the brand nor the rail. On a phone the header is one row,
 57 px: brand, destination, gear (`shell/Dock.jsx`). The
 search filters (All, Films, Music…) are not in the header: they are the first
-row of the open search, as outlined pills, the chosen one filled. Opening or
+row of the open search, as outlined pills, the chosen one filled; a group
+has an arrow, which turns over when it is open. Opening or
 closing the search, or choosing a filter, moves nothing in the header. The house
 indicator hides at 0, otherwise "N playing" with a small dot at the same height;
 on a phone the bottom bar's Devices has the mark instead.

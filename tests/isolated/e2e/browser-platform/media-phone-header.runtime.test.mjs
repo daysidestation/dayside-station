@@ -31,6 +31,8 @@ for (const width of [360, 390]) {
       await open(page, baseURL, phone, conditions);
       expect(judgePhoneHeader(await page.evaluate(measurePhoneHeader))).toEqual({ ok: true, height: 57, failures: [] });
       expect(await overflowing(page)).toEqual([]);
+      const brand = await page.getByTestId('media-dock').locator('.ds-wordmark').boundingBox();
+      expect((await destination(page).boundingBox()).x - (brand.x + brand.width), 'space beside the brand').toBeGreaterThanOrEqual(8);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await expect(destination(page)).toHaveAccessibleName(conditions.longNames
         ? `Plays on ${LONG_DEVICE_NAME}. Change where things play` : 'Plays on This browser. Change where things play');
@@ -47,6 +49,14 @@ for (const width of [360, 390]) {
     const name = destination(page).locator('.media-destination-control-name');
     expect(await name.evaluate((element) => element.clientWidth)).toBeGreaterThan(80);
     expect(await name.evaluate((element) => element.clientHeight / parseFloat(getComputedStyle(element).lineHeight))).toBeLessThan(1.5);
+    // The bottom bar grows with its words: nothing in it reaches past its edges.
+    expect(await page.getByTestId('app-tabbar').evaluate((bar) => {
+      const { top, bottom } = bar.getBoundingClientRect();
+      return [...bar.querySelectorAll('svg, .media-nav-label')].filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.top < top || box.bottom > bottom;
+      }).length;
+    })).toBe(0);
   });
 }
 
@@ -90,11 +100,59 @@ test('back from an item that search opened, the phone returns to its search', as
   await expect(searchButton).toBeFocused();
 });
 
-for (const width of [780, 820, 900]) {
+test('sixty seconds without the house, nothing in the header or the bottom bar looks live', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.clock.install();
+  await serveHousehold(page, new URL(baseURL).origin, { ...IDLE, playing: true, inUse: true, dropSocket: true });
+  await page.goto('/media');
+  const devices = page.getByTestId('app-tab-fleet');
+  await expect(devices).toHaveAccessibleName('Devices (1 playing)');
+  await expect(page.getByTestId('media-reconnecting')).toBeVisible();
+  await page.clock.fastForward(60_000);
+  await expect(devices).toHaveAccessibleName('Devices (2 in use, out of date)');
+  await expect(page.getByTestId('app-tab-fleet-mark')).toHaveAttribute('data-state', 'old');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('Out of date: 2 active devices');
+  await expect(page.locator('.media-house-dot--playing')).toHaveCount(0);
+});
+
+for (const width of [770, 780, 820, 900]) {
   test(`a tablet's search box stays inside the header at ${width}px while a film plays`, async ({ page, baseURL }) => {
     await open(page, baseURL, { width, height: 900 }, LONG);
     await expect(page.getByTestId('house-indicator')).toBeVisible();
     expect(await overflowing(page)).toEqual([]);
     expect(await page.locator('.media-search-input-wrap').evaluate((element) => element.clientWidth)).toBeGreaterThan(150);
+    // A title cut to a few letters says nothing: without room for one, how many are on.
+    const words = page.getByTestId('house-indicator').locator(width < 900 ? '.media-house-short' : '.media-house-long');
+    await expect(words).toBeVisible();
+    if (width < 900) {
+      await expect(words).toHaveText('1 on');
+      expect(await words.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+    } else expect(await words.evaluate((element) => element.clientWidth)).toBeGreaterThan(120);
+    await expect(page.getByTestId('house-indicator')).toHaveAccessibleName(/^The Remarkably Long/);
   });
 }
+
+for (const width of [770, 900, 1440]) {
+  test(`large text at ${width}px keeps every control of the header on the page, and the rail's words in the rail`, async ({ page, baseURL }) => {
+    await open(page, baseURL, { width, height: 900 }, LONG, { largeText: true });
+    expect(await overflowing(page)).toEqual([]);
+    expect(await page.locator('.media-search-input-wrap').evaluate((element) => element.clientWidth)).toBeGreaterThan(150);
+    for (const id of ['search-destination-chip', 'house-indicator', 'settings-menu-trigger']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    // Room for a word in the box.
+    const box = page.getByTestId('media-search-bar').locator('input');
+    await box.fill('kite');
+    expect(await box.evaluate((input) => input.clientWidth - parseFloat(getComputedStyle(input).paddingLeft) - parseFloat(getComputedStyle(input).paddingRight))).toBeGreaterThan(80);
+    const rail = page.getByTestId('app-nav');
+    expect(await rail.evaluate((nav) => [...nav.querySelectorAll('.media-nav-label')].every((label) => label.getBoundingClientRect().right <= nav.getBoundingClientRect().right))).toBe(true);
+  });
+}
+
+test('with large text the naming card stays under the header and scrolls', async ({ page, baseURL }) => {
+  await open(page, baseURL, { width: 360, height: 780 }, { ...IDLE, firstUseCard: true }, { largeText: true });
+  const card = page.getByTestId('first-use-card');
+  const bar = await page.getByTestId('media-dock').boundingBox();
+  expect((await card.boundingBox()).y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  await card.getByTestId('first-use-save').scrollIntoViewIfNeeded();
+  await expect(card.getByTestId('first-use-save')).toBeInViewport({ ratio: 1 });
+});

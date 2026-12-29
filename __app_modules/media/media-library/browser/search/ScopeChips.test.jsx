@@ -75,6 +75,8 @@ describe('ScopeChips', () => {
     // Music only groups (children, no params of its own): a disclosure, not a toggle.
     expect(screen.getByTestId('scope-chip-music')).not.toHaveAttribute('aria-pressed');
     expect(screen.getByTestId('scope-chip-music')).toHaveAttribute('aria-expanded', 'false');
+    // An arrow tells a group from a filter; the filters have none.
+    expect(document.querySelectorAll('.media-scope-chip-caret')).toHaveLength(document.querySelectorAll('.media-scope-chip[aria-expanded]').length);
     expect(screen.getByTestId('scope-chip-books')).toHaveAttribute('aria-pressed', 'false');
   });
 

@@ -133,3 +133,27 @@ test('Health dismisses the meal actions menu before canceling a portion draft', 
   expect(fixture.unexpected).toEqual([]);
   expect(fixture.requests.filter(request => request.method !== 'GET')).toEqual([]);
 });
+
+test('every Health menu that lists the days stays inside the window and scrolls', async ({ page, baseURL }) => {
+  await openHealthDay(page, baseURL);
+  const inside = async (menu, last) => {
+    await expect(menu).toBeVisible();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const box = await menu.boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
+  };
+  for (const height of [850, 420]) {
+    await page.setViewportSize({ width: 390, height });
+    const menu = page.getByRole('menu');
+    await page.getByRole('button', { name: 'Dinner actions', exact: true }).click();
+    await inside(menu, menu.getByRole('menuitem').last());
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  }
+  await page.getByRole('button', { name: 'Select foods', exact: true }).press('Enter');
+  await page.getByRole('checkbox', { name: 'Select Rice', exact: true }).check();
+  await page.getByRole('button', { name: 'Move 1 selected to another day', exact: true }).click();
+  await inside(page.getByRole('menu'), page.getByLabel('Move to another day', { exact: true }));
+});

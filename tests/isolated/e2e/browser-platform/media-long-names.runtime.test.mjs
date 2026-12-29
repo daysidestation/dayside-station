@@ -8,6 +8,8 @@ import { LONG_DEVICE_NAME, serveHousehold } from './library-capture/worstCaseHou
 test.use({ serviceWorkers: 'block' });
 
 const DETAIL = `/library?view=detail&contentId=${encodeURIComponent('plex:101')}`;
+// What the first screen plays when the names are long (`filmOn`).
+const LONG_TITLE = /^Playing The Remarkably Long/;
 const homePlay = (page) => page.getByTestId('home-tile-carry-on-plex:101-play');
 
 async function open(page, baseURL, { width, largeText }, url, ready) {
@@ -30,6 +32,30 @@ const shownWidth = (label) => label.evaluate((element) => {
   words.setEnd(element.firstChild, element.textContent.indexOf(' on ') + 3);
   return { drawn: element.clientWidth, needed: words.getBoundingClientRect().width };
 });
+
+for (const [width, largeText] of [[360, false], [390, false], [360, true], [390, true], [770, false], [900, false], [1440, false]]) {
+  test(`the list of devices at ${width}px${largeText ? ' with large text' : ''}: a long title is cut, what a play does is not, and every row can be reached`, async ({ page, baseURL }) => {
+    await open(page, baseURL, { width, largeText }, '/library', 'home-view');
+    await page.getByTestId('search-destination-chip').click();
+    const list = page.getByTestId('dest-list');
+    await list.getByTestId('dest-list-more').click();
+    const status = list.getByTestId('dest-list-status-den-tv');
+    await expect(status).toContainText(LONG_TITLE);
+    expect(await pastTheirEdge(page)).toEqual([]);
+    const outcome = status.getByText('will be replaced', { exact: true });
+    expect(await outcome.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+    await outcome.scrollIntoViewIfNeeded();
+    await expect(outcome).toBeInViewport({ ratio: 1 });
+    // The list ends inside the window, under its control, and scrolls to its last row.
+    const box = await list.boundingBox();
+    const control = await page.getByTestId('search-destination-chip').boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(control.y + control.height);
+    expect(box.y + box.height).toBeLessThanOrEqual(780);
+    const last = list.getByTestId('dest-list-row-local');
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+  });
+}
 
 for (const [width, largeText] of [[360, false], [390, false], [360, true], [390, true], [900, false]]) {
   const at = { width, largeText };

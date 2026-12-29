@@ -6,6 +6,15 @@
 @use "../theme/ink" as *;
 
 
+// Not drawn, and still read out by a screen reader.
+@mixin seen-by-reader-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 // One focus treatment for every interactive element in the shell (matches
 // Cast.scss's convention: 2px accent outline, offset 2).
 @mixin media-focus-ring {
@@ -26,11 +35,9 @@
     outline-offset: 2px;
   }
 
-  // Native form controls that remain (search scope select, any stray
-  // checkbox/radio) pick up the accent instead of browser blue.
+  // Native form controls pick up the accent instead of browser blue.
   input[type='checkbox'],
   input[type='radio'],
-  select,
   input[type='range'] {
     accent-color: var(--media-accent);
   }
@@ -53,7 +60,14 @@
 // One row at every width, 57 px with its line: brand, search box (tablet+),
 // where it plays, house indicator (tablet+), gear. Every control is the same
 // 44 px tall. Large text (RELY.11a) makes the row taller, never a second row.
+//
+// The row gives things up by the room it has in units of its own text
+// (container queries in rem), so large text on a wide page and a narrow page
+// are one case. Below 65.7rem (1100 px): a shorter destination and search box.
+// Below 53rem (900 px): the house indicator counts. Below 40rem (large text
+// only): the brand is its mark, and the destination drops "Plays on".
 .media-dock {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-sm);
@@ -63,16 +77,25 @@
   border-bottom: 1px solid var(--media-line);
   flex-shrink: 0;
 
-  .media-dock-search {
-    flex: 1;
-    min-width: 0;
-    max-width: 560px;
-  }
-
   // The gear always rides the right edge (beside the house indicator when it shows).
   @include tablet-up {
     > .mantine-ActionIcon-root { margin-left: auto; }
     > .media-house-indicator + .mantine-ActionIcon-root { margin-left: 0; }
+
+    // The search box gets the difference: it has to hold words and the filter's name.
+    @container (max-width: 53rem) {
+      .media-destination-control { max-width: 12rem; }
+    }
+    @container (max-width: 40rem) {
+      > .ds-wordmark { flex: none; :is(strong, span) { @include seen-by-reader-only; } }
+      > .mantine-ActionIcon-root { flex: none; width: 44px !important; min-width: 44px !important; }
+      > .media-house-indicator { margin-left: 0; }
+      .media-destination-control-lead { display: none; }
+      .media-destination-control { max-width: min(9rem, 32cqw); }
+      // The box's room is for words: the brand is already a mark beside it.
+      .media-search-input-wrap .mantine-Input-section[data-position='left'] { display: none; }
+      .media-search-input-wrap .mantine-Input-input { padding-left: 12px; }
+    }
   }
 
   // Phone: the brand keeps its line, the destination takes what is left and
@@ -80,7 +103,6 @@
   // that even a cut name has no room does the brand go to two lines.
   @include mobile-only {
     gap: 4px;
-    container-type: inline-size;
 
     > .ds-wordmark {
       display: inline-flex;
@@ -95,6 +117,7 @@
     > .media-destination-anchor {
       flex: 1 1 6.5rem;
       justify-content: flex-end;
+      margin-left: 4px; // with the row's gap, 8 px beside the brand
     }
 
     // The icon, not its box, ends at the page's edge. The theme sizes the box
@@ -137,10 +160,15 @@
     right: calc(var(--media-gutter, 16px) + var(--browser-safe-area-right)) !important;
     width: auto !important;
     bottom: calc(var(--media-tabbar-h, 56px) + var(--media-mini-h, 60px) + var(--browser-safe-area-bottom) + 8px) !important;
+    // Large text: it ends below the header, whose control it names, and scrolls.
+    max-height: calc(100dvh - var(--browser-safe-area-top) - var(--media-tabbar-h, 56px) - var(--media-mini-h, 60px) - var(--browser-safe-area-bottom) - 8px - 6.5rem);
+    overflow-y: auto;
   }
 }
 
-// House indicator: hidden at 0 (FleetIndicator), "N playing" with a small dot.
+// House indicator: hidden at 0 (FleetIndicator), what is on with a small dot.
+// Below 900 px there is no room for a title beside the search box, and a few
+// letters of one say nothing: it says how many are on.
 // Tablet+ only: it rides the right edge beside the gear. A phone has the mark
 // on the bottom bar's Devices instead (.media-nav-mark).
 .media-house-indicator.mantine-Button-root {
@@ -151,7 +179,22 @@
   min-width: 6rem;
   max-width: 18rem;
   margin-left: auto;
+  // One width while its words change ("1 playing", then the title): the box and
+  // the control before it move once, when something starts, and not again.
+  @container (max-width: 65.7rem) {
+    flex: none;
+    width: 12rem;
+    .mantine-Button-inner { justify-content: flex-end; }
+  }
   .mantine-Button-label > span { overflow: hidden; text-overflow: ellipsis; }
+  .media-house-short { display: none; }
+  @container (max-width: 53rem) {
+    width: auto;
+    min-width: 0;
+    .media-house-short { display: inline; }
+    // Still the button's name for a screen reader.
+    .media-house-long { @include seen-by-reader-only; }
+  }
   font-size: 0.9375rem;
   font-weight: 500;
   color: var(--media-text);
@@ -168,7 +211,7 @@
 }
 
 // Old activity ("Out of date" on Devices). The dot is hollow only when nothing fresh is counted.
-.media-house-old { color: var(--media-muted); }
+.media-house-old, .media-house-indicator--old .media-house-short { color: var(--media-muted); }
 
 .media-house-indicator--old .media-house-dot {
   background: transparent;
@@ -586,9 +629,13 @@
   flex: 1;
   min-width: 12rem;
 
-  @media (min-width: 1100px) {
+  @container (min-width: 65.71rem) {
     --media-search-box: min(56rem, calc(100vw - 38rem));
     min-width: 24rem;
+  }
+  @container (max-width: 40rem) {
+    --media-search-box: 100%;
+    min-width: 6rem;
   }
 
   .media-search-input-wrap {
@@ -605,34 +652,11 @@
 // Rows shrinking to the dropdown (instead of to the widest row) is fixed for
 // every consumer in ContentCombobox.scss; this only widens the dock's.
 .media-search-dropdown {
-  min-width: min(520px, calc(100vw - 32px));
+  // Its left edge is the box's, so what is left of the page is what it can have; larger text takes more of it.
+  min-width: min(32.5rem, max(520px, calc(100vw - 8rem)));
 
   // Source and state badges read in sentence case ("Plex"), never shouting capitals.
   .mantine-Badge-root { text-transform: none; }
-}
-
-.media-search-overlay {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 300;
-  background: var(--mantine-color-dark-6);
-  border: 1px solid chalk(0.1);
-  border-radius: var(--mantine-radius-md);
-  box-shadow: 0 12px 32px scrim(0.5);
-  max-height: min(70dvh, 560px);
-  overflow-y: auto;
-  padding: var(--mantine-spacing-xs);
-
-  @include mobile-only {
-    position: fixed;
-    top: calc(var(--media-dock-h) + var(--browser-safe-area-top));
-    left: var(--browser-safe-area-left);
-    right: var(--browser-safe-area-right);
-    border-radius: 0;
-    max-height: calc(100dvh - var(--browser-safe-area-top) - var(--browser-safe-area-bottom) - var(--media-dock-h) - var(--media-mini-h) - var(--media-tabbar-h));
-  }
 }
 
 // ---- Load errors: one quiet line + a normal secondary button -----------------
