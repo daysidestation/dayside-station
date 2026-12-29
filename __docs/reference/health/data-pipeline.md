@@ -219,7 +219,8 @@ Workouts and daily measurements (steps, active energy, heart rate) reach the pip
 - The daily aggregate merges one day's workouts across all sources. A workout keeps the list of sources that reported it (`sources`, stored joined as `source`, for example `strava+fitness`), the largest calorie figure any of them states, and each source's own row under that source's ID.
 - For a measurement, the first source in order that states it supplies it.
 - The budget's exercise ledger takes one source per day: the first in order that holds any workout for that day. Home sessions fill in what that ledger does not cover.
-- A source that fails reads as empty and is logged. It does not stop the others.
+- A source that fails is logged and marked `unavailable`. It does not stop the others. While it is unavailable, the daily aggregate keeps every stored day that holds its workouts or any daily measurement, reconciliation keeps its last result, and the budget gives no verdict (`exerciseIncomplete`). A source that answers with nothing is not a failure: its day is rebuilt without it.
+- The store reads its files strictly. A missing file is empty. A file that cannot be read is an error, so a change never replaces it with a nearly empty one.
 - The rules every source must meet are in `application/health/ports/tests/IHealthObservationSource.contract.mjs`, run against the two lifelog adapters and an in-memory one.
 
 Two older store methods, `loadActivityData` and `loadFitnessData`, still return the two lifelog files as written. Only the plain read routes (`/health/workouts`, `/health/fitness`) and the demo seeder use them.

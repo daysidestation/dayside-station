@@ -38,6 +38,18 @@ export const observationSourceContract = {
     assert.deepEqual(Object.keys(await source.measurementsByDate('alice')), []);
   },
 
+  'keeps fields the contract does not name': async (make) => {
+    const extra = { ...WORLD, workouts: { [DAY]: [{ ...WORLD.workouts[DAY][0], cadence: 81, gear: { id: 'shoe-1' } }] } };
+    const [row] = (await (await make(extra)).workoutsByDate('alice'))[DAY];
+    assert.equal(row.cadence, 81);
+    assert.deepEqual(row.gear, { id: 'shoe-1' });
+  },
+
+  'a day with workouts and no measurements has none, not zeros': async (make) => {
+    const days = await (await make({ ...WORLD, measurements: {} })).measurementsByDate('alice');
+    assert.deepEqual(days[DAY] ?? {}, {});
+  },
+
   'measurements use only the shared names, and leave out what was not taken': async (make) => {
     const source = await make(WORLD);
     const days = await source.measurementsByDate('alice');

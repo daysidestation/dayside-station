@@ -139,8 +139,8 @@ const flattenWorkoutSessions = (workouts, body) => {
   return mergeHomeSessions(ledger, workouts.home, body);
 };
 
-// The home sessions could not be read, so the day's burn is only a part of it.
-const partialExercise = (workouts) => (workouts?.homeUnreadable ? { exerciseIncomplete: true } : {});
+// The home sessions or a workout source could not be read, so the day's burn may be only a part of it.
+const partialExercise = (workouts) => (workouts?.homeUnreadable || workouts?.sourceUnreadable ? { exerciseIncomplete: true } : {});
 
 // Tolerant calorie summer: count numeric `calories` (fallback `total_calories`)
 // off an already-flattened list of session objects.

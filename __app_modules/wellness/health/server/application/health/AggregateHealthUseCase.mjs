@@ -24,6 +24,16 @@ function mergeHealthData(existing, newData) {
     }, {});
 }
 
+/**
+ * Whether a stored day holds something a source supplied that cannot be read
+ * now. Rebuilding that day would delete it, so the stored day is kept.
+ */
+function holdsUnavailable(stored, unavailable) {
+  if (!stored || !unavailable.size) return false;
+  if (stored.steps) return true; // The stored figures do not say which source they came from.
+  return (stored.workouts || []).some(({ source }) => String(source ?? '').split('+').some((id) => unavailable.has(id)));
+}
+
 export class AggregateHealthUseCase {
   #healthStore;
   #reconciliationProcessor;
@@ -68,7 +78,7 @@ export class AggregateHealthUseCase {
         this.#healthStore.loadNutritionData(userId),
         this.#healthStore.loadHealthData(userId),
         this.#healthStore.loadCoachingData(userId),
-        this.#healthStore.loadAdjustedNutritionData(userId).catch(() => ({})),
+        this.#healthStore.loadAdjustedNutritionData(userId),
       ]);
 
     // Generate date range (pure)
@@ -76,7 +86,15 @@ export class AggregateHealthUseCase {
 
     // Aggregate metrics for each day (pure)
     const metrics = {};
+    const unavailable = new Set(observations.filter((row) => row.unavailable).map(({ source }) => source));
+    const rebuilt = {};
+    const kept = [];
     for (const date of dates) {
+      if (holdsUnavailable(existingHealth[date], unavailable)) {
+        kept.push(date);
+        metrics[date] = new HealthMetric(existingHealth[date]);
+        continue;
+      }
       const metric = HealthAggregator.aggregateDayMetrics(date, {
         weight: weightData[date],
         ...HealthAggregator.observationsOn(observations, date),
@@ -85,10 +103,15 @@ export class AggregateHealthUseCase {
         adjustedNutrition: adjustedNutritionData[date],
       });
       metrics[date] = metric;
+      rebuilt[date] = metric;
+    }
+
+    if (unavailable.size) {
+      this.#logger.warn?.('health.aggregate.source_unavailable', { userId, sources: [...unavailable], daysKept: kept.length });
     }
 
     // Merge with existing health data (pure)
-    const mergedHealth = mergeHealthData(existingHealth, metrics);
+    const mergedHealth = mergeHealthData(existingHealth, rebuilt);
 
     // Save aggregated data (I/O)
     await this.#healthStore.saveHealthData(userId, mergedHealth);
