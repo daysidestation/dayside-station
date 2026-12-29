@@ -30,6 +30,9 @@ only those. A screen that already works is skipped, so run it again after any in
   or SSH and registered with `tools/cli/screen-key.cli.mjs` on the server.
 - An Android screen accepts only a pairing made for its own name. When its device file's `id` is
   not the household's name for it, set `station.screenId` in that file and build the app again.
+- A paired screen's page must send its own name (`X-Dayside-Device: fleet:<name>`). A page that calls itself a browser
+  is refused, even with the pairing's cookie. A browser-paired screen is named by its sign-in, a rendered screen by its
+  served settings, and the piano page by `kioskStationName` when it runs inside our app as the configured tablet.
 - A shared-room screen that shows the piano page needs `piano:use`, and `home:use` for that page's start and stop scripts. The page gets its own device settings from `/piano/display-config`; the whole device list stays closed to shared screens.
 - A screen that was wiped keeps its areas. Leave `areas` out, or use `--again` to change them.
 - Restart or reload the screen's page afterwards, so it loads as a paired screen.

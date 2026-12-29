@@ -8,8 +8,11 @@ import request from 'supertest';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { createPairAhead } from '#composition/access/pairAhead.mjs';
 import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
+import { buildPianoAttemptEvidence } from '../../../../__app_modules/learning/piano/browser/performance/attemptEvidence.js';
+import { pianoCoachFixture } from '../../../_lib/pianoCoachFixture.mjs';
 import { PairedPractice } from '../../../../__app_modules/learning/piano/server/application/PairedPractice.mjs';
 import { stationIngress, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { deviceResolver } from '#api/middleware/deviceResolver.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { createDeviceRouter, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
@@ -225,4 +228,36 @@ it('binds the piano grant to a current station cookie before enforcement', async
   await get({ Origin: 'https://elsewhere.example' }).expect(403);
   now += 12000;
   await get().expect(409);
+});
+
+it('takes a lesson result from the paired piano tablet under its own name, before enforcement', async () => {
+  const paired = async (screenId, area) => {
+    const screen = newScreen();
+    const { code } = await screen.ask();
+    await manage('pair', { screenId, code, areas: [area] }).expect(200);
+    const { body } = await screen.open((await screen.ask()).paired.credentialId);
+    return '__Host-dayside_station=' + body.credential;
+  };
+  const den = await paired('den', { id: 'piano', act: true });
+  user = null;
+  networkRoles = ['kiosk'];
+  const saved = [];
+  app.use('/piano', deviceResolver(), createPianoRouter({ pianoContainer: { studioDatastore: { isKnownUser: id => id === 'learner' } }, producerRecords: {}, idFactory: () => 'id', logger,
+    pianoAttemptStore: { save: (id, attempt) => { saved.push([id, attempt.attempt_id]); return { ...attempt, user_id: id }; } },
+    pairFor: () => null, pianoStation: pianoStationResolver(ahead.pagesScreen, sharedScreenPolicy.sharedScreenAreas) }));
+  const take = buildPianoAttemptEvidence({ result: { ...pianoCoachFixture().outcome('unused').event.result, rubric: { id: 'piano-assessment-v2' }, verdict: { passed: true, score: 1 } }, attemptId: 'one', activityId: 'learn:song:notes',
+    kind: 'score', purpose: 'practice', prompt: { exercise_id: 'song' }, context: { surface: 'sheet-music-learn' } });
+  const write = (cookie, device, more = {}) => request(app).post('/piano/users/learner/attempts')
+    .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: origin, ...(cookie && { Cookie: cookie }), 'X-Dayside-Device': device, ...more })
+    .send(take);
+  const refused = async (...ask) => expect((await write(...ask).expect(403)).body).toEqual({ error: 'Piano writer required' });
+  await refused(den, 'browser:a1b2c3d4e5f60718'); // what the tablet's page called itself until 2026-12-29
+  await refused(null, 'fleet:den'); // only says so
+  await refused(den, 'fleet:hall');
+  await refused(den, 'fleet:den', { Origin: 'https://elsewhere.example' });
+  expect(saved).toEqual([]);
+  // The same take, sent again under the right name.
+  const answer = await write(den, 'fleet:den');
+  expect([answer.status, answer.body.details]).toEqual([201, undefined]);
+  expect(saved).toEqual([['learner', 'one']]);
 });

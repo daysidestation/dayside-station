@@ -1,3 +1,5 @@
+import { inDaysideShell } from '../../../../../frontend/src/lib/daysideKiosk.js';
+
 // ── Kiosk self-identity ──────────────────────────────────────────────────────
 // Which physical device is THIS browser? The served piano config carries a
 // single `screensaver.deviceId` (e.g. yellow-room-tablet) that is the same for
@@ -40,3 +42,18 @@ export function readKioskDeviceId(loc = (typeof window !== 'undefined' ? window.
 
 // Captured once at module load (see note above about the SPA dropping the param).
 export const KIOSK_DEVICE_ID = readKioskDeviceId();
+
+/**
+ * The name this page signs its requests with (`X-Dayside-Device: fleet:<name>`), or null to stay an anonymous browser.
+ *
+ * A tablet is paired by its Android app, so no sign-in of the page's own names it, and the station refuses a paired
+ * screen's page that calls itself a browser: lesson results came back "Piano writer required". Only a page inside our
+ * app, launched as the configured tablet, takes the name. It is no authority: the station still asks for the pairing.
+ *
+ * @param {string|null|undefined} configured `screensaver.deviceId` as served
+ * @param {{own?: string|null, inShell?: () => boolean}} [deps]
+ * @returns {string|null}
+ */
+export function kioskStationName(configured, { own = KIOSK_DEVICE_ID, inShell = inDaysideShell } = {}) {
+  return configured && own === configured && inShell() ? configured : null;
+}

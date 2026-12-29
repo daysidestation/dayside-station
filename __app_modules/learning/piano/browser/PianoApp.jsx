@@ -30,7 +30,8 @@ import {
 } from './PianoKiosk/usePianoScreensaver.jsx';
 import { usePianoScreensaver } from './PianoKiosk/usePianoScreensaverHooks.js';
 import { usePianoScreenOff } from './PianoKiosk/usePianoScreenOff.js';
-import { KIOSK_DEVICE_ID } from './PianoKiosk/kioskDeviceIdentity.js';
+import { KIOSK_DEVICE_ID, kioskStationName } from './PianoKiosk/kioskDeviceIdentity.js';
+import { useFleetDeviceIdentity } from '../../../../__capabilities/screen-host/browser/lifecycle.mjs';
 import { useNoSoftKeyboard } from './PianoKiosk/useNoSoftKeyboard.js';
 import MashWatch from './PianoKiosk/MashWatch.jsx';
 import { useKioskLaunchCommand } from './PianoKiosk/useKioskLaunchCommand.js';
@@ -43,6 +44,7 @@ import { PianoActivity } from './PianoActivity.jsx';
 import { usePianoSound } from './PianoKiosk/usePianoSound.js';
 import { ScreenRefresh } from "../../../../__capabilities/screen-host/browser/refresh.mjs";
 import { activitySignal } from './PianoKiosk/activitySignal.js';
+import { useResendPractice } from './PianoKiosk/modes/SheetMusic/useResendPractice.js';
 import { PianoCastReceiver } from './PianoKiosk/pianoCastReceiver.jsx';
 import { StageProvider } from './PianoKiosk/stage/StageProvider.jsx';
 import { useStage } from './PianoKiosk/stage/StageContext.js';
@@ -389,6 +391,10 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
     () => resolvePianoConfig(raw, pianoId, { timezone }),
     [raw, pianoId, timezone],
   );
+  // The station takes a lesson result only from the paired tablet under its own name. Named before any child asks for anything.
+  const station = kioskStationName(config.screensaver?.deviceId);
+  useFleetDeviceIdentity(station);
+  useResendPractice(station);
 
   return (
     <ActivePianoProvider pianoId={pianoId} basePath={basePath} config={config}>
