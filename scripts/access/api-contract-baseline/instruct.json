@@ -249,6 +249,33 @@
     "authority": "admin"
   },
   {
+    "id": "instruct.participant.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe instruct.participant.v1","variant":"","operationId":"socket.subscribe.instruct.participant"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver instruct.participant.v1","variant":"","operationId":"socket.deliver.instruct.participant"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.participant.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"publish instruct.participant.v1","variant":"","operationId":"socket.publish.instruct.participant"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
     "id": "instruct.people.read",
     "resourceType": "router",
     "scope": "household",

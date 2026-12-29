@@ -6,7 +6,7 @@ const deny = () => { throw new ApplicationError('Access denied', { code: 'instru
 const visible = ['identify', 'enrollment'];
 
 // Cross-discipline runs have no single authority for whole-course counts.
-function targetFor(householdId, run) {
+export function targetFor(householdId, run) {
   const disciplines = new Set(plansOf(run.program).flatMap(plan =>
     plan.activities.map(activity => activity.provider.split('.')[0])));
   if (disciplines.size !== 1) return null;
@@ -21,7 +21,8 @@ export class ReadAssigned {
   async observation(identity, session, write = false) {
     if (!session?.assignmentId || session.state === 'completed' || session.householdId !== this.householdId) return false;
     const run = await this.store.read(session.assignmentId.split(':')[0]);
-    if (!run || run.participantId !== session.participantId || !run.frozen[session.assignmentId]) return false;
+    if (!run || run.participantId !== session.participantId || !run.frozen[session.assignmentId]
+        || run.completedKeys.includes(session.assignmentId)) return false;
     const target = targetFor(this.householdId, run);
     if (!target || !session.plan.activities.every(activity => activity.provider.split('.')[0] === target.discipline)) return false;
     if (write && (session.mode === 'independent' || !session.plan.activities.every(item => item.provider === 'instruct.prompt'))) return false;

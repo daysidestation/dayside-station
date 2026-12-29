@@ -2,7 +2,7 @@ import { createFitnessProvider } from '../../../__app_modules/wellness/fitness/b
 import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
 import { lazy } from 'react';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
-import { InstructApp, activityProtocol, lessonProtocol, ParticipantAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
+import { InstructApp, activityProtocol, lessonProtocol, participantProtocol, NativeAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
 
 const SchoolWorkspace = lazy(() => import('./school/teacher.jsx'));
 
@@ -39,6 +39,7 @@ const api = {
   revoke: input => submit('relationships/revoke', input),
   consent: input => submit('relationships/consent', input),
   assigned: signal => read('assigned', signal),
+  participantSocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', participantProtocol),
   activitySocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', activityProtocol),
   sessions: signal => read('sessions', signal),
   openSession: (input, signal) => submit('sessions', input, signal),
@@ -63,5 +64,5 @@ export default function Instruct() {
 }
 
 export function Assignments({ host }) {
-  return <ParticipantAssignments host={host} api={api} />;
+  return <NativeAssignments key={host} host={host} api={api} />;
 }

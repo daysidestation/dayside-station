@@ -68,6 +68,7 @@ export function createInstruct({ timezone, displayName, clock = Date.now, scoped
     newId: deps.newId ?? (() => crypto.randomUUID()), clock, studyDay: now => studyDayForInstant(now, { timezone }),
     iam: scopedAuth && {
       accessService: scopedAuth.accessService,
+      grants: householdId => scopedAuth.policies.read(householdId).grants,
       members: householdId => scopedAuth.directory?.snapshot(householdId)?.members,
       revision: scopedAuth.policies && (householdId => scopedAuth.policies.read(householdId).revision),
       current: identity => scopedAuth.routes.isCurrent(identity) && Boolean(scopedAuth.sessionStore.resolve({

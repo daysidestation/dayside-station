@@ -74,5 +74,6 @@ export function InstructApp({ api, SchoolWorkspace }) {
 }
 
 export { ParticipantAssignments } from './Live.jsx';
-export { activityProtocol, lessonProtocol } from '../portable/activity.mjs';
+export { NativeAssignments } from './NativeAssignments.jsx';
+export { activityProtocol, lessonProtocol, participantProtocol } from '../portable/activity.mjs';
 export default InstructApp;

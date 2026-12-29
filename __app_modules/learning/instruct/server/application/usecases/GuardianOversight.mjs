@@ -103,6 +103,30 @@ export class GuardianOversight {
     if (notify && !this.approvals.has(key(row, sessionId))) this.approve(row, attendee, 'notify');
   }
 
+  acceptParticipant(ctx, row, session) {
+    // Native attendees have no administrative permissions. They use the same
+    // short-lived approval, presence, expiry and disconnect path as People.
+    const attendee = { sessionId: session.sessionId, grantId: row.id, send: ctx.refresh, native: true,
+      ctx: { identity: ctx.identity, endpointId: ctx.endpointId,
+        current: () => ctx.current() && this.access.participantCurrent(ctx.identity, true) } };
+    if (!attendee.ctx.current()) deny();
+    this.approve(row, attendee, row.condition === 'participant-initiated' ? 'initiate' : 'accept', session);
+  }
+
+  approvalId(row, sessionId) {
+    return this.approvals.get(key(row, sessionId))?.id;
+  }
+
+  withdrawParticipant(row, sessionId, approvalId) {
+    const id = key(row, sessionId);
+    const permit = this.approvals.get(id);
+    if (!permit || permit.id !== approvalId || JSON.stringify(permit.row) !== JSON.stringify(row)) return;
+    this.approvals.delete(id);
+    permit.cancel();
+    this.notify(permit.attendee, { type: 'withdrawn' });
+    this.sessions.withdrawDirection(row, sessionId);
+  }
+
   notify(attendee, update) {
     // A participant closing the socket cannot interrupt withdrawal.
     try {
@@ -137,7 +161,7 @@ export class GuardianOversight {
     const id = key(row, sessionId);
     const until = Math.min(this.clock() + 120000, row.window?.expiresAt ?? row.expiresAt);
     this.approvals.get(id)?.cancel();
-    const approval = { row, attendee, decision, until,
+    const approval = { id: this.newId(), row, attendee, decision, until,
       action: row.condition === 'per-action' && guidance[session.state], revision: session?.revision,
       cancel: this.schedule(() => {
         if (this.approvals.get(id) === approval) this.sessions.invalidate(row);
@@ -218,7 +242,9 @@ export class GuardianOversight {
   disconnect(endpointId) {
     this.attendance.delete(endpointId);
     for (const { row, attendee } of this.approvals.values()) {
-      if (attendee.ctx.endpointId === endpointId) this.sessions.invalidate(row);
+      if (attendee.ctx.endpointId !== endpointId) continue;
+      if (attendee.native) this.withdrawParticipant(row, attendee.sessionId, this.approvalId(row, attendee.sessionId));
+      else this.sessions.invalidate(row);
     }
     for (const ctx of this.connections) if (ctx.endpointId === endpointId) {
       ctx.cancel?.();

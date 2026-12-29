@@ -121,16 +121,18 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
     canDeliver, deliveryCurrent, revisionFor,
     installProtocol(protocol) {
       const [manifest] = loadContractManifests(['__backend']);
-      if (protocol === 'instruct.activity.v1') {
-        const action = 'instruct.activity.read';
+      const participant = protocol === 'instruct.participant.v1';
+      if (participant || protocol === 'instruct.activity.v1') {
+        const action = participant ? 'instruct.participant.read' : 'instruct.activity.read';
+        const projection = participant ? 'instruct.participant.assignments' : 'instruct.activity.status';
         const permission = manifest.permissions.find(item => item.id === action);
         if (!permission || permission.authority || permission.defaultRoles.length) throw new Error('Invalid lesson status permission');
         if (!catalog.action(action)) catalog.registerAction(permission);
         catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, null));
-        catalog.registerProjection({ id: 'instruct.activity.status', action, audience: 'actor' });
-        register('subscribe ' + protocol, action, 'lesson-interest', 'router', 'instruct.activity.status');
-        register('deliver ' + protocol, action, 'lesson-delivery', 'router', 'instruct.activity.status');
-        const command = 'instruct.guidance.write';
+        catalog.registerProjection({ id: projection, action, audience: 'actor' });
+        register('subscribe ' + protocol, action, 'lesson-interest', 'router', projection);
+        register('deliver ' + protocol, action, 'lesson-delivery', 'router', projection);
+        const command = participant ? 'instruct.participant.write' : 'instruct.guidance.write';
         const guidance = manifest.permissions.find(item => item.id === command);
         if (!guidance || guidance.authority || guidance.defaultRoles.length) throw new Error('Invalid guidance permission');
         if (!catalog.action(command)) catalog.registerAction(guidance);
@@ -151,7 +153,7 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       register('deliver instruct.v1', read, 'lesson-delivery', 'router', 'instruct.live.snapshot');
       register('publish instruct.v1', 'instruct.direct.write', 'lesson-command', 'router', null, 'instruct.direct.write');
     },
-    protocolCurrent: name => name === 'instruct.activity.v1'
+    protocolCurrent: name => ['instruct.activity.v1', 'instruct.participant.v1'].includes(name)
       ? current('subscribe ' + name) && current('deliver ' + name) && current('publish ' + name) && live?.enforced() !== false
       : name === 'instruct.v1' && current('subscribe instruct.v1')
       && current('deliver instruct.v1') && current('publish instruct.v1'),
@@ -188,6 +190,8 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       const observer = headers['sec-websocket-protocol'] === 'instruct.activity.v1';
       if (observer !== designated || (observer && (live?.enforced() === false
           || !await routes.instructionAccess?.enter(identity)))) return null;
+      if (headers['sec-websocket-protocol'] === 'instruct.participant.v1'
+          && (live?.enforced() === false || !await routes.instructionAccess?.participant(identity))) return null;
       bindings.set(identity, { householdId, householdBinding:req.householdBinding,
         policyRevision:revisionFor(householdId), headers:{host, origin:headers.origin} });
       if (!active(identity)) return null;

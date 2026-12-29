@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { instructionFamilies, instructionScope, validRelationships } from './InstructionScope.mjs';
+import { boundParticipant, instructionFamilies, instructionScope, validRelationships } from './InstructionScope.mjs';
 
 const actor = { householdId: 'home', actor: { id: 'teacher' }, membership: { personId: 't' } };
 const scope = { householdId: 'home', participantId: 'learner', resourceId: 'run', discipline: 'piano' };
@@ -42,5 +42,20 @@ it('checks scheduled windows, expired and revoked rows, and denies all silent di
   for (const condition of ['standing', 'scheduled', 'accepted-session', 'participant-initiated', 'notify', 'per-action']) {
     const direct = { ...scheduled, condition, actions: ['direct'] };
     expect(instructionScope(actor, [direct], ['direct'], scope, 4)).toBe(false);
+  }
+});
+
+it('requires one current adult participant account including its exact storage owner', () => {
+  const member = { householdId: 'home', active: true, ageClass: 'adult', roles: ['member'], accountId: 'account',
+    personId: 'person', storageKey: 'learner', revision: 2 };
+  const identity = { householdId: 'home', actor: { kind: 'account', id: 'account' }, membership: member,
+    session: { id: 's' }, evidence: [{ kind: 'session', ref: 's', expiresAt: 10 }] };
+  expect(boundParticipant(identity, 'home', [member], 9)).toBe(true);
+  expect(boundParticipant(identity, 'home', [member], 10)).toBe(false);
+  expect(boundParticipant(identity, 'foreign', [member], 9)).toBe(false);
+  expect(boundParticipant(identity, 'home', [member, { ...member, accountId: 'x', personId: 'x' }], 9)).toBe(false);
+  for (const patch of [{ ageClass: 'child' }, { active: false }, { roles: ['instruct-only'] }, { roles: ['admin'] },
+    { storageKey: 'another' }, { personId: 'another' }, { revision: 3 }]) {
+    expect(boundParticipant(identity, 'home', [{ ...member, ...patch }], 9)).toBe(false);
   }
 });

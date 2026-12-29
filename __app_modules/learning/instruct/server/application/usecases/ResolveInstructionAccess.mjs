@@ -1,4 +1,4 @@
-import { boundInstructor, instructionScope } from '../../domain/InstructionScope.mjs';
+import { boundInstructor, boundParticipant, instructionScope } from '../../domain/InstructionScope.mjs';
 
 const deny = Object.freeze({ effect: 'deny' });
 // No standing authority for person records, controls, media or native writes.
@@ -11,6 +11,45 @@ const operations = new Map([
 export class ResolveInstructionAccess {
   constructor({ iam, relationships, householdId, clock, oversight, designatedEnabled = false }) {
     Object.assign(this, { iam, relationships, householdId, clock, oversight, designatedEnabled });
+  }
+
+  participantCurrent(identity, write = false) {
+    const { iam, householdId, designatedEnabled } = this;
+    const granted = action => iam.grants(householdId).some(row => row.grantee.kind === 'account'
+      && row.grantee.id === identity.actor.id && row.action === action && row.effect === 'allow'
+      && row.scope === 'household' && !row.resource);
+    return (typeof designatedEnabled === 'function' ? designatedEnabled() : designatedEnabled) === true
+      && boundParticipant(identity, householdId, iam?.members?.(householdId), this.clock())
+      && granted('instruct.participant.read')
+      && (!write || granted('instruct.participant.write'));
+  }
+
+  async participant(identity, write = false) {
+    if (!this.participantCurrent(identity, write)) return false;
+    const { householdId, iam } = this;
+    const revision = iam.revision(householdId);
+    const actions = ['instruct.participant.read', ...(write ? ['instruct.participant.write'] : [])];
+    for (const action of actions) {
+      const result = await iam.accessService.authorize({ ...identity, surface: 'browser' }, action,
+        { type: 'router', id: 'instruct', householdId });
+      if (result.effect !== 'allow' || !Number.isSafeInteger(revision) || result.policyRevision !== revision) return false;
+    }
+    return await iam.current(identity) === true && iam.revision(householdId) === revision
+      && this.participantCurrent(identity, write);
+  }
+
+  // A possible invitation is never an approval. Check the full direction
+  // grant, independent course visibility and any matching denials first.
+  async offersDirection(row, grants) {
+    const required = ['identify', 'enrollment', 'activity', 'direct'];
+    const reviewed = await this.review(row);
+    if (!required.every(action => reviewed.includes(action))) return false;
+    const actor = { householdId: row.householdId, actor: { id: row.accountId }, membership: { personId: row.personId } };
+    const now = this.clock();
+    return instructionScope(actor, grants, ['identify', 'enrollment'], row, now)
+      && instructionScope(actor, grants.filter(item => item === row || item.effect === 'deny'),
+        required, row, now, new Set([row.id]))
+      && (row.condition !== 'per-action' || instructionScope(actor, grants, required.slice(0, 3), row, now));
   }
 
   async #current(identity) {

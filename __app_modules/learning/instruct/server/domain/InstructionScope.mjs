@@ -42,18 +42,29 @@ export function validRelationships(value) {
   return value;
 }
 
-export function boundInstructor(identity, householdId, members, now) {
+function verifiedMember(identity, householdId, members, now, participant) {
   const { actor, membership, session, evidence } = identity ?? {};
   if (!householdId || householdId !== identity?.householdId || actor?.kind !== 'account' || !actor.id
       || !membership?.personId || !session?.id || !Array.isArray(evidence)
       || !evidence.some(item => item.kind === 'session' && item.ref === session.id && Number.isFinite(item.expiresAt)
         && item.expiresAt > now) || !Array.isArray(members)) return false;
-  const bindings = members.filter(row => row.active && (row.accountId === actor.id || row.personId === membership.personId));
+  const bindings = members.filter(row => row.active && (row.accountId === actor.id || row.personId === membership.personId
+    || (participant && row.storageKey === membership.storageKey)));
   return bindings.length === 1 && [bindings[0], membership].every(member =>
     member.accountId === actor.id && member.personId === membership.personId && member.active === true
     && member.householdId === householdId && member.ageClass === 'adult' && member.revision === membership.revision
-    && Number.isSafeInteger(member.revision) && member.roles?.length === 1 && member.roles[0] === 'instruct-only'
-    && !member.groups?.length);
+    && Number.isSafeInteger(member.revision) && Array.isArray(member.roles)
+    && (participant ? member.storageKey && member.storageKey === membership.storageKey
+      && !member.roles.some(role => ['admin', 'owner', 'instruct-only'].includes(role))
+      : member.roles.length === 1 && member.roles[0] === 'instruct-only' && !member.groups?.length));
+}
+
+export function boundInstructor(identity, householdId, members, now) {
+  return verifiedMember(identity, householdId, members, now, false);
+}
+
+export function boundParticipant(identity, householdId, members, now) {
+  return verifiedMember(identity, householdId, members, now, true);
 }
 
 export function validNow(grant, now) {

@@ -38,9 +38,13 @@ async function fixture(mode) {
   const catalog = createFoundationActionCatalog();
   const secret = 'synthetic';
   const session = { id: 's', credentialRevision: 1, expiresAt: Date.now() + 360000 };
-  const sessionStore = { resolve: () => session };
+  const accounts = new Map([[accountId, session]]);
+  const sessionStore = { resolve: ({ householdId: home, accountId: actor, sid }) => {
+    const active = accounts.get(actor);
+    return home === householdId && active?.id === sid ? active : null;
+  } };
   const tokenOptions = { signingConfig: () => ({ secret, issuer: 'fixture', algorithm: 'HS256' }), enabledFor: () => true,
-    boundFor: req => req.householdBinding.mapped, memberships: directory, credentialRevision: () => 1 };
+    boundFor: req => req.householdBinding.mapped, memberships: directory, credentialRevision: id => state.stale === id ? 2 : 1 };
   tokenOptions.accountSessions = createAccountSessions({ sessionStore, memberships: directory,
     credentialRevision: tokenOptions.credentialRevision, verifyRequest: ({ token, householdId }) => {
       const claims = verifyToken(token, secret, { issuer: 'fixture', algorithms: ['HS256'] });
@@ -121,10 +125,12 @@ async function fixture(mode) {
     evidence: [{ kind: 'session', ref: session.id, expiresAt: session.expiresAt }] };
   const policy = action => runtime.accessService.authorize({ ...identity, surface: 'browser' }, action, { type: 'app', id: 'finance', householdId });
   const apps = async () => (await browserAccess(identity, runtime, { householdId, now: clock(), access: installed.access })).apps;
-  const adult = id => {
-    state.members.push(new Membership({ householdId, accountId: id, personId: id, storageKey: id,
-      ageClass: 'adult', roles: ['admin'], active: true, revision: 1 }));
-    const cookie = SESSION_COOKIE + '=' + signToken({ sub: id, hid: householdId, aid: id, sid: session.id }, secret,
+  const adult = (id, roles = ['admin'], storageKey = id) => {
+    state.members.push(new Membership({ householdId, accountId: id, personId: id, storageKey,
+      ageClass: 'adult', roles, active: true, revision: 1 }));
+    const sid = 'session-' + id;
+    accounts.set(id, { ...session, id: sid });
+    const cookie = SESSION_COOKIE + '=' + signToken({ sub: id, hid: householdId, aid: id, sid }, secret,
       { issuer: 'fixture', expiresIn: 300 });
     return { ...headers, cookie };
   };
@@ -563,4 +569,150 @@ it('explicitly refuses per-action observation without granting a repeatable feed
     .send({ grantId: 'one', sessionId, token: 'fake', decision: 'accept' }).expect(403);
   expect((await request(app).get('/api/v1/instruct/assigned').set(headers).expect(200)).body.courses[0])
     .not.toHaveProperty('sessionId');
+});
+
+const nativeProtocol = 'instruct.participant.v1';
+const own = { type: 'assignments', host: 'school' };
+async function nativeFixture(mode = 'enforce') {
+  const setup = await fixture(mode);
+  const { state, grant, change, allow, authorize, adult } = setup;
+  const participant = adult('learner', ['member'], 'a');
+  const parent = adult('parent');
+  const connect = await lessonSockets(setup);
+  authorize();
+  const direction = { ...grant, id: 'dir', condition: 'accepted-session', actions: ['identify', 'enrollment', 'activity', 'direct'] };
+  change([grant, direction]);
+  state.grants.push(allow('instruct.guidance.write'));
+  for (const action of ['access.sessions.self', 'instruct.participant.read', 'instruct.participant.write']) {
+    state.grants.push(new Grant({ ...allow(action), id: 'local.' + action, grantee: { kind: 'account', id: 'learner' } }));
+  }
+  return { ...setup, direction, participant, parent, connect, local: () => connect(nativeProtocol, participant) };
+}
+
+it.each(['off', 'warn', 'enforce'])('binds native consent to the signed non-admin participant and revokes active guidance in %s', async mode => {
+  const { app, participant, parent, local, connect, sessions, headers } = await nativeFixture(mode);
+  for (const path of ['relationships?participantId=a', 'people?participantId=a', 'sessions', 'courses',
+    'assigned', 'assignments?participantId=a', 'assignments?host=school', 'enrollments']) {
+    await request(app).get('/api/v1/instruct/' + path).set(participant).expect(403);
+  }
+  await request(app).post(endpoint + '/consent').set(participant).send({ grantId: 'dir', sessionId, decision: 'stop' }).expect(403);
+  await request(app).post('/api/v1/instruct/sessions').set(participant).send({ participant: true,
+    mode: 'supervised', assignmentId: 'run-a:step:1', expectedRevision: 2 }).expect(403);
+  await expect(connect(nativeProtocol, headers)).rejects.toThrow(/403/);
+  await expect(connect(protocol, participant)).rejects.toThrow(/403/);
+  const ws = await local();
+  const initial = await ask(ws, own);
+  expect(initial.assignments).toHaveLength(1);
+  const [item] = initial.assignments;
+  expect(item).toMatchObject({ title: 'Drawing', instructions: 'Private text', state: 'ready',
+    guidance: [{ instructor: 'person', approved: false, directorPresent: false }] });
+  expect(JSON.stringify(initial)).not.toMatch(/run-b|grade|grantId|session-b|ownerId|privateNotes|revision|lease/);
+  const { token } = item.guidance[0];
+  expect(token).toBeTruthy();
+  const approved = await ask(ws, { type: 'accept', token });
+  expect(approved.assignments[0].guidance[0].approved).toBe(true);
+  const guest = await connect(protocol);
+  const connected = once(ws, 'message');
+  expect(await ask(guest, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+  expect(JSON.parse((await connected)[0]).assignments[0].guidance[0].directorPresent).toBe(true);
+  const frames = [];
+  guest.on('message', raw => frames.push(JSON.parse(raw)));
+  send(guest, guide);
+  await vi.waitFor(() => expect(frames).toContainEqual({ type: 'guide', status: 'accepted' }));
+  expect((await sessions.store.read(sessionId)).state).toBe('active');
+  const closed = once(guest, 'close');
+  await request(app).post(endpoint + '/revoke').set(parent).send({ grantId: 'dir' }).expect(200);
+  expect((await closed)[0]).toBe(1008);
+  expect(sessions.leases.size).toBe(0);
+  expect((await ask(ws, own)).assignments[0].guidance).toEqual([]);
+  const fresh = await connect(protocol);
+  expect(await ask(fresh, { type: 'observe', sessionId })).not.toHaveProperty('guidance');
+});
+
+it('refuses another endpoint, profile, household, assignment, generic actions and stale credentials', async () => {
+  const { state, local, connect, participant, change, grant, direction } = await nativeFixture();
+  const ws = await local();
+  const { token } = (await ask(ws, own)).assignments[0].guidance[0];
+  for (const message of [{ type: 'accept', token }, { ...own, participantId: 'b' }, { ...own, profile: 'a' },
+    { ...own, householdId: 'other' }, { type: 'observe', sessionId }, { type: 'subscribe', topic: '*' },
+    { type: 'accept', token, sessionId: 'session-b' }, { type: 'direct', action: 'start' }]) {
+    const bad = await local();
+    const closed = once(bad, 'close');
+    send(bad, message);
+    expect((await closed)[0]).toBe(1008);
+  }
+  const generic = await connect('instruct.v1', participant);
+  const refused = once(generic, 'close');
+  send(generic, { type: 'observe', sessionId });
+  expect((await refused)[0]).toBe(1008);
+  change([grant, { ...direction, resourceId: 'run-b' }]);
+  expect((await ask(ws, own)).assignments[0].guidance).toEqual([]);
+  state.stale = 'learner';
+  const closed = once(ws, 'close');
+  send(ws, { type: 'accept', token });
+  expect((await closed)[0]).toBe(1008);
+  await expect(local()).rejects.toThrow(/403/);
+});
+
+it('requires explicit account permissions, active unique membership and an isolated installation', async () => {
+  const { state, local } = await nativeFixture();
+  state.enabled = false;
+  await expect(local()).rejects.toThrow(/403/);
+  state.enabled = true;
+  state.isolated = false;
+  await expect(local()).rejects.toThrow(/403/);
+  state.isolated = true;
+  const member = state.members.find(item => item.accountId === 'learner');
+  state.members.push({ ...member, accountId: 'different', personId: 'other' });
+  await expect(local()).rejects.toThrow(/403/);
+  state.members.pop();
+  const write = state.grants.pop();
+  const ws = await local();
+  expect((await ask(ws, own)).assignments[0].guidance).toEqual([]);
+  state.grants.push(write);
+  state.grants = state.grants.filter(item => item.action !== 'instruct.participant.read');
+  await expect(local()).rejects.toThrow(/403/);
+});
+
+it('supports native decline, acceptance, immediate stop across tabs and rejection of an old token', async () => {
+  const { local, connect, sessions } = await nativeFixture();
+  const first = await local();
+  const second = await local();
+  const read = async (ws, message = own) => (await ask(ws, message)).assignments[0].guidance[0];
+  const offer = await read(first);
+  const next = await read(first, { type: 'decline', token: offer.token });
+  expect(next.approved).toBe(false);
+  expect(next.token).not.toBe(offer.token);
+  const approved = await read(first, { type: 'accept', token: next.token });
+  expect(approved.approved).toBe(true);
+  const guest = await connect(protocol);
+  expect(await ask(guest, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+  const other = await read(second);
+  expect(other).toMatchObject({ approved: true, directorPresent: true });
+  const closed = once(guest, 'close');
+  expect((await read(second, { type: 'stop', token: other.token })).approved).toBe(false);
+  expect((await closed)[0]).toBe(1008);
+  expect(sessions.oversight.approvals.size).toBe(0);
+  const denied = once(second, 'close');
+  send(second, { type: 'accept', token: other.token });
+  expect((await denied)[0]).toBe(1008);
+});
+
+it.each(['stale', 'permission', 'disconnect'])('retires active native approval after %s and never replays a guide', async reason => {
+  const { state, local, connect, sessions } = await nativeFixture();
+  const ws = await local();
+  const { token } = (await ask(ws, own)).assignments[0].guidance[0];
+  await ask(ws, { type: 'accept', token });
+  const guest = await connect(protocol);
+  expect(await ask(guest, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+  const closed = once(guest, 'close');
+  if (reason === 'disconnect') ws.close();
+  else {
+    if (reason === 'stale') state.stale = 'learner';
+    else state.grants = state.grants.filter(row => row.action !== 'instruct.participant.write');
+    send(guest, guide);
+  }
+  expect((await closed)[0]).toBe(1008);
+  expect((await sessions.store.read(sessionId)).state).toBe('ready');
+  expect(sessions.leases.size).toBe(0);
 });

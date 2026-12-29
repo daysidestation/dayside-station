@@ -289,6 +289,17 @@ export class Sessions {
     }
   }
 
+  // Local withdrawal cannot interrupt another participant of the same guest.
+  withdrawDirection(grant, sessionId) {
+    for (const observer of [...this.observers]) {
+      const { ctx } = observer;
+      if (observer.sessionId !== sessionId || ctx.identity.actor.id !== grant.accountId || !ctx.observationOnly) continue;
+      this.disconnect(ctx.endpointId);
+      ctx.deny?.();
+    }
+    if (this.leases.get(sessionId)?.lease.actorId === grant.accountId) this.release(sessionId, true);
+  }
+
   invalidate(grant) {
     // Fence the actor's whole projection. Other, independently authorized
     // targets can be reacquired only through a new admission.

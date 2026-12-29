@@ -5,6 +5,11 @@ import { checkId, fields, pinned, plansOf } from '../domain/Program.mjs';
 import { adjust, createRun, editRun, entryFor, expectRevision, freeze, invariant, releaseEarly, schedule, selectedPlan, unallocatedLessons } from '../domain/Occurrence.mjs';
 import { choices } from '../../portable/term.mjs';
 
+export function hostActivities(plan, host) {
+  return plan.activities.filter(activity => activity.provider.startsWith(host + '.')
+    || (host === 'school' && activity.provider === 'instruct.prompt'));
+}
+
 export class Enrollment {
   constructor({ store, programs, school, providers, activities, householdId, iam, clock, newId }) {
     Object.assign(this, { store, programs, school, providers, activities, householdId, iam, clock, newId });
@@ -138,8 +143,7 @@ export class Enrollment {
         for (const run of runs) {
           const released = schedule(run, now).filter(entry => ['ready', 'launched'].includes(entry.state));
           for (const entry of released) {
-            if (host && !selectedPlan(run, entry).activities.some(activity =>
-              activity.provider.startsWith(host + '.'))) continue;
+            if (host && !hostActivities(selectedPlan(run, entry), host).length) continue;
             if ((await available(run, entry, context)).assignmentId) {
               // Native launchers need a link and date, never the other hosts'
               // content or the instructor's preparation.

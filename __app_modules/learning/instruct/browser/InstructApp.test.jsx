@@ -4,7 +4,7 @@ import { MemoryRouter, Routes, useLocation, useNavigate } from 'react-router-dom
 import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { registeredRoutes } from '@/composition/generated/Routes.jsx';
-import InstalledInstruct from '@/composition/instruct.jsx';
+import InstalledInstruct, { Assignments } from '@/composition/instruct.jsx';
 import express from 'express';
 import request from 'supertest';
 
@@ -963,4 +963,59 @@ it('reconciles director presence after a different participant tab accepts the s
   } finally {
     vi.useRealTimers();
   }
+});
+
+it.each(['school', 'piano', 'fitness'])('keeps signed participant work inside the installed %s launcher', async host => {
+  const auth = { householdId: 'home', accountId: 'learner', personId: 'person', sessionId: 'sid', apps: ['settings'] };
+  const fetch = vi.fn(async url => url === '/api/v1/auth/me' ? Response.json(auth) : new Response(null, { status: 403 }));
+  vi.stubGlobal('fetch', fetch);
+  const frames = [];
+  const sockets = [];
+  vi.stubGlobal('WebSocket', class {
+    constructor(url, protocol) {
+      this.protocol = protocol;
+      sockets.push(this);
+      this.readyState = 1;
+      queueMicrotask(() => this.onopen());
+    }
+    send = raw => frames.push(JSON.parse(raw));
+    close = vi.fn();
+  });
+  render(<MemoryRouter initialEntries={['/app/' + host]}>
+    <AssignmentContext.Provider value={Assignments}><AssignmentLauncher host={host} /></AssignmentContext.Provider>
+    <Destination />
+  </MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: 'My assignments' }));
+  await vi.waitFor(() => expect(frames).toEqual([{ type: 'assignments', host }]));
+  const [ws] = sockets;
+  expect(ws.protocol).toBe('instruct.participant.v1');
+  const receive = (guidance, decision) => act(() => ws.onmessage({ data: JSON.stringify({
+    type: 'assignments', decision, assignments: [{ assignmentId: 'one', title: 'Practice', state: 'ready', position: 1,
+      ...(host === 'school' && { instructions: 'Draw a circle.' }), guidance }],
+  }) }));
+  receive([]);
+  expect(screen.getByText('Practice')).toBeTruthy();
+  expect(screen.getByText('/app/' + host)).toBeTruthy();
+  expect(fetch.mock.calls.every(([url]) => url === '/api/v1/auth/me')).toBe(true);
+  if (host === 'school') {
+    const offer = { instructor: 'Taylor', condition: 'accepted-session', token: 'one', approved: false };
+    receive([offer]);
+    expect(screen.getByText('Draw a circle.')).toBeTruthy();
+    expect(screen.getByText('Taylor')).toBeTruthy();
+    expect(frames).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    expect(frames.at(-1)).toEqual({ type: 'decline', token: 'one' });
+    receive([{ ...offer, token: 'two' }], 'decline');
+    expect(screen.getByText('Guidance declined.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept guidance' }));
+    expect(frames.at(-1)).toEqual({ type: 'accept', token: 'two' });
+    receive([{ ...offer, approved: true, directorPresent: true, token: 'three' }], 'accept');
+    expect(screen.getByText('Guest director connected')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop guidance' }));
+    expect(frames.at(-1)).toEqual({ type: 'stop', token: 'three' });
+  }
+  act(() => ws.onclose());
+  expect(screen.queryByText('Practice')).toBeNull();
+  expect(screen.queryByText('Taylor')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
 });
