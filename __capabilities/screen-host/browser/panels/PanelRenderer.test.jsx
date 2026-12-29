@@ -5,6 +5,7 @@ import React from 'react';
 import { PanelRenderer } from './PanelRenderer.jsx';
 
 import { usePresentation } from '../runtime/Presentation.jsx';
+import { ScreenProvider } from '../providers/ScreenProvider.jsx';
 import { ScreenDataContext } from '../data/ScreenDataProvider.jsx';
 import { WidgetWrapper } from '../widgets/WidgetWrapper.jsx';
 
@@ -277,4 +278,32 @@ it('gates the wrapper loader and subscription and releases on disable', async ()
   expect(fixtures.subscribe).toHaveBeenCalledTimes(1);
   view.rerender(widget(true));
   expect(stop).toHaveBeenCalledTimes(1);
+});
+
+it.each(['direct', 'provider', 'nested'])('keeps anonymous scopes with their widgets on removal and reorder (%s)', async mode => {
+  const slots = {};
+  fixtures.widgets.set('repeat', function Probe({label}) {
+    slots[label] = usePresentation().lifecycle;
+    return label;
+  });
+  const [first, second, third] = ['first', 'second', 'third'].map(label => ({
+    widget: 'repeat', props: {label, dismiss: vi.fn()},
+  }));
+  const layout = children => {
+    if (mode === 'direct') return <PanelRenderer node={{children}} />;
+    const config = mode === 'nested' ? {children: [{id: 'group', children}]} : {children};
+    return <ScreenProvider config={config}><PanelRenderer /></ScreenProvider>;
+  };
+  const view = render(layout([first, second, third]));
+  const original = {...slots};
+  view.rerender(layout([second, third]));
+  expect(await original.first.close()).toBe('stale');
+  expect(second.props.dismiss).not.toHaveBeenCalled();
+  expect(slots.second.signal).toBe(original.second.signal);
+  view.rerender(layout([third, second]));
+  expect(slots.second.signal).toBe(original.second.signal);
+  expect(slots.third.signal).toBe(original.third.signal);
+  expect(await original.second.close()).toBe('closed');
+  expect(second.props.dismiss).toHaveBeenCalledTimes(1);
+  expect(third.props.dismiss).not.toHaveBeenCalled();
 });

@@ -1,6 +1,7 @@
 // frontend/src/screen-framework/panels/PanelRenderer.jsx
 import React, { useRef, useEffect } from 'react';
 import { getWidgetRegistry } from '../widgets/registry.js';
+import { placementKey } from '../providers/ScreenProvider.jsx';
 import { useScreen } from '../providers/useScreen.js';
 import { usePip } from '../pip/usePip.js';
 import { WidgetBoundary } from './WidgetBoundary.jsx';
@@ -112,9 +113,9 @@ function ContainerNode({ node, depth, nodeType, host, sole }) {
         ...chromeStyle,
       }}
     >
-      {(node.children || []).map((child, i) => (
+      {(node.children || []).map(child => (
         <PanelRenderer
-          key={child.id || `panel-${i}`}
+          key={placementKey(child)}
           node={child}
           depth={depth + 1}
           host={host} sole={sole && childCount === 1}
@@ -179,9 +180,9 @@ export function PanelRenderer({
           ...theme,
         }}
       >
-        {(node.children || []).map((child, i) => (
+        {(node.children || []).map(child => (
           <PanelRenderer
-            key={child.id || `panel-${i}`}
+            key={placementKey(child)}
             node={child}
             depth={1}
             host={host} sole={sole && node.children.length === 1}
