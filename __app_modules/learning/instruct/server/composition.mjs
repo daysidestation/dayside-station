@@ -1,3 +1,5 @@
+import { clipCatalog } from './adapters/ClipCatalog.mjs';
+import { clipService } from './application/clips.mjs';
 import { scorePreparation } from './application/scores.mjs';
 import { Sessions } from './application/session.mjs';
 import { liveAccess } from './application/liveAccess.mjs';
@@ -19,9 +21,14 @@ import { instructRouter } from './api/instruct.mjs';
 
 export { authorize } from './application/access.mjs';
 
-export function createInstruct({ scores, presentation, eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome, householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger }) {
+export function createInstruct({
+  authorizePlayback, contentQueryService, contentCatalog, withCatalog, screens, scores, presentation,
+  eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome,
+  householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger,
+}) {
   const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
-  const deps = { school, householdId, clock, iam, activities };
+  const clips = clipService({ authorizePlayback, clock, iam, householdId, presentation, screens, catalog: clipCatalog({ contentQueryService, contentCatalog, withCatalog }) });
+  const deps = { school, householdId, clock, iam, activities, clips };
   const providers = new Map([
     ...activityValidators,
     ['instruct.prompt', manualActivity.validate],

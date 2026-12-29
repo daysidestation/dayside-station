@@ -1,3 +1,4 @@
+import { cueView, presentClip, currentPresentation } from './presentation.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { canonical, fingerprint } from '#system/utils/canonicalJson.mjs';
 import { checkId, fields, resolvePlan, validateDefinition } from '../domain/Program.mjs';
@@ -17,7 +18,8 @@ const description = ({ sessionId, mode, state, plan, participantId, assignmentId
 // and receipt recovery. Neither the native handle nor command arguments persist.
 function source(session, ctx) {
   const { cursor, plan, sessionId, assignmentId, mode, participantId } = session;
-  return [{ ...structuredClone(plan.activities[cursor.activity]), ...session.runs[cursor.activity],
+  const { cues, ...activity } = plan.activities[cursor.activity];
+  return [{ ...structuredClone(activity), ...session.runs[cursor.activity],
     activityRevision: plan.revision, sessionId, assignmentId, mode, cursor: { ...cursor } },
   { participantId, actorId: ctx.identity.actor.id, endpointId: ctx.endpointId }];
 }
@@ -133,7 +135,20 @@ export class Sessions {
       lease = null;
     }
     const mine = holds(lease, ctx, lease?.generation, this.clock());
-    await stream({ ...description(session), name: access.name, revision, cursor, instructions: activity.config.instructions,
+    const owner = this.leases.get(sessionId);
+    const live = owner?.presentation;
+    const view = session.state === 'active' && !session.pending && lease?.expiresAt > this.clock()
+      ? await cueView(this, ctx, activity, owner, mine) : {};
+    if (activity.cues?.length) {
+      if (!await this.authorize(ctx, session, mine) || !current(ctx)) {
+        this.disconnect(ctx.endpointId);
+        ctx.deny?.();
+        return;
+      }
+      if (this.leases.get(sessionId) !== owner || owner?.presentation !== live || !this.observers.has(observer)
+          || revision < observer.revision || (owner && owner.lease.expiresAt <= this.clock())) return;
+    }
+    await stream({ ...description(session), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
       cue: cueText(activity, cursor.cue), next: next && cueText(plan.activities[next.activity], next.cue),
       ...(provider?.project && { provider: activity.provider, activity: native, started: Boolean(resume) }),
       slotId: activity.slotId, pending: Boolean(session.pending),
@@ -175,7 +190,12 @@ export class Sessions {
 
   // Server-side only. Wire commands carry the direction generation, never
   // the live target handle. Presentation cannot change the provider cursor.
-  async acquireTarget(ctx, { sessionId, generation, target, slot, mode = 'exclusive' }) {
+  async acquireTarget(ctx, input) {
+    return this.inOrder(input.sessionId, () => this.claimTarget(ctx, input));
+  }
+
+  // Called only inside the session lane. Takeover and expiry still bypass it.
+  async claimTarget(ctx, { sessionId, generation, target, slot, mode = 'exclusive' }, permitted = async () => true) {
     if (!ctx?.identity?.actor?.id || !this.presentation || !['screen', 'piano'].includes(target?.kind) || typeof target.device !== 'string') return denied;
     const valid = () => current(ctx) && holds(this.leases.get(sessionId)?.lease, ctx, generation, this.clock())
       && (!this.iam || this.iam.current(ctx.identity) === true);
@@ -183,21 +203,17 @@ export class Sessions {
       if (!valid()) return false;
       const session = await this.store.read(sessionId);
       return Boolean(session && canDirect(session, ctx.identity) && session.plan.activities[session.cursor.activity].slotId === slot
-        && await this.authorize(ctx, session, true) && valid());
+        && await permitted() && await this.authorize(ctx, session, true) && valid());
     };
     if (!valid()) return denied;
     const surface = { device: target.device, kind: target.kind, label: target.kind === 'piano' ? 'Piano' : 'Screen' };
-    // A provider transition must either release this claim or complete before
-    // its slot is checked. Lease loss and local takeover still bypass the queue.
-    return this.inOrder(sessionId, async () => {
-      if (!await authorized() || !valid()) return denied;
-      const lease = this.leases.get(sessionId);
-      if (this.presentation.owns(lease.target)) return { status: 'busy' };
-      const handle = this.presentation.acquire({ owner: sessionId, actor: ctx.identity.actor.id, current: valid, authorized },
-        surface, slot, mode);
-      if (handle.generation) lease.target = handle;
-      return handle;
-    });
+    if (!await authorized() || !valid()) return denied;
+    const lease = this.leases.get(sessionId);
+    if (this.presentation.owns(lease.target)) return { status: 'busy' };
+    const handle = this.presentation.acquire({ owner: sessionId, actor: ctx.identity.actor.id, current: valid, authorized },
+      surface, slot, mode);
+    if (handle.generation) lease.target = handle;
+    return handle;
   }
 
   present(handle, cue) { return this.presentation.present(handle, cue); }
@@ -220,11 +236,11 @@ export class Sessions {
     try { await provider.close(handle); } catch { this.logger?.warn?.('instruct.close.failed'); }
   }
 
-  arm(id, lease, handle, target) {
+  arm(id, lease, owner = { taps: new Map() }) {
     const cancel = this.schedule(() => {
       if (this.leases.get(id)?.cancel === cancel) this.release(id, true);
     }, lifetime);
-    this.leases.set(id, { lease, cancel, handle, target });
+    this.leases.set(id, Object.assign(owner, { lease, cancel }));
   }
 
   async acquire(ctx, id, takeover = false) {
@@ -250,12 +266,29 @@ export class Sessions {
   }
 
   async renew(ctx, id, generation) {
-    const session = await this.store.read(id);
-    if (!session || !canDirect(session, ctx.identity) || !await this.authorize(ctx, session, true) || !current(ctx)) return denied;
     const owner = this.leases.get(id);
-    if (!holds(owner?.lease, ctx, generation, this.clock())) return denied;
+    const valid = () => this.leases.get(id) === owner && holds(owner?.lease, ctx, generation, this.clock());
+    if (!valid()) return denied;
+    const session = await this.store.read(id);
+    if (!session || !canDirect(session, ctx.identity) || !await this.authorize(ctx, session, true) || !current(ctx)) {
+      if (valid()) this.release(id, true);
+      return denied;
+    }
+    if (!valid()) return denied;
     owner.cancel();
-    this.arm(id, { ...owner.lease, expiresAt: this.clock() + lifetime }, owner.handle, owner.target);
+    this.arm(id, { ...owner.lease, expiresAt: this.clock() + lifetime }, owner);
+    // Renewal bypasses a slow TV wake. A late check cannot replace a newer
+    // presentation, undo dismissal or revive a former director.
+    const live = owner.presentation;
+    if (live && live.status !== 'failed') {
+      const permitted = await currentPresentation(this, ctx, session, owner, live);
+      if (!valid() || !current(ctx)) return denied;
+      if (owner.presentation === live && !permitted) {
+        if (owner.target) this.presentation.release(owner.target, { leave: false });
+        owner.presentation = { status: 'failed', code: 'UNAVAILABLE' };
+        await this.publish(session);
+      }
+    }
     return accepted;
   }
 
@@ -286,10 +319,42 @@ export class Sessions {
     const hash = fingerprint(command);
     const prior = session.decisions.find(row => row.id === id);
     if (prior) return prior.fingerprint === hash ? { ...accepted, revision: prior.revision } : conflict;
-    fields(command, ['sessionId', 'generation', 'id', 'sequence', 'revision', 'action', ...(action === 'activity' ? ['input'] : [])]);
+    fields(command, ['sessionId', 'generation', 'id', 'sequence', 'revision', 'action',
+      ...(['activity', 'present'].includes(action) ? ['input'] : [])]);
     const owner = this.leases.get(sessionId);
-    if (session.pending || revision !== session.revision || sequence !== owner.lease.sequence + 1
-        || !transition(session, action)) return conflict;
+    if (owner.taps.has(id)) return owner.taps.get(id) === hash ? { ...accepted, revision } : conflict;
+    if (session.pending || revision !== session.revision || sequence !== owner.lease.sequence + 1) return conflict;
+    if (action === 'present' || action === 'dismiss') {
+      if (session.state !== 'active' || !canDirect(session, ctx.identity)) return conflict;
+      if (action === 'present') {
+        if (owner.presentation && owner.presentation.status !== 'failed') return conflict;
+        let live;
+        try {
+          live = await presentClip(this, ctx, session, command, valid);
+        } catch (error) {
+          if (error.code === 'invalid_program') throw error;
+          live = { status: 'failed', code: 'UNAVAILABLE' };
+        }
+        if (!live || !await allowed() || !valid()) {
+          if (valid()) this.release(sessionId, true);
+          return denied;
+        }
+        if (live.status === 'failed' && owner.target) {
+          this.presentation.release(owner.target, { leave: false });
+          owner.target = null;
+        }
+        owner.presentation = live;
+      } else {
+        if (owner.target) this.releaseTarget(owner.target);
+        owner.target = null;
+        owner.presentation = null;
+      }
+      owner.taps.set(id, hash);
+      owner.lease = { ...owner.lease, sequence };
+      await this.publish(session);
+      return { ...accepted, revision };
+    }
+    if (owner.presentation || !transition(session, action)) return conflict;
     const index = session.cursor.activity;
     const activity = session.plan.activities[index];
     const run = session.runs[index];

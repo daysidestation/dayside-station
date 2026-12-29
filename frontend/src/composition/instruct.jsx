@@ -37,6 +37,7 @@ const api = {
   openSession: (input, signal) => submit('sessions', input, signal),
   lessonSocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', lessonProtocol),
   library: signal => read('library', signal),
+  findClips: (clip, signal) => read('library?' + new URLSearchParams({ clip }), signal),
   libraryAction: (operation, input, signal) => submit('library/' + operation, input, signal),
   enrollments: signal => read('enrollments', signal),
   assignments: (participantId, signal) => read('assignments?' + new URLSearchParams({ participantId }), signal),

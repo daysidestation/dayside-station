@@ -626,3 +626,55 @@ it('installs Piano through publish, enrollment, private direction, restart and n
   const reviews = await request(app).get('/api/v1/instruct/reviews').expect(200);
   expect(reviews.body.items[0].actions).toContain('advance');
 });
+
+it('scopes clip lookup, saves only exact revisions and hides private notes in every lesson preview', async ({ onTestFinished }) => {
+  const { createTempDir, deleteDir, ensureDir, writeBinaryAtomic } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const { createCatalogSources } = await import('../../../__capabilities/content-catalog/server/composition/installation.mjs');
+  const { RegistryContentCatalogGateway } = await import('../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs');
+  const { ContentQueryService } = await import('../../../__capabilities/content-catalog/server/application/ContentQueryService.mjs');
+  const dir = await createTempDir(tmpdir() + '/instruct-clips-');
+  onTestFinished(() => deleteDir(dir));
+  const mediaBasePath = dir + '/media';
+  const path = mediaBasePath + '/video/clips/boats.webm';
+  ensureDir(mediaBasePath + '/video/clips/hidden');
+  writeBinaryAtomic(path, Buffer.from('sample'));
+  writeBinaryAtomic(mediaBasePath + '/video/clips/hidden/boat.webm', Buffer.from('sample'));
+  const { registry } = createCatalogSources({ dataPath: dir + '/data', mediaBasePath, mediaSearchExcludePaths: ['video/clips/hidden/'] });
+  const contentCatalog = new RegistryContentCatalogGateway({ registry });
+  const contentQueryService = new ContentQueryService({ contentCatalog, logger: {} });
+  let deny;
+  const auth = { ...scopedAuth, policies: { readForDecision: householdId => ({ householdId, revision: 1, grants: [] }) },
+    accessService: { authorize: async (_, action) => ({ effect: action === deny ? 'deny' : 'allow', policyRevision: 1 }) } };
+  const base = '/api/v1/instruct/library';
+  const { grant, as, valid } = await routerFixture({
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
+    mount(app) {
+      app.use('/api/v1/instruct', createInstructRouter({ scopedAuth: auth, householdId: 'home', clock: () => 1,
+        contentCatalog, contentQueryService, schoolReads: { materials: async () => [] }, schoolLearnerDirectory: {},
+        programPath: dir + '/library.json' }));
+    },
+  });
+  grant('instruct.library.read', 'admin');
+  grant('instruct.publish.write', 'admin');
+  const lookup = () => as('admin').get(base + '?clip=boat.webm');
+  for (deny of ['content.read', 'proxy.read']) await lookup().expect(403);
+  deny = null;
+  await as('admin').get(base + '?clip=../boats').expect(400);
+  const { clips } = valid('get', base, await lookup().expect(200));
+  expect(clips).toEqual([{ id: 'files:video/clips/boats.webm', title: 'boats.webm', duration: null, revision: expect.any(String) }]);
+  const { id, revision } = clips[0];
+  const clip = { operation: 'clip', display: 'overlay', privateNotes: 'Instructor only', waitFor: 'instructor',
+    args: { resource: { id, revision }, start: 15, end: 32, speed: 1, loop: true, mix: 'muted' } };
+  const draft = { id: 'art', title: 'Art', activities: [{ slotId: 'shape', provider: 'instruct.prompt', config: { instructions: 'Draw' }, cues: [clip] }] };
+  const post = (action, body) => as('admin').post(base + '/' + action).set('Sec-Fetch-Site', 'same-origin').send(body);
+  await post('publish', { draft, expectedRevision: 0 }).expect(200);
+  const library = valid('get', base, await as('admin').get(base).expect(200));
+  expect(library.programs[0].versions[0].activities[0].cues).toEqual([clip]);
+  for (const mode of ['independent', 'supervised', 'instructor-led']) {
+    const preview = valid('post', base + '/preview', await post('preview', { draft, mode }).expect(200));
+    expect(JSON.stringify(preview)).not.toContain(clip.privateNotes);
+  }
+  writeBinaryAtomic(path, Buffer.from('changed sample'));
+  await post('publish', { draft, expectedRevision: 1 }).expect(422);
+});

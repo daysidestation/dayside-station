@@ -22,12 +22,34 @@ function collection(values, min = 0) {
   requireValue(Array.isArray(values) && values.length >= min && values.length <= 200, 'Check lesson items');
 }
 
+export function clipId(id) {
+  return typeof id === 'string' && id.length <= 400 && /\.(mp4|webm|mov|m4v)$/i.test(id)
+    && id.startsWith('files:video/clips/') && id.slice(6).split('/').every(part => part && !part.startsWith('.')
+      && !/[\\%:#?|\x00-\x1f]/.test(part));
+}
+
+function clip(value) {
+  const { args, waitFor, display } = value;
+  requireValue(waitFor === 'instructor' && ['overlay', 'screen'].includes(display), 'Check clip display or hold');
+  fields(args, ['text', 'resource', 'start', 'end', 'speed', 'loop', 'mix']);
+  fields(args.resource, ['id', 'revision']);
+  requireValue(clipId(args.resource.id), 'Choose a video clip');
+  text(args.resource.revision, 'clip revision');
+  if ('text' in args) text(args.text, 'cue text', 500);
+  requireValue(Number.isFinite(args.start) && args.start >= 0 && (!('end' in args)
+    || (Number.isFinite(args.end) && args.end > args.start)), 'Check clip start and end times');
+  requireValue([0.5, 0.75, 1, 1.25, 1.5, 2].includes(args.speed) && ['muted', 'quiet', 'original'].includes(args.mix)
+    && typeof args.loop === 'boolean', 'Check clip speed, audio and repeat');
+}
+
 function cue(value) {
-  fields(value, ['operation', 'args', 'waitFor', 'favorite']);
+  fields(value, ['operation', 'args', 'waitFor', 'favorite', 'privateNotes', ...(value.operation === 'clip' ? ['display'] : [])]);
+  if ('privateNotes' in value) text(value.privateNotes, 'private notes', 2000);
+  if ('favorite' in value) requireValue(typeof value.favorite === 'boolean', 'Invalid favorite');
+  if (value.operation === 'clip') return clip(value);
   requireValue(['prompt', 'demonstrate', 'practice'].includes(value.operation), 'Unknown cue');
   if (value.operation === 'prompt') text(value.args?.text, 'cue text', 500);
   if ('waitFor' in value) requireValue(['participant', 'instructor', 'outcome'].includes(value.waitFor), 'Unknown cue condition');
-  if ('favorite' in value) requireValue(typeof value.favorite === 'boolean', 'Invalid favorite');
   if ('args' in value) {
     fields(value.args, ['text', 'source']);
     if ('source' in value.args) requireValue(value.args.source === 'instructor', 'Unknown cue source');
@@ -160,7 +182,10 @@ export function changeProgram(current, expected, { draft, publish, adopt, retire
     if (publish) {
       const version = structuredClone(draft);
       version.revision = row.versions.length + 1;
-      for (const plan of plansOf(version)) plan.revision = version.revision;
+      for (const plan of plansOf(version)) {
+        plan.revision = version.revision;
+        for (const activity of plan.activities) if (activity.cues) activity.cues = activity.cues.map(copyCue);
+      }
       row.versions.push(version);
     }
   } else if (retire) row.retired = true;
@@ -186,7 +211,11 @@ export function resolvePlan(value, overrides = {}) {
       activity.config = { ...activity.config, ...structuredClone(replacement) };
     }
     if (activity.cues) activity.cues = activity.cues.filter(item => mode !== 'independent'
-      || (item.operation !== 'demonstrate' && item.waitFor !== 'instructor' && item.args?.source !== 'instructor')).map(copyCue);
+      || (item.operation !== 'demonstrate' && item.waitFor !== 'instructor' && item.args?.source !== 'instructor')).map(item => {
+      const copy = copyCue(item);
+      if (mode === 'independent') delete copy.privateNotes;
+      return copy;
+    });
   }
   return plan;
 }

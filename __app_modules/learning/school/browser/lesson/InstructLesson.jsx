@@ -10,7 +10,7 @@ import GuidedLesson from '../Programs/GuidedLesson/GuidedLesson.jsx';
 import { CheckpointItem } from './CheckpointQuizOverlay.jsx';
 import './InstructLesson.scss';
 
-function Reference({ close }) {
+function Reference({ close, presentationHost }) {
   const [kind, setKind] = useState('reader');
   const [id, setId] = useState('');
   const [page, setPage] = useState('1');
@@ -39,6 +39,7 @@ function Reference({ close }) {
           : <BeatView beat={{ id, use: 'video@1', with: { src: '/api/v1/stream/' + id } }} />}
       </div>}
       {failed && <p role="alert">Reference unavailable. Your lesson is still open.</p>}
+      {show && presentationHost && <div ref={presentationHost} />}
       <Button onClick={close} variant="secondary">Return to lesson</Button>
     </div>
   </FormDialog>;
@@ -79,7 +80,7 @@ function Slides({ view, direct, name }) {
   </>;
 }
 
-export default function InstructLesson({ view, direct, name, busy, finish }) {
+export default function InstructLesson({ view, direct, name, busy, finish, presentationHost }) {
   const [reference, setReference] = useState(false);
   const lesson = useRef();
   if (!view || view.kind === 'unavailable') return <p role="alert">Lesson unavailable. Check the material or resume in School.</p>;
@@ -93,6 +94,6 @@ export default function InstructLesson({ view, direct, name, busy, finish }) {
       {view.kind === 'cards' && <Practice key={view.card?.id} {...{ view, direct, name }} />}
       {view.kind === 'guided' && <GuidedLesson sitting={view.sitting} direct={command => direct?.(command)} onComplete={finish} />}
     </fieldset>
-    {reference && <Reference close={() => setReference(false)} />}
+    {reference && <Reference presentationHost={presentationHost} close={() => setReference(false)} />}
   </div>;
 }

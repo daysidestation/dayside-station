@@ -47,28 +47,32 @@ function projectTerm({ asOf, today, occurrences }) {
   };
 }
 
-function projectLesson({ id, title, goals, prerequisites, revision, activities }) {
+function projectLesson({ id, title, goals, prerequisites, revision, activities }, author = false) {
   return { id, title, goals, prerequisites, revision, activities: activities.map(activity => {
     const { slotId, section, provider, config, selection, progression, cues, retry } = activity;
     return {
       slotId, section, provider, selection, progression,
       config: projectConfig(config), alternatives: activity.alternatives?.map(projectConfig), fallback: activity.fallback,
       retry: retry && { maxAttempts: retry.maxAttempts, fallback: retry.fallback },
-      cues: cues?.map(({ operation, waitFor, args, favorite }) => ({
-        operation, waitFor, favorite, args: args && { text: args.text, source: args.source },
+      cues: cues?.map(({ operation, waitFor, args, favorite, display, privateNotes }) => ({
+        operation, waitFor, favorite, display, ...(author && { privateNotes }),
+        args: args && { text: args.text, source: args.source,
+          ...(operation === 'clip' && { resource: { id: args.resource.id, revision: args.resource.revision },
+            start: args.start, end: args.end, speed: args.speed, loop: args.loop, mix: args.mix }) },
       })),
     };
   }) };
 }
 
 function projectDefinition(value) {
-  if (!value.plans) return projectLesson(value);
+  if (!value.plans) return projectLesson(value, true);
   const { id, title, goals, pacing, revision, plans } = value;
-  return { id, title, goals, pacing, revision, plans: plans.map(projectLesson) };
+  return { id, title, goals, pacing, revision, plans: plans.map(plan => projectLesson(plan, true)) };
 }
 
-function projectLibrary({ programs, materials }) {
+function projectLibrary({ programs, materials, clips }) {
   return {
+    ...(clips && { clips: clips.map(({ id, revision, title, duration }) => ({ id, revision, title, duration })) }),
     programs: programs.map(({ id, revision, retired, adoptedRevision, draft, versions }) =>
       ({ id, revision, retired, adoptedRevision, draft: projectDefinition(draft), versions: versions.map(projectDefinition) })),
     materials: materials.map(({ owner, id, title, revision }) => ({ owner, id, title, revision })),
@@ -144,10 +148,10 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
   };
   registerScores(router, scores);
   const library = (run, allowed) => operation(programs, run, allowed);
-  router.get('/library', library(async (service, _, head) => projectLibrary(await service.library(head))));
+  router.get('/library', operation(programs, async (service, _, head, req) => projectLibrary(await service.library(head, req.query.clip)), [], ['clip']));
   router.post('/library/preview', library(async (service, input) => {
     const { plans, term } = await service.preview(input);
-    return { plans: plans.map(projectLesson), term: term && projectTerm(term) };
+    return { plans: plans.map(plan => projectLesson(plan)), term: term && projectTerm(term) };
   }, ['draft', 'ref', 'mode', 'term']));
   const receipt = ({ id, revision }) => ({ id, revision });
   router.post('/library/draft', library(async (service, { draft, expectedRevision }) =>

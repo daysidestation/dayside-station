@@ -1,3 +1,5 @@
+import { contentAccessFor } from './access/contentAccess.mjs';
+import { runWithContentAccess } from '#system/runtime/contentAccess.mjs';
 import { createPianoInstruction } from '../../../__app_modules/learning/piano/server/composition/instruction.mjs';
 import { createSchoolInstruction } from '../../../__app_modules/learning/school/server/composition/instruction.mjs';
 import { createInstruct as compose } from '../../../__app_modules/learning/instruct/server/composition.mjs';
@@ -32,6 +34,8 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, present
     schoolReads = { ...schoolReads, materials: school.materials };
   }
   return compose({
+    withCatalog: (identity, read) => runWithContentAccess(contentAccessFor(identity,
+      scopedAuth.policies.readForDecision(identity.householdId), scopedAuth.catalog), read),
     ...deps, activities, activityValidators, presentation, scores: piano.scores, schoolReads,
     lookupOutcome: (reference, ctx) => {
       const provider = activities.get(reference.provider);

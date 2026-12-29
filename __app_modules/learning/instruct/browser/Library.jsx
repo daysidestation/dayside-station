@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, ConfirmModal, EmptyState, FieldRow, Select, useKeyedSubmission } from '@/lib/ui';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
 import { instructLocation } from './teacherLocation.js';
+import { CueEditor, Order } from './CueEditor.jsx';
 import { Status } from './Progress.jsx';
 
 const newId = () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
@@ -150,7 +151,7 @@ function Editor({ api, id, row, kind, materials, programs, deny }) {
       </FieldRow>
       {preview ? <Preview providers={api.activities} value={source} lessons={preview} materials={materials} adopted={versions[adopted - 1]} />
         : version || retired ? <strong>{source.title}</strong>
-        : <Definition providers={api.activities} value={draft} onChange={change} materials={materials} favorites={favorites} />}
+        : <Definition findClips={api.findClips} providers={api.activities} value={draft} onChange={change} materials={materials} favorites={favorites} />}
       <nav aria-label="Lesson actions">
         {preview ? <Button density="compact" variant="secondary" onClick={() => { setVersion(0); setPreview(null); setFeedback({}); }}>
           {retired ? 'Close preview' : 'Edit draft'}
@@ -170,20 +171,7 @@ function Editor({ api, id, row, kind, materials, programs, deny }) {
   </div>;
 }
 
-function Order({ rows, index, change, name }) {
-  function move(offset) {
-    const next = [...rows];
-    next.splice(index + offset, 0, ...next.splice(index, 1));
-    change(next);
-  }
-  return <nav aria-label={name + ' order'}>
-    {index !== 0 && <Button density="compact" variant="plain" onClick={() => move(-1)}>Move up</Button>}
-    {index < rows.length - 1 && <Button density="compact" variant="plain" onClick={() => move(1)}>Move down</Button>}
-    <Button density="compact" variant="plain" onClick={() => change(rows.filter((_, i) => i !== index))}>Remove {name}</Button>
-  </nav>;
-}
-
-function Definition({ providers, value, onChange, materials, favorites }) {
+function Definition({ findClips, providers, value, onChange, materials, favorites }) {
   const setPlans = next => onChange({ ...value, plans: next });
   return <>
     <label>Title<input className="ds-input" value={value.title} onChange={event => onChange({ ...value, title: event.target.value })} /></label>
@@ -220,7 +208,7 @@ function Definition({ providers, value, onChange, materials, favorites }) {
           <div className="instruct-line"><strong>Activity {index + 1}</strong>
             <Order rows={plan.activities} index={index} name="activity" change={setActivities} />
           </div>
-          <Activity {...{ providers, item, materials, favorites }} update={next => setActivities(replace(plan.activities, index, next))} />
+          <Activity {...{ providers, item, materials, favorites, findClips }} update={next => setActivities(replace(plan.activities, index, next))} />
         </div>)}
         <Button density="compact" variant="secondary" onClick={() => setActivities([...plan.activities, activity()])}>Add activity</Button>
       </section>;
@@ -236,12 +224,11 @@ function NativeEditor({ provider, config, change }) {
   </Suspense>;
 }
 
-function Activity({ providers, item, materials, favorites, update }) {
+function Activity({ providers, item, materials, favorites, findClips, update }) {
   const native = providers?.get(item.provider);
   const editors = [...(providers ?? [])].filter(([, provider]) => provider.Editor);
-  const { config, cues = [] } = item;
+  const { config } = item;
   const setConfig = (key, value) => update({ ...item, config: optional(config, key, value) });
-  const setCues = next => update({ ...item, cues: next });
   const selected = materialIndex(materials, config.material);
   return <>
     <FieldRow>
@@ -278,40 +265,7 @@ function Activity({ providers, item, materials, favorites, update }) {
       </Select></label>
     </FieldRow>
     <Selection {...{ native, item, materials, update }} />
-    {cues.map((cue, i) => {
-      const put = next => setCues(replace(cues, i, next));
-      return <div key={i}>
-        <FieldRow>
-          <label>Cue {i + 1}<input className="ds-input" value={cue.args?.text ?? ''}
-            onChange={event => put({ ...cue, args: optional(cue.args ?? {}, 'text', event.target.value) })} /></label>
-          <label>Action<Select density="compact" value={cue.operation} onChange={event => put({ ...cue, operation: event.target.value })}>
-            <option value="prompt">Prompt</option>
-            <option value="demonstrate">Instructor demonstration</option>
-            <option value="practice">Practice</option>
-          </Select></label>
-          <label>Wait for<Select density="compact" value={cue.waitFor ?? 'participant'}
-            onChange={event => put({ ...cue, waitFor: event.target.value })}>
-            <option value="participant">Participant</option>
-            <option value="instructor">Instructor only</option>
-            <option value="outcome">Outcome</option>
-          </Select></label>
-        </FieldRow>
-        <div className="instruct-line">
-          <label><input type="checkbox" checked={cue.favorite ?? false} onChange={event => put({ ...cue, favorite: event.target.checked })} /> Favorite</label>
-          <Order rows={cues} index={i} name="cue" change={setCues} />
-        </div>
-      </div>;
-    })}
-    <nav aria-label="Cues">
-      <Button density="compact" variant="plain" onClick={() => setCues([...cues, { operation: 'prompt', waitFor: 'participant' }])}>Add cue</Button>
-      {favorites.length > 0 && <Select density="compact" aria-label="Copy favorite cue" value="" onChange={event => {
-        const { favorite, ...copy } = favorites[Number(event.target.value)];
-        setCues([...cues, structuredClone(copy)]);
-      }}>
-        <option value="" disabled>Copy favorite cue</option>
-        {favorites.map((cue, i) => <option key={i} value={i}>{cue.args?.text || cue.operation}</option>)}
-      </Select>}
-    </nav>
+    <CueEditor activity={item} onSave={update} {...{ favorites, findClips }} />
   </>;
 }
 

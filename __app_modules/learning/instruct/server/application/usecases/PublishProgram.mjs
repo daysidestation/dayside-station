@@ -12,8 +12,8 @@ function validateRef(ref) {
 
 // Bind the verified session to each invocation, never to a household singleton.
 export class PublishProgram {
-  constructor({ store, school, clock, householdId, iam, providers, activities, logger }) {
-    Object.assign(this, { store, school, clock, householdId, iam, providers, activities, logger });
+  constructor({ store, school, clock, householdId, iam, providers, activities, clips, logger }) {
+    Object.assign(this, { store, school, clock, householdId, iam, providers, activities, clips, logger });
   }
 
   bind({ identity, householdId }) {
@@ -28,6 +28,10 @@ export class PublishProgram {
       const activities = plans.flatMap(plan => plan.activities.flatMap(activity =>
         choices(activity).map(config => ({ provider: activity.provider, config }))));
       await checkMaterials(this, identity, activities);
+      if (plans.some(plan => plan.activities.some(activity => activity.cues?.some(cue => cue.operation === 'clip')))) {
+        if (!this.clips) throw new ApplicationError('Clip catalog unavailable.', { code: 'material_unavailable' });
+        await this.clips.check(identity, plans);
+      }
     };
     const load = async ref => {
       validateRef(ref);
@@ -47,9 +51,14 @@ export class PublishProgram {
       return { id, revision: change.publish ? row.versions.length : row.revision };
     };
     return {
-      library: async checkOnly => {
+      library: async (checkOnly, clip) => {
         await access();
         if (checkOnly) return { materials: [], programs: [] };
+        if (clip !== undefined) {
+          const clips = await this.clips.search(identity, clip);
+          await access();
+          return { clips, programs: [], materials: [] };
+        }
         const materials = await this.school.materials({ householdId });
         const programs = await this.store.list();
         await access();

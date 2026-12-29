@@ -504,7 +504,9 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
   http:
-    description: Read the household authoring Library and available School lessons.
+    description: Read the household authoring Library and available School lessons. A clip filename returns only matching catalog videos allowed for playback by the caller.
+    parameters:
+      - {in: query, name: clip, required: false, schema: {type: string, maxLength: 400}}
     security: [{session: []}, {sessionCookie: []}]
     responses:
       '200':
@@ -516,6 +518,17 @@ operations:
               additionalProperties: false
               required: [programs, materials]
               properties:
+                clips:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, revision, title, duration]
+                    properties:
+                      id: {type: string}
+                      revision: {type: string}
+                      title: {type: string}
+                      duration: {type: [number, 'null']}
                 materials:
                   type: array
                   items:
@@ -593,7 +606,9 @@ operations:
                                       additionalProperties: false
                                       required: [operation]
                                       properties:
-                                        operation: {enum: [prompt, demonstrate, practice]}
+                                        operation: {enum: [prompt, demonstrate, practice, clip]}
+                                        privateNotes: {type: string, maxLength: 2000}
+                                        display: {enum: [overlay, screen]}
                                         waitFor: {enum: [instructor, participant, outcome]}
                                         favorite: {type: boolean}
                                         args:
@@ -602,6 +617,18 @@ operations:
                                           properties:
                                             text: {type: string}
                                             source: {enum: [instructor]}
+                                            resource:
+                                              type: object
+                                              required: [id, revision]
+                                              additionalProperties: false
+                                              properties:
+                                                id: {type: string, pattern: '^files:video/clips/'}
+                                                revision: {type: string}
+                                            start: {type: number, minimum: 0}
+                                            end: {type: number, exclusiveMinimum: 0}
+                                            speed: {enum: [0.5, 0.75, 1, 1.25, 1.5, 2]}
+                                            loop: {type: boolean}
+                                            mix: {enum: [muted, quiet, original]}
                         - type: object
                           additionalProperties: false
                           required: [id, title, plans]

@@ -1,7 +1,10 @@
 import { Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Button, LoadingState, Select, useKeyedSubmission } from '@/lib/ui';
-import { controls, modes } from '../portable/activity.mjs';
+import { Button, ConfirmModal, LoadingState, Select, Sheet, useKeyedSubmission } from '@/lib/ui';
+import { PresentationControls, usePresentationPreview } from '../../../../__capabilities/presentation/browser/public.mjs';
+import { ClipPlayer, PrivatePreview } from './ClipPlayer.jsx';
+import { controls, modes, wholeClip } from '../portable/activity.mjs';
 import { Identity, Status } from './Progress.jsx';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
 import { instructLocation } from './teacherLocation.js';
@@ -84,6 +87,7 @@ function Prepare({ api, assignment, learner, deny }) {
 }
 
 function Room({ api, sessionId }) {
+  const [cueHost, setCueHost] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
   const [status, setStatus] = useState('Connecting');
   const [busy, setBusy] = useState(false);
@@ -121,7 +125,10 @@ function Room({ api, sessionId }) {
           setStatus('Connected');
           return;
         }
-        if (frame.type === 'renew') return;
+        if (frame.type === 'renew') {
+          if (frame.status !== 'accepted') { setSnapshot(null); ws.close(); }
+          return;
+        }
         waiting = false;
         setBusy(false);
         if (frame.status !== 'accepted') {
@@ -163,7 +170,7 @@ function Room({ api, sessionId }) {
   const provider = api.activities?.get(snapshot.provider);
   const directing = canDirect && control === 'mine';
   const button = (action, text) => <Button key={action} density="compact" variant={action === 'finish' ? 'secondary' : 'primary'}
-    disabled={busy || (snapshot.activity?.blocksNavigation && ['finish', 'next'].includes(action))}
+    disabled={busy || Boolean(snapshot.presentation) || (snapshot.activity?.blocksNavigation && ['finish', 'next'].includes(action))}
     onClick={() => send.current?.(action)}>{text}</Button>;
   return <section className="instruct-library">
     <div className="instruct-line">
@@ -172,18 +179,21 @@ function Room({ api, sessionId }) {
     </div>
     <section>
       <h3>{title}</h3>
-      <strong>{cue}</strong>
+      {!snapshot.cues && <strong>{cue}</strong>}
       {instructions && cue !== instructions && <p>{instructions}</p>}
-      {next && <p>Next · {next}</p>}
+      {next && !snapshot.cues && <p>Next · {next}</p>}
       {provider && state !== 'completed' && state !== 'ready' && (snapshot.started
-        ? <Activity key={snapshot.slotId} {...{ snapshot, provider, busy, send, directing }} />
+        ? <Activity key={snapshot.slotId} {...{ snapshot, provider, send, directing, setCueHost }} busy={busy || Boolean(snapshot.presentation)} />
         : directing && !pending && state === 'active' && button('repeat', 'Begin activity'))}
+      {snapshot.cues && directing && <CueControls key={'cues:' + snapshot.slotId} {...{ snapshot, busy, send, cueHost }} findClips={api.findClips} />}
+      {snapshot.presentation?.args && <Overlay key={'overlay:' + snapshot.presentation.index} live={snapshot.presentation} cueHost={cueHost}
+        dismiss={directing ? () => send.current?.('dismiss') : undefined} />}
       {state === 'completed' ? <p>Lesson finished. Completion credit is reviewed separately.</p> :
         canDirect && control === 'mine' ? pending ? <nav aria-label="Activity receipt">
           <p role="status">Waiting for the activity receipt.</p>
           {button('refresh', 'Check receipt')}
         </nav> :
-          <nav aria-label="Lesson controls">{controls[state].filter(action => (action !== 'next' || next)
+          <nav aria-label="Lesson controls">{controls[state].filter(action => (action !== 'next' || (next && !snapshot.cues))
             && (action !== 'repeat' || !provider || snapshot.started))
             .map(action => button(action, labels[action]))}</nav> :
           <nav aria-label="Direction">
@@ -195,7 +205,7 @@ function Room({ api, sessionId }) {
   </section>;
 }
 
-function Activity({ snapshot, provider, send, busy, directing }) {
+function Activity({ snapshot, provider, send, busy, directing, setCueHost }) {
   const handle = useRef();
   const { sessionId, slotId, name, activity, state, pending } = snapshot;
   const active = directing && state === 'active' && !pending;
@@ -207,8 +217,84 @@ function Activity({ snapshot, provider, send, busy, directing }) {
   }, [active, provider, send, sessionId, slotId]);
   if (!activity) return null;
   return <Suspense fallback={<LoadingState label="Activity" text="Loading activity…" />}>
-    <provider.Lesson view={activity} name={name} busy={busy}
+    <provider.Lesson view={activity} name={name} busy={busy} presentationHost={setCueHost}
       direct={active ? input => handle.current && provider.dispatch(handle.current, input) : undefined}
       finish={() => send.current?.('finish')} />
   </Suspense>;
+}
+
+function Overlay({ live, dismiss, cueHost }) {
+  const [closed, setClosed] = useState(false);
+  const close = dismiss ?? (() => setClosed(true));
+  const overlay = closed ? null : <Sheet open placement="fullscreen" title={live.args.text || 'Lesson clip'} onClose={close}>
+    <div className="instruct-overlay">
+      <ClipPlayer args={live.args} />
+      <Button onClick={close}>Dismiss clip</Button>
+    </div>
+  </Sheet>;
+  return cueHost ? createPortal(overlay, cueHost) : overlay;
+}
+
+function CueControls({ snapshot, busy, send, findClips, cueHost }) {
+  const { presentation, cues, cursor, next, targets = [] } = snapshot;
+  const { index, preview, inspect } = usePresentationPreview(cues, cursor.cue, (_cue, i) => i);
+  const [privateIndex, setPrivate] = useState(null);
+  const [screen, choose] = useState(null);
+  const [confirm, ask] = useState(null);
+  const clip = preview?.operation === 'clip';
+  const external = clip && wholeClip(preview.args);
+  const requested = screen ?? (preview?.display === 'screen' ? targets[0]?.id : null);
+  const target = external && targets.find(item => item.id === requested);
+  const label = cue => cue.args?.text || cue.operation;
+  const active = presentation && presentation.status !== 'failed';
+  function present() {
+    if (confirm && confirm !== target?.id) return;
+    setPrivate(null);
+    ask(null);
+    send.current?.('present', { index, target: target?.id ?? 'overlay' });
+  }
+  const controls = <section aria-label="Instructor cues">
+    <PresentationControls live={{
+      now: <strong>Now · {snapshot.cue}</strong>,
+      next: next && { label: 'Next', disabled: busy || Boolean(presentation) || snapshot.activity?.blocksNavigation },
+    }} onCommand={() => send.current?.('next')}
+      preview={<>
+        {next && <span>Next · {next}</span>}
+        <label>Inspect cue<Select density="compact" value={index} onChange={event => {
+          inspect(Number(event.target.value)); setPrivate(null); choose(null);
+        }}>
+          {cues.map((item, i) => <option key={i} value={i}>{i + 1} · {label(item)}</option>)}
+        </Select></label>
+        {preview?.privateNotes && <p>Private notes · {preview.privateNotes}</p>}
+        {clip && <>
+          <label>Present on<Select density="compact" disabled={busy || Boolean(active)} value={target?.id ?? 'overlay'}
+            onChange={event => choose(event.target.value)}>
+            <option value="overlay">In-app overlay</option>
+            {targets.map(item => <option key={item.id} disabled={!external} value={item.id}>{item.name}</option>)}
+          </Select></label>
+          {!external && targets.length > 0 && <span>Second screens play the full clip once at normal speed with original audio.</span>}
+          <nav aria-label="Clip controls">
+            <Button density="compact" variant="secondary" onClick={() => setPrivate(privateIndex === index ? null : index)}>
+              {privateIndex === index ? 'Close preview' : 'Preview privately'}
+            </Button>
+            <Button density="compact" disabled={busy || Boolean(active)} onClick={() => target ? ask(target.id) : present()}>Present clip</Button>
+          </nav>
+          {privateIndex === index && <PrivatePreview args={preview.args} findClips={findClips} />}
+          <ConfirmModal opened={Boolean(confirm)} onClose={() => ask(null)} onConfirm={present}
+            title="Change the screen?" message={'Replace what is on ' + target?.name + ' with ' + label(preview) + '?'}
+            confirmLabel="Present on screen" confirmDisabled={busy || target?.id !== confirm} />
+        </>}
+        {presentation && !presentation.args && <>
+          {presentation.status === 'failed'
+            ? <p role="alert">{presentation.code === 'IN_CALL' ? 'That screen is in a call.' : 'Clip unavailable.'} Try the overlay or continue the lesson.</p>
+            : <p role="status">{presentation.status === 'on' ? 'Confirmed on screen.' : 'Sent. Playback unconfirmed.'} Waiting for instructor.</p>}
+          <Button density="compact" onClick={() => send.current?.('dismiss')} disabled={busy}>
+            {presentation.status === 'failed' ? 'Continue lesson' : 'Dismiss clip'}
+          </Button>
+        </>}
+      </>} />
+  </section>;
+  // A native reference dialog owns focus. Move the controls there while
+  // keeping both the inspected cue and the provider viewport in place.
+  return cueHost ? createPortal(<div className="instruct-overview instruct-library">{controls}</div>, cueHost) : controls;
 }
