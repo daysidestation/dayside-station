@@ -256,6 +256,9 @@ export function policyForHttp(method, path) {
         return policy('household', 'command', { action: 'admin.shutdown', authority: 'admin', delegated: true });
       }
     }
+    if (group === 'household' && route === 'hardware-names') {
+      return policy('household', kind, { action: 'admin.hardware-names', authority: 'admin' });
+    }
     if (group === 'household' && (!route || route === 'members')) {
       return policy('household', kind, { action: route ? 'admin.profile' : 'admin.roster',
         authority: read ? 'admin' : 'owner' });

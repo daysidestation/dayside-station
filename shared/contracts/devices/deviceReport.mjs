@@ -87,6 +87,11 @@ export function parseDeviceReport(raw) {
 // arbitrary nested values, biometric samples or selectors from the build.
 export const hardwareId = value => typeof value === 'string' && /^[a-z0-9_.:-]{1,100}$/i.test(value);
 export const hardwareRevision = value => hardwareId(value) && /^[-a-z0-9_:]+\.\d{1,15}$/i.test(value);
+// What a piece of equipment is, whichever port it is in. Only a short hash of a serial fits, never the serial.
+export const hardwareKey = value => typeof value === 'string'
+  && /^(?:usb:[0-9a-f]{4}:[0-9a-f]{4}(?::[0-9a-f]{12})?|(?:display|hub):[\w.:-]{1,64})(?:@[\w.:-]{1,64})?$/.test(value);
+// Older boxes send neither field.
+const identity = row => (hardwareKey(row.key) ? { key: row.key, ...(row.keyShared === true && { keyShared: true }) } : {});
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const title = value => typeof value === 'string' && value.length <= 160 && !/[\x00-\x1f]/.test(value) ? value : null;
 const signal = value => Number.isFinite(value) && value >= -130 && value < 0 ? value : null;
@@ -112,7 +117,7 @@ export function parseHardware(raw) {
     schema: raw.schema, revision: raw.revision, ageMs: raw.ageMs,
     roles: roles.map(({ id, kind, label, expected, usable, state }) => ({ id, kind, label: title(label), expected, usable, state })),
     slots: slots.map(s => ({
-      id: s.id, role: s.role, label: title(s.label), location: title(s.location), model: title(s.model),
+      id: s.id, ...identity(s), role: s.role, label: title(s.label), location: title(s.location), model: title(s.model),
       presence: s.presence, binding: s.binding, function: s.function, reason: title(s.reason),
       ...(s.power === 'shared_power' && { power: s.power }),
       ...(time(s.nextRetryAt) && { nextRetryAt: time(s.nextRetryAt) }),
@@ -120,7 +125,7 @@ export function parseHardware(raw) {
       actions: [...new Set(s.actions ?? [])], rssiDbm: signal(s.rssiDbm),
       lastPacketAgeMs: count(s.lastPacketAgeMs) ? s.lastPacketAgeMs : null,
     })),
-    topology: topology.map(t => ({ id: t.id, parent: t.parent ?? null, label: title(t.label),
+    topology: topology.map(t => ({ id: t.id, ...identity(t), parent: t.parent ?? null, label: title(t.label),
       kind: t.kind, state: title(t.state), location: title(t.location) })),
     history: history.map(h => ({ slot: h.slot, at: time(h.at), packets: h.packets ?? null, gaps: h.gaps ?? null,
       invalid: h.invalid ?? null, frozen: h.frozen ?? null, accepted: h.accepted ?? null,
