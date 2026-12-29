@@ -107,7 +107,7 @@ describe('the retired IFTTT image route (2026-11-17)', () => {
   });
 });
 
-describe('a bound device (integrations/barcode-processing.md: the direct API)', () => {
+describe('a bound device (the direct API)', () => {
   it('POST /upc with a JSON body, naming a user it is bound to', async () => {
     const { app, calls } = build();
     const res = await request(app).post(`${BASE}/upc`).set(DEVICE).send({ user: 'user_2', upc: '749826002019' });

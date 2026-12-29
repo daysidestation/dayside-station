@@ -3,12 +3,7 @@
 How a physical scan reaches the Dayside Station backend and reaches the domain that owns it.
 
 The ingest path is a **Zebra DS2278 bridged over Bluetooth LE by an ESP32**
-(`__platforms/esp32/targets/content-barcode-relay`, firmware shared with `__platforms/esp32/targets/kitchen-relay`) that streams scans into the **WebSocket event bus**. The previous
-**USB HID → MQTT** path (the former barcode-scanner extension, `scanner.py` and Mosquitto) has been
-**retired** (commit `f9418c018`). The old integration docs are kept but marked superseded:
-[`integrations/barcode-scanner.md`](../integrations/barcode-scanner.md),
-[`integrations/barcode-processing.md`](../integrations/barcode-processing.md),
-[`integrations/barcode-screen-pipeline.md`](../integrations/barcode-screen-pipeline.md).
+(`__platforms/esp32/targets/content-barcode-relay`, firmware shared with `__platforms/esp32/targets/kitchen-relay`) that streams scans into the **WebSocket event bus**.
 
 **Any reader can be handed any sticker.** What a code means is decided by the CODE, through a
 house-wide scan vocabulary, not by which reader read it. The reader's configured `route` is now a
