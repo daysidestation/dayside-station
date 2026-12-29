@@ -11,7 +11,23 @@ async function read(path, signal, method = 'GET') {
   return method === 'HEAD' ? true : response.json();
 }
 
+async function libraryAction(operation, input, signal) {
+  const response = await fetch('/api/v1/instruct/library/' + operation, {
+    signal, method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
+  if ([401, 403].includes(response.status)) return null;
+  if ([400, 409, 422].includes(response.status)) {
+    const { error } = await response.json();
+    return { error: typeof error === 'string' ? error : 'Check your changes.' };
+  }
+  if (!response.ok) throw new Error('Library unavailable');
+  return response.json();
+}
+
 const api = {
+  library: signal => read('library', signal),
+  libraryAction,
   courses: signal => read('courses', signal),
   checkAccess: signal => read('courses', signal, 'HEAD'),
   today: signal => read('today', signal),

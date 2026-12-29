@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AppChrome, AppThemeProvider, LoadingState } from '@/lib/ui';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
+import { Library } from './Library.jsx';
 import { Courses } from './Courses.jsx';
 import { Today } from './Today.jsx';
 import { People } from './People.jsx';
@@ -39,7 +40,9 @@ export function InstructApp({ api, SchoolWorkspace }) {
   const participantId = route?.learnerId || query.get('participantId');
   // Global paths have no learner or date segment. Carry those selections
   // explicitly while leaving any independent repair date in day.
+  const library = !native && query.get('view') === 'library';
   const selected = instructLocation(location, {
+    ...(library && { libraryId: null, libraryNew: null }),
     ...(route?.learnerId && { participantId }), ...(route?.studyDay && { studyDay: day }),
   });
   const tabs = destinations.map(([id, label, Icon]) => ({
@@ -47,7 +50,7 @@ export function InstructApp({ api, SchoolWorkspace }) {
     href: id === 'tools' ? teacherLink(selected, { section: 'dashboard' })
       : instructLocation(selected, { view: id === 'courses' ? null : id }),
   }));
-  useDocumentTitle('Instruct · ' + tabs.find(tab => tab.id === view).label);
+  useDocumentTitle('Instruct · ' + (library ? 'Library' : tabs.find(tab => tab.id === view).label));
   return <AppThemeProvider pack="health" className="instruct">
     <AppChrome app="Instruct" width="standard" appearance activeTab={view} tabs={tabs}
       account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: () => navigate('/settings/sessions') }}>
@@ -57,7 +60,7 @@ export function InstructApp({ api, SchoolWorkspace }) {
         </SchoolRead> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
           : view === 'today' ? <Roster api={api}>{data => <Today {...data} />}</Roster>
-            : <Courses api={api} />}
+            : library ? <Library api={api} key={query.get('libraryId')} /> : <Courses api={api} />}
       </div>
     </AppChrome>
   </AppThemeProvider>;

@@ -1,0 +1,88 @@
+import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
+import { mayAccess } from '../access.mjs';
+import { changeProgram, checkId, fields, pinned, plansOf, resolvePlan, validateDefinition } from '../../domain/Program.mjs';
+
+function unavailable() {
+  throw new ApplicationError('Choose an available activity and current material.', { code: 'material_unavailable' });
+}
+
+function validateRef(ref) {
+  fields(ref, ['id', 'revision']);
+  checkId(ref.id);
+}
+
+// Bind the verified session to each invocation, never to a household singleton.
+export class PublishProgram {
+  constructor({ store, school, clock, householdId, iam, providers, logger }) {
+    Object.assign(this, { store, school, clock, householdId, iam, providers, logger });
+  }
+
+  bind({ identity, householdId }) {
+    const access = async (...writes) => {
+      const actions = ['instruct.library.read', 'instruct.courses.read', ...writes];
+      const target = { householdId, now: this.clock() };
+      if (householdId !== this.householdId || !await mayAccess(this.iam, identity, actions, target)) {
+        throw new ApplicationError('Access denied', { code: 'instruct_denied' });
+      }
+    };
+    const check = async plans => {
+      const activities = plans.flatMap(plan => plan.activities);
+      const materials = activities.some(item => item.config.material) ? await this.school.materials({ householdId }) : [];
+      for (const { provider, config } of activities) {
+        const ref = config.material;
+        if (this.providers?.get(provider)?.(config) !== true || (ref && !materials.some(item =>
+          item.owner === ref.owner && item.id === ref.id && item.revision === ref.revision))) unavailable();
+      }
+    };
+    const load = async ref => {
+      validateRef(ref);
+      return pinned(await this.store.read(ref), ref.revision);
+    };
+    const save = async (action, id, expectedRevision, change) => {
+      await access(action);
+      checkId(id);
+      if (change.draft) validateDefinition(change.draft);
+      if (change.ref) validateRef(change.ref);
+      const current = await this.store.read({ id });
+      const row = changeProgram(current, expectedRevision, change);
+      if (!change.retire) await check(plansOf(change.draft ?? pinned(row, change.adopt)));
+      await access(action);
+      await this.store.save(row, expectedRevision);
+      this.logger?.info?.('instruct.library.saved', { action, actor: identity.actor.id, id, revision: row.revision });
+      return { id, revision: change.publish ? row.versions.length : row.revision };
+    };
+    return {
+      library: async checkOnly => {
+        await access();
+        if (checkOnly) return { materials: [], programs: [] };
+        const materials = await this.school.materials({ householdId });
+        const programs = await this.store.list();
+        await access();
+        return { programs, materials };
+      },
+      saveDraft: (draft, expected) => save('instruct.draft.write', draft?.id, expected, { draft }),
+      publish: (draft, expected) => save('instruct.publish.write', draft?.id, expected, { draft, publish: true }),
+      adopt: (ref, expected) => save('instruct.adopt.write', ref?.id, expected, { ref, adopt: ref?.revision }),
+      retire: (id, expected) => save('instruct.retire.write', id, expected, { retire: true }),
+      resolvePlan: async (ref, overrides) => {
+        await access();
+        const plan = resolvePlan(await load(ref), overrides);
+        await check([plan]);
+        await access();
+        return plan;
+      },
+      preview: async input => {
+        await access();
+        fields(input, ['draft', 'ref', 'mode']);
+        const { draft, ref, mode } = input;
+        if (ref !== undefined && draft !== undefined) throw new ApplicationError('Choose one lesson', { code: 'invalid_program' });
+        if (ref === undefined) validateDefinition(draft);
+        const value = ref === undefined ? draft : await load(ref);
+        const plans = plansOf(value).map(({ id }) => resolvePlan(value, { planId: id, mode }));
+        await check(plans);
+        await access();
+        return { plans };
+      },
+    };
+  }
+}

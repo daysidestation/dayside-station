@@ -1,5 +1,18 @@
 [
   {
+    "id": "instruct.adopt.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/adopt","variant":"","operationId":"instruct.library.adopt.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.courses.read",
     "resourceType": "router",
     "scope": "household",
@@ -7,6 +20,34 @@
     "operations": [
       {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/courses","variant":"","operationId":"instruct.courses.get"},
       {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/courses","variant":"","operationId":"instruct.courses.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.draft.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/draft","variant":"","operationId":"instruct.library.draft.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.library.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/library","variant":"","operationId":"instruct.library.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/library","variant":"","operationId":"instruct.library.head"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/preview","variant":"","operationId":"instruct.library.preview.post"}
     ],
     "sensitive": true,
     "effects": ["read"],
@@ -24,6 +65,32 @@
     ],
     "sensitive": true,
     "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.publish.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/publish","variant":"","operationId":"instruct.library.publish.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.retire.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/retire","variant":"","operationId":"instruct.library.retire.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
     "serviceId": "instruct",
     "authority": "admin"
   },

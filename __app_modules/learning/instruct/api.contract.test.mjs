@@ -19,7 +19,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
   const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 6,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 13,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -78,7 +78,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 6,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 13,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -135,6 +135,7 @@ it.each(['warn', 'off'])('checks live grants, stronger proof and session revocat
   };
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam' }]);
   const app = express();
+  app.use(express.json());
   app.use((req, res, next) => {
     req.householdId = 'home';
     req.authIdentity = identity;
@@ -151,6 +152,11 @@ it.each(['warn', 'off'])('checks live grants, stronger proof and session revocat
   app.use('/api/v1/instruct', router);
   app.use('/unwired', createInstructRouter(deps));
   try {
+    strong = true;
+    for (const action of ['instruct.library.read', 'instruct.courses.read', 'instruct.draft.write']) {
+      denied = action;
+      await request(app).post('/api/v1/instruct/library/draft').set('Sec-Fetch-Site', 'same-origin').send({}).expect(403);
+    }
     for (const route of ['today', 'people', 'courses']) {
       const target = '/' + route + '?participantId=sample&studyDay=2026-12-28';
       const url = '/api/v1/instruct' + target;
@@ -179,4 +185,74 @@ it.each(['warn', 'off'])('checks live grants, stronger proof and session revocat
   } finally {
     if (stop) stop();
   }
+});
+
+it('requires distinct current grants and same-origin writes, pins School materials and projects independent cues', async ({ onTestFinished }) => {
+  const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const dir = await createTempDir(tmpdir() + '/instruct-library-');
+  onTestFinished(() => deleteDir(dir));
+  const base = '/api/v1/instruct/library';
+  const materials = vi.fn(async () => [{ unitId: 'u1', revision: 'first', title: 'Drawing', answers: 'private' }]);
+  const { grant, revoke, as, valid, state } = await routerFixture({
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 13,
+    mount(app) {
+      app.use('/api/v1/instruct', createInstructRouter({
+        scopedAuth, householdId: 'home', clock: () => 1,
+        schoolReads: { materials }, schoolLearnerDirectory: {}, programPath: dir + '/library.json',
+      }));
+    },
+  });
+  const post = (action, body, account = 'admin') =>
+    as(account).post(base + '/' + action).set('Sec-Fetch-Site', 'same-origin').send(body);
+  await as('admin').get(base).expect(403);
+  await as(null).head(base).expect(401);
+  grant('instruct.library.read', 'member');
+  await as('member').get(base).expect(403);
+  grant('instruct.library.read', 'admin');
+  await as('admin').head(base).expect(200);
+  expect(materials).not.toHaveBeenCalled();
+  const get = async () => valid('get', base, await as('admin').get(base).expect(200));
+  const material = { owner: 'school', id: 'u1', revision: 'first' };
+  expect(await get()).toEqual({ materials: [{ ...material, title: 'Drawing' }], programs: [] });
+  const draft = { id: 'one', title: 'Sketching', activities: [
+    { slotId: 'sketch', provider: 'school.lesson', config: { material, tempo: 80 },
+      cues: [{ operation: 'prompt', waitFor: 'instructor', args: { text: 'Model the technique' } }] },
+  ] };
+  const input = { draft, expectedRevision: 0 };
+  for (const name of ['draft', 'publish', 'adopt', 'retire']) {
+    await post(name, input).expect(403);
+    grant('instruct.' + name + '.write', 'member');
+    await post(name, input, 'member').expect(403);
+    grant('instruct.' + name + '.write', 'admin');
+  }
+  await as('admin').post(base + '/draft').set('Sec-Fetch-Site', 'cross-site').send(input).expect(403);
+  await as('admin').post(base + '/draft').send(input).expect(403);
+  await post('draft', { ...input, householdId: 'other' }).expect(403);
+  await post('publish', { ...input, draft: { ...draft, token: 'private' } }).expect(400);
+  expect((await get()).programs).toHaveLength(0);
+  const accepted = async (name, body) => valid('post', base + '/' + name, await post(name, body).expect(200));
+  expect(await accepted('draft', input)).toEqual({ id: 'one', revision: 1 });
+  await post('publish', input).expect(409);
+  const ref = { id: 'one', revision: 1 };
+  expect(await accepted('publish', { draft, expectedRevision: 1 })).toEqual({ id: 'one', revision: 2, programRef: ref });
+  const preview = await accepted('preview', { ref, mode: 'independent' });
+  expect(preview.plans[0].activities[0].cues).toEqual([]);
+  expect((await get()).programs[0].adoptedRevision).toBeNull();
+  expect(await accepted('adopt', { ref, expectedRevision: 2 })).toEqual({ id: 'one', revision: 3 });
+  draft.activities[0].config.tempo = 120;
+  await accepted('publish', { draft, expectedRevision: 3 });
+  const [row] = (await get()).programs;
+  expect(row.versions.map(v => v.activities[0].config.tempo)).toEqual([80, 120]);
+  expect(row.adoptedRevision).toBe(1);
+  materials.mockResolvedValue([{ unitId: 'u1', revision: 'second', title: 'Drawing' }]);
+  await post('preview', { ref }).expect(422);
+  await post('adopt', { ref, expectedRevision: 4 }).expect(422);
+  await post('publish', { draft, expectedRevision: 4 }).expect(422);
+  await accepted('retire', { id: 'one', expectedRevision: 4 });
+  expect((await get()).programs[0].retired).toBe(true);
+  revoke('instruct.library.read', 'admin');
+  await post('preview', { ref }).expect(403);
+  state.current = false;
+  await post('publish', input).expect(403);
 });

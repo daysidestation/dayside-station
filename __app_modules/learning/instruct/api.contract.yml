@@ -43,6 +43,76 @@ permissions:
   proof: [session]
   authority: admin
   relationship: null
+- id: instruct.library.read
+  label: View Instruct drafts and published lessons
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.draft.write
+  label: Save an Instruct draft
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.publish.write
+  label: Publish a new lesson or program revision
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.adopt.write
+  label: Adopt a published revision for new work
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.retire.write
+  label: Retire a lesson or program
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
 operations:
 - surfaceId: http.instruct
   channel: http
@@ -294,3 +364,366 @@ operations:
       '401': {description: Current session required}
       '403': {description: Household administrator access required}
       '500': {description: School unavailable}
+
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/library
+  variant: ""
+  operationId: instruct.library.get
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Read the household authoring Library and available School lessons.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Reusable definitions, version history and published materials
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [programs, materials]
+              properties:
+                materials:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [owner, id, revision, title]
+                    properties:
+                      owner: {type: string}
+                      id: {type: string}
+                      revision: {type: string}
+                      title: {type: string}
+                programs:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, revision, adoptedRevision, retired, draft, versions]
+                    properties:
+                      id: {type: string}
+                      revision: {type: integer, minimum: 1}
+                      adoptedRevision: {type: [integer, 'null']}
+                      retired: {type: boolean}
+                      draft: &definition
+                        oneOf:
+                        - &lesson
+                          type: object
+                          additionalProperties: false
+                          required: [id, title, activities]
+                          properties:
+                            id: {type: string}
+                            title: {type: string}
+                            revision: {type: integer, minimum: 1}
+                            goals: {type: array, items: {type: string}}
+                            prerequisites: {type: array, items: {type: string}}
+                            activities:
+                              type: array
+                              minItems: 1
+                              items:
+                                type: object
+                                additionalProperties: false
+                                required: [slotId, provider, config]
+                                properties:
+                                  slotId: {type: string}
+                                  provider: {type: string}
+                                  section: {type: string}
+                                  selection: {enum: [repeat, next, rotate, pick]}
+                                  progression: {enum: [calendar, attendance, completion, mastery, instructor]}
+                                  retry:
+                                    type: object
+                                    additionalProperties: false
+                                    required: [maxAttempts, fallback]
+                                    properties:
+                                      maxAttempts: {type: integer, minimum: 1, maximum: 10}
+                                      fallback: {enum: [review]}
+                                  config:
+                                    type: object
+                                    additionalProperties: false
+                                    properties:
+                                      instructions: {type: string}
+                                      tempo: {type: integer, minimum: 20, maximum: 400}
+                                      material:
+                                        type: object
+                                        additionalProperties: false
+                                        required: [owner, id, revision]
+                                        properties:
+                                          owner: {type: string}
+                                          id: {type: string}
+                                          revision: {type: string}
+                                  cues:
+                                    type: array
+                                    items:
+                                      type: object
+                                      additionalProperties: false
+                                      required: [operation]
+                                      properties:
+                                        operation: {enum: [prompt, demonstrate, practice]}
+                                        waitFor: {enum: [instructor, participant, outcome]}
+                                        favorite: {type: boolean}
+                                        args:
+                                          type: object
+                                          additionalProperties: false
+                                          properties:
+                                            text: {type: string}
+                                            source: {enum: [instructor]}
+                        - type: object
+                          additionalProperties: false
+                          required: [id, title, plans]
+                          properties:
+                            id: {type: string}
+                            title: {type: string}
+                            revision: {type: integer, minimum: 1}
+                            goals: {type: array, items: {type: string}}
+                            pacing: {enum: [daily, weekly, self-paced]}
+                            plans: {type: array, minItems: 1, items: *lesson}
+                      versions: {type: array, items: *definition}
+            examples:
+              sample:
+                value: {programs: [], materials: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/library
+  variant: ""
+  operationId: instruct.library.head
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Check permission to view the Library.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Library access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/preview
+  variant: ""
+  operationId: instruct.library.preview.post
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Preview a draft or a pinned revision without changing it.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            oneOf: [{required: [draft]}, {required: [ref]}]
+            properties:
+              mode: {enum: [independent, supervised, instructor-led]}
+              draft: *definition
+              ref: &ref
+                type: object
+                additionalProperties: false
+                required: [id, revision]
+                properties:
+                  id: {type: string}
+                  revision: {type: integer, minimum: 1}
+          examples:
+            sample:
+              value: {mode: independent, ref: {id: drawing, revision: 1}}
+    responses:
+      '200':
+        description: Lessons with cues for the selected mode
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plans]
+              properties:
+                plans: {type: array, items: *lesson}
+            examples:
+              sample:
+                value:
+                  plans:
+                  - &sampleLesson
+                    id: drawing
+                    title: Drawing
+                    activities: [{slotId: sketch, provider: instruct.prompt, config: {instructions: Draw a tree}}]
+      '400': {description: Invalid lesson or revision}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/draft
+  variant: ""
+  operationId: instruct.library.draft.post
+  action: instruct.draft.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.draft.write}
+  http:
+    description: Save an Instruct draft.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [draft, expectedRevision]
+            properties:
+              draft: *definition
+              expectedRevision: {type: integer, minimum: 0}
+          examples:
+            sample:
+              value: {draft: *sampleLesson, expectedRevision: 0}
+    responses:
+      '200':
+        description: Confirmed edit revision
+        content:
+          application/json:
+            schema: *ref
+            examples:
+              sample:
+                value: {id: drawing, revision: 1}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and same origin required}
+      '409': {description: Retired or stale revision}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/publish
+  variant: ""
+  operationId: instruct.library.publish.post
+  action: instruct.publish.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.publish.write}
+  http:
+    description: Publish a new lesson or program revision.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [draft, expectedRevision]
+            properties:
+              draft: *definition
+              expectedRevision: {type: integer, minimum: 0}
+          examples:
+            sample:
+              value: {draft: *sampleLesson, expectedRevision: 0}
+    responses:
+      '200':
+        description: Confirmed edit revision and pinned program reference
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, revision, programRef]
+              properties:
+                id: {type: string}
+                revision: {type: integer, minimum: 1}
+                programRef: *ref
+            examples:
+              sample:
+                value: {id: drawing, revision: 1, programRef: {id: drawing, revision: 1}}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and same origin required}
+      '409': {description: Retired or stale revision}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/adopt
+  variant: ""
+  operationId: instruct.library.adopt.post
+  action: instruct.adopt.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.adopt.write}
+  http:
+    description: Adopt a published revision for new work.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [ref, expectedRevision]
+            properties:
+              ref: *ref
+              expectedRevision: {type: integer, minimum: 0}
+          examples:
+            sample:
+              value: {ref: {id: drawing, revision: 1}, expectedRevision: 1}
+    responses:
+      '200':
+        description: Confirmed edit revision
+        content:
+          application/json:
+            schema: *ref
+            examples:
+              sample:
+                value: {id: drawing, revision: 2}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and same origin required}
+      '409': {description: Retired or stale revision}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/retire
+  variant: ""
+  operationId: instruct.library.retire.post
+  action: instruct.retire.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.retire.write}
+  http:
+    description: Retire a lesson or program.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [id, expectedRevision]
+            properties:
+              id: {type: string}
+              expectedRevision: {type: integer, minimum: 0}
+          examples:
+            sample:
+              value: {id: drawing, expectedRevision: 1}
+    responses:
+      '200':
+        description: Confirmed edit revision
+        content:
+          application/json:
+            schema: *ref
+            examples:
+              sample:
+                value: {id: drawing, revision: 2}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and same origin required}
+      '409': {description: Retired or stale revision}
+      '500': {description: Library unavailable}

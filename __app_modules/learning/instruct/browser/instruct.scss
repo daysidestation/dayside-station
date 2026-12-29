@@ -125,3 +125,18 @@
   user-select: none;
   &:focus { outline: var(--ds-focus-width) solid var(--ds-accent); outline-offset: 2px; }
 }
+
+.instruct-library {
+  max-width: 49rem;
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  fieldset, section, .instruct-activity {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-md); justify-items: start;
+    > :is(label, div, nav, section) { width: 100%; }
+  }
+  .instruct-activity { border-inline-start: 3px solid var(--ds-border); padding-inline-start: var(--ds-space-md); box-sizing: border-box; }
+  label { display: grid; gap: var(--ds-space-xs); font-size: var(--ds-type-detail); min-width: 0; }
+  label:has(input[type=checkbox]) { display: flex; justify-content: start; align-items: center; min-height: 44px; }
+  :is(.ds-touch, .ds-select)[data-density=compact] { min-height: 44px; max-width: 100%; }
+  [role=alert] { color: var(--ds-text-high); font-weight: 600; }
+  [role=status], [role=alert] { margin-block: var(--ds-space-sm); }
+}

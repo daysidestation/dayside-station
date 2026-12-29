@@ -11,6 +11,7 @@ export function createSchoolReads({ householdId, configService, schoolLearnerDir
   });
   return {
     getTeacherToday, getTeachers,
+    materials: () => schoolCurriculumQuery.publishedMaterials(),
     courses: learners => schoolCurriculumQuery.courseOverview(learners),
     learnerOversight: learnerId => schoolRecordsQuery.learnerOversight(learnerId),
     appointments: request => schedule.execute(request),

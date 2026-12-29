@@ -62,7 +62,7 @@ it('serves the configured School schedule through both installed Instruct operat
     { ...sampleSchool.instructionalAppointments[0], id: 'today', day: '1969-12-31', private: 'excluded' },
   ] });
   const { grant, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 6,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 13,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth: { catalog: createFoundationActionCatalog(), routes: { isCurrent: () => true }, sessionStore: { resolve: () => true },
@@ -118,7 +118,7 @@ it('serves School works, roster-scoped enrollment and native lesson completion w
   const scopedAuth = { catalog: createFoundationActionCatalog(), routes: { isCurrent: () => true },
     sessionStore: { resolve: () => true }, accessService: { authorize: async () => ({ effect: 'allow', policyRevision: 1 }) } };
   const { grant, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 6,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 13,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ householdId: 'home', clock: () => 1, scopedAuth,
         schoolLearnerDirectory: directory, schoolReads }));
@@ -141,4 +141,15 @@ it('serves School works, roster-scoped enrollment and native lesson completion w
   expect((await as('admin').get(path)).body).toEqual({ courses: [] });
   listWorks.mockRejectedValueOnce(new Error('read failed'));
   await as('admin').get(path).expect(500);
+});
+
+it('pins all approved School unit fields and withholds answers when listing Library materials', async () => {
+  const { createSchoolApiServices } = await import('./schoolApi.mjs');
+  const unit = { unitId: 'u1', title: 'Sketching', review: { answers: ['private'] } };
+  const { schoolCurriculumQuery } = createSchoolApiServices({ curriculumForSyllabus: { listUnits: async () => [unit] } });
+  const reads = createSchoolReads({ householdId: 'home', schoolCurriculumQuery });
+  const [first] = await reads.materials();
+  expect(first).toEqual({ unitId: 'u1', title: 'Sketching', revision: expect.any(String) });
+  unit.review.answers = ['new answer'];
+  expect((await reads.materials())[0].revision).not.toBe(first.revision);
 });

@@ -1,3 +1,4 @@
+import { fingerprint } from '#system/utils/canonicalJson.mjs';
 import { curriculumPosterRef } from '#apps/common/resources/publicResourceRefs.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
@@ -43,6 +44,13 @@ export class SchoolCurriculumQueryService {
     return this.curriculum?.getProgramPoster?.(programId, instanceId) ?? null;
   }
   async getUnit(unitId) { return this.curriculum?.getUnitSummary?.(unitId) ?? null; }
+
+  // CurriculumAccess serves only approved units. Pin the entire normalized
+  // unit even when a change leaves its public summary identical.
+  async publishedMaterials() {
+    const units = await this.curriculum?.listUnits();
+    return units?.map(unit => ({ unitId: unit.unitId, title: unit.title, revision: fingerprint(unit) })) ?? null;
+  }
 
   async getCourse(courseId) {
     if (!this.curriculum) return { kind: 'unconfigured' };

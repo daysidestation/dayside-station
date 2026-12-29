@@ -1,4 +1,8 @@
 export class ISchoolRead {
+  async materials({ householdId }) {
+    throw new Error('ISchoolRead.materials must be implemented');
+  }
+
   async courses({ householdId }) {
     throw new Error('ISchoolRead.courses must be implemented');
   }

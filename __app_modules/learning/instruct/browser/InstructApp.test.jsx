@@ -30,7 +30,7 @@ function Destination() {
   return <output>{pathname + search + hash}</output>;
 }
 
-function mount(apps, read, initial = '/instruct' + suffix, school) {
+function mount(apps, read, initial = '/instruct' + suffix, school, controls) {
   const fetch = vi.fn(async (url, options) => {
     if (url === '/api/v1/auth/me') return Response.json({
       householdId: 'home', accountId: 'adult', personId: 'person', sessionId: 'sid', apps,
@@ -47,6 +47,7 @@ function mount(apps, read, initial = '/instruct' + suffix, school) {
           {registeredRoutes({ InstructApp: InstalledInstruct, StationEntry: Destination })}
 
         </Routes>
+        {controls}
       </PublicAuthContext.Provider>
     </MantineProvider>
   </MemoryRouter>);
@@ -330,4 +331,113 @@ it('closes admission if School rejects the roster after a successful access chec
   mount(['instruct'], () => new Response(null, { status: 200 }), '/school/teacher/dashboard', school);
   await screen.findByText('Household administrator access required.');
   expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
+});
+
+it('authors and independently previews a standalone lesson through the installed Library under Courses', async ({ onTestFinished }) => {
+  const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const dir = await createTempDir(tmpdir() + '/instruct-editor-');
+  onTestFinished(() => deleteDir(dir));
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => {
+    req.householdId = 'home';
+    req.authIdentity = {
+      actor: { kind: 'account', id: 'adult' }, householdId: 'home', session: { id: 'sid' },
+      evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }],
+      membership: { householdId: 'home', accountId: 'adult', ageClass: 'adult', active: true, roles: ['admin'] },
+    };
+    next();
+  });
+  app.use('/api/v1/instruct', createInstructRouter({
+    scopedAuth, householdId: 'home', programPath: dir + '/library.json', clock: () => 1,
+    schoolLearnerDirectory: { listLearners: () => [] },
+    schoolReads: { courses: async () => [], materials: async () => [] },
+  }));
+  const posts = [];
+  mount(['admin', 'instruct'], async (url, options) => {
+    const post = options.method === 'POST';
+    if (post) posts.push({ ...options, body: JSON.parse(options.body) });
+    const response = post
+      ? await request(app).post(url).set('Sec-Fetch-Site', 'same-origin').send(JSON.parse(options.body))
+      : await request(app).get(url);
+    return Response.json(response.body, { status: response.status });
+  }, '/instruct' + suffix, null, <Back />);
+  const click = async (name, role = 'button') => fireEvent.click(await screen.findByRole(role, { name }));
+  const input = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  expect((await screen.findByRole('link', { name: 'Library' })).getAttribute('href')).toContain('studyDay=2026-12-28&view=library#work');
+  await click('Library', 'link');
+  expect(await screen.findByText('No lessons or programs yet')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Courses' }).getAttribute('aria-current')).toBe('page');
+  await click('New lesson', 'link');
+  await screen.findByLabelText('Title');
+  input('Title', 'Architecture');
+  input('Instructions', 'Sketch a house');
+  await click('Add cue');
+  input('Cue 1', 'Trace a roof');
+  input('Wait for', 'instructor');
+  fireEvent.click(screen.getByLabelText('Favorite'));
+  await click('Save draft');
+  await screen.findByText('Draft saved.');
+  await click('Preview');
+  await within(await screen.findByRole('region', { name: 'Preview' })).findByText('Sketch a house');
+  expect(screen.queryByText(/Trace a roof/)).toBeNull();
+  await click('Publish');
+  await screen.findByText(/Published revision 1/);
+  await click('Adopt for new work');
+  await screen.findByText('Revision 1 adopted for new work.');
+  await click('Edit draft');
+  input('Instructions', 'Sketch two houses');
+  await click('Preview');
+  await click('Publish');
+  await screen.findByText(/Published revision 2/);
+  input('Revision', '1');
+  await click('Preview');
+  await within(await screen.findByRole('region', { name: 'Preview' })).findByText('Sketch a house');
+  expect(screen.queryByText('Sketch two houses')).toBeNull();
+  expect(posts.every(post => post.credentials === 'same-origin' && !post.headers.Authorization)).toBe(true);
+  expect(posts.filter(post => post.body.draft).map(post => post.body.draft.activities[0].slotId))
+    .toEqual(Array(5).fill(posts[0].body.draft.activities[0].slotId));
+  await click('All lessons and programs', 'link');
+  await screen.findByText('Using revision 1');
+  await click('Back');
+  expect((await screen.findByLabelText('Instructions')).value).toBe('Sketch two houses');
+  input('Revision', '1');
+  await click('Preview');
+  await within(await screen.findByRole('region', { name: 'Preview' })).findByText('Sketch a house');
+  await click('Back');
+  await screen.findByText('Using revision 1');
+  await click('New program', 'link');
+  await screen.findByLabelText('Title');
+  input('Title', 'Design');
+  input('Lesson title', 'Houses');
+  input('Instructions', 'Sketch a mansion');
+  input('Copy favorite cue', '0');
+  expect(screen.getByLabelText('Cue 1').value).toBe('Trace a roof');
+  expect(screen.getByLabelText('Favorite').checked).toBe(false);
+  await click('Add lesson');
+  fireEvent.change(screen.getAllByLabelText('Lesson title')[1], { target: { value: 'Parks' } });
+  fireEvent.change(screen.getAllByLabelText('Instructions')[1], { target: { value: 'Sketch a park' } });
+  fireEvent.click(screen.getByLabelText('Requires Houses'));
+  await click('Preview');
+  await within(await screen.findByRole('region', { name: 'Preview' })).findByText('Sketch a park');
+  expect(screen.getByText('Requires Houses')).toBeTruthy();
+  await click('Publish');
+  await screen.findByText(/Published revision 1/);
+}, 15000);
+
+it('keeps edits across a stale submission and clears private data on denial', async () => {
+  let denied = false;
+  mount(['instruct', 'admin'], async (_, { method }) => {
+    if (method !== 'POST') return Response.json({ programs: [], materials: [] });
+    return Response.json({ error: 'Stale revision.' }, { status: denied ? 403 : 409 });
+  }, '/instruct?view=library&libraryNew=lesson&libraryId=test');
+  fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Draft lesson' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText('Stale revision.');
+  expect(screen.getByLabelText('Title').value).toBe('Draft lesson');
+  denied = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText('Household administrator access required.');
+  expect(screen.queryByDisplayValue('Draft lesson')).toBeNull();
 });

@@ -2,15 +2,26 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ISchoolRead } from '../application/ports/ISchoolRead.mjs';
 
 export class SchoolRead extends ISchoolRead {
-  constructor({ householdId, directory, completion, studyDay, courses, getTeacherToday, getTeachers, learnerOversight, appointments }) {
+  constructor({ householdId, directory, completion, studyDay, materials, courses, getTeacherToday, getTeachers, learnerOversight, appointments }) {
     super();
-    Object.assign(this, { householdId, directory, completion, studyDay, courseOverview: courses, getTeacherToday, getTeachers, learnerOversight, appointments });
+    Object.assign(this, { householdId, directory, completion, studyDay, readMaterials: materials, courseOverview: courses, getTeacherToday, getTeachers, learnerOversight, appointments });
   }
 
   async learners(householdId) {
     if (!householdId || householdId !== this.householdId) throw new InfrastructureError('School household mismatch');
     if (!this.directory) throw new InfrastructureError('School unavailable');
     return this.directory.listLearners();
+  }
+
+  async materials({ householdId }) {
+    if (!householdId || householdId !== this.householdId || !this.directory || !this.readMaterials) {
+      throw new InfrastructureError('Curriculum unavailable');
+    }
+    const units = await this.readMaterials();
+    if (!Array.isArray(units) || units.some(unit =>
+      [unit?.unitId, unit?.revision, unit?.title].some(field => typeof field !== 'string' || !field.trim()))
+      || new Set(units.map(unit => unit.unitId)).size !== units.length) throw new InfrastructureError('Invalid curriculum');
+    return units.map(({ unitId, title, revision }) => ({ owner: 'school', id: unitId, title, revision }));
   }
 
   async courses({ householdId }) {
