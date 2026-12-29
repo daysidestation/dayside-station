@@ -255,7 +255,7 @@ export const PERSON = {
 /** The role editor. */
 export const ROLE_EDIT = {
   duplicate: 'Duplicate', limits: 'Content limits', setLimits: 'Set limits',
-  noLimits: 'None. People with the role are shown everything their permissions reach.',
+  noLimits: 'None. People with this role see everything its actions reach.',
   disagree: about => `The parent roles disagree about ${about.join(' and ')}. Set ${about.length > 1 ? 'them' : 'it'} under Content limits, or change the parent roles. The server refuses the role as it stands.`,
   dropped: count => `This role was changed somewhere else while Edit was open, so ${count === 1 ? 'the 1 change' : `the ${count} changes`} not yet reviewed ${count === 1 ? 'was' : 'were'} dropped. The page shows the role as it is now: make the changes again.`,
   kept: 'The policy was published while Edit was open. The changes not yet reviewed are still here.',
@@ -270,12 +270,12 @@ export const ROLE_EDIT = {
   name: 'Name', idWillBe: 'Its ID will be', idStays: ' and never changes.', idFromName: 'The ID is made from the name.',
   parents: 'Parent roles', parentsJob: 'The role also gets everything these roles give.',
   // What the role holds, and the picker.
-  holds: 'Holds', later: 'and whatever is added under it later', onePermission: 'that one permission',
+  holds: 'What it includes', later: 'and whatever is added under it later', onePermission: 'that one permission',
   stuck: count => `${count === 1 ? 'One permission named here can' : `${count.toLocaleString()} permissions named here can`} no longer be named in a role:`,
   removeStuck: count => (count === 1 ? 'Remove it' : 'Remove them'),
   nothingYet: 'Nothing yet. Tick a group, a row under it or one permission below.',
   readsOnly: 'Reads only', readsOnlyFor: pattern => `Reads only, for ${pattern}`, stopHolding: label => `Stop holding ${label}`,
-  byName: count => `${counted(count, 'permission')} by name`, nothingLater: 'nothing is added later',
+  byName: count => `${counted(count, 'permission')} chosen one by one`, nothingLater: 'new actions are not added',
   coversToday: 'Covers today',
   coversJob: 'A tick holds everything under that row, and whatever is declared there later. A permission with no box is held only that way.',
   clearBranchFilter: 'Clear the filter to change a whole branch.',
@@ -909,7 +909,7 @@ export const ROLE_PAGE = {
   givesNothing: 'Gives nothing: it holds no pattern and names no permission.',
   // Made of.
   builtInJob: 'Built in. Nothing is stored for it: it is worked out from each person’s place in the household.',
-  alsoGives: 'it also gives what they give', limit: 'Content limit',
+  alsoGives: 'this role gives everything they give, too', limit: 'Content limit',
   group: 'Given to group', emptyGroup: 'nobody is in this group', takeFromGroup: id => `Take the role from group ${id}`,
   retire: 'Retire this role',
   // Gives: what it holds, and why each permission it covers is there.
@@ -995,7 +995,7 @@ export const ACTIONS = {
   copy: name => name + ' copy',
   gives: (count, total) => count == null ? 'Action count unavailable' : `Gives ${count.toLocaleString()} of ${total.toLocaleString()} actions`,
   listed: count => counted(count, 'action') + ' listed',
-  byName: 'By name', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
+  byName: 'Actions chosen one by one', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
   why: 'Why this role gives each action',
   otherGrants: 'Separate grants outside this role’s definition', matchingLater: 'including future matching actions',
   roleCounts: 'Role counts include separate grants.',

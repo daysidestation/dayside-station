@@ -148,8 +148,8 @@ it('shows a role by what it is made of, what it holds and what that covers today
   expect(within(screen.getByRole('region', { name: 'Made of' })).getByRole('link', { name: 'member' }).getAttribute('href')).toBe(linkTo({ kind: 'role', id: 'member' }));
   // "Holds" comes before "Covers today": what the role is given, then what that comes to.
   const gives = screen.getByRole('region', { name: 'Gives' });
-  expect([...gives.querySelectorAll('h3')].map(heading => heading.firstChild.textContent)).toEqual(['Holds', 'Covers today', 'Denied']);
-  expect(within(within(gives).getByRole('group', { name: 'Holds' })).getByText('2 permissions by name')).toBeTruthy();
+  expect([...gives.querySelectorAll('h3')].map(heading => heading.firstChild.textContent)).toEqual(['What it includes', 'Covers today', 'Denied']);
+  expect(within(within(gives).getByRole('group', { name: 'What it includes' })).getByText('2 permissions chosen one by one')).toBeTruthy();
   const covers = within(within(gives).getByRole('group', { name: 'Covers today' }));
   expect(covers.getByText(/^\d+ permissions in \d+ groups$/)).toBeTruthy();
   // The count of where they are is said once, over the tree; the header gives the total and who has it.
@@ -161,7 +161,7 @@ it('shows a role by what it is made of, what it holds and what that covers today
 
 it('shows a pattern a role holds, the parent it comes from, and an older whole-app selection as the pattern it now is', () => {
   open(<RolePage />, 'role', 'coach');
-  const holds = () => within(screen.getByRole('group', { name: 'Holds' }));
+  const holds = () => within(screen.getByRole('group', { name: 'What it includes' }));
   expect(holds().getByText('fitness.*').closest('li').textContent).toMatch(/and whatever is added under it later/);
   expect(screen.getByText('through fitness.*')).toBeTruthy();
   cleanup();

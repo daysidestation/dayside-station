@@ -249,7 +249,7 @@ it('ticks the tree with three states, and a tick above a permission holds a patt
   await click(tick('Everything in Learning'));
   expect(tick('Everything in Learning').getAttribute('data-state')).toBe('all');
   expect(tick('Everything in Learning').checked).toBe(true);
-  const holds = within(screen.getByRole('group', { name: 'Holds' }));
+  const holds = within(screen.getByRole('group', { name: 'What it includes' }));
   expect(holds.getByText('school.*')).toBeTruthy();
   expect(holds.getByText('and whatever is added under it later')).toBeTruthy();
   expect(holds.queryByText(/by name/)).toBeNull();
@@ -287,7 +287,7 @@ it('ticks the tree with three states, and a tick above a permission holds a patt
 
 it('narrows a pattern to reads, drops one, and keeps what a parent role gives ticked and fixed', async () => {
   role('coach');
-  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('fitness.*')).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'What it includes' })).getByText('fitness.*')).toBeTruthy();
   await edit();
   await click(tick('Reads only, for fitness.*'));
   await click(within(screen.getByRole('group', { name: 'Changes not yet published' })).getByRole('button', { name: 'Review' }));
@@ -296,7 +296,7 @@ it('narrows a pattern to reads, drops one, and keeps what a parent role gives ti
   expect(review().getByText(/^Removes fitness\.\*: the role no longer covers 24 permissions/)).toBeTruthy();
   await click(review().getByRole('button', { name: 'Cancel' }));
   await click(screen.getByRole('button', { name: 'Stop holding fitness.* (read)' }));
-  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText(/Nothing yet/)).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'What it includes' })).getByText(/Nothing yet/)).toBeTruthy();
   cleanup();
   const catalog = { ...fixtureCatalog(), roleCatalogVersion: 'mounted' };
   const policy = policyNow({ roleCatalogVersion: catalog.roleCatalogVersion, roleCatalogSize: catalog.permissions.length });
@@ -315,7 +315,7 @@ it('says once, beside what the role holds, which named permissions it may no lon
   const policy = policyNow();
   role('tutor', { [POLICY]: { ...policy, roleActions: policy.roleActions.filter(id => !id.startsWith('school.')) } });
   await edit();
-  const holds = within(screen.getByRole('group', { name: 'Holds' }));
+  const holds = within(screen.getByRole('group', { name: 'What it includes' }));
   expect(holds.getByText(/^2 permissions named here can no longer be named in a role:/).textContent).toMatch(/school\.items\.write.*school\.notes\.write/);
   expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(1);
   // A closed app says the pattern its tick writes, not the name of its service.
