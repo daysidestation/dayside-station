@@ -31,7 +31,7 @@ describe('createSentGames', () => {
 
   it('refuses a send for a player that does not say who sent it, new or stored', () => {
     const { sent, file, logger } = setup();
-    expect(() => sent.record(grant({ startedBy: null }))).toThrow('who sent it');
+    expect(() => sent.record(grant({ startedBy: null }))).toThrow(expect.objectContaining({ code: 'ESENDERREQUIRED', message: expect.stringContaining('who sent it') }));
     expect(sent.newest('office-tv')).toBeNull();
     expect(file.writes).toBe(0);
     sent.record(grant({ player: null, startedBy: null }));

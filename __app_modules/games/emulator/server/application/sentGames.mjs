@@ -81,7 +81,9 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
   return {
     /** Remember a send. @param {Omit<SentGame, 'sentAt'|'at'>} grant */
     record({ sendId, screenId, system, gameId, catalogId, player, startedBy, start }) {
-      if (!saysWhoSent({ player, startedBy })) throw new Error('A game sent for a player must say who sent it');
+      if (!saysWhoSent({ player, startedBy })) {
+        throw Object.assign(new Error('A game sent for a player must say who sent it'), { code: 'ESENDERREQUIRED' });
+      }
       // The same send asked for again must not reset progress a second time.
       const again = grants.get(sendId)?.start === 'resume';
       const sentAt = now();

@@ -181,11 +181,13 @@ save becomes the restore point: `{ revision, actor, at }`, where `actor` is who
 played after it and `at` is when it was made. Each save carries it in its own sealed
 record, so the current save and its way back are published together and cannot
 disagree. A send is not needed: a parent who opens the child's game on their own
-computer pins it the same way.
+computer sets the restore point the same way.
 
 - More saves by anyone else, in the same sitting or a later one, leave it alone.
+- It also stays on offer while the player plays on, and still leads to the older save.
+  Going back then leaves the player's newer play behind too (it stays in the history).
 - After the player has played on their own, the next save by someone else moves it.
-- With no earlier save there is nothing to pin.
+- With no earlier save there is no restore point.
 - It ends when the player goes back to it and plays on.
 
 `GET /checkpoint/…` answers it as `restorePoint`, or null when there is none, the

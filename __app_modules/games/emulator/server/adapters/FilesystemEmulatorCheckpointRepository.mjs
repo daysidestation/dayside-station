@@ -32,10 +32,12 @@ function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 /** Immutable content blobs and revision records, published by one durable head. */
 export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointRepository {
   #root;
-  constructor({ emulationDir } = {}) {
+  #logger;
+  constructor({ emulationDir, logger = null } = {}) {
     super();
     if (!emulationDir) throw new Error('Checkpoint repository requires emulationDir');
     this.#root = emulationDir;
+    this.#logger = logger;
   }
   #directory(key) { return checkpointDirectory(this.#root, key); }
   #head(key) {
@@ -125,7 +127,7 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
   }
   /**
    * The save that was the latest before this one, for the restore point, or null when that cannot be known: then
-   * there is no way back, never one to an older save. A fault here must not stop the save.
+   * there is no way back, never one to an older save. A fault here must not stop the save; it is logged.
    */
   #latestSave(key, current, repair) {
     try {
@@ -139,7 +141,10 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
       if (!latest || latest.origin) return latest;
       // No origin: from before saves had one, or, when an earlier save has one, written after a rollback of the server.
       return this.#chain(key, latest.parent).some(record => record.origin) ? null : latest;
-    } catch { return null; }
+    } catch (error) {
+      this.#logger?.warn?.('emulator.checkpoint.way_back_unknown', { system: key.system, gameId: key.gameId, code: error.code ?? error.name });
+      return null;
+    }
   }
   #sealedReference(key, revision) {
     assertSafeSegment(revision);

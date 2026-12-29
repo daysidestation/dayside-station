@@ -380,6 +380,20 @@ describe('who played, and the way back to before someone else did', () => {
     expect(await point()).toBeNull();
   });
 
+  it('a fault while looking for the way back keeps the save and is logged once, without saying whose it was', async () => {
+    const logger = { warn: vi.fn() };
+    repository = new FilesystemEmulatorCheckpointRepository({ emulationDir: dir, logger });
+    const older = await save(undefined, 'before-origin');
+    await save(undefined, 'before-origin');
+    expect(logger.warn).not.toHaveBeenCalled();
+    fs.writeFileSync(path.join(gameDir(), 'revisions', `${older.revision}.json`), 'damaged');
+    const saved = await save('adult-a', 'visit');
+    expect((await repository.read(key)).revision).toBe(saved.revision);
+    expect(await point()).toBeNull();
+    expect(logger.warn.mock.calls).toEqual([['emulator.checkpoint.way_back_unknown',
+      { system: key.system, gameId: key.gameId, code: 'ECHECKPOINTCORRUPT' }]]);
+  });
+
   it('saves written by an older server in between say nothing about who played, so there is no way back', async () => {
     await save('user_5', 'own');
     await save('adult-a', 'visit');
