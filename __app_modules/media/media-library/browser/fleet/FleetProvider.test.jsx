@@ -13,6 +13,7 @@ const playbackSubscribers = [];
 const playbackUnsubscribes = [];
 const deviceStateSubscribers = [];
 const statusSubscribers = [];
+const replaySubscribers = [];
 const observerSnapshot = { sessionId: 'observer-session', state: 'idle', currentItem: null };
 
 vi.mock("./useAppScreens.js", () => ({ useAppScreens: () => ({ appScreens: new Map(), status: 'loaded' }) }));
@@ -40,6 +41,10 @@ vi.mock("../net/ws.js", () => ({
     playbackUnsubscribes.push(unsubscribe);
     return unsubscribe;
   }),
+  onReplayComplete: vi.fn((callback) => {
+    replaySubscribers.push(callback);
+    return vi.fn();
+  }),
   onStatus: vi.fn((callback) => {
     statusSubscribers.push(callback);
     return vi.fn();
@@ -57,7 +62,7 @@ import { houseApi } from "../house/houseApi.js";
 import { bareScreenId } from "../household/householdModel.js";
 
 afterEach(() => {
-  for (const list of [playbackSubscribers, playbackUnsubscribes, deviceStateSubscribers, statusSubscribers]) list.length = 0;
+  for (const list of [playbackSubscribers, playbackUnsubscribes, deviceStateSubscribers, statusSubscribers, replaySubscribers]) list.length = 0;
   // Always restore real timers, even if a test threw before reaching its
   // own `vi.useRealTimers()` — fake timers left active otherwise hang the
   // pool's teardown.
@@ -247,6 +252,136 @@ describe('FleetProvider configured-device liveness re-render', () => {
     expect(result.devices.find(({ id }) => id === 'tv-1')).toMatchObject({ state: 'playing' });
     expect(result.entries.find(([id]) => id === 'tv-1')[1].isStale).toBe(false);
     unmount();
+  });
+});
+
+describe('the connection, and whether the screens have answered', () => {
+  const CONNECTING = { connected: false, connecting: true };
+  const OPEN = { connected: true, connecting: false };
+  const DROPPED = { connected: false, connecting: false };
+  let fleet;
+  let finishRegistry;
+  function Reader() { fleet = useContext(FleetContext); return null; }
+  const emit = (status) => act(() => statusSubscribers.at(-1)(status));
+  const answered = (...ids) => act(() => replaySubscribers.at(-1)({ topics: ids.map(id => `device-state:${id}`) }));
+  const wait = (ms) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  async function start({ registry = [], reads = async () => ({ ok: false, status: 403 }) } = {}) {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', reads);
+    vi.spyOn(houseApi, 'listScreens').mockImplementation(() => new Promise((resolve) => { finishRegistry = resolve; }));
+    render(<FleetProvider><Reader /></FleetProvider>);
+    if (registry) await act(async () => finishRegistry({ screens: registry }));
+  }
+  afterEach(() => {
+    roster = defaultRoster;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('is connecting, not lost, before the socket has ever opened', async () => {
+    await start();
+    expect(fleet.connection).toBe('connecting');
+    emit(DROPPED); // the socket service's own first word, before it has tried
+    emit(CONNECTING);
+    expect(fleet.connection).toBe('connecting');
+    emit(OPEN);
+    expect(fleet.connection).toBe('connected');
+  });
+
+  it('is lost once a connection that was open drops, and comes back', async () => {
+    await start();
+    emit(OPEN);
+    emit(DROPPED);
+    expect(fleet.connection).toBe('lost');
+    emit(CONNECTING); // trying again is still lost
+    expect(fleet.connection).toBe('lost');
+    emit(OPEN);
+    expect(fleet.connection).toBe('connected');
+  });
+
+  it('is lost when no first connection arrives within the grace time, however often it tries', async () => {
+    await start();
+    emit(CONNECTING);
+    await wait(2000);
+    emit(DROPPED);
+    emit(CONNECTING);
+    await wait(999);
+    expect(fleet.connection).toBe('connecting');
+    await wait(1);
+    expect(fleet.connection).toBe('lost');
+    // With nothing to wait for, the page shows what it knows.
+    expect(fleet.statesSettled).toBe(true);
+  });
+
+  it('does not call a connection that opened in time lost afterwards', async () => {
+    await start();
+    emit(CONNECTING);
+    await wait(2900);
+    emit(OPEN);
+    await wait(5000);
+    expect(fleet.connection).toBe('connected');
+  });
+
+  it('is settled once every screen it asked about has been answered for', async () => {
+    roster = [{ id: 'panel-a' }, { id: 'panel-b' }];
+    await start();
+    emit(OPEN);
+    expect(fleet.statesSettled).toBe(false);
+    answered('panel-a');
+    expect(fleet.statesSettled).toBe(false);
+    answered('panel-b');
+    expect(fleet.statesSettled).toBe(true);
+  });
+
+  it('waits for the named screens too: their list can arrive after the first answers', async () => {
+    await start({ registry: null });
+    emit(OPEN);
+    answered('tv-1');
+    await wait(1500);
+    expect(fleet.statesSettled).toBe(false);
+    await act(async () => finishRegistry({ screens: [{ id: 'browser:tablet', name: 'Tablet' }] }));
+    expect(fleet.statesSettled).toBe(false);
+    answered('browser:tablet');
+    expect(fleet.statesSettled).toBe(true);
+  });
+
+  it('settles 1.5 s after opening when the server never says it has finished', async () => {
+    await start();
+    await wait(1000);
+    emit(OPEN);
+    await wait(1499);
+    expect(fleet.statesSettled).toBe(false);
+    await wait(1);
+    expect(fleet.statesSettled).toBe(true);
+  });
+
+  it('stays settled through a drop, a reconnect and a new screen', async () => {
+    await start();
+    emit(OPEN);
+    answered('tv-1');
+    emit(DROPPED);
+    expect(fleet.statesSettled).toBe(true);
+    emit(OPEN);
+    expect(fleet.statesSettled).toBe(true);
+    await act(async () => { fleet.registry.refresh(); });
+    await act(async () => finishRegistry({ screens: [{ id: 'browser:tablet', name: 'Tablet' }] }));
+    expect(fleet.statesSettled).toBe(true);
+  });
+
+  it('reads each screen\'s activities once through the first connection, and again after a loss', async () => {
+    // 500: read again after 5 s, so any read before that was started by the connection.
+    const reads = vi.fn(async () => ({ ok: false, status: 500 }));
+    await start({ reads });
+    await wait(0);
+    expect(reads).toHaveBeenCalledTimes(1);
+    emit(CONNECTING);
+    emit(OPEN);
+    await wait(0);
+    expect(reads).toHaveBeenCalledTimes(1);
+    emit(DROPPED);
+    emit(OPEN);
+    await wait(0);
+    expect(reads.mock.calls.length).toBeGreaterThan(1);
   });
 });
 

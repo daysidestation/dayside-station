@@ -802,11 +802,27 @@ boxes:
   no room under "Not in a room". On a wide window the room name sits in a
   gutter left of its lines with a hairline between rooms; on a phone the list
   is flat, each line names its room at its right end, and the hairlines stay.
-- **Off or not heard from**: on a wide window these screens are listed last
-  under that heading, dimmed, two to a line. On a phone they wait under **Off
-  or not heard from (k)**, which names them on the line below. When no screen
-  is on at all, every screen is listed, dimmed, after the one that leads, and
-  the line beside the title says "Every screen is off or not heard from".
+- **Off or not heard from**: while something plays, on a wide window these
+  screens are listed last under that heading, dimmed, two to a line. On a phone
+  they wait under **Off or not heard from (k)**, which names them on the line
+  below.
+- **While nothing plays, every screen is listed in its room**, after the one
+  that leads, whatever it says of itself; one that is off or not heard from is
+  dimmed. A screen that turns on, turns off or stops reporting changes its own
+  line, and no line moves. When none is on, the line beside the title says
+  "Every screen is off or not heard from".
+- **Before the screens have answered** the page shows its skeleton and claims
+  nothing. It is drawn once the list of screens, their names and rooms, and
+  every screen's first answer are in. The station says when it has sent all it
+  knows (`device-state:replay-complete`, technical doc §7.3); a station that
+  does not say so is given 1.5 s from the moment the link is open and the
+  screens are known. After that the skeleton never returns: a drop, a
+  reconnect or a re-read of the list changes lines in place
+  (`fleet/useConnection.js`, `fleet/useDevices.js`).
+- **"This device has lost touch with the house"** shows when a link that was
+  open drops, or when the first one has not opened within 3 s (the same time
+  as the "Reconnecting…" note). While the first link is being made there is no
+  warning: `connection` is `connecting`, `connected` or `lost`.
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
   them); **Pause all** / **Stop all** / **Resume all** when they apply;
@@ -1497,7 +1513,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Item ⋯ menu (search and Browse rows, tiles, Played earlier, Now-on cards) | Play Now (or Continue <part>), Play on… / Show on…, Play Next, Add to Queue — always these | every other verb, with its dividers (`splitItemMenu`) |
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
-| Devices page (phone width) | screens that are on; every screen when none is on | **Off or not heard from (k)**, with their names on the line below; a wide window lists them under that heading instead |
+| Devices page (phone width) | screens that are on; every screen while nothing plays | **Off or not heard from (k)**, with their names on the line below; a wide window lists them under that heading instead |
 | Start page sections (Carry on, Something for now, Favourites) | the lead and four rows (Favourites: three rows), never a cut item | **See all (k)**, which opens the section whole on a page of its own (`home-section` view); nothing scrolls sideways |
 
 Screens rank (`fleet/screenRanking.js`): the screen ▶ would use (aim or
@@ -1924,7 +1940,7 @@ the work in the legend.
 | Search results (desktop) | C1 | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
 | Search sheet (phone) | C1 | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
 | History | C1 | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
-| Devices list | C1 | C2 | ok | ok | A1 | ok | D3 | D2 | E1 |
+| Devices list | C1 | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Remote · queue | n/a | C2 | ok | ok | ok | n/a | ok | ok | E4 |
@@ -1945,7 +1961,6 @@ what that finds.
 
 | Label | The work |
 |---|---|
-| A1 | Devices first paint: "connecting" is not "lost"; the skeleton holds until screens have answered; the order does not change. |
 | A2 | Every section has four drawn outcomes (loading, empty, failed, loaded) and a reserved slot. |
 | A3 | Carry on draws no provisional rows as final: no "Untitled", no nearly finished items, no rows that change between loads. |
 | A4 | A waiting control says what it waits for: the item page's Play and search results. |
@@ -2101,7 +2116,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, C2: a row's state word can be for screen readers only (`:232`), and a name can be printed beside a room of the same name (`:224,235`).
 - Length: names are cut with an ellipsis; an item's title clamps at two lines (`Fleet.scss:114,122`, `:262`).
 - Count: none has "No devices set up yet" (`:424-425`); rooms group the rest, and screens that are off fold under one line (`:440-452`).
-- Outcome, A1: before any screen answers, "unknown" is counted as off (`:66-67,104-107`) and the lost-touch warning shows (`:499-503`). Loading, failed and "Out of date" are drawn (`:404-421`, `:239,249`).
+- Outcome: a skeleton until the screens have answered (`FleetSkeleton`, `fleet/useConnection.js`), then failed, empty, "Not reporting", "Out of date" and the lost-touch warning are each drawn for what they are.
 - Kind: the step buttons follow what is on, a player or a document (`:71-76`).
 - Input, D3: a row's "Play…" is removed on touch (`Fleet.scss:189-195`).
 - Target ability, D2: a row's play search lists every result, whatever that screen can take (`fleet/FleetPlayPicker.jsx:63`).

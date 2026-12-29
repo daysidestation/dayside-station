@@ -25,7 +25,7 @@ import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/a
 // screen's answer, with plain words when it did not happen.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { Title, Text, Progress, Group, Stack, Menu } from '@mantine/core';
+import { Title, Text, Progress, Group, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
@@ -101,7 +101,10 @@ export function fleetRooms(devices) {
     .sort((a, b) => (a.room === NO_ROOM) - (b.room === NO_ROOM) || a.rank - b.rank || a.room.localeCompare(b.room));
 }
 
-/** The line beside the page title while nothing is on. */
+/**
+ * The line beside the page title while nothing is playing. Asked only once the
+ * screens have answered: before that nobody knows whether one is on.
+ */
 export function houseSummary(devices) {
   if (devices.length && !devices.some(isOnNow)) return 'Every screen is off or not heard from';
   return 'Nothing is playing';
@@ -394,8 +397,20 @@ function PlaySomething({ rows, filled }) {
   );
 }
 
+/** The page's shape before anything is known: the screen that leads, then a line per room, at their own heights. */
+function FleetSkeleton() {
+  return (
+    <LoadingState data-testid="fleet-loading" role="status" label="devices" className="fleet-view fleet-skeleton">
+      <div className="fleet-skeleton-first"><Skeleton height={28} width="40%" radius="sm" /></div>
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <div key={i} className="fleet-skeleton-line"><Skeleton height={20} width={`${60 - (i % 3) * 10}%`} radius="sm" /></div>
+      ))}
+    </LoadingState>
+  );
+}
+
 export function FleetView() {
-  const { devices, activities, loading, error, connected, store, refresh } = useFleetContext();
+  const { devices, activities, loading, error, connection, statesSettled, registry, store, refresh } = useFleetContext();
   const { push } = useNav();
   const deviceIds = useMemo(() => devices.map((d) => d.id), [devices]);
   const startStatuses = useStartStatuses(deviceIds);
@@ -409,16 +424,7 @@ export function FleetView() {
   // A wide window has room for every screen; the fold is for a phone.
   const wide = useMediaQuery('(min-width: 768px)') === true;
 
-  if (loading) {
-    return (
-      <LoadingState data-testid="fleet-loading" role="status" label="devices">
-        <Stack gap="xs">
-          {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} height={44} radius="sm" />)}
-        </Stack>
-      </LoadingState>
-    );
-  }
-  if (error) {
+  if (error && !loading) {
     return (
       <StateMessage data-testid="fleet-error" state="error" role="alert" title="Couldn’t load your devices">
         <UiButton density="compact" variant="secondary" onClick={refresh}>Retry</UiButton>
@@ -429,6 +435,9 @@ export function FleetView() {
       </StateMessage>
     );
   }
+  // Names and rooms come with the registry, states with the screens' first
+  // answers. Until all three are in, the page has nothing true to say.
+  if (loading || !registry?.loaded || !statesSettled) return <FleetSkeleton />;
   if (!devices.length) {
     return <StateMessage state="empty" data-testid="fleet-empty" title="No devices set up yet" />;
   }
@@ -451,10 +460,11 @@ export function FleetView() {
   const nowIds = new Set(now.map(d => d.id));
   const on = rows.filter(d => !nowIds.has(d.id) && isOnNow(d));
   let off = rows.filter(d => !nowIds.has(d.id) && !isOnNow(d));
-  // A house with nothing on shows every screen: there is nothing to lead with.
-  // A More that would hide one screen is not worth its row either.
+  // With nothing playing every screen is listed, by room, whatever it says of
+  // itself: one that turns on or stops reporting changes its line, and no other
+  // line moves. A More that would hide one screen is not worth its row either.
   const nothingOn = !now.length && !on.length;
-  let listed = nothingOn || off.length === 1 ? [...on, ...off] : on;
+  let listed = !now.length || off.length === 1 ? [...on, ...off] : on;
   if (listed.length !== on.length) off = [];
   // With nothing playing, the first screen people watch leads, with what it last played.
   const first = now.length === 0 && listed.length > 1 ? fleetRooms(listed)[0]?.devices[0] ?? null : null;
@@ -504,7 +514,7 @@ export function FleetView() {
           </PlainButton>
         </div>
       </header>
-      {connected === false && (
+      {connection === 'lost' && (
         <Callout tone="warning" data-testid="fleet-connection-warning">
           This device has lost touch with the house. Information may be out of date; it will reconnect automatically.
         </Callout>

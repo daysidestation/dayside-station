@@ -11,6 +11,7 @@ import {
   DEVICE_ACK_TOPIC,
   HOMELINE_TOPIC,
   CLIENT_CONTROL_TOPIC,
+  DEVICE_STATE_REPLAY_COMPLETE,
   parseDeviceTopic,
 } from '@shared-contracts/media/topics.mjs';
 
@@ -32,6 +33,11 @@ export function subscribeTopic(topic, callback, service = wsService) {
 /** Publish a message envelope. The payload must carry its own `topic`. */
 export function publish(message, service = wsService) {
   return service.send(message);
+}
+
+/** The server has replayed what it knows of the `topics` this client subscribed to: callback receives { topics }. */
+export function onReplayComplete(callback, service = wsService) {
+  return service.subscribeLocalType(DEVICE_STATE_REPLAY_COMPLETE, callback);
 }
 
 /** Connection status changes: callback receives { connected, connecting }. */

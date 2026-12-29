@@ -15,7 +15,7 @@ const push = vi.fn();
 const houseApi = vi.hoisted(() => ({ screenOff: vi.fn(async () => ({ ok: true })) }));
 
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ devices: fleet.devices, loading: false, error: null, connected: true,
+  useFleetContext: () => ({ devices: fleet.devices, loading: false, error: null, connection: 'connected', registry: { loaded: true }, statesSettled: true,
     store: { getEntry: (id) => fleet.entries[id] ?? null } }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({

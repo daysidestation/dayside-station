@@ -164,7 +164,19 @@
   gap: 0;
   @include tablet-up { order: 0; flex-basis: auto; margin: 0; }
 }
-@include tablet-up { .fleet-top .fleet-summary { flex: 0 1 auto; } }
+// Wide enough for its longest sentence, so what follows it stays put when the words change.
+@include tablet-up { .fleet-top .fleet-summary { flex: 0 1 auto; min-width: 17.5em; } }
+
+// Before the screens have answered: the same heights the page will have.
+.fleet-skeleton.ds-state { gap: 0; padding: 0; background: none; }
+.fleet-skeleton-first { display: flex; align-items: center; min-height: 76px; border-bottom: 1px solid var(--media-line); }
+.fleet-skeleton-line {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  & + & { border-top: 1px solid var(--media-line); }
+  @include tablet-up { min-height: 56px; }
+}
 
 // A plain text action: a full touch target tall, as wide as its words.
 .fleet-act {

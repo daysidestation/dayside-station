@@ -6,14 +6,14 @@ import { subscribeToken } from '../../../../../frontend/src/lib/auth.js';
 // Wires the fleet store to the world: device roster from the Device API
 // (refreshed when the tab regains focus), live state from each device's
 // state topic, staleness from WS connection status.
-import React, { createContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import React, { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { useVisibleRefresh } from '@/lib/hooks/useVisibleRefresh.js';
-import { observeSocketStatus } from '../../../../../frontend/src/services/observeSocketStatus.js';
 import { DEVICE_STATE_TOPIC } from '@shared-contracts/media/topics.mjs';
-import { subscribeTopic, onStatus, topics } from "../net/ws.js";
+import { subscribeTopic, topics } from "../net/ws.js";
 import { useDeviceTopics } from "../net/useDeviceTopics.js";
 import { screenIdFor, deviceIdForScreen } from "../house/houseApi.js";
 import { useDevices } from "./useDevices.js";
+import { useConnection, useStatesSettled } from "./useConnection.js";
 import { useAppScreens } from "./useAppScreens.js";
 import { markAppScreens } from "./appScreens.js";
 import { createFleetStore } from "./fleetStore.js";
@@ -67,7 +67,6 @@ export function FleetProvider({ children }) {
   // Screens that belong to another app (a piano or Fitness kiosk): marked
   // `appScreen` so destination lists keep them under More.
   const { appScreens, status: appScreensStatus } = useAppScreens();
-  const [connected, setConnected] = useState(true);
   const { clientId, displayName, room, markPlaying, registered } = useClientIdentity();
   const storeRef = useRef(null);
   if (!storeRef.current) storeRef.current = createFleetStore();
@@ -180,22 +179,20 @@ export function FleetProvider({ children }) {
     return () => { if (timer) clearTimeout(timer); };
   }, [browserEntries]);
 
-  useEffect(() => {
-    return observeSocketStatus(onStatus, (status, recovered) => {
-      if (status && status.connected === false) {
-        setConnected(false);
-        store.markAllStale({ exclude: id => id.startsWith('browser:') });
-        mediaLog.wsDisconnected({});
-      } else if (status && status.connected === true) {
-        if (recovered) {
-          refresh();
-          refreshRegistry();
-        }
-        setConnected(true);
-        mediaLog.wsConnected({});
+  const connection = useConnection({
+    onLost: useCallback(() => {
+      store.markAllStale({ exclude: id => id.startsWith('browser:') });
+      mediaLog.wsDisconnected({});
+    }, [store]),
+    onOpen: useCallback((recovered) => {
+      if (recovered) {
+        refresh();
+        refreshRegistry();
       }
-    });
-  }, [store, refresh, refreshRegistry]);
+      mediaLog.wsConnected({});
+    }, [refresh, refreshRegistry]),
+  });
+  const statesSettled = useStatesSettled({ connection, ids: stateIds, idsKnown: !loading && registry.loaded });
 
   useVisibleRefresh({ reload: refresh });
 
@@ -248,11 +245,12 @@ export function FleetProvider({ children }) {
   // Playback can arrive before the registry. Don't start a poll under
   // an alias while its canonical activity grant is still being resolved.
   const [activityAccess, setActivityAccess] = useState(null);
-  const activities = useFleetActivities(registry.loaded === false ? [] : fleetDevices, connected,
+  // Read again when the house is lost or found, not when the first link opens.
+  const activities = useFleetActivities(registry.loaded === false ? [] : fleetDevices, connection !== 'lost',
     { clientId, onAccess: setActivityAccess, store });
   const value = useMemo(
-    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, connected, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
-    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, connected, clientId, registry, quiet, appScreens, appScreensStatus]
+    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, connection, statesSettled, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
+    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, connection, statesSettled, clientId, registry, quiet, appScreens, appScreensStatus]
   );
 
   return <FleetContext.Provider value={value}>{children}</FleetContext.Provider>;

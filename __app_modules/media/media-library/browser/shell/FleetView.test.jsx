@@ -16,7 +16,7 @@ const moveHere = vi.fn(async () => ({ ok: true }));
 vi.mock("../household/useMoveHere.js", () => ({ useMoveHere: () => moveHere }));
 
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ devices: fleet.devices, activities: fleet.activities, activityAccess: fleet.activityAccess, loading: false, error: fleet.error, store: {}, connected: fleet.connected, refresh }),
+  useFleetContext: () => ({ devices: fleet.devices, activities: fleet.activities, activityAccess: fleet.activityAccess, loading: false, error: fleet.error, store: {}, connection: fleet.connection, registry: { loaded: fleet.registryLoaded }, statesSettled: fleet.statesSettled, refresh }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (deviceId) => ({
@@ -70,7 +70,9 @@ beforeEach(() => {
   fleet.activities = undefined;
   lastPlayed.byId = {};
   fleet.error = null;
-  fleet.connected = true;
+  fleet.connection = 'connected';
+  fleet.registryLoaded = true;
+  fleet.statesSettled = true;
   refresh.mockClear();
   getController.mockReset();
   moveHere.mockClear();
@@ -261,7 +263,7 @@ describe('FleetView Play… affordance', () => {
   });
 
   it('shows house-disconnected and per-screen uncertainty copy', () => {
-    fleet.connected = false;
+    fleet.connection = 'lost';
     fleet.devices = [{ id: 'browser:wall', name: 'Kitchen tablet', type: 'browser', state: 'uncertain' }];
     fleet.entries = {
       'browser:wall': { isStale: true, lastSeenAt: '2026-09-22T12:00:00.000Z', snapshot: { state: 'paused' } },
@@ -288,6 +290,48 @@ describe('FleetView Play… affordance', () => {
     fleet.entries = { 'livingroom-tv': { offline: true, snapshot: { state: 'playing' } } };
     renderFleet();
     expect(screen.getByTestId('fleet-state-livingroom-tv')).toHaveTextContent('Off — last seen playing');
+  });
+});
+
+describe('FleetView before the house has answered', () => {
+  const nothingClaimed = () => {
+    expect(screen.getByTestId('fleet-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('fleet-connection-warning')).toBeNull();
+    expect(screen.queryByText(/Every screen is off/)).toBeNull();
+    expect(screen.queryByTestId('fleet-card-office-tv')).toBeNull();
+  };
+
+  it('shows the skeleton, no banner and no "every screen is off" while connecting', () => {
+    fleet.connection = 'connecting';
+    fleet.statesSettled = false;
+    renderFleet();
+    nothingClaimed();
+  });
+
+  it('keeps the skeleton while connected screens have still to answer, and while the named screens are read', () => {
+    fleet.statesSettled = false;
+    const view = renderFleet();
+    nothingClaimed();
+    view.unmount();
+    fleet.statesSettled = true;
+    fleet.registryLoaded = false;
+    renderFleet();
+    nothingClaimed();
+  });
+
+  it('says at once that the list could not be read, without waiting for any screen', () => {
+    fleet.statesSettled = false;
+    fleet.registryLoaded = false;
+    fleet.error = new Error('Device service unavailable');
+    renderFleet();
+    expect(screen.getByTestId('fleet-error')).toBeInTheDocument();
+  });
+
+  it('gives no warning on a connection that is still being made, even over a settled list', () => {
+    fleet.connection = 'connecting';
+    renderFleet();
+    expect(screen.getByTestId('fleet-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('fleet-connection-warning')).toBeNull();
   });
 });
 
@@ -371,6 +415,36 @@ describe('FleetView: what is on leads, the rest are lines by room', () => {
     // The first screen people watch leads, large; the rest are lines by room.
     expect(within(screen.getByTestId('fleet-first')).getByTestId('fleet-card-livingroom-tv')).toHaveClass('fleet-card--now');
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Bedroom', 'Not in a room']);
+  });
+
+  it.each([['phone', false], ['wide window', true]])('keeps every screen in its place on a %s as one after another reports, while nothing plays', (_, wide) => {
+    windowIs(wide);
+    const rooms = [['den-tv', 'Den', 'shield-tv'], ['hall-tablet', 'Hall', 'android-tablet'], ['office-screen', 'Office', 'linux-pc'], ['porch-speaker', 'Porch', 'speaker']];
+    const withStates = (states) => rooms.map(([id, location, type]) => ({ id, name: id, location, type, state: states[id] ?? 'unknown', displayState: states[id] ?? 'unknown' }));
+    const order = () => screen.getAllByTestId(/^fleet-card-/).map((card) => card.dataset.testid);
+    const seen = [{}, { 'porch-speaker': 'idle' }, { 'porch-speaker': 'idle', 'hall-tablet': 'off' }, { 'porch-speaker': 'uncertain', 'den-tv': 'idle' }].map((states) => {
+      // The provider hands the list over most alive first; the page has its own order.
+      fleet.devices = withStates(states).sort((a, b) => (a.state === 'unknown') - (b.state === 'unknown'));
+      const view = renderFleet();
+      const cards = order();
+      expect(screen.queryByTestId('fleet-more')).toBeNull();
+      view.unmount();
+      return cards;
+    });
+    expect(seen[0]).toHaveLength(4);
+    for (const cards of seen) expect(cards).toEqual(seen[0]);
+    vi.restoreAllMocks();
+  });
+
+  it('says of a screen nobody has heard from that it is not reporting, beside others that are on', () => {
+    fleet.devices = [
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', state: 'idle', displayState: 'idle' },
+      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'unknown', displayState: 'unknown' },
+    ];
+    renderFleet();
+    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Nothing is playing');
+    expect(screen.getByTestId('fleet-state-office-tv')).toHaveTextContent('Not reporting');
+    expect(screen.getByTestId('fleet-state-office-tv')).not.toHaveClass('fleet-sr');
   });
 
   it('the screen that leads a house with nothing on says what it last played; a line does not', () => {
