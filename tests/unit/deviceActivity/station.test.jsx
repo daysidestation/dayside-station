@@ -131,23 +131,53 @@ it.each([{ deviceId: 'demo' }, { deviceId: null, publishState: true }])('keeps d
   expect(actions('open')).toHaveLength(0);
 });
 
+function installedPage(path, session, api, SchoolWorkspace) {
+  return render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MantineProvider><PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'home' }, featuresOff: [], reload: vi.fn() }}>
+      <AccessSessionContext.Provider value={{ householdId: 'home', personId: 'adult', sessionId: 'sid', state: 'signed-in', ...session }}>
+        <Routes>
+          {registeredRoutes({ InstructApp: () => <InstructApp api={api} SchoolWorkspace={SchoolWorkspace} />, StationEntry: () => <RouteActivity appId="root"><LauncherApp /></RouteActivity> })}
+          {registeredStationRoutes({ SchoolDeepLinkRedirect: React.Fragment, ScreenRoute: React.Fragment })}
+        </Routes>
+      </AccessSessionContext.Provider>
+    </PublicAuthContext.Provider></MantineProvider>
+  </MemoryRouter>);
+}
+
 it.each([['/school/teacher', '.instruct-tools', 'instruct'], ['/', '.station-directory', 'root']])(
   'keeps the installed page on %s outside the station shell', async (path, selector, appId) => {
     const actions = transport();
-    const view = render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <MantineProvider><PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'home' }, featuresOff: [], reload: vi.fn() }}>
-        <AccessSessionContext.Provider value={{ householdId: 'home', personId: 'adult', accountId: 'admin', sessionId: 'sid', state: 'signed-in', apps: ['instruct'] }}>
-        <Routes>
-          {registeredRoutes({ InstructApp: () => <InstructApp api={{ checkAccess: async () => true }} SchoolWorkspace={() => null} />, StationEntry: () => <RouteActivity appId="root"><LauncherApp /></RouteActivity> })}
-          {registeredStationRoutes({ SchoolDeepLinkRedirect: React.Fragment, ScreenRoute: React.Fragment })}
-        </Routes>
-        </AccessSessionContext.Provider>
-      </PublicAuthContext.Provider></MantineProvider>
-    </MemoryRouter>);
+    const native = vi.fn(() => null);
+    const view = installedPage(path, { accountId: 'admin', apps: ['admin', 'instruct'] }, { checkAccess: async () => true }, native);
     await tick();
     expect(view.container.querySelector(selector)).toBeTruthy();
+    if (appId === 'instruct') expect(native).toHaveBeenCalled();
     expect(view.container.querySelector('[data-station]')).toBeNull();
     expect(actions('replace').at(-1).report.activities.find(a => a.primary).payload.appId).toBe(appId);
+  });
+
+it.each(['/instruct', '/school/teacher', '/school/teacher-next'])(
+  'keeps restricted entry on %s in assigned courses outside the station shell', async path => {
+    const actions = transport();
+    const native = vi.fn(() => null);
+    const socket = { send: vi.fn(), close: vi.fn() };
+    const api = {
+      checkAccess: vi.fn(),
+      activitySocket: () => socket,
+      assigned: async () => ({ courses: [{ runId: 'run', participantId: 'sam', name: 'Sam', discipline: 'piano', title: 'Scales' }] }),
+    };
+    const view = installedPage(path, { accountId: 'mentor', apps: ['instruct'] }, api, native);
+    act(() => socket.onopen());
+    await tick();
+    expect(socket.send).toHaveBeenCalledWith(JSON.stringify({ type: 'watch' }));
+    expect(view.getByText('Scales')).toBeTruthy();
+    for (const label of ['Tools', 'People', 'Today', 'Live', 'Library', 'Manage curriculum']) {
+      expect(view.queryByText(label)).toBeNull();
+    }
+    expect(api.checkAccess).not.toHaveBeenCalled();
+    expect(native).not.toHaveBeenCalled();
+    expect(view.container.querySelector('[data-station]')).toBeNull();
+    expect(actions('replace').at(-1).report.activities.find(a => a.primary).payload.appId).toBe('instruct');
   });
 
 it('keeps configured screen names separate from their publishing devices', async () => {

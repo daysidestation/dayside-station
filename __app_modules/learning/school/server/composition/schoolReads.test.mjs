@@ -62,7 +62,7 @@ it('serves the configured School schedule through both installed Instruct operat
     { ...sampleSchool.instructionalAppointments[0], id: 'today', day: '1969-12-31', private: 'excluded' },
   ] });
   const { grant, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 41,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth: { catalog: createFoundationActionCatalog(), routes: { isCurrent: () => true }, sessionStore: { resolve: () => true },
@@ -118,7 +118,7 @@ it('serves School works, roster-scoped enrollment and native lesson completion w
   const scopedAuth = { catalog: createFoundationActionCatalog(), routes: { isCurrent: () => true },
     sessionStore: { resolve: () => true }, accessService: { authorize: async () => ({ effect: 'allow', policyRevision: 1 }) } };
   const { grant, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 41,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ householdId: 'home', clock: () => 1, scopedAuth,
         schoolLearnerDirectory: directory, schoolReads }));
