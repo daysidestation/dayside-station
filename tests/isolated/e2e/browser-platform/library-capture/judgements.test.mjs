@@ -100,14 +100,23 @@ describe('judgeCollection', () => {
 
   it('exempts only a picture marked as a backdrop, under any declaration', () => {
     const framed = [
-      { ...drawn(wide, 90, 90), backdrop: true }, drawn(wide, 90, 90, 'contain'),
-      { ...drawn(poster, 90, 90), backdrop: true }, drawn(poster, 90, 90, 'contain'),
+      { ...drawn(wide, 90, 90), backdrop: true, partner: 1 }, drawn(wide, 90, 90, 'contain'),
+      { ...drawn(poster, 90, 90), backdrop: true, partner: 3 }, drawn(poster, 90, 90, 'contain'),
     ];
     expect(judgeCollection({ mix: 'mixed', images: framed })).toMatchObject({ ok: true, judged: 2, backdrops: 2, naturalShapes: 2, boxShapes: 1 });
     // The marker excuses the backdrop itself, never the picture in front of it.
-    const cropped = [{ ...drawn(wide, 90, 90), backdrop: true }, drawn(wide, 90, 90), drawn(square, 90, 90)];
+    const cropped = [{ ...drawn(wide, 90, 90), backdrop: true, partner: 1 }, drawn(wide, 90, 90), drawn(square, 90, 90)];
     expect(codes(judgeCollection({ mix: 'mixed', images: cropped }))).toEqual(['distorted-undeclared']);
     expect(judgeCollection({ mix: 'mixed', images: cropped }).failures[0]).toMatchObject({ image: 1 });
+  });
+
+  it('fails a backdrop with no picture in front of it in the same tile', () => {
+    const images = [{ ...drawn(wide, 90, 90), backdrop: true, partner: null }, drawn(wide, 90, 90, 'contain'), drawn(wide, 90, 90, 'contain')];
+    const verdict = judgeCollection({ mix: 'mixed', images });
+    expect(codes(verdict)).toEqual(['backdrop-without-picture']);
+    expect(verdict.failures[0]).toMatchObject({ image: 0 });
+    // Even alone: a marker on nothing must not be a way to hide a picture.
+    expect(codes(judgeCollection({ mix: null, images: [{ ...drawn(wide, 90, 90), backdrop: true }] }))).toEqual(['backdrop-without-picture']);
   });
 
   it('fails a stretch past the tolerance', () => {

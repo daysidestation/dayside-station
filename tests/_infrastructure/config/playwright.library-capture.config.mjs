@@ -12,15 +12,18 @@ const out = process.env.LIBRARY_CAPTURE_OUT || `${repoRoot}test-results/library-
 
 export default defineConfig({
   testDir: '../../isolated/e2e/browser-platform/library-capture',
-  testMatch: 'library.capture.mjs',
   outputDir: `${out}/playwright`,
   timeout: 60_000,
   // Each load waits sixteen seconds by design; loads do not share a page.
   workers: Number(process.env.LIBRARY_CAPTURE_WORKERS) || 4,
   retries: 0,
   reporter: [['line']],
+  // The probes are checked in a page first: if one is broken, nothing is measured with it.
   // Layout shift is reported by Chromium only.
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  projects: [
+    { name: 'probes', testMatch: 'probes.capture.mjs', use: { browserName: 'chromium' } },
+    { name: 'chromium', testMatch: 'library.capture.mjs', dependencies: ['probes'], use: { browserName: 'chromium' } },
+  ],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     serviceWorkers: 'block',

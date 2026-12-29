@@ -55,6 +55,7 @@ const order = ['signed-out', 'signed-in', 'as-audited', 'screen-playing'];
 const pages = ['devices', 'home', 'browse-root', 'browse-library', 'item', 'history'];
 const rows = read('rows').sort((a, b) => order.indexOf(a.set) - order.indexOf(b.set) || pages.indexOf(a.page) - pages.indexOf(b.page) || b.width - a.width);
 const sweeps = read('sweeps').sort((a, b) => order.indexOf(a.set) - order.indexOf(b.set));
+// The run's first step checks the probes in a page; if that fails nothing is measured and this is non-zero.
 const summary = summarise({ rows, sweeps, expected: EXPECTED, runnerFailed: run.status !== 0 });
 const results = { commit, dirty, build, takenAt: new Date().toISOString(), summary, rows, sweeps };
 

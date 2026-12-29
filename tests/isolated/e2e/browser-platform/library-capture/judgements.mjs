@@ -48,7 +48,8 @@ function countShapes(boxes) {
  * One collection of cover pictures: a container and the pictures drawn in it.
  * A picture that has not loaded has no natural shape and is left out. A
  * picture marked as a backdrop (`data-art-backdrop`: the filled copy behind a
- * framed picture) is counted and otherwise left out; it is the only exemption.
+ * framed picture) is counted and otherwise left out; it is the only exemption,
+ * and only with a `partner`: the picture in front of it in the same tile.
  * Declaring `mixed` excuses differing natural shapes and differing boxes. It
  * does not excuse a crop or a stretch: every picture in front is still judged.
  * @param {{mix?: string|null, images: Array<object>}} collection
@@ -62,6 +63,10 @@ export function judgeCollection({ mix: declared, images }) {
   const naturalShapes = countShapes(loaded.map((image) => ({ width: image.naturalWidth, height: image.naturalHeight })));
   const boxShapes = countShapes(loaded.map((image) => ({ width: image.boxWidth, height: image.boxHeight })));
   const failures = [];
+  // A backdrop is excused only as the copy behind a picture. Behind nothing, it is a picture hidden from the rules.
+  for (const image of indexed) {
+    if (image.backdrop === true && !Number.isInteger(image.partner)) failures.push({ code: 'backdrop-without-picture', image: image.index });
+  }
   if (loaded.length >= 2) {
     if (boxShapes > 1 && mix !== 'mixed') failures.push({ code: 'boxes-differ-undeclared', boxShapes });
     if (mix === 'uniform' && naturalShapes > 1) failures.push({ code: 'uniform-holds-mixed', naturalShapes });

@@ -192,7 +192,7 @@ function answerFor(pathname, search, { signedIn, playing }) {
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
   // What the page was actually given, for the row to record beside what was planned.
-  const delivered = { signedIn: null, playingFrame: false, socketClosed: false };
+  const delivered = { signedIn: null, socketClosed: false };
   await page.context().route('**/*', (route) => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
@@ -204,7 +204,7 @@ export async function serveHousehold(page, origin, conditions) {
     await new Promise((resolve) => setTimeout(resolve, LATENCY_MS.socket));
     if (conditions.playing) {
       setTimeout(() => {
-        try { socket.send(JSON.stringify(playingFrame())); delivered.playingFrame = true; } catch { /* the page has gone */ }
+        try { socket.send(JSON.stringify(playingFrame())); } catch { /* the page has gone */ }
       }, LATENCY_MS.screenReport);
     }
   });

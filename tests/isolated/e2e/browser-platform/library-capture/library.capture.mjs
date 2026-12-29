@@ -24,6 +24,7 @@ const write = (folder, name, value) => {
 };
 
 const detail = (failure, images) => {
+  if (failure.code === 'backdrop-without-picture') return `${images[failure.image].src}: marked as a backdrop with no picture in front of it`;
   if (failure.code !== 'distorted-undeclared') return failure.code === 'boxes-differ-undeclared' ? `${failure.boxShapes} box shapes` : `${failure.naturalShapes} natural shapes`;
   const image = images[failure.image];
   const share = failure.cropped > 0 ? `cropped ${Math.round(failure.cropped * 100)}%` : `stretched ${Math.round(failure.stretched * 100)}%`;
@@ -73,8 +74,7 @@ for (const conditions of CONDITION_SETS) {
           // What the run asked for, then what the page was given and drew. They must agree.
           planned: { signedIn: conditions.signedIn, firstUseCard: conditions.firstUseCard, playing: conditions.playing },
           signedIn: delivered.signedIn, firstUseCard: seen.firstUseCard,
-          // A page with no place for it (History on a phone) still received the screen's report.
-          playing: seen.playingShown || delivered.playingFrame, playingShown: seen.playingShown,
+          playing: seen.playing,
           connectionLost: delivered.socketClosed, lostTouch: seen.lostTouch,
           layoutShift, art: { collections, failures }, shots, unanswered: [...unanswered].sort(),
         });

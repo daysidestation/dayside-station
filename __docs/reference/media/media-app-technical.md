@@ -4637,6 +4637,9 @@ npm run capture:library                 # build the frontend at this commit, mea
 npm run capture:library -- --no-build   # measure the build already in frontend/dist
 ```
 
+Before it measures, the run checks its own art probe in a real page
+(`probes.capture.mjs`); a broken probe ends the run with exit 2.
+
 It serves the built frontend from the static server the browser-platform specs
 use (`tests/_infrastructure/harnesses/browser-platform-server.mjs`, on port
 4181) and answers every request from a sample household. It never starts a
@@ -4655,9 +4658,8 @@ Every result row carries its conditions: commit, width, signed in or out,
 whether the first-use card was showing, whether something was playing, and
 whether the "lost touch with the house" warning was drawn and for how long.
 The conditions in a row are observed, not copied from the plan: signed in is
-the auth answer the page received, the card is read from the page, and playing
-is read from the page or, where a page has no place for it, from the screen's
-report having been delivered. A row whose observed conditions differ from its
+the auth answer the page received; the card and playing are read from the
+page. A row whose observed conditions differ from its
 planned ones breaks the run (exit 2).
 
 The sample household's socket never closes, so a "lost touch" warning drawn on
@@ -4685,8 +4687,12 @@ A collection declares its art with `data-art-mix="uniform"` or
 `mixed` excuses differing natural shapes and differing boxes, nothing else:
 every picture in front is still judged for crop and stretch. The one exemption
 is a picture marked `data-art-backdrop` on its `img`: the filled copy drawn
-behind a framed picture. A backdrop is counted and otherwise left out of every
-rule, so the picture in front of it must still be whole.
+behind a framed picture. A backdrop is counted (the table prints how many per
+load) and otherwise left out of every rule, so the picture in front of it must
+still be whole. Backdrops never count when pictures are grouped into
+collections. A backdrop must sit behind exactly one picture in the same tile,
+and one picture takes one backdrop; a backdrop with no such picture fails
+(`backdrop-without-picture`).
 
 Two shapes are the same when their width-to-height ratios are within 8%.
 Pictures under 32 px, and pictures inside a `header`, a `nav` or
@@ -4723,5 +4729,6 @@ Devices, Home and Browse, signed in and signed out.
 
 **Verified by:**
 - `tests/isolated/e2e/browser-platform/library-capture/judgements.test.mjs` — the art, top-bar and layout-shift rules
+- `tests/isolated/e2e/browser-platform/library-capture/probes.capture.mjs` — how pictures and backdrops are grouped, in a page (runs first in `npm run capture:library`)
 - `tests/isolated/e2e/browser-platform/library-capture/report.test.mjs` — the verdict, the exit codes and the table
 - `tests/isolated/e2e/browser-platform/library-capture/worstCaseHousehold.fixture.test.mjs` — the 90-character title and the cover shapes

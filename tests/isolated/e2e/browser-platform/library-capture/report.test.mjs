@@ -99,6 +99,14 @@ describe('renderMarkdown', () => {
     expect(text).toMatch(/FAIL \(lost touch\) \|/);
   });
 
+  it('prints how many backdrops each load left out', () => {
+    const rows = [row({ art: { collections: [{ backdrops: 2 }, { backdrops: 1 }], failures: [] } })];
+    const summary = summarise({ rows, sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
+    const text = renderMarkdown({ commit: 'abc1234', dirty: false, build: 'fresh', takenAt: '2026-01-01T00:00:00.000Z', rows, sweeps: [sweep()], summary });
+    expect(text).toMatch(/\| Collections \| Backdrops \| Art failures \|/);
+    expect(text).toMatch(/\| 0\.020 \| 1 \| 2 \| 3 \| 0 \| pass \|/);
+  });
+
   it('says in the results when the build was not made for this commit', () => {
     const summary = one();
     const reused = renderMarkdown({ commit: 'abc1234', dirty: false, build: 'reused', takenAt: '2026-01-01T00:00:00.000Z', rows: [row()], sweeps: [sweep()], summary });
