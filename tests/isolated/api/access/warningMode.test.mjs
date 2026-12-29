@@ -92,12 +92,6 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     expect(member.status).toBe(200);
     expect(JSON.parse((await call('/auth/context', { cookie: member.cookie })).raw).user)
       .toMatchObject({ sub: 'resident', roles: ['member'] });
-    const access = files(data).filter(path => /access|membership|iam|audit/.test(path));
-    for (const path of ['/device/config', '/health/day', '/calendar/events', '/admin/features', '/finance/accounts']) {
-      // Admin and Finance are already behind a sign-in here, and stay there.
-      expect((await call(path)).status, path).toBe(/admin|finance/.test(path) ? 401 : 200);
-      expect((await call(path, { cookie })).status, path).toBe(200);
-    }
     // Instruct's parent side opens with the administrator sign-in alone. Live lessons do not.
     expect((await call('/instruct/enrollments')).status).toBe(401);
     expect((await call('/instruct/enrollments', { cookie: member.cookie })).status).toBe(403);
@@ -105,6 +99,12 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     expect(enrollments.status, enrollments.raw).toBe(200);
     expect(enrollments.raw).toContain('resident');
     expect((await call('/instruct/sessions', { cookie })).status).toBe(403);
+    const access = files(data).filter(path => /access|membership|iam|audit/.test(path));
+    for (const path of ['/device/config', '/health/day', '/calendar/events', '/admin/features', '/finance/accounts']) {
+      // Admin and Finance are already behind a sign-in here, and stay there.
+      expect((await call(path)).status, path).toBe(/admin|finance/.test(path) ? 401 : 200);
+      expect((await call(path, { cookie })).status, path).toBe(200);
+    }
     // The mode names this state on the installed Admin router, behind the same sign-in.
     expect((await call('/admin/access/mode')).status).toBe(401);
     expect(JSON.parse((await call('/admin/access/mode', { cookie })).raw)).toMatchObject({ mode: 'warn', live: 'on', enforce: { ready: false } });
