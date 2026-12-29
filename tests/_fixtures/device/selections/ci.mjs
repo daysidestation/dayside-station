@@ -60,7 +60,7 @@ function fixtures(mac) {
 }
 
 // Files outside every selection that still shape a Mac build: the build tooling itself.
-const sharedBuildInput = /^(tools\/device\/|tests\/_fixtures\/device\/|\.github\/workflows\/device-builds\.yml$|package(-lock)?\.json$|\.nvmrc$)/
+const sharedBuildInput = /^(tools\/device\/|tests\/_fixtures\/device\/|\.github\/workflows\/(device|mac)-builds\.yml$|package(-lock)?\.json$|\.nvmrc$)/
 
 // The public Mac samples use synthetic profiles. Real Swift modules, their
 // profiles and native tests can belong to owners outside that sample graph.
@@ -85,8 +85,8 @@ function matrix(graph, file) {
     if (before.length && paths.length) {
       // The owner match includes shared code. Only its browser subtree is
       // known to be outside a Mac build. Keep other platforms' selection intact.
-      needsMac = paths.some(path => sharedBuildInput.test(path) || macInput.test(path)
-        || (!browserSource.test(path) && macs.some(m => matches(path, m))))
+      needsMac = paths.some(path => !path.endsWith('.md') && (sharedBuildInput.test(path) || macInput.test(path)
+        || (!browserSource.test(path) && macs.some(m => matches(path, m)))))
     }
   } catch {
     // First run, missing history or incompatible snapshot. Build everything.

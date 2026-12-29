@@ -47,6 +47,7 @@ ZERO=0000000000000000000000000000000000000000
 # stdin gives one line per ref being pushed:  <local ref> <local sha> <remote ref> <remote sha>
 SCAN=""
 CHANGED=""
+PREFLIGHT_BASE=""
 while read -r _local_ref local_sha _remote_ref remote_sha; do
   [ -z "${local_sha:-}" ] && continue
 
@@ -78,6 +79,9 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
       fi ;;
   esac
 
+  if [ "$remote_sha" = "$ZERO" ]; then PREFLIGHT_BASE=$(git merge-base "$local_sha" origin/main 2>/dev/null)
+  else PREFLIGHT_BASE=$remote_sha; fi
+
   if [ "$remote_sha" = "$ZERO" ]; then
     # New branch: scan only what this branch adds beyond anything already published,
     # not its entire ancestry.
@@ -104,7 +108,7 @@ if [ -f tools/scripts/registration/cli.mjs ]; then npm run registration:check ||
 # stdin is closed above; hand the changed paths over on a pipe.
 preflight="$HOOK_ROOT/tools/scripts/git-hooks/lib/ci-preflight.sh"
 if [ -x "$preflight" ]; then
-  printf '%s\n' "$CHANGED" | grep -v '^$' | sort -u | "$preflight" || exit 1
+  printf '%s\n' "$CHANGED" | grep -v '^$' | sort -u | PREFLIGHT_BASE=$PREFLIGHT_BASE "$preflight" || exit 1
 fi
 
 [ -z "$(printf '%s' "$SCAN" | tr -d '[:space:]')" ] && exit 0
