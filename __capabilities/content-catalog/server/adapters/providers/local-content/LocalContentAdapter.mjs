@@ -788,7 +788,8 @@ export class LocalContentAdapter {
         for (const e of entries) {
           if (!e.isDirectory() || e.name.startsWith('.') || e.name.startsWith('_')) continue;
 
-          // Skip if already covered by a series folder
+          // Skip the series folder itself, or a conference its series covers
+          if (seenIds.has(e.name)) continue;
           const prefixMatch = e.name.match(/^([a-z]+)\d/i);
           if (prefixMatch && seenIds.has(prefixMatch[1].toLowerCase())) {
             continue;

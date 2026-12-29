@@ -12,8 +12,8 @@
  * `lifelog/nutrition/observations.yml`, resolved through the injected `dataService`
  * exactly as `YamlNutriListDatastore` resolves `nutrilist.yml` — same directory
  * convention (`users/{userId}/lifelog/nutrition/...`), same "whole list is small enough
- * to read/write in one shot" assumption `YamlNutriLogDatastore` and `YamlNutriListDatastore`
- * both make for their own per-user files.
+ * to read/write in one shot" assumption `YamlNutriListDatastore` makes for its own
+ * per-user file.
  *
  * A single file (filtered by `date` in memory) beats a file per user-day for the exact
  * reason called out in the design brief: the composition matcher's 900s window can

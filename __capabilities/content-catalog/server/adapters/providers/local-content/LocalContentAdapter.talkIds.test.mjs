@@ -55,6 +55,13 @@ describe('LocalContentAdapter talk ids', () => {
   });
 });
 
+describe('LocalContentAdapter talk folders', () => {
+  it('a series with a folder in both trees is listed once (L18.7)', async () => {
+    const folders = await adapter.listCollection('talk');
+    expect(folders.map((folder) => [folder.id, folder.type])).toEqual([['talk:ldsgc', 'series']]);
+  });
+});
+
 describe('LocalContentAdapter one talk as a queue', () => {
   // The queue asks with the resolved compound id, `local-content:talk:…`.
   it('a talk id resolves to that one talk, with or without the source prefix', async () => {
