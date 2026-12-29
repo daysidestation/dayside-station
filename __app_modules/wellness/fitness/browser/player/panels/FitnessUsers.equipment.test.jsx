@@ -88,6 +88,7 @@ describe('Equipment in rider cards', () => {
     fireEvent.click(ball(), { detail: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'Person 1' }));
     refresh();
+    expect(document.activeElement).toBe(ball());
     expect(ctx.assignEquipmentUser).toHaveBeenCalledWith('ball', 'p1');
     expect(container.querySelectorAll('.device-wrapper')[1].textContent).toContain('373');
     fireEvent.pointerDown(ball(), { pointerType: 'touch' });
@@ -95,8 +96,22 @@ describe('Equipment in rider cards', () => {
     fireEvent.click(ball());
     fireEvent.click(screen.getByText('Unassign'));
     refresh();
+    expect(document.activeElement).toBe(ball());
     expect(container.querySelector('.fitness-devices-pinned .punching-ball-card')).toBeTruthy();
     expect(hrPicker).not.toHaveBeenCalled();
+  });
+
+  it('restores focus when a standalone mat moves to its rider', () => {
+    const { claims, refresh } = setup();
+    claims.mat = null;
+    refresh();
+    const mat = () => screen.getByRole('button', { name: /Step Mat/i });
+    mat().focus();
+    fireEvent.keyDown(mat(), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Person 0' }));
+    refresh();
+    expect(mat().closest('.rider-equipment')).toBeTruthy();
+    expect(document.activeElement).toBe(mat());
   });
 
   it('returns readings to standalone controls when a guest replaces their rider', () => {

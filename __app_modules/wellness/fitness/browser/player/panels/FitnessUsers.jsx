@@ -837,6 +837,24 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
       </div>
     );
     };
+  // The picker trigger remounts when it changes rider or moves to the pins.
+  // Restore focus from this stable parent after the replacement is in the DOM.
+  const pendingEquipmentFocus = React.useRef(null);
+  useLayoutEffect(() => {
+    const id = pendingEquipmentFocus.current;
+    if (id == null) return;
+    pendingEquipmentFocus.current = null;
+    for (const section of [contentRef.current, pinnedRef.current]) {
+      const target = [...(section?.querySelectorAll('[data-equipment-control]') || [])]
+        .find(node => node.dataset.equipmentControl === String(id));
+      if (target) {
+        const control = target.matches('button') ? target : target.querySelector('[role="button"]');
+        control?.focus();
+        break;
+      }
+    }
+  });
+
   const renderReading = (reading, compact = false) => {
     const { kind, equipmentId, snapshot, equipment } = reading;
     if (kind === 'bike') return <EquipmentReading key={equipmentId} reading={reading} />;
@@ -849,13 +867,18 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
         snapshot={snapshot}
         participants={activeHeartRateParticipants || []}
         assignedUserId={claims.get(equipmentId)}
-        onAssign={(userId) => assignEquipmentUser?.(equipmentId, userId)}
+        onAssign={(userId) => {
+          pendingEquipmentFocus.current = equipmentId;
+          assignEquipmentUser?.(equipmentId, userId);
+        }}
         onDisengage={() => disengagePressureMat?.(equipmentId)}
       />
     );
   };
   const renderPinned = device => device.type === 'rpm-group' ? renderRpmGroup(device) : (
-    <div key={device.equipmentId} className="step-mat-list-item">{renderReading(device)}</div>
+    <div key={device.equipmentId} data-equipment-control={device.equipmentId} className="step-mat-list-item">
+      {renderReading(device)}
+    </div>
   );
 
   return (

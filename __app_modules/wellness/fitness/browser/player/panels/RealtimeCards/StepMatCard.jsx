@@ -79,7 +79,10 @@ export function UserPicker({
       }
     };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); previousFocus?.focus?.(); };
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (previousFocus?.isConnected) previousFocus.focus?.();
+    };
   }, [open, onClose]);
   if (!open || typeof document === 'undefined') return null;
   return ReactDOM.createPortal(
@@ -188,7 +191,7 @@ export function StepMatCard({ compact = false, equipment, snapshot, participants
     <>
       <div onPointerDown={beginHold} onPointerUp={clearHold} onPointerCancel={clearHold} onPointerLeave={clearHold}>
         {compact ? (
-          <button type="button" className="rider-equipment__control" aria-label={ariaLabel} onClick={openPicker}>
+          <button type="button" className="rider-equipment__control" data-equipment-control={snapshot.equipmentId} aria-label={ariaLabel} onClick={openPicker}>
             <EquipmentReading reading={{ kind: 'mat', name, snapshot, status }} />
           </button>
         ) : (

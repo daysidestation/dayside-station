@@ -105,7 +105,7 @@ export function PunchingBallCard({ compact = false, equipment, snapshot, partici
   return (
     <>
       {compact ? (
-        <button type="button" className="rider-equipment__control" aria-label={ariaLabel} onClick={openPicker}>
+        <button type="button" className="rider-equipment__control" data-equipment-control={snapshot.equipmentId} aria-label={ariaLabel} onClick={openPicker}>
           <EquipmentReading reading={{ kind: 'ball', name, snapshot, status }} />
         </button>
       ) : (
