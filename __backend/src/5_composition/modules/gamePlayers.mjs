@@ -25,7 +25,8 @@ function unscopedMembers({ configService, dataService, clock, logger }) {
 /**
  * Who may start whose game in one household.
  *
- *   scoped sign-in     the member list says who is whose guardian; no role stands in for that
+ *   scoped sign-in     the member list says who is whose guardian; no role stands in for that.
+ *                      For play hours its owner and parent roles count as well
  *   without it         the profile's roles, and the age class on the member list
  *
  * Ids are member (person) ids. __docs/reference/iam/README.md
@@ -48,6 +49,7 @@ export function createGamePlayers({ householdId, configService, dataService, sco
     isMember: id => member(id) !== null,
     ageClassOf: id => member(id)?.ageClass ?? null,
     rolesOf: scoped ? () => [] : profileRolesOf,
+    isCalledParent: id => scoped && ['owner', 'parent'].some(role => member(id)?.roles.includes(role)),
     isGuardian: (adultId, childId) => scoped && directory().isGuardian(householdId, adultId, childId),
     logger,
   });

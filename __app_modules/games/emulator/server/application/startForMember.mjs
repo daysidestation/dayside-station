@@ -8,7 +8,8 @@ const CHILDREN = ['child', 'teen'];
  * roles they were given, and another adult's game is always refused. Whatever cannot be read, the answer is no.
  *
  * `isParent` answers the same rule without a player: whoever holds that permission or is someone's guardian,
- * and is no child or teen. Play hours do not bind them.
+ * and is no child or teen. Play hours do not bind them. A member the household calls its owner or a parent
+ * (`isCalledParent`) counts too, although that alone starts nobody else's game.
  *
  * Every id is a member id of one household, and everything asked answers at once.
  * @param {object} deps
@@ -17,9 +18,10 @@ const CHILDREN = ['child', 'teen'];
  * @param {(id: string) => string|null} deps.ageClassOf  `adult`, `teen`, `child` or `unknown`
  * @param {(id: string) => string[]} deps.rolesOf        stored role ids
  * @param {(adultId: string, childId: string) => boolean} deps.isGuardian
+ * @param {(id: string) => boolean} [deps.isCalledParent]
  * @param {object} [deps.logger]
  */
-export function createStartForMember({ members, isMember, ageClassOf, rolesOf, isGuardian, logger = null }) {
+export function createStartForMember({ members, isMember, ageClassOf, rolesOf, isGuardian, isCalledParent = () => false, logger = null }) {
   function orElse(refusal, question) {
     try { return question(); } catch (error) {
       logger?.warn?.('games.start_for_member.unavailable', { error: error.message });
@@ -41,7 +43,7 @@ export function createStartForMember({ members, isMember, ageClassOf, rolesOf, i
 
   const isParent = id => orElse(false, () => {
     if (!id || isMember(id) !== true || isChild(id)) return false;
-    return startsForChildren(id) || members().some(other => other !== id && isGuardian(id, other) === true);
+    return startsForChildren(id) || isCalledParent(id) === true || members().some(other => other !== id && isGuardian(id, other) === true);
   });
 
   return {

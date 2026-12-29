@@ -80,6 +80,8 @@ describe('a household with scoped sign-in', () => {
   const members = [
     member('adult-a', 'adult', ['owner'], { accountId: 'account-a' }),
     member('adult-b', 'adult', ['guardian.child-a', 'guardian.child-c']),
+    member('adult-c', 'adult', ['parent']), member('adult-d', 'adult'), member('teen-a', 'teen', ['parent']),
+    member('adult-e', 'adult', ['owner'], { active: false }),
     member('child-a', 'child'), member('child-b', 'child'), member('child-c', 'child', [], { active: false }),
   ];
   const players = createGamePlayers({
@@ -108,7 +110,12 @@ describe('a household with scoped sign-in', () => {
     expect(players.startableBy('child-c')).toEqual([]);
   });
 
-  it('counts a guardian as a parent, and an owner who is nobody\'s guardian not', () => {
-    expect(['adult-b', 'adult-a', 'child-a'].map(players.isParent)).toEqual([true, false, false]);
+  it('counts a guardian, an owner and a parent as a parent; never a child, a teen or someone who has left', () => {
+    const parents = members.map(row => row.personId).filter(players.isParent);
+    expect(parents).toEqual(['adult-a', 'adult-b', 'adult-c']);
+  });
+
+  it('gives a parent by role alone no child\'s game', () => {
+    expect(players.startableBy('adult-c')).toEqual(['adult-c']);
   });
 });
