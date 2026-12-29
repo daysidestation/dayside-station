@@ -841,3 +841,43 @@ it('shows own released Fitness metadata with fitness.read alone and respects saf
   state.grants.pop();
   expect(await read()).toEqual([]);
 });
+
+it.each([false, true])('rejects a delayed Stop for a consumed per-action grant with replacement %s', async replace => {
+  const { change, grant, direction, local, connect, sessions } = await nativeFixture();
+  change([grant, { ...direction, id: 'once', condition: 'per-action' }, direction]);
+  const active = await local();
+  const delayed = await local();
+  const first = await nativeApproval(active);
+  expect(first.condition).toBe('per-action');
+  const [old] = (await ask(delayed, own)).assignments[0].guidance;
+  expect(old).toMatchObject({ condition: 'per-action', approved: true });
+  const guest = await connect(protocol);
+  const updates = [], frames = [];
+  active.on('message', data => updates.push(JSON.parse(data)));
+  guest.on('message', data => frames.push(JSON.parse(data)));
+  send(guest, { type: 'observe', sessionId });
+  await vi.waitFor(() => expect(frames.at(-1)).toMatchObject({ guidance: true }));
+  send(guest, guide);
+  await vi.waitFor(() => expect(frames).toContainEqual({ type: 'guide', status: 'accepted' }));
+  const choices = () => updates.at(-1)?.assignments[0].guidance;
+  await vi.waitFor(() => expect(choices()?.length).toBe(2));
+  if (replace) {
+    const next = choices().find(item => item.condition === 'accepted-session');
+    send(active, { type: 'accept', token: next.token });
+    await vi.waitFor(() => expect(choices()).toMatchObject([
+      { condition: 'accepted-session', approved: true, directorPresent: true },
+    ]));
+  }
+  const notices = [];
+  delayed.on('message', raw => notices.push(JSON.parse(raw)));
+  send(delayed, { type: 'stop', token: old.token });
+  await vi.waitFor(() => expect(notices[0]).toMatchObject({ type: 'withdrawal', decision: 'stale' }));
+  await vi.waitFor(() => expect(notices[1]?.assignments[0].guidance.some(item => item.approved)).toBe(replace));
+  expect(guest.readyState).toBe(WebSocket.OPEN);
+  if (replace) {
+    expect(sessions.oversight.approvals.size).toBe(1);
+    send(guest, { ...guide, action: 'hold', id: 'hold-next', revision: 2 });
+    await vi.waitFor(() => expect(frames.filter(item => item.type === 'guide' && item.status === 'accepted')).toHaveLength(2));
+    expect((await sessions.store.read(sessionId)).state).toBe('paused');
+  }
+});
