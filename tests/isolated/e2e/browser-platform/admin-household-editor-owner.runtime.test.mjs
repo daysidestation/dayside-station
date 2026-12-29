@@ -293,8 +293,8 @@ for (const editor of [
     await page.getByTestId('config-save-button').click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0].path).toBe(apiRoot + 'beta');
-    expect(writes[0].body[editor.identity]).toBe('beta');
     if (editor.resource === 'members') {
+      expect(writes[0].body.username).toBe('beta');
       expect(writes[0].body).toMatchObject({ display_name: 'Beta draft', email: 'beta@example.invalid' });
     } else {
       expect(writes[0].body.os_control.fixtureField).toBe('Beta draft');

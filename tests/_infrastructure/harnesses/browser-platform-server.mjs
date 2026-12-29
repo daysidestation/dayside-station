@@ -16,4 +16,6 @@ app.use('/api', (_request, response) => {
 app.use(express.static(dist));
 app.get('/{*path}', (_request, response) => response.sendFile('index.html', { root: dist }));
 
-app.listen(Number(process.argv[2]), '127.0.0.1');
+const server = app.listen(Number(process.argv[2]), '127.0.0.1');
+// Outlive any pause inside a test: a socket closed while idle fails the next request on it.
+server.keepAliveTimeout = 120_000;
