@@ -14,6 +14,9 @@ import { project } from '../../../__backend/src/3_applications/devices/services/
 import { controlsOf } from '../../../shared/contracts/device-activity/contexts.mjs';
 import { validate } from '../../../shared/contracts/device-activity/registry.mjs';
 import { entries } from '../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
+import { controlsOn } from '../../../__backend/src/5_composition/modules/deviceRegistry.mjs';
+import { createDeviceCommands } from '../../../__backend/src/5_composition/modules/deviceCommands.mjs';
+import { buildCommandEnvelope, validateCommandEnvelope } from '../../../shared/contracts/media/envelopes.mjs';
 import { DaysideAPI } from '../../../frontend/src/lib/api.mjs';
 
 vi.mock('../../../frontend/src/lib/api.mjs', async original => ({ ...await original(), DaysideAPI: vi.fn() }));
@@ -57,6 +60,21 @@ it('an app of any kind offers its controls by itself: no reader or station knows
   expect(await runActivityControl({ activityId: entry.id, action: 'loop' })).toMatchObject({ ok: false, code: 'CONTROL_UNAVAILABLE' });
   handle.dispose();
   expect(await runActivityControl({ activityId: entry.id, action: 'reel-in' })).toMatchObject({ ok: false, code: 'ACTIVITY_ENDED' });
+});
+
+it('lets the operator of the devices list and do them, in a command the screen accepts', async () => {
+  const handle = registerActivity({ schema: 'app.running', label: 'Kite', payload: { appId: 'kite', secret: 1 }, controls: [{ id: 'cut', label: 'Cut', confirm: true, run() {} }] });
+  const { service } = read();
+  let sent;
+  const commands = createDeviceCommands({ reports: { latest: () => null }, configService: {}, readControls: id => controlsOn(service, id), sessions: { activity: async (targetDevice, { commandId, origin, ...params }) => {
+    sent = buildCommandEnvelope({ targetDevice, command: 'activity', commandId, params, origin });
+    return { ok: true };
+  } } });
+  expect(await commands.run({ deviceId: 'tv', action: 'controls' })).toEqual({ state: 'done', result: { on: 'Kite', controls: [{ id: 'cut', label: 'Cut', confirm: true }] } });
+  expect(await commands.run({ deviceId: 'tv', action: 'do', params: { control: 'cut', confirmed: true }, by: 'service:keys' })).toEqual({ state: 'done', result: { done: 'cut' } });
+  expect(validateCommandEnvelope(sent)).toEqual({ valid: true, errors: [] });
+  expect(await commands.run({ deviceId: 'other', action: 'controls' })).toEqual({ state: 'done', result: { on: null, controls: [] } });
+  handle.dispose();
 });
 
 it('keeps them from the short view and from a reader who may not work the screen', () => {

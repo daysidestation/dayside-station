@@ -14,6 +14,8 @@ dscli device restart den-tv --allow-write
 dscli device show-page den-tv --allow-write
 dscli device volume den-tv 40 --allow-write
 dscli device on den-tv --allow-write           # or off
+dscli device controls den-tv                    # what the app that is on offers to have done
+dscli device do den-tv next --allow-write       # one of those. --confirm for one that asks first
 ```
 
 `commands` in `status` lists what a device takes. A Linux terminal takes `logs`, `screenshot`, `sound`, `reload`,

@@ -87,6 +87,7 @@ const smartQuotes = (s) => (s == null ? s : smartquotes.string(String(s)));
  * Props (from screen YAML screensaver.props):
  *   placard         show nameplate(s) (default true)
  *   onExit/dismiss  close the screensaver
+ *   onClose         somebody opened this picture, so a remote may close it
  *   frame           frame PNG window insets {top,right,bottom,left} % (default DEFAULT_FRAME)
  *   matMargin       mat band % of height (default 4)
  *   cropMaxPerSide  max cover-crop per side, % (default 8)
@@ -123,7 +124,7 @@ const smartQuotes = (s) => (s == null ? s : smartquotes.string(String(s)));
  *   measureText     optional (s)=>px text measurer (test seam; canvas in browser)
  */
 function ArtMode({
-  placard = true, onExit, dismiss,
+  placard = true, onExit, onClose, dismiss,
   frame = DEFAULT_FRAME, matMargin = 4, cropMaxPerSide = 8,
   fillSingles = true, fillCropTopBottom = 13, fillCropSides = 25, ambient = null,
   defaultViewMode = 'gallery', measureText = null,
@@ -737,6 +738,7 @@ function ArtMode({
   }, [isCrossfade, visibleKeys, revealed, imagesReady, activeArt, art, failed]);
   useDeviceActivity(painted && !covered ? {schema:'scene.display',
     payload:{sceneId:typeof sceneRef === 'string' && sceneRef || sceneVisitId,rotation:effectiveAdvance,paused}} : null);
+  const close = onClose ?? (onExit ? null : dismiss);
   useDeviceActivity(useMemo(() => {
     if (!painted || covered) return null;
     const panel = painted.panels?.[0];
@@ -748,8 +750,8 @@ function ArtMode({
     return { schema: 'art.display', label: 'Art Mode', focused: true, payload,
       controls: [{ id: 'next', label: 'Next picture', run: () => { goNext(); } },
         // The picture a show rests on stays: only an opened one closes.
-        ...(dismiss && !onExit ? [{ id: 'close', label: 'Close', run: () => { dismiss(); } }] : [])] };
-  }, [covered, painted, mode.name, goNext, dismiss, onExit]));
+        ...(close ? [{ id: 'close', label: 'Close', run: () => { close(); } }] : [])] };
+  }, [covered, painted, mode.name, goNext, close]));
   useEffect(() => {
     const ps = activeArt?.panels;
     if (!ps?.length) return;

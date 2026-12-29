@@ -34,6 +34,7 @@ import { RelayWatchdogFirmwareGateway } from '#adapters/hardware/firmware/EventB
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createBoardHealthPageReader } from '#adapters/hardware/boardHealthPage.mjs';
 import { pictureOf } from '../../../../shared/contracts/device-activity/registry.mjs';
+import { controlsOf } from '../../../../shared/contracts/device-activity/contexts.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import { stationLogs } from '#apps/devices/services/stationLogs.mjs';
 import { DeviceRegistryService } from '#apps/devices/services/DeviceRegistryService.mjs';
@@ -113,6 +114,13 @@ export function heldOn(activityService, deviceId) {
   const [entry] = activityService?.summary(deviceId, OPERATOR).activities ?? [];
   const lifecycle = entry?.contexts?.find(({ schema }) => schema === 'lifecycle')?.payload.state;
   return entry?.schema === 'app.running' || ['ended', 'failed'].includes(lifecycle) ? null : nowOn(activityService, deviceId);
+}
+
+/** What the app that is on offers to have done to it (its `controls`): only its name and those. Null for nothing on. */
+export function controlsOn(activityService, deviceId) {
+  const { activities = [] } = activityService?.page(deviceId, { ...OPERATOR, canControl: () => true }, 'detail') ?? {};
+  const entry = activities.find(({ primary }) => primary);
+  return entry ? { activityId: entry.id, on: entry.label ?? null, controls: controlsOf(entry) } : null;
 }
 
 /**
