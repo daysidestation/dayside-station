@@ -26,6 +26,8 @@ function checkout(onTestFinished) {
     writeFileSync(join(cwd, path), text);
   };
   const write = (path, data) => raw(path, JSON.stringify(data) + '\n');
+  write('package.json', { scripts: { 'registration:check': 'node registration-check.mjs' } });
+  raw('registration-check.mjs', "console.log('Fixture registration check ran');\n");
   const commit = () => {
     git('add', '.');
     git('commit', '-qm', 'Update declarations');
@@ -70,6 +72,7 @@ it('checks the browser entries at each pushed tip even with a different checkout
   const accepted = push(ref(zero, broken) + ref(repaired, broken));
   expect(accepted.status, accepted.stderr).toBe(0);
   expect(accepted.stdout).toContain('reviewed permission baseline');
+  expect(accepted.stdout.match(/Fixture registration check ran/g)).toHaveLength(1);
 }, 30000);
 
 it('blocks an expanded allowance even if only the baseline changed', ({ onTestFinished }) => {

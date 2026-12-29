@@ -318,6 +318,7 @@ export function splitTextIntoPrintedLines(items) {
  * @property {Object} [style] - {bold, underline, invert}
  * @property {string} [path] - Image file path
  * @property {number} [width] - Image width in pixels
+ * @property {number} [feedMarginDots] - Blank rows at each end available for device calibration
  * @property {number} [height] - Image height in pixels
  * @property {number} [threshold=128] - B&W threshold (0-255)
  * @property {'CODE128'|'EAN13'|'EAN8'|'UPC'} [format] - Barcode format
@@ -341,6 +342,7 @@ export class ThermalPrinterAdapter {
   #codepage;
   #codePageId;
   #upsideDown;
+  #feedOffsetDots;
   #logger;
   #printQueue;
   #createTransport;
@@ -378,6 +380,7 @@ export class ThermalPrinterAdapter {
     this.#encoding = config.encoding || 'utf8';
     this.#codepage = (config.codepage || DEFAULT_CODE_PAGE).toLowerCase();
     this.#codePageId = CODE_PAGE_IDS[this.#codepage] ?? CODE_PAGE_IDS[DEFAULT_CODE_PAGE];
+    this.#feedOffsetDots = Number.isInteger(config.feedOffsetDots) ? config.feedOffsetDots : 0;
     this.#upsideDown = config.upsideDown !== false; // Default true
     this.#logger = options.logger || console;
     this.#printQueue = Promise.resolve();
@@ -1440,7 +1443,12 @@ export class ThermalPrinterAdapter {
       const targetWidth = item.width || 200;
       const targetHeight = item.height || Math.round((image.height / image.width) * targetWidth);
 
-      const canvas = createCanvas(targetWidth, targetHeight);
+      // Only cut-to-size images reserve feed margins. Move ink within
+      // those margins before mount rotation, keeping the cut length fixed.
+      const margin = Number.isInteger(item.feedMarginDots) && item.feedMarginDots > 0
+        ? Math.min(item.feedMarginDots, 576) : 0;
+      const start = margin + Math.max(-margin, Math.min(margin, this.#feedOffsetDots));
+      const canvas = createCanvas(targetWidth, targetHeight + 2 * margin);
       const ctx = canvas.getContext('2d');
 
       const upsideDown = config.upsideDown === true;
@@ -1449,12 +1457,12 @@ export class ThermalPrinterAdapter {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       if (upsideDown) {
         ctx.save();
-        ctx.translate(targetWidth, targetHeight);
+        ctx.translate(canvas.width, canvas.height);
         ctx.rotate(Math.PI);
-        ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+        ctx.drawImage(image, 0, start, targetWidth, targetHeight);
         ctx.restore();
       } else {
-        ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+        ctx.drawImage(image, 0, start, targetWidth, targetHeight);
       }
 
       const bitmap = this.#convertToMonochrome(canvas, item.threshold || 128);
