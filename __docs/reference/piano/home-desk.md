@@ -1,8 +1,9 @@
 # Piano home progress strip
 
 The kiosk home screen keeps its two-row tile menu. Above it, in the space the old
-activity strip used, a progress strip shows **up to two cards per child**: the piece they are learning and
-their video course.
+activity strip used, a progress strip shows cards for each child School tracks
+(`schoolLearner`): the piece they are learning, their video course, and a **Quick check** card
+when a review is due in another piece.
 
 ## Cards
 
@@ -10,11 +11,11 @@ The strip is for the child choosing what to play: each card says what is next an
 resumes it in one tap. Each child gets one panel, headed by their avatar (32px) and
 name, over **one card** (`stripGroups`); children are ordered by their latest activity.
 A child has a piece when one is theirs by the rule in [Which piece](#which-piece), and
-a course when they have one.
+a course when they have one. A child in `courseAccess.disabledFor` gets no course card.
 
 A child with both switches between them with a **sideways swipe on the card**: left
 shows the next card, right the one before, wrapping like a carousel (`swipeTarget`;
-works for any number of cards, two today). The swipe uses pointer events
+works for any number of cards). The swipe uses pointer events
 (`useCardSwipe.js`): a drag counts once it is mostly sideways (horizontal travel over
 1.5 times the vertical) and past 12px; while it drags the card follows the finger at
 half its travel, at most 32px (`--piano-desk-drag` on the `.piano-desk__deck` wrapper,
@@ -35,18 +36,15 @@ The header keeps two tabs at its right as indicators: ♪ **Sheet music** (the p
 ▶ **Video lesson** (the course), 32px round buttons with an 18px icon (their hit area
 reaches a few px past the circle), labelled with the child's name (`Ada: Video lesson`), with `aria-pressed`. They are
 light: no ring, the shown one a soft accent tint. Tapping one still swaps the card and
-never opens anything (logs `piano.desk.tab`, debug, `{ userId, kind }`). The card shown
-is the most recent of the two (piece `practicedAt`, course `lastPlayedAt`; a tie keeps
+never opens anything (logs `piano.desk.tab`, debug, `{ userId, kind }`). Of the piece and the course, the card shown
+is the more recent (piece `practicedAt`, course `lastPlayedAt`; a tie keeps
 the piece) until the child swipes or taps (`shownCard`). The choice is kept per child
-while the strip is mounted (component state, no storage). A child with only one of the
-two has no tabs and no swipe. One card per child keeps the row to four wide cards for
-today's four children (two preschoolers only have a course) rather than six narrow ones
-(owner, 2026-11-19).
+while the strip is mounted (component state, no storage). A child with only one
+card has no tabs and no swipe. Showing one card per child keeps the cards wide.
 
 Both kinds put the poster the card's **full height** on the left, in a 2:3 frame (88x132,
 or about 103x154 on a tall card), with a small play disc in its corner; the right column
-(176px wide at four children) holds the rest, with the progress pinned to its bottom
-(owner, 2026-11-20). The poster is the picture cropped to fit only when its own shape
+(176px wide at four children) holds the rest, with the progress pinned to its bottom. The poster is the picture cropped to fit only when its own shape
 differs. With no picture, or one that fails to load, a tinted stand-in shows a ♪ and
 the title. Titles wrap to two lines, then end in an ellipsis.
 Pictures are asked for at about 1.5 times their drawn size for the tablet's screen
@@ -65,7 +63,10 @@ or long-pressed out of the card.
   any passage lacks Bronze, **Join next** once every passage has it, **Gold next** once the
   piece is played through (`pieceSilver`), then the Polish goal once Polish is open
   (`polishReady`: every passage and every join below the top is Gold): **Polish next** (gold),
-  and **Diamond** once the diamond is earned (`cardBadge`). Pinned at the bottom of the column: the passage map in score
+  and **Diamond** once the diamond is earned (`cardBadge`). When the desk says nothing more is to
+  be done today (`piece.doneToday`), the badge reads **Done today**, the skill line reads
+  **Done for today**, and no passage is ringed. Passages already left for the day
+  (`exitedToday`) are never the one offered. Pinned at the bottom of the column: the passage map in score
   order (a tomato, a flower, a bronze medallion or a gold medallion; the next passage ringed, the ring
   drawn inside its cell with the medallion a little smaller, so no card edge cuts it) with
   the Bronze count (and the Gold count once there is one, `PieceCount`). The medallions'
@@ -130,7 +131,7 @@ review is played or skipped the line moves on, and with none left the Quick chec
 The desk counts the day's reviews from the practice records it already reads for the cards (no extra reads). The
 kiosk's own count, and its offline limit, are in [sheet-music-player.md](sheet-music-player.md#review-due-units-first-at-most-two-a-day).
 
-Tapping a card also makes that child the current player (owner-requested 2026-07-28).
+Tapping a card also makes that child the current player.
 Choosing a player otherwise stays in the "Who's playing" modal. A child with neither
 a piece nor a course has no card.
 
@@ -158,10 +159,9 @@ A key that is not on the piano roster, including a catch-all (`*`, `all`, `defau
 `{ key, reason }`); so is a `piece` that is not a `files:` library id. No config can put
 one piece or one track on every child's card.
 
-Why: on 2026-11-24 a toddler was given the First Notes track, the older children tried
-its first scores, and the newest-piece rule then showed Middle C on every child's card,
-reading as if all of them had been enrolled. The track rule (3) and per-child
-assignments (1) are what stop that. Pinned by `GetPianoDesk.test.mjs` ("Desk
+Without the track rule (3), older children who try the first scores of a younger child's track
+would see that track on their own cards, as if enrolled. That rule and the per-child
+assignments (1) prevent it. Pinned by `GetPianoDesk.test.mjs` ("Desk
 assignments") and `deskAssignment.test.mjs`.
 
 ```yaml
@@ -194,9 +194,8 @@ through to the saved passages), then the score's admin-approved Learn segments (
 per-score Learn file, matched on the content sha the child practised, so a file cut
 against different XML is ignored); otherwise the passages saved in the record's
 `learnCoach.summary`. Progress is keyed by bar range, so after an admin re-cuts a
-piece the strip shows it straight away: unchanged ranges keep their Silver and
-Gold, changed ones start over, without waiting for the child's next take. An
-A segment's hands are the `parts` the admin set on it; else those of the saved
+piece the strip shows it straight away: unchanged ranges keep their
+medallions, changed ones start over, without waiting for the child's next take. A segment's hands are the `parts` the admin set on it; else those of the saved
 passage on the same range; else the hands every saved passage agrees on (a
 one-hand piece stays one-hand); else both. An unreadable Learn file, or one whose
 segments do not validate, falls back to the saved passages and logs
@@ -234,7 +233,7 @@ scrolling or cutting one off.
 Curfew applies only on the piano's own tablet (the client whose kiosk device id matches
 `screensaver.deviceId`); an ordinary browser stays usable. Curfew and a pending lesson
 check disable every card and tab. Under curfew an owed lesson is shown alone, without the
-strip or the Sheet Music column (see [README.md](./README.md), Curfew). An owed video lesson replaces the tiles, but not the strip, with that lesson and a 224px column beside it: the child's latest piece (`LatestPieceCard`: poster, play disc, Silver count, title; one tap opens it at its next passage) over the Sheet Music tile (browse every score): sheet music is the one mode an owed lesson leaves open (owner, 2026-11-19), through that tile or a piece card on the strip. A PianoChallenge still takes the whole screen. The lesson is one card that is one button: the course poster on the left, then the lesson title over the lesson's still, which fills its area (cropping slightly rather than leaving a band), with a small play disc on it. There is no separate Start button, and no description, course or unit line.
+strip or the Sheet Music column (see [README.md](./README.md), Curfew). An owed video lesson replaces the tiles, but not the strip, with that lesson and a 224px column beside it: the child's latest piece (`LatestPieceCard`: poster, play disc, Bronze count, title; one tap opens it at its next passage) over the Sheet Music tile (browse every score): sheet music is the one mode an owed lesson leaves open, through that tile or a piece card on the strip. A PianoChallenge still takes the whole screen. The lesson is one card that is one button: the course poster on the left, then the lesson title over the lesson's still, which fills its area (cropping slightly rather than leaving a band), with a small play disc on it. There is no separate Start button, and no description, course or unit line.
 
 Logs: `piano.desk.view` (the cards shown), `piano.desk.tab`, `piano.desk.swipe`, `piano.desk.open-passage`, `piano.desk.open-polish`, `piano.desk.open-review`, `piano.desk.open-course`, server
 `piano.desk.record_skipped`, `piano.desk.player_skipped`, `piano.sheetmusic.learn-read-failed`, `piano.sheetmusic.learn-invalid`.

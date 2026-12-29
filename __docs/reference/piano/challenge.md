@@ -121,19 +121,16 @@ counts as success. Keep those choices independent. In particular:
 - `prompt: recall` hides the answer initially; `hints: after-stall` may reveal it
   only after the learner stalls. It hides the ANSWER, never the ASK: the recall
   stage draws the ask line itself at full size, because that name is the whole
-  flashcard. (It used to draw only the words "From memory" over an otherwise
-  empty card, with the ask left in the header's small breadcrumb — a blank
-  screen to anyone not yet reading fluently.)
+  flashcard. A card that says only "From memory" is a blank screen to
+  anyone not yet reading fluently.
 - **`recall` is a reading rung.** Being told "play a C major chord" and finding
   the notes yourself presumes both the vocabulary and the reading. Do not point
-  a pre-reader at one; give them `prompt: follow` and a lit key. A preschooler
-  put on a recall chord rung passed it twice by accident and learned nothing
-  from either pass — the household config carries the corrected entry and the
-  reasoning beside it.
+  a pre-reader at one; give them `prompt: follow` and a lit key. A
+  pre-reader can pass a recall rung by accident and learn nothing from it.
 - `notationStyle: engraved` uses staff engraving even in `timing: free`; free
   means unpaced, not unnotated.
 - `grading.pitchClass: true` accepts the requested chord in any octave or
-  voicing. Add `bassPitchClass` only when an inversion or root bass is genuinely
+  voicing. Add `bassPitchClass` only when an inversion or root bass is
   part of the assignment.
 - `judging: completion` requires all expected material. `clean` additionally
   evaluates wrong notes. `placed` describes the cued tier: placement contributes
@@ -174,107 +171,38 @@ authority for durable credit or completion.
 
 ## Daily board-game pressure
 
-The durable repertoire rung remains the learner's long-term base. The Games
-host adds an orthogonal same-day offset from the number of completed Chess,
-Checkers, and Connect Four games in the current 4 a.m. study day. Both the
-offset curve and the game-seven capstone are configured under
-`gameGate.dailyEscalation`; a learner's `path` names and orders the repertoire
-levels that offset may traverse. The highest effective level served that day is
-persisted in the local gate state as a high-water floor, so failures can adjust
-the long-term base without making a later challenge easier that same day.
+The challenge between matches is served from the learner's durable rung. It does
+**not** get harder with the number of games finished that day. The household
+config can hold `gameGate.dailyEscalation` with `steps`, `capstoneAfter` and a
+per-learner `path`, but the gate reads only `dailyEscalation.enabled`. The step
+calculation (`dailyChallengeLevel` in
+`__app_modules/learning/piano/browser/PianoKiosk/modes/Games/gateDailyEscalation.js`)
+has tests and no caller, so steps and capstones have no effect.
 
 An explicit free-time ask with `grading.judging: clean` includes cleanliness in
-its rubric. Setting `cleanliness: 1` is therefore an exact-score capstone;
-legacy free/completion asks remain completeness-only.
+its rubric. Setting `cleanliness: 1` is therefore an exact-score ask; other free
+or `completion` asks are completeness-only.
 
-The three values should be read separately:
-
-| Value | Meaning | Changes when |
-| --- | --- | --- |
-| Base rung | durable learning position | every judged PianoChallenge pass or failure |
-| Daily stage | completed-game pressure for this 4 a.m. study day | a Chess, Checkers, or Connect Four match finishes, win/loss/draw |
-| Effective rung | the ask served now | base + configured daily offset, bounded by today's high-water floor/capstone |
-
-This is deliberately separate from grid addressing. A board's file/rank
-vocabulary escalates after human moves and uses `gameAddressing`; the challenge
-between matches escalates after completed games and uses
-`gameGate.dailyEscalation`. They share a pressure signal, not an implementation.
-
-```yaml
-gameGate:
-  stateVersion: piano-challenge-sp4
-  dailyEscalation:
-    enabled: true
-    steps:
-      - { completedGames: 0, offset: 0 }
-      - { completedGames: 4, offset: 4 }
-      - { completedGames: 5, offset: 6 }
-      - { completedGames: 6, offset: 8 }
-    capstoneAfter: 7
-  users:
-    learner:
-      startLevel: current-study-material
-      path: [current-study-material, harder-scale, study-passage, capstone]
-      dailyEscalation:
-        enabled: true
-        capstoneAfter: 7
-        capstoneLevel: capstone
-```
-
-The completion counter is server-authoritative and retry-safe. Records require
-the learner, one of the three eligible game ids, a completed win/loss/draw, and
-the game's stable session id. The next rematch boundary waits for that receipt,
-so a rapidly repeated game cannot receive yesterday's—or the previous game's—
-difficulty.
+The completed-game count itself is server-authoritative and retry-safe. Records
+require the learner, an eligible game (Chess, Checkers, Connect Four or 2048), a
+completed result, and the game's stable session id; 2048 counts from 50 moves.
+How the gate, the budget and the study day fit together is in
+[games-budget-gate.md](./games-budget-gate.md).
 
 ### In-game board addressing is a separate ladder
 
-Chess, Checkers, and Connect Four can require piano input to select a square.
-That vocabulary is configured under `gameAddressing`, not `gameGate`. Its
-difficulty combines a learner's configured start stage with:
-
-1. a study-day offset from completed games; and
-2. a turn offset from completed human moves in the current match.
-
-Staff learners progress through wider clef/range, shuffling, then dyads and
-triads. Chord learners progress through roots, qualities, accidentals, and
-inversions. Staff texture generation is guarded to one to three distinct notes
-within a perfect fifth, with the two board axes in disjoint registers; the
-result must be playable by one hand and unambiguous. A new mapping takes effect
-only at a safe human-turn boundary, never underneath held notes.
-
-```yaml
-gameAddressing:
-  enabled: true
-  dailyEscalation:
-    enabled: true
-    steps:
-      - { completedGames: 0, offset: 0 }
-      - { completedGames: 5, offset: 6 }
-  turnEscalation:
-    enabled: true
-    everyCompletedMoves: 1
-    offsetPerStep: 1
-  users:
-    staff-learner: { vocabulary: staff, startStage: 0 }
-    chord-learner: { vocabulary: chords, startStage: 0 }
-```
-
-Do not use addressing progression to choose a PianoChallenge repertoire level,
-and do not use a PianoChallenge verdict to advance the map mid-turn. The two
-systems share the same server-authoritative completed-game count because both
-should become less inviting after repeated play, but their state, content, and
-transition boundaries are deliberately separate.
+The vocabulary that names board squares is configured under `gameAddressing`, not
+`gameGate`. It rises with completed games in the study day and is fixed when a
+game starts, so moves inside a game never change it. See
+[grid-addressing.md §12](./grid-addressing.md#12-managed-daily-pressure-and-reading-levels).
 
 ## Operational invariants
 
 - The household study day changes at 4 a.m. local time, not midnight.
 - Wins, losses, and draws count; abandoned matches do not.
 - Replaying the same `gameSessionId` cannot increment the day twice.
-- Failures may lower the durable base, but never lower the same-day high-water
-  challenge already reached.
 - Missing material or infrastructure must not trap a child at a gate; malformed
-  authoring must remain visible rather than silently awarding a pass.
+  authoring must remain visible rather than award a pass.
 - Household assignments should use explicit `presentation` and `grading` when
   the intended skill is more specific than a tier preset.
 

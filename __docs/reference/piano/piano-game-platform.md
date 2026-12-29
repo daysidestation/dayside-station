@@ -11,7 +11,7 @@ Piano remains the context owner for MIDI, instrument addressing, pedagogy, progr
 - `game-platform/chrome` owns **the cabinet**: the token layer every game's furniture is built from, and the furniture itself. See "The chrome kit" below.
 - `game-platform/opponent` owns opponent identity presentation, roster browsing,
   speech reveal/deadline behavior, and how long an opponent appears to think.
-- `game-platform/families` owns mechanics shared by a genuine family of games:
+- `game-platform/families` owns mechanics shared by a family of games:
   - `addressed-board`: semantic left/right rails, single/dual board layouts, column-drop or source/destination interaction grammars, and `useAddressedBoardGame` — the ranked/laddered/archived session a board game keeps around its rules (config load and patch, ladder, seed, session id, local-practice flag, restart, save-on-result, archive-on-abandon, structured logging). The game keeps its own transcript and passes it in; the hook reads it and never writes it.
   - `bound-action`: note/chord bindings, fresh-press rules, and hold-to-repeat behavior used by Tetris and Side Scroller.
 - Each game owns rules, scene rendering, language, scoring, settings, and game-specific feedback.
@@ -20,7 +20,7 @@ Piano remains the context owner for MIDI, instrument addressing, pedagogy, progr
 
 ## Run roles and the real-time kit
 
-`game-platform/host/gameLifecycle.js` no longer owns a phase vocabulary: it
+`game-platform/host/gameLifecycle.js` owns no phase vocabulary: it
 re-exports the gaming kit's `RUN_ROLES` and `projectRunRole` as `HOST_PHASES` and
 `projectHostPhase`. A game keeps its own phase names and maps them onto the roles.
 Real-time games (the Side Scroller) step on the kit's fixed-step runner; see
@@ -36,13 +36,11 @@ gesture. See [Household economy](../economy/economy.md#rewards-board).
 
 ## The chrome kit
 
-Before this existed, the platform owned layout and nothing else, so every game invented its own surface, border, accent and idea of how big a button is. Eight games shipped six palettes: Chess's stylesheet was 76% tokenized and the other seven were 0%, Checkers' panel was `#071526b8` where Connect Four's was `#071526aa`, and four separate games each picked their own neon for "you scored" (`#00ffc8`, `#38f0cf`, `#72f1b8`, and the house `#2ec46f`).
-
-`game-platform/chrome` is the answer. Import from `chrome/index.js`.
+Without shared furniture, every game invents its own surface, border, accent and idea of how big a button is. `game-platform/chrome` holds the shared furniture. Import from `chrome/index.js`.
 
 ### The cabinet (`gameChrome.scss`)
 
-Declared once on `.piano-game-host` and `.piano-game-fullscreen`. The vocabulary is a piano cabinet, because that is what the player is sitting at: a CASE the game sits in, a SHELF every read-out rests on, IVORY for what you read, BRASS for what is live right now, FELT for a refusal. Every value aliases a house token from `Apps/PianoApp.scss`, so the kiosk keeps exactly one palette.
+Declared once on `.piano-game-host` and `.piano-game-fullscreen`. The vocabulary is a piano cabinet, because that is what the player is sitting at: a CASE the game sits in, a SHELF every read-out rests on, IVORY for what you read, BRASS for what is live right now, FELT for a refusal. Every value aliases a house token from `__app_modules/learning/piano/browser/PianoApp.scss`, so the kiosk keeps exactly one palette.
 
 | Token | Role |
 |---|---|
@@ -73,7 +71,7 @@ pack without changing mechanics. Rail copy is limited to labels, counts, and con
 sentence that explains a move, refusal, hint, or map change belongs in `GameStatusBar` or a toast,
 not in permanently mounted rail furniture.
 
-Player identity follows the same honesty rule. A game receives a roster-resolved display name (and
+Player identity follows the same rule. A game receives a roster-resolved display name (and
 portrait where the surface supports one); a database id is never presentation copy. When a profile
 cannot be resolved, the UI says `Player` or `Guest` rather than printing the slug.
 
@@ -82,7 +80,7 @@ cannot be resolved, the UI says `Player` or `Guest` rather than printing the slu
 A finished run is a decision point, not a timed advertisement. Game-over, victory, and completed-run
 surfaces remain until the player explicitly starts again or leaves. On piano-only surfaces any fresh
 key starts again; that alternative is stated in the status/result line, while the button itself keeps
-the short action label `Play again`. A timeout must never silently return a completed game to `IDLE`,
+the short action label `Play again`. A timeout must never return a completed game to `IDLE`,
 because the host correctly interprets `IDLE` as an exited game.
 
 ### The reservation rule
@@ -99,7 +97,7 @@ Board and scene art still gets a colour of its own (the wood of a checkers board
 
 ### Crash containment
 
-`GameBoundary` wraps the lazy game in `PianoKiosk/modes/Games/Games.jsx`. Nothing stood between a game's render and the app root, so any throw in any of the eight games blanked the whole screen — and on the piano tablet the render watchdog then read a dead page and rebooted it. The boundary recovers to the picker (not "try again in place": whatever state made the game throw is still there) and unlatches on `resetKey`, so one crashed game does not shut its neighbours out.
+`GameBoundary` wraps the lazy game in `PianoKiosk/modes/Games/Games.jsx`. Without it, a throw in any game blanks the whole screen, and on the piano tablet the render watchdog then reads a dead page and restarts it. The boundary recovers to the picker (not "try again in place": whatever state made the game throw is still there) and unlatches on `resetKey`, so one crashed game does not shut its neighbours out.
 
 ### School completion access
 
@@ -108,10 +106,10 @@ state `complete` or `no_work_today`. The home tile, the routed `Games.jsx`
 host, and `PianoVisualizer`'s note-launcher host each enforce the rule: neither
 a deep link nor a note selection can bypass the gate.
 The client reads the side-effect-free School lifecycle completion endpoint and
-fails closed when identity or backend state is unavailable. Guest is explicitly
-treated as `no_work_today`; it is not sent to a per-learner School endpoint.
+fails closed when identity or backend state is unavailable. Guest has no
+School identity, so it stays locked and is asked to choose a profile.
 
-Two limits on that rule, both added 2026-09-02: a roster member School does not
+Two limits on that rule: a roster member School does not
 track as a learner is not gated at all (`not_gated`), and on `PianoVisualizer` a
 denial resting on a profile picked on an earlier study day reopens the roster
 rather than locking. Both are covered in
@@ -133,7 +131,7 @@ The renderer remains game-specific. Chess therefore keeps its specialized piece 
 `BoardGameFrame` is the composition contract above the stage. It accepts
 semantic board, rail, status, settings, opening, and result slots, injects the
 settings trigger into the selected rail, and keeps both rail tracks equal.
-All three games use the frame. Chess also now uses `InstrumentBoardStage`; its
+All three games use the frame. Chess also uses `InstrumentBoardStage`; its
 board measures the stage's primary size container, while the rank-axis
 compensation remains game-owned.
 
@@ -240,8 +238,8 @@ profile. The generic and Pokémon packs share this schema. Chess move notation r
 prompt context and the shared gaming dialogue policy rejects it, repeated visible phrasing, and
 unapproved lore references before anything reaches the player.
 Optional chess config lives under `personality` (`enabled`, `model`, `timeout_ms`, and `max_chars`);
-safe defaults require no user-layer migration. The model is currently allowlisted to the cost-capped
-Luna model, and timeout/length overrides are clamped server-side so a crafted preference cannot turn
+safe defaults require no user-layer migration. The model is allowlisted to one
+cost-capped model, and timeout/length overrides are clamped server-side so a crafted preference cannot turn
 decorative copy into an expensive request.
 
 ## Opponent pacing
@@ -249,7 +247,7 @@ decorative copy into an expensive request.
 Chess, Connect Four, and Checkers all share one pacing capability rather than three ad hoc delays. `game-platform/opponent/opponentPacing.js` exports:
 
 - `thinkTimeFor({ level, levels, config, seed, ply, pace })` — how long, in ms, a character at a given rung of a `levels`-rung ladder should appear to think. Interpolates the config's `floor`→`ceiling` across the ladder (21 rungs for Chess, 7 for Connect Four and Checkers), with deterministic jitter derived from `seed + ply` (never `Math.random`, so a game replays identically and a test can pin a value). Returns `null` when `level` is not a number, so a caller with no ladder resolved yet falls back to its own default.
-- `useOpponentReply({ enabled, request, fallback, thinkMs, onReply, resetKey })` — fires `request()` the instant it is enabled, and commits whatever it resolves to at `max(elapsed, thinkMs)`. The think time is a floor on the total wait, never an addend on top of the network round trip — the bug this replaced (Chess) waited the delay and only then asked, turning a deliberate brood into a hang on a stalled kiosk WiFi; the other bug (Connect Four) had no floor at all, so a fast server reply looked like no opponent was present. `resetKey` (typically a `gameId`) cancels a pending reply on restart even when `enabled` itself does not toggle (e.g. a fresh Chess game that opens right back on the opponent's turn).
+- `useOpponentReply({ enabled, request, fallback, thinkMs, onReply, resetKey })` — fires `request()` the instant it is enabled, and commits whatever it resolves to at `max(elapsed, thinkMs)`. The think time is a floor on the total wait, never an addend on top of the network round trip: waiting first and asking afterwards turns a deliberate brood into a hang on stalled WiFi, and no floor at all makes a fast server reply look like no opponent is present. `resetKey` (typically a `gameId`) cancels a pending reply on restart even when `enabled` itself does not toggle (e.g. a fresh Chess game that opens right back on the opponent's turn).
 
 Per-game config lives under that game's own `opponent` key:
 
@@ -269,7 +267,8 @@ transport only. The application container resolves ladder access and
 orchestrates ports. `OpponentLadder` owns the pure promotion invariants.
 `OpponentDialogueService` delegates replay/redaction to ruleset adapters and
 fails open to deterministic copy. Engine and persistence implementations live
-under `1_adapters`; production wiring lives under `5_composition`.
+under `__app_modules/learning/piano/server/adapters`; production wiring lives under
+`__app_modules/learning/piano/server/composition`.
 
 Connect Four, Checkers, and Chess are complete vertical features on this surface. Their game-specific adapters retain ownership of transcript validation and deterministic fallback policy. Chess is reachable only at `/api/v1/piano-games/chess`.
 
@@ -285,14 +284,12 @@ seven characters each carry `depth: index + 1`, and their `chooseColumn` /
 win and the immediate block taken ahead of the search so even rung 1 plays the
 two moves a child expects any opponent to see. The centre-first column order is
 *move ordering* and the tie-break between equal scores — never a difficulty
-dial. Until 2026-09-16 Connect Four's `level` rotated that order instead, so
-rung 7 (Mew) opened on column 6, stacked four discs in the far right column
-while the child read notes, and lost to rung 1; the ladder ran backwards for as
-long as it existed. `__app_modules/learning/piano/portable/game-opponents/connectFourOpponent.test.mjs`
+dial. Rotating that order by level would make the top rung open at the edge and
+lose to rung 1. `__app_modules/learning/piano/portable/game-opponents/connectFourOpponent.test.mjs`
 pins both halves: every rung opens in the centre, and the deeper rung beats the
 shallower one from both seats.
 
-Both new games persist configuration, ranked records, ladder progress, and household archives through `IPianoGameRepository`. A client-side fallback is labeled local practice and recorded with `ranked: false`, so loss of Wi-Fi never turns offline engine help into ladder advancement. The mark is kept beside the local checkpoint (`gaming:piano-<game>:standing:<user>`, `sessionStanding.js`), so a reload resumes such a game as local practice; a new game starts ranked.
+Connect Four and Checkers persist configuration, ranked records, ladder progress, and household archives through `IPianoGameRepository`. A client-side fallback is labeled local practice and recorded with `ranked: false`, so loss of Wi-Fi never turns offline engine help into ladder advancement. The mark is kept beside the local checkpoint (`gaming:piano-<game>:standing:<user>`, `sessionStanding.js`), so a reload resumes such a game as local practice; a new game starts ranked.
 
 The hints a Checkers or Connect Four game took are kept in the same entry and filed as `hints` (a
 whole number; `POST /:gameId/games` and `/history` refuse anything else, and a record without it had
@@ -325,7 +322,7 @@ entries:
   One `PianoRungLog` (`composition/rungLog.mjs`) is shared by both.
 - Best-effort: the append runs after the ladder write and never throws into it. Failures log
   `piano.rung-log.append-failed` (warn); successes `piano.rung-log.appended` (info).
-- No backfill. Promotions before the log shipped (2026-11) have no date and are never milestones.
+- No backfill. Promotions from before the log (2026-11) have no date and are never milestones.
 
 The piano's achievement provider (`application/PianoAchievementProvider.mjs`, built by
 `composition/achievements.mjs`) reads this log plus the game records (first-ever win per opponent

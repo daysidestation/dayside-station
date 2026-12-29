@@ -37,7 +37,7 @@ All assessed material compiles to this immutable version-1 shape:
 `source.kind` is `score`, `exercise`, or `chart`. Event and note ids must be
 non-empty and globally unique; MIDI values are integer notes from 0 through
 127. Onsets and durations are non-negative quarter-note values. Invalid
-material is rejected during compilation instead of being silently repaired.
+material is rejected during compilation instead of being repaired.
 
 Score staff 0 maps to `rh`, staff 1 to `lh`, and later staves to `staff-N`.
 The score compiler preserves onset grouping, rests, spans, authored durations,
@@ -240,7 +240,7 @@ interrupted attempt only after musical input occurred.
 identity, purpose, surface, and provider/grading versions. Learn uses an
 activity identity. Exercise practice uses an activity identity. Curricular and
 game challenges use a challenge identity. Practice evidence may contain an
-honest musical verdict, but `purpose: practice` remains ineligible for
+real musical verdict, but `purpose: practice` remains ineligible for
 curriculum advancement; the learning service re-evaluates only qualifying
 challenge evidence against the current requirement.
 
@@ -268,11 +268,9 @@ times faster. The cache is empty after every start, so the first listing
 parses the whole history; with the `yaml` package that was ~5 s of blocked
 event loop for the household's ~4,700 records (2026-12-01).
 
-Before this cache, every kiosk poll that reached `requirementStatuses` (via
-`GetPlayableUnits`) parsed every file again. On 2026-09-25 a CPU profile showed
-that holding the backend's event loop for 2–6 s about once a minute. That was
-the steady ~1.2 s `system.event-loop.lag` floor, and it stalled every other
-request in the house.
+The cache matters because every kiosk poll that reaches `requirementStatuses`
+(via `GetPlayableUnits`) lists the history. Parsing it each time holds the
+backend's event loop for seconds and stalls every other request in the house.
 
 Learn and ordinary Exercise practice skip non-persistent guest contexts. The
 game challenge provider may use the explicit guest exception above. Native
@@ -283,7 +281,7 @@ arcade/control input does not create attempt evidence.
 | Surface | Assessment boundary | Persistence |
 |---|---|---|
 | Sheet Music Learn roadmap | `ExerciseRun` compiles the selected score passage, filters active parts, and applies the rung's explicit practice requirement; free/metronome are untimed, cued uses the score tempo | revisioned passage/rung reps; guest progress is session-local |
-| Sheet Music Learn direct practice | silent cursor attempt per whole-piece pass or loop lap; optional metronome remains untimed | legacy per-measure practice ledger and frontier |
+| Sheet Music Learn direct practice | unannounced cursor attempt per whole-piece pass or loop lap; optional metronome remains untimed | legacy per-measure practice ledger and frontier |
 | Sheet Music Polish | timed score expectation and span closure | existing per-score Polish record and tier-best projection |
 | Exercises | shared exercise adapter and runtime | practice or challenge attempt as authorized |
 | Battle Stadium | shared exercise adapter/runtime; pass-gated failure consumes the move with no effect | challenge attempt |
@@ -321,10 +319,10 @@ is only as reliable as authored staff/hand data.
 observed; no note-off reaches a matcher, so releases, durations and overlap are
 not merely unscored but unrepresentable in attempt state. A renderer reading the
 live HELD set is therefore reading onsets *minus releases* — a signal with no
-standing — and any judgement it draws from one is its own invention. The staff
-renderers once treated every held pitch that was not a current target as a wrong
-note, which on a scale fires on every note, because a scale is played legato and
-the previous key has not been lifted yet. `MusicNotation/model/heldPitch.js` is
+standing — and any judgement it draws from one is its own invention. Treating
+every held pitch that is not a current target as a wrong note would fire on every
+note of a scale, because a scale is played legato and the previous key has not
+been lifted yet. `__capabilities/music-notation/browser/model/heldPitch.js` is
 the single rule that keeps the drawn verdict and the graded verdict the same
 one: a ghost requires an onset at the current entry, and anything still held
 from before it draws nothing. `staff.ghost` and `staff.sustain` carry the key
@@ -375,19 +373,14 @@ is a product outcome, not an infrastructure alert.
 
 ## Verification
 
-Use each suite's actual runner:
-
 ```bash
 npm run test:file -- \
-  frontend/src/modules/Piano/performance/assessmentAttempt.test.js \
-  frontend/src/modules/Piano/performance/assessmentRuntime.test.js \
-  frontend/src/modules/Piano/performance/attemptEvidence.test.js
-
-node --test shared/music/assessmentRecord.test.mjs
-
-npm run test:file -- \
-  __backend/src/1_adapters/persistence/yaml/piano/YamlPianoAttemptStore.test.mjs \
-  __backend/src/4_api/v1/routers/piano.attempts.test.mjs
+  __app_modules/learning/piano/browser/performance/assessmentAttempt.test.js \
+  __app_modules/learning/piano/browser/performance/assessmentRuntime.test.js \
+  __app_modules/learning/piano/browser/performance/attemptEvidence.test.js \
+  __app_modules/learning/piano/portable/music/assessmentRecord.test.mjs \
+  __app_modules/learning/piano/server/adapters/persistence/YamlPianoAttemptStore.test.mjs \
+  __app_modules/learning/piano/server/api/piano.attempts.test.mjs
 
 node tools/cli/gaming-artifacts.cli.mjs verify card-game \
   --data-dir /path/to/dayside-data --json
@@ -396,5 +389,4 @@ node tools/cli/gaming-artifacts.cli.mjs verify card-game \
 The release gate also includes the affected Learn, Polish, Exercises, challenge
 provider, Battle reducers, Hero, Flashcards, Space Invaders, and neutral-command
 suites; frontend lint/build; backend Piano/Gaming suites; exercise-bank
-validation; the layer-import audit; and the card-game artifact verifier. The
-shared record test is a Node test and must not be passed to Vitest.
+validation; the layer-import audit; and the card-game artifact verifier.

@@ -16,15 +16,13 @@ staff, and a chord-name plaque, all reading from the same live MIDI surface.
 | `row` (default) | circle · staff · chord, horizontal | Studio Play + Playback top pane (`StudioPlay.jsx`, `StudioPlayback.jsx`, inside `StudioTopPane`) |
 | `column` | circle / staff / chord, vertical | Videos lecture-player sidebar (`PianoVideoPlayer.jsx`) |
 
-It replaced two hand-rolled composites (`StudioTriptych`, `PianoChordColumn`) that
-wired the same three children with divergent, per-consumer layout plumbing.
-
-The three children are unchanged and reused as-is:
+One component holds the layout for both, so the consumers cannot drift apart. Its three
+children are
 `CircleOfFifths`, `CurrentChordStaff` (→ `ChordStaffRenderer`), `ChordNamePanel`.
 
 ## The sizing contract (why the staff can't balloon)
 
-The live staff is a VexFlow SVG (`renderers/chordStaff.js` via `ChordStaffRenderer.jsx`).
+The live staff is a VexFlow SVG (`__capabilities/music-notation/browser/renderers/chordStaff.js` via `ChordStaffRenderer.jsx`).
 An SVG with `height:100%` and no definite-height ancestor falls back to its **viewBox
 intrinsic aspect** — historically ballooning to ~2653px tall inside a 256px card and
 shoving the circle and chord plaque out of the clipped pane (only high-note stems
@@ -56,9 +54,8 @@ Position and size depend on the host box **and nothing else**. Not the chord, no
 key. `computeChordStaffLayout` takes the box aspect and a cap — no note input at all,
 which is the contract in one line: nothing you play can reach the geometry.
 
-An earlier version fitted the viewBox to the measured ink (`svg.getBBox()`), so the
-engraving breathed — a low note or an 8vb marker grew the box and `meet` rescaled and
-re-centred everything. Measured in Chrome at 560×210, between a middle-C triad and a
+Do not fit the viewBox to the measured ink (`svg.getBBox()`): the engraving then breathes — a
+low note or an 8vb marker grows the box and `meet` rescales and re-centres everything. Measured in Chrome at 560×210, between a middle-C triad and a
 36+96 two-hander: the treble staff shrank **147.5px → 107.7px (−27%)** and drifted
 60px right and 32px down. In the narrow sidebar it kept its size but still slid 28px
 vertically.
@@ -71,23 +68,22 @@ checks include the heads, modifiers, stems, flags, beams and clef indications.
 
 Two consequences worth knowing:
 
-- **Ordinary chords engrave smaller than they used to.** The worst case is always
-  reserved, so a quiet triad gets the same frame as a two-hander with both markers.
-  That is the price of "never moves, never clips", and it was the explicit ask.
+- **Ordinary chords engrave smaller than the frame allows.** The worst case is always
+  reserved, so a close triad gets the same frame as a two-hander with both markers.
+  That is the price of "never moves, never clips".
 - **The width floor reserves 7 accidentals, not the current key's.** The displayed key
   is detected from what is being played (`useDetectedKey`) and moves under your hands;
-  sizing the floor to the live accidental count let a modulation shove the staff
+  sizing the floor to the live accidental count would let a modulation shove the staff
   sideways. Guarded by a test that renders the same chord in C, G, F♯, D♭ and G♭ and
   asserts one identical viewBox.
 
 ## Enharmonic spelling (B♭, not A♯)
 
-`MusicNotation/model/spelling.js` is the single speller, and `identifyChord` produces the
+`__capabilities/music-notation/browser/model/spelling.js` is the single speller, and `identifyChord` produces the
 chord's NAME and its note SPELLINGS from one computation — the staff is handed that map,
 so the plaque and the notes beside it cannot describe different chords. A cross-module
-test sweeps 5 chord shapes × 12 roots × 13 keys asserting they match. (An earlier version
-of that test swept major triads only — the one subset where the quality-sensitive rules
-can't fire — and stayed green while the plaque read "G♯ minor" over a staff drawing A♭.)
+test sweeps 5 chord shapes × 12 roots × 13 keys asserting they match. (See
+[enharmonic-spelling.md](./enharmonic-spelling.md) for the rules and why the shapes matter.)
 `TheoryPanel` owns one `useDetectedKey` read and passes it to the circle, staff and plaque
 alike.
 
@@ -114,7 +110,7 @@ half) are coarse ratios against a moving baseline, never a measured tempo. The r
 biased toward eighths so a phrase beams into one connected line: a gap up to
 `FAST_RATIO` (1.2) × your recent pace is an eighth, a quarter means clearly held back,
 and only a gap past `SLOW_RATIO` (2.0) × pace is a half. On the replay corpus that draws
-~70% of columns as eighths (it was ~30% at the old 0.6 / 1.5). The newest column starts as
+~70% of columns as eighths. The newest column starts as
 an eighth and grows to a quarter, then a half, while you hold it.
 
 | Constant | Default | What it decides |
@@ -229,9 +225,9 @@ Mechanics worth knowing:
   `pushReleases` (so a pending legato split settles on the tick, not only on the next
   key event). A hold-aware half is frozen at its release.
 - **Every column is spelled in the CURRENT key** (`buildRenderColumns`), so letters
-  always agree with the key signature beside them. An earlier design froze each closed
-  column's spelling; after a key change that drew a double flat under six sharps, which
-  is worse than a respell, so the cache was dropped. A key change respells history —
+  always agree with the key signature beside them. Freezing each closed
+  column's spelling would draw a double flat under six sharps after a key change, which
+  is worse than a respell. A key change respells history —
   made rare by hysteresis.
 - **The key holds still** (`detectKey`): a rival must beat the current key's own
   Krumhansl–Kessler score by 10% and the buffer must hold 8 notes before a known key
