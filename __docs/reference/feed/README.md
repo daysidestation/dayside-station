@@ -1,6 +1,6 @@
 # Feed Reference
 
-Dayside Station Feed is one reading system with three deliberate modes:
+Dayside Station Feed is one reading system with these modes:
 
 - **Reader** is the subscription inbox for deliberate processing.
 - **Headlines** is the daily briefing and cross-outlet comparison surface.
@@ -20,7 +20,7 @@ Start with [Feed System Architecture](./feed-system-architecture.md) for the cro
 - Theme, reading size, line spacing, width, density, optional Scroll session budgets, Reader/Scroll checkpoints, and source weighting preferences are account-scoped. Existing local appearance settings migrate on first use.
 - Search supports text-free history browsing, filters, opaque pagination, and visible backfill coverage.
 - Headlines provides a ranked briefing, outlet comparison matrix, multi-source provenance, and a chronological coverage timeline. Timeline labels are deterministic title classification, not an editorial guarantee that a publisher issued a formal correction.
-- Reader and Scroll support notes and quoted highlights. Text-quote locators retain prefix/suffix context so a saved highlight can be found after reopening the article.
+- Reader and Scroll offer **Create note**, which opens a draft in the Notes app. The annotation API stores notes and quoted highlights, and export carries them, but no screen shows the annotation panel.
 - Up to 100 explicit article editions can be downloaded to user-scoped IndexedDB on one device. The shell and built assets use the service-worker shell cache; API responses are never placed in the shared cache.
 - Account data can be exported/imported in `dayside.feed-export/v1`, including preferences, source tuning, checkpoints, canonical state, annotations, and normalized history metadata.
 - Keyboard-accessible state actions and non-gesture alternatives are required for every primary workflow.
@@ -35,17 +35,13 @@ Start with [Feed System Architecture](./feed-system-architecture.md) for the cro
 - **Back issues:** the last 30 from `GET /:id/editions?limit=30` (date, number, lead headline, status, cost). Each is a link to `/feed/paper/:date`; there the actions carry `date` and Print reads Reprint.
 - **Logging:** the `feed-paper` child logger: `paper.view`, `paper.action.{start,complete,error}`, `paper.preview.{keep,discard,no_image}`, `paper.image.error`, `paper.empty`.
 
-The mode tabs are one rail (`.feed-tabs__modes`) that scrolls sideways at phone widths and keeps the current tab in view, so four tabs and the unread badge never push the controls onto a second row.
-
-## Verification and remaining scope
-
-The implementation closure and requirement-by-requirement status live in the 2026-08-24 product audit (ops:docs/_wip/audits/2026-08-24-feed-app-product-ux-audit.md). Automated tests cover state, workspace migration, mutation replay, annotations, export/import, briefing/timeline construction, navigation, list windowing, and the API surface. Deterministic Chromium acceptance covers phone Reader/Scroll, desktop Headlines, a 500-item bounded Scroll render, and cold-link IndexedDB recovery. Target-display TV acceptance and field performance budgets remain operational gates rather than claims made by unit tests.
+The mode tabs are one rail (`.feed-tabs__modes`) that scrolls sideways at phone widths and keeps the current tab in view, so four tabs and the unread badge never squeeze the controls. At 48rem and below the rail takes a full row under the other controls.
 
 ## Deliberate limits
 
-- Offline editions contain the item and currently available readable detail, not a guaranteed archive of every remote image/video. Cached notes remain readable and note/create/edit/delete plus read/save/archive changes queue in user-scoped browser storage for ordered replay.
+- Offline editions contain the item and currently available readable detail, not a guaranteed archive of every remote image/video. Read, save and archive changes queue in user-scoped browser storage for ordered replay.
 - Checkpoints restore Reader and Scroll mode position; they are not per-paragraph reading-percentage synchronization.
 - Portable export is a Feed workspace backup, not OPML subscription management and not a full copyrighted article archive.
-- Source tuning currently supports `more`, `less`, `mute`, and reset for top-level Scroll sources. Topic-level controls and a separate subscription/follow model remain distinct future work.
+- Source tuning currently supports `more`, `less`, `mute`, and reset for top-level Scroll sources. Reader feeds can be starred for priority. There are no topic-level controls.
 - Briefing timelines show harvested reports in time order and flag titles containing update/correction language. Dayside Station does not infer unannounced corrections or retain publisher page revisions.
 - Summaries remain source-provided and extractive. AI-generated summaries are intentionally absent until provenance, privacy, configuration, and failure contracts are specified.

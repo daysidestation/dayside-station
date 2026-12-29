@@ -1,9 +1,5 @@
 # State Gates — Architecture Reference
 
-**Date:** 2026-08-30
-
-**Status:** Implemented foundation; producer/consumer migrations remain opt-in
-
 **Scope:** Backend contracts, ownership, persistence, delivery, and verification
 
 **Architecture authority:** [DDD reference](../core/layers-of-abstraction/ddd-reference.md), [domain guidelines](../core/layers-of-abstraction/domain-layer-guidelines.md), [application guidelines](../core/layers-of-abstraction/application-layer-guidelines.md), [adapter guidelines](../core/adapter-layer-guidelines.md), [API guidelines](../core/layers-of-abstraction/api-layer-guidelines.md), and [decision register](../core/layers-of-abstraction/decision-register.md)
@@ -27,9 +23,9 @@ The event bus remains transport. It cannot establish truth. Only an authenticate
 assertion command accepted by the State Gates application can change the projection.
 Arbitrary event-bus messages cannot establish truth.
 
-The implemented foundation lives under the corresponding `state-gates` domain,
-application, adapter, API, and composition folders. It does **not** migrate an existing
-gate, change a frontend, or alter a current producer state machine.
+The code lives in `__capabilities/state-gates/server/`, wired by
+`__backend/src/5_composition/modules/stateGates.mjs`. The layer names below are the
+repository's layer roles; the capability holds its own domain, application, adapters and API.
 
 ### Goals
 
@@ -51,8 +47,8 @@ gate, change a frontend, or alter a current producer state machine.
   content.
 - Cross-context reads into School, Piano, Fitness, chores, screen-framework, or other
   private stores.
-- A migration of the existing Piano games budget, School completion state, Fitness
-  governance, companion-media gate, or any current screen binding.
+- Ownership of the Piano games budget, School completion state, Fitness governance, the
+  companion-media gate, or any screen binding.
 - Internet-public access. In this document, **public** means the controlled
   system-wide published language available to authorized household clients.
 
@@ -133,7 +129,7 @@ and FileIO exactly generic. Do not add gate IDs, policy parsing, assertion
 persistence, state evaluation, publisher authority, or entitlement knowledge to this
 layer.
 
-### `2_domains/state-gates` — pure Level 1 shared domain
+### `domain/` — pure Level 1 shared domain
 
 Own immutable references and definitions, the `Assertion` and `PolicyGraph` aggregates,
 four-state evaluation, typed comparisons, counts, schedules, progress, decisions, and
@@ -151,7 +147,7 @@ The domain:
 The `state-gates` domain appears in both Level 1 hierarchy tables in
 `domain-layer-guidelines.md` and `ddd-reference.md`, as required by Decision D6.
 
-### `3_applications/state-gates` — orchestration
+### `application/` — orchestration
 
 Own use cases, application DTOs, ports, authorization decisions, revision allocation,
 idempotency handling, durable commit order, reconciliation, query filtering, and the
@@ -166,7 +162,7 @@ may define its own semantic assertion-sink port; composition can bind that port 
 State Gates ingress use case without moving the producer's translation policy into
 composition.
 
-### `1_adapters` — boundary translation
+### `adapters/` — boundary translation
 
 Own household YAML decoding, domain hydration/dehydration, FileIO-backed current-state
 and transition storage, event-bus serialization, and publisher/client authentication at
@@ -175,7 +171,7 @@ ingress. Adapters translate; they do not decide whether a gate is satisfied.
 Every flagship gateway or repository for which an application port exists must `extends`
 that port, per Decision D7. Internal parsers and shared storage helpers remain exempt.
 
-### `4_api` — HTTP translation only
+### `api/` — HTTP translation only
 
 Own injected router/handler factories for gate, entitlement, transition,
 administrative policy, diagnostics, and manual-attestation resources. Handlers extract
@@ -196,7 +192,7 @@ posture, or serialize events.
 
 ### `1_rendering` and frontend
 
-The foundation adds nothing to `1_rendering`. A later server-rendered indicator must
+State Gates adds nothing to `1_rendering`. A server-rendered indicator must
 receive a complete presentation model through an injected rendering port; a renderer
 must not query State Gates state.
 
@@ -207,38 +203,23 @@ model.
 ### Source layout
 
 ```text
-__backend/src/
-  2_domains/state-gates/
-    aggregates/Assertion.mjs
-    aggregates/PolicyGraph.mjs
-    definitions/
-    evaluations/
-    events/
-    refs/
-    services/
-    index.mjs
-
-  3_applications/state-gates/
+__capabilities/state-gates/server/
+  domain/            aggregates, definitions, evaluations, events, refs, services
+  application/
     StateGatesContainer.mjs
+    StateGatesEngine.mjs
+    GateExceptions.mjs
     contracts/
     ports/
-      IStateGatesPolicySource.mjs
-      IStateGatesProjectionRepository.mjs
-      IStateGatesTransitionRepository.mjs
-      IStateGatesEventPublisher.mjs
-      IStateGatesAdministrationAuthorizer.mjs
     usecases/
+  adapters/          auth, config, eventbus, ingress, parent-code, persistence
+  api/state-gates.mjs
+  api/admin/state-gates.mjs
+  composition.mjs
 
-  1_adapters/state-gates/
-    config/YamlStateGatesPolicySource.mjs
-    persistence/YamlStateGatesProjectionRepository.mjs
-    persistence/YamlStateGatesTransitionRepository.mjs
-    eventbus/StateGatesEventBusPublisher.mjs
-    ingress/AuthenticatedStateGatesIngress.mjs
-
-  4_api/v1/
-    routers/state-gates.mjs
-  5_composition/modules/stateGates.mjs
+__backend/src/5_composition/modules/
+  stateGates.mjs                  household credentials and wiring
+  installedStateGatesPolicy.mjs   the policy used without a household file
 ```
 
 The concrete files may be split further inside these folders, but the ownership
@@ -361,7 +342,7 @@ These operations return a new aggregate version and events. They never delete a 
 and never mutate an evaluation. Evaluations are derived again from active assertions.
 
 `evidenceRef` is opaque to the domain. Only an administrative diagnostics adapter may
-resolve it, and resolution is outside this foundation.
+resolve it; State Gates does not.
 
 ### 5.4 `GateDefinition` and expression tree
 
@@ -870,7 +851,8 @@ API does not import domain classes.
 
 ### 8.2 Ports
 
-All ports are abstract classes in `3_applications/state-gates/ports/`.
+All ports are abstract classes in `__capabilities/state-gates/server/application/ports/`. The admin-locked
+areas add two more, `IParentCodeVerifier` and `IParentDirectory` ([OTP credentials](otp-credentials.md)).
 
 ```text
 IStateGatesPolicySource
@@ -884,6 +866,7 @@ IStateGatesProjectionRepository
 IStateGatesTransitionRepository
   replayAfter(householdId, revision, limit) -> ReplayPage
   oldestAvailableRevision(householdId) -> revision
+  pending(householdId) -> unpublished envelopes
   markPublished(householdId, transitionIds) -> void
   compactThrough(householdId, revision) -> void
 
@@ -945,8 +928,7 @@ For an assertion, validity boundary, or policy activation:
 
 1. Load the active projection and expected household revision.
 2. Construct/validate domain changes in memory with one captured `now`.
-3. Evaluate only the dependency-graph closure affected by the change; full evaluation is
-   allowed as a correctness-first initial implementation.
+3. Evaluate the gates and entitlements against the changed state.
 4. Create observations and genuine transitions with the next household revision.
 5. Atomically commit the next current projection and transition/outbox batch through the
    projection repository.
@@ -1004,7 +986,7 @@ Exact file splitting is an adapter decision, but the stored semantics are fixed:
 - household revision and delivery checkpoint; and
 - ordered, bounded transition/publication records.
 
-The first FileIO implementation uses one `current.json` envelope (schema
+The FileIO implementation uses one `current.json` envelope (schema
 `dayside.state-gates-state/v2`; YAML v1 before 2026-09-25, migrated on first read) so
 graph activation, projection replacement, and insertion of the corresponding
 transition/outbox batch are one atomic save. The two repository adapters receive the
@@ -1023,7 +1005,7 @@ history.
 
 Retraction tombstones remain in current assertion provenance even when their transition
 record ages out. Correction metadata retains the superseded source revision. This keeps
-current provenance honest while allowing a bounded delivery journal.
+current provenance correct while allowing a bounded delivery journal.
 
 ### Event-bus publication
 
@@ -1149,7 +1131,7 @@ load last durable projection
 ```
 
 Composition passes resolved values or semantic loader functions. `ConfigService` never
-enters `3_applications/state-gates`. Composition owns selection of the installed policy
+enters the application. Composition owns selection of the installed policy
 when the household has no candidate; producer claim mapping remains in the producer
 applications and event serialization remains in the State Gates adapter.
 
@@ -1197,8 +1179,8 @@ A safe subscriber algorithm is:
 
 ## 13. Worked examples
 
-These examples show boundary ownership. The School/Piano example is now an installed
-integration; the other examples remain illustrative.
+These examples show boundary ownership. The School/Piano example is an installed
+integration; the other examples are illustrative.
 
 ### 13.1 School completion unlocks Piano games
 
@@ -1379,23 +1361,18 @@ claims/evidence. Domain code logs nothing. Event-bus output is always subscriber
 - initial materialization does not fire a satisfaction ceremony event.
 
 No live household controller, physical device, or second backend instance is required for
-verification. The implemented matrix uses isolated adapters/fakes and covers
+verification. The tests under `tests/isolated/*/state-gates/` use isolated adapters/fakes and cover
 domain invariants, typed values, every expression family, time/DST boundaries, CAS
 retries and exhaustion, correction/retraction/expiry, persistence and compaction,
 strict HTTP syntax, authorization/provenance boundaries, startup recovery order,
-deterministic jitter, refresh failure, disposal, and household isolation. It also covers
+deterministic jitter, refresh failure, disposal, and household isolation. They also cover
 the School and Fitness producer translators and the Piano/Agenda consumer projections.
 
 ---
 
-## 16. Producer and consumer migration boundaries
+## 16. Adding a producer or consumer
 
-The domain, application, adapter, API, composition, persistence, recovery, and access
-foundations are implemented together. School completion -> Piano Games and Fitness
-rings -> Agenda are installed. Additional producer and consumer migrations remain
-separate, opt-in changes.
-
-Producer/consumer migrations are separate decisions. Each must identify:
+Each new producer or consumer is a separate decision. It must identify:
 
 - the producer's private authoritative state and producer-owned translation policy;
 - stable claim type, publisher, subject, period, value, and source revision semantics;
@@ -1403,9 +1380,9 @@ Producer/consumer migrations are separate decisions. Each must identify:
 - its current-state bootstrap plus replay binding; and
 - which presentation behavior remains local.
 
-The State Gates bounded context still does not import School, Piano, Fitness, chore, or
-screen-framework behavior. Installed translators and presentations stay in their owning
-application/frontend modules and communicate only through State Gates contracts.
+State Gates does not import School, Piano, Fitness, chore, or screen-framework behavior.
+Installed translators and presentations stay in their owning application and browser
+modules and communicate only through State Gates contracts.
 
 ---
 
@@ -1425,4 +1402,4 @@ application/frontend modules and communicate only through State Gates contracts.
 - Initial materialization is observation, not a transition ceremony.
 - Raw claims, actor provenance, and evidence are administrative diagnostics only.
 - Time and timezone are supplied values at every domain evaluation boundary.
-- No foundation change is needed in `0_system`, `1_rendering`, or any frontend.
+- Nothing in `0_system` or `1_rendering` knows about State Gates.

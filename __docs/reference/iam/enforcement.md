@@ -23,7 +23,7 @@ Before activation, run in `warn` and read the [report](warning-mode.md#the-repor
 
 ## The installed rehearsal
 
-The [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) builds a disposable two-household installation with a built frontend, captures every mounted operation and runs the scenarios below against it. A passing run reports zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces, with no duplicate operations, missing owners, missing projections or missing command targets. [API contracts](api-contracts.md#verification-at-merge) holds the latest counts.
+The [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) builds a disposable two-household installation with a built frontend, captures every mounted operation and runs the scenarios below against it. A passing run reports zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces, with no duplicate operations, missing owners, missing projections or missing command targets. [API contracts](api-contracts.md#verification-at-merge) holds the counts of a dated passing run, and each run's `api-contract-coverage` artifact holds its own.
 
 A binding identifies the control at dispatch. The scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.
 

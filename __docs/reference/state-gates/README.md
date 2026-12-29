@@ -10,10 +10,11 @@ evaluates named gates, and publishes both four-state gate evaluations and binary
 entitlement decisions. It does not execute the gated action or decide how a denied
 capability looks in a UI.
 
-**Implementation status:** the core backend is complete. School now publishes learner
-study-day completion, Piano, Skyline Glider and Skyline Invaders consume fail-closed school-completion
-entitlements, Fitness publishes weekly ring totals, and School's Agenda board reads
-ring progress from `fitness.weekly-rings`. Chore, companion-media, and screen migrations remain open.
+Installed producers are School, Fitness, the kiosk friction tracker, supervision, household
+presence, supervisor presence, parent approvals and the admin code and phone. Installed consumers
+include Piano, Fitness games, School's Agenda board and the kiosk cooldown
+([Installed integrations](#installed-integrations)). Chores, companion media and the screen framework
+do not use State Gates.
 
 ## Reference map
 
@@ -21,8 +22,10 @@ ring progress from `fitness.weekly-rings`. Chore, companion-media, and screen mi
 |---|---|
 | [Policy authoring](policy-authoring.md) | YAML schema, claims, expressions, four-state semantics, progress, schedules, validation, and activation. |
 | [API and events](api-and-events.md) | HTTP resources, authorization, response contracts, replay, event envelopes, and errors. |
-| [Integration and operations](integration-and-operations.md) | Producer/consumer migrations, identity, revisions, persistence, startup recovery, timers, and diagnostics. |
+| [Integration and operations](integration-and-operations.md) | Producer and consumer contracts, identity, revisions, persistence, startup recovery, timers, and diagnostics. |
 | [Parent approvals](approvals.md) | Kiosk requests a parent answers on a phone, granted as an `approvals` claim; `approvals.yml` schema and API. |
+| [Admin-locked areas](parent-unlocks.md) | The shared piano kiosk's locked areas, opened by the household code or an admin's phone. |
+| [OTP credentials](otp-credentials.md) | Who owns a six-digit code, card enrollment and assignment, and phone approval for leaving a tablet. |
 | [Architecture](architecture.md) | Complete bounded-context design, layer ownership, invariants, failure posture, and verification strategy. |
 
 ## The model
@@ -105,7 +108,7 @@ It does not own:
 | Concern | Contract |
 |---|---|
 | Bounded-context namespace | `state-gates` |
-| Policy source | Household `state-gates/config.yml`, or the installed School/Fitness policy when absent |
+| Policy source | Household `state-gates/config.yml`, or the installed policy when absent |
 | Durable state | `data/household[-{hid}]/state-gates/current.json` |
 | Policy schema | `dayside.state-gates-policy/v1` |
 | State schema | `dayside.state-gates-state/v2` (YAML v1 before 2026-09-25, migrated on first read) |
@@ -117,9 +120,7 @@ It does not own:
 | Administrative API | `/api/v1/admin/state-gates` |
 
 Policy uses `gates:` for gate definitions and `gate:` inside each entitlement. Public
-DTOs use `gateId`. There are no compatibility aliases for the short-lived
-`requirements` foundation name because no household policy or consumer migration
-shipped under that name.
+DTOs use `gateId`.
 
 ## Code map
 
@@ -166,8 +167,9 @@ roles receive that application; `sysadmin` already has `*`.
 
 Semantic authorization is narrower:
 
-- `sysadmin`, `admin`, and `parent` may create or retract manual attestations.
-- `sysadmin` and `admin` may activate policy or read raw diagnostics.
+- `owner`, `sysadmin`, `admin`, and `parent` may create or retract manual attestations.
+- `owner`, `sysadmin` and `admin` may activate policy or read raw diagnostics.
+- `owner` counts only for a scoped sign-in (`shared/contracts/rolePermissions.mjs`).
 - subscriber resources expose safe definitions, evaluations, decisions, and replay
   envelopes—not raw actor/evidence provenance.
 
@@ -176,16 +178,21 @@ See [API and events](api-and-events.md) for exact resources and error behavior.
 ## Installed integrations
 
 Root composition registers fixed, object-identity principals for `school`, `fitness`,
-and `kiosk-friction-tracker` in addition to `manual-attestation`. A request body or
+`kiosk-friction-tracker`, `supervision`, `household-presence`, `supervisor-presence` and
+`approvals`. State Gates itself adds `manual-attestation`, `parent-code` and `parent-phone`. A request body or
 event-bus message cannot obtain those identities. When no household policy exists, the
 installed policy declares:
 
 | Producer fact | Gate/entitlement consumer |
 |---|---|
-| `school.day.complete` on `interval/school-day:YYYY-MM-DD` | `school.day-complete` -> fail-closed `piano.games`, `fitness.skyline-glider` and `fitness.skyline-invaders` |
+| `school.day.complete` on `interval/school-day:YYYY-MM-DD` | `school.day-complete` -> fail-closed `piano.games`, `fitness.skyline-glider`, `fitness.skyline-invaders`, `fitness.reflex-ball` and `fitness.reward-episode.any-day` |
+| `school.work.complete` on the same interval (false on a day with no work) | `school.work-complete` -> fail-closed `fitness.reward-episode` |
 | `fitness.weekly.rings` on `interval/fitness-week:FROM:TO` | `fitness.weekly-rings` progress -> Agenda ring count |
 | `kiosk.friction-score` on `interval/kiosk-day:DEVICE:YYYY-MM-DD` | `kiosk.friction-ok` -> fail-open `kiosk.access` |
 | `household.supervisor-home` on `interval/supervisor-presence` (household subject, from the location capability) | none installed; a household gate reads it ([karaoke](policy-authoring.md#a-supervisor-at-home)) |
+| `parent-unlock.<area>` on `interval/parent-unlock:DEVICE` | `parent.*` gates -> fail-closed `piano.parent-games`, `piano.curfew-lift`, `piano.parent-karaoke`, `piano.parent-recorder` ([admin-locked areas](parent-unlocks.md)) |
+| `supervision.stop-active`, `supervision.approval-required`, `supervision.grant-valid` | `supervision.*` gates -> fail-closed `supervision.interactive`, `supervision.activity-normal`, `supervision.activity` |
+| None: a schedule gate for Monday to Saturday | `fitness.games-outside-sunday` -> fail-closed `fitness.games-unsupervised` |
 
 The school and fitness intervals use the household's 4 a.m. study-day boundary. The
 kiosk-friction interval does not: it uses a UTC calendar-day boundary, kept
@@ -193,5 +200,5 @@ household-timezone-agnostic on purpose (`KioskFrictionTracker.mjs`'s `utcDayWind
 helper), since the cooldown it drives needs assertion-id/period stability, not
 curriculum-day precision. A household-authored policy replaces the installed candidate
 and therefore must carry these IDs if it wants the installed producer/consumer wiring
-to remain active. The legacy School completion and weekly-measures read APIs remain
-available to unmigrated callers.
+to remain active. The School completion and weekly-measures read APIs
+serve callers that do not use State Gates.

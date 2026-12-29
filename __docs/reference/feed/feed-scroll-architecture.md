@@ -7,7 +7,7 @@
   .feed-tabs           (persistent nav, compact on /feed/scroll routes)
   .feed-content        (flex: 1, overflow-y: auto)  ← SCROLL CONTAINER
     .scroll-layout     (display: flex, min-height: 100vh)
-      .scroll-view     (max-width: 540px on mobile, flex: 1 on desktop)
+      .scroll-view     (full width on mobile, flex: 1 on desktop)
         .scroll-items  (flex column on mobile, position: relative on desktop)
           .scroll-item-wrapper  (container-type: inline-size)
             FeedCard
@@ -26,21 +26,13 @@ This means:
 - Use `el.scrollHeight` (not `document.documentElement.scrollHeight`) for content height
 - Attach scroll listeners to `.feed-content` (not `window`)
 
-Helper in `Scroll.jsx`:
-```javascript
-function getScrollEl() { return document.querySelector('.feed-content'); }
-```
-
-The `usePerfMonitor` hook also uses this pattern:
-```javascript
-const scrollEl = document.querySelector('.feed-content') || window;
-```
+`FeedApp` passes the element to each mode as `scrollRef` in the router outlet context. `Scroll.jsx` hands the same ref to its hooks. Do not look the element up by class name.
 
 ## Desktop vs Mobile Layout
 
 ### Mobile (< 900px)
-- Cards in flexbox column (`flex-direction: column; gap: 3px`)
-- Card widths: 100% of `.scroll-view` (max 540px)
+- Cards in flexbox column (`flex-direction: column; gap: 8px`)
+- Card widths: 100% of `.scroll-view`
 - `getItemStyle()` returns `{}` — no absolute positioning
 - Scroll position depends on card heights (flexbox flow)
 - Detail view: scroll-view gets `display: none`, DetailView renders in its place
@@ -54,7 +46,7 @@ const scrollEl = document.querySelector('.feed-content') || window;
 
 ## Masonry Layout (Desktop)
 
-Managed by `useMasonryLayout.js`. Returns `{ containerStyle, getItemStyle, measureRef }`.
+Managed by `useMasonryLayout.js`. Returns `{ containerStyle, getItemStyle, getItemMetrics, measureRef }`. Columns are at least 296px wide with an 8px gap.
 
 ### Measurement Cycle
 1. Card renders offscreen at `left: -9999px` with `contentVisibility: 'visible'`
@@ -72,39 +64,28 @@ Managed by `useMasonryLayout.js`. Returns `{ containerStyle, getItemStyle, measu
 | `cardObserversRef` | `id → ResizeObserver` per card |
 
 ### Reset Conditions
-- **Hard reset** (items changed or column count changed): clears all maps, re-measures
+- **Hard reset** (items changed or column count changed): clears positions, keeps measured heights of cards still in the list
 - **Soft reset** (width drift or height change): repositions only, keeps heights
 
 ## Scroll Position Restoration
 
 When navigating card → detail → back:
 
-1. **Save**: `handleCardClick` saves `.feed-content.scrollTop` to `savedScrollRef`
-2. **Detail open**: `.feed-content.scrollTop = 0` (scroll to top for detail view)
-3. **Back**: Effect fires when `urlSlug` becomes null, restores `scrollTop` with retry
-
-```
-save: scrollY=2656, scrollHeight=17207
-restore: savedY=2656, actualY=2656 (attempt 1)  ← exact match
-```
-
-### Why `display: none` works for hiding
-On mobile, the scroll-view gets `display: none` when detail opens. When removed:
-- Cards re-layout inside `.feed-content`
-- `.feed-content.scrollHeight` is immediately correct (reading it forces reflow)
-- `scrollTop = savedY` works on first attempt
+1. **Save**: `handleCardClick` stores the card ID, `scrollTop` and list width in the `listReturn` ref.
+2. **Detail open**: on a phone the list gets `display: none` and the scroller goes to the top for the detail page. On desktop the list stays and the scroller is locked behind the modal.
+3. **Back**: a layout effect restores `scrollTop` frame by frame until it is stable, for at most 30 frames, then focuses the card. If the list width changed, it scrolls to the card itself.
 
 ## Performance Optimizations
 
 ### `content-visibility: auto` (Desktop Only)
-Applied to `.scroll-item-wrapper` in the `@media (min-width: 900px)` block. Browser skips layout/paint for off-screen cards.
+Applied to `.scroll-item-wrapper` in the `@media (min-width: 900px)` block. The browser skips layout and paint for off-screen cards.
 
 **Why desktop only:** On mobile, card heights determine `.feed-content.scrollHeight`. If `content-visibility` collapses off-screen cards, the scroll height changes and position restoration breaks. On desktop, the container has explicit pixel height from masonry, so individual card rendering doesn't affect scroll.
 
 **Why measuring cards override it:** Cards at `left: -9999px` (measuring phase) set `contentVisibility: 'visible'` inline to force full rendering for accurate height measurement.
 
-### `will-change` Removed
-Previously `.scroll-item-wrapper` had `will-change: transform, opacity`, promoting every card to a GPU compositor layer. With 100+ cards, this consumed excessive GPU memory. The swipe-to-dismiss animation uses `element.animate()` which handles layer promotion automatically during animation.
+### No `will-change` on cards
+Do not set `will-change` on `.scroll-item-wrapper`. It gives every card its own GPU layer, which costs too much memory in a long list. The swipe animation uses `element.animate()`, which handles its own layer.
 
 ### Scroll Logger Throttled
 Scroll activity logging throttled to ~5/sec (200ms debounce) to reduce main-thread work during scrolling.
@@ -122,16 +103,6 @@ The monitor is enabled only by `?debug=1`; normal reading sessions do not run it
 - `perf.snapshot` — periodic summary (every 5s)
 - `perf.jank` — individual jank events (>100ms frames)
 - `perf.scroll-session` — per-scroll-gesture smoothness
-
-### Baseline Metrics (50 items loaded)
-| Metric | Value | Notes |
-|--------|-------|-------|
-| DOM nodes | ~1838 | All items rendered |
-| Scroll height | ~17000px | Mobile, 50 items |
-| FPS (idle) | 120 | Normal |
-| FPS (batch load) | 35 | During masonry recalc |
-| Worst frame | ~2300ms | During new batch + image decode |
-| Heap | 38-49 MB | Chrome desktop |
 
 ## Finite Scroll Sessions
 
@@ -151,11 +122,11 @@ edge to size its own scroll region.
 
 Card rendering is windowed to at most 60 mounted cards. Phone layouts use measured top/bottom spacers; desktop masonry keeps its complete position map while mounting only viewport and measurement-window cards. This bounds React, media, observer, layout, and paint work without truncating scroll history.
 
-`content-visibility: auto` applies on both phone and desktop to reduce off-screen layout/paint work. Route-level snapshots preserve the loaded items and scroll position while switching Feed modes. Masonry measurement and placement events are debug-only; normal sessions retain error-level overlap reporting without per-card log traffic.
+Route-level snapshots preserve the loaded items and scroll position while switching Feed modes. Masonry measurement and placement events are debug-only; normal sessions retain error-level overlap reporting without per-card log traffic.
 
-The sticky product controls expose the four tier moods and every source discovered in the current session through shareable `?filter=` state. On phones the controls are a single-line horizontal strip and the source chooser opens as a panel in the page flow under the chips. Each card includes an explicit keyboard-focusable Open action and a “Why shown” disclosure identifying its source and tier, with `more`, `less`, `mute`, reset, and one-step source-focus actions. Preferences are account-scoped; muted sources are removed immediately in the client and excluded from future assembled batches, while explicit filtered views remain available for inspection/reset. Items newer than the prior visit are marked. The reading settings can optionally stop Scroll after 30, 60, or 100 items; the completion surface can extend the current session by 30 or move directly to saved items.
+The sticky controls offer four chips (For you, News, Library, Personal) and every source discovered in the current session through shareable `?filter=` state. On phones the controls are a single-line horizontal strip and the source chooser opens as a panel in the page flow under the chips. Each card includes an explicit keyboard-focusable Open action and a menu with Archive and a “Why shown” disclosure identifying its source and tier, with `more`, `less`, `mute`, reset, and one-step source-focus actions. Preferences are account-scoped; muted sources are hidden at once in every view and left out of later assembled batches. The **Aa** menu lists adjusted sources for reset. Items newer than the prior visit are marked. The reading settings can optionally stop Scroll after 30, 60, or 100 items; the completion surface can extend the current session by 30 or move directly to saved items.
 
-Scroll detail offers notes/highlights and a device-local Download action. A failed cold detail request checks the user-scoped IndexedDB edition before presenting an actionable error without discarding the deep link. Extraction failures retain a visible original-publisher link even when an iframe fallback is attempted, and completed empty YouTube responses fall back to the embed instead of spinning indefinitely. Phone detail provides visible Previous and Next buttons in addition to swipe and keyboard navigation. Downloading stores the normalized item and the current detail response; it does not promise that third-party images or streaming media remain available offline.
+Scroll detail offers **Create note**, which opens a draft in the Notes app, and a device-local Download action. A failed cold detail request checks the user-scoped IndexedDB edition before presenting an actionable error without discarding the deep link. Extraction failures retain a visible original-publisher link even when an iframe fallback is attempted, and completed empty YouTube responses fall back to the embed instead of spinning indefinitely. Phone detail provides visible Previous and Next buttons in addition to swipe and keyboard navigation. Downloading stores the normalized item and the current detail response; it does not promise that third-party images or streaming media remain available offline.
 
 On desktop, the named article dialog opens with focus on Back to feed and keeps Tab within the dialog and its Previous and Next controls. Moving between articles keeps focus on the active control when it is still available. Escape follows the shared dismiss stack, and closing the dialog returns focus to the opening card when it is available.
 
@@ -167,7 +138,7 @@ On desktop, the named article dialog opens with focus on Back to feed and keeps 
 | `Scroll.scss` | Layout styles, mobile/desktop media queries |
 | `hooks/useMasonryLayout.js` | Desktop masonry positioning + ResizeObserver |
 | `hooks/usePerfMonitor.js` | FPS/jank/memory performance tracking |
-| `hooks/usePlaybackObserver.js` | Media playback state observation |
+| `hooks/useVirtualFeedWindow.js` | Which cards to mount, on phone and desktop |
 | `feedLog.js` | Structured logging facade (debug level) |
 | `cards/FeedCard.jsx` | Card rendering with progressive image loading |
 | `detail/DetailView.jsx` | Mobile detail page (full-page) |

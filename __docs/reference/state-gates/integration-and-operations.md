@@ -1,12 +1,12 @@
 # State Gates Integration and Operations
 
 This reference covers the seams around State Gates: authenticated producers, state
-consumers, durable commits, startup recovery, time boundaries, logging, and migration
-rules.
+consumers, durable commits, startup recovery, time boundaries, logging, and the
+checklist for a new producer or consumer.
 
-## Current integration status
+## Installed integrations
 
-The first production slice is active:
+The main ones; the [README](README.md#installed-integrations) lists every installed claim and entitlement.
 
 - School publishes `school.day.complete` after session outcomes, piano lessons and
   challenges, story reads, program bypasses, assignment/enrollment edits, startup
@@ -17,16 +17,16 @@ The first production slice is active:
 - the household-authored `piano.karaoke` entitlement controls the home Karaoke tile
   and the entire Singalong route, including direct song URLs and active playback;
 - Fitness publishes roster-wide `fitness.weekly.rings` after startup, session writes,
-  session finalization/deletion, five-minute reconciliation, and weekly rollover; and
-- `AgendaStatusBoard` reads the active `fitness.weekly-rings` progress count.
+  session finalization/deletion, five-minute reconciliation, and weekly rollover;
+- `AgendaStatusBoard` reads the active `fitness.weekly-rings` progress count; and
 - the approvals service publishes parent grants (`approvals.<name>.granted`) as the
   `approvals` principal, a `false` baseline per subject each local day and a `true`
   with `validUntil` for each grant ([Parent approvals](approvals.md)).
 
-Both producers enter through fixed authenticated principals. Consumers bootstrap from
+Every producer enters through a fixed authenticated principal. Consumers bootstrap from
 current HTTP state, refresh from the live `state-gates` WebSocket topic, and retain
-periodic snapshot polling as disconnect recovery. The old domain reads remain additive
-compatibility surfaces, not fallbacks used by the migrated consumers.
+periodic snapshot polling as disconnect recovery. These consumers do not fall back to the School and
+Fitness domain reads.
 
 ## Composition
 
@@ -40,8 +40,8 @@ compatibility surfaces, not fallbacks used by the migrated consumers.
 - household subject catalog;
 - `StateGatesContainer` and engine;
 - authenticated producer ingress;
-- the installed School/Fitness policy when no household candidate exists;
-- subscriber, entitlement, and admin routers; and
+- the installed policy when no household candidate exists;
+- subscriber and entitlement routers, and the operations the admin router uses; and
 - one validity-boundary timer per configured household.
 
 The application receives semantic functions and ports. `ConfigService`, FileIO, the
@@ -55,7 +55,7 @@ producer repository and guesses.
 
 ### Required producer contract
 
-Every migration must define:
+Every producer must define:
 
 | Field | Decision required |
 |---|---|
@@ -105,14 +105,14 @@ A consumer declares one or more capability IDs and owns their presentation or ac
 The State Gates decision contains no route, component, content ID, hide/disable action,
 pause command, or ceremony instruction.
 
-Every migration must define:
+Every consumer must define:
 
 - capability ID;
 - gate ID;
 - `fail_open` or `fail_closed` behavior for indeterminate evidence;
 - current-state bootstrap query and filters;
 - live refresh or replay/subscription handoff;
-- gap and duplicate handling appropriate to that mode; and
+- gap and duplicate handling appropriate to that mode;
 - resynchronization after disconnect or cursor expiry; and
 - local presentation for granted, denied, and degraded decisions.
 
@@ -148,7 +148,7 @@ data/household[-{hid}]/state-gates/current.json
 ```
 
 The envelope schema is `dayside.state-gates-state/v2`: compact JSON with camelCase
-keys, and the same contents list:
+keys, holding:
 
 - current projection;
 - active policy candidate and validation context;
@@ -205,9 +205,8 @@ Default retention is:
 
 The journal shares `current.json` with the projection and every commit rewrites
 the whole file, so these bounds are the cost of every write — not just a
-storage ceiling. They were 5,000 / 30 days until 2026-09-02, which let the file
-reach 2.6 MB and never compact; see
-`ops:docs/_wip/bugs/2026-09-02-fitness-rpm-false-zeros-pause-video-during-cycle-challenge.md`.
+storage ceiling. At 5,000 entries and 30 days the file reached 2.6 MB and stalled
+the event loop, so do not raise them without measuring a write.
 Each write is about 5 ms (`state-gates.state.written`, sampled).
 
 Compaction removes only complete published revision batches, oldest first. It never
@@ -339,7 +338,7 @@ because the projection keeps only the present:
   also lands in the journal as a granted→denied transition for every learner — it is expiry,
   not revocation.
 - **The School producer will not republish a finished day**, so a past period cannot be
-  corrected after the fact; nothing prunes it either, so `current.yml` grows by one entry
+  corrected after the fact; nothing prunes it either, so `current.json` grows by one entry
   per learner per day.
 - **The journal** (`GET /api/v1/state-gates/transitions`) covers at most 7 days / 500
   entries.
@@ -357,7 +356,7 @@ Reconstruct a day from the consumers instead, in this order:
 A match whose `user_id` had no `unlocked=true` verdict on that surface before its
 `gate.presented`, or whose player is in `gameAccess.disabledFor`, is a bypass.
 
-## Migration checklist
+## Checklist for a new producer or consumer
 
 ### Producer
 
@@ -377,20 +376,11 @@ A match whose `user_id` had no `unlocked=true` verdict on that surface before it
 - [ ] Granted, denied, and degraded presentation remains consumer-owned.
 - [ ] Initial observations do not trigger transition ceremonies.
 
-### Verification
+The tests in `tests/isolated/*/state-gates/` cover the shared language (truth tables,
+corrections, replay, compaction, time boundaries, retries), so a new producer or consumer
+tests only its own translator and presentation.
 
-- [x] Domain truth tables and typed policy semantics covered.
-- [x] Assertion retry/correction/retraction scenarios covered with fake authenticated producers.
-- [x] Snapshot, ordered replay, cursor expiry, and outbox recovery covered with isolated consumers/adapters.
-- [x] Invalid policy retains the prior graph.
-- [x] Missing and stale evidence exercise both failure postures.
-- [x] Household timezone, overnight schedule, and DST gap/fold behavior covered.
-- [x] CAS exhaustion, interrupted writes, whole-batch compaction, startup ordering,
-  refresh failure, disposal, jitter, and multi-household isolation covered.
-
-These checks exercise the State Gates language with isolated principals and fakes plus
-the real School and Fitness translators and the Piano/Agenda consumer models. Chore,
-companion-media, and screen producer/consumer migrations remain separate work.
+## Piano consumers
 
 ### Piano office launcher recovery
 
@@ -403,7 +393,6 @@ The Games lock pauses game selection, but the highest-key change-player command
 remains available. The lock screen explains that command and the two-second
 lowest/highest-key hold that returns to free play. Returning to free play retains
 the selected profile; changing profiles uses the player picker.
-
 
 ### Household karaoke school gate
 
