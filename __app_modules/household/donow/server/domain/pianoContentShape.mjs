@@ -1,10 +1,9 @@
 /**
- * pianoContentShape — pure predicate for the ONE piano `contentId` shape the
- * Piano Kiosk can actually open from a DoNow `piano.launch` dispatch (Task 9's
- * discovery, `frontend/src/modules/Piano/PianoKiosk/pianoContentOpen.js`).
+ * pianoContentShape — what the Piano Kiosk can open from a DoNow launch: a
+ * sheet-music `contentId`, or a course lesson (`isPianoCourseLessonAction`).
  *
  * The frontend's `useKioskLaunchCommand` routes a well-formed `piano.launch`
- * message to `onPianoOpen(contentId)`, which today only resolves ONE shape:
+ * message to `onPianoOpen(contentId)`, which resolves one shape of id:
  * an explicit `source:localId` content id (e.g. `hymn:12`), opened directly
  * via SheetMusic's own `sheetmusic/view/<contentId>` route. Every other piano
  * mode (Videos, Music, …) has its own bespoke route shape with no reachable
@@ -14,10 +13,8 @@
  *
  * This is the SAME predicate as the frontend's `isSheetMusicContentId`,
  * mirrored server-side so `PianoKioskSurface.validateAction` can reject a
- * dispatch payload that would warn-and-no-op on the tablet rather than
- * silently reporting `dispatched: true` for work that never actually opens —
- * "dispatched but did nothing" is exactly the honesty problem the plan calls
- * out (Task 9's report, Task 13 brief).
+ * launch that the tablet would only warn about, instead of reporting
+ * `dispatched: true` for work that never opens.
  *
  * @param {*} contentId
  * @returns {boolean}
@@ -29,6 +26,12 @@ export function isSheetMusicContentId(contentId) {
   return i > 0 && i < s.length - 1;
 }
 
+/**
+ * A course lesson School can launch: course and lesson both from Plex, for a
+ * named learner. A pair from two sources cannot be opened.
+ * @param {*} raw
+ * @returns {boolean}
+ */
 export function isPianoCourseLessonAction(raw) {
   return raw?.kind === 'course-lesson'
     && /^plex:\d+$/.test(raw.courseId ?? '')

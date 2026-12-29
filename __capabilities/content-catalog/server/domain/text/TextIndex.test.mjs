@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { TextIndex, foldWords, snippetOf } from './TextIndex.mjs';
 
 const q = async (index, text, options) => (await index.query(text, options)).hits;
@@ -97,16 +97,19 @@ describe('TextIndex.query on a large index (stop words)', () => {
     }
     return index;
   };
-  const clock = () => performance.now();
+  // The budget is read once every 128 candidates. At a thousand candidates a millisecond that is 0.128 ms a reading, so
+  // these tests count the work and not how busy the machine is.
+  let spent = 0;
+  const clock = () => (spent += 0.128);
+  beforeEach(() => { spent = 0; });
 
   it('"and the" answers its limit of phrases at once, not truncated, inside the budget', async () => {
     const index = big();
-    const started = performance.now();
     const { hits, truncated } = await index.query('and the', { limit: 20, budgetMs: 150, now: clock, onePerDoc: true });
     expect(truncated).toBe(false);
     expect(hits).toHaveLength(20);
     expect(hits.every(h => h.phrase)).toBe(true);
-    expect(performance.now() - started).toBeLessThan(150);
+    expect(spent).toBeLessThan(1);
   });
 
   it('a phrase found only at the end still leads, found inside the budget', async () => {

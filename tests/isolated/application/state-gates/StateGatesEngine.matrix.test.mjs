@@ -133,6 +133,26 @@ describe('StateGatesEngine verification matrix', () => {
       .toMatchObject({ from: 'satisfied', to: 'indeterminate', cause: 'validity_boundary' });
   });
 
+  it('IF09.5: live and journalled events, a retirement included, carry no private evidence', async () => {
+    const policy = candidate();
+    const f = fixture({ policy });
+    await f.engine.activatePolicyGraph('home');
+    await f.engine.observeAssertion('home', { ...f.command(true, 1), evidenceRef: 'CANARY-EVIDENCE' });
+    policy.policyRevision = 2; policy.digest = 'policy-two';
+    policy.gates = { 'school.other': policy.gates['school.required'] };
+    policy.entitlements = {};
+    await f.engine.activatePolicyGraph('home');
+    // The canary really is held by the engine, so its absence below means something.
+    expect(JSON.stringify(f.snapshot())).toContain('CANARY-EVIDENCE');
+    const replay = await f.engine.replayTransitions('home', 0, 500);
+    for (const events of [f.published, replay.events]) {
+      const gone = events.filter(event => event.kind === 'StateRetired');
+      expect(gone.map(event => event.payload.gateId ?? event.payload.capabilityId).sort()).toEqual(['media.access', 'school.required']);
+      expect(Object.keys(gone[0].payload).sort()).toEqual(['cause', 'gateId', 'key', 'observationKind', 'period', 'policyRevision', 'subject']);
+      expect(JSON.stringify(events)).not.toMatch(/CANARY-EVIDENCE|source:done|assertionId|evidenceRef/);
+    }
+  });
+
   it('skips a malformed catalog subject and still commits, logging it once', async () => {
     // 2026-12-08: a device's location settings object became a room with no id
     // and every write in the household failed for 4.5 hours.

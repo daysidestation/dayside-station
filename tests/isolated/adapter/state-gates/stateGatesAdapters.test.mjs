@@ -171,9 +171,9 @@ describe('State Gates adapters', () => {
   it('derives HTTP identity only from token or trusted-network context', () => {
     const identity = new HttpStateGatesIdentityAdapter();
     expect(identity.actorFromRequest({ user: { sub: 'parent-a', roles: ['parent'] }, roles: ['admin'] }))
-      .toEqual({ id: 'parent-a', kind: 'user', roles: ['admin'], authenticatedBy: 'token' });
+      .toEqual({ id: 'parent-a', kind: 'user', roles: ['admin'], authenticatedBy: 'token', scoped: false });
     expect(identity.actorFromRequest({ isLocal: true, roles: ['parent'], headers: { 'x-dayside-device': 'forged' } }))
-      .toEqual({ id: 'trusted-local-network', kind: 'network', roles: ['parent'], authenticatedBy: 'network_trust' });
+      .toEqual({ id: 'trusted-local-network', kind: 'network', roles: ['parent'], authenticatedBy: 'network_trust', scoped: false });
     expect(() => identity.actorFromRequest({ headers: { 'x-dayside-device': 'device-a' } }))
       .toThrowError(expect.objectContaining({ code: 'UNAUTHENTICATED', status: 401 }));
   });

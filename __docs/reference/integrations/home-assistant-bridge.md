@@ -12,8 +12,9 @@ Version 1 carries two things:
   claims.
 - **Triggers, both ways.** An inbound trigger is a `button`: pressing it in Home
   Assistant fires the trigger in Dayside Station. An outbound trigger is an
-  `event` entity: it fires in Home Assistant each time the trigger fires in
-  Dayside Station.
+  `event` entity: it fires in Home Assistant each time the trigger's effect is
+  confirmed in Dayside Station (`effect: 'succeeded'`, see
+  [Trigger events](../trigger/events.md#receipt-observation-and-effect)).
 
 Nothing is exposed until an admin opts it in. A household with no exposure
 config shows Home Assistant an empty device.
@@ -344,7 +345,7 @@ left (at least 1).
 | 403 `TRIGGER_NOT_INBOUND` / 404 `TRIGGER_NOT_EXPOSED` | The trigger is exposed only as outbound, or not at all. Turn on "Press from HA" in Admin |
 | 503 `POLICY_UNAVAILABLE` | State Gates has no usable policy. Fix the policy; the bridge recovers on its own |
 | The stream keeps sending `resync` | The backend restarted (new epoch) or the client fell more than 200 messages behind. Normal after a deploy; repeated resyncs without restarts point at a client sending a stale `Last-Event-ID` |
-| An outbound event never fires | The trigger must fire successfully and not as a dry run; presses from Home Assistant are never echoed back |
+| An outbound event never fires | The trigger's effect must be confirmed, and not a dry run. An effect nobody confirms (a screen command, an optimistic barcode load) is not forwarded; presses from Home Assistant are never echoed back |
 | Admin shows no gates or no triggers to choose from | `GET /admin/candidates` returned an `errors` entry for that part (the page shows a notice with its code). The other parts still load; fix the failing source (often State Gates `POLICY_UNAVAILABLE`) |
 
 ## Log events

@@ -89,6 +89,8 @@ export default {
       // Same for the charts (money/finance widgets, pulled in via the widget registry).
       'highcharts-react-official': path.join(frontendNodeModules, 'highcharts-react-official'),
       'highcharts': path.join(frontendNodeModules, 'highcharts'),
+      // Both trees install it. Where a folder resolves the root copy, `vi.mock('hls.js')` there misses the player's.
+      'hls.js': path.join(frontendNodeModules, 'hls.js'),
       // Bundled UI fonts (gaming/party-games `fonts.js`) are a frontend dependency.
       '@fontsource': path.join(frontendNodeModules, '@fontsource'),
       'react': path.join(frontendNodeModules, 'react'),

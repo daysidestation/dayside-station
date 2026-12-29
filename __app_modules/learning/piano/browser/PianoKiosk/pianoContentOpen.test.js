@@ -113,4 +113,17 @@ describe('openPianoCourseLesson', () => {
     })).toBe(true);
     expect(navigate).toHaveBeenCalledWith('/piano/videos/675689/plex:9001');
   });
+
+  it('opens a book and lesson that are both files', () => {
+    expect(pianoCourseLessonPath('/piano', 'files:video/course', 'files:video/course/1.mp4'))
+      .toBe('/piano/videos/files%3Avideo%2Fcourse/files%3Avideo%2Fcourse%2F1.mp4');
+  });
+
+  it.each([
+    ['files:video/course', 'plex:9001'], ['plex:675689', 'files:video/course/1.mp4'], ['files:675689', 'plex:9001'],
+  ])('refuses a book and lesson from two sources: %s with %s (J17-B)', (courseId, lessonId) => {
+    const navigate = vi.fn();
+    expect(openPianoCourseLesson({ basePath: '/piano', courseId, lessonId, navigate })).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

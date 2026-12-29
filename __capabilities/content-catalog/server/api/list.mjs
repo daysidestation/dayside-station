@@ -396,9 +396,10 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
 
   // === Playlist-as-show wrapping ===
   // When the container is a playlist, return a single "show" container item
-  // instead of the playlist's individual tracks. This makes playlists appear
-  // as show cards in FitnessMenu. resolvePlayables() (used by FitnessShow)
-  // calls the adapter directly and is NOT affected by this HTTP-layer change.
+  // instead of the playlist's individual tracks. The shape is documented in
+  // __docs/reference/content/content-navigation.md ("A playlist or a season is
+  // one card"); the `expand` modifier answers the tracks. Queues and
+  // resolvePlayables() call the adapter directly and never see the card.
   if (wrapAs === 'playlist') {
     const playlistItem = {
       id: `${source}:${localId}`,
@@ -423,17 +424,14 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
 
   // === Season-as-show wrapping ===
   // When the container is a Plex season, return a single "show" container
-  // item instead of the season's episodes. The season is then surfaced as
-  // its own tile in FitnessMenu alongside collection shows and playlists.
-  // resolvePlayables() (used by FitnessShow) calls the adapter directly
-  // and is NOT affected by this HTTP-layer change.
+  // item instead of the season's episodes, as for a playlist above.
   // The `expand` modifier opts OUT of this wrapping so browse/selector
   // drill receives the real episodes (a user can then pick one).
   if (wrapAs === 'season') {
     // info.rating is already the best-available rating per PlexAdapter
     // convention (lines 509 and 623): item.userRating ?? item.rating
     // ?? item.audienceRating. We pass it through as-is so season tiles
-    // sort consistently with collection items in FitnessMenu.
+    // sort consistently with the shows of a collection.
     const seasonItem = {
       id: `${source}:${localId}`,
       localId: String(localId),

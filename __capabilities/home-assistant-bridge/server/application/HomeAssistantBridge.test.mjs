@@ -179,7 +179,7 @@ describe('HomeAssistantBridge.fireTrigger', () => {
 });
 
 describe('HomeAssistantBridge.translateTriggerEvent', () => {
-  const fired = (extra = {}) => ({ topic: 'trigger:livingroom:nfc', location: 'livingroom', modality: 'nfc', value: '04a1', action: 'play', target: 'livingroom-tv', dispatchId: 'd1', ok: true, type: 'trigger.fired', ...extra });
+  const fired = (extra = {}) => ({ topic: 'trigger:livingroom:nfc', location: 'livingroom', modality: 'nfc', value: '04a1', action: 'play', target: 'livingroom-tv', dispatchId: 'd1', ok: true, receipt: 'accepted', effect: 'succeeded', type: 'trigger.fired', ...extra });
 
   it('returns the trigger message for an exposed outbound trigger, matching the canonical nfc uid', async () => {
     const { bridge } = make();

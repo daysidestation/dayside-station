@@ -11,77 +11,93 @@ A single `GET /api/v1/trigger/<location>/<type>/<value>` produces **two parallel
 | Path | Mechanism | Audience |
 |------|-----------|----------|
 | **Direct dispatch** | `actionHandlers[intent.action]` runs server-side (calls `wakeAndLoadService`, `haGateway`, or `deviceService`) | The configured `target` device (TV, kitchen display, light, etc.) |
-| **Event broadcast** | WebSocket message published on topic `trigger:<location>:<modality>` with `type: 'trigger.fired'` | Anyone subscribed — typically a screen-framework display |
+| **Event broadcast** | WebSocket message published on topic `trigger:<location>:<modality>` with `type: 'trigger.fired'`, once the dispatch has an outcome | Anyone subscribed — typically a screen-framework display |
 
 The direct dispatch is what the user *intended* (play this video; activate this scene). The broadcast is an open hook for *observers* — a dashboard that wants to flash a toast, a kiosk that wants to surface a PIP, an analytics sink, etc. Observers don't need any new server code; they just declare a `subscriptions:` block in their screen YAML.
 
 ---
 
-## Event Lifecycle
+## Receipt, observation and effect
 
-```
-ESP32/scanner          backend                                    WebSocket             screen-framework
-─────────────          ────────────────────────────────           ─────────             ────────────────
-GET /trigger/X/Y/Z ─→  triggerRouter
-                        │
-                        ▼
-                       TriggerDispatchService.handleTrigger()
-                        │
-                        ├─ lookup config[location]  ──→ 404 LOCATION_NOT_FOUND
-                        ├─ check auth_token         ──→ 401 AUTH_FAILED
-                        ├─ lookup entries[value]    ──→ 404 TRIGGER_NOT_REGISTERED
-                        │                                          │
-                        │                                  (also broadcasts
-                        │                                   unregistered fires
-                        │                                   so observers know
-                        │                                   a tag was seen)
-                        ▼
-                       resolveIntent(locationConfig, valueEntry, contentIdResolver)
-                        │   merges defaults+overrides, expands {plex: 12345} shorthand
-                        ▼
-                       dispatchAction(intent, deps)              broadcast({
-                        │                                          topic: 'trigger:X:Y',
-                        ├─ play/queue → wakeAndLoadService          type: 'trigger.fired',
-                        ├─ open       → device.loadContent          location, modality, value,
-                        ├─ scene      → haGateway.callService       action, target,
-                        └─ ha-service → haGateway.callService       dispatchId, ok
-                                                                  })           │
-                                                                               ▼
-                                                                       useScreenSubscriptions
-                                                                        matches topic, checks
-                                                                        on.event === 'trigger.fired',
-                                                                        resolves response.overlay
-                                                                        from widget registry,
-                                                                        calls showOverlay(...)
-```
+A trigger has four separate facts. Do not read one as another.
 
-The two paths run **independently**. A failed dispatch (e.g. HA down) still broadcasts an event with `ok: false, error: '...'` so observers can show a failure toast.
+| Fact | Where it shows | What it means |
+|---|---|---|
+| Accepted dispatch | The HTTP answer, and `receipt: 'accepted'` | The request passed every check and went to its handler |
+| Observation | A `trigger.fired` broadcast exists | Someone tapped, scanned or spoke; nothing may have happened |
+| Effect confirmed | `effect: 'succeeded'` | The handler answered that it worked |
+| Failure | `ok: false` with a `code` | The request was refused (`receipt: 'rejected'`) or the effect failed (`effect: 'failed'`) |
 
----
+`effect: 'unconfirmed'` means the work was sent and nobody answered: a screen command, or an optimistic content load
+whose fallback still runs in the background. `effect: 'none'` means nothing was attempted.
+
+The HTTP answer is the caller's receipt and differs from the broadcast in one case. On a fixed reader, a handler that
+answers with a failure still gives HTTP 200 and `ok: true`, with the handler's answer in `dispatch`, so the reader can
+show its retry instruction. The broadcast for the same tap says `ok: false, effect: 'failed'`.
+
+## Branches
+
+`TriggerDispatchService.handleEvent` takes one branch per event. Each writes at most one broadcast.
+
+| Branch | HTTP | Broadcast | `ok` | `receipt` | `effect` | `code` | Other fields |
+|---|---|---|---|---|---|---|---|
+| Same `scan_id` sent again | the first answer, `duplicate: true` | none | | | | | |
+| Unknown modality | 400 `UNKNOWN_MODALITY` | none | | | | | |
+| Unknown location | 404 `LOCATION_NOT_FOUND` | none | | | | | |
+| Wrong token | 401 `AUTH_FAILED` | none | | | | | |
+| Repeat within 30 s | 200, `debounced: true` | none | | | | | |
+| Refused by the gatekeeper | 403 `AUTHORIZE_DENIED` | none | | | | | |
+| Assignment changed under a pinned phone tap | `STALE_REVISION` | none | | | | | |
+| Resolver threw | 400 `INVALID_INTENT` or `UNKNOWN_MODALITY` | yes | false | rejected | none | same as HTTP | |
+| Not registered | 404 `TRIGGER_NOT_REGISTERED` | yes | false | rejected | none | same as HTTP | `registered: false` |
+| Condition or phone lock not met | `CONDITION_NOT_MET`, `UNLOCK_REQUIRED`, `CONFIRMATION_REQUIRED` | yes | false | rejected | none | same as HTTP | `registered: true` |
+| Action nothing can run | 400 `UNKNOWN_ACTION` or `INVALID_INTENT` | yes | false | rejected | none | same as HTTP | `registered: true` |
+| Dry run | 200, `dryRun: true` | yes | true | accepted | none | | `dryRun: true`, `action`, `target` |
+| Handler answered success | 200 | yes | true | accepted | succeeded | | `action`, `target` |
+| Handler gave no verdict | 200 | yes | true | accepted | unconfirmed | | `action`, `target` |
+| Handler answered failure | 200 on a fixed reader, `DISPATCH_FAILED` for a phone tap | yes | false | accepted | failed | `DISPATCH_FAILED` | `action`, `target` |
+| Handler threw | 502 `DISPATCH_FAILED` or 400 `UNKNOWN_ACTION` | yes | false | accepted | failed | same as HTTP | `action`, `target` |
+
+The branches with no broadcast are deliberate. The refused ones carry input nobody vouched for, and the repeats would
+open an overlay twice for one tap. All of them are in the log ([Observability](./observability.md)).
 
 ## Broadcast Payload
 
-Every trigger emits exactly one WS message. Topic and payload:
-
 ```js
 {
-  topic: 'trigger:livingroom:nfc',  // routing key — screens subscribe by this name
-  type: 'trigger.fired',            // event kind — screens filter by this
+  topic: 'trigger:livingroom:nfc',  // routing key: screens subscribe by this name
+  type: 'trigger.fired',            // event kind: screens filter by this
   location: 'livingroom',
-  modality: 'nfc',                  // 'nfc' | 'barcode' | 'voice' | future...
-  value: '04a1b2c3d4',              // lowercased tag UID / barcode / keyword
-  action: 'play',                   // resolved action (omitted on registry-miss)
-  target: 'livingroom-tv',          // resolved target (omitted on registry-miss)
-  dispatchId: '…uuid…',             // matches HTTP response + downstream logs
-  ok: true,                         // true on success, false on dispatch failure
-  // ok: false branch adds: error: '<message>'
-  // dryRun branch adds:    dryRun: true
+  modality: 'nfc',                  // 'nfc' | 'state' | 'barcode' | 'voice' | 'phone'
+  value: '04a1b2c3d4',              // canonical tag UID / barcode / keyword
+  action: 'play',                   // resolved action (absent when rejected)
+  target: 'livingroom-tv',          // resolved target (absent when rejected)
+  dispatchId: '…uuid…',             // matches the HTTP response and the logs
+  ok: true,                         // always present
+  receipt: 'accepted',              // always present: accepted | rejected
+  effect: 'succeeded',              // always present: succeeded | failed | unconfirmed | none
+  // code: 'DISPATCH_FAILED'        // when ok is false
+  // transport: 'phone'             // when the ingress names one (phone, home-assistant)
+  // registered, dryRun             // see the table above
+  // phoneOutcome: {status, reason} // phone modality only
 }
 ```
 
-Two field names overlap deliberately:
-- `modality` is the **trigger source** (`nfc` is the modality of the reader).
-- `type` is the **event kind** at the WS bus level (`trigger.fired`). Subscribers filter messages by `data.type === 'trigger.fired'`.
+- `modality` is the **trigger source**; `type` is the **event kind** on the bus.
+- `code` comes from the list in the table. An exception message never reaches the broadcast: it can hold an address or
+  a credential, and every subscriber sees it. The message is in the `trigger.fired` log line with the same `dispatchId`.
+- The broadcast names the transport and never the person.
+- Naming a tag sends a second kind, `type: 'trigger.note_set'`, on the same topic with `value` and `note`. It is not a
+  tap and has no outcome fields.
+
+## Subscribers
+
+| Subscriber | Acts on | Reads the outcome? |
+|---|---|---|
+| Screen Host (`useScreenSubscriptions.js`) | The topics in the screen's `subscriptions:` block | No. It opens the overlay for a failure too, and passes the payload to the widget, which decides |
+| Home Assistant bridge (`HomeAssistantBridge.translateTriggerEvent`) | Exposed outbound triggers | Yes. It forwards only `ok: true` with `effect: 'succeeded'`, no dry run, and not its own press (`transport: 'home-assistant'`) |
+
+Two screens on one topic open two overlays for one dispatch. Neither dispatches again.
 
 ---
 
@@ -104,7 +120,7 @@ subscriptions:
 
 When the message arrives, the handler:
 1. Matches on `data.topic === 'trigger:livingroom:nfc'`
-2. Filters by `data.event === 'trigger.fired'` (or fall through if no filter)
+2. Compares `on.event` with the event name: the first of `data.event`, `data.data.event` and `data.type` that is set. A trigger broadcast has only `type`. With no `on.event`, every message on the topic opens the overlay, `trigger.note_set` included
 3. Resolves `response.overlay` from the widget registry
 4. Calls `showOverlay(Component, data, { mode, priority, timeout })` — the **full event payload** lands in the component's props, so it can render `data.action`, `data.target`, `data.value`, etc.
 
@@ -148,7 +164,7 @@ subscriptions:
       timeout: 4000
 ```
 
-The toast widget receives the full event payload, so it can render `Now playing ${data.value} on ${data.target}` or look up the human-readable title from a content cache.
+The toast widget receives the full event payload. It should say "Now playing" only for `effect: 'succeeded'`; otherwise it can render `${data.value}` with `data.code`, or look up the human-readable title from a content cache.
 
 ### 3. PIP camera pops up when a "doorbell" NFC is tapped at the front door
 
@@ -186,7 +202,7 @@ subscriptions:
       inactivity: 30
 ```
 
-Tap the front-door tag → HA fires the welcome scene **and** the living-room TV PIPs the front-door camera for 30s. One trigger, two effects.
+Tap the front-door tag → HA is asked to run the welcome scene **and** the living-room TV PIPs the front-door camera for 30s. One trigger, two effects.
 
 ### 4. Voice routes to the Player overlay
 
@@ -231,17 +247,16 @@ These are the side effects of the **direct dispatch** path (independent of any s
 
 ---
 
-## Failure Modes (and how observers see them)
+## What an observer sees when something goes wrong
 
-| HTTP code | Broadcast emitted? | Observer sees |
-|-----------|-------------------|----------------|
-| 404 LOCATION_NOT_FOUND | No | Nothing — the location isn't on the registry, so there's no topic to broadcast to |
-| 404 TRIGGER_NOT_REGISTERED | **Yes** (`registered: false, error: 'trigger-not-registered'`) | A toast like "Unknown tag 04xxxx tapped at livingroom" — useful for onboarding |
-| 401 AUTH_FAILED | No | Nothing |
-| 400 INVALID_INTENT | **Yes** (`ok: false, error: '<msg>'`) | A failure toast |
-| 502 DISPATCH_FAILED | **Yes** (`ok: false, error: '<msg>'`) | A failure toast — useful when the TV is unreachable |
+| Case | Observer sees |
+|---|---|
+| Unknown location, wrong token, refused by the gatekeeper, repeat | Nothing |
+| Unknown tag | `registered: false, code: 'TRIGGER_NOT_REGISTERED'`: useful when adding tags |
+| TV unreachable, service refused | `effect: 'failed', code: 'DISPATCH_FAILED'` |
+| Screen command, optimistic load | `effect: 'unconfirmed'`: do not announce a success |
 
-Subscribed dashboards become a free observability surface for the trigger system — a tag tapped and registered always shows up on the dashboard whether the dispatch succeeded or not.
+The bus has no replay. A screen that was off when the tag was tapped never hears it.
 
 ---
 
