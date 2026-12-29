@@ -94,8 +94,8 @@ Sunday asks only Scripture), then the keep-list on a keeping tier, then the
 plain school-day verdict. The live keep-lists come from `liveCalendar.policy`,
 so a calendar save in the teacher console reaches the services without a
 restart. A service must never ask the household calendar alone
-(`scheduleVerdict`): that is false on every day off, and on 2026-11-25 it made
-Gratitude refuse every recording on a stay-home day the board was asking for it.
+(`scheduleVerdict`): that is false on every day off, so a kept program would
+refuse work on a day the board is asking for it.
 
 ## Date-bound units and placeholders
 
@@ -181,7 +181,7 @@ a default. A learner without weekend scripture keeps the old rest-day sheet:
 nothing owed, every optional lesson printed with its code. So does an `away`
 weekend, which asks for nothing.
 
-**Saturday catch-up** (2026-11-14). The one exception: on Saturday, once the
+**Saturday catch-up.** The one exception: on Saturday, once the
 weekend item is settled (served, or excused by a hold; a faulted one is not
 settled), a required daily program the learner missed on a school weekday this
 week is offered again: optional, never owed. A weekday is missed when the
@@ -196,7 +196,8 @@ section carries `backfill: {missedDays}` and `catchUp: true`.
   (`story-read`), the book log and printed activities (Saturday work lands in
   their own dated logs). Out: the after-school debrief (launching it writes
   Saturday's debrief, which no week owes or pays), the piano course (a lesson is
-  not a passed challenge, so `piano-practice` does not count it), and surface
+  not a passed challenge, so `piano-practice` does not count it), guided lessons,
+  Gratitude, and surface
   launchers (their evidence is the dispatch, not the work). A past weekday's
   curriculum verdict is settled, so a late lesson changes nothing, unless
   [makeup](./makeup-work.md) is on, in which case Saturday work in a missed
@@ -228,7 +229,7 @@ section carries `backfill: {missedDays}` and `catchUp: true`.
   `except` span, can still read as missed against today's plan.
 - **Where the child sees it.** The printed card's rail names the days
   (`Catch-up · Mon, Wed`). The status board draws nothing for it (no outlined
-  discs, no "Catch-up" line, removed 2026-11-21): optional work needs no
+  discs, no "Catch-up" line): optional work needs no
   signal; a child who wants it scans their card. Missed days this week are
   listed in the term popup instead (see [Makeup work](./makeup-work.md)).
 
@@ -243,7 +244,6 @@ off still serves.
 **Previewing a coming day.** `GET .../agenda/preview?studyDay=` for a day after
 today never borrows today's program results: a replayable launcher is asked
 about that day, any other keeps its live next lesson with nothing marked done.
-(Before 2026-11-11 a debrief finished today showed as Saturday's "done".)
 
 ## Coins and gems
 

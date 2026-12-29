@@ -11,9 +11,9 @@
 | Legal six-face physical-cube import | `physicalCube.mjs` |
 | Shared turn/goal/diagram logic | `__capabilities/gaming/portable/rulesets/rubiks-cube/` |
 | Bounded full-cube recovery adapter | `__app_modules/learning/school/server/adapters/rubiksCube/` |
-| Learner API and program UI | `rubiksCube.mjs` router and `frontend/.../RubiksCubeProgram.jsx` |
+| Learner API and program UI | `__app_modules/learning/school/server/api/rubiksCube.mjs` and `__app_modules/learning/school/browser/Programs/RubiksCube/RubiksCubeProgram.jsx` |
 
-The catalogue YAML is the reviewed source for unit order, learner-facing copy, demonstrations, staged goals, and strategy checks. `courseCatalog.mjs` only validates and hydrates it, derives deterministic fixed-practice states, and removes answers/recovery moves from learner responses.
+`courseSource.mjs` is the reviewed source for unit order, learner-facing copy, demonstrations, staged goals, and strategy checks. `courseCatalog.mjs` only validates and hydrates it, derives deterministic fixed-practice states, and removes answers/recovery moves from learner responses.
 
 ## Current physical-cube process
 
@@ -27,9 +27,9 @@ The temporary route generator is `RubiksPacketPlanner`. It is engine-verified, b
 
 Packets must be rendered through the normal `school.document-source/v1 → publish → issue → YAML artifact → current-engine replay` lifecycle, never a Rubik-specific PDF renderer. Cube SVGs use a colour letter plus only 5/10/15/20/25% grayscale fills—no hatching or texture.
 
-A worksheet companion is **one issued opaque token with two entry paths**: the normal School action card carries its QR payload and, immediately below it, the same token’s six-digit panel alias. Scanning the QR or typing the digits must resolve the identical token and emit the identical `school.rubiks.packet-companion.open` event. A worksheet may not invent either value.
+A worksheet companion is **one issued opaque token with two entry paths**: the normal School action card carries its QR payload and, immediately below it, the same token’s six-digit panel alias. Scanning the QR or typing the digits must resolve the identical token and emit the identical event. A worksheet may not invent either value.
 
-The shared token model currently permits panel aliases only for `subject_next`. Before printable Rubik packets are enabled, add a dedicated packet token class, shared scan/keypad resolution, daily alias rotation, and frozen artifact issuance. The original QR may remain usable for its token lifetime; a new day receives a new companion action card rather than mutating an already-issued PDF.
+None of this is built yet. The shared token model permits panel aliases for `subject_next`, `worksheet_companion`, `agenda_print` and `makeup_print` only. Before printable Rubik packets are enabled, add a dedicated packet token class, shared scan/keypad resolution, daily alias rotation, and frozen artifact issuance. The original QR may remain usable for its token lifetime; a new day receives a new companion action card rather than mutating an already-issued PDF.
 
 ## Assignment and access
 
@@ -48,4 +48,4 @@ The course has seven ordered units: cube language, white cross, white corners, m
 
 The server is authoritative for move revision, current cube state, completion, hint count, quiz scoring, physical imports, packet contents, and packet verification. The client may animate a submitted move, but it reconciles to the returned cube projection.
 
-`beginner-v1` is now revision 3. This intentionally resets earlier saved course progress because the packet workflow changes what an activity means. The course is **not enrollment-ready for paper-first use** until the beginner-method planner and standard print/token integration described above are complete.
+`beginner-v1` is at revision 3. Saved progress from any other revision is reset, because an activity can mean something different between revisions. The course is **not enrollment-ready for paper-first use** until the beginner-method planner and standard print/token integration described above are complete.

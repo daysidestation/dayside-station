@@ -15,7 +15,7 @@ This establishes a durable transport option, not merely a visual test. It is the
 offline fallback when the calculator is away from the relay, and may be the
 simplest normal handoff for a supervised quiz.
 
-## Constraints that are now settled
+## Constraints that are settled
 
 - The physical display supports a **Version 1, EC-M** QR (21×21 modules) at **2×**
   scale: 42×42 pixels.
@@ -26,7 +26,7 @@ simplest normal handoff for a supervised quiz.
   install packs or modify the calculator. The direct ESP link relay owns that
   bidirectional job.
 
-The production `SCQR` runtime is now source-complete and builds its payload,
+The production `SCQR` runtime builds its payload,
 Reed–Solomon codewords, and pixels on the calculator. It uses a fixed **Version
 5, EC-M, mask 0** profile: 37×37 modules plus a four-module quiet zone occupy
 45×45 pixels. That fits every v0 compact result (up to 48 ordered choices and
@@ -139,7 +139,7 @@ one LCD pixel per module must be verified before adopting it operationally.
 
 For the proven static fixture, build with `tools/build-qr-demo.mjs`, run
 `Asm(QRDEMO)`, and scan the display. For the production path, the release build
-installs both transfer groups from the complete ten-program client release. Complete an assessment;
+installs `SCQR` as part of the default v1 bundle. Complete an assessment;
 after its exact result is committed to `DSQ`, the shell opens the durable
 Result view. F1 invokes `SCQR`, which reads the newest record and renders it
 without changing or acknowledging the queue. Its rail is F1 `MARK` and F5

@@ -7,7 +7,8 @@
 One per curriculum, at `content/school/{subject}/{work}/work.yml`.
 
 This is the file the code reads to understand a work it has never seen, without
-special-casing it. Validator: `2_domains/school/curriculum/workValidation.mjs`.
+special-casing it. Validator:
+`__app_modules/learning/school/server/domain/curriculum/workValidation.mjs`.
 
 | the question | the field |
 |---|---|
@@ -64,12 +65,35 @@ printables:                  # omit when nothing is printed
     scan: omr                # omr | none
 ```
 
+### Optional blocks
+
+| field | rule |
+|---|---|
+| `modules[]` | only when `shape: modules`; each needs a unique `module` slug and a `title`; may add `short_title`, `number`, `media` |
+| `progression` | `mode` is `sequential`, `module_blocks` or `dated_modules`; `module_order` and `lesson_order` are `fixed` or `shuffle_once` |
+| `progression.one_active_module` | must be `true` for `module_blocks`, forbidden for `dated_modules` |
+| `modules[].opensOn` / `closesOn` | required `YYYY-MM-DD` for `dated_modules`, forbidden otherwise; windows may not overlap |
+| `source` | needs `title`, `publisher` and `isbn` |
+| `quiz_root`, `profiles` | a bank id path; an object |
+
+### `school.course/v2`
+
+A course package uses the same fields with `schema: school.course/v2`, in
+`_index.yml`, `index.yml` or `course.yml` at the course root. The validator then differs:
+
+- `poster: poster.jpg` is required, and `medium` may also be `ebook`.
+- An `omr` gate needs no `printables` entry, because each lesson holds its own.
+- `medium` needs no `material` block.
+- `source` needs only a `title`, and `sources[]` may list several books.
+
+See [content layout](./content-layout.md) for the package's files.
+
 ## The four shapes, each with a live example
 
 | shape | example | what it means |
 |---|---|---|
 | `modules` | `english/shakespeare-tales` | two levels — modules of items (a play of chapters, a book of chapters) |
-| `flat` | `history/us-capitals` | one level — items directly |
+| `flat` | `civilization/us-capitals` | one level — items directly |
 | `topics` | `math/algebra` | banks grouped by topic, no media, no order, nothing sequenced |
 | `package` | `scripture/bom` | a generated body with its own internal shape |
 
@@ -113,7 +137,3 @@ work    Shakespeare Tales   this file
 module  one play            a Plex album
 item    one chapter         a Plex track + its quiz
 ```
-
-Renaming the code's `unit` to `item` so `unit` could mean this level is a live
-option — it touches `unitId`, `unitValidation`, `listUnits`, the `units/`
-directories and the `unit:` binding inside 4,620 banks.
