@@ -596,13 +596,17 @@ it('describes the actions in the policy count separately from older grants and p
   expect(gives.queryByText('Named directly')).toBeNull();
   expect(gives.getByText('*', { selector: '.access-through__value .access__id' })).toBeTruthy();
   expect(gives.getByText(/a person’s own records/)).toBeTruthy();
-  expect(gives.getByText(/Not declared by any contract now/).textContent).toContain('archive.read');
-  expect(gives.getByText(/Not declared by any contract now/).textContent).toContain('archive.write');
+  expect(gives.getByText(/Not in the action list/).textContent).toContain('archive.read');
+  expect(gives.getByText(/Not in the action list/).textContent).toContain('archive.write');
   expect(gives.getByText('A role alone isn’t enough. Each action can have other requirements.')).toBeTruthy();
   expect(gives.getByRole('link', { name: 'nfc.tags.map' })).toBeTruthy();
   expect(gives.getByRole('link', { name: 'nfc.tags.read' })).toBeTruthy();
   const extra = gives.getByRole('link', { name: 'nfc.tags.remove' });
   expect(extra.closest('p').textContent).toContain('Separate grants outside this role’s definition');
+  // The action list below has the same groups: this answer to why waits folded.
+  const why = gives.getByText('Why this role gives each action').closest('details');
+  expect(why.open).toBe(false);
+  expect(why.contains(extra)).toBe(true);
   expect(new URL(extra.href).searchParams.get('permission')).toBe('nfc.tags.remove');
   expect(screen.getAllByText(/^built in$/i)).toHaveLength(1);
   expect(screen.getByText(/Nothing is stored for it/)).toBeTruthy();

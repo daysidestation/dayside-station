@@ -50,7 +50,7 @@ export const areaLevel = act => (act ? AREA_LEVEL.use : AREA_LEVEL.look);
 export const WORD = {
   callList: 'Call list', notCovered: 'Not covered', oldChecks: 'the old checks',
   inForce: 'in force today',
-  setInCode: 'Set in code', comesWithPlace: 'comes with the place',
+  setInCode: 'Set in code', comesWithPlace: 'from their place in the household',
 };
 /** What a role or setting in the saved policy does now, while the older checks still answer. Where the mode is not known, only what is sure. */
 export const savedNow = mode => [{ warn: 'Warnings count it now.', off: 'It is not used while the station is in Off.' }[mode], 'It is enforced only when Enforce is on.'].filter(Boolean).join(' ');
@@ -758,7 +758,7 @@ export const WHO = {
   // The top rows of the tree are groups, as on the Permissions page: the same word for the same row.
   inGroups: (count, groups) => `${counted(count, 'permission')} in ${counted(groups, 'group')}`,
   match: (count, of, what) => `${count.toLocaleString()} of ${of.toLocaleString()} ${what} match`,
-  undeclared: 'Not declared by any contract now:',
+  undeclared: 'Not in the action list:',
 };
 
 const WOULD_REFUSE = 'What Enforce would refuse';
@@ -996,6 +996,7 @@ export const ACTIONS = {
   gives: (count, total) => count == null ? 'Action count unavailable' : `Gives ${count.toLocaleString()} of ${total.toLocaleString()} actions`,
   listed: count => counted(count, 'action') + ' listed',
   byName: 'By name', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
+  why: 'Why this role gives each action',
   otherGrants: 'Separate grants outside this role’s definition', matchingLater: 'including future matching actions',
   roleCounts: 'Role counts include separate grants.',
   definitionCount: 'The Actions column counts what the role definition gives.',

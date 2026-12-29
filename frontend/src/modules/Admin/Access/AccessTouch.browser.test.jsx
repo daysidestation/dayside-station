@@ -1735,11 +1735,27 @@ it('Actions fits a read-only built-in role at 320 px', async () => {
   } finally { await page.close(); }
 }, 60000);
 
+// Beside the action list, why a role gives each action waits folded.
+const openWhy = page => page.getByText('Why this role gives each action').click();
+
+it.each([1440, 390])('Actions layout reaches the action list of a role without a second list of groups at %i px', async width => {
+  const page = await open('/role/tutor', width, false, 'wideRoleTree', true);
+  try {
+    const fold = page.locator('.access__group--why');
+    await fold.waitFor();
+    expect(await page.locator('.access-tree--given').isVisible()).toBe(false);
+    expect((await fold.locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await openWhy(page);
+    expect(await page.locator('.access-tree--given').isVisible()).toBe(true);
+  } finally { await page.close(); }
+}, 60000);
+
 it('Actions layout keeps the role filter beside its controls with many services at 900 px', async () => {
   const page = await open('/role/tutor', 900, false, 'wideRoleTree', true);
   try {
     for (const picker of [false, true]) {
       if (picker) await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      if (!picker) await openWhy(page);
       const tree = page.locator(picker ? '.access-tree--pick' : '.access-tree--given');
       const filter = tree.getByRole('searchbox', { name: 'Filter actions' });
       await filter.waitFor();
@@ -1844,6 +1860,7 @@ it.each([1440, 900, 390])('Actions role preview shows complete names and a separ
   try {
     for (const picker of [false, true]) {
       if (picker) await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      if (!picker) await openWhy(page);
       const tree = page.locator(picker ? '.access-tree--pick' : '.access-tree--given');
       const group = tree.getByRole('button', { name: /^Shared services/ });
       const filter = tree.getByRole('searchbox', { name: 'Filter actions' });
@@ -1905,6 +1922,7 @@ it.each([1440, 900, 390])('Actions role preview keeps the last keyboard entry ab
 it.each([1440, 320])('Actions layout aligns the role tree filter and keeps parent links tappable at %i px', async width => {
   const page = await open('/role/tutor', width, false, 'roleTree', true);
   try {
+    await openWhy(page);
     const tree = page.locator('.access-tree--given');
     const filter = tree.getByRole('searchbox', { name: 'Filter actions' });
     await filter.waitFor();

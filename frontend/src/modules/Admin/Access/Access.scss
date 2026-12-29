@@ -180,6 +180,8 @@
   > summary { list-style: none; }
   > summary::-webkit-details-marker { display: none; }
 }
+.access__group.access__group--why { border-top: 0; }
+.access__group--why > summary { min-height: 44px; align-items: center; padding: 0; color: var(--ds-text-mid); }
 
 // ---- One arrow for everything that opens in place -------------------------------
 // The thin chevron of the permission tree, 18px before the words it belongs to, turned down when open.
