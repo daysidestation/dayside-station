@@ -10,6 +10,9 @@ import { Presentation } from '../../../../__capabilities/screen-host/browser/run
 import { createScope } from '../../../../__capabilities/screen-host/portable/runtime/scope.mjs';
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
+const draftStore = vi.hoisted(() => ({
+  recording: true, remove: vi.fn(), read: vi.fn(async () => []),
+}));
 const uploaderCalls = vi.hoisted(() => ({ weeks: [] }));
 
 vi.mock('@/lib/api.mjs', () => ({
@@ -34,14 +37,14 @@ vi.mock("./hooks/useChunkUploader.js", () => ({
 
 vi.mock("./hooks/useAudioRecorder.js", () => ({
   useAudioRecorder: () => ({
-    isRecording: true, duration: 12, micLevelRef: { current: 0.4 }, silenceWarning: false,
+    isRecording: draftStore.recording, duration: 12, micLevelRef: { current: 0.4 }, silenceWarning: false,
     error: null, startRecording: () => {}, stopRecording: () => {},
     firstAudibleFrameSeen: true, disconnected: false, reconnect: async () => true,
   }),
 }));
 
 vi.mock("./hooks/chunkDb.js", () => ({
-  deleteSession: async () => {}, listSessions: async () => [], getChunksForSession: async () => [],
+  deleteSession: draftStore.remove, listSessions: async () => [], getChunksForSession: draftStore.read,
 }));
 
 const WeeklyReview = (await import("./widget.mjs")).default;
@@ -99,6 +102,9 @@ const expectWindow = (range) => waitFor(() => expect(viewedWindow()).toBe(range)
 
 describe('WeeklyReview — multi-week paging', () => {
   beforeEach(() => {
+    draftStore.recording = true;
+    draftStore.remove.mockClear();
+    draftStore.read.mockClear();
     uploaderCalls.weeks = [];
     api.call.mockReset();
     api.call.mockImplementation(async (url) => {
@@ -131,6 +137,35 @@ describe('WeeklyReview — multi-week paging', () => {
     await waitFor(() => expect(document.querySelector('.weekly-review-grid--loading')).toBeNull());
     return utils;
   };
+
+  it('uploads only the local tail of a server draft before finalizing and deleting it', async () => {
+    const sessionId = 'prior-review';
+    const tail = Promise.withResolvers();
+    draftStore.recording = false;
+    draftStore.read.mockResolvedValueOnce([
+      { sessionId, seq:0, uploaded:true, blob:new Blob(['first']) },
+      { sessionId, seq:1, uploaded:false, blob:new Blob(['tail']) },
+    ]);
+    const fallback = api.call.getMockImplementation();
+    const finalize = vi.fn(async () => ({ok:true}));
+    const upload = vi.fn(() => tail.promise);
+    api.call.mockImplementation((url, body) => {
+      if (url.includes('/recording/drafts')) return { drafts:[{sessionId, seq:0, totalBytes:15000}] };
+      if (url.endsWith('/recording/chunk')) return upload(body);
+      if (url.endsWith('/recording/finalize')) return finalize(body);
+      return fallback(url);
+    });
+    renderReview();
+    const button = await screen.findByText('Finalize Previous');
+    await act(async () => button.click());
+    expect(draftStore.read).toHaveBeenCalledExactlyOnceWith(sessionId);
+    expect(upload).toHaveBeenCalledExactlyOnceWith({sessionId, week:NEWEST, seq:1, chunkBase64:btoa('tail')});
+    expect(finalize).not.toHaveBeenCalled();
+    expect(draftStore.remove).not.toHaveBeenCalled();
+    await act(async () => tail.resolve({ok:true, totalBytes:30000}));
+    expect(finalize).toHaveBeenCalledExactlyOnceWith({sessionId, week:NEWEST, duration:10});
+    expect(draftStore.remove).toHaveBeenCalledExactlyOnceWith(sessionId);
+  });
 
   it('shows progress and exits once after the scoped save', async () => {
     const final = Promise.withResolvers();

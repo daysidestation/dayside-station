@@ -518,7 +518,7 @@ export default function WeeklyReview() {
           logger.info('recording.resume-candidate.server', serverDraft);
           dispatchModal({
             type: 'OPEN', modal: 'resumeDraft',
-            payload: { sessionId: serverDraft.sessionId, source: 'server', totalBytes: serverDraft.totalBytes, lastSavedAt: serverDraft.updatedAt },
+            payload: { sessionId: serverDraft.sessionId, source: 'server', seq: serverDraft.seq, totalBytes: serverDraft.totalBytes, lastSavedAt: serverDraft.updatedAt },
           });
           return;
         }
@@ -550,31 +550,33 @@ export default function WeeklyReview() {
     dispatchModal({ type: 'CLOSE' });
     try {
       logger.info('recording.resume.finalize', { sessionId: draft.sessionId, source: draft.source });
-      if (draft.source === 'local') {
-        const rows = await getChunksForSession(draft.sessionId);
-        for (const row of rows) {
-          if (row.uploaded) continue;
-          const buf = await row.blob.arrayBuffer();
-          const bytes = new Uint8Array(buf);
-          let bin = '';
-          const CHUNK = 0x8000;
-          for (let i = 0; i < bytes.length; i += CHUNK) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
-          const chunkBase64 = btoa(bin);
-          // Retry with backoff: 500ms, 1s, 2s
-          let lastErr = null;
-          for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-              await DaysideAPI('/api/v1/weekly-review/recording/chunk', { sessionId: draft.sessionId, seq: row.seq, week: recordingWeek, chunkBase64 }, 'POST');
-              lastErr = null;
-              break;
-            } catch (err) {
-              lastErr = err;
-              logger.warn('recording.resume.chunk-retry', { seq: row.seq, attempt, error: err.message });
-              if (attempt < 2) await new Promise(r => setTimeout(r, 500 * (1 << attempt)));
-            }
+      // A server draft can be a prefix of the local session after an interrupted flush.
+      let totalBytes = draft.totalBytes ?? 0;
+      const rows = await getChunksForSession(draft.sessionId);
+      for (const row of rows) {
+        if (row.uploaded || row.seq <= draft.seq) continue;
+        const buf = await row.blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        const CHUNK = 0x8000;
+        for (let i = 0; i < bytes.length; i += CHUNK) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+        const chunkBase64 = btoa(bin);
+        // Retry with backoff: 500ms, 1s, 2s
+        let lastErr = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const ack = await DaysideAPI('/api/v1/weekly-review/recording/chunk', { sessionId: draft.sessionId, seq: row.seq, week: recordingWeek, chunkBase64 }, 'POST');
+            if (ack?.ok !== true) throw Error('Chunk upload unconfirmed');
+            totalBytes = ack.totalBytes ?? (totalBytes + bytes.length);
+            lastErr = null;
+            break;
+          } catch (err) {
+            lastErr = err;
+            logger.warn('recording.resume.chunk-retry', { seq: row.seq, attempt, error: err.message });
+            if (attempt < 2) await new Promise(r => setTimeout(r, 500 * (1 << attempt)));
           }
-          if (lastErr) throw new Error(`chunk ${row.seq} failed after 3 retries: ${lastErr.message}`);
         }
+        if (lastErr) throw new Error(`chunk ${row.seq} failed after 3 retries: ${lastErr.message}`);
       }
       let estimatedDuration = 0;
       if (draft.source === 'local') {
@@ -582,7 +584,7 @@ export default function WeeklyReview() {
         estimatedDuration = (draft.chunkCount || 0) * 5;
       } else if (draft.source === 'server') {
         // Server drafts: estimate from totalBytes and typical opus bitrate ~24kbps (3000 bytes/sec)
-        estimatedDuration = Math.round((draft.totalBytes || 0) / 3000);
+        estimatedDuration = Math.round(totalBytes / 3000);
       }
       const confirmed = await DaysideAPI('/api/v1/weekly-review/recording/finalize', {
         sessionId: draft.sessionId, week: recordingWeek, duration: estimatedDuration,
