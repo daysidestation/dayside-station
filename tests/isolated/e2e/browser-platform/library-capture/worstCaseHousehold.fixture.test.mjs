@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CASES, LATENCY_MS, LONG_TITLE, PAGES, answerFor, artBody, latencyFor } from './worstCaseHousehold.fixture.mjs';
+import { CASES, LATENCY_MS, LONG_TITLE, PAGES, answerFor, artBody, latencyFor, subscribeReplies } from './worstCaseHousehold.fixture.mjs';
 import { CONDITION_SETS, CONTROLS, EXPECTED, VIEWPORTS, pagesFor } from './plan.mjs';
 
 describe('the sample household', () => {
@@ -21,6 +21,20 @@ describe('the sample household', () => {
     const conditions = { signedIn: true, playing: false };
     expect(answerFor('/api/v1/media/renamed', '', conditions)).toBeNull();
     expect(answerFor('/api/v1/media/config', '', conditions)).not.toBeNull();
+  });
+
+  it('answers a subscribe as the station does: what it knows of each screen, then that it has finished', () => {
+    const subscribe = { type: 'bus_command', action: 'subscribe', topics: ['device-state:den-tv', 'device-start:den-tv', 'device-state:kitchen'] };
+    const [replay, end, ...rest] = subscribeReplies(subscribe, { playing: true });
+    expect(replay).toMatchObject({ topic: 'device-state:den-tv', reason: 'initial', snapshot: { state: 'playing' } });
+    expect(end).toMatchObject({ type: 'device-state:replay-complete', topics: ['device-state:den-tv', 'device-state:kitchen'] });
+    expect(rest).toEqual([]);
+    // Nothing playing: no screen has reported, and the station still says it has finished.
+    expect(subscribeReplies(subscribe, { playing: false }).map((frame) => frame.type)).toEqual(['device-state:replay-complete']);
+    // Nothing to say to a subscribe that names no screen's state, or to any other message.
+    expect(subscribeReplies({ ...subscribe, topics: ['*', 'playback_state'] }, { playing: true })).toEqual([]);
+    expect(subscribeReplies({ ...subscribe, action: 'unsubscribe' }, { playing: true })).toEqual([]);
+    expect(subscribeReplies({ topic: 'playback_state' }, { playing: true })).toEqual([]);
   });
 
   it('pages a library by skip and take', () => {

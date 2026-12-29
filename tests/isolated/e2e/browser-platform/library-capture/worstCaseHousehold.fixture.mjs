@@ -7,6 +7,7 @@
 // - an item with no art, an item with no title, a 90-character title;
 // - a screen whose name equals its room ("Kitchen" in "Kitchen");
 // - a section with one item (Favourites) and one with none (today's picks).
+import { buildDeviceStateReplayComplete } from '../../../../../shared/contracts/media/envelopes.mjs';
 import { shellAnswer } from '../appShell.fixture.mjs';
 
 export const LONG_TITLE = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shores';
@@ -102,6 +103,23 @@ export function playingFrame(deviceId = 'den-tv') {
 }
 
 /**
+ * What the station sends back for one message from the page: for a subscribe
+ * that names screens' states, the last report of each screen that has one,
+ * then the message that says it has finished (`subscribeClient` in
+ * WebSocketEventBus.mjs).
+ */
+export function subscribeReplies(message, { playing }) {
+  if (message?.type !== 'bus_command' || message.action !== 'subscribe') return [];
+  const topics = (message.topics ?? []).filter((topic) => topic.startsWith('device-state:'));
+  if (!topics.length) return [];
+  const reported = playing ? topics.filter((topic) => topic === 'device-state:den-tv') : [];
+  return [
+    ...reported.map(() => ({ ...playingFrame(), reason: 'initial', ageMs: 0 })),
+    buildDeviceStateReplayComplete({ topics }),
+  ];
+}
+
+/**
  * How long each answer takes. A station does not answer at once, and a page
  * that only holds still when it does has not been measured. The order is
  * fixed so two runs meet the same sequence; `latencyFor` gives the same reads
@@ -110,7 +128,7 @@ export function playingFrame(deviceId = 'den-tv') {
 export const LATENCY_MS = Object.freeze({
   shell: 40, config: 120, screens: 180, devices: 220, carryOn: 300, list: 300, info: 260,
   suggestions: 360, history: 400, picks: 450, occasions: 500, recent: 650, other: 150, 'known-empty': 150, art: 600,
-  socket: 300, screenReport: 400, houseGoesAway: 1500,
+  socket: 300, replay: 50, screenReport: 400, houseGoesAway: 1500,
 });
 
 // The reads whose order can differ from one house, or one evening, to the next.
@@ -248,7 +266,18 @@ export async function serveHousehold(page, origin, conditions) {
   await page.routeWebSocket('**/*', async (socket) => {
     // Once this household has gone away it stays away: a second socket never opens.
     if (delivered.socketClosed) { await page.waitForEvent('close', { timeout: 0 }).catch(() => {}); return; }
-    await page.waitForSelector('[data-testid$="-view"]', { state: 'attached', timeout: 30_000 }).catch(() => {});
+    // The station answers a subscribe at once, so subscribes sent together are answered together.
+    const heard = [];
+    socket.onMessage((raw) => {
+      let message;
+      try { message = JSON.parse(raw); } catch { return; }
+      heard.push(message);
+      if (heard.length > 1) return;
+      wait(LATENCY_MS.replay).then(() => inTurn(() => {
+        for (const reply of heard.splice(0).flatMap((each) => subscribeReplies(each, conditions))) socket.send(JSON.stringify(reply));
+      })).catch(() => { /* the page has gone */ });
+    });
+    await page.waitForSelector('[data-testid$="-view"], [data-testid="fleet-loading"]', { state: 'attached', timeout: 30_000 }).catch(() => {});
     await wait(LATENCY_MS.socket);
     await inTurn(() => {});
     if (conditions.playing) {

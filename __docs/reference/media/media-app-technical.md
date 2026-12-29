@@ -4721,7 +4721,9 @@ on of poster, wide and square art; an item with no art; an item with no title;
 a 90-character title; a screen whose name equals its room; a section with one
 item (Favourites) and one with none (today's picks); eight screens. Answers
 arrive after fixed, staggered delays, pictures after 600 ms, and the live socket
-opens 300 ms after the page first draws, as it does over a network. A request
+opens 300 ms after the page first draws, as it does over a network. It answers a
+subscribe as the station does: the last report of each screen that has one, then
+`device-state:replay-complete`. A request
 the fixture has no case for gets a 404, is listed in the results and breaks
 the run (exit 2): the fixture has to be taught the new read before anything is
 measured with it.
