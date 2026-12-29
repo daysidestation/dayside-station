@@ -52,14 +52,14 @@ export function createRewardsCache(api = schoolApi, { readGates = () => api.stat
         const profile = Array.isArray(board?.rewards?.gems) && personalRewards(board.rewards, id);
         const ready = off || Boolean(profile);
         const now = Date.now();
-        const week = ready ? board.week : old?.week ?? null;
+        const week = ready ? board.week ?? null : old?.week ?? null;
         const stale = !ready || !gatesReady;
         next[id] = {
           learnerId: id, week, mode: ready ? board.mode : old?.mode ?? 'unknown',
           rewards: ready ? profile || null : old?.rewards ?? null,
           silver: ready ? number(profile?.silver) : old?.silver ?? null,
           gold: ready ? number(profile?.gold) : old?.gold ?? null,
-          rings: gatesReady && ready ? number(rings[id]?.current) : old?.week === week ? old.rings : null,
+          rings: gatesReady && ready ? number(rings[id]?.current) : week && old?.week === week ? old.rings : null,
           stale, error: stale ? { kind: 'partial-read' } : null,
           updatedAt: stale ? old?.updatedAt ?? null : now,
           lastSuccessAt: stale ? old?.lastSuccessAt ?? null : now,

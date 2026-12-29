@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createRewardsCache } from './rewardsCache.js';
-import { schoolLog } from '../schoolLog.js';
 
 const ok = data => ({ ok: true, data });
 const week = '2026-11-09';
@@ -50,4 +49,13 @@ it('coalesces concurrent reads and replays invalidation once', async () => {
   await first;
   await cache.refresh();
   expect(api.rewards).toHaveBeenCalledTimes(2);
+});
+
+it('can open a first personal snapshot without a week or a ring reading', async () => {
+  const api = fixture();
+  api.rewards.mockResolvedValue(ok({ ...board(), week: undefined }));
+  api.stateGates.mockResolvedValue({ ok: false });
+  const cache = createRewardsCache(api);
+  await cache.refresh(['one']);
+  expect(cache.getLearner('one')).toMatchObject({ week: null, silver: 24, rings: null, stale: true });
 });
