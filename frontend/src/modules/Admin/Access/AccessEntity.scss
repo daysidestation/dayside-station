@@ -70,6 +70,12 @@
   .access-through__edit, .access-through__control { flex: 1 0 100%; justify-content: flex-start; }
   .access-through__control:empty { display: none; }
   .access-through__value > .access-through__state { order: 1; flex: 1 0 100%; }
+  // How a thing stands shares the line of what it is.
+  .access-through__row:has(> .access-through__state:not(:empty)) {
+    > .access-through__label { flex: 1 1 auto; }
+    > .access-through__state { order: 1; }
+    > .access-through__value { order: 2; flex: 1 0 100%; }
+  }
 }
 // Short values stand several to a line; nothing in the form is as wide as the page.
 .access__form--role { max-width: 1040px; border-top: 0; padding-top: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 320px)); gap: 14px 24px; align-items: start; margin: 10px 0 14px;

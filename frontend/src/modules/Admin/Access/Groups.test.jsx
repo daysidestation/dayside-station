@@ -399,10 +399,10 @@ it('lets an id break after a dot only, and still reads and copies as the id', ()
   expect(link.querySelectorAll('wbr').length).toBe(2);
 });
 
-it('says one permission for a branch that holds one', () => {
+it('says one action for a branch that holds one', () => {
   resource.mockImplementation(fixtureResource(savedModel()));
   render(inAdmin(<GivenTree name="one" ids={['media.queue.read', 'school.items.read', 'school.items.write']} />));
-  expect([...document.querySelectorAll('.access-tree__figure')].map(figure => `${figure.textContent} ${figure.dataset.label}`)).toEqual(expect.arrayContaining(['1 permission', '2 permissions']));
+  expect([...document.querySelectorAll('.access-tree__figure')].map(figure => `${figure.textContent} ${figure.dataset.label}`)).toEqual(expect.arrayContaining(['1 action', '2 actions']));
 });
 
 it('leaves a button that is a link the button’s own colour', () => {

@@ -120,11 +120,14 @@ export const Standing = ({ here, children }) => (here ? <span className="access-
  * its id. `bare` leaves the id out where the row already says it. `label` is the
  * spoken name where `children` carry places to break.
  */
+/** An id that only spells the name again tells nothing more. */
+const spells = (name, id) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') === id;
+
 export function EntityLink({ kind, id, children, label, mono = true, bare = false }) {
   const name = useNameOf()(kind, id);
   const plain = children == null && kind === 'permission';
   if (children != null || !name) return <Link className={mono ? 'access__id' : undefined} to={linkTo({ kind, id })} aria-label={label ?? (plain ? id : undefined)}>{children ?? (plain ? softId(id) : id)}</Link>;
-  return <span className="access__named"><Link to={linkTo({ kind, id })}>{name}</Link>{!bare && <span className="access__id access__named-id">{id}</span>}</span>;
+  return <span className="access__named"><Link to={linkTo({ kind, id })}>{name}</Link>{!bare && !spells(name, id) && <span className="access__id access__named-id">{id}</span>}</span>;
 }
 
 /** A comma-free run of neighbour links, or the word for none. */

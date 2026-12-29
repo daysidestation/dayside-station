@@ -77,7 +77,7 @@ const COLUMNS = {
   person: [
     { key: 'place', label: INDEX.column.place, pane: true, text: facts => (facts.place ? PLACE[facts.place] ?? facts.place : null), order: facts => (PLACES.indexOf(facts.place) + 1) || 9 },
     // What everybody has stands first; what only some have ends the row, so a row without it has no hole in the middle.
-    { key: 'signIn', label: INDEX.column.signIn, text: facts => (facts.signIn ? INDEX.canSignIn : INDEX.noAccount), order: facts => (facts.signIn ? 0 : 1), needs: facts => !facts.signIn },
+    { key: 'signIn', label: INDEX.column.signIn, text: facts => (facts.signIn ? INDEX.canSignIn : INDEX.noAccount), order: facts => (facts.signIn ? 0 : 1), needs: facts => !facts.signIn, quiet: facts => facts.signIn },
     { key: 'roles', label: INDEX.column.roles, wide: true, text: facts => (facts.roleNames?.length && !(facts.roleCount > facts.roleNames.length) ? facts.roleNames.join(', ') : facts.roleCount ? INDEX.roles(facts.roleCount) : null), order: facts => -(facts.roleCount ?? 0) },
     { key: 'personal', label: INDEX.column.personal, wide: true, number: true, part: PART.getsAccess, text: facts => (facts.personal ? String(facts.personal) : null), order: facts => -(facts.personal ?? 0), needs: facts => facts.personal > 0 },
   ],
@@ -257,12 +257,12 @@ export function KindSummary({ kind, rows, href = linkTo }) {
   const { states, needs } = summaryOf(kind, rows);
   const wanting = needs.filter(([, list]) => list.length);
   const made = INDEX.made[kind];
-  return <aside className="access-about" aria-label={INDEX.summaryOf(kind)}>
+  return <aside className={`access-about access-about--${kind}`} aria-label={INDEX.summaryOf(kind)}>
     <p className="access-about__means">{INDEX.means[kind]}</p>
     {states.length > 0 && <dl className="access-about__states">{states.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString()}</dd></div>)}</dl>}
     <h2>{INDEX.attention}</h2>
     {wanting.length ? <ul className="access-about__needs">{wanting.map(([say, list]) => <li key={say(list)}>
-      <span className="access-about__who">{list.slice(0, 3).map((row, index) => <React.Fragment key={row.id}>{index > 0 && (index === list.length - 1 ? ' and ' : ', ')}
+      <span className="access-about__who">{list.slice(0, 3).map((row, index) => <React.Fragment key={row.id}>{index > 0 && <span className="access-about__sep">{index === list.length - 1 ? ' and ' : ', '}</span>}
         <Link to={href({ kind, id: row.id })}>{shownName(row)}</Link></React.Fragment>)}{list.length > 3 && INDEX.andMore(list.length - 3)}</span>
       <span className="access-about__what">{say(list)}</span>
     </li>)}</ul> : <p className="access__none">{INDEX.nothingNeeds}</p>}
