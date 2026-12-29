@@ -244,6 +244,13 @@ it('requires distinct current grants and same-origin writes, pins School materia
   await post('preview', { ref, term }, 'member').expect(403);
   await post('preview', { ref, term: { ...term, actor: 'admin' } }).expect(400);
   await post('preview', { draft, term }).expect(400);
+  const withPick = planId => ({ ref, term: { ...term, exceptions: [{
+    ...term.exceptions[0], cells: [{ planId, slotId: 'sketch', kind: 'once', input: 0 }],
+  }] } });
+  await post('preview', withPick(undefined)).expect(400);
+  await post('preview', withPick('different')).expect(400);
+  const picked = await accepted('preview', withPick('one'));
+  expect(picked.term.occurrences[1].rows[0]).toEqual({ slotId: 'sketch', selection: 0, reason: 'once' });
   const result = await accepted('preview', { ref, term, mode: 'independent' });
   expect(result.term.occurrences).toHaveLength(12);
   expect(result.term.occurrences[1]).toMatchObject({

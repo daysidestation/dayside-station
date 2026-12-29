@@ -49,10 +49,28 @@ it('holds a missed ordered lesson without replaying its elapsed calendar activit
 });
 
 it('retains a skipped carry edit for restoration and distinguishes once from carry on a pick', () => {
-  const first = { key: 'preview:2026-10-25:1', cells: [{ slotId: 'piece', kind: 'carry', input: 1 }] };
-  const second = { key: 'preview:2026-11-01:1', cells: [{ slotId: 'piece', kind: 'once', input: 0 }] };
+  const first = { key: 'preview:2026-10-25:1', cells: [{ planId: 'series', slotId: 'piece', kind: 'carry', input: 1 }] };
+  const second = { key: 'preview:2026-11-01:1', cells: [{ planId: 'series', slotId: 'piece', kind: 'once', input: 0 }] };
   const picks = skipped => forecast([plan], { ...term, exceptions: [{ ...first, skipped }, second] }, { now })
     .occurrences.slice(0, 3).map(item => item.rows[1]?.selection);
   expect(picks(true)).toEqual([undefined, 0, null]);
   expect(picks(false)).toEqual([1, 0, 1]);
+});
+
+it('rejects a reordered choice when another lesson has the same slot and alternative index', () => {
+  const plans = ['line', 'shade'].map(id => ({
+    id, activities: [{ slotId: 'drawing', config: {}, alternatives: [{ material: { owner: 'school', id, revision: '1' } }] }],
+  }));
+  const edited = { key: 'preview:2026-11-01:1', cells: [{ planId: 'shade', slotId: 'drawing', kind: 'once', input: 1 }] };
+  const preview = (...others) => forecast(plans, { ...term, exceptions: [edited, ...others] }, { now });
+  expect(preview().occurrences[1]).toMatchObject({ planId: 'shade', rows: [{ selection: 1, reason: 'once' }] });
+  const key = 'preview:2026-10-25:1';
+  for (const change of [{ move: '2026-11-02' }, { skipped: true }, { absent: true }]) {
+    expect(() => preview({ key, ...change })).toThrow(/no longer matches its lesson/);
+  }
+});
+
+it('ignores obsolete Pick fallback on previously published Next activities', () => {
+  const legacy = { id: 'scale', activities: [{ slotId: 'practice', selection: 'next', fallback: 'hold', config: {} }] };
+  expect(forecast([legacy], term, { now }).occurrences[1].rows[0]).toMatchObject({ selection: null, reason: 'exhausted' });
 });

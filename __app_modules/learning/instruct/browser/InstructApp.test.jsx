@@ -456,7 +456,10 @@ it('publishes ordered choices and previews the same term in the installed Schedu
   await click('New lesson', 'link');
   await input('Title', 'Sketching');
   await input('Instructions', 'Draw a box');
+  await input('Selection', 'pick');
+  await input('Without a pick', 'hold');
   await input('Selection', 'next');
+  expect(screen.queryByLabelText('Without a pick')).toBeNull();
   await click('Add choice');
   await input('Choice 2 instructions', 'Draw a ball');
   await click('Preview');
@@ -469,6 +472,9 @@ it('publishes ordered choices and previews the same term in the installed Schedu
   await click('Preview term');
   const table = await screen.findByRole('table', { name: 'Predicted choices' });
   expect(within(table).getAllByRole('columnheader')).toHaveLength(13);
+  const lesson = posts.find(post => post.body.expectedRevision === 0).body.draft;
+  expect(lesson.activities[0]).not.toHaveProperty('fallback');
+  expect(within(table).getByRole('button', { name: /2026-11-08.*End of sequence/ })).toBeTruthy();
   await click('2026-11-01');
   await input('Move to', '2026-11-03');
   await click('Apply to preview');
@@ -486,5 +492,8 @@ it('publishes ordered choices and previews the same term in the installed Schedu
   expect(previews).toHaveLength(4);
   expect(previews.at(-1).body.ref.revision).toBe(1);
   expect(previews.at(-1).body.term.exceptions).toHaveLength(2);
+  expect(previews.at(-1).body.term.exceptions.find(edit => edit.cells)?.cells).toEqual([
+    { planId: lesson.id, slotId: lesson.activities[0].slotId, kind: 'once', input: 1 },
+  ]);
   expect(previews.at(-1).body.term.calendar.rollover).toBe('03:00');
 }, 20000);

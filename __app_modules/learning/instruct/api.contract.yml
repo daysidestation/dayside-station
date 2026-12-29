@@ -569,8 +569,9 @@ operations:
                           items:
                             type: object
                             additionalProperties: false
-                            required: [slotId, kind]
+                            required: [planId, slotId, kind]
                             properties:
+                              planId: {type: string}
                               slotId: {type: string}
                               kind: {enum: [once, carry, omit]}
                               input: {type: integer, minimum: 0, maximum: 200}

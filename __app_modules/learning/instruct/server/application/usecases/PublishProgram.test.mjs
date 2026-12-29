@@ -167,7 +167,7 @@ it('previews a pinned term without writes, skips absences and keeps the original
     range: { from: '2026-10-25', count: 12 } };
   const baseline = await service.preview({ ref, term });
   const [, once, absent, skip] = baseline.term.occurrences;
-  const exceptions = [{ key: once.key, move: '2026-11-02', cells: [{ slotId: 'scale', kind: 'once', input: 2 }] },
+  const exceptions = [{ key: once.key, move: '2026-11-02', cells: [{ planId: 'warmup', slotId: 'scale', kind: 'once', input: 2 }] },
     { key: absent.key, absent: true }, { key: skip.key, skipped: true }];
   const preview = await service.preview({ ref, term: { ...term, exceptions } });
   expect(preview.term.today).toBe('1969-12-31');
@@ -179,6 +179,6 @@ it('previews a pinned term without writes, skips absences and keeps the original
   await invalid({ draft, term });
   await invalid({ ref, term: { ...term, range: { count: 0 } } });
   await invalid({ ref, term: { ...term, calendar: { ...term.calendar, timezone: 'bad' } } });
-  await invalid({ ref, term: { ...term, exceptions: [{ key: once.key, cells: [{ slotId: 'scale', kind: 'once', input: 3 }] }] } });
+  await invalid({ ref, term: { ...term, exceptions: [{ key: once.key, cells: [{ planId: 'warmup', slotId: 'scale', kind: 'once', input: 3 }] }] } });
   expect(store.save).not.toHaveBeenCalled();
 });

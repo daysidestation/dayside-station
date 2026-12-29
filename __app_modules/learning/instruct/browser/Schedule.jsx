@@ -186,7 +186,7 @@ function Grid({ preview: { plans, occurrences }, materials, edit }) {
 function Editor({ item, activity, row, materials, edit, apply, close }) {
   const top = useRef(null);
   useLayoutEffect(() => { top.current?.focus(); }, []);
-  const cell = edit.cells?.find(value => value.slotId === activity?.slotId);
+  const cell = edit.cells?.find(value => value.planId === item.planId && value.slotId === activity?.slotId);
   const [kind, setKind] = useState(cell?.kind ?? '');
   const [choice, setChoice] = useState(cell?.input ?? row?.selection ?? 0);
   const [move, setMove] = useState(edit.move ?? '');
@@ -195,7 +195,7 @@ function Editor({ item, activity, row, materials, edit, apply, close }) {
   function save() {
     if (!activity) return apply({ ...edit, move: move || undefined, absent });
     const cells = (edit.cells ?? []).filter(value => value !== cell);
-    if (kind) cells.push({ slotId: activity.slotId, kind, ...(kind !== 'omit' && { input: choice }) });
+    if (kind) cells.push({ planId: item.planId, slotId: activity.slotId, kind, ...(kind !== 'omit' && { input: choice }) });
     apply({ ...edit, cells });
   }
   return <section>

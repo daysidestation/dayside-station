@@ -306,7 +306,10 @@ function Selection({ item, materials, update }) {
   const setOptions = next => update({ ...item, alternatives: next });
   return <>
     <FieldRow>
-      <label>Selection<Select density="compact" value={selection} onChange={event => update({ ...item, selection: event.target.value })}>
+      <label>Selection<Select density="compact" value={selection} onChange={event => {
+        const next = event.target.value;
+        update(optional({ ...item, selection: next }, 'fallback', next === 'pick' && fallback));
+      }}>
         <option value="repeat">Repeat</option><option value="next">Next in order</option>
         <option value="rotate">Rotate</option><option value="pick">Pick</option>
       </Select></label>

@@ -27,7 +27,8 @@ function validate({ calendar, range, exceptions = [] }) {
     if (edit.cells !== undefined) {
       check(Array.isArray(edit.cells) && edit.cells.length <= 200);
       for (const cell of edit.cells) {
-        fields(cell, ['slotId', 'kind', 'input']);
+        fields(cell, ['planId', 'slotId', 'kind', 'input']);
+        check(typeof cell.planId === 'string' && cell.planId.length > 0, 'A choice requires its lesson');
         check(typeof cell.slotId === 'string' && (cell.kind === 'omit' ? cell.input === undefined
           : ['once', 'carry'].includes(cell.kind) && Number.isInteger(cell.input) && cell.input >= 0));
       }
@@ -45,7 +46,8 @@ export function candidate(activity, cursor, override) {
   if (!override && activity.selection === 'pick' && cursor?.carried !== undefined) {
     return { selection: cursor.carried, reason: 'carry', cursor };
   }
-  return select({ kind: activity.selection ?? 'repeat', fallback: activity.fallback }, source, cursor, override);
+  const kind = activity.selection ?? 'repeat';
+  return select({ kind, fallback: kind === 'pick' ? activity.fallback : undefined }, source, cursor, override);
 }
 
 /** Simulate successful opportunities. No forecast cursor is a progress decision. */
@@ -67,6 +69,8 @@ export function forecast(plans, term, { now, runId = 'preview', cursors = {} }) 
     const scheduled = repeat ?? plans[position];
     const plan = item.skipped ? null : scheduled;
     const cells = edits.get(item.key)?.cells ?? [];
+    check(cells.every(cell => cell.planId === scheduled?.id),
+      'A choice no longer matches its lesson. Clear the choice before changing the schedule.');
     const overrides = new Map(cells.map(cell => [cell.slotId, cell]));
     check(cells.length === overrides.size);
     // Keep edits attached while skipped so restoring also restores choices.
