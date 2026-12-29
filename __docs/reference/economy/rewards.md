@@ -167,7 +167,7 @@ projection as an estimate. There is no nested `rewards` response. See
 In School, open your chest and choose **Bank log** to see the Sunday deposit.
 The bank verifies `economy.history` separately for the signed-in learner.
 `GET /api/v1/economy/users/:userId/bank` includes the same current-week
-settlement estimate when available. Shared displays receive only Silver.
+settlement estimate when available. Shared displays read Silver through the rewards endpoint. They cannot open the bank.
 Filtered standings keep the original tie when a holder is visible. If the
 whole result is hidden, the badge reads **Unavailable**.
 

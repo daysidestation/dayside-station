@@ -67,9 +67,8 @@ import { useShutdownLock } from "../../../../frontend/src/hooks/useShutdownLock.
 import { ShutdownScreen } from "./kiosk/CooldownNotice.jsx";
 import HangulTypingProvider from "./ime/HangulTypingProvider.jsx";
 import RewardsModal from './rewards/RewardsModal.jsx';
-import { personalRewards } from './rewards/RewardsChest.jsx';
-import { useRewards } from '../../../../frontend/src/lib/economy/RewardCollection.jsx';
-import { AccessSessionContext, scopedSessionKey, useAccessSession } from '@/modules/Auth/useAccessSession.js';
+import { useBankScope, useBankAccess } from './bank/useBankAccess.js';
+import { AccessSessionContext, useAccessSession } from '@/modules/Auth/useAccessSession.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { isPublicDisplay } from '@/modules/Station/isPublicDisplay.js';
 import { subscribeToken } from '@/lib/auth.js';
@@ -332,16 +331,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   useEffect(() => saveGuidedLaunch(urlBase, guidedLaunch), [urlBase, guidedLaunch]);
   useEffect(()=>saveGratitudeLaunch(urlBase,gratitudeLaunch),[urlBase,gratitudeLaunch]);
 
-  // A roster claim is navigation only. The bank also needs the account's
-  // current self projection. A new session invalidates even same-child work.
-  const session = useContext(AccessSessionContext);
-  const bankKey = session?.state === 'signed-in' && session.householdId && session.accountId
-    && session.personId && session.sessionId && !isPublicDisplay()
-    ? JSON.stringify([scopedSessionKey(session), session.policyRevision]) : null;
-  const bankScope = useMemo(() => bankKey && { key: bankKey }, [bankKey]);
-  const currentBankScope = useRef(bankScope);
-  currentBankScope.current = bankScope;
-  const [pendingBank, setPendingBank] = useState(null);
+  const { session, bankScope, currentBankScope, pendingBank, setPendingBank } = useBankScope();
 
   // The catalog fetch is Plex-backed and can be SLOW on a cold cache (first open
   // after a redeploy fans out to every source). Track whether it has resolved so
@@ -720,23 +710,10 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   // effect would re-enter on the way out and mint a second grant.
   const directAttempted = useRef(null);
   const directBank = directProgramId === 'bank' || directProgramId === 'economy-bank';
-  const bankSubject = pendingBank?.learnerId ?? bankLaunch?.learnerId ?? (directBank ? directLearnerId : null);
-  const { view: bankView, loading: checkingBank, error: bankError } = useRewards(personalRewards(bankScope ? bankSubject : null));
-  const identified = Boolean(bankScope && bankSubject && !bankError && bankView?.learnerId === bankSubject
-    && bankView.actions?.includes('earnings.history'));
-
-  useEffect(() => {
-    if (!pendingBank) return;
-    const { mountRequest, learnerId, tab, scope } = pendingBank;
-    if (scope === bankScope && checkingBank && mountRequest.isCurrent()) return;
-    setPendingBank(null);
-    if (!mountRequest.isCurrent() || scope !== bankScope || !identified || identityScope.current.learnerId !== learnerId) {
-      mountRequest.refuse();
-      return;
-    }
-    setBankLaunch({ mountRequestId: mountRequest.id, learnerId, tab, scope });
-    openSection('bank', mountRequest);
-  }, [pendingBank, bankScope, checkingBank, identified, openSection, setBankLaunch]);
+  const { bankSubject, checkingBank, identified } = useBankAccess({
+    pendingBank, setPendingBank, bankScope, bankLaunch, directBank, directLearnerId,
+    identityScope, setBankLaunch, openSection,
+  });
 
   useEffect(() => {
     if (!directLearnerId || !directProgramId) {
