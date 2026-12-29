@@ -264,7 +264,7 @@ final class DeviceActivities {
     }
 
     /**
-     * The document open on the screen as its remote works it: {page, to? (the last page showing), pageCount?, zoom, fit, layout, actions, contentId, title?, cover?}, from the
+     * The document open on the screen as its remote works it: {page, to? (the last page showing), pageCount?, zoom, x?, y?, fit, layout, actions, contentId, title?, cover?}, from the
      * reading row's one progress, its {@code view} and its own {@code controlTarget}. Null when none is open, the page is an old one, or the
      * row gives no pages or no view (a read-along, which a remote cannot turn). Empty {@code actions}: they may see it and not work it.
      */
@@ -282,6 +282,7 @@ final class DeviceActivities {
         if (page < 1) return null;
         JSONObject out = new JSONObject().put("page", page).put("zoom", view.getDouble("zoom"))
                 .put("fit", view.getString("fit")).put("layout", view.getString("layout"));
+        for (String side : new String[] { "x", "y" }) if (view.has(side)) out.put(side, view.getDouble(side));
         if (step.has("total")) out.put("pageCount", step.getInt("total"));
         if (step.optInt("to", 0) > page) out.put("to", step.getInt("to"));
         JSONObject work = open.getJSONObject("payload");

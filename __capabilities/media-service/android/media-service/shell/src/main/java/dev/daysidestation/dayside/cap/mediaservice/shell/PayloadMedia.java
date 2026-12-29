@@ -376,6 +376,11 @@ final class PayloadMedia implements dev.daysidestation.dayside.shellkit.TargetPi
         }
     }
 
+    /** The pages of a document as pictures (DocumentPages in the payload); no pages when it has none. */
+    String documentPages(String contentId, long waitMs) throws Exception {
+        return port.call(new JSONObject().put("op", "document-pages").put("contentId", contentId).toString(), waitMs);
+    }
+
     /** One command to a screen (built by ScreenCommands): {ok, status, accepted, commandId, code?, error?}. */
     String screenCommand(JSONObject request, long waitMs) throws Exception {
         long at = android.os.SystemClock.elapsedRealtime();
@@ -383,6 +388,8 @@ final class PayloadMedia implements dev.daysidestation.dayside.shellkit.TargetPi
         try {
             String answer = port.call(request.toString(), waitMs);
             JSONObject r = new JSONObject(answer);
+            // A finger moving over a page sends many a second: only one that failed is worth a line.
+            if ("reading".equals(kind) && "view".equals(request.optString("action")) && r.optInt("status", 0) == 200) return answer;
             // Every command to another device, with what became of it: the one record of remote control.
             UiTelemetry.note(OBSERVE, "remote.command", "device", device, "command", kind, "control", control,
                     "action", request.optString("action", request.optString("queueOp", "")),

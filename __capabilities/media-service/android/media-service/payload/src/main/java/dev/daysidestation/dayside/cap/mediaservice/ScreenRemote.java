@@ -903,7 +903,7 @@ final class ScreenRemote {
                 break;
             }
             case "reading": {
-                // One change to the document open on the screen. Each action has at most one param, flat in the body.
+                // One change to the document open on the screen, its params flat in the body.
                 String action = request.optString("action", "");
                 body.put("action", action);
                 switch (action) {
@@ -916,6 +916,13 @@ final class ScreenRemote {
                         int page = pageNumber(request.opt("page"));
                         if (page < 1) throw new IllegalArgumentException("page");
                         body.put("page", page);
+                        break;
+                    }
+                    case "view": {
+                        // The exact part of the open pages to show (reading.mjs): held inside what the contract takes.
+                        int page = pageNumber(request.opt("page"));
+                        if (page < 1) throw new IllegalArgumentException("page");
+                        body.put("page", page).put("zoom", between(request, "zoom", 1, 4)).put("x", between(request, "x", 0, 1)).put("y", between(request, "y", 0, 1));
                         break;
                     }
                     case "close": break;
@@ -1192,6 +1199,13 @@ final class ScreenRemote {
         return n >= 1 && n <= Integer.MAX_VALUE && n == Math.rint(n) ? (int) n : 0;
     }
 
+    /** A number held between two others, to three places. */
+    private static double between(JSONObject request, String key, double low, double high) {
+        double n = request.optDouble(key);
+        if (Double.isNaN(n)) throw new IllegalArgumentException(key);
+        return Math.round(Math.max(low, Math.min(high, n)) * 1000) / 1000.0;
+    }
+
     private static String choice(JSONObject request, String key, Pattern allowed) {
         String said = request.optString(key, "");
         if (!allowed.matcher(said).matches()) throw new IllegalArgumentException(key);
@@ -1228,6 +1242,9 @@ final class ScreenRemote {
         if (label != null && !label.isEmpty() && label.length() <= 80) origin.put("name", label);
         return origin;
     }
+
+    /** The pages of the magazine open on a screen, for the phone to show them itself. */
+    JSONObject documentPages(String contentId) throws Exception { return DocumentPages.read(http, url, contentId); }
 
     JSONObject startStatus(String device) throws Exception {
         Http.Reply r = http.get(url.apply("/api/v1/device/" + checked(device) + "/start-status"));

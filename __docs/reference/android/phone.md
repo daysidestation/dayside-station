@@ -1890,6 +1890,32 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   `home`, which the screen side takes in a separate change).
   TalkBack: "Home on <screen's short name>"; telemetry `device.pad.home`. The colour keys and a
   screen's input are not on the pad.
+- **A magazine's pages in the hand** (`PageRemote`). While a magazine is open on a screen that can follow (its
+  activity offers `view` and `goTo`, and home has page pictures for it), the phone shows the same pages over the
+  whole of Now playing, and the screen follows. Any other document, and a screen with an older page, keeps the
+  reading face below. The rules are in `PageBook`, `PageLens` and `PageLink`, which have no Android in them.
+  - **Moving around and turning never mix.** The whole page showing: one finger sideways turns it, with a tick.
+    Zoomed in: one finger moves around the page and never turns it; the edge gives 24 dp and takes it back. Only a
+    touch that began on the whole page and stayed one finger can turn, so pinching out never runs into a turn.
+  - Two fingers zoom, 1 to 4 times. A double tap zooms to 2.5 at that spot, and back to the whole page. Let go
+    under 1.08 it is the whole page. While zoomed, the page's outline in the corner shows the part in view.
+  - **The rail** under the page: a small picture of every page or pair, the open one outlined and in the middle.
+    Scrolling it changes nothing on the screen; a tap goes there, and a zoom stays, from the page's top. Pulled up
+    (or the list button) it opens **the whole list**: Contents, when the magazine names its articles, then every
+    page by picture and number. Only a tap moves the screen. A pull down or Back closes the list.
+  - One tap shows and hides the bar: the title and the screen (a tap chooses another), the list, ⋮ and Close. On
+    its side the phone hides the rail with it. Back closes the list, then a zoom, then leaves.
+  - The page here moves at once. `PageLink` sends one command at a time and keeps only the newest: `goTo` with the
+    page, then `view` with the page, the zoom and the point at the middle; the last is always sent. What the screen
+    reports within 2.5 s of a move here is that move, held inside the screen's own shape, and does not shift the
+    page. A page turned on the screen or by another remote is followed.
+  - The pages come from the payload's `document-pages` (`DocumentPages`: home's manifest, addresses made whole).
+    Pictures are 1,200 px wide, and 2,160 px for the page zoomed into; the ones on either side are kept ready.
+  - TalkBack: the page says "Pages 48–49 of 100" and has Next page, Previous page and Zoom in / Show the whole page
+    as actions. Telemetry: `device.pages`, `device.pages.go` (`how`: swipe, rail, list, contents), `.zoom`, `.list`.
+    A `view` that got through is not noted.
+  - To try it with no television: build with `-PsubscriberProbe`, put a `document-pages` answer in the app's
+    `files/pages.json` and start `PageProbeActivity`.
 - **The reading face.** While a document is open on the screen its activities say so (its page, the
   page count, the zoom and the fit; `ScreenRemote.addActivities` puts them on the snapshot as `reading`), and `DeviceSurface.face` gives the zone to the reading face, from
   the player or the D-pad. When they no longer do, the face that was up comes back.
@@ -1904,7 +1930,7 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
     gets that one.
   - Only the keys in the screen's `reading` list are drawn (`turn`, `zoom`, `fit`, `pan`, `close`).
     A screen that said nothing gets them all. One that sent its lists without any of these words has
-    no reading face. `goTo` and `layout` can be sent (`ScreenRemote`) but have no key.
+    no reading face. `goTo`, `view` and `layout` can be sent (`ScreenRemote`) but have no key.
   - A press goes the D-pad's way, one at a time in order, never retried: the payload's `reading`
     command, `POST /api/v1/device/<id>/reading` with `{commandId, action}` and the action's one
     param. A refusal is said on the status line. The page and the zoom come from the screen's next
