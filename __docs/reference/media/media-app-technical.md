@@ -4427,7 +4427,7 @@ All 4xx/5xx JSON responses from the APIs defined in §2 and §4 MUST use:
 ### Receiver capabilities (remote-control protocol step 3)
 
 A command handler's `command-handler-presence:<id>` frame may carry
-`capabilities: { transport, queue, config, input, load, reading }`, six lists of words
+`capabilities: { transport, queue, config, input, load, reading, games }`, seven lists of words
 (contract: `shared/contracts/media/capabilities.mjs`):
 
 | Group | Words | Matches a command |
@@ -4438,6 +4438,11 @@ A command handler's `command-handler-presence:<id>` frame may carry
 | `input` | `params.action` (`navigate`, `select`, `escape`, `home`) | `input` |
 | `load` | the queue ops that put content on the screen (`play-now`, `play-next`, `add-up-next`, `add`) and `display` | `queue` (those ops, or none = `play-now`), `display` |
 | `reading` | `params.action` (`turn`, `goTo`, `zoom`, `fit`, `pan`, `view`, `layout`, `close`; contract: `shared/contracts/media/reading.mjs`) | `reading` |
+| `games` | the game systems it runs, `<system>:<runtime>` (`gbc:web`); the runtime is `web`, `native` or `download` | none |
+
+`games` matches no command, so nothing is refused on it. A sender asks `gameRuntime(capabilities, system)`, which
+answers `null` for a device that did not list the system, or that sent no capabilities: such a device is not offered
+the game. The first word for a system wins.
 
 `system`, `session`, `handoff` and `adopt-snapshot` are not listed and never refused. The latest frame wins:
 a frame without capabilities (an older receiver) means *unknown*, not "as before", and a frame whose lists are
@@ -4455,7 +4460,7 @@ what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` a
 
 `DeviceCommandReceiver` (`__capabilities/screen-host/browser/commands/DeviceCommandReceiver.jsx`, exported from
 `commands.mjs`) is the receiver a surface mounts to be controlled from a phone. It takes a `deviceId` and a handler
-table (`{ transport, queue, config, input, load, reading, other }`, each group a map of word to handler; `other` holds the
+table (`{ transport, queue, config, input, load, reading, games, other }`, each group a map of word to handler; `other` holds the
 commands the contract does not list: system, session, handoff, adopt-snapshot) and:
 
 - subscribes to the exact topic `screen:<deviceId>`, plus the compatibility shim `homeline:<deviceId>` (below) and

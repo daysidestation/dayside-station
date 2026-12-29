@@ -33,12 +33,12 @@ describe('DeviceCommandReceiver', () => {
   const mount = (handlers, options = {}) => renderHook(() => useDeviceCommandReceiver({ deviceId: DEVICE, handlers, ...options }));
 
   describe('what it advertises is what it handles', () => {
-    it('derives the six lists from the keys of the handler table', () => {
+    it('derives one list per group from the keys of the handler table', () => {
       const play = vi.fn();
       expect(deriveCapabilities({
         transport: { play, pause: play }, config: { volume: play }, input: { home: play }, load: { 'play-now': play },
         other: { system: play }, queue: { remove: 'not a function' },
-      })).toEqual({ transport: ['play', 'pause'], queue: [], config: ['volume'], input: ['home'], load: ['play-now'], reading: [] });
+      })).toEqual({ transport: ['play', 'pause'], queue: [], config: ['volume'], input: ['home'], load: ['play-now'], reading: [], games: [] });
       expect(deriveCapabilities({ reading: { turn: play, zoom: play, fit: 'not a function' } }).reading).toEqual(['turn', 'zoom']);
       expect(handlerFor(['a', 'b'], play)).toEqual({ a: play, b: play });
     });
@@ -52,7 +52,7 @@ describe('DeviceCommandReceiver', () => {
       expect(beacons()[0]).toMatchObject({ online: true, capabilities: { transport: ['play'], queue: [], config: [], input: [], load: [] } });
       rerender({ handlers: { transport: { play, pause: play }, input: { home: play } } });
       vi.advanceTimersByTime(10_000);
-      expect(beacons()[1].capabilities).toEqual({ transport: ['play', 'pause'], queue: [], config: [], input: ['home'], load: [], reading: [] });
+      expect(beacons()[1].capabilities).toEqual({ transport: ['play', 'pause'], queue: [], config: [], input: ['home'], load: [], reading: [], games: [] });
       expect(normalizeCapabilities(beacons()[1].capabilities)).toEqual(beacons()[1].capabilities);
       unmount();
       expect(beacons().at(-1).online).toBe(false);

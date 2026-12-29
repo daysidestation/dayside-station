@@ -2,27 +2,31 @@
  * Receiver capabilities: what a command handler says it takes, so a sender draws and sends only that.
  *
  * A receiver's presence frame (`command-handler-presence:<id>`) may carry
- * `capabilities: { transport, queue, config, input, load, reading }`, six lists of words:
+ * `capabilities: { transport, queue, config, input, load, reading, games }`, seven lists of words:
  *   transport  the `action`s of a transport command   (play, pause, seekRel, ...)
  *   queue      the queue-EDIT `op`s                   (reorder, remove, jump, clear, item-action, undo)
  *   config     the `setting`s of a config command     (volume, fit, shuffle, ...)
  *   input      the `action`s of an input command      (navigate, select, escape, home)
  *   load       what puts content on the screen        (the queue ops play-now / play-next / add-up-next / add, and `display`)
  *   reading    the `action`s of a reading command     (turn, goTo, zoom, fit, pan, layout, close)
+ *   games      the game systems it runs, `<system>:<runtime>` (gbc:web); no command is refused on this list
  * No capabilities (an older receiver, or none sent) means UNKNOWN: nothing is refused on its account.
  * Never an empty set: a frame whose lists are all empty is unknown too.
  */
 import { LOAD_CONTENT_QUEUE_OPS } from './commands.mjs';
 
-export const CAPABILITY_GROUPS = Object.freeze(['transport', 'queue', 'config', 'input', 'load', 'reading']);
+export const CAPABILITY_GROUPS = Object.freeze(['transport', 'queue', 'config', 'input', 'load', 'reading', 'games']);
+
+/** How a device runs a game system: `web` in its page, `native` from a game file already on it, `download` from one it fetches. */
+export const GAME_RUNTIMES = Object.freeze(['web', 'native', 'download']);
 
 const MAX_WORDS = 64;
 const MAX_WORD_LENGTH = 64;
 
 /**
- * A presence frame's `capabilities` as the six lists, or null when it said nothing usable.
+ * A presence frame's `capabilities` as the seven lists, or null when it said nothing usable.
  * @param {unknown} raw
- * @returns {{transport: string[], queue: string[], config: string[], input: string[], load: string[], reading: string[]}|null}
+ * @returns {{transport: string[], queue: string[], config: string[], input: string[], load: string[], reading: string[], games: string[]}|null}
  */
 export function normalizeCapabilities(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -72,4 +76,18 @@ export function commandAllowed(capabilities, envelope) {
   if (!needed) return { allowed: true };
   if (Array.isArray(capabilities[needed.group]) && capabilities[needed.group].includes(needed.word)) return { allowed: true };
   return { allowed: false, ...needed };
+}
+
+/**
+ * How a device runs a game system, or null when it cannot or never said: unlike a command, a game is only
+ * offered to a device that listed its system. The first word for a system wins.
+ * @param {object|null} capabilities
+ * @param {string} system
+ * @returns {'web'|'native'|'download'|null}
+ */
+export function gameRuntime(capabilities, system) {
+  const prefix = `${system}:`;
+  const word = capabilities?.games?.find((w) => w.startsWith(prefix));
+  const runtime = word?.slice(prefix.length);
+  return GAME_RUNTIMES.includes(runtime) ? runtime : null;
 }

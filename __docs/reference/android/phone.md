@@ -1830,11 +1830,11 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   when something loads a pad it opened by itself goes back to the player (a pad the person chose
   stays).
 - **Advertised capabilities (protocol step 4).** A screen's command handler says what it takes
-  (`capabilities: {transport, queue, config, input, load, reading}` on its presence frame; contract
+  (`capabilities: {transport, queue, config, input, load, reading, games}` on its presence frame; contract
   `shared/contracts/media/capabilities.mjs`), and home returns it on each screen of
   `GET /api/v1/media/screens`, `null` when the receiver sent none. The payload's `screens` op carries it
-  as `capabilities` (lists of words, unknown groups dropped, never an empty set), and Now playing keeps it
-  in prefs (`caps:<id>`). `DeviceSurface.controls(..., Capabilities)` and `DeviceSurface.padKeys` draw from it: a
+  as `capabilities` (lists of words, never an empty set; groups the phone does not know are dropped, `games` among
+  them), and Now playing keeps it in prefs (`caps:<id>`). `DeviceSurface.controls(..., Capabilities)` and `DeviceSurface.padKeys` draw from it: a
   screen that advertises no input has no D-pad face, and the pad shows only its advertised keys (arrows for
   `navigate`, OK for `select`, Back for `escape`, Home for `home`), so a receiver that takes Home and Back
   only shows those two. With no capabilities (an older home or receiver) the phone falls back to its guess
