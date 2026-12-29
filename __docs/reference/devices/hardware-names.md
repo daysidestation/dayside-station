@@ -1,7 +1,8 @@
 # Names for station equipment
 
 A station reports the equipment attached to it, such as a USB receiver or a television. The household can give each
-piece a name. The name follows the equipment to another port and shows on the station within ten seconds.
+piece a name. A device with a serial number of its own keeps its name in any port of any station. A new name shows on
+the station within ten seconds.
 
 Name it in Admin, Devices, **Station equipment**. What has no name comes first. **Remove name** brings the label back.
 
@@ -19,14 +20,30 @@ older station sends no keys, and its equipment keeps its labels.
 
 ## Which name is shown
 
-The household's name, then the label in the station's build, then the reported model, then "New device". A name belongs
-to one key on one station. Another device in the same port has another key, so it never shows the missing one's name.
+The household's name, then the label in the station's build, then the reported model, then "New device". Another device
+in the same port has another key, so it never shows the missing one's name.
+
+## What a name belongs to
+
+The station says what each key stands on, in `keyBasis`. The server decides from it where a name is saved and read.
+
+| `keyBasis` | The name belongs to | Where it is saved |
+| --- | --- | --- |
+| `id` | The device, on any station | `names` |
+| `model` | Any device of this model on this station, because it has no serial number of its own | `hosts`, under the station |
+| `place` | The port or connector of this station | `hosts`, under the station |
+
+A row without `keyBasis` counts as `place`. The page says so while you name a `model` or `place` row.
+
+Admin lists an `id` device once: on the station that has it now, else on the one that last had it. A named one that no
+station reports is under **Not seen on any station**, where it can be renamed or lose its name.
 
 ## The file
 
 `hardware/hardware-names.yml` in the household folder ([example](../../configuration/hardware-names.example.yml)). A
 name has up to 64 characters. `icon` and `note` are optional, are edited in the file only, and stay when Admin changes
-the name. Comments in the file are lost when Admin saves.
+the name. Comments in the file are lost when Admin saves. An entry on the wrong side, such as an `id` key under a
+station, is not used.
 
 Without the file, or with a damaged one, stations show the labels and the server logs `hardware.names.unreadable` once.
 Admin refuses to save over a damaged file.
@@ -36,8 +53,8 @@ Admin refuses to save over a damaged file.
 | Reader | What it gets |
 | --- | --- |
 | `GET /api/v1/device/station/hardware` | Slots and topology rows with the name in `label`, `named: true`, and `icon` and `note` when set |
-| `GET /api/v1/admin/household/hardware-names` | Each station's equipment: `name`, `label` without the name, kind, place, and whether it is connected |
-| `PUT /api/v1/admin/household/hardware-names` | Takes `{ host, key, name }` and answers with the same list. An empty name removes it |
+| `GET /api/v1/admin/household/hardware-names` | Each station's equipment: `name`, `label` without the name, `keyBasis`, kind, place, and whether it is connected. `host` is null for what no station reports |
+| `PUT /api/v1/admin/household/hardware-names` | Takes `{ host, key, name }`, with the `host` as listed, and answers with the same list. An empty name removes it |
 | `dscli device equipment ID` | One station's equipment |
 
 The two Admin operations need a signed-in administrator. `connected` is null when the station is not in touch.
