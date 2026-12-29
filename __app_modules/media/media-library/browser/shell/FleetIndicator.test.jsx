@@ -36,27 +36,51 @@ describe('FleetIndicator', () => {
     expect(screen.queryByTestId('house-indicator')).toBeNull();
   });
 
-  const show = (next) => {
-    summary = { playing: 0, paused: 0, ...next };
-    const view = render(<MantineProvider><FleetIndicator /></MantineProvider>);
-    const button = screen.getByTestId('house-indicator');
-    const seen = { words: button.textContent, old: button.classList.contains('media-house-indicator--old'), title: button.getAttribute('title') };
-    view.unmount();
-    return seen;
-  };
   const frame = (contact, stale) => ({
     status: { reachable: true }, lastContactAt: Date.now() - contact, stale,
-    activities: [{ id: 'l', primary: true, schema: 'school.lesson', version: 1, payload: {} }],
+    activities: [{ id: 'l', primary: true, schema: 'sample.lesson', version: 1, label: 'Fractions', payload: {} }],
+  });
+  const fresh = frame(0), aged = frame(60_000, true);
+  const show = (next) => {
+    summary = { playing: 0, paused: 0, old: 0, ...next };
+    render(<MantineProvider><FleetIndicator /></MantineProvider>);
+    return screen.getByTestId('house-indicator');
+  };
+  const muted = button => [button.classList.contains('media-house-indicator--old'),
+    button.querySelector('.media-house-old')?.textContent ?? null];
+
+  it('says that a count is out of date, and mutes it', () => {
+    const button = show({ live: [aged, aged], old: 2 });
+    expect(button).toHaveAccessibleName('Out of date: 2 active devices');
+    expect(button.querySelector('.media-sr-only')).toHaveTextContent('Out of date:');
+    expect(muted(button)).toEqual([true, 'Out of date: 2 active devices']);
   });
 
-  it('marks a count that includes old activity, in the same words', () => {
-    expect(show({ live: [frame(0), frame(0)], old: false })).toEqual({ words: '2 active devices', old: false, title: null });
-    expect(show({ live: [frame(0), frame(60_000, true)], old: true })).toEqual({ words: '2 active devices', old: true, title: 'Out of date' });
+  it('says how many of a mixed count are out of date, and mutes none of it', () => {
+    const button = show({ live: [fresh, aged], old: 1 });
+    expect(button).toHaveAccessibleName('2 active devices (1 out of date)');
+    expect(button.querySelector('.media-sr-only')).toHaveTextContent('(1 out of date)');
+    expect(muted(button)).toEqual([false, null]);
   });
 
-  it('keeps the words of a single activity when it is old', () => {
-    const fresh = show({ live: [frame(0)], old: false });
-    expect(show({ live: [frame(60_000, true)], old: true })).toEqual({ words: fresh.words, old: true, title: 'Out of date' });
+  it('mutes only the old part beside something that plays', () => {
+    const button = show({ playing: 1, live: [aged, aged], old: 2 });
+    expect(button).toHaveAccessibleName('Out of date: 2 active devices · 1 playing');
+    expect(muted(button)).toEqual([false, 'Out of date: 2 active devices']);
+    expect(button.querySelector('.media-house-dot--playing')).not.toBeNull();
+  });
+
+  it('shows the words on a single old activity, without a running age', () => {
+    const button = show({ live: [aged], old: 1 });
+    expect(button).toHaveAccessibleName('Out of date · Fractions');
+    expect(button.querySelector('.media-sr-only')).toBeNull();
+    expect(muted(button)[0]).toBe(true);
+  });
+
+  it('marks nothing while every activity is fresh', () => {
+    const button = show({ live: [fresh, fresh] });
+    expect(button).toHaveAccessibleName('2 active devices');
+    expect(muted(button)).toEqual([false, null]);
   });
 
   it('opens the canonical Fleet view in one activation', () => {

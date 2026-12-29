@@ -834,8 +834,9 @@ boxes:
 - **A brief drop moves nothing**: what a screen was in use for stays, marked
   "Out of date", until it is read again, for two minutes at most. A read that
   hangs for 15 seconds has failed. A refused read takes it away at once.
-  The house indicator still counts it, in the same words, muted and with a
-  hollow dot.
+  The house indicator still counts it, muted, and says "Out of date": in
+  sight for a single activity, in the button's name for a count. What is fresh
+  beside it keeps its look.
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
   them); **Pause all** / **Stop all** / **Resume all** when they apply;

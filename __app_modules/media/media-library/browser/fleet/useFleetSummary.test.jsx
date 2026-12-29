@@ -65,15 +65,15 @@ it('breaks active ties by receipt, canonical ID, then lexical source regardless 
   check('other');
 });
 
-it('says when what it counts includes old activity', () => {
+it('says how much of what it counts is old activity', () => {
   const frame = { status: { reachable: true }, activities: [{ id: 'l' }] };
   try {
     activities = new Map([['playing', frame], ['paused', frame]]);
-    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 2 }, old: false });
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 2 }, old: 0 });
     activities = new Map([['playing', frame], ['paused', { ...frame, stale: true }]]);
-    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 2 }, old: true });
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 2 }, old: 1 });
     // An old answer that said nothing was on is not in the count.
     activities = new Map([['playing', frame], ['paused', { ...frame, activities: [], stale: true }]]);
-    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 1 }, old: false });
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 1 }, old: 0 });
   } finally { activities = undefined; }
 });

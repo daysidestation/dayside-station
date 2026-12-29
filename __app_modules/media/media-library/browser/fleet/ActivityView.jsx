@@ -82,10 +82,10 @@ export function ActivityView({ snapshot, compact = false }) {
   const primary = activities.find(e => e.primary);
   const age = lastContactAt == null ? null : Math.max(0, Math.floor((Date.now() - lastContactAt) / 1000));
   const offline = status?.reachable === false;
-  // A one-line summary of old activity is marked by what surrounds it: a running age would move it every second.
-  const marked = compact && snapshot.stale;
-  const stale = offline || (age >= 15 && !marked)
-    ? join([offline ? 'Offline' : 'Out of date', age == null ? null : age + ' s ago']) : null;
+  // One line of old activity says so without its age, which would move what is beside it every second.
+  const undated = age == null || (compact && snapshot.stale && !offline);
+  const stale = offline || age >= 15 || (compact && snapshot.stale)
+    ? join([offline ? 'Offline' : 'Out of date', undated ? null : age + ' s ago']) : null;
   if (!primary || compact) return <>{join([stale, primary ? title(primary) : offline ? null : 'Idle'])}</>;
 
   const children = new Map(activities.map(e => [e.id, []]));
