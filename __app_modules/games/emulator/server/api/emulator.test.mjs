@@ -173,6 +173,37 @@ describe('createEmulatorRouter', () => {
     });
   });
 
+  describe('GET /games/:system/:gameId/players', () => {
+    const url = '/api/v1/emulator/games/gb/example-quest/players';
+    const answer = { saveMode: 'battery', savesHere: true, ownedBy: null, mayJustPlay: true,
+      players: [{ id: 'child-a', name: 'Child A', avatar: { kind: 'user-avatar', userId: 'child-a' }, mine: true, lastPlayedAt: null, lastDevice: null, has: null }],
+      mayStartNewFor: [{ id: 'child-a', name: 'Child A', avatar: { kind: 'user-avatar', userId: 'child-a' } }] };
+    const ask = (caller, execute = vi.fn(async () => answer)) => ({ execute, response: request(makeApp({ caller, startablePlayers: { execute } }).app).get(url) });
+
+    it('answers a signed-in person for themselves, with the pictures as addresses', async () => {
+      const { execute, response } = ask({ user: 'child-a' });
+      const { status, body, headers } = await response;
+      expect(status).toBe(200);
+      expect(execute).toHaveBeenCalledWith({ senderId: 'child-a', system: 'gb', gameId: 'example-quest' });
+      expect(headers['cache-control']).toContain('no-store');
+      const avatar = '/api/v1/static/users/child-a';
+      expect(body).toEqual({ ...answer, players: [{ ...answer.players[0], avatar }], mayStartNewFor: [{ ...answer.mayStartNewFor[0], avatar }] });
+    });
+
+    it.each([['nobody', null], ['a screen without a person', { screen: 'garage-tv' }]])('refuses %s', async (_who, caller) => {
+      const { execute, response } = ask(caller);
+      expect(await response).toMatchObject({ status: 401, body: { ok: false, code: 'sign_in_required' } });
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it('a game that is not there is 404, a name that is no id 400', async () => {
+      const missing = vi.fn(async () => { throw Object.assign(new Error('Unknown emulator game'), { code: 'ENOENT' }); });
+      expect(await ask({ user: 'child-a' }, missing).response).toMatchObject({ status: 404, body: { error: 'not found' } });
+      const { app } = makeApp({ caller: { user: 'child-a' }, startablePlayers: { execute: missing } });
+      expect((await request(app).get('/api/v1/emulator/games/gb/bad$name/players')).status).toBe(400);
+    });
+  });
+
   describe('GET /library', () => {
     it('returns systems and games with URLs', async () => {
       const { app } = makeApp();

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { admittedStationRequest, roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { createEmulatorRouter } from './server/api/emulator.mjs';
+import { ListStartablePlayers } from './server/application/ListStartablePlayers.mjs';
 import { FilesystemEmulatorAssetRepository } from './server/adapters/FilesystemEmulatorAssetRepository.mjs';
 import { FilesystemEmulatorCheckpointRepository } from './server/adapters/FilesystemEmulatorCheckpointRepository.mjs';
 import { FilesystemEmulatorSaveRepository } from './server/adapters/FilesystemEmulatorSaveRepository.mjs';
@@ -56,16 +57,19 @@ async function emulator() {
     readRegistry: () => ({ screens: ['den'], effects: { storm: { enter: [{ scene: 'scene.example_storm' }], exit: [{ scene: 'scene.example_day' }] }, calm: { enter: [], exit: [] } } }) });
   const assetRepository = { getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest, getRomResource: () => file('rom'), getEngineResource: () => file('core') };
   const checkpointService = new EmulatorCheckpointService({ checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir: directory }), saveRepository: new FilesystemEmulatorSaveRepository({ emulationDir: directory }), assetRepository, makeId: randomUUID, loadConfig: () => config });
+  // Here `member` may start the game of `other`, and everybody their own.
+  const startablePlayers = new ListStartablePlayers({ loadConfig: () => config, checkpoints: checkpointService, logger,
+    startableBy: id => (id === 'member' ? ['member', 'other'] : [id]), personName: id => 'Player ' + id, deviceName: async () => null });
   const station = { current: null }, sentGames = createSentGames();
   const screen = (...effects) => ({ kind: 'device', id: 'den', householdId: 'home', credentialId: 'den-credential', version: 1,
     grants: [{ action: 'room.view', scope: 'resource', effect: 'allow', resource: { type: 'app', id: 'emulator' } }, ...effects.map(id => ({ action: 'emulator.effect.write', scope: 'resource', effect: 'allow', resource: { type: 'effect', id } }))] });
-  const fixture = await routerFixture({ owner: '__app_modules/games/emulator', count: 49, owned: row => row.operation.split(' ')[1].startsWith(base),
+  const fixture = await routerFixture({ owner: '__app_modules/games/emulator', count: 51, owned: row => row.operation.split(' ')[1].startsWith(base),
     mount: app => {
       app.set('trust proxy', 'loopback');
       // The installed screen gate. Its activity seat paths belong to another owner, so they are not mounted here.
       const gate = roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, scopedAuth: { routes: { enabledFor: () => true }, directory: { member: (_household, id) => ({ active: id === 'member' }), storageOwner: () => null } }, installationHousehold: 'home' });
       app.use('/api/v1', (req, res, next) => gate(req, res, next));
-      app.use(base, createEmulatorRouter({ logger, emulatorResources: resources, checkpointService, effectService, publishBtPair, makeRequestId: () => 'pair-1',
+      app.use(base, createEmulatorRouter({ logger, emulatorResources: resources, checkpointService, startablePlayers, effectService, publishBtPair, makeRequestId: () => 'pair-1',
         emulatorLibrary: new EmulatorLibraryService({ loadConfig: () => config, buildCatalog, resolveGameRules, logger }), romTickets: createRomTickets({ sign: text => createHmac('sha256', 'fixture').update(text).digest('base64url') }),
         access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), effectScreens: () => ['den'], sentGames, fromHome: arrivesFromHome, isPairedScreen: admittedStationRequest, logger }) }));
     } });
@@ -242,6 +246,43 @@ it('protects each member\'s progress and changes it only with the write grant', 
   await member.get(points).expect(403);
   for (const [method, url] of writes) await member[method](points + url).send(payload(empty)).expect(403);
   expect(stored()).toBe(files);
+});
+
+it('tells a member with the grant whose saved games they may start, and keeps the rest from them', async () => {
+  const { as, grant, valid, state, station, screen, asStation } = await emulator();
+  const route = base + '/games/{system}/{gameId}/players', players = base + '/games' + game + '/players', member = as('member'), other = as('other');
+  await as(null).get(players).expect(401);
+  await member.get(players).expect(403);
+  await member.head(players).expect(403);
+  grant('emulator.players.read');
+  const people = ['member', 'other'].map(id => ({ id, name: 'Player ' + id, avatar: '/api/v1/static/users/' + id }));
+  expect(valid('get', route, await member.get(players).expect(200))).toEqual({ saveMode: 'battery', savesHere: true, ownedBy: null, players: [], mayStartNewFor: people, mayJustPlay: true });
+  expect(stored()).toBe(0);
+  for (const account of ['member', 'other']) {
+    grant('emulator.history', account);
+    grant('emulator.write', account);
+    await as(account).put(points).send(payload((await as(account).get(points).expect(200)).body)).expect(200);
+  }
+  await member.head(players).expect(200);
+  expect(valid('get', route, await member.get(players).expect(200)).players.map(({ id, mine, has }) => ({ id, mine, has }))).toEqual([
+    { id: 'member', mine: true, has: { save: true, moment: true } }, { id: 'other', mine: false, has: { save: true, moment: true } }]);
+  // The other member may start nobody else's, and nobody may ask in another's name.
+  await other.get(players).expect(403);
+  grant('emulator.players.read', 'other');
+  expect((await other.get(players).expect(200)).body.players.map(({ id }) => id)).toEqual(['other']);
+  await other.get(players + '?user=member').expect(403);
+  // A game kept for one member says whose it is.
+  const owned = valid('get', route, await member.get(base + '/games/gb/other-quest/players').expect(200));
+  expect(owned).toMatchObject({ ownedBy: people[1], mayJustPlay: false, mayStartNewFor: [people[1]] });
+  // Damaged progress still has its row.
+  fs.writeFileSync(path.join(directory, '_checkpoints', 'gb', 'other', 'example-quest', 'head.json'), 'damaged');
+  expect(valid('get', route, await other.get(players).expect(200)).players[0].has).toBeNull();
+  valid('get', route, await member.get(base + '/games/gb/none/players').expect(404));
+  valid('get', route, await member.get(base + '/games/gb/%24bad/players').expect(400));
+  station.current = screen();
+  await asStation(as(null).get(players)).expect(403);
+  state.current = false;
+  await member.get(players).expect(403);
 });
 
 it('keeps the save list, effect status and pairing to an administrator', async () => {

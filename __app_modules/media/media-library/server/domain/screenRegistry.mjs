@@ -117,6 +117,12 @@ function effectiveName(id, entry, device) {
   return entry?.name || device?.name || null;
 }
 
+/** The name somebody gave a screen, here or in devices.yml; null for one that was made from its id. */
+export function givenScreenName(state, id, configured) {
+  const name = effectiveName(id, state?.screens?.[id], configuredById(configured).get(id));
+  return isPlaceholderBrowserName(name) ? null : name;
+}
+
 /** Names held by live (not retired) screens, keyed lower-case → id. */
 function takenNames(state, configured, exceptId) {
   const taken = new Map();

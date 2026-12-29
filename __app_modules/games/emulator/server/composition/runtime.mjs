@@ -4,6 +4,7 @@ import { EmulatorCheckpointService, savesHere } from '../application/EmulatorChe
 import path from 'node:path';
 import { loadEmulatorConfig } from "../application/loadEmulatorConfig.mjs";
 import { FilesystemEmulatorConfigRepository } from "../adapters/FilesystemEmulatorConfigRepository.mjs";
+import { ListStartablePlayers } from "../application/ListStartablePlayers.mjs";
 import { EmulatorResourceService } from "../application/EmulatorResourceService.mjs";
 import { FilesystemEmulatorAssetRepository } from "../adapters/FilesystemEmulatorAssetRepository.mjs";
 import { FilesystemEmulatorSaveRepository } from "../adapters/FilesystemEmulatorSaveRepository.mjs";
@@ -73,11 +74,14 @@ export function emulatorLibraryLinks({ configService, logger }) {
  *                                      absent = a per-process one (tickets die on restart).
  * @param {(senderId: string, playerId: string) => boolean} deps.mayStartFor  whose saves a signed-in
  *                                      person may name besides their own (gamePlayers.mjs).
+ * @param {(senderId: string) => string[]} deps.startableBy  everyone whose game that person may start.
+ * @param {(memberId: string) => string} deps.personName
+ * @param {(deviceId: string) => Promise<string|null>} deps.deviceName  the name somebody gave a screen, or null.
  * @param {(req: object) => boolean} deps.fromHome  whether a request certainly comes from the house.
  * @param {(req: object) => boolean} deps.isPairedScreen  whether the screen's own cookie proved which it is.
  * @returns {{ router: import('express').Router, sentGames: ReturnType<typeof createSentGames> }}
  */
-export function createEmulatorRuntime({configService,rootLogger,eventBus,haGateway = null,lightingHold = null,ticketSecret = null,mayStartFor,fromHome,isPairedScreen}) {
+export function createEmulatorRuntime({configService,rootLogger,eventBus,haGateway = null,lightingHold = null,ticketSecret = null,mayStartFor,startableBy,personName,deviceName,fromHome,isPairedScreen}) {
     const emulationDir = path.join(configService.getMediaDir(), 'emulation');
     const engineDir = path.join(emulationDir, '_engine');
     const emuLogger = rootLogger.child({ module: 'emulator-api' });
@@ -163,6 +167,7 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
       emulatorResources,
       emulatorLibrary,
       checkpointService,
+      startablePlayers: new ListStartablePlayers({ loadConfig, checkpoints: checkpointService, startableBy, personName, deviceName, logger: emuLogger }),
       // Broadcasts the bt.pair.request bus topic the garage fitness bridge
       // listens for (puts the box into controller-pairing mode without SSH).
       // eventBus is already constructed (above) and in scope here.

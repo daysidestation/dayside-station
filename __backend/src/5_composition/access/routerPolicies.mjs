@@ -526,6 +526,9 @@ export function policyForHttp(method, path) {
     if (group === 'bt' || group === 'saves' || group === 'effects') {
       return policy(family, kind, { action: 'emulator.manage', authority: 'admin' });
     }
+    if (read && path === '/api/v1/emulator/games/:system/:gameId/players') {
+      return policy(family, kind, { action: 'emulator.players', scope: 'person', delegated: true });
+    }
     if (read && ['engine', 'handheld', 'input', 'rom', 'logo', 'art'].includes(group)) {
       return policy(family, kind, { action: 'emulator.catalog' });
     }

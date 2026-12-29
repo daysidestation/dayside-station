@@ -121,6 +121,33 @@ folder's name. Where a member's storage key differs from their member id, scoped
 sign-in refuses the save routes. It also refuses a signed-in person who names
 anyone but themselves (`personalDispatch.mjs`), a parent included.
 
+### Whose saved game to start
+
+`GET /games/:system/:gameId/players` (action `emulator.players.read`) tells a
+signed-in person whose saved game of one title they may start: their own, and that of
+a child they may start games for ([who may start whose
+game](../iam/README.md#starting-a-game-for-someone-else)). A screen without a person
+gets 401. Every member holds the action for themselves, so a child can ask; the answer
+is limited to the rows the caller may start.
+
+- `players`: one row per saved game, the caller's own first, then the latest played.
+  `lastPlayedAt` is when the current save was made. `lastDevice` comes from its
+  `origin`; it is null for older saves and for a screen the household no longer knows.
+  A browser nobody named is "A browser".
+- `has.save` is the game's own save and `has.moment` the exact point where play
+  stopped, by the launch card's rule: a migrated, imported or recovered pair does not
+  offer the moment beside the save. `has: null` means a saved game is there but cannot
+  be read.
+- `mayStartNewFor`: everyone the caller may begin a new game for, as
+  `{ id, name, avatar }`, with or without a saved one.
+- `ownedBy`: the person a game is kept for (`save_owner`), in the same form, also when
+  the caller may not start it. `mayJustPlay` is then false.
+- A game that cannot save here (`savesHere: false`) lists nobody.
+
+Reading it changes nothing. Saves from before versioned saves (`saves/<player>/<game>.srm`
+and `states/<player>/<game>/auto.state`) are listed with the time of the file and are
+taken over only when the game is opened. The saved bytes are not checked here.
+
 `GET /saves/:system/:gameId` (who has a save) needs a signed-in person or a
 declared screen. Every refusal logs `emulator.access.refused` with `route`,
 `code`, the user or screen, and `deviceId`/`deviceIdSource`.

@@ -1,0 +1,217 @@
+// @vitest-environment node
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FilesystemEmulatorAssetRepository } from '../adapters/FilesystemEmulatorAssetRepository.mjs';
+import { FilesystemEmulatorCheckpointRepository } from '../adapters/FilesystemEmulatorCheckpointRepository.mjs';
+import { FilesystemEmulatorSaveRepository } from '../adapters/FilesystemEmulatorSaveRepository.mjs';
+import { EmulatorCheckpointService } from './EmulatorCheckpointService.mjs';
+import { ListStartablePlayers } from './ListStartablePlayers.mjs';
+import { createStartForMember } from './startForMember.mjs';
+
+const GAME = { system: 'gb', gameId: 'sample-game' };
+const LONG_AGO = '2020-01-02T03:04:05.000Z';
+const roster = { 'child-a': 'child', 'adult-a': 'adult', 'adult-b': 'adult', 'adult-c': 'adult', 'child-b': 'child' };
+const person = (id) => ({ id, name: `Name of ${id}`, avatar: { kind: 'user-avatar', userId: id } });
+const resource = (text) => ({ open: () => Readable.from([Buffer.from(text)]) });
+
+let root, config, checkpoints, logger, list, sequence;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'emulator-players-'));
+  sequence = 0;
+  config = { systems: { gb: { core: 'gb' }, nes: { core: 'nes' } }, games: [
+    { id: 'sample-game', system: 'gb', saveMode: 'battery' },
+    { id: 'moment-game', system: 'gb', saveMode: 'state' },
+    { id: 'owned-game', system: 'gb', saveMode: 'battery', saveOwner: 'Child-A' },
+    { id: 'plain-game', system: 'gb', saveMode: 'none' },
+    { id: 'old-console-game', system: 'nes', saveMode: 'battery' },
+  ] };
+  checkpoints = new EmulatorCheckpointService({
+    checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir: root }),
+    saveRepository: new FilesystemEmulatorSaveRepository({ emulationDir: root }),
+    assetRepository: { getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest, getRomResource: () => resource('rom'), getEngineResource: () => resource('core') },
+    loadConfig: () => config, makeId: randomUUID,
+  });
+  logger = { warn: vi.fn() };
+  // adult-a holds the household's permission, adult-c is the guardian of child-b alone, adult-b has neither.
+  const { startableBy } = createStartForMember({
+    members: () => Object.keys(roster), isMember: (id) => id in roster, ageClassOf: (id) => roster[id],
+    rolesOf: (id) => (id === 'adult-a' ? ['parent'] : []), isGuardian: (adult, child) => adult === 'adult-c' && child === 'child-b',
+  });
+  list = new ListStartablePlayers({
+    loadConfig: () => config, checkpoints, startableBy, personName: (id) => `Name of ${id}`,
+    deviceName: async (id) => ({ 'office-tv': 'Office TV', 'browser:named': 'Kitchen laptop' }[id] ?? null), logger,
+  });
+});
+afterEach(() => { vi.useRealTimers(); fs.rmSync(root, { recursive: true, force: true }); });
+
+const ask = (senderId, gameId = GAME.gameId, system = GAME.system) => list.execute({ senderId, system, gameId });
+const rows = async (senderId, gameId) => (await ask(senderId, gameId)).players;
+const ids = async (senderId, gameId) => (await rows(senderId, gameId)).map(({ id }) => id);
+
+/** One accepted save at a given time. */
+async function save(user, { gameId = GAME.gameId, at = '2030-01-05T18:00:00.000Z', deviceId = 'office-tv', write = 'commit' } = {}) {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(at) });
+  const key = { ...GAME, gameId, user };
+  const { head, provenance } = await checkpoints.read(key);
+  sequence += 1;
+  return checkpoints[write](key, { expectedRevision: head?.revision ?? null, provenance, captureId: `capture-${sequence}`, sessionId: 'sitting', sequence,
+    snapshot: Buffer.from('moment'), battery: gameId === 'moment-game' ? null : Buffer.from('save'), playedBy: { actor: user, deviceId } });
+}
+/** Files from before saves had versions. */
+function oldFile(relative, { at = LONG_AGO, text = 'old' } = {}) {
+  const file = path.join(root, 'gb', relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+  fs.utimesSync(file, new Date(at), new Date(at));
+}
+const damage = (user) => fs.writeFileSync(path.join(root, '_checkpoints', 'gb', user, GAME.gameId, 'head.json'), 'damaged');
+/** Every folder and file with its bytes and time of writing. */
+const everything = () => fs.readdirSync(root, { recursive: true }).sort().map((name) => {
+  const file = path.join(root, name), stat = fs.statSync(file);
+  return [name, stat.mtimeMs, stat.isFile() ? fs.readFileSync(file).toString('base64') : null];
+});
+
+describe('whose saved games a person may start', () => {
+  it('a child sees their own and nobody else\'s', async () => {
+    await save('child-a');
+    await save('child-b');
+    expect(await ids('child-a')).toEqual(['child-a']);
+    expect((await ask('child-a')).mayStartNewFor).toEqual([person('child-a')]);
+  });
+
+  it('a parent sees their own and the children\'s, a guardian only their child\'s, any other adult their own', async () => {
+    for (const id of ['adult-a', 'adult-b', 'adult-c', 'child-a', 'child-b']) await save(id);
+    expect((await ids('adult-a')).sort()).toEqual(['adult-a', 'child-a', 'child-b']);
+    expect((await ids('adult-c')).sort()).toEqual(['adult-c', 'child-b']);
+    expect(await ids('adult-b')).toEqual(['adult-b']);
+  });
+
+  it('says who, when, where and what there is to continue', async () => {
+    await save('child-a', { at: '2030-01-05T18:00:00.000Z' });
+    expect(await rows('child-a')).toEqual([{ ...person('child-a'), mine: true, lastPlayedAt: '2030-01-05T18:00:00.000Z',
+      lastDevice: { id: 'office-tv', name: 'Office TV' }, has: { save: true, moment: true } }]);
+    expect((await rows('adult-a'))[0].mine).toBe(false);
+  });
+
+  it('puts the sender first, then whoever played last', async () => {
+    await save('adult-a', { at: '2030-01-01T00:00:00.000Z' });
+    await save('child-a', { at: '2030-01-02T00:00:00.000Z' });
+    await save('child-b', { at: '2030-01-03T00:00:00.000Z' });
+    expect(await ids('adult-a')).toEqual(['adult-a', 'child-b', 'child-a']);
+  });
+
+  it('offers a new game to everyone they may start for, the sender first, with or without a saved game', async () => {
+    await save('child-b');
+    expect(await ask('adult-a')).toMatchObject({ saveMode: 'battery', savesHere: true, ownedBy: null, mayJustPlay: true,
+      mayStartNewFor: [person('adult-a'), person('child-a'), person('child-b')] });
+  });
+
+  it('a game put back to the beginning is no saved game', async () => {
+    await save('child-a');
+    await save('child-a', { write: 'reset' });
+    expect(await rows('child-a')).toEqual([]);
+  });
+
+  it('a game that saves only moments has no save of its own', async () => {
+    await save('child-a', { gameId: 'moment-game' });
+    expect((await rows('child-a', 'moment-game'))[0].has).toEqual({ save: false, moment: true });
+  });
+
+  it('an unknown game is not found', async () => {
+    await expect(ask('adult-a', 'missing')).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(ask('adult-a', 'sample-game', 'nes')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
+describe('the device a game was last played on', () => {
+  const deviceAfter = async (deviceId) => { await save('child-a', { deviceId }); return (await rows('child-a'))[0].lastDevice; };
+  it('a browser nobody named is "A browser"', async () => {
+    expect(await deviceAfter('browser:named')).toEqual({ id: 'browser:named', name: 'Kitchen laptop' });
+    expect(await deviceAfter('browser:1a2b3c4d')).toEqual({ id: 'browser:1a2b3c4d', name: 'A browser' });
+  });
+  it('is left out when nobody knows it or its name', async () => {
+    expect(await deviceAfter(null)).toBeNull();
+    expect(await deviceAfter('gone-tv')).toBeNull();
+  });
+  it('names that cannot be read cost the names only', async () => {
+    list = new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => ['child-a'], personName: (id) => id, logger,
+      deviceName: async () => { throw new Error('unreadable'); } });
+    expect(await deviceAfter('office-tv')).toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith('emulator.players.device_name_unavailable', expect.anything());
+  });
+});
+
+describe('a game that belongs to one person', () => {
+  it('lists only their saved game, and only to someone who may start it', async () => {
+    await save('child-a', { gameId: 'owned-game' });
+    for (const sender of ['child-a', 'adult-a']) {
+      const answer = await ask(sender, 'owned-game');
+      expect(answer).toMatchObject({ ownedBy: person('child-a'), mayJustPlay: false, mayStartNewFor: [person('child-a')] });
+      expect(answer.players.map(({ id }) => id)).toEqual(['child-a']);
+    }
+    expect(await ask('child-b', 'owned-game')).toEqual({ saveMode: 'battery', savesHere: true, ownedBy: person('child-a'),
+      players: [], mayStartNewFor: [], mayJustPlay: false });
+  });
+});
+
+describe('a game that cannot save here', () => {
+  it.each([['plain-game', 'gb', 'none'], ['old-console-game', 'nes', 'battery']])('%s lists nobody and does not read the store', async (gameId, system, saveMode) => {
+    const read = vi.spyOn(checkpoints, 'savedGame');
+    expect(await ask('adult-a', gameId, system)).toEqual({ saveMode, savesHere: false, ownedBy: null, players: [], mayStartNewFor: [], mayJustPlay: true });
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('saves from before they had versions', () => {
+  it('count as a saved game, with the time of the file and no device', async () => {
+    oldFile('saves/child-a/sample-game.srm');
+    oldFile('states/child-a/sample-game/auto.state', { at: '2020-02-02T00:00:00.000Z' });
+    oldFile('states/child-b/sample-game/auto.state');
+    // An old save beside an old moment is what Continue loads: the moment may be older than it.
+    expect(await rows('adult-a')).toEqual([
+      { ...person('child-a'), mine: false, lastPlayedAt: '2020-02-02T00:00:00.000Z', lastDevice: null, has: { save: true, moment: false } },
+      { ...person('child-b'), mine: false, lastPlayedAt: LONG_AGO, lastDevice: null, has: { save: false, moment: true } },
+    ]);
+  });
+
+  it('files the game would not take over are no saved game', async () => {
+    oldFile('saves/child-a/moment-game.srm');
+    oldFile('states/child-a/moment-game/2.state');
+    expect(await rows('child-a', 'moment-game')).toEqual([]);
+  });
+
+  it('keep the time they were played once they are taken over', async () => {
+    oldFile('saves/child-a/sample-game.srm');
+    const { head } = await checkpoints.read({ ...GAME, user: 'child-a' });
+    expect(head.kind).toBe('baseline');
+    expect(await rows('child-a')).toEqual([expect.objectContaining({ lastPlayedAt: LONG_AGO, has: { save: true, moment: false } })]);
+  });
+});
+
+describe('listing', () => {
+  it('creates and changes nothing', async () => {
+    await save('child-a');
+    oldFile('saves/child-b/sample-game.srm');
+    const before = everything();
+    expect(await ids('adult-a')).toEqual(['child-a', 'child-b']);
+    expect(everything()).toEqual(before);
+  });
+
+  it('one damaged save hides nothing else, and its row says that a game is there', async () => {
+    await save('child-a');
+    await save('child-b');
+    damage('child-a');
+    oldFile('saves/adult-a/sample-game.srm', { text: '' });
+    const unread = { lastPlayedAt: null, lastDevice: null, has: null };
+    expect(await rows('adult-a')).toEqual([
+      { ...person('adult-a'), mine: true, ...unread },
+      expect.objectContaining({ id: 'child-b', has: { save: true, moment: true } }),
+      { ...person('child-a'), mine: false, ...unread },
+    ]);
+    expect(logger.warn.mock.calls).toEqual(Array(2).fill(['emulator.players.save_unreadable', { ...GAME, code: 'ECHECKPOINTCORRUPT' }]));
+  });
+});

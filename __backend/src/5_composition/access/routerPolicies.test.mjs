@@ -74,6 +74,7 @@ describe('HTTP router policies', () => {
     ['GET', '/api/v1/piano/activity/desk/:userId', { scope: 'person' }],
     ['GET', '/api/v1/emulator/library', { scope: 'person' }],
     ['GET', '/api/v1/emulator/rom/:system/:gameId', { scope: 'household' }],
+    ['GET', '/api/v1/emulator/games/:system/:gameId/players', { scope: 'person', id: 'emulator.players.read' }],
     ['POST', '/api/v1/emulator/effects/:effectId', { callerKinds: ['device'], proof: ['device'] }],
     ['GET', '/api/v1/location/places', { scope: 'household', id: 'location.places.read' }],
     ['GET', '/api/v1/location/:user/timeline', { scope: 'person', delegated: true }],

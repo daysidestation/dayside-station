@@ -130,6 +130,28 @@ describe('emulator runtime and sent games', () => {
   });
 });
 
+describe('emulator runtime and whose saved game', () => {
+  it('lists an old save by the household\'s own names, and leaves its files as they were', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'emulator-players-'));
+    try {
+      const saves = path.join(dir, 'emulation', 'gb', 'saves', 'child-a');
+      fs.mkdirSync(saves, { recursive: true });
+      fs.writeFileSync(path.join(saves, 'sample.srm'), 'old');
+      fs.writeFileSync(path.join(dir, 'emulation', 'gb', 'gameboy.yml'), JSON.stringify({ system: 'gb', core: { ejs_core: 'gb' }, games: [{ id: 'sample', save_mode: 'battery' }] }));
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => logger };
+      const { router } = createEmulatorRuntime({
+        configService: { getMediaDir: () => dir }, rootLogger: logger, ticketSecret: 'synthetic', eventBus: { subscribe() {}, broadcast() {} },
+        startableBy: id => [id, 'child-a'], personName: id => id.toUpperCase(), deviceName: async () => null,
+      });
+      const app = express().use((req, _res, next) => { req.user = { sub: 'adult-a' }; next(); }).use(router);
+      const { body } = await request(app).get('/games/gb/sample/players').expect(200);
+      expect(body.players).toEqual([expect.objectContaining({ id: 'child-a', name: 'CHILD-A', avatar: '/api/v1/static/users/child-a', mine: false, has: { save: true, moment: false } })]);
+      expect(fs.existsSync(path.join(dir, 'emulation', '_checkpoints'))).toBe(false);
+      expect(fs.readdirSync(saves)).toEqual(['sample.srm']);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
 describe('emulatorLibraryLinks', () => {
   let dir;
   const file = () => path.join(dir, 'emulation', 'gb', 'gameboy.yml');

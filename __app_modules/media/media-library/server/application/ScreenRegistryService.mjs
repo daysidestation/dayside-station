@@ -30,6 +30,7 @@ import {
   aliasesOf,
   ScreenRegistryError,
   isPlaceholderBrowserName,
+  givenScreenName,
 } from "../domain/screenRegistry.mjs";
 import { foldSpot, unfoldSpot } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 
@@ -181,6 +182,13 @@ export class ScreenRegistryService {
     if (!id) return null;
     const screen = await this.get({ householdId, id });
     return screen?.name ?? null;
+  }
+
+  /** The name somebody gave a screen (any id `nameOf` takes), or null: never one made from its id. */
+  async givenNameOf(id, householdId) {
+    if (!id) return null;
+    const state = await this.#state(householdId);
+    return givenScreenName(state, resolveScreenId(state, this.#qualify(id)), this.#configuredList(householdId));
   }
 
   /** Every screen id → name (for labelling lists in one read). */

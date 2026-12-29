@@ -100,6 +100,20 @@
     "authority": "admin"
   },
   {
+    "id": "emulator.players.read",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/games/:system/:gameId/players","variant":"","operationId":"emulator.games.system.gameId.players.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/games/:system/:gameId/players","variant":"","operationId":"emulator.games.system.gameId.players.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "emulator",
+    "authority": null
+  },
+  {
     "id": "emulator.write",
     "resourceType": "person",
     "scope": "person",

@@ -72,7 +72,7 @@ export function personalBinding(path, policy) {
       // The router also checks the connected account's owner before dispatch.
       return ['', 'notebooks', 'page', ':id'].includes(route) && sessionUser;
     case 'emulator':
-      if (route === 'library') return saveUser;
+      if (['library', 'games/:system/:gameId/players'].includes(route)) return saveUser;
       return /^(save\/:system\/:gameId|state\/:system\/:gameId\/:slot|checkpoint\/:system\/:gameId(\/(recovery(\/revision\/:revision)?|history|revision\/:revision|reset|import|recover|repair))?)$/.test(route) && saveUser;
     default:
       return false;

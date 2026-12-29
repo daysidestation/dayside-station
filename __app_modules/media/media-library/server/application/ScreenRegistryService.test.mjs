@@ -201,6 +201,18 @@ describe('ScreenRegistryService', () => {
     expect(await service.nameOf('browser:zzz')).toBeNull();
   });
 
+  it('givenNameOf answers only a name somebody gave, never one made from the id', async () => {
+    const { service } = build();
+    await service.announce({ id: 'browser:a', name: 'Kitchen tablet' });
+    await service.announce({ id: 'browser:1a2b3c4d', playing: true });
+    expect(await service.nameOf('browser:1a2b3c4d')).toBe('Browser 1a2b3c4d');
+    expect(await service.givenNameOf('browser:1a2b3c4d')).toBeNull();
+    expect(await service.givenNameOf('browser:a')).toBe('Kitchen tablet');
+    expect(await service.givenNameOf('livingroom-tv')).toBe('Living Room TV');
+    expect(await service.givenNameOf('browser:zzz')).toBeNull();
+    expect(await service.givenNameOf(null)).toBeNull();
+  });
+
   it('places answers each screen id with its name, short name and preposition', async () => {
     const store = memoryStore();
     const service = new ScreenRegistryService({

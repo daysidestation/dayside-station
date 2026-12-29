@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest';
+import { AccessService } from './AccessService.mjs';
+import { createFoundationActionCatalog } from './ActionCatalog.mjs';
+import { MembershipDirectory } from './MembershipDirectory.mjs';
 import { starterPolicy } from './starterPolicy.mjs';
 
 const action = (id, overrides = {}) => ({ id, scope: 'household', authority: null, callerKinds: ['account'], ...overrides });
@@ -17,4 +20,15 @@ it('gives owners and administrators every household action and members none of t
   expect(installation.grants.map(row => [row.action, row.scope, row.grantee.id])).toEqual([['installation.config.read', 'system', 'installation-owner']]);
   expect(policy.grants.filter(row => row.grantee.id === 'member' && row.scope !== 'self')).toEqual([]);
   expect(new Set(policy.grants.map(row => row.id)).size).toBe(policy.grants.length);
+});
+
+it('lets every member, a child too, ask whose game they may start, and only for themselves', async () => {
+  const { household: policy } = starterPolicy({ actions: [] });
+  const child = { householdId: 'home', personId: 'child-a', storageKey: 'child-a', accountId: 'account-a', ageClass: 'child', active: true, roles: ['member'] };
+  const service = new AccessService({ catalog: createFoundationActionCatalog(), clock: () => 1, audit: () => true,
+    policies: { read: () => ({ householdId: 'home', ...policy }) }, memberships: new MembershipDirectory({ memberships: { read: () => ({ members: [child] }) } }) });
+  const ctx = { householdId: 'home', surface: 'browser', actor: { kind: 'account', id: 'account-a' }, membership: child, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }] };
+  const effect = async id => (await service.authorize(ctx, 'emulator.players.read', { type: 'person', id, ownerId: id, householdId: 'home' })).effect;
+  expect(await effect('child-a')).toBe('allow');
+  expect(await effect('child-b')).toBe('deny');
 });

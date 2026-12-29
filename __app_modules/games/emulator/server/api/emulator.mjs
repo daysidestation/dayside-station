@@ -3,6 +3,7 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
 import { safeSegment } from '#system/utils/safePathSegment.mjs';
 import { splatPath } from '#api/utils/wildcard.mjs';
+import { presentPublicResources } from '#api/v1/presenters/publicResourceRefs.mjs';
 
 const NOOP_LOGGER = { warn() {}, info() {}, debug() {}, error() {} };
 const REFUSAL_TEXT = {
@@ -12,6 +13,7 @@ const REFUSAL_TEXT = {
   identity_not_verified: 'Scan a fingerprint to save as this player',
   save_identity_mismatch: 'You can only save your own progress',
   player_required: 'Which player is this?',
+  sign_in_required: 'Sign in to choose whose game to start',
 };
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 const MODERATE_CACHE = 'public, max-age=3600';
@@ -75,6 +77,7 @@ function sendBinary(res, resource, { range, cache = true } = {}) {
  * @param {object}   [deps.logger]
  * @param {object} deps.emulatorResources  Endpoint-shaped application operations.
  * @param {object} deps.emulatorLibrary    Semantic public-library service.
+ * @param {object} [deps.startablePlayers] ListStartablePlayers: whose saved games a signed-in person may start.
  * @param {function} [deps.publishBtPair]  ({ requestId, durationMs }) => void — broadcasts the bt.pair.request bus topic the garage bridge listens for. Default: warn no-op.
  * @param {function} [deps.makeRequestId]  () => string — injectable for deterministic tests. Default: incrementing counter.
  * @param {object} deps.access  EmulatorAccessPolicy: who may fetch ROMs, run effects and touch saves.
@@ -86,6 +89,7 @@ export function createEmulatorRouter({
   emulatorResources,
   emulatorLibrary,
   checkpointService,
+  startablePlayers = null,
   effectService = null,
   publishBtPair = () => { logger.warn('emulator.bt_pair.no_publisher', {}); },
   makeRequestId = (() => { let n = 0; return () => `btpair-${++n}`; })(),
@@ -564,6 +568,28 @@ export function createEmulatorRouter({
       res.json({ users: emulatorResources.listSaveUsers({ system, gameId }) });
     } catch (err) {
       logger.error('emulator.saves.error', { system, gameId, error: err.message });
+      sendInternalError(res, { error: 'internal error' });
+    }
+  });
+
+  // ---- GET /games/:system/:gameId/players ----------------------------------
+  // Whose saved game of this title the signed-in person may start, and for whom they may begin a new one.
+  router.get('/games/:system/:gameId/players', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const { userId } = access.callerOf(req);
+    if (!userId) return refuse(req, res, { status: 401, code: 'sign_in_required' }, 'players');
+    let system, gameId;
+    try {
+      system = safeSegment(req.params.system);
+      gameId = safeSegment(req.params.gameId);
+    } catch {
+      return res.status(400).json({ error: 'bad request' });
+    }
+    try {
+      res.json(presentPublicResources(await startablePlayers.execute({ senderId: userId, system, gameId })));
+    } catch (err) {
+      if (err.code === 'ENOENT') return res.status(404).json({ error: 'not found' });
+      logger.error('emulator.players.error', { system, gameId, error: err.message });
       sendInternalError(res, { error: 'internal error' });
     }
   });
