@@ -143,3 +143,39 @@ it.each(['session', 'grant', 'role'])('rechecks a phone’s %s after the screen 
   expect(sendCommand).not.toHaveBeenCalled();
   expect((await service.live()).sceneId).toBeNull();
 });
+
+// One installation, two households: scoped sign-in is on for `scoped-home`
+// only. The household still on the older sign-in keeps its admin.
+it('asks for a scoped session only in a household where scoped sign-in is on', async () => {
+  const authorize = vi.fn(async () => ({ effect: 'allow' }));
+  const resolve = vi.fn(() => true);
+  const scopedAuth = { routes: { enabledFor: req => req.householdId === 'scoped-home', isCurrent: () => true },
+    sessionStore: { resolve }, accessService: { authorize } };
+  const serve = (householdId) => {
+    const { router } = module({ householdId, scopedAuth });
+    return async (identity, call = ['get', '/']) => {
+      const app = express();
+      app.use(root, (req, _res, next) => { Object.assign(req, { householdId }, identity); next(); }, router);
+      return (await request(app)[call[0]](root + call[1]).send(call[2])).status;
+    };
+  };
+  const tap = ['post', '/open', { showId: 'winter' }];
+
+  const older = serve('older-home');
+  expect(await older({ user: { sub: 'member', hid: 'older-home' } })).toBe(200);
+  expect(await older({ user: { sub: 'member', hid: 'older-home' } }, tap)).toBe(200);
+  expect(await older({ user: { sub: 'member', hid: 'older-home', exp: 1 } })).toBe(403);
+  expect(await older({ user: { sub: 'other', hid: 'older-home' } })).toBe(403);
+  expect(resolve).not.toHaveBeenCalled();
+  expect(authorize).not.toHaveBeenCalled();
+
+  const scoped = serve('scoped-home');
+  const account = { householdId: 'scoped-home', actor: { kind: 'account', id: 'account-1' },
+    membership: { storageKey: 'member' }, session: { id: 's1' } };
+  expect(await scoped({ user: { sub: 'member', hid: 'scoped-home' } })).toBe(403);
+  expect(await scoped({ authIdentity: account })).toBe(200);
+  expect(await scoped({ authIdentity: account }, tap)).toBe(200);
+  expect(resolve).toHaveBeenCalledWith({ householdId: 'scoped-home', accountId: 'account-1', sid: 's1' });
+  expect(authorize).toHaveBeenCalled();
+  expect(await scoped({ authIdentity: { ...account, session: undefined } })).toBe(403);
+});

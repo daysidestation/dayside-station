@@ -73,11 +73,15 @@ export function createShowrunner({
       const userId = signedInPerson(req, householdId);
       const identity = req.authIdentity;
       const expiry = req.user?.exp;
+      // Scoped sign-in is switched on per household. A household still on the
+      // older sign-in has no scoped session to check, so it keeps the older
+      // rule. A scoped identity is always held to the scoped rule.
+      const scoped = Boolean(scopedAuth && (identity || scopedAuth.routes.enabledFor?.(req)));
       const current = () => Boolean(userId) && rolesAllow(profileRoles(profileOf(userId)), 'shows.run')
-        && (scopedAuth ? Boolean(identity?.session?.id && scopedAuth.routes.isCurrent(identity)
+        && (scoped ? Boolean(identity?.session?.id && scopedAuth.routes.isCurrent(identity)
           && scopedAuth.sessionStore.resolve({ householdId, accountId: identity.actor.id, sid: identity.session.id }))
           : !expiry || expiry * 1000 > clock.now());
-      const authorized = async (action = 'showrunner.write') => current() && (!scopedAuth || (await scopedAuth.accessService.authorize(
+      const authorized = async (action = 'showrunner.write') => current() && (!scoped || (await scopedAuth.accessService.authorize(
         { ...identity, surface: 'browser' }, action, { type: 'router', id: 'showrunner', householdId },
       )).effect === 'allow');
       return { userId, canRun: current(), guard: { current, authorized } };
