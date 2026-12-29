@@ -153,9 +153,11 @@ export function instructRouter({ oversight, assigned, scores, readCourses, readT
   router.get('/relationships', operation(oversight, async (service, _, head, req) => {
     const rows = await service.list(req.query.participantId);
     return { relationships: rows.map(({ id, personId, name, title, canStop, resourceId, discipline, condition, actions, effect,
-      startsAt, expiresAt, active, approved, effective, sessionId, canAccept, canRevoke, state }) =>
+      startsAt, expiresAt, active, approved, observationApproved, directionApproved, directorPresent,
+      unsupportedObservation, effective, sessionId, canAccept, canRevoke, state }) =>
       ({ id, personId, name, title, canStop, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active,
-        approved, effective, sessionId, canAccept, canRevoke, state })) };
+        approved, observationApproved, directionApproved, directorPresent, unsupportedObservation,
+        effective, sessionId, canAccept, canRevoke, state })) };
   }, [], ['participantId']));
   router.post('/relationships/revoke', operation(oversight, async (service, input) => {
     const { grantId, revokedAt } = await service.revoke(input.grantId);

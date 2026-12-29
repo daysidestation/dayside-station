@@ -63,3 +63,15 @@ it('rechecks administrative authority and fails closed for strangers', async () 
   await expect(revoke('g')).rejects.toMatchObject({ code: 'instruct_denied' });
   expect(relationships.compareAndSwap).not.toHaveBeenCalled();
 });
+
+it('keeps an approved direction separate from course fields and one-time observation', async () => {
+  const { grant, guest, iam } = setup();
+  const row = { ...grant, condition: 'per-action', actions: [...grant.actions, 'direct', 'schedule', 'progress'] };
+  const access = new operations.ResolveInstructionAccess({ householdId: 'home', iam, clock: () => 20,
+    relationships: { read: async () => ({ revision: 1, grants: [row] }) }, designatedEnabled: true,
+    oversight: { proof: () => true } });
+  const decide = async required => (await access.resolveInstructionAccess(guest, required, grant, { sessionId: 's' })).effect;
+  expect(await decide(grant.actions)).toBe('deny');
+  expect(await decide([...grant.actions, 'direct'])).toBe('deny');
+  expect(await decide(['identify', 'enrollment', 'schedule'])).toBe('deny');
+});

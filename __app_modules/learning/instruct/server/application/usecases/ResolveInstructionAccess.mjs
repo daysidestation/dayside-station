@@ -74,10 +74,42 @@ export class ResolveInstructionAccess {
       && instructionScope(identity, snapshot.grants, ['grade'], row, now)) === true;
   }
 
+  // The guardian summary uses the same complete operation and condition
+  // proofs as delivery. A lesson approval never authorizes a course field.
+  async effective(row, grants, session) {
+    const permissions = await this.review(row);
+    const actor = { householdId: row.householdId, actor: { id: row.accountId }, membership: { personId: row.personId } };
+    const candidates = grants.filter(item => item === row || item.effect === 'deny');
+    return permissions.filter(action => {
+      const required = action === 'grade' ? ['grade'] : ['identify', 'enrollment', action];
+      if (action === 'direct') {
+        if (!session || session.mode === 'independent'
+            || !session.plan.activities.every(item => item.provider === 'instruct.prompt')) return false;
+        required.push('activity');
+      }
+      return required.every(name => permissions.includes(name))
+        && this.#permits(actor, candidates, required, row, session, grants);
+    });
+  }
+
+  #permits(identity, grants, required, target, session, all = grants) {
+    const now = this.clock();
+    const id = session?.sessionId ?? target.sessionId;
+    if (required.includes('direct')) {
+      // A one-time command cannot be a standing source of status frames.
+      const read = ['identify', 'enrollment', 'activity'];
+      if (!session || !read.every(action => required.includes(action))
+          || !instructionScope(identity, all, read, target, now, this.#approvals(all, read, id, session))) return false;
+    }
+    return instructionScope(identity, grants, required, target, now, this.#approvals(grants, required, id, session));
+  }
+
   #approvals(grants, required, sessionId, session) {
-    if (!sessionId || !required.includes('activity')) return undefined;
+    if (!sessionId || !required.includes('activity')
+        || required.some(action => !['identify', 'enrollment', 'activity', 'direct'].includes(action))) return undefined;
     const writing = required.includes('direct');
-    return new Set(grants.filter(row => this.oversight?.proof(row, sessionId, writing, session)).map(row => row.id));
+    return new Set(grants.filter(row => (writing || row.condition !== 'per-action')
+      && this.oversight?.proof(row, sessionId, writing, session)).map(row => row.id));
   }
 
   async assigned(identity) {
@@ -87,12 +119,11 @@ export class ResolveInstructionAccess {
     const now = this.clock();
     if (!initial.grants.some(row => instructionScope(identity, initial.grants, ['identify', 'enrollment'], row, now))) return null;
     const checks = [];
-    const permits = (grants, required, target, now) => instructionScope(identity, grants, required, target, now,
-      this.#approvals(grants, required, target.sessionId));
+    const permits = (grants, required, target) => this.#permits(identity, grants, required, target);
     return {
       mayObserve: Boolean(observation),
       permits: (required, target) => {
-        if ((!observation && required.includes('activity')) || !permits(initial.grants, required, target, now)) return false;
+        if ((!observation && required.includes('activity')) || !permits(initial.grants, required, target)) return false;
         checks.push({ required, target });
         return true;
       },
@@ -101,7 +132,7 @@ export class ResolveInstructionAccess {
         const end = this.clock();
         return latest?.policyRevision === initial.policyRevision && latest.revision === initial.revision
           && latest.grants.some(row => instructionScope(identity, latest.grants, ['identify', 'enrollment'], row, end))
-          && checks.every(({ required, target }) => permits(latest.grants, required, target, end));
+          && checks.every(({ required, target }) => permits(latest.grants, required, target));
       },
     };
   }
@@ -110,10 +141,7 @@ export class ResolveInstructionAccess {
     const required = Array.isArray(action) ? [...action] : [action];
     if (!required.length || !required.every(name => operations.has(name)) || target?.householdId !== this.householdId) return deny;
     const snapshot = await this.#snapshot(identity, required.map(name => operations.get(name)));
-    const writing = required.includes('direct');
-    if (writing && (!session || !required.includes('activity') || !required.includes('identify') || !required.includes('enrollment'))) return deny;
-    if (!snapshot || !instructionScope(identity, snapshot.grants, required, target, this.clock(),
-      this.#approvals(snapshot.grants, required, session?.sessionId, session))) return deny;
+    if (!snapshot || !this.#permits(identity, snapshot.grants, required, target, session)) return deny;
     return { effect: 'allow', policyRevision: snapshot.policyRevision, revision: snapshot.revision };
   }
 }

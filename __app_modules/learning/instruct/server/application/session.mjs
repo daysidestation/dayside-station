@@ -141,7 +141,13 @@ export class Sessions {
     const observer = { ctx, sessionId, stream, participantId: session.participantId, assignmentId: session.assignmentId };
     this.observers.add(observer);
     await this.deliver(observer, await this.store.read(sessionId));
-    return () => this.observers.delete(observer);
+    return () => this.removeObserver(observer);
+  }
+
+  removeObserver(observer) {
+    if (this.observers.delete(observer) && observer.guidance) {
+      this.oversight?.presenceChanged(observer.sessionId, observer.ctx.identity.actor.id);
+    }
   }
 
   async deliver(observer, session) {
@@ -164,6 +170,8 @@ export class Sessions {
       }
       if (!this.observers.has(observer) || session.revision < observer.revision) return;
       observer.revision = session.revision;
+      observer.guidance = Boolean(direction);
+      this.oversight?.presenceChanged(sessionId, ctx.identity.actor.id);
       return stream({ sessionId, state: session.state, revision: session.revision,
         activity: session.cursor.activity + 1, total: session.plan.activities.length,
         ...(direction && { guidance: true }) });
@@ -173,7 +181,6 @@ export class Sessions {
     const native = access && current(ctx) && resume && !session.pending && session.state !== 'completed'
       ? await provider?.project?.(...source(session, ctx)) : undefined;
     if (!access || !current(ctx) || (native && (!await this.authorize(ctx, session, Boolean(direction)) || !current(ctx)))) {
-      this.observers.delete(observer);
       this.disconnect(ctx.endpointId);
       ctx.deny?.();
       return;
@@ -276,7 +283,7 @@ export class Sessions {
     this.logger?.warn?.('instruct.snapshot.failed', { sessionId, endpointId: affected?.ctx.endpointId });
     for (const observer of this.observers) {
       if (observer.sessionId !== sessionId || (affected && observer !== affected)) continue;
-      this.observers.delete(observer);
+      this.removeObserver(observer);
       const { retry, deny } = observer.ctx;
       (retry ?? deny)?.();
     }
@@ -302,7 +309,9 @@ export class Sessions {
 
   disconnect(endpointId) {
     this.oversight?.disconnect(endpointId);
-    for (const observer of this.observers) if (observer.ctx.endpointId === endpointId) this.observers.delete(observer);
+    for (const observer of this.observers) if (observer.ctx.endpointId === endpointId) {
+      this.removeObserver(observer);
+    }
     for (const [id, owner] of this.leases) {
       if (owner.lease.endpointId === endpointId) this.release(id, true);
       else if (owner.contribution?.ctx.endpointId === endpointId) {

@@ -495,3 +495,72 @@ it('expires a scheduled idle audience without a next frame or client refresh', a
   expect((await closed)[0]).toBe(1008);
   await expect(connect(protocol)).rejects.toThrow(/403/);
 });
+
+it('separates notified observation, direction approval and live director presence across reconnect', async () => {
+  const setup = await fixture('enforce');
+  const { app, adult, headers, state, grant, allow, change, authorize } = setup;
+  const participant = adult('a');
+  const guardian = adult('parent');
+  const connect = await lessonSockets(setup);
+  authorize();
+  state.grants.push(allow('instruct.guidance.write'), allow('instruct.assessment.read'));
+  const grantId = 'notice';
+  change([{ ...grant, actions: ['identify', 'enrollment'] }, { ...grant, id: grantId, condition: 'notify',
+    actions: [...grant.actions, 'schedule', 'grade', 'direct'] }]);
+  const list = async () => {
+    const response = await request(app).get(endpoint + '?participantId=a').set(guardian).expect(200);
+    projected('instruct.relationships.get', response);
+    return response.body.relationships[1];
+  };
+  const local = await connect('instruct.v1', participant);
+  const { token } = await ask(local, { type: 'attend', sessionId, grantId });
+  const input = { grantId, sessionId, token, decision: 'accept' };
+  const guest = await connect(protocol);
+  expect(await ask(guest, { type: 'observe', sessionId })).not.toHaveProperty('guidance');
+  expect(await list()).toMatchObject({ effective: ['activity'], approved: true, canStop: true,
+    observationApproved: true, directionApproved: false, directorPresent: false });
+  const presence = [];
+  local.on('message', raw => {
+    const frame = JSON.parse(raw);
+    if (frame.type === 'presence') presence.push(frame.directorPresent);
+  });
+  await request(app).post(endpoint + '/consent').set(participant).send(input).expect(200);
+  expect(await list()).toMatchObject({ effective: ['activity', 'direct'], directionApproved: true, directorPresent: true });
+  const course = (await request(app).get('/api/v1/instruct/assigned').set(headers).expect(200)).body.courses[0];
+  expect(course).not.toHaveProperty('progress');
+  expect(course).not.toHaveProperty('entries');
+  await request(app).get('/api/v1/instruct/assessment?participantId=a&runId=run-a').set(headers).expect(403);
+  guest.close();
+  await vi.waitFor(() => expect(presence).toEqual([true, false]));
+  expect(await list()).toMatchObject({ directionApproved: true, directorPresent: false });
+  const idle = await connect(protocol);
+  send(idle, { type: 'watch' });
+  expect((await list()).directorPresent).toBe(false);
+  const back = await connect(protocol);
+  expect(await ask(back, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+  await vi.waitFor(() => expect(presence).toEqual([true, false, true]));
+  expect((await list()).directorPresent).toBe(true);
+  const closed = once(back, 'close');
+  await request(app).post(endpoint + '/consent').set(guardian).send({ ...input, decision: 'stop' }).expect(200);
+  expect((await closed)[0]).toBe(1008);
+  expect(await list()).toMatchObject({ approved: false, directorPresent: false, effective: [] });
+});
+
+it('explicitly refuses per-action observation without granting a repeatable feed', async () => {
+  const setup = await fixture('off');
+  const { app, adult, headers, grant, change, authorize } = setup;
+  const participant = adult('a');
+  const connect = await lessonSockets(setup);
+  authorize();
+  change([{ ...grant, actions: ['identify', 'enrollment'] }, { ...grant, id: 'one', condition: 'per-action' }]);
+  const list = await request(app).get(endpoint + '?participantId=a').set(participant).expect(200);
+  expect(list.body.relationships[1]).toMatchObject({ canAccept: false, effective: [], unsupportedObservation: true });
+  const local = await connect('instruct.v1', participant);
+  const closed = once(local, 'close');
+  send(local, { type: 'attend', sessionId, grantId: 'one' });
+  expect((await closed)[0]).toBe(1008);
+  await request(app).post(endpoint + '/consent').set(participant)
+    .send({ grantId: 'one', sessionId, token: 'fake', decision: 'accept' }).expect(403);
+  expect((await request(app).get('/api/v1/instruct/assigned').set(headers).expect(200)).body.courses[0])
+    .not.toHaveProperty('sessionId');
+});

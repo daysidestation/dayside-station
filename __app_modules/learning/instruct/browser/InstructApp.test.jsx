@@ -864,3 +864,39 @@ it('mounts scoped guardian oversight in People and confirms one revocation', asy
   expect(api.revoke).toHaveBeenCalledWith({ grantId: 'g' });
   expect(oversight.queryByText('Taylor')).toBeNull();
 });
+
+it('shows Stop for notified observation, announces only approved direction and rejects one-time viewing', async () => {
+  const sockets = [];
+  const grant = { id: 'n', personId: 't', name: 'Taylor', resourceId: 'run', title: 'Drawing',
+    condition: 'notify', active: true, actions: ['activity', 'direct'], effective: ['activity'], effect: 'allow',
+    sessionId: 'lesson', state: 'ready', observationApproved: true, directionApproved: false,
+    canStop: true, canAccept: true, startsAt: 1, expiresAt: 2100000000000 };
+  const api = {
+    today: async () => ({ studyDay: '2026-12-29', roster: [{ id: 'a', name: 'Alex' }] }),
+    person: async () => ({ participantId: 'a', studyDay: '2026-12-29', week: [{ day: '2026-12-29' }] }),
+    relationships: async () => ({ relationships: [grant, { ...grant, id: 'one', condition: 'per-action', name: 'Avery',
+      actions: ['activity'], effective: [], canAccept: false, observationApproved: false, directionApproved: false, unsupportedObservation: true }] }),
+    lessonSocket: () => {
+      const socket = { send: vi.fn(), close: vi.fn() };
+      sockets.push(socket);
+      return socket;
+    },
+    consent: vi.fn(async () => { grant.directionApproved = true; return { grantId: 'n', decision: 'accept' }; }),
+  };
+  render(<MemoryRouter initialEntries={['/instruct?view=people']}><InstructApp api={api} /></MemoryRouter>);
+  const view = within(await screen.findByRole('region', { name: 'Guardian oversight' }));
+  expect(await view.findByText('One-time observation isn’t supported.')).toBeTruthy();
+  expect(sockets).toHaveLength(1);
+  const receive = frame => act(() => sockets[0].onmessage({ data: JSON.stringify({ sessionId: 'lesson', ...frame }) }));
+  receive({ type: 'attending', token: 'ticket', state: 'ready', notices: ['t'] });
+  expect(view.queryByText('Allow start once')).toBeNull();
+  expect(view.getByRole('button', { name: 'Stop access' })).toBeTruthy();
+  expect(view.queryByText(/Guest director/)).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Allow direction' }));
+  expect(await view.findByText('Guest director disconnected')).toBeTruthy();
+  receive({ type: 'presence', directorPresent: true });
+  expect(view.getByText('Guest director connected')).toBeTruthy();
+  receive({ type: 'presence', directorPresent: false });
+  expect(view.getByText('Guest director disconnected')).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Stop access' })).toBeTruthy();
+});

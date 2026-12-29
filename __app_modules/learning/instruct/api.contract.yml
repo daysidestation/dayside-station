@@ -1906,7 +1906,7 @@ operations:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [id, personId, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active, approved, effective, canAccept, canRevoke]
+                    required: [id, personId, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active, approved, observationApproved, directionApproved, directorPresent, unsupportedObservation, effective, canAccept, canRevoke]
                     properties:
                       id: {type: string}
                       personId: {type: string}
@@ -1922,6 +1922,10 @@ operations:
                       expiresAt: {type: integer}
                       active: {type: boolean}
                       approved: {type: boolean}
+                      observationApproved: {type: boolean}
+                      directionApproved: {type: boolean}
+                      directorPresent: {type: boolean}
+                      unsupportedObservation: {type: boolean}
                       effective: {type: array, items: {type: string}}
                       sessionId: {type: string}
                       canAccept: {type: boolean}

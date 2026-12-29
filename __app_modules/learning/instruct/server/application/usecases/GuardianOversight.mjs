@@ -1,12 +1,13 @@
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { mayAccess } from '../access.mjs';
 import { checkId } from '../../domain/Program.mjs';
-import { instructionScope, validNow } from '../../domain/InstructionScope.mjs';
+import { validNow } from '../../domain/InstructionScope.mjs';
 
 const deny = () => { throw new ApplicationError('Access denied', { code: 'instruct_denied' }); };
 const profile = identity => identity.membership.storageKey ?? identity.membership.personId;
 const key = (grant, sessionId) => grant.id + ':' + sessionId;
 const localActions = ['instruct.observe.read', 'instruct.direct.write', 'instruct.consent.write'];
+const unsupported = row => row.condition === 'per-action' && row.actions.includes('activity') && !row.actions.includes('direct');
 const guidance = { ready: 'start', active: 'hold', paused: 'resume' };
 const matches = (row, session) => session?.householdId === row.householdId && session.state !== 'completed'
   && session.participantId === row.participantId && session.assignmentId?.split(':')[0] === row.resourceId
@@ -59,22 +60,17 @@ export class GuardianOversight {
       const title = runs.find(item => item.runId === resourceId && item.participantId === participantId)?.program.title;
       const active = validNow(row, now);
       const sessionId = canObserve && session?.sessionId || undefined;
-      const approved = Boolean(sessionId && this.proof(row, sessionId, actions.includes('direct'), session));
-      const actor = { householdId: row.householdId, actor: { id: row.accountId }, membership: { personId } };
-      const permissions = await this.access.review(row);
-      const effective = permissions.filter(action => {
-        const required = action === 'grade' ? ['grade'] : ['identify', 'enrollment', action];
-        if (action === 'direct') {
-          if (!session || session.mode === 'independent' || row.discipline !== 'instruct') return false;
-          required.push('activity');
-        }
-        return required.every(item => permissions.includes(item)) && instructionScope(actor,
-          grants.filter(item => item === row || item.effect === 'deny'), required, row, now, approved ? new Set([row.id]) : undefined);
-      });
-      const canAccept = Boolean(local && active && sessionId && effect === 'allow' && row.accountId !== ctx.identity.actor.id
+      const effective = await this.access.effective(row, grants, sessionId ? session : undefined);
+      const observationApproved = Boolean(sessionId && this.proof(row, sessionId, false, session));
+      const directionApproved = Boolean(sessionId && actions.includes('direct') && this.proof(row, sessionId, true, session));
+      const approved = observationApproved || directionApproved;
+      const directorPresent = directionApproved && effective.includes('direct') && this.present(row, sessionId);
+      const unsupportedObservation = unsupported(row);
+      const canAccept = Boolean(!unsupportedObservation && local && active && sessionId && effect === 'allow' && row.accountId !== ctx.identity.actor.id
         && actions.includes('activity') && (actions.includes('direct')
           ? row.discipline === 'instruct' && session.mode !== 'independent' : !['standing', 'scheduled'].includes(condition)));
       return { id, personId, name, title, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active, approved, canStop,
+        observationApproved, directionApproved, directorPresent, unsupportedObservation,
         effective, sessionId, canAccept, canRevoke: canRevoke && effect === 'allow',
         state: sessionId ? session.state : undefined };
     }));
@@ -88,12 +84,12 @@ export class GuardianOversight {
     const session = await this.sessions.store.read(sessionId);
     const { grants } = await this.relationships.read();
     const row = grants.find(item => item.id === grantId && item.effect === 'allow' && item.householdId === ctx.householdId);
-    if (!row || !matches(row, session) || !validNow(row, this.clock()) || !row.actions.includes('activity')
+    if (!row || unsupported(row) || !matches(row, session) || !validNow(row, this.clock()) || !row.actions.includes('activity')
         || session.participantId !== profile(ctx.identity) || !await this.permit(ctx, localActions) || !ctx.current()) deny();
     let attendee = this.attendance.get(ctx.endpointId);
     if (attendee && (attendee.sessionId !== sessionId || attendee.grantId !== grantId)) deny();
     if (!attendee) {
-      attendee = { ctx, sessionId, grantId };
+      attendee = { ctx, sessionId, grantId, send };
       this.attendance.set(ctx.endpointId, attendee);
     }
     if (attendee.revision !== session.revision) {
@@ -105,6 +101,35 @@ export class GuardianOversight {
       notices: notify ? [row.personId] : [] });
     // Publish the notice to a present participant before admitting observation.
     if (notify && !this.approvals.has(key(row, sessionId))) this.approve(row, attendee, 'notify');
+  }
+
+  notify(attendee, update) {
+    // A participant closing the socket cannot interrupt withdrawal.
+    try {
+      if (attendee.ctx.current()) attendee.send({ sessionId: attendee.sessionId, ...update });
+    } catch {
+      this.logger?.warn?.('instruct.presence.failed', { sessionId: attendee.sessionId });
+    }
+  }
+
+  present(row, sessionId) {
+    return [...this.sessions.observers].some(observer => observer.sessionId === sessionId && observer.guidance
+      && observer.ctx.identity.actor.id === row.accountId && observer.ctx.current());
+  }
+
+  // Only an accepted director triggers a presence update. Never announce an
+  // idle course viewer or a silent observer to the participant.
+  presenceChanged(sessionId, accountId) {
+    for (const permit of this.approvals.values()) {
+      const { row, attendee } = permit;
+      if (attendee.sessionId !== sessionId || row.accountId !== accountId || !row.actions.includes('direct')
+          || !attendee.ctx.current()) continue;
+      const directorPresent = !permit.consumed && permit.decision !== 'notify' && permit.until > this.clock()
+        && this.present(row, sessionId);
+      if (directorPresent === Boolean(permit.present)) continue;
+      permit.present = directorPresent;
+      this.notify(attendee, { type: 'presence', directorPresent });
+    }
   }
 
   approve(row, attendee, decision, session) {
@@ -124,6 +149,7 @@ export class GuardianOversight {
     const permit = this.approvals.get(key(row, sessionId));
     if (!permit || permit.consumed || permit.until <= this.clock() || !permit.attendee.ctx.current()
         || JSON.stringify(permit.row) !== JSON.stringify(row)) return false;
+    if (!writing && row.condition === 'per-action') return false;
     if (writing && permit.decision === 'notify') return false;
     if (writing && row.condition === 'per-action' && session
         && (permit.revision !== session.revision || permit.action !== guidance[session.state])) return false;
@@ -141,7 +167,7 @@ export class GuardianOversight {
       this.sessions.invalidate(row);
     } else {
       const attendee = [...this.attendance.values()].find(item => item.token === token && item.sessionId === sessionId && item.grantId === grantId);
-      if (!attendee || (row.condition === 'per-action' && attendee.revision !== session.revision)
+      if (unsupported(row) || !attendee || (row.condition === 'per-action' && attendee.revision !== session.revision)
           || attendee.ctx.identity.actor.id !== ctx.identity.actor.id
           || attendee.ctx.identity.session.id !== ctx.identity.session.id || profile(ctx.identity) !== row.participantId
           || row.accountId === ctx.identity.actor.id || !row.actions.includes('activity')
@@ -174,6 +200,7 @@ export class GuardianOversight {
       attendee.withdrawn = true;
     }
     for (const [id, approval] of this.approvals) if (approval.row.accountId === grant.accountId) {
+      this.notify(approval.attendee, { type: 'withdrawn' });
       approval.cancel();
       this.approvals.delete(id);
     }

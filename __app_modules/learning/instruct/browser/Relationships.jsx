@@ -74,29 +74,41 @@ function Relationship({ api, row, busy, change, instructors }) {
   const location = useLocation();
   const [confirm, setConfirm] = useState(false);
   const [connection, setConnection] = useState({});
+  const [presence, setPresence] = useState();
   const { sessionId, canAccept, condition, actions, personId, active, state } = row;
   const direction = actions.includes('direct');
+  const notified = connection.notices?.includes(personId);
+  const approved = notified || row.observationApproved || row.directionApproved;
+  const needsApproval = direction ? !row.directionApproved : !row.observationApproved;
+  const directorPresent = presence ?? row.directorPresent;
   const instructor = instructors?.find(person => person.id === personId);
   const name = row.name || instructor?.name || (personId.length < 24
     ? personId.replace(/[-_.]/g, ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase()) : 'Designated instructor');
   const denied = row.effect === 'deny';
-  const status = !active ? 'Outside window' : denied ? 'Denied' : row.approved ? 'Accepted'
+  const status = !active ? 'Outside window' : denied ? 'Denied' : row.directionApproved ? 'Accepted'
+    : row.observationApproved ? 'Observation allowed'
     : row.effective.length ? 'Active' : canAccept ? 'Awaiting permission' : 'Inactive';
   const initiate = condition === 'participant-initiated';
   useEffect(() => {
-    if (!canAccept) return;
+    if (!canAccept || row.unsupportedObservation) return;
+    setPresence(undefined);
     const socket = api.lessonSocket();
     let mounted = true;
     const attend = () => socket.send(JSON.stringify({ type: 'attend', sessionId, grantId: row.id }));
     socket.onopen = attend;
     socket.onmessage = event => {
       const value = JSON.parse(event.data);
-      if (mounted && value.type === 'attending' && value.sessionId === sessionId) setConnection(value);
+      if (!mounted || value.sessionId !== sessionId) return;
+      if (value.type === 'attending') setConnection(value);
+      if (value.type === 'presence') setPresence(value.directorPresent);
+      if (value.type === 'withdrawn') { setConnection({}); setPresence(false); }
     };
-    socket.onclose = () => { if (mounted) setConnection({ lost: true }); };
+    socket.onclose = () => {
+      if (mounted) { setPresence(false); setConnection({ lost: true }); }
+    };
     const timer = setInterval(() => { if (socket.readyState === 1) attend(); }, 5000);
     return () => { mounted = false; clearInterval(timer); socket.close(); };
-  }, [api, canAccept, sessionId, row.id]);
+  }, [api, canAccept, sessionId, row.id, row.unsupportedObservation]);
 
   return <li>
     <div className="instruct-line">
@@ -114,15 +126,21 @@ function Relationship({ api, row, busy, change, instructors }) {
       <Link to={instructLocation(location, { view: 'live', lesson: sessionId })}>Join lesson</Link>
       <span role="status"><Status state={state === 'active' ? 'complete' : state}>{state}</Status></span>
     </div>}
+    {direction && row.directionApproved && <p role="status">
+      <Status state={directorPresent ? 'complete' : 'paused'}>
+        {directorPresent ? 'Guest director connected' : 'Guest director disconnected'}
+      </Status>
+    </p>}
+    {row.unsupportedObservation && <p>One-time observation isn’t supported.</p>}
     <details>
       <summary>Grant details</summary>
       <p>{actions.map(describe).join(' · ')}</p>
       <p>{new Date(row.startsAt).toLocaleString()} – {new Date(row.expiresAt).toLocaleString()}</p>
       <p>{personId} · {row.resourceId} · {row.id}</p>
     </details>
-    {connection.notices?.includes(personId) && <p role="status">{name} can now see your lesson status.</p>}
+    {notified && <p role="status">{name} can now see your lesson status.</p>}
     {connection.lost && <p role="alert">Connection lost. Reopen this learner to allow access.</p>}
-    {canAccept && !row.approved && connection.token && (condition !== 'notify' || direction) && <>
+    {canAccept && !row.unsupportedObservation && needsApproval && connection.token && (condition !== 'notify' || direction) && <>
       <p>{name} can {direction ? 'guide this lesson' : 'see lesson status'} for up to two minutes while you stay here.
         Camera, microphone and screen stay off.</p>
       <div className="instruct-line">
@@ -134,7 +152,7 @@ function Relationship({ api, row, busy, change, instructors }) {
       </div>
     </>}
     <div className="instruct-line">
-      {row.approved && row.canStop && <Button variant="secondary" disabled={busy} onClick={() => change(row, 'stop')}>Stop access</Button>}
+      {approved && row.canStop && <Button variant="secondary" disabled={busy} onClick={() => change(row, 'stop')}>Stop access</Button>}
       {row.canRevoke && (confirm ? <>
         <Button disabled={busy} onClick={() => change(row, 'revoke')}>Confirm revoke</Button>
         <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
