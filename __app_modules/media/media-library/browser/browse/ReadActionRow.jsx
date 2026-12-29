@@ -1,5 +1,5 @@
 // Row 1 for something to read: Read opens it here, Read on… sends it to a screen that shows pages. Nothing here plays,
-// queues or shuffles. A series has only its list, and an ebook that is not an EPUB says it cannot be opened yet.
+// queues or shuffles. A series has only its list, and an ebook in a kind of file nothing here opens says so.
 import React from 'react';
 import { Button, Group, Text } from '@mantine/core';
 import { IconBook, IconCast, IconHeart, IconHeartFilled } from '@tabler/icons-react';

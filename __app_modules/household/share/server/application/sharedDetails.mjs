@@ -27,7 +27,10 @@ function cover(value) {
   } catch { return null; }
 }
 
-/** @returns {{ play: string[], details: { title?: string, author?: string, cover?: string, durationSec?: number, tabTitle?: string }|null }} */
+/** Where in it to start, in seconds: a number a player could be at, or nothing. */
+const startOf = (value) => (typeof value === 'number' && value >= 1 && value < 360_000 ? Math.floor(value) : null);
+
+/** @returns {{ play: string[], startSeconds?: number, details: { title?: string, author?: string, cover?: string, durationSec?: number, tabTitle?: string }|null }} */
 export function sharedExtras(body) {
   const play = (Array.isArray(body?.play) ? body.play : []).filter((id) => typeof id === 'string' && CONTENT_ID.test(id)).slice(0, PLAY_MAX);
   const sent = body?.details && typeof body.details === 'object' ? body.details : {};
@@ -36,5 +39,6 @@ export function sharedExtras(body) {
     // The browser tab's title. It counts after what the page itself says.
     tabTitle: words(sent.tabTitle),
   }).filter(([, value]) => value));
-  return { play, details: Object.keys(details).length ? details : null };
+  const startSeconds = startOf(body?.startSeconds);
+  return { play, ...(startSeconds && { startSeconds }), details: Object.keys(details).length ? details : null };
 }

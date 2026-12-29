@@ -651,7 +651,10 @@
   color: var(--mantine-color-dark-2);
 }
 
-// Speed shows in the bar only when it is not 1× (it is set in ⚙).
+// Speed with a button of its own: the rate is its sign. One width for every rate, so nothing beside it moves.
+.np-bar-end .np-icon-btn.np-rate-alone { width: 3.5rem; border-radius: 999px; font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+// Speed inside ⚙ shows in the bar only when it is not 1×.
 .np-rate-chip {
   padding: 2px 8px;
   border: 1px solid var(--media-control-line);
@@ -671,6 +674,7 @@
 // A screen's asked speed while the screen can't be reached (peek/intent.js
 // Lost): greyed with a solid colour, like the seek bar's Lost.
 .np-rate-chip[data-intent='lost'],
+.np-rate-alone[data-intent='lost'],
 .np-menu-aside[data-intent='lost'] {
   color: var(--mantine-color-dark-3);
 }

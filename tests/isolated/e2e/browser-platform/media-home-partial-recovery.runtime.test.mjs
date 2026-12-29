@@ -96,7 +96,7 @@ test('Media Home and Search use the same Continue episode after returning to Hom
   await page.goto('/media');
   const playing = page.getByTestId('home-row-now-on');
   await expect(playing).toContainText('First episode');
-  const search = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const search = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   const play = page.getByTestId(`result-play-all-${show.id}`);
   await search.fill(show.title);
   await expect(play).toHaveText('Continue S1E1');

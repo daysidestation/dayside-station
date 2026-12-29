@@ -35,10 +35,10 @@ export async function fetchShareTargets({ signal, fetcher } = {}) {
  * Play the link on one share target, as a share: `POST /api/v1/share/link`.
  * @returns {Promise<{ ok: true, jobId: string } | { ok: false, status: number, error: string|null }>}
  */
-export async function playLinkOn(url, target, { from = null, sent = null, tabTitle = null, fetcher } = {}) {
+export async function playLinkOn(url, target, { from = null, sent = null, tabTitle = null, startSeconds = null, fetcher } = {}) {
   const res = await daysideApiResponse('api/v1/share/link', {
     method: 'POST',
-    data: { url, target, ...(from ? { from } : {}), ...besides(sent, tabTitle) },
+    data: { url, target, ...(from ? { from } : {}), ...(startSeconds ? { startSeconds } : {}), ...besides(sent, tabTitle) },
   }, fetcher);
   const body = await res.json().catch(() => null);
   if (!res.ok) return { ok: false, status: res.status, error: body?.error ?? null };

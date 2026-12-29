@@ -12,3 +12,6 @@ it.each([undefined, null, {}, { play: 'immich:a', details: 'x' }, { details: { l
   expect(sharedExtras(body)).toEqual({ play: [], details: null });
 });
 it('takes five ids at most', () => expect(sharedExtras({ play: Array(9).fill('a1:b') }).play).toHaveLength(5));
+it.each([[62.9, 62], [0, undefined], [-4, undefined], ['62', undefined], [NaN, undefined], [1e9, undefined]])('starts at %j as %j', (startSeconds, kept) => {
+  expect(sharedExtras({ startSeconds }).startSeconds).toBe(kept);
+});

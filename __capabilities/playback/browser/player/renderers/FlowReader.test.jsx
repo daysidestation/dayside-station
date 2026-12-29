@@ -93,8 +93,8 @@ describe('an ebook on screen', () => {
   });
 
   it('says why it cannot open one', async () => {
-    const view = mount({ initialData: { ...data, metadata: { fileFormat: 'pdf' } } });
-    expect(screen.getByRole('status')).toHaveTextContent('This book is a PDF file, which can’t be opened here yet.');
+    const view = mount({ initialData: { ...data, metadata: { fileFormat: 'mobi' } } });
+    expect(screen.getByRole('status')).toHaveTextContent('This book is a MOBI file, which can’t be opened here yet.');
     view.unmount();
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })));
     mount();

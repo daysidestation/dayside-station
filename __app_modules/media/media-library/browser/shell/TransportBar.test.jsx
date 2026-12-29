@@ -23,7 +23,6 @@ vi.mock('../../../../../frontend/src/services/WebSocketService.js', () => {
   return { wsService, default: wsService };
 });
 const openMore = (i = 0) => fireEvent.click(screen.getAllByTestId('np-more')[i]);
-const openSettings = (i = 0) => fireEvent.click(screen.getAllByTestId('np-settings')[i]);
 function withPointer(coarse, run) {
   const original = window.matchMedia;
   window.matchMedia = (query) => ({ matches: coarse && query.includes('coarse'), media: query, addEventListener() {}, removeEventListener() {} });
@@ -111,7 +110,7 @@ describe('TransportBar', () => {
     expect(screen.getByTestId('lead').closest('.np-bar-lead')).not.toBeNull();
     expect(screen.getByTestId('np-toggle').closest('.np-bar-centre')).not.toBeNull();
     expect(screen.getByTestId('np-stop').closest('.np-bar-end')).not.toBeNull();
-    expect(screen.getByTestId('np-settings').closest('.np-bar-end')).not.toBeNull();
+    expect(screen.getByTestId('np-rate').closest('.np-bar-end')).not.toBeNull();
   });
 
   it('pauses while playing and plays while paused', () => {
@@ -265,19 +264,17 @@ describe('TransportBar', () => {
     });
   });
 
-  it('speed sits behind ⚙; the bar shows it only when it is not 1×', () => {
-    const { unmount } = render(<TransportBar target="local" />);
-    expect(screen.queryByTestId('np-rate')).toBeNull();
-    expect(screen.queryByTestId('np-rate-chip')).toBeNull();
-    unmount();
+  it('speed alone is a button that shows the rate; with other settings it moves into ⚙', () => {
     state.snapshot = makeSnapshot({ playbackRate: 1.5 });
-    render(<TransportBar target="local" />);
-    expect(screen.getByTestId('np-rate-chip')).toHaveTextContent('1.5');
+    const { unmount } = render(<TransportBar target="local" />);
+    expect(screen.queryByTestId('np-settings')).toBeNull();
+    expect(screen.queryByTestId('np-rate-chip')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Playback speed: 1.5×' })).toHaveTextContent('1.5×');
+    unmount();
   });
 
   it('changes rate through selected controller config, never a media element', () => {
     render(<TransportBar target="local" />);
-    openSettings();
     fireEvent.click(screen.getByTestId('np-rate'));
     expect(config.setPlaybackRate).toHaveBeenCalledWith(1.25);
   });
@@ -323,7 +320,6 @@ describe('TransportBar', () => {
 
     it('three fast presses send 1.25, 1.5, 2 and the label shows the asked rate', async () => {
       renderRemote();
-      openSettings();
       await pressSpeed();
       await pressSpeed();
       await pressSpeed();
@@ -333,7 +329,6 @@ describe('TransportBar', () => {
 
     it('a fresh report at the asked rate closes the intent; the snapshot rules again', async () => {
       const { rerender } = renderRemote();
-      openSettings();
       await pressSpeed();
       await pressSpeed();
       await act(async () => {
@@ -359,7 +354,6 @@ describe('TransportBar', () => {
         rig = makeRig();
         state.controller = rig.ctl;
         renderRemote();
-        openSettings();
         await pressSpeed();
         expect(label()).toBe('Playback speed: 1.25×');
         // The screen keeps heartbeating at 1× and never acks the change.
@@ -379,7 +373,6 @@ describe('TransportBar', () => {
 
     it('a refused rate shows the actual and the failure copy, not both messages', async () => {
       renderRemote();
-      openSettings();
       fireEvent.click(screen.getByTestId('np-rate'));
       await act(async () => { rig.ackRouter.resolve({ commandId: 'cmd-1', ok: false, error: 'RATE_UNSUPPORTED' }); });
       expect(label()).toBe('Playback speed: 1×');
@@ -394,7 +387,6 @@ describe('TransportBar', () => {
         rig = makeRig();
         state.controller = rig.ctl;
         renderRemote();
-        openSettings();
         await pressSpeed();
         act(() => { vi.advanceTimersByTime(400); });
         expect(screen.getByTestId('np-rate-cue')).toHaveTextContent('Setting speed to 1.25×…');
@@ -403,7 +395,7 @@ describe('TransportBar', () => {
         act(() => { rig.fleetStore.markAllStale(); vi.advanceTimersByTime(200); });
         expect(label()).toBe('Playback speed: 1.25×');
         expect(screen.getByTestId('np-rate-words')).toHaveTextContent("Can't reach tv-1 · trying");
-        expect(screen.getByTestId('np-rate-chip')).toHaveAttribute('data-intent', 'lost');
+        expect(screen.getByTestId('np-rate')).toHaveAttribute('data-intent', 'lost');
       } finally {
         vi.useRealTimers();
       }
@@ -413,7 +405,6 @@ describe('TransportBar', () => {
       state.controller = null;
       config.setPlaybackRate = vi.fn(() => Promise.resolve({ ok: true }));
       render(<TransportBar target="local" />);
-      openSettings();
       await pressSpeed();
       await pressSpeed();
       expect(config.setPlaybackRate.mock.calls.map(([v]) => v)).toEqual([1.25, 1.25]);
@@ -428,9 +419,8 @@ describe('TransportBar', () => {
     };
     render(<TransportBar target={{ deviceId: 'tv-1' }} />);
 
-    openSettings();
     expect(screen.getByTestId('np-rate')).toBeDisabled();
-    expect(screen.getByText('Playback speed is not supported by Office TV')).toBeInTheDocument();
+    expect(screen.getByTestId('np-rate')).toHaveAttribute('title', 'Playback speed is not supported by Office TV');
   });
 
   it('reports ambiguous remote command rejection without claiming it was not sent', async () => {
@@ -511,7 +501,7 @@ describe('TransportBar', () => {
   it('labels every control for assistive tech', () => {
     render(<TransportBar target="local" moreItems={<span>Sleep timer</span>} />);
     openMore();
-    for (const label of ['Previous', 'Next', 'Pause', 'Back 10 seconds', 'Forward 10 seconds', 'Stop', 'Volume', 'More', 'Playback settings']) {
+    for (const label of ['Previous', 'Next', 'Pause', 'Back 10 seconds', 'Forward 10 seconds', 'Stop', 'Volume', 'More', 'Playback speed: 1×']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
   });

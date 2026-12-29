@@ -1285,6 +1285,8 @@ export class WakeAndLoadService {
       });
       result.playbackReport = watched ? 'watched' : 'none';
     }
+    // Nothing further will be reported (a picture never plays), so the start is over now.
+    if (result.playbackReport === 'none') this.#emitProgress(deviceId, dispatchId, 'load', 'done', { final: true, ...(receiverAppliedAs ? { appliedAs: receiverAppliedAs } : {}) });
 
     return result;
   }
@@ -1413,7 +1415,7 @@ export class WakeAndLoadService {
       this.#logger.warn?.('wake-and-load.browser-screen.failed', { deviceId, dispatchId, code: ack?.code ?? null, error });
       return { ...result, error, failedStep: 'load', code: ack?.code ?? null };
     }
-    this.#emitProgress(deviceId, dispatchId, 'load', 'done', { method: 'websocket' });
+    this.#emitProgress(deviceId, dispatchId, 'load', 'done', { method: 'websocket', ...(!opened && { final: true }) });
     this.#logger.info?.('wake-and-load.browser-screen.done', { deviceId, dispatchId, contentId: query.display });
     opened?.then((snapshot) => this.#emitProgress(deviceId, dispatchId, 'playback', snapshot ? 'confirmed' : 'timeout', {
       operation: 'play-now', contentId: documentId, sessionId: snapshot?.sessionId ?? null, ownerId: snapshot?.meta?.ownerId ?? null,

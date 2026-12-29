@@ -55,7 +55,7 @@
         capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
         capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
   baseline:
-    source: 1f08ab911522946fcbc76bef323c3dc7b03b03dabdd354ead30a6be0e4c685ba
+    source: bc2180f072c5ac902800e8156ea0b23bb3d55c00b8393b8459a01d2ae761740c
     permissions:
       phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
       piano: d7318340b082c227ed73290950f2f8f623c4cc434f42f4829aa8574df3c28168
@@ -81,7 +81,7 @@
       piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
-    commands: 3a5bb888faa7ebc6c65d0411a485a903c58ceabe9d48eeaaa02a7c7c658b903c
+    commands: 2d182fdf0d95c9532816561f5c83b3105145a4315e7b4990b68be0c5f66fe5e2
     recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
     registration:
       phone: e33e67eadeff049907bd52d896bad39566aa612aa2dceb104e28ba1437a66aab
@@ -203,6 +203,7 @@
       features.js: tests/_fixtures/device/chromium/features.js.txt
       share.js: __app_modules/household/share/chromium/share/index.js
       bookmarklet.js: __app_modules/household/share/chromium/share/bookmarklet.js
+      page-media.js: __app_modules/household/share/chromium/share/page-media.js
       site-mapping.js: __app_modules/household/share/chromium/share/site-mapping.js
       site-settings.js: __app_modules/household/share/chromium/share/site-settings.js
       share.json: __app_modules/household/share/chromium/share/index.json
@@ -210,7 +211,7 @@
       youtube.json: __app_modules/household/share/chromium/youtube/index.json
       youtube-worker.js: __app_modules/household/share/chromium/youtube/youtube-worker.js
   baseline:
-    source: bbe663ab97ef3ed11c86e3a15e2a89a1efe8ce42fb9accaa7c8cfe4db4de3206
+    source: 1741d4840ae807f7a6b96641689ec9f13d61f0a8ae8f243db806f32630da971f
     permissions:
       Manifest V3 with YouTube: 496da92e0fe95ec2b5ed7c1ef42d603b269f1cd00133ac3b0088c52fc570641d
     background:
@@ -221,7 +222,7 @@
       Manifest V3 with YouTube: 80a30d446f8436534a10e605ada8a724062570b4787da68648710e7b33c2c33f
     manifest_version:
       Manifest V3 with YouTube: 4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce
-    commands: c42df78856ed03865f9d11c4d1d66bb3dd24f7663c471f610fa45314986210ee
+    commands: c8c7793846f1700a91d6c6d851448f439e265415cf1cca21ee8ef29c43e9e941
     recipe: a62f64bc886a074bcf01a22d3185c37b876ebd6409688b01cba1d21c01a42466
     registration:
       Manifest V3 with YouTube: 05df356954005b381b227fd4307bcad006b0c6c5ceb164a619ae77042faa70e2

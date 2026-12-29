@@ -5,7 +5,7 @@
  *   POST /to/:target/text      the same, for one configured target; any other name is an unknown path
  *   GET  /targets              { defaultTarget, targets: [{ id, label, device }], phone: true,
  *                                destinations, fallback }
- *   POST /link                 (JSON only) { url, target, from?, play?, details? } a link played from the household site
+ *   POST /link                 (JSON only) { url, target, from?, play?, startSeconds?, details? } a link played from the household site
  *                              (Media's search): the same handler as a share, no quick input
  *   GET  /preview?url=|text=1  what a URL is (title, channel, thumbnail, length), fetching nothing; for
  *                              what nothing can cast: { kind:'text', castable:false, destination, destinations }
