@@ -1,5 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { authorize } from './access.mjs';
+import { ReadCourses } from './usecases/ReadCourses.mjs';
 import { ReadToday } from './usecases/ReadToday.mjs';
 import { SchoolRead } from '../adapters/SchoolRead.mjs';
 
@@ -55,7 +56,7 @@ it('adapts live School holds, pending counts and obligations for the requested r
   const school = new SchoolRead({ householdId: 'home', directory, completion, getTeacherToday, studyDay: () => day });
   expect(await school.today(target)).toEqual({
     studyDay: day, appointments: null, roster: [{ id: 'a', name: 'Alex', state: 'incomplete',
-      subjects: ['Math'], reviewCount: 2, stuck: [{ title: 'Reading', sessionId: 's' }] }],
+      subjects: ['Math'], completed: 1, total: 2, reviewCount: 2, stuck: [{ title: 'Reading', sessionId: 's' }] }],
   });
 });
 
@@ -70,4 +71,19 @@ it('refuses a policy revision change between application entry and the Today rea
   const read = new ReadToday({ householdId: 'home', clock: () => 1, school: { today }, iam });
   await expect(read.execute({ identity, householdId: 'home' })).rejects.toMatchObject({ code: 'instruct_denied' });
   expect(today).not.toHaveBeenCalled();
+});
+
+it('checks current authorization on course entry before reading School', async () => {
+  const courses = vi.fn(async () => ({ courses: [] }));
+  const iam = {
+    accessService: { authorize: async () => ({ effect: 'allow', policyRevision: 5 }) },
+    current: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true),
+  };
+  const read = new ReadCourses({ householdId: 'home', iam, school: { courses }, clock: () => 1 });
+  const request = { identity, householdId: 'home' };
+  await expect(read.execute(request)).rejects.toMatchObject({ code: 'instruct_denied' });
+  await read.execute({ ...request, checkOnly: true });
+  expect(courses).not.toHaveBeenCalled();
+  expect(await read.execute(request)).toEqual({ courses: [] });
+  expect(courses).toHaveBeenCalledWith(target);
 });

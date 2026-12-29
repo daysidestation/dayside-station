@@ -14,7 +14,8 @@ import { MemoryRouter, Routes } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
 import { registeredRoutes, registeredStationRoutes } from '../../../frontend/src/composition/generated/Routes.jsx';
-import TeacherConsole from '../../../frontend/src/composition/school/teacher.jsx';
+import { AccessSessionContext } from '../../../frontend/src/modules/Auth/useAccessSession.js';
+import { InstructApp } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
 import LauncherApp from '../../../frontend/src/Apps/LauncherApp.jsx';
 import { notifySessionChange } from '../../../frontend/src/lib/auth.js';
 
@@ -130,16 +131,17 @@ it.each([{ deviceId: 'demo' }, { deviceId: null, publishState: true }])('keeps d
   expect(actions('open')).toHaveLength(0);
 });
 
-it.each([['/school/teacher', '.teacher-console-page', 'teacher'], ['/', '.station-directory', 'root']])(
+it.each([['/school/teacher', '.instruct-tools', 'instruct'], ['/', '.station-directory', 'root']])(
   'keeps the installed page on %s outside the station shell', async (path, selector, appId) => {
     const actions = transport();
     const view = render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <MantineProvider><PublicAuthContext.Provider value={{ data: {}, featuresOff: [], reload: vi.fn() }}>
+      <MantineProvider><PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'home' }, featuresOff: [], reload: vi.fn() }}>
+        <AccessSessionContext.Provider value={{ householdId: 'home', personId: 'adult', accountId: 'admin', sessionId: 'sid', state: 'signed-in', apps: ['instruct'] }}>
         <Routes>
-          {registeredRoutes({ StationEntry: () => <RouteActivity appId="root"><LauncherApp /></RouteActivity> })}
-          {registeredStationRoutes({ TeacherConsoleRoute: () => <RouteActivity appId="teacher"><TeacherConsole /></RouteActivity>,
-            SchoolDeepLinkRedirect: React.Fragment, TeacherNextRedirect: React.Fragment, ScreenRoute: React.Fragment })}
+          {registeredRoutes({ InstructApp: () => <InstructApp api={{ checkAccess: async () => true }} SchoolWorkspace={() => null} />, StationEntry: () => <RouteActivity appId="root"><LauncherApp /></RouteActivity> })}
+          {registeredStationRoutes({ SchoolDeepLinkRedirect: React.Fragment, ScreenRoute: React.Fragment })}
         </Routes>
+        </AccessSessionContext.Provider>
       </PublicAuthContext.Provider></MantineProvider>
     </MemoryRouter>);
     await tick();

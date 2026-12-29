@@ -18,7 +18,7 @@ approve('AuthGate:admin:scopedOnly=false:legacy=default:AdminApp', 'AdminApp', '
 approve('AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions', 'PersonalSessions', 'settings', true);
 approve('StationEntry', 'StationEntry', null, true);
 for (const name of ['FitnessApp', 'PianoApp']) approve(name, name);
-for (const name of ['ScreenRoute', 'SchoolDeepLinkRedirect', 'TeacherConsoleRoute', 'TeacherNextRedirect'])
+for (const name of ['ScreenRoute', 'SchoolDeepLinkRedirect'])
   approve(name, name, null, true);
 
 function reviewed(path, operations) {

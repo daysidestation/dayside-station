@@ -1,6 +1,6 @@
 import { afterEach, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, useLocation } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { registeredRoutes } from '@/composition/generated/Routes.jsx';
@@ -30,21 +30,22 @@ function Destination() {
   return <output>{pathname + search + hash}</output>;
 }
 
-function mount(apps, today) {
+function mount(apps, read, initial = '/instruct' + suffix, school) {
   const fetch = vi.fn(async url => {
     if (url === '/api/v1/auth/me') return Response.json({
       householdId: 'home', accountId: 'adult', personId: 'person', sessionId: 'sid', apps,
     });
-    if (url.startsWith('/api/v1/instruct/')) return today(url);
+    if (url.startsWith('/api/v1/instruct/')) return read(url);
+    if (school && url.startsWith('/api/v1/school/')) return school(url);
     throw new Error('Unexpected request');
   });
   vi.stubGlobal('fetch', fetch);
-  render(<MemoryRouter initialEntries={['/instruct' + suffix]}>
+  render(<MemoryRouter initialEntries={[initial]}>
     <MantineProvider>
       <PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'home' } }}>
         <Routes>
           {registeredRoutes({ InstructApp: InstalledInstruct, StationEntry: Destination })}
-          <Route path="/school/teacher" element={<Destination />} />
+
         </Routes>
       </PublicAuthContext.Provider>
     </MantineProvider>
@@ -69,7 +70,8 @@ it('rejects profile-only access', async () => {
     req.user = { sub: 'teacher', roles: ['admin'] };
     next();
   });
-  app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => Date.parse('2026-12-28T12:00Z'), schoolLearnerDirectory: { listLearners } }));
+  app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolReads: { courses: async learners => [{ courseId: 'art 1', title: 'Drawing', subject: 'Art',
+    learners: learners.map(person => ({ ...person, completed: 3, total: 8 })), posterUrl: '/art.jpg' }] }, clock: () => Date.parse('2026-12-28T12:00Z'), schoolLearnerDirectory: { listLearners } }));
   const guest = request(app);
   const denied = await guest.get(path + '?teacherId=teacher');
   expect(denied.status).toBe(403);
@@ -87,7 +89,11 @@ it('rejects profile-only access', async () => {
     return Response.json(response.body, { status: response.status });
   });
   expect(await screen.findByText('Sam')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Courses' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: '3 of 8 lessons complete' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Drawing/ }).getAttribute('href')).toBe('/school/teacher/curriculum/art%201' + suffix);
+  expect(screen.getByRole('link', { name: /Sam/ }).getAttribute('href')).toBe('/school/teacher/students/sample/courses/art%201' + suffix);
+  expect(fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/instruct/')).map(([url]) => url)).toEqual(['/api/v1/instruct/courses']);
 
   expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy();
   fireEvent.click(screen.getByRole('link', { name: 'People' }));
@@ -99,14 +105,14 @@ it('rejects profile-only access', async () => {
     expect(new Headers(init.headers).has('authorization')).toBe(false);
   }
   const today = screen.getByRole('link', { name: 'Today' });
-  expect(today.getAttribute('href')).toBe('/instruct' + suffix);
+  expect(today.getAttribute('href')).toBe('/instruct' + suffix.replace('#work', '&view=today#work'));
   fireEvent.click(today);
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Teacher' }));
-  expect(await screen.findByText('/school/teacher' + suffix)).toBeTruthy();
+  const queue = await screen.findByRole('link', { name: 'Review queue' });
+  expect(queue.getAttribute('href')).toBe('/school/teacher/queue' + suffix);
 });
 
 it('shows neither learner data nor Teacher navigation when denied', async () => {
-  render(<MemoryRouter><InstructApp api={{ today: async () => null }} /></MemoryRouter>);
+  render(<MemoryRouter><InstructApp api={{ courses: async () => null }} /></MemoryRouter>);
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Available apps' }).getAttribute('href')).toBe('/');
   expect(screen.queryByText('Sam')).toBeNull();
@@ -115,7 +121,52 @@ it('shows neither learner data nor Teacher navigation when denied', async () => 
 
 it('retries a failed read and links an empty roster to School setup', async () => {
   const today = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ studyDay: '2026-12-28', roster: [] });
-  render(<MemoryRouter><InstructApp api={{ today }} /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/instruct?view=today']}><InstructApp api={{ today }} /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   expect((await screen.findByRole('link', { name: 'Set up School' })).getAttribute('href')).toBe('/admin/household/setup');
+});
+
+it.each(['/school/teacher', '/school/teacher-next/students/sample/operations'])('protects %s before native reads', async path => {
+  const check = vi.fn();
+  mount(['admin'], check, path + suffix);
+  await screen.findByText('Access denied');
+  expect(check).not.toHaveBeenCalled();
+});
+
+it('never mounts native panels after API denial despite SPA admission', async () => {
+  mount(['instruct'], () => Response.json({}, { status: 403 }), '/school/teacher-next/curriculum/art');
+  await screen.findByText('Household administrator access required.');
+  expect(fetch).toHaveBeenCalledWith('/api/v1/instruct/courses', expect.objectContaining({ method: 'HEAD' }));
+  expect(fetch.mock.calls.some(([url]) => url.startsWith('/api/v1/school/'))).toBe(false);
+});
+
+it('keeps the course available after an image failure and distinguishes no enrollment from an empty catalog', async () => {
+  const view = courses => <MemoryRouter><InstructApp api={{ courses: async () => ({ courses }) }} /></MemoryRouter>;
+  const result = render(view([{ courseId: 'math', title: 'Algebra', subject: 'Math', posterUrl: '/cover', learners: [] }]));
+  await screen.findByText('No learners enrolled');
+  fireEvent.error(result.container.querySelector('img[src="/cover"]'));
+  expect(screen.getByRole('link', { name: /Algebra/ })).toBeTruthy();
+  expect(result.container.querySelector('img[src="/cover"]')).toBeNull();
+  result.rerender(view([]));
+  await screen.findByText('No courses published yet');
+});
+
+it('loads curriculum bookmarks inside one authorized shell with Courses selected', async () => {
+  const school = url => {
+    if (url.endsWith('/roster')) return Response.json([{ id: 'sample', name: 'Sam' }]);
+    if (url.endsWith('/teachers')) return Response.json({ configured: true, teachers: [{ id: 'jordan', name: 'Jordan' }] });
+    if (url.endsWith('/curriculum/art')) return Response.json({
+      course: { title: 'Drawing', subject: 'Art', posterUrl: '/cover.jpg' }, units: [{ unitId: 'u' }],
+    });
+    if (url.endsWith('/lifecycle/curriculum/units')) return Response.json({
+      units: [{ courseId: 'art', unitId: 'u', title: 'Lines' }],
+    });
+    return Response.json({}, { status: 404 });
+  };
+  mount(['instruct'], () => new Response(null, { status: 200 }), '/school/teacher-next/curriculum/art' + suffix, school);
+  await screen.findByRole('navigation', { name: 'Workspace' }, { timeout: 5000 });
+  expect(screen.getAllByRole('main')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'Courses' }).getAttribute('aria-current')).toBe('page');
+  await screen.findByText('Lines');
+  expect(screen.getByRole('button', { name: 'Choose instructor' })).toBeTruthy();
 });

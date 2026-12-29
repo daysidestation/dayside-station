@@ -166,10 +166,10 @@ function validAdapter(path, name) {
   if (!name) return false;
   const binding = path.scope.getBinding(name);
   if (!binding?.scope.path.isProgram() || !binding.constant) return false;
-  if (['SchoolDeepLinkRedirect', 'TeacherNextRedirect'].includes(name))
+  if (['SchoolDeepLinkRedirect'].includes(name))
     return imported(path, name, null, null, './routeRedirects.jsx', name);
   if (['StationEntry', 'ScreenRoute'].includes(name)) return binding.path.isFunctionDeclaration();
-  return ['PersonalSessions', 'TeacherConsoleRoute', 'InstructApp'].includes(name) && binding.path.isVariableDeclarator();
+  return ['PersonalSessions', 'InstructApp'].includes(name) && binding.path.isVariableDeclarator();
 }
 
 function shorthand(node) {

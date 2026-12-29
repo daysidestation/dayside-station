@@ -1,14 +1,4 @@
-/** Route model for the teacher operations workspace.
- *
- * The console intentionally owns its navigation instead of nesting another
- * BrowserRouter, which makes every learner/session view bookmarkable.
- *
- * It once had to serve two bases at once — the final route and a temporary
- * rollout alias. It does not any more: `/school/teacher-next` is a redirect and
- * the console never renders there. `teacherBaseFor` is the vestige of that
- * period; it ignores its argument and returns `TEACHER_BASE` unconditionally,
- * kept only so its many call sites do not all have to change at once.
- */
+/** School panels keep their installed addresses under both Instruct aliases. */
 export const TEACHER_BASE = '/school/teacher';
 
 /**
@@ -166,4 +156,8 @@ export function teacherSessionPath(learnerId, sessionId, base = TEACHER_BASE, { 
   // `toString()`, not `.size`: older Safari has no `URLSearchParams.size`.
   const qs = query.toString();
   return qs ? `${path}?${qs}` : path;
+}
+
+export function teacherCoursePath(courseId, base = TEACHER_BASE) {
+  return teacherSectionPath('curriculum', base) + '/' + encodeURIComponent(courseId);
 }

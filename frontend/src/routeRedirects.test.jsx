@@ -21,7 +21,6 @@ import {
   OfficeRedirect,
   TVRedirect,
   SchoolDeepLinkRedirect,
-  TeacherNextRedirect,
 } from './routeRedirects.jsx';
 
 let landed = null;
@@ -69,11 +68,6 @@ describe('routeRedirects — the query string is part of the destination', () =>
   it('carries the autoplay params through /tv', () => {
     expect(redirect('/tv?queue=Cartoons&shuffle=1', '/tv', <TVRedirect />))
       .toBe('/screen/living-room?queue=Cartoons&shuffle=1');
-  });
-
-  it('rewrites the teacher-next alias, keeping sub-path and query', () => {
-    expect(redirect('/school/teacher-next/students/user_4?tab=day#work', '/school/teacher-next/*', <TeacherNextRedirect />))
-      .toBe('/school/teacher/students/user_4?tab=day#work');
   });
 
   it('DROPS the query for /office, which reads its config from screens/office.yml', () => {

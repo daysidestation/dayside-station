@@ -1,6 +1,20 @@
 version: 1
 owner: __app_modules/learning/instruct
 permissions:
+- id: instruct.courses.read
+  label: See School courses, enrollment and lesson completion
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
 - id: instruct.today.read
   label: See today's learners and completion
   serviceId: instruct
@@ -30,6 +44,71 @@ permissions:
   authority: admin
   relationship: null
 operations:
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/courses
+  variant: ""
+  operationId: instruct.courses.get
+  action: instruct.courses.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.courses.read.response}
+  http:
+    description: View School courses, enrolled learners and lesson progress.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Household course overview
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [courses]
+              properties:
+                courses:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [courseId, title, subject, posterUrl, learners]
+                    properties:
+                      courseId: {type: string}
+                      title: {type: string}
+                      subject: {type: [string, 'null']}
+                      posterUrl: {type: string}
+                      learners:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [id, name, completed, total]
+                          properties:
+                            id: {type: string}
+                            name: {type: string}
+                            completed: {type: [integer, 'null'], minimum: 0}
+                            total: {type: [integer, 'null'], minimum: 0}
+            examples:
+              sample:
+                value: {courses: []}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/courses
+  variant: ""
+  operationId: instruct.courses.head
+  action: instruct.courses.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.courses.read.response}
+  http:
+    description: Check access to the School course overview.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Course access allowed}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/today
@@ -72,6 +151,8 @@ operations:
                     required: [id, name, state, reviewCount, stuck, subjects]
                     properties:
                       id: {type: string}
+                      completed: {type: integer, minimum: 0}
+                      total: {type: integer, minimum: 1}
                       subjects: {type: array, items: {type: string}}
                       reviewCount: {type: [integer, 'null'], minimum: 0}
                       stuck:
@@ -82,6 +163,7 @@ operations:
                           required: [sessionId, title]
                           properties:
                             sessionId: {type: string}
+                            posterUrl: {type: string}
                             title: {type: string}
                       name: {type: string}
                       state: {enum: [complete, incomplete, indeterminate, no_work_today, null]}
@@ -135,7 +217,15 @@ operations:
               properties:
                 participantId: {type: string}
                 studyDay: {type: string, format: date}
-                instructors: {type: array, items: {type: string}}
+                instructors:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, name]
+                    properties:
+                      id: {type: string}
+                      name: {type: string}
                 week:
                   type: array
                   items:
@@ -179,7 +269,7 @@ operations:
                       text: {type: string}
             examples:
               sample:
-                value: {participantId: sample, studyDay: '2026-12-28', week: [{day: '2026-12-28', state: complete}], appointments: null, instructors: [Jordan], feedback: [], interventions: []}
+                value: {participantId: sample, studyDay: '2026-12-28', week: [{day: '2026-12-28', state: complete}], appointments: null, instructors: [{id: adult, name: Jordan}], feedback: [], interventions: []}
       '401': {description: Current session required}
       '403': {description: Household administrator access required}
       '500': {description: School unavailable}

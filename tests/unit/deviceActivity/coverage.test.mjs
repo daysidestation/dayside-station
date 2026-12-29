@@ -193,13 +193,17 @@ it('replays the actual app IDs declared by route wrappers and checks delegated h
     const line = routes.split('\n').find(l=>l.includes('path="'+row.id+'"') && l.includes('<Route '));
     expect(line,row.id).toBeTruthy();
     if (row.emitter==='RouteActivity') {
-      const delegated = { '/': 'LauncherApp', '/school/teacher': 'TeacherConsole', '/school/teacher/*': 'TeacherConsole' };
+      const delegated = { '/': 'LauncherApp' };
       const component = delegated[row.id];
-      if (component) expect(line).toContain(component === 'LauncherApp' ? '<StationEntry' : '<TeacherConsoleRoute');
+      if (component) expect(line).toContain('<StationEntry');
       const host = component ? main.split('\n').find(l=>l.includes('<'+component+' />')) : line;
       const id = host.match(/<RouteActivity appId="([^"]+)"/)?.[1];
       expect(id,row.id).toBeTruthy();
-      if (component) expect(id).toBe(component === 'LauncherApp' ? 'root' : 'teacher');
+      if (component) expect(id).toBe('root');
+      if (row.id === '/instruct' || row.id.startsWith('/school/teacher')) {
+        expect(line).toContain('<AuthGate app="instruct" scopedOnly>');
+        expect(id).toBe('instruct');
+      }
       expect(row.schema).toBe('app.running');
       ids.add(id);
     } else expect(line).toContain('<'+hosts[row.emitter]);

@@ -16,8 +16,7 @@ export default {
       icon: {file: '@tabler/icons-react', exported: 'IconSchool'},
       description: 'Start a school session.',
       home: '/school', routes: [
-        {path: '/school'}, {path: '/school/teacher'}, {path: '/school/teacher/*'},
-        {path: '/school/teacher-next'}, {path: '/school/teacher-next/*'}, {path: '/school/*'},
+        {path: '/school'}, {path: '/school/*'},
       ],
       launch: {
         key: 'school', order: 13, appContainer: true, param: null,
@@ -46,7 +45,7 @@ export default {
   ],
   features: [{
     order: 0, id: 'school', title: 'School', group: 'Learning',
-    description: 'Lessons, quizzes, worksheets and the teacher console',
+    description: 'Lessons, quizzes, worksheets and instructor tools',
     api: ['school'], admin: ['/admin/school', '/school/teacher'],
     jobs: ['school-stale-sweep', 'school:teacher-backlog-nudge', 'school:parent-digest', 'school:parent-digest-retry'],
     services: ['school'], usedBy: ['Calculators', 'School book on the piano'],

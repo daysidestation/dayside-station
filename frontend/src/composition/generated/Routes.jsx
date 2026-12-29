@@ -43,18 +43,18 @@ export function registeredRoutes({InstructApp, StationEntry}) {
     <Route path="/showtime" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/study" element={<PhoneServiceAuth><RouteActivity appId="study"><StudyApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/instruct" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
+    <Route path="/school/teacher" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
+    <Route path="/school/teacher/*" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
+    <Route path="/school/teacher-next" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
+    <Route path="/school/teacher-next/*" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
     <Route path="/" element={<StationEntry />} />
   </>;
 }
 
-export function registeredStationRoutes({SchoolDeepLinkRedirect, TeacherConsoleRoute, TeacherNextRedirect, ScreenRoute}) {
+export function registeredStationRoutes({SchoolDeepLinkRedirect, ScreenRoute}) {
   return <>
     <Route path="/piano/*" element={<PianoApp />} />
     <Route path="/school" element={<SchoolDeepLinkRedirect />} />
-    <Route path="/school/teacher" element={<TeacherConsoleRoute />} />
-    <Route path="/school/teacher/*" element={<TeacherConsoleRoute />} />
-    <Route path="/school/teacher-next" element={<TeacherNextRedirect />} />
-    <Route path="/school/teacher-next/*" element={<TeacherNextRedirect />} />
     <Route path="/school/*" element={<SchoolDeepLinkRedirect />} />
     <Route path="/fitness/*" element={<FitnessApp />} />
     <Route path="/screen/:screenId/*" element={<ScreenRoute />} />

@@ -9,7 +9,7 @@ const studyDay = '2026-12-28';
 const roster = [{ id: 'a', name: 'Alex' }, { id: 'b', name: 'Blair' }];
 const detail = (participantId, text) => ({
   participantId, studyDay, week: [{ day: studyDay, state: 'complete' }],
-  feedback: [{ day: studyDay, by: 'Jordan', text }], interventions: [], instructors: ['Jordan'], appointments: [],
+  feedback: [{ day: studyDay, by: 'Jordan', text }], interventions: [], instructors: [{ id: 'jordan', name: 'Jordan' }], appointments: [],
 });
 
 it('keeps old links and rejects late data', async () => {
@@ -38,7 +38,7 @@ it.each(['students/a/reading', 'students/a/courses/c%201', 'students/a/history/s
 it('retires a late roster when the account read changes', async () => {
   let resolve;
   const today = vi.fn(() => new Promise(done => { resolve = done; }));
-  const view = api => <MemoryRouter><InstructApp api={api} /></MemoryRouter>;
+  const view = api => <MemoryRouter initialEntries={['/instruct?view=today']}><InstructApp api={api} /></MemoryRouter>;
   const { rerender } = render(view({ today }));
   rerender(view({ today: async () => ({ studyDay, roster }) }));
   await screen.findByText('Alex');
@@ -76,8 +76,8 @@ it('restores the selected learner, day, focus and scroll after Teacher and on re
   await screen.findByText('Feedback');
   expect(document.activeElement.id).toBe('review');
   screen.getByRole('main').scrollTop = 112;
-  const link = screen.getByRole('link', { name: 'Open Teacher' });
-  expect(link.getAttribute('href')).toBe('/school/teacher/students/b/day/2026-12-28?studyDay=2026-12-28&section=history&return=%2Fschool%3Fx%3D1#review');
+  const link = screen.getByRole('link', { name: 'Day record' });
+  expect(link.getAttribute('href')).toBe('/school/teacher/students/b/day/2026-12-28?participantId=b&studyDay=2026-12-28&section=history&return=%2Fschool%3Fx%3D1#review');
   fireEvent.click(link);
   fireEvent.click(screen.getByText('Back'));
   await screen.findByText('Feedback');
@@ -104,7 +104,7 @@ it('shows the appointment time and assigned names on Today and the learner’s w
     today: async () => ({ studyDay, roster, appointments }),
     person: async id => ({ ...detail(id, 'Feedback'), appointments: id === 'a' ? appointments : [] }),
   };
-  render(<MemoryRouter initialEntries={['/instruct']}><InstructApp api={api} /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/instruct?view=today']}><InstructApp api={api} /></MemoryRouter>);
   expect(await screen.findByText('Alex with Jordan')).toBeTruthy();
   expect(screen.getByText('Mon 14:30').dateTime).toBe('2026-12-28T14:30');
   fireEvent.click(screen.getByRole('link', { name: 'Alex' }));
@@ -113,4 +113,19 @@ it('shows the appointment time and assigned names on Today and the learner’s w
   fireEvent.click(screen.getByRole('link', { name: 'Blair' }));
   expect(screen.queryByText('Reading workshop')).toBeNull();
   expect(await screen.findByText('No appointments this week.')).toBeTruthy();
+});
+
+it('restores focus to the enrollment link on Back', async () => {
+  const api = { courses: async () => ({ courses: [{ courseId: 'art', title: 'Art', learners: roster }] }) };
+  function Panel() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate(-1)}>Back</button>;
+  }
+  render(<MemoryRouter initialEntries={['/instruct']}><Routes>
+    <Route path="/instruct" element={<InstructApp api={api} />} />
+    <Route path="/school/teacher/*" element={<Panel />} />
+  </Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByText('Blair'));
+  fireEvent.click(screen.getByText('Back'));
+  expect(await screen.findByRole('link', { name: /Blair/ })).toBe(document.activeElement);
 });

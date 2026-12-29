@@ -1,4 +1,8 @@
 export class ISchoolRead {
+  async courses({ householdId }) {
+    throw new Error('ISchoolRead.courses must be implemented');
+  }
+
   async today({ householdId, now }) {
     throw new Error('ISchoolRead.today must be implemented');
   }

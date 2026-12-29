@@ -1,3 +1,5 @@
+import { ProportionBar } from '#frontend/lib/ui/ProportionBar.jsx';
+import { useWorkspaceQuery } from '../useWorkspaceQuery.js';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -753,6 +755,9 @@ function RosterEntry({ row, kids, studyDay: studyDayProp, open, onToggle, onNeed
         <span className="teacher-roster__identity">
           <span className="teacher-roster__name">{name}</span>
           {settled && summary && <span className="teacher-roster__stats">{summary}</span>}
+          {settled && lessons > 0 && <ProportionBar label={doneCount + ' of ' + lessons + ' lessons done'}
+            parts={[{ value: doneCount, tone: 'success', label: 'Done' },
+              { value: lessons - doneCount, tone: 'neutral', label: 'Remaining' }]} />}
           {activityLine && <span className="teacher-roster__activity">{activityLine}</span>}
           {coinLine && <span className="teacher-roster__coins">{coinLine}</span>}
         </span>
@@ -835,21 +840,8 @@ function RosterEntry({ row, kids, studyDay: studyDayProp, open, onToggle, onNeed
 export default function RosterStrip({ rows, kids, studyDay = null, onNeedsGrownUp = null, coinsByLearner = null }) {
   // Which learner is open lives in the URL (`?open=`), so the trip to a
   // lesson and back — or a refresh — returns to the same open card.
-  const [openId, setOpenId] = useState(() => new URLSearchParams(globalThis.location?.search ?? '').get('open'));
-  // Back/forward, or an in-console link that changes only `?open=` (the shell
-  // announces those as popstate), must move the open card with the URL.
-  useEffect(() => {
-    const onPop = () => setOpenId(new URLSearchParams(window.location.search).get('open'));
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
-  const toggle = (learnerId) => {
-    const next = openId === learnerId ? null : learnerId;
-    setOpenId(next);
-    const url = new URL(window.location.href);
-    if (next) url.searchParams.set('open', next); else url.searchParams.delete('open');
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
-  };
+  const [openId, setOpenId] = useWorkspaceQuery('open');
+  const toggle = learnerId => setOpenId(openId === learnerId ? null : learnerId);
   // One small tally, keyed by learner, built entirely from what each entry
   // already fetched for its own agenda preview (plan 3.4) — never a second
   // fetch just to count what the roster already knows. `reportGrownUp` is

@@ -1,5 +1,19 @@
 [
   {
+    "id": "instruct.courses.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/courses","variant":"","operationId":"instruct.courses.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/courses","variant":"","operationId":"instruct.courses.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.people.read",
     "resourceType": "router",
     "scope": "household",

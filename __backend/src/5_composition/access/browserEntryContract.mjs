@@ -36,8 +36,6 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
     case 'FeedApp': return 'personal';
     case 'OfficeRedirect':
     case 'SchoolDeepLinkRedirect':
-    case 'TeacherConsoleRoute':
-    case 'TeacherNextRedirect':
     case 'AppDirectRoute':
     case 'TVRedirect':
     case 'LiveStreamApp':

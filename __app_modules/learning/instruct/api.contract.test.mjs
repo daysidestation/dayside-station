@@ -17,9 +17,9 @@ const scopedAuth = {
 const path = '/api/v1/instruct/today';
 it('registers GET and HEAD, enforces current administrator access and projects only School day fields', async () => {
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
-  const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'complete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
+  const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 4,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 6,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -35,7 +35,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const response = await as('admin').get(path + '?teacherId=other');
   expect(response.status).toBe(200);
   expect(response.headers['cache-control']).toContain('no-store');
-  expect(valid('get', path, response)).toEqual({ studyDay: '1969-12-31', appointments: null, roster: [{ id: 'sample', name: 'Sam', state: 'complete', reviewCount: null, stuck: [], subjects: ['Math'] }] });
+  expect(valid('get', path, response)).toEqual({ studyDay: '1969-12-31', appointments: null, roster: [{ id: 'sample', name: 'Sam', state: 'incomplete', completed: 0, total: 1, reviewCount: null, stuck: [], subjects: ['Math'] }] });
   expect(execute).toHaveBeenCalledWith({ learnerId: 'sample' });
   expect((await as('admin').head(path)).status).toBe(200);
   revoke('instruct.today.read', 'admin');
@@ -78,7 +78,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 4,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 6,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -103,7 +103,7 @@ it('requires a separate People grant, validates the target and returns only that
   expect(response.status).toBe(200);
   expect(response.headers['cache-control']).toContain('no-store');
   expect(valid('get', people, response)).toEqual({
-    participantId: 'sample', studyDay: '2026-12-28', instructors: ['Jordan'],
+    participantId: 'sample', studyDay: '2026-12-28', instructors: [{ id: 'adult', name: 'Jordan' }],
     week: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
       .map(day => ({ day, state: null })),
     appointments: [{ day: '2026-12-29', time: '14:00', title: 'Reading', participantName: 'Sam', instructorName: 'Jordan' }],
@@ -140,7 +140,7 @@ it.each(['warn', 'off'])('checks live grants, stronger proof and session revocat
     req.authIdentity = identity;
     next();
   });
-  const deps = { householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1 };
+  const deps = { schoolReads: { courses: async () => [] }, householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1 };
   const router = createInstructRouter({ ...deps, scopedAuth: runtime });
   const stop = mode === 'warn' && watchRoutes({
     routes: new Map(router.stack.map(layer => [layer, ['GET', 'HEAD'].map(method => ({
@@ -151,7 +151,7 @@ it.each(['warn', 'off'])('checks live grants, stronger proof and session revocat
   app.use('/api/v1/instruct', router);
   app.use('/unwired', createInstructRouter(deps));
   try {
-    for (const route of ['today', 'people']) {
+    for (const route of ['today', 'people', 'courses']) {
       const target = '/' + route + '?participantId=sample&studyDay=2026-12-28';
       const url = '/api/v1/instruct' + target;
       for (const method of ['get', 'head']) {
@@ -173,7 +173,7 @@ it.each(['warn', 'off'])('checks live grants, stronger proof and session revocat
         denied = null;
         current = false;
         await request(app)[method](url).expect(403);
-        expect(listLearners).toHaveBeenCalledOnce();
+        expect(listLearners).toHaveBeenCalledTimes(route === 'courses' && method === 'head' ? 0 : 1);
       }
     }
   } finally {

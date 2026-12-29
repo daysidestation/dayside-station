@@ -1,4 +1,4 @@
-import { teacherDayPath, teacherSectionPath, teacherSessionPath } from '../../school/browser/teacher-location.mjs';
+import { teacherCoursePath, teacherLearnerPath, teacherDayPath, teacherSectionPath, teacherSessionPath } from '../../school/browser/teacher-location.mjs';
 
 export { teacherLocation } from '../../school/browser/teacher-location.mjs';
 
@@ -11,10 +11,12 @@ export function instructLocation({ search, hash }, fields) {
   return { pathname: '/instruct', search: kept.length ? '?' + kept.join('&') : '', hash };
 }
 
-export function teacherLink(location, { learnerId, day, sessionId, queue } = {}) {
-  const pathname = queue ? teacherSectionPath('queue')
+export function teacherLink(location, { learnerId, courseId, day, sessionId, section } = {}) {
+  const pathname = section ? teacherSectionPath(section)
     : sessionId ? teacherSessionPath(learnerId, sessionId)
-    : learnerId ? teacherDayPath(learnerId, day) : '/school/teacher';
-  const { search, hash } = instructLocation(location, { view: null, participantId: null });
+    : courseId && learnerId ? teacherLearnerPath(learnerId, 'courses', courseId)
+    : courseId ? teacherCoursePath(courseId)
+    : teacherDayPath(learnerId, day);
+  const { search, hash } = instructLocation(location, { view: null });
   return { pathname, search, hash };
 }

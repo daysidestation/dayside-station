@@ -167,7 +167,7 @@ export function policyForHttp(method, path) {
   if (!path.startsWith('/api/v1/')) return null;
   const [, , , family, group, route, detail] = path.split('/');
 
-  if (read && ['/api/v1/instruct/today', '/api/v1/instruct/people'].includes(path)) {
+  if (read && ['/api/v1/instruct/courses', '/api/v1/instruct/today', '/api/v1/instruct/people'].includes(path)) {
     return policy(family, kind, { action: 'instruct.' + group, authority: 'admin' });
   }
   if (method === 'POST' && ['piano', 'fitness', 'school'].includes(family) && path === '/api/v1/' + family + '/activity') {

@@ -1,37 +1,54 @@
-import { useContext } from 'react';
-import { IconCalendar, IconUsers } from '@tabler/icons-react';
+import { Suspense, useContext } from 'react';
+import { IconBooks, IconCalendar, IconUsers, IconTools } from '@tabler/icons-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AppChrome, AppThemeProvider } from '@/lib/ui';
+import { AppChrome, AppThemeProvider, LoadingState } from '@/lib/ui';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
+import { Courses } from './Courses.jsx';
 import { Today } from './Today.jsx';
 import { People } from './People.jsx';
-import { Roster } from './SchoolRead.jsx';
-import { instructLocation } from './teacherLocation.js';
+import { Roster, SchoolRead } from './SchoolRead.jsx';
+import { instructLocation, teacherLink, teacherLocation } from './teacherLocation.js';
 import './instruct.scss';
 
-export function InstructApp({ api }) {
+const destinations = [
+  ['courses', 'Courses', IconBooks], ['people', 'People', IconUsers],
+  ['today', 'Today', IconCalendar], ['tools', 'Tools', IconTools],
+];
+
+export function InstructApp({ api, SchoolWorkspace }) {
   const session = useContext(AccessSessionContext);
   const navigate = useNavigate();
   const location = useLocation();
   const query = new URLSearchParams(location.search);
-  const people = query.get('view') === 'people';
-  const day = query.get('studyDay') || query.get('day');
-  useDocumentTitle(people ? 'Instruct · People' : 'Instruct · Today');
-  return <AppThemeProvider pack="front" forceColorScheme="dark" className="instruct">
-    <AppChrome app="Instruct" width="standard" activeTab={people ? 'people' : 'today'}
-      tabs={[
-        { id: 'today', label: 'Today', icon: <IconCalendar aria-hidden="true" size={20} />,
-          href: instructLocation(location, { view: null, participantId: null }) },
-        { id: 'people', label: 'People', icon: <IconUsers aria-hidden="true" size={20} />,
-          href: instructLocation(location, { view: 'people' }) },
-      ]}
-      account={{ currentId: session?.personId, members: [], settings: () => navigate('/settings/sessions') }}>
-      <section className="instruct-day" key={session && scopedSessionKey(session)}>
-        {people
-          ? <People api={api} participantId={query.get('participantId')} studyDay={day} />
-          : <Roster api={api}>{data => <Today {...data} />}</Roster>}
-      </section>
+  const native = /^\/school\/teacher(?:-next)?(?:\/|$)/.test(location.pathname);
+  const route = native && teacherLocation(location).route;
+  const panelTab = route?.courseId || route?.section === 'curriculum' ? 'courses'
+    : route?.kind === 'learner' ? 'people'
+      : route?.section === 'queue' || route?.kind === 'session' ? 'today' : 'tools';
+  const view = native ? panelTab : ['people', 'today'].includes(query.get('view')) ? query.get('view') : 'courses';
+  const day = route?.studyDay || query.get('studyDay') || query.get('day');
+  const participantId = route?.learnerId || query.get('participantId');
+  const tabs = destinations.map(([id, label, Icon]) => ({
+    id, label, state: location.state, icon: <Icon aria-hidden="true" size={20} />,
+    href: id === 'tools' ? teacherLink(location, { section: 'dashboard' })
+      : instructLocation(location, { view: id === 'courses' ? null : id,
+        ...(route?.learnerId && { participantId }), ...(route?.studyDay && { studyDay: day }) }),
+  }));
+  useDocumentTitle('Instruct · ' + tabs.find(tab => tab.id === view).label);
+  return <AppThemeProvider pack="health" className="instruct">
+    <AppChrome app="Instruct" width="standard" appearance activeTab={view} tabs={tabs}
+      account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: () => navigate('/settings/sessions') }}>
+      <div key={session && scopedSessionKey(session)} className={native ? 'instruct-tools' : 'instruct-overview'}>
+        {native ? <SchoolRead load={api.checkAccess}>{() =>
+          <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace /></Suspense>}
+        </SchoolRead> : view === 'people'
+          ? <People api={api} participantId={participantId} studyDay={day} />
+          : view === 'today' ? <Roster api={api}>{data => <Today {...data} />}</Roster>
+            : <Courses api={api} />}
+      </div>
     </AppChrome>
   </AppThemeProvider>;
 }
+
+export default InstructApp;

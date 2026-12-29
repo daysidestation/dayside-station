@@ -1,3 +1,4 @@
+import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { expect, it, vi } from 'vitest';
 import { createSchoolReads } from './schoolReads.mjs';
 import { sampleSchool } from './fixtures/instructionalAppointments.mjs';
@@ -61,9 +62,11 @@ it('serves the configured School schedule through both installed Instruct operat
     { ...sampleSchool.instructionalAppointments[0], id: 'today', day: '1969-12-31', private: 'excluded' },
   ] });
   const { grant, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 4,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 6,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
+        scopedAuth: { catalog: createFoundationActionCatalog(), routes: { isCurrent: () => true }, sessionStore: { resolve: () => true },
+          accessService: { authorize: async () => ({ effect: 'allow', policyRevision: 1 }) } },
         householdId: 'home', schoolLearnerDirectory: { listLearners: () => learners },
         clock: () => 1, schoolReads: {
           ...reads,
@@ -85,4 +88,57 @@ it('serves the configured School schedule through both installed Instruct operat
     { day: '1969-12-31', time: '14:30', title: 'Reading workshop', participantName: 'Alex', instructorName: 'Jordan' },
   ]);
   expect((await as('member').get(url)).status).toBe(403);
+});
+
+it('serves School works, roster-scoped enrollment and native lesson completion without private fields', async () => {
+  const { createSchoolApiServices } = await import('./schoolApi.mjs');
+  const { createInstructRouter } = await import('#composition/instruct.mjs');
+  const { routerFixture } = await import('../../../../../tests/_lib/api-contract/routerFixture.mjs');
+  const listWorks = vi.fn(async () => [
+    { work: 'art 1', subject: 'art', title: 'Drawing', private: true },
+    { work: 'music', subject: 'music', title: 'Music' },
+  ]);
+  const get = vi.fn(async learnerId => ({ learnerId, courses: learnerId === 'sam' ? ['art/art 1'] : [{ courseId: 'art 1' }] }));
+  const { schoolCurriculumQuery } = createSchoolApiServices({
+    assignmentsStore: { get }, curriculumForSyllabus: { listWorks,
+      listUnitSummaries: async () => ['a','b'].map(unitId => ({ unitId, courseId: 'art/art 1' })) },
+    courseSessions: { listForLearner: async learnerId => [
+      ...Array.from({ length: 205 }, (_, i) => ({ learnerId, unitId: 'other-' + i })),
+      { learnerId, unitId: 'a', outcome: { result: 'passed', at: '2026-01-02' } },
+      { learnerId, unitId: 'a', outcome: { result: 'failed', at: '2026-01-01' } },
+      { learnerId, unitId: 'a', updatedAt: '2026-01-03' },
+      { learnerId: 'other', unitId: 'b', outcome: { result: 'passed' } },
+    ] },
+  });
+  expect((await schoolCurriculumQuery.getLearnerCourse('sam', 'art 1')).completed).toBe(1);
+  expect((await schoolCurriculumQuery.getCourse('art/art 1')).units).toHaveLength(2);
+  listWorks.mockClear();
+  const schoolReads = createSchoolReads({ householdId: 'home', schoolCurriculumQuery });
+  const directory = { listLearners: () => learners };
+  const scopedAuth = { catalog: createFoundationActionCatalog(), routes: { isCurrent: () => true },
+    sessionStore: { resolve: () => true }, accessService: { authorize: async () => ({ effect: 'allow', policyRevision: 1 }) } };
+  const { grant, as, valid } = await routerFixture({
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 6,
+    mount(app) {
+      app.use('/api/v1/instruct', createInstructRouter({ householdId: 'home', clock: () => 1, scopedAuth,
+        schoolLearnerDirectory: directory, schoolReads }));
+    },
+  });
+  const path = '/api/v1/instruct/courses';
+  grant('instruct.courses.read', 'member');
+  await as('member').get(path).expect(403);
+  await as('admin').get(path).expect(403);
+  grant('instruct.courses.read', 'admin');
+  await as('admin').head(path).expect(200);
+  expect(listWorks).not.toHaveBeenCalled();
+  const response = await as('admin').get(path);
+  expect(valid('get', path, response).courses).toEqual([
+    { courseId: 'art 1', subject: 'art', title: 'Drawing', posterUrl: '/api/v1/school/teacher/curriculum/art%201/poster.jpg',
+      learners: learners.map(learner => ({ ...learner, completed: 1, total: 2 })) },
+    { courseId: 'music', subject: 'music', title: 'Music', posterUrl: '/api/v1/school/teacher/curriculum/music/poster.jpg', learners: [] },
+  ]);
+  listWorks.mockResolvedValueOnce([]);
+  expect((await as('admin').get(path)).body).toEqual({ courses: [] });
+  listWorks.mockRejectedValueOnce(new Error('read failed'));
+  await as('admin').get(path).expect(500);
 });

@@ -3,7 +3,7 @@ import { useSchoolApi } from '../runtime/useSchoolApi.js';
  * Teacher identity container.
  *
  * The selected teacher is a localStorage-backed claim — remembered across
- * reloads and tabs so a grown-up picks once, forgotten only by Sign out or
+ * reloads and tabs so a grown-up picks once, forgotten only by Clear instructor or
  * when the id leaves the teacher roster. Writes carry the picked teacher's id;
  * the server checks that id against the listed teachers.
  */

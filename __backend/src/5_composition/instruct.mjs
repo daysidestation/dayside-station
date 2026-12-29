@@ -9,7 +9,7 @@ export function createInstructRouter({ timezone, clock = Date.now, scopedAuth, .
   if (scopedAuth) {
     const [manifest] = loadContractManifests(['__app_modules/learning/instruct']);
     const { declaration } = expandContractManifest(manifest);
-    for (const id of ['instruct.today.read', 'instruct.people.read']) {
+    for (const id of ['instruct.courses.read', 'instruct.today.read', 'instruct.people.read']) {
       const permission = declaration.permissions.find(row => row.id === id);
       if (!permission || permission.authority !== 'admin') throw new Error('Missing Instruct admin permission ' + id);
       if (!scopedAuth.catalog.action(permission.id)) scopedAuth.catalog.registerAction(permission);

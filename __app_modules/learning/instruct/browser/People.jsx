@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { instructLocation, teacherLink } from './teacherLocation.js';
+import { EmptyState, StateMessage } from '@/lib/ui';
+import { Identity, Progress, Status } from './Progress.jsx';
 import { Appointments, dateLabel, FollowUp, stateLabel } from './Today.jsx';
 import { ReadingPosition, Roster, SchoolRead } from './SchoolRead.jsx';
 
@@ -19,7 +21,7 @@ function History({ title, entries, empty }) {
 export function People({ api, participantId, studyDay }) {
   return <Roster api={api}>{(data, deny) => {
     if (!data.roster.length) return <>
-      <h2>People</h2><p>No learners enrolled.</p><Link to="/admin/household/setup">Set up School</Link>
+      <h2>People</h2><EmptyState title="No learners enrolled." /><Link to="/admin/household/setup">Set up School</Link>
     </>;
     return <Learner api={api} onDenied={deny} roster={data.roster} participantId={participantId || data.roster[0].id}
       studyDay={studyDay || data.studyDay} today={data.studyDay} />;
@@ -39,15 +41,15 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
   }, [api, participantId, studyDay]);
   const navigation = <nav aria-label="Learners">
     {roster.map(({ id, name }) => <Link key={id} aria-current={id === participantId ? 'page' : undefined}
-      to={instructLocation(location, { view: 'people', participantId: id, studyDay })}>{name}</Link>)}
+      to={instructLocation(location, { view: 'people', participantId: id, studyDay })}><Identity id={id} name={name} /></Link>)}
   </nav>;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(studyDay) || !Number.isFinite(Date.parse(studyDay))
       || new Date(studyDay).toISOString().slice(0, 10) !== studyDay) {
-    return <div role="alert"><p>That study date is invalid.</p>
+    return <StateMessage state="error" role="alert" title="That study date is invalid.">
       <Link to={instructLocation(location, { studyDay: today })}>Show this week</Link>
-    </div>;
+    </StateMessage>;
   }
-  if (!learner) return <>{navigation}<p role="alert">Choose a learner on the current roster.</p></>;
+  if (!learner) return <>{navigation}<StateMessage state="error" role="alert" title="Choose a learner on the current roster." /></>;
   return <SchoolRead load={load} navigation={navigation} onDenied={onDenied}>
     {({ week, instructors, appointments, feedback, interventions }) =>
       <ReadingPosition>
@@ -56,7 +58,7 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
             <h2 tabIndex={-1}>{learner.name}</h2>
             <time dateTime={studyDay}>{dateLabel(studyDay)}</time>
           </div>
-          <Link className="instruct-primary" to={teacherLink(location, { learnerId: learner.id, day: studyDay })}>Open Teacher</Link>
+          <Link to={teacherLink(location, { learnerId: learner.id, day: studyDay })}>Day record</Link>
         </header>
         <div className="instruct-columns">
           <div>
@@ -71,19 +73,22 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
           <div>
             <section>
               <h3 id="work" tabIndex={-1}>Week of {shortDate(week[0].day)} – {shortDate(week.at(-1).day)}</h3>
+              <Progress completed={week.filter(item => item.state === 'complete').length}
+                total={week.filter(item => ['complete', 'incomplete'].includes(item.state)).length} unit="study day" />
               <nav className="instruct-week" aria-label="Study week">
                 {week.map(({ day, state }) => <Link key={day} aria-current={day === studyDay ? 'date' : undefined}
                   aria-label={dateLabel(day) + ', ' + stateLabel(state)}
                   to={instructLocation(location, { studyDay: day })}>
                   <span>{dateLabel(day, { weekday: 'short' })}</span>
-                  {Number(day.slice(-2))}
+                  <Status state={state}>{Number(day.slice(-2))}</Status>
                 </Link>)}
               </nav>
               <p>{dateLabel(studyDay, { weekday: 'long' })} · {stateLabel(week.find(item => item.day === studyDay)?.state)}</p>
             </section>
             <section>
               <h3>School instructors</h3>
-              <p>{instructors?.length ? instructors.join(', ') : 'No instructors listed.'}</p>
+              <div className="instruct-line">{instructors?.length
+                ? instructors.map(person => <Identity key={person.id} {...person} />) : 'No instructors listed.'}</div>
             </section>
             <Appointments appointments={appointments} period="this week" />
           </div>

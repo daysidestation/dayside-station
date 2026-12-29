@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 /**
  * LearnerPage — one child, one page (owner ruling 2026-10-29: "one rich page,
@@ -68,7 +69,8 @@ function Fold({ fold, open, onToggle, children }) {
 export default function LearnerPage({
   learner, route, kids, studyDay, onChangeStudyDay, onOpenSession, onOpenSessionFrom, onReplaceUrl, PianoProgramsPanel,
 }) {
-  const query = new URLSearchParams(globalThis.location?.search ?? '');
+  const { search } = useLocation();
+  const query = new URLSearchParams(search);
   const queried = query.get('fold');
   // A fold named by the old section path, or by `?fold=` (the current form).
   const linked = FOLD_IDS.has(route.section) ? route.section : (FOLD_IDS.has(queried) ? queried : null);
@@ -89,7 +91,7 @@ export default function LearnerPage({
     // The URL names the fold just opened, else another still open, else none.
     // The path stays the day being read; the rest of the query is untouched.
     const named = opening ? id : [...next].at(-1) ?? null;
-    const params = new URLSearchParams(globalThis.location?.search ?? '');
+    const params = new URLSearchParams(search);
     if (named) params.set('fold', named); else params.delete('fold');
     onReplaceUrl?.(params);
   };

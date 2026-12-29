@@ -1118,6 +1118,7 @@ try {
     getTranscript,
     renderTranscriptPdf: createTranscriptPdfRenderer(),
     renderSyllabusPdf: createSyllabusPdfRenderer(),
+    courseSessions: dependencies.schoolLifecycle.stores?.sessions ?? null,
     curriculumForSyllabus: dependencies.schoolLifecycle.stores?.curriculum ?? null,
     // Frozen-record reads work off `schoolDatastore` alone (no lifecycle
     // stores needed), so this is wired unconditionally.
@@ -1134,7 +1135,7 @@ try {
   v1Routers.school = createSchoolRouter(schoolApi);
   const schoolReads = createSchoolReads({
     householdId, configService, schoolLearnerDirectory, getTeacherToday, getTeachers,
-    schoolRecordsQuery: schoolApi.schoolRecordsQuery,
+    schoolRecordsQuery: schoolApi.schoolRecordsQuery, schoolCurriculumQuery: schoolApi.schoolCurriculumQuery,
   });
 
   const { LanguageAudioResource } = await import("../application/LanguageAudioResource.mjs");

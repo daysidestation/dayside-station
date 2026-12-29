@@ -941,30 +941,30 @@
     {
       "operation": "/school/teacher-next",
       "operationId": "browser.school.teacher.next",
-      "surfaceId": "shared",
-      "action": "browser.shared.view",
-      "render": "SetupCheck>TeacherNextRedirect"
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
       "operation": "/school/teacher-next/*",
       "operationId": "browser.school.teacher.next.splat",
-      "surfaceId": "shared",
-      "action": "browser.shared.view",
-      "render": "SetupCheck>TeacherNextRedirect"
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
       "operation": "/school/teacher",
       "operationId": "browser.school.teacher",
-      "surfaceId": "shared",
-      "action": "browser.shared.view",
-      "render": "SetupCheck>TeacherConsoleRoute"
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
       "operation": "/school/teacher/*",
       "operationId": "browser.school.teacher.splat",
-      "surfaceId": "shared",
-      "action": "browser.shared.view",
-      "render": "SetupCheck>TeacherConsoleRoute"
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
       "operation": "/screen",
@@ -1171,7 +1171,6 @@
     }
   ],
   "activities": {
-    "TeacherConsoleRoute": "teacher",
     "StationEntry": "root",
     "/admin/*": "admin",
     "/settings/sessions": "settings",
@@ -1202,7 +1201,11 @@
     "/party-games/verify/:sessionId": "party-games-verify",
     "/setup": "setup",
     "/invite/:token": "invite",
-    "/instruct": "instruct"
+    "/instruct": "instruct",
+    "/school/teacher": "instruct",
+    "/school/teacher/*": "instruct",
+    "/school/teacher-next": "instruct",
+    "/school/teacher-next/*": "instruct"
   },
   "targets": {
     "StationEntry": "/admin",
@@ -1212,8 +1215,7 @@
     "/admin/*": "content/lists/menus",
     "OfficeRedirect": "/screen/office",
     "TVRedirect": "/screen/living-room?preview=demo",
-    "SchoolDeepLinkRedirect": "/app/school/subject/demo?preview=demo",
-    "TeacherNextRedirect": "/school/teacher/demo?preview=demo"
+    "SchoolDeepLinkRedirect": "/app/school/subject/demo?preview=demo"
   },
   "launchers": {
     "guest": {
@@ -1406,7 +1408,7 @@
           "id": "instruct",
           "label": "Instruct",
           "href": "/instruct",
-          "description": "Check today’s learners and open Teacher.",
+          "description": "Browse courses, check learner progress and review work.",
           "icon": "IconChalkboard"
         }
       ]
@@ -1721,7 +1723,7 @@
       "id": "school",
       "title": "School",
       "group": "Learning",
-      "description": "Lessons, quizzes, worksheets and the teacher console",
+      "description": "Lessons, quizzes, worksheets and instructor tools",
       "api": [
         "school"
       ],

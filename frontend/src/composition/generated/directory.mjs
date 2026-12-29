@@ -300,11 +300,27 @@ export const webApps = [
     "label": "Instruct",
     "feature": null,
     "home": "/instruct",
-    "description": "Check today’s learners and open Teacher.",
+    "description": "Browse courses, check learner progress and review work.",
     "order": 12,
     "routes": [
       {
         "path": "/instruct",
+        "activityId": "instruct"
+      },
+      {
+        "path": "/school/teacher",
+        "activityId": "instruct"
+      },
+      {
+        "path": "/school/teacher/*",
+        "activityId": "instruct"
+      },
+      {
+        "path": "/school/teacher-next",
+        "activityId": "instruct"
+      },
+      {
+        "path": "/school/teacher-next/*",
         "activityId": "instruct"
       }
     ],
@@ -370,7 +386,7 @@ const destinations = [
   { ...{"id":"notes","label":"Notes","href":"/notes","description":"Write and organize notes.","order":9}, icon: Icon9 },
   { ...{"id":"showrunner","label":"Showtime","href":"/showtime","description":"Select a show to watch.","order":10}, icon: Icon10 },
   { ...{"id":"study","label":"Study","href":"/study","description":"Read or listen to your next lesson.","order":11}, icon: Icon11 },
-  { ...{"id":"instruct","label":"Instruct","href":"/instruct","description":"Check today’s learners and open Teacher.","order":12}, icon: Icon12 },
+  { ...{"id":"instruct","label":"Instruct","href":"/instruct","description":"Browse courses, check learner progress and review work.","order":12}, icon: Icon12 },
   { ...{"id":"station","label":"Station","href":"/"}, icon: Icon13 },
 ];
 export const stationRows = [

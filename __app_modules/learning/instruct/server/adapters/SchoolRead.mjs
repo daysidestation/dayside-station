@@ -2,14 +2,22 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ISchoolRead } from '../application/ports/ISchoolRead.mjs';
 
 export class SchoolRead extends ISchoolRead {
-  constructor({ householdId, directory, completion, studyDay, getTeacherToday, getTeachers, learnerOversight, appointments }) {
+  constructor({ householdId, directory, completion, studyDay, courses, getTeacherToday, getTeachers, learnerOversight, appointments }) {
     super();
-    Object.assign(this, { householdId, directory, completion, studyDay, getTeacherToday, getTeachers, learnerOversight, appointments });
+    Object.assign(this, { householdId, directory, completion, studyDay, courseOverview: courses, getTeacherToday, getTeachers, learnerOversight, appointments });
   }
 
   async learners(householdId) {
     if (!householdId || householdId !== this.householdId) throw new InfrastructureError('School household mismatch');
     return this.directory ? this.directory.listLearners() : [];
+  }
+
+  async courses({ householdId }) {
+    const learners = await this.learners(householdId);
+    if (!this.directory || !this.courseOverview) throw new InfrastructureError('School unavailable');
+    const courses = await this.courseOverview(learners.map(({ id, name }) => ({ id, name })));
+    if (!Array.isArray(courses)) throw new InfrastructureError('Curriculum unavailable');
+    return { courses };
   }
 
   async progress(learnerId, day, today) {
@@ -27,11 +35,18 @@ export class SchoolRead extends ISchoolRead {
       const row = digest?.studyDay === studyDay ? digest.learners.find(item => item.learnerId === id) : null;
       const subjects = progress?.sections?.filter(section => section.state === 'obligated')
         .map(section => section.subject).filter(Boolean) ?? [];
+      const sections = progress?.sections?.filter(section => ['served', 'obligated'].includes(section.state));
+      const measured = sections?.length && ['complete', 'incomplete'].includes(progress.state);
       return {
+        ...(measured && { completed: sections.filter(section => section.state === 'served').length, total: sections.length }),
         id, name: name || id, state: progress?.state ?? null, subjects,
         reviewCount: row?.pendingReview ?? null,
         stuck: (row?.attention ?? []).filter(item => item.learnerId === id)
-          .map(item => ({ sessionId: item.sessionId, title: item.unitTitle || 'a lesson' })),
+          .map(item => {
+            const session = row.sessions?.find(entry => entry.sessionId === item.sessionId && entry.learnerId === id);
+            return { sessionId: item.sessionId, title: item.unitTitle || session?.lessonTitle || 'a lesson',
+              ...(session?.posterUrl && { posterUrl: session.posterUrl }) };
+          }),
       };
     }));
     const appointments = await this.appointments?.({ householdId, days: [studyDay] }) ?? null;
@@ -65,7 +80,7 @@ export class SchoolRead extends ISchoolRead {
       interventions.push(entry(change.at, change.by, 'Updated enrollment to ' + change.count + (change.count === 1 ? ' course' : ' courses')));
     }
     interventions.sort((a, b) => (b.day || '').localeCompare(a.day || ''));
-    return { participantId, studyDay, week, instructors: [...names.values()], appointments: appointments ?? null,
+    return { participantId, studyDay, week, instructors: [...names].map(([id, name]) => ({ id, name })), appointments: appointments ?? null,
       feedback, interventions: record ? interventions : null };
   }
 }

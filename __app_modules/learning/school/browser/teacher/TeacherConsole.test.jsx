@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { BrowserRouter } from 'react-router-dom';
 import TeacherConsoleView from "./TeacherConsole.jsx";
 import PianoProgramsPanel from "../../../piano/browser/teacher-programs.mjs";
 import { localDay, shiftDay } from "./teacherDates.js";
 
-const TeacherConsole = () => <MantineProvider><TeacherConsoleView PianoProgramsPanel={PianoProgramsPanel} /></MantineProvider>;
+const TeacherConsole = () => <BrowserRouter><MantineProvider><TeacherConsoleView PianoProgramsPanel={PianoProgramsPanel} /></MantineProvider></BrowserRouter>;
 
 vi.mock("../schoolApi.js", () => {
   const okEmpty = async () => ({ ok: true, status: 200, data: [] });
@@ -113,14 +113,10 @@ describe('TeacherConsole workspace', () => {
     beforeEach(() => { matchMedia = window.matchMedia; });
     afterEach(() => { window.matchMedia = matchMedia; });
 
-    it('is on the rail and on the phone bar, and opens over any page', async () => {
-      stubPhone(true);
+    it.each([true, false])('opens Log book and restores focus on close (phone %s)', async phone => {
+      stubPhone(phone);
       await ready();
-      const rail = screen.getByRole('complementary', { name: 'Teacher workspace navigation' });
-      expect(within(rail).getByRole('button', { name: 'Log a book' })).toBeTruthy();
-      // The tab's visible word and its name agree.
-      const tab = within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', { name: 'Log book' });
-      expect(tab.textContent).toBe('Log book');
+      const tab = screen.getByRole('button', { name: 'Log book' });
       fireEvent.click(tab);
       const sheet = await screen.findByRole('dialog', { name: 'Log a book' });
       expect(await within(sheet).findByLabelText('ISBN')).toBeTruthy();
@@ -131,50 +127,13 @@ describe('TeacherConsole workspace', () => {
       expect(document.activeElement).toBe(tab);
     });
 
-    it('opened from the phone rail, closes the rail first, and gives focus to the menu button it came through', async () => {
-      stubPhone(true);
+    it('restores focus when dismissed with Escape', async () => {
       await ready();
-      fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
-      const rail = screen.getByRole('complementary', { name: 'Teacher workspace navigation' });
-      expect(rail.className).toMatch(/is-open/);
-      const entry = within(rail).getByRole('button', { name: 'Log a book' });
-      fireEvent.click(entry);
-      expect(rail.className).not.toMatch(/is-open/);
-      expect(screen.queryByRole('button', { name: 'Close navigation' })).toBeNull();
-      const sheet = await screen.findByRole('dialog', { name: 'Log a book' });
-      fireEvent.keyDown(sheet, { key: 'Escape' });
-      expect(screen.queryByRole('dialog', { name: 'Log a book' })).toBeNull();
-      // The rail is closed off-screen; the menu button is what is on screen.
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open navigation' }));
-    });
-
-    it('opened from the desk rail, gives focus back to the rail control', async () => {
-      stubPhone(false);
-      await ready();
-      const rail = screen.getByRole('complementary', { name: 'Teacher workspace navigation' });
-      const entry = within(rail).getByRole('button', { name: 'Log a book' });
+      const entry = screen.getByRole('button', { name: 'Log book' });
       fireEvent.click(entry);
       fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Log a book' }), { key: 'Escape' });
       expect(document.activeElement).toBe(entry);
     });
-  });
-
-  it('sizes the phone tab bar to its item count rather than a fixed four', () => {
-    const scss = readFileSync(new URL('./Teacher.scss', import.meta.url), 'utf8');
-    const start = scss.indexOf('.teacher-workspace__mobile-nav {');
-    expect(start).toBeGreaterThan(-1);
-    // The whole rule, to its matching brace.
-    let depth = 0;
-    let end = start;
-    for (let i = scss.indexOf('{', start); i < scss.length; i += 1) {
-      if (scss[i] === '{') depth += 1;
-      if (scss[i] === '}') depth -= 1;
-      if (depth === 0) { end = i + 1; break; }
-    }
-    const rule = scss.slice(start, end);
-    expect(rule.endsWith('}')).toBe(true);
-    expect(rule).not.toMatch(/repeat\(\d+,\s*1fr\)/);
-    expect(rule).toMatch(/grid-auto-flow: column/);
   });
 
   it('routes an in-console anchor through the shell instead of reloading', async () => {
@@ -232,11 +191,11 @@ describe('TeacherConsole workspace', () => {
 
   it('renders global navigation and dashboard at the root', async () => {
     await ready();
-    // Rail + labeled mobile tab both answer to the full name since the
-    // truthful-abbreviation wave — at least one each.
-    // Three sections (owner ruling 2026-10-29); Queue and Coins are off the menu.
-    for (const label of ['Home', 'Manage', 'Fix']) expect(screen.getAllByRole('button', { name: label }).length).toBeGreaterThan(0);
-    for (const gone of ['Action queue', 'Coins', 'Dashboard']) expect(screen.queryAllByRole('button', { name: gone })).toHaveLength(0);
+    const tools = within(screen.getByRole('navigation', { name: 'Workspace' }));
+    for (const name of ['Dashboard', 'Queue', 'Manage', 'Coins', 'Fix', 'Log book']) {
+      expect(tools.getByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole('main')).toBeNull();
     // No hero: Home opens on what needs a grown-up.
     expect(screen.queryByText('Today at a glance')).toBeNull();
     expect(await screen.findByRole('region', { name: 'Needs you' })).toBeTruthy();
@@ -253,7 +212,7 @@ describe('TeacherConsole workspace', () => {
     expect(screen.getByRole('status').textContent).toContain('Action-queue totals unavailable');
   });
 
-  it('the rail badge, the phone tab bar and the dashboard strip show one backlog count', async () => {
+  it('the queue badge and dashboard strip show one backlog count', async () => {
     // One read per cold load (see the test above); one-shots, because this
     // file never resets its mocks. A second read would fall back to empty
     // and the counts below would go to zero — which is the regression check.
@@ -263,8 +222,6 @@ describe('TeacherConsole workspace', () => {
     await ready();
     // Quiz requests count too — the badge used to leave them out.
     await waitFor(() => expect(screen.getByLabelText('4 items waiting').textContent).toBe('4'));
-    const tabBar = document.querySelector('.teacher-workspace__mobile-nav');
-    expect(within(tabBar).getByRole('button', { name: 'Home' }).querySelector('b').textContent).toBe('4');
     expect(screen.getByTestId('backlog-strip')).toHaveTextContent('1 to review · 1 print · 2 requests →');
   });
 
@@ -459,7 +416,7 @@ describe('TeacherConsole workspace', () => {
       render(<TeacherConsole />);
       fireEvent.click(await screen.findByRole('button', { name: 'See the marked sheet' }));
       await waitFor(() => expect(resolve).toEqual(expect.any(Function)));
-      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear instructor' }));
       await act(async () => resolve({ ok: true, status: 200, data: new Blob(['%PDF']) }));
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:actor-discard');
       expect(screen.queryByRole('link', { name: 'Open the marked sheet (PDF)' })).toBeNull();

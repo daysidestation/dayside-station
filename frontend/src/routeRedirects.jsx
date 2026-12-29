@@ -53,15 +53,3 @@ export const SchoolDeepLinkRedirect = () => {
   const { pathname, search } = useLocation();
   return <Navigate to={`/app${pathname}${search}`} replace />;
 };
-
-/**
- * `/school/teacher-next[/*]` was the rollout alias for the teacher-console
- * rebuild; the rebuild landed at `/school/teacher`. Left alone, a teacher-next
- * bookmark fell through to the `/school/*` splat and landed in the KIDS'
- * school app instead of the console — a silent wrong-surface redirect, worse
- * than the 404 it looked like it would be. Sub-path and query preserved.
- */
-export const TeacherNextRedirect = () => {
-  const { pathname, search, hash, state } = useLocation();
-  return <Navigate to={{ pathname: pathname.replace(/^\/school\/teacher-next/, '/school/teacher'), search, hash }} state={state} replace />;
-};

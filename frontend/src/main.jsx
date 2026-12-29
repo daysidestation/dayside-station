@@ -14,7 +14,7 @@ import './styles/utilities.scss';
 import { installRootTokens } from './lib/theme/installRootTokens.js';
 import { createAppTheme } from './lib/theme/createAppTheme.js';
 import PhoneServiceAuth from './modules/Auth/PhoneServiceAuth.jsx';
-import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect, TeacherNextRedirect } from './routeRedirects.jsx';
+import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect } from './routeRedirects.jsx';
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { RouteLeaveGuard } from './lib/RouteLeaveGuard.jsx';
@@ -88,17 +88,13 @@ preload?.().catch(() => { /* the route's own lazy import surfaces the failure (c
 // A screen's config fetch starts here too, in parallel with the setup and
 // supervision checks; ScreenRenderer takes it (useScreenConfig.js).
 if (!station) prefetchScreenConfig(window.location.pathname);
-// Lazy: the teacher console is a parent's phone surface — its module and
+// Lazy: Instruct is a browser surface — its module and
 // styles must not ride in the bundle every kiosk loads.
 const InstructApp = React.lazy(() => import('./composition/instruct.jsx'));
-const TeacherConsole = React.lazy(() => import("./composition/school/teacher.jsx"));
 const GamingApp = React.lazy(() => import('./Apps/GamingApp.jsx'));
 const GamePresentationHarness = React.lazy(() => import('./dev/GamePresentationHarness/GamePresentationHarness.jsx'));
 const DsGallery = React.lazy(() => import('./dev/DsGallery/DsGallery.jsx'));
 const DecoderSwatches = React.lazy(() => import('./dev/DecoderSwatches/DecoderSwatches.jsx'));
-const TeacherConsoleRoute = () => (
-  <React.Suspense fallback={<div />}> <RouteActivity appId="teacher"><TeacherConsole /></RouteActivity> </React.Suspense>
-);
 import { configurePlaybackLogger } from "../../__capabilities/playback/browser/contracts.mjs";
 import { configureDaysideLogger, getDaysideLogger } from './lib/logging/singleton.js';
 import { setupGlobalErrorHandlers } from './lib/logging/errorHandlers.js';
@@ -236,7 +232,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} /></PhoneServiceAuth>} />
           <Route path="/share/screen" element={<PhoneServiceAuth><RouteActivity appId="share-screen"><ScreenShare /></RouteActivity></PhoneServiceAuth>} />
         </Route>
-        {registeredStationRoutes({ SchoolDeepLinkRedirect, TeacherConsoleRoute, TeacherNextRedirect, ScreenRoute })}
+        {registeredStationRoutes({ SchoolDeepLinkRedirect, ScreenRoute })}
         <Route path="/office" element={<OfficeRedirect />} />
         <Route path="/office/*" element={<OfficeRedirect />} />
         <Route path="/app/:appId/*" element={<AppDirectRoute />} />

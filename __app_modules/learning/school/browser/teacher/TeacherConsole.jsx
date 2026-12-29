@@ -1,16 +1,9 @@
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
-import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { LoadingState, StateMessage } from '#frontend/lib/ui/states.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
-/**
- * TeacherConsole — a route-driven adult operations workspace.
- *
- * The shell keeps household triage and learner context persistent on a desk,
- * while the same information architecture becomes ordinary stacked screens
- * on a phone. Business actions remain in the existing panels and all writes
- * continue through useTeacherWrite/TeacherGate.
- */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ProfilePicker from "../../../../../frontend/src/lib/identity/ProfilePicker.jsx";
 import ProfileAvatar from "../../../../../frontend/src/lib/identity/ProfileAvatar.jsx";
 import LogBookSheet from "./panels/LogBookSheet.jsx";
@@ -33,86 +26,53 @@ import LearnerPage, { LEARNER_FOLDS } from "./LearnerPage.jsx";
 const FOLD_SECTIONS = new Set(LEARNER_FOLDS.map((fold) => fold.id));
 import "./Teacher.scss";
 
-// `short` is the phone tab label — a truthful abbreviation of the SAME word,
-// never a different one ('Courses' for Curriculum collided with the student
-// Courses tab; UX audit F26).
-// Three sections (owner ruling 2026-10-29): Home carries the action queue's
-// counts ("Needs you") and each child's coins; Manage is curriculum and
-// enrollment; Fix is every repair. The queue and coins-roster pages keep their
-// URLs — Home links into them — but are no longer places to navigate to.
-// Ids are the URL segments, kept so bookmarks still land.
 const GLOBAL_NAV = [
-  { id: 'dashboard', label: 'Home', short: 'Home' },
-  { id: 'curriculum', label: 'Manage', short: 'Manage' },
-  { id: 'operations', label: 'Fix', short: 'Fix' },
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'queue', label: 'Queue' },
+  { id: 'curriculum', label: 'Manage' },
+  { id: 'coins', label: 'Coins' },
+  { id: 'operations', label: 'Fix' },
 ];
-/** The top bar's name for every section page, the off-menu ones included. */
-const SECTION_LABEL = { ...Object.fromEntries(GLOBAL_NAV.map((item) => [item.id, item.label])), queue: 'Action queue', coins: 'Coins' };
-/** The phone layout's breakpoint (`Teacher.scss`): the rail becomes a drawer. */
-const PHONE_QUERY = '(max-width: 760px)';
 
-function TeacherShell({ PianoProgramsPanel }) {
+function SchoolPanels({ PianoProgramsPanel }) {
   const schoolApi = useSchoolApi();
   const {
     status, configured, notSetUp, teachers, currentTeacher, claim, release,
     pickerOpen, openPicker, closePicker,
   } = useTeacherProfile();
-  const initial = useMemo(() => teacherLocation(window.location).route, []);
-  const [route, setRoute] = useState(initial);
-  const [kids, setKids] = useState([]);
-  // One count for the rail badge, the phone tab bar and the dashboard strip;
-  // the queue's panels call `backlog.refresh` when the teacher acts.
+  const location = useLocation();
+  const changeLocation = useNavigate();
+  const route = teacherLocation(location).route;
+  const [rosterFailed, setRosterFailed] = useState(false);
+  const [kids, setKids] = useState(null);
   const backlog = useBacklog();
-  const [shellWarnings, setShellWarnings] = useState({ roster: false });
-  const [railOpen, setRailOpen] = useState(false);
   const [logBookOpen, setLogBookOpen] = useState(false);
-  // Where focus goes when "Log a book" closes: the control that opened it,
-  // or, from the phone rail (closed off-screen by then), the menu button.
   const logBookOpenerRef = useRef(null);
-  const menuRef = useRef(null);
-  const railRef = useRef(null);
   const mainRef = useRef(null);
-  const closeRail = useCallback(() => {
-    setRailOpen(false);
-    menuRef.current?.focus();
-  }, []);
-  useEffect(() => {
-    if (railOpen) railRef.current?.querySelector('button')?.focus();
-  }, [railOpen]);
-  // An action, not a section: it opens over whatever page is showing. The
-  // phone rail (and its scrim) sit above the sheet, so it closes first.
-  const openLogBook = (event) => {
-    const fromRail = event.currentTarget.dataset.from === 'rail';
-    const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches;
-    logBookOpenerRef.current = fromRail && phone && menuRef.current ? menuRef.current : event.currentTarget;
-    setRailOpen(false);
-    setLogBookOpen(true);
-    teacherLog.nav('log-book', { from: event.currentTarget.dataset.from });
-  };
-
+  // Origin fields survive across panels. Panel-local selectors (reading,
+  // selected repair, open fold) are intentionally reset by fresh navigation.
   const navigate = useCallback((path, replace = false) => {
-    const before = { pathname: window.location.pathname, search: window.location.search };
-    if (`${before.pathname}${before.search}${window.location.hash}` !== path) window.history[replace ? 'replaceState' : 'pushState'](replace ? window.history.state : {}, '', path);
-    const target = new URL(path, window.location.origin);
-    // Same page, different query (`?reading=`, `?open=`): the route below does
-    // not change, so nothing re-renders. Views that keep query state already
-    // resync on popstate, so tell them. The shell's own popstate listener
-    // re-parses the same pathname and sets an equivalent route — harmless.
-    if (target.pathname === before.pathname && target.search !== before.search) {
-      window.dispatchEvent(new PopStateEvent('popstate'));
+    if (!replace && !path.includes('#')) {
+      const current = new URLSearchParams(path.split('?')[1] ?? '');
+      const retained = location.search.slice(1).split('&').filter(part => {
+        const key = new URLSearchParams(part).keys().next().value;
+        return ['return', 'section', 'participantId', 'studyDay', 'day'].includes(key)
+          && !(route.kind === 'session' && key === 'studyDay') && !current.has(key);
+      });
+      if (retained.length) path += (path.includes('?') ? '&' : '?') + retained.join('&');
+      path += location.hash;
     }
-    const next = teacherLocation(target).route;
-    setRoute(next);
-    setRailOpen(false);
-    // A new page starts at its top; a replace (a canonicalized URL) does not move.
-    if (!replace && mainRef.current) {
-      mainRef.current.scrollTop = 0;
-      if (menuRef.current?.offsetWidth && railRef.current?.contains(document.activeElement)) {
-        mainRef.current.focus({ preventScroll: true });
-      }
-    }
-    teacherLog.nav('workspace', { kind: next.kind, section: next.section, learnerId: next.learnerId, sessionId: next.sessionId });
-  }, []);
+    if (location.pathname + location.search + location.hash === path) return;
+    changeLocation(path, { replace, state: location.state });
+  }, [changeLocation, location, route.kind]);
+
+  useLayoutEffect(() => {
+    const root = mainRef.current;
+    if (!root) return;
+    const main = root.closest('main');
+    if (main) main.scrollTop = 0;
+    root.focus({ preventScroll: true });
+  }, [location.pathname, status, kids]);
 
   // One delegated handler for every console link (see `consoleLinkTarget`).
   const onLinkClick = useCallback((event) => {
@@ -123,41 +83,34 @@ function TeacherShell({ PianoProgramsPanel }) {
   }, [navigate]);
 
   useEffect(() => {
-    teacherLog.nav('mounted', { kind: initial.kind, section: initial.section, learnerId: initial.learnerId });
     let alive = true;
     schoolApi.roster().then(({ ok, data }) => {
       if (!alive) return;
       if (ok && Array.isArray(data)) {
         setKids(data);
-        setShellWarnings((value) => ({ ...value, roster: false }));
       } else {
-        setShellWarnings((value) => ({ ...value, roster: true }));
+        setKids([]);
+        setRosterFailed(true);
         teacherLog.fetch('roster-failed', { status: ok ? 200 : 'unavailable' });
       }
+    }).catch(() => {
+      if (alive) { setRosterFailed(true); setKids([]); }
     });
     return () => { alive = false; };
-  }, [initial, schoolApi]);
-
-  useEffect(() => {
-    const onPop = () => {
-      setRoute(teacherLocation(window.location).route);
-      setRailOpen(false);
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [schoolApi]);
 
   useEffect(() => {
     // `/students/:id/overview` is a retired alias of the Day record (trim
     // 5.6) — canonicalize the bookmark to the bare learner path (the Day
     // record) instead of rendering a second view at the old URL.
     if (route.kind === 'learner' && route.section === 'overview' && route.learnerId) {
-      navigate(`${route.base}/students/${encodeURIComponent(route.learnerId)}${window.location.search}${window.location.hash}`, true);
+      navigate(`${route.base}/students/${encodeURIComponent(route.learnerId)}${location.search}${location.hash}`, true);
     }
   }, [route, navigate]);
 
+  if (status !== 'ready' || !kids) return <LoadingState label="School workspace" />;
+
   const learner = kids.find((kid) => kid.id === route.learnerId) ?? null;
-  const context = learner?.name ?? SECTION_LABEL[route.section] ?? (route.kind === 'not-found' ? 'Page not found' : route.kind === 'learner' ? 'Student record' : 'Session');
   const goGlobal = (section) => navigate(teacherSectionPath(section, route.base));
   const goLearner = (learnerId, section = 'day', detail = null) => navigate(teacherLearnerPath(learnerId, section, detail, route.base));
   const goSession = (sessionId, origin = {}) => navigate(teacherSessionPath(route.learnerId, sessionId, route.base, origin));
@@ -165,13 +118,13 @@ function TeacherShell({ PianoProgramsPanel }) {
   const goDay = (nextDay, { repairOpen = false } = {}) => {
     // Fix owns day as its evidence date even if another fold was opened last.
     // The dated path and studyDay change the displayed record independently.
-    const query = new URLSearchParams(window.location.search);
+    const query = new URLSearchParams(location.search);
     const repairDay = repairOpen || route.section === 'operations' || query.get('fold') === 'operations'
       || ['reason', 'subject', 'unit'].some(key => query.has(key));
     // Keep unrelated fields byte-for-byte, including repeated and nested values.
     // A session's from/day origin is consumed when returning to the learner.
     const legacyFold = route.kind === 'learner' && FOLD_SECTIONS.has(route.section) ? route.section : null;
-    const parts = window.location.search.slice(1).split('&').filter(Boolean);
+    const parts = location.search.slice(1).split('&').filter(Boolean);
     let hasFold = false;
     const kept = [];
     for (const part of parts) {
@@ -184,24 +137,18 @@ function TeacherShell({ PianoProgramsPanel }) {
     }
     if (legacyFold && !hasFold) kept.push('fold=' + legacyFold);
     const search = kept.length ? '?' + kept.join('&') : '';
-    navigate(teacherDayPath(route.learnerId, nextDay, route.base) + search + window.location.hash);
+    navigate(teacherDayPath(route.learnerId, nextDay, route.base) + search + location.hash);
   };
-
-  if (status !== 'ready') return (
-    <div className="teacher-console-page">
-      <SchoolActivityFrame layout="focus"><p role="status">Loading teacher workspace…</p></SchoolActivityFrame>
-    </div>
-  );
 
   const noTeachers = !configured || teachers.length === 0;
   let view;
   if (route.kind === 'not-found') {
-    view = <section className="teacher-panel"><h2 className="teacher-panel__title">Page not found</h2><p className="teacher-panel__empty">This teacher-workspace address is not a valid route.</p><SchoolButton variant="plain" type="button" onClick={() => goGlobal('dashboard')}>Return to dashboard</SchoolButton></section>;
+    view = <section className="teacher-panel"><h2 className="teacher-panel__title">Page not found</h2><p className="teacher-panel__empty">This School address is unavailable.</p><SchoolButton variant="plain" type="button" onClick={() => goGlobal('dashboard')}>Return to dashboard</SchoolButton></section>;
   } else if (route.kind === 'session') {
     // Back returns to the view that opened the session (?from=today → the
     // dashboard digest), not always History. The dashboard return carries the
     // learner as `?open=`, so the roster card the lesson came from is open again.
-    const origin = new URLSearchParams(window.location.search);
+    const origin = new URLSearchParams(location.search);
     const from = origin.get('from');
     const originDay = origin.get('studyDay');
     const dashboardBack = () => navigate(`${teacherSectionPath('dashboard', route.base)}${route.learnerId ? `?open=${encodeURIComponent(route.learnerId)}` : ''}`);
@@ -231,9 +178,9 @@ function TeacherShell({ PianoProgramsPanel }) {
         // it to the day would drop the course the Courses fold is showing.
         const path = FOLD_SECTIONS.has(route.section) && !route.courseId
           ? teacherDayPath(learner.id, route.studyDay, route.base)
-          : window.location.pathname;
+          : location.pathname;
         const search = params.toString();
-        navigate(`${path}${search ? `?${search}` : ''}${window.location.hash}`, true);
+        navigate(`${path}${search ? `?${search}` : ''}${location.hash}`, true);
       }}
       PianoProgramsPanel={PianoProgramsPanel} />;
   } else {
@@ -245,90 +192,59 @@ function TeacherShell({ PianoProgramsPanel }) {
       // Keyed by the preselected lesson only: a link with a different `?unit=`
       // is a fresh repair, but picking a child (`?learner=`) must not remount
       // the page and drop a half-filled form.
-      operations: <OperationsView key={new URLSearchParams(window.location.search).get('unit') ?? ''} kids={kids} />,
+      operations: <OperationsView key={new URLSearchParams(location.search).get('unit') ?? ''} kids={kids} />,
     };
-    view = views[route.section] ?? views.dashboard;
+    view = route.kind === 'learner' ? null : views[route.section];
   }
 
   return (
-    /* Grown-up admin: dates, bank ids, reasons. Never Hangul. */
-    <div className="teacher-console-page" data-ime="off" onClick={onLinkClick}
-      onKeyDown={event => {
-        if (event.key === 'Escape' && railOpen) { event.stopPropagation(); closeRail(); }
-      }}>
-      <SchoolActivityFrame className="teacher-console teacher-workspace"
-        header={(
-          <header className="teacher-console__header teacher-workspace__topbar">
-            <SchoolButton variant="plain" type="button" ref={menuRef} className="teacher-workspace__menu" aria-label="Open navigation" aria-controls="teacher-navigation" aria-expanded={railOpen} onClick={() => railOpen ? closeRail() : setRailOpen(true)}>☰</SchoolButton>
-            <SchoolButton variant="plain" type="button" className="teacher-workspace__brand" onClick={() => goGlobal('dashboard')}><span>School</span><strong>Teacher</strong></SchoolButton>
-            <div className="teacher-workspace__context" title={context}>{context}</div>
-            {noTeachers ? (
-              <div className="teacher-console__no-teachers">{configured ? 'Configured teachers do not resolve to the roster.' : 'No teachers yet'}</div>
-            ) : (
-              <div className="teacher-console__identity">
-                <SchoolButton variant="plain" type="button" className="teacher-console__chip" onClick={openPicker}
-                  data-claimed={Boolean(currentTeacher)} aria-label={currentTeacher ? `Switch teacher, signed in as ${currentTeacher.name}` : 'Choose teacher'}>
-                  {currentTeacher ? <><ProfileAvatar id={currentTeacher.id} name={currentTeacher.name} /><span>{currentTeacher.name}</span></> : <span>Teacher tools</span>}
-                </SchoolButton>
-                {currentTeacher && <SchoolButton variant="plain" type="button" className="teacher-console__sign-out" onClick={release}>Sign out</SchoolButton>}
-              </div>
-            )}
-          </header>
+    <div className="teacher-workspace" data-ime="off" onClick={onLinkClick}>
+      <div className="teacher-tools">
+        <nav aria-label="Workspace">
+          {GLOBAL_NAV.map(({ id, label }) => <SchoolButton key={id} variant="plain" type="button"
+            aria-current={route.kind === 'section' && route.section === id ? 'page' : undefined}
+            onClick={() => goGlobal(id)}>
+            {label}{id === 'queue' && backlog.total > 0 && <b aria-label={backlog.total + ' items waiting'}>{backlog.total}</b>}
+          </SchoolButton>)}
+          <SchoolButton variant="secondary" type="button" ref={logBookOpenerRef}
+            onClick={() => setLogBookOpen(true)}>Log book</SchoolButton>
+        </nav>
+        {noTeachers ? (
+          <div className="teacher-console__no-teachers">{configured ? 'Configured teachers do not resolve to the roster.' : 'No teachers yet'}</div>
+        ) : (
+          <div className="teacher-console__identity">
+            <SchoolButton variant="secondary" type="button" className="teacher-console__chip" onClick={openPicker}
+              data-claimed={Boolean(currentTeacher)} aria-label={currentTeacher ? `Switch instructor, currently ${currentTeacher.name}` : 'Choose instructor'}>
+              {currentTeacher ? <><ProfileAvatar id={currentTeacher.id} name={currentTeacher.name} /><span>{currentTeacher.name}</span></> : <span>Choose instructor</span>}
+            </SchoolButton>
+            {currentTeacher && <SchoolButton variant="plain" type="button" className="teacher-console__sign-out" onClick={release}>Clear instructor</SchoolButton>}
+          </div>
         )}
-        navigation={(
-          <>
-            <aside ref={railRef} id="teacher-navigation" className={`teacher-workspace__rail${railOpen ? ' is-open' : ''}`} aria-label="Teacher workspace navigation">
-              <nav className="teacher-workspace__global" aria-label="Workspace">
-                {GLOBAL_NAV.map((item) => (
-                  <SchoolButton variant="plain" key={item.id} type="button" aria-current={route.kind === 'section' && route.section === item.id ? 'page' : undefined} onClick={() => goGlobal(item.id)}>
-                    <span>{item.label}</span>{item.id === 'dashboard' && backlog.total > 0 && <b aria-label={`${backlog.total} items waiting`}>{backlog.total}</b>}
-                  </SchoolButton>
-                ))}
-                <SchoolButton variant="plain" type="button" className="teacher-workspace__log-book" data-from="rail" onClick={openLogBook}>
-                  <span>Log a book</span>
-                </SchoolButton>
-              </nav>
-              <div className="teacher-workspace__rail-label">Students</div>
-              <nav className="teacher-workspace__students" aria-label="Students">
-                {kids.map((kid) => (
-                  <SchoolButton variant="plain" key={kid.id} type="button" aria-current={kid.id === route.learnerId ? 'page' : undefined} onClick={() => goLearner(kid.id)}>
-                    <ProfileAvatar id={kid.id} name={kid.name} /><span>{kid.name}</span>
-                  </SchoolButton>
-                ))}
-              </nav>
-            </aside>
-            {railOpen && <SchoolButton variant="plain" type="button" className="teacher-workspace__scrim" aria-label="Close navigation" tabIndex={-1} onClick={closeRail} />}
-          </>
+      </div>
+      {kids.length > 0 && <nav className="teacher-students" aria-label="Students">
+        <strong>Learners</strong>
+        {kids.map(kid => <SchoolButton key={kid.id} variant="plain" type="button"
+          aria-current={kid.id === route.learnerId ? 'page' : undefined} onClick={() => goLearner(kid.id)}>
+          <span aria-hidden="true"><ProfileAvatar id={kid.id} name={kid.name} /></span>{kid.name}
+        </SchoolButton>)}
+      </nav>}
+      <div ref={mainRef} className="teacher-workspace__main" tabIndex={-1}>
+        {(rosterFailed || backlog.failed) && <StateMessage role="status" state="unavailable">
+          {rosterFailed && <span>Student roster unavailable. Navigation may be incomplete.</span>}
+          {backlog.failed && <span>Action-queue totals unavailable. Open the queue for item-level status.</span>}
+        </StateMessage>}
+        {notSetUp && (
+          <section className="teacher-panel" role="status">
+            <h2 className="teacher-panel__title">School is not set up yet</h2>
+            <p className="teacher-panel__empty">Choose the teachers and learners in School’s settings, then come back here to assign courses and review work.</p>
+          </section>
         )}
-        actions={(
-          <nav className="teacher-workspace__mobile-nav" aria-label="Sections">
-            {GLOBAL_NAV.map((item) => <SchoolButton variant="plain" key={item.id} type="button" aria-label={item.label} aria-current={route.kind === 'section' && route.section === item.id ? 'page' : undefined} onClick={() => goGlobal(item.id)}>{item.short}{item.id === 'dashboard' && backlog.total > 0 && <b>{backlog.total}</b>}</SchoolButton>)}
-            <SchoolButton variant="plain" type="button" data-from="tab-bar" onClick={openLogBook}>Log book</SchoolButton>
-          </nav>
+        {!rosterFailed && !learner && route.kind === 'learner' ? (
+          <section className="teacher-panel"><h2 className="teacher-panel__title">Student not found</h2><p className="teacher-panel__empty">This bookmark names a learner who is no longer on the roster.</p><SchoolButton variant="plain" type="button" onClick={() => goGlobal('dashboard')}>Return to dashboard</SchoolButton></section>
+        ) : (
+          <TabErrorBoundary tab={route.section} resetKey={`${route.learnerId ?? ''}:${route.sessionId ?? ''}`}>{view}</TabErrorBoundary>
         )}
-      >
-        <div ref={mainRef} className="teacher-workspace__main" tabIndex={-1}>
-          {(shellWarnings.roster || backlog.failed) && (
-            <div className="teacher-workspace__alerts" role="status">
-              {shellWarnings.roster && <span>Student roster unavailable. Navigation may be incomplete.</span>}
-              {backlog.failed && <span>Action-queue totals unavailable. Open the queue for item-level status.</span>}
-            </div>
-          )}
-          <main className="teacher-console__body" id="teacher-main">
-            {notSetUp && (
-              <section className="teacher-panel" role="status">
-                <h2 className="teacher-panel__title">School is not set up yet</h2>
-                <p className="teacher-panel__empty">Choose the teachers and learners in School’s settings, then come back here to assign courses and review work.</p>
-              </section>
-            )}
-            {!learner && route.kind === 'learner' ? (
-              <section className="teacher-panel"><h2 className="teacher-panel__title">Student not found</h2><p className="teacher-panel__empty">This bookmark names a learner who is no longer on the roster.</p><SchoolButton variant="plain" type="button" onClick={() => goGlobal('dashboard')}>Return to dashboard</SchoolButton></section>
-            ) : (
-              <TabErrorBoundary tab={route.section} resetKey={`${route.learnerId ?? ''}:${route.sessionId ?? ''}`}>{view}</TabErrorBoundary>
-            )}
-          </main>
-        </div>
-      </SchoolActivityFrame>
+      </div>
       <LogBookSheet open={logBookOpen} onClose={() => setLogBookOpen(false)} returnFocusRef={logBookOpenerRef} />
       <ProfilePicker open={pickerOpen} users={teachers} activeId={currentTeacher?.id} onPick={claim} onDismiss={closePicker} timeoutMs={600000} title="Who’s teaching?" />
     </div>
@@ -336,5 +252,5 @@ function TeacherShell({ PianoProgramsPanel }) {
 }
 
 export default function TeacherConsole({ PianoProgramsPanel } = {}) {
-  return <SchoolSurfaceProvider surfaceId="teacher" density="compact"><TeacherProfileProvider><TeacherShell PianoProgramsPanel={PianoProgramsPanel} /></TeacherProfileProvider></SchoolSurfaceProvider>;
+  return <SchoolSurfaceProvider surfaceId="teacher" density="compact" embedded><TeacherProfileProvider><SchoolPanels PianoProgramsPanel={PianoProgramsPanel} /></TeacherProfileProvider></SchoolSurfaceProvider>;
 }

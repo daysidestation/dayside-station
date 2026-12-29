@@ -1,3 +1,7 @@
+import { useLocation } from 'react-router-dom';
+import { ProportionBar } from '#frontend/lib/ui/ProportionBar.jsx';
+import { useWorkspaceQuery } from './useWorkspaceQuery.js';
+import SafeImg from './panels/SafeImg.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { useTeacherWorkspaceApi } from '../runtime/useSchoolFeatureApi.js';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -77,9 +81,8 @@ function CapabilityNotice({ children }) {
 }
 
 function useAuthorizedTeacherRead() {
-  // Authentication will wrap the teacher route as a whole. Until then, the
-  // presence of this surface is the read boundary; a record read must not
-  // force a local profile claim or silently turn into a sign-in failure.
+  // Instruct gates the route and School authorizes the operation.
+  // Loading a record never requires a local teacher claim.
   return useCallback(async (read) => read(), []);
 }
 
@@ -256,55 +259,68 @@ export function LearnerDayScreen({ learnerId, learnerName, studyDay = localDay()
   );
 }
 
-function CourseContext({ courseId, lessonId = null, learnerId = null, showLessons = true }) {
+function CourseContext({ courseId, learnerName, lessonId = null, learnerId = null, showLessons = true }) {
   const teacherWorkspaceApi = useTeacherWorkspaceApi();
   const base = teacherBaseFor(globalThis.location?.pathname ?? '');
   const authorizedRead = useAuthorizedTeacherRead();
-  const context = usePanelFetch(() => authorizedRead(() => (learnerId
-    ? teacherWorkspaceApi.learnerCourse(learnerId, courseId)
-    : lessonId ? teacherWorkspaceApi.lesson(courseId, lessonId) : teacherWorkspaceApi.course(courseId))), {
+  const context = usePanelFetch(() => authorizedRead(async () => {
+    if (!learnerId) return lessonId ? teacherWorkspaceApi.lesson(courseId, lessonId) : teacherWorkspaceApi.course(courseId);
+    const progress = await teacherWorkspaceApi.learnerCourse(learnerId, courseId);
+    if (progress?.courseTitle || progress?.course || progress?.title || progress?.units?.[0]?.courseTitle) return progress;
+    // Older summaries lack course metadata. Keep progress if the cover read fails.
+    const catalog = await teacherWorkspaceApi.course(courseId).catch(() => null);
+    return { ...progress, course: catalog?.course };
+  }), {
     deps: [courseId, lessonId, learnerId], panel: 'course-context', notFoundAs: 'unavailable',
   });
   const data = context.data;
   const course = data?.course ?? data;
   const title = lessonId && !showLessons
     ? data?.lessonTitle ?? data?.title ?? 'Lesson'
-    : course?.courseTitle ?? course?.title ?? 'Course';
+    : course?.courseTitle ?? course?.title ?? data?.units?.[0]?.courseTitle ?? 'Course';
   const contextLine = lessonId && !showLessons
     ? [course?.courseTitle, course?.moduleTitle]
     : [course?.moduleTitle, course?.lessonTitle];
   const units = showLessons ? (data?.units?.length ? data.units : (data?.lessonId ? [data] : [])) : [];
   return (
-    <PanelFrame title={title} state={context.state} retry={context.retry} unavailableCopy="This course context is unavailable.">
+    <PanelFrame title={context.state === 'ok' ? 'Curriculum' : title} hideTitle={context.state === 'ok'} state={context.state} retry={context.retry} unavailableCopy="This course context is unavailable.">
       <div className="teacher-course-context">
-        {(course?.posterUrl ?? data?.posterUrl) && <img src={course.posterUrl ?? data.posterUrl} alt={`${course?.courseTitle ?? course?.title ?? 'Course'} cover`} />}
+        {(course?.posterUrl ?? data?.posterUrl) && <SafeImg fallback="" key={course.posterUrl ?? data.posterUrl} src={course.posterUrl ?? data.posterUrl} alt={`${course?.courseTitle ?? course?.title ?? 'Course'} cover`} />}
         <div>
-          {(!lessonId || showLessons) && <SubjectIdentity subject={course?.subject} />}
+          <SubjectIdentity subject={course?.subject ?? data?.units?.[0]?.subject} />
+          <h3>{learnerName && <>{learnerName} · </>}{title}</h3>
+          {!lessonId && data?.total == null && Array.isArray(data?.units) &&
+            <p>{data.units.length} {data.units.length === 1 ? 'lesson' : 'lessons'}</p>}
           {contextLine.some(Boolean) && <p>{contextLine.filter(Boolean).join(' · ')}</p>}
-          {data?.total != null && <p><strong>{data.completed} of {data.total}</strong> lessons complete</p>}
-          {units.length > 0 && <ol>
-            {units.map((unit) => (
-              <li key={unit.unitId ?? unit.lessonId}>
-                <a href={`${base}/curriculum/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(unit.unitId ?? unit.lessonId)}`}>
-                  <LessonIdentity
-                    compact
-                    subject={unit.subject ?? course?.subject}
-                    courseTitle={unit.courseTitle ?? course?.courseTitle ?? course?.title}
-                    moduleTitle={unit.moduleTitle ?? null}
-                    lessonTitle={unit.title ?? 'Lesson title unavailable'}
-                    posterUrl={unit.posterUrl ?? course?.posterUrl ?? data?.posterUrl}
-                  />
-                </a>
-                {unit.hasDocument && (
-                  <a className="teacher-curriculum__preview" href={teacherWorkspaceApi.lessonPreviewUrl(courseId, unit.unitId ?? unit.lessonId)} target="_blank" rel="noreferrer">
-                    Preview worksheet
-                  </a>
-                )}
-                <span className={`teacher-status teacher-status--${unit.status ?? 'remaining'}`}>{labelize(unit.status ?? 'remaining')}</span>
-              </li>
-            ))}
-          </ol>}
+          {data?.total > 0 && Number.isInteger(data.completed) && <>
+            <p><strong>{data.completed} of {data.total}</strong> lessons complete</p>
+            <ProportionBar label={data.completed + ' of ' + data.total + ' lessons complete'}
+              parts={[{ label: 'Complete', value: data.completed, tone: 'success' },
+                { label: 'Remaining', value: data.total - data.completed, tone: 'neutral' }]} />
+          </>}
         </div>
+        {units.length > 0 && <ol>
+          {units.map((unit) => (
+            <li key={unit.unitId ?? unit.lessonId}>
+              <a href={`${base}/curriculum/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(unit.unitId ?? unit.lessonId)}`}>
+                <LessonIdentity
+                  compact
+                  subject={unit.subject ?? course?.subject}
+                  courseTitle={null}
+                  moduleTitle={unit.moduleTitle ?? null}
+                  lessonTitle={unit.title ?? 'Lesson title unavailable'}
+                  posterUrl={unit.posterUrl ?? course?.posterUrl ?? data?.posterUrl}
+                />
+              </a>
+              {unit.hasDocument && (
+                <a className="teacher-curriculum__preview" href={teacherWorkspaceApi.lessonPreviewUrl(courseId, unit.unitId ?? unit.lessonId)} target="_blank" rel="noreferrer">
+                  Preview worksheet
+                </a>
+              )}
+              <span className={`teacher-status teacher-status--${unit.status ?? 'remaining'}`}>{labelize(unit.status ?? 'remaining')}</span>
+            </li>
+          ))}
+        </ol>}
       </div>
     </PanelFrame>
   );
@@ -412,7 +428,7 @@ export function CoursesView({ learnerId, learnerName, courseId, kids, PianoProgr
   return (
     <div className="teacher-view">
       <div className="teacher-view__heading"><div><p className="teacher-view__eyebrow">Courses & enrollment</p><h2>{courseId ? 'Course details' : `${learnerName}’s program`}</h2><p>Operate published courses, enrollment, timing, pass bars, and milestones.</p></div></div>
-      {courseId && <CourseContext courseId={courseId} learnerId={learnerId} />}
+      {courseId && <CourseContext courseId={courseId} learnerId={learnerId} learnerName={learnerName} />}
       <nav className="teacher-manage__links" aria-label="Student course tools">
         <a href="#student-enrollment">Enrollment</a>
         <a href="#student-assignments">Assignments</a>
@@ -446,11 +462,6 @@ export function HistoryView({ learnerId, learnerName, onOpenSession }) {
   );
 }
 
-/** Which reading the URL says is open. */
-function openReadingParam() {
-  return new URLSearchParams(window.location.search).get('reading');
-}
-
 /**
  * The child's reading shelf, for a grown-up (teacher reading admin design §2).
  *
@@ -466,7 +477,7 @@ function openReadingParam() {
  * is why the lockout lives here, above both panels, rather than inside either.
  */
 export function ReadingView({ learnerId, learnerName, kids = [] }) {
-  const [openReading, setOpenReading] = useState(openReadingParam);
+  const [openReading, setOpenReading] = useWorkspaceQuery('reading', false);
   const [shelf, setShelf] = useState({ state: 'loading' });
   const shelfRef = useRef(null);
   const detailRef = useRef(null);
@@ -476,24 +487,10 @@ export function ReadingView({ learnerId, learnerName, kids = [] }) {
   // edit did to them.
   const [refresh, setRefresh] = useState(0);
 
-  useEffect(() => {
-    const onPop = () => setOpenReading(openReadingParam());
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
-
-  // A different child is a different shelf; the previous child's open reading
-  // must not survive the switch.
-  useEffect(() => { setOpenReading(openReadingParam()); }, [learnerId]);
-
   const show = useCallback((readingId, opener = null) => {
     if (opener) openerRef.current = opener;
-    const url = new URL(window.location.href);
-    if (readingId) url.searchParams.set('reading', readingId);
-    else url.searchParams.delete('reading');
-    window.history.pushState({}, '', `${url.pathname}${url.search}`);
     setOpenReading(readingId);
-  }, []);
+  }, [setOpenReading]);
 
   const detailOpen = shelf.state === 'ok' && Boolean(openReading);
   useLayoutEffect(() => {
@@ -627,7 +624,7 @@ export function ReportsView({ learnerId, kids }) {
  * `teacherLearnerOpsPath`): the problem is named and its repair preselected.
  */
 export function LearnerOperationsView({ learnerId, learnerName, kids }) {
-  const params = new URLSearchParams(globalThis.location?.search ?? '');
+  const params = new URLSearchParams(useLocation().search);
   const focus = { reason: params.get('reason'), subject: params.get('subject'), unit: params.get('unit'), day: params.get('day') };
   return (
     <div className="teacher-view">
@@ -708,28 +705,16 @@ export function CurriculumView({ kids, courseId = null, lessonId = null }) {
  * into view (CurriculumExceptionPanel owns the scroll).
  */
 export function OperationsView({ kids }) {
-  const params = new URLSearchParams(globalThis.location?.search ?? '');
+  const params = new URLSearchParams(useLocation().search);
   const unit = params.get('unit') ?? '';
   // ONE Fix page (owner ruling 2026-10-29): pick a child and their repairs
   // open here, above the school-wide ones — the old learner Operations tab and
   // School → Operations each held half of one chooser.
-  const [learner, setLearner] = useState(() => params.get('learner') ?? '');
-  // The rail's Fix (same path, no `?learner=`) and Back/Forward move the pick
-  // with the URL; the page is not remounted for them.
-  useEffect(() => {
-    const onPop = () => setLearner(new URLSearchParams(window.location.search).get('learner') ?? '');
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  const [learner, setLearner] = useWorkspaceQuery('learner');
   const chosen = kids.find((kid) => kid.id === learner) ?? null;
   const pick = (id) => {
     setLearner(id);
     teacherLog.nav('fix-learner', { learnerId: id || null });
-    try {
-      const url = new URL(window.location.href);
-      if (id) url.searchParams.set('learner', id); else url.searchParams.delete('learner');
-      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
-    } catch { /* jsdom */ }
   };
   return (
     <div className="teacher-view">
@@ -801,7 +786,7 @@ function BulkRegradePanel() {
   // days, not to an empty range ending today. A linked `?bank=` arrives filled
   // in; the shell keys this view by its query, so a new link is a fresh form.
   const monthAgo = shiftDay(today, -30);
-  const bankFromUrl = new URLSearchParams(window.location.search).get('bank') ?? '';
+  const bankFromUrl = new URLSearchParams(useLocation().search).get('bank') ?? '';
   const [form, setForm] = useState({ bankId: bankFromUrl, fromDay: monthAgo, toDay: today, reason: '' });
   const [preview, setPreview] = useState(null);
   const { run, busy, errors } = useTeacherWrite({ panel: 'bulk-regrade' });

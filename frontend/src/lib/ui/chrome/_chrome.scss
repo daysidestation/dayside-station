@@ -99,7 +99,10 @@
     > .ds-chrome__tab:first-child { margin-inline-start: 2px; }
     > .ds-chrome__tab:last-child { margin-inline-end: 2px; }
 
-    > .ds-chrome__tab { flex: none; }
+    > .ds-chrome__tab {
+      flex: none;
+      @media (pointer: coarse) { min-height: var(--ds-control-touch-target); }
+    }
   }
 
   @include bp.tablet-up {
@@ -162,6 +165,7 @@
   max-width: 100%;
   height: auto;
   min-height: var(--button-height);
+  @media (pointer: coarse) { min-height: max(var(--button-height), var(--ds-control-touch-target)); }
   .mantine-Button-label { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 }
 

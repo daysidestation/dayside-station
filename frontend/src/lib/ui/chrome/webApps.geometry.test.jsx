@@ -13,6 +13,7 @@ const apps = {
   Finance: ['money/finance', '.finance-year'],
   Notes: ['personal/notes', '.notes-app'],
   Showrunner: ['household/showrunner', '.sr-list'],
+  Instruct: ['learning/instruct', '.instruct .ds-chrome__main'],
   Study: ['learning/study', '.study-theme .ds-chrome__main'],
   Home: ['household/home', '.home-app__page'],
 };
@@ -40,6 +41,8 @@ beforeAll(async () => {
         import { dsRootCss } from '@/lib/theme/tokens.mjs';
         import { createAppTheme } from '@/lib/theme/createAppTheme.js';
         ${Object.entries(apps).map(([name, [path]]) =>
+          name === 'Instruct' ? `import { InstructApp } from '../__app_modules/learning/instruct/browser/InstructApp.jsx';
+            const Instruct = () => <InstructApp api={{ courses: async () => ({ courses: [] }) }} />;` :
           `import ${name} from '../__app_modules/${path}/browser/${name}App.jsx';`).join('\n')}
         document.head.appendChild(document.createElement('style')).textContent = dsRootCss();
         const App = { ${Object.keys(apps).join(', ')} }[location.search.slice(1)];
@@ -77,7 +80,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); }, 60000);
 
 it.each(Object.keys(apps))('%s aligns its live shell and keeps controls reachable', async name => {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ hasTouch: name === 'Instruct' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
@@ -98,6 +101,12 @@ it.each(Object.keys(apps))('%s aligns its live shell and keeps controls reachabl
         await page.locator('.feed-reading-settings__panel').waitFor();
       }
       expect(errors).toEqual([]);
+      if (name === 'Instruct') {
+        const targets = await page.locator('.ds-chrome-account__button, .ds-chrome__tab').evaluateAll(nodes =>
+          nodes.map(node => Math.min(node.offsetHeight, node.offsetWidth)));
+        expect(targets).toHaveLength(5);
+        expect(Math.min(...targets)).toBeGreaterThanOrEqual(44);
+      }
       const layout = await page.evaluate(() => {
         const frame = document.querySelector('.ds-chrome, .ds-playback-frame');
         const main = frame.querySelector('.ds-chrome__main, .ds-playback-body').getBoundingClientRect();

@@ -6,7 +6,7 @@ Admin, Health, Media, Feed, Home, Life, Auto, Finance, Notes, Study and Showtime
 
 Declare each route under `BrowserAppViewport` in [the shell coverage test](../../../frontend/src/lib/ui/chrome/webAppRoutes.test.js). Use `<AppChrome app="Name">` to enable the shared layout. Supply `tabs` for responsive navigation. Keep reading measures local to text. The shell owns the outer margins, header and tab placement.
 
-Admin uses the wide sidebar and a guarded drawer. Media and Feed keep playback mounted. Showtime uses a compact list and enters focus mode when a show opens. **All shows** returns to the list without ending playback. Capture, sharing, redirects and session management have dedicated routes. The School teacher console has a separate workspace and route outside this viewport.
+Admin uses the wide sidebar and a guarded drawer. Media and Feed keep playback mounted. Showtime uses a compact list and enters focus mode when a show opens. **All shows** returns to the list without ending playback. Capture, sharing, redirects and session management have dedicated routes. Instruct renders School panels in the same viewport on both legacy Teacher paths.
 
 ### WebApp audit
 
@@ -15,6 +15,7 @@ Admin uses the wide sidebar and a guarded drawer. Media and Feed keep playback m
 | Health | Standard, configurable tabs, settings on the same grid | User avatar opens settings. Appearance follows the shared preference. |
 | Life | Standard tabs | Guarded household switcher. The Life pack has one scheme. |
 | Home and Auto | Standard tabs, vehicle controls stay in the Auto header | Household controls. Each uses its own single scheme. |
+| Instruct | Standard tabs for Courses, People, Today and Tools | Scoped account and shared appearance menu. |
 | Study | Standard, single view | Shared appearance menu. No account actions on the placeholder. |
 | Notes | Wide, three panes collapse for narrow screens | Session identity and default browser tokens. No switcher inside the editor. |
 | Finance | Fluid with 8 px gutters and a budget year selector | Owner avatar opens settings. The header includes the shared appearance menu. |

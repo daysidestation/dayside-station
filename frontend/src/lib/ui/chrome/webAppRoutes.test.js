@@ -11,6 +11,7 @@ const apps = {
   Health: ['wellness/health', ['/health', '/health/*']],
   Auto: ['household/auto', ['/auto', '/auto/*']],
   Life: ['personal/life', ['/life/*']],
+  Instruct: ['learning/instruct', ['/instruct', '/school/teacher', '/school/teacher/*', '/school/teacher-next', '/school/teacher-next/*']],
   Study: ['learning/study', ['/study']],
   Notes: ['personal/notes', ['/notes']],
   Finance: ['money/finance', ['/budget', '/finances']],

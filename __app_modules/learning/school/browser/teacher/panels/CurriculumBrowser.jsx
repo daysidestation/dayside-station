@@ -1,3 +1,4 @@
+import SafeImg from './SafeImg.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { useLanguageApi, useTeacherWorkspaceApi } from '../../runtime/useSchoolFeatureApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
@@ -123,7 +124,10 @@ export default function CurriculumBrowser({ courseId = null, lessonId = null }) 
   const allUnits = catalog.data?.units ?? [];
   // Scoped to ONE course when a courseId is given (the drill-in page). The
   // all-courses flat render is retired — the catalog page owns discovery.
-  const units = allUnits.filter((unit) => (!courseId || unit.courseId === courseId) && (!lessonId || unit.unitId === lessonId));
+  const units = allUnits.filter(unit => (!courseId || unit.courseId === courseId
+    || (unit.subject && unit.courseId === unit.subject + '/' + courseId)
+    || (unit.subject && courseId === unit.subject + '/' + unit.courseId))
+    && (!lessonId || unit.unitId === lessonId));
   const byCourse = new Map();
   const standalone = [];
   for (const unit of units) {
@@ -170,6 +174,7 @@ export default function CurriculumBrowser({ courseId = null, lessonId = null }) 
         {lessonId ? content : (
           <details className="teacher-curriculum__unit">
             <summary>
+              {u.posterUrl && <SafeImg key={u.posterUrl} src={u.posterUrl} alt="" fallback="" />}
               <strong>{u.title ?? 'Lesson title unavailable'}</strong>
               <span>{[u.moduleTitle, !u.hasBank ? 'No quiz bank' : null,
                 effective != null ? `Pass at ${effective}%` : null].filter(Boolean).join(' · ')}</span>

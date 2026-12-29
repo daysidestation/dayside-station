@@ -1,5 +1,5 @@
-/** Read-only consumers can link to Teacher without loading the console. */
-export { parseTeacherPath, teacherDayPath, teacherSectionPath, teacherSessionPath } from './teacher/teacherUrl.js';
+/** Build and parse native workspace URLs without loading the panels. */
+export { parseTeacherPath, teacherCoursePath, teacherLearnerPath, teacherDayPath, teacherSectionPath, teacherSessionPath } from './teacher/teacherUrl.js';
 import { parseTeacherPath } from './teacher/teacherUrl.js';
 
 export function teacherLocation({ pathname, search, hash }) {
