@@ -21,7 +21,7 @@ function harness({ saveMode = 'battery', saveOwner = null } = {}) {
   const saveRepository = {
     getSaveResource: vi.fn(), storeSaveArtifact: vi.fn(), deleteSave: vi.fn(),
     getStateResource: vi.fn(), storeStateArtifact: vi.fn(), deleteState: vi.fn(),
-    listUsers: vi.fn(() => ['user_5']),
+    describeUnversioned: vi.fn(), listUsers: vi.fn(() => ['user_5']),
   };
   const config = { games: [{ id: 'game', saveMode }] };
   const service = new EmulatorResourceService({
