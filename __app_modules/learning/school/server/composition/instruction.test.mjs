@@ -269,15 +269,18 @@ for (const concepts of [undefined, ['water']]) it('keeps an unmapped bank poll u
   expect(start).toMatchObject({ beat: { id: 'rain' }, graded: false });
 });
 
-it('distinguishes a missing evidence directory from unreadable and corrupt day files', async ({ onTestFinished }) => {
+it('distinguishes a missing evidence directory from unparsable and unreadable day files', async ({ onTestFinished }) => {
   const { root, evidence } = await fixture(onTestFinished);
   const read = () => evidence.listEvidence({ learnerIds: ['sam'] });
   expect(read()).toEqual([]);
   const dir = root + '/sam/apps/school/learning-evidence';
-  ensureDir(dir + '/2026-12-28.yml');
-  expect(read).toThrow();
+  // A day file that is not a list (a half-synced file) is skipped, not fatal.
+  ensureDir(dir);
   writeFileAtomic(dir + '/2026-12-27.yml', 'invalid: true');
-  expect(read).toThrow(/corrupt/);
+  expect(read()).toEqual([]);
+  // A day file that cannot be read at all still fails the read.
+  ensureDir(dir + '/2026-12-28.yml');
+  expect(read).toThrow(/EISDIR/);
 });
 
 it('freezes the deck on Schedule launch before Live opens and rejects changed content on both routes', async ({ onTestFinished }) => {

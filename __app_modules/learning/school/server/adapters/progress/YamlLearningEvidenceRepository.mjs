@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { ILearningEvidenceRepository } from "../../application/ports/ILearningEvidenceRepository.mjs";
 import { validateLearningEvidence } from "../../domain/progress/index.mjs";
-import { ensureDir, resolveYamlPath, loadYaml, readDirectory, saveYaml } from '#system/utils/FileIO.mjs';
+import { ensureDir, fileSignature, resolveYamlPath, loadYaml, readDirectory, saveYaml } from '#system/utils/FileIO.mjs';
 import { schoolYamlParseCache } from '../persistence/yamlParseCache.mjs';
 
 const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.yml$/;
@@ -9,13 +9,16 @@ const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.yml$/;
 /** Date-sharded append-only repository for non-attempt School evidence. */
 export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository {
   #config;
+  #logger;
+  #warned = new Set(); // unreadable day files already reported, by path and signature
 
-  constructor({ configService } = {}) {
+  constructor({ configService, logger = console } = {}) {
     super();
     if (!configService || typeof configService.getUserDir !== 'function') {
       throw new Error('YamlLearningEvidenceRepository requires configService');
     }
     this.#config = configService;
+    this.#logger = logger || console;
   }
 
   appendEvidence(raw) {
@@ -24,7 +27,7 @@ export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository 
     const evidence = result.evidence;
     const directory = this.#directory(evidence.learnerId);
     if (!directory) throw new Error(`Cannot persist School evidence for unknown learner '${evidence.learnerId}'`);
-    const existing = this.#readAll(directory).find((entry) => entry.evidenceId === evidence.evidenceId);
+    const existing = this.#readAll(directory, { learnerId: evidence.learnerId }).find((entry) => entry.evidenceId === evidence.evidenceId);
     if (existing) {
       if (stableValue(existing) !== stableValue(evidence)) {
         const error = new Error(`School learning evidence '${evidence.evidenceId}' conflicts with its first write`);
@@ -36,7 +39,10 @@ export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository 
     ensureDir(directory);
     const day = evidence.occurredAt.slice(0, 10);
     const file = path.join(directory, day);
-    const list = resolveYamlPath(file) ? loadYaml(file) : [];
+    // Reads skip a day file that cannot be parsed; a write never replaces one.
+    let list;
+    try { list = resolveYamlPath(file) ? loadYaml(file) : []; }
+    catch (error) { if (error?.name !== 'YAMLException') throw error; }
     if (!Array.isArray(list)) throw new Error(`School learning evidence day '${day}' is corrupt`);
     list.push(evidence);
     saveYaml(file, list, { noRefs: true });
@@ -48,7 +54,7 @@ export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository 
     const names = dayNameBounds(from, to);
     return learnerIds.flatMap((learnerId) => {
       const directory = this.#directory(learnerId);
-      return directory ? this.#readAll(directory, names) : [];
+      return directory ? this.#readAll(directory, { ...names, learnerId }) : [];
     }).filter((entry) => (from === null || entry.occurredAt >= from)
       && (to === null || entry.occurredAt < to))
       .map((entry) => structuredClone(entry));
@@ -59,7 +65,13 @@ export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository 
     return path.join(this.#config.getUserDir(learnerId), 'apps', 'school', 'learning-evidence');
   }
 
-  #readAll(directory, { first = null, last = null } = {}) {
+  /**
+   * Every row of the day files in range. A day file that is empty or not a
+   * YAML list (a zero-byte or half-synced file in a synced data tree) is
+   * skipped with one warning, so one damaged day cannot hide the other days
+   * or block new evidence. A file that cannot be read at all still throws.
+   */
+  #readAll(directory, { first = null, last = null, learnerId = null } = {}) {
     let files;
     try { files = readDirectory(directory); }
     catch (error) { if (error.code === 'ENOENT') return []; throw error; }
@@ -72,10 +84,27 @@ export class YamlLearningEvidenceRepository extends ILearningEvidenceRepository 
       .sort()
       .flatMap((file) => {
         // Shared (frozen) parses: every caller copies or only reads the rows.
-        const rows = schoolYamlParseCache.readSync(path.join(directory, file), { shared: true });
-        if (!Array.isArray(rows)) throw new Error(`School learning evidence file '${file}' is corrupt`);
-        return rows;
+        const filePath = path.join(directory, file);
+        let rows;
+        let reason;
+        try {
+          rows = schoolYamlParseCache.readSync(filePath, { shared: true });
+          reason = rows === undefined || rows === null ? 'empty' : 'not a list';
+        } catch (error) {
+          if (error?.name !== 'YAMLException') throw error;
+          reason = error.reason || 'not valid YAML';
+        }
+        if (Array.isArray(rows)) return rows;
+        this.#warnUnreadable(filePath, { learnerId, file, reason });
+        return [];
       });
+  }
+
+  #warnUnreadable(filePath, data) {
+    const key = `${filePath}:${fileSignature(filePath)}`;
+    if (this.#warned.has(key)) return;
+    this.#warned.add(key);
+    this.#logger.warn?.('school.learning-evidence.day-unreadable', data);
   }
 }
 

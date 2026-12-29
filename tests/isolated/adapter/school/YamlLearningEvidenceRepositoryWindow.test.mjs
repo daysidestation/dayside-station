@@ -105,8 +105,11 @@ describe('YamlLearningEvidenceRepository.listEvidence — windowed reads', () =>
     const dir = path.join(root, 'kid-b', 'apps', 'school', 'learning-evidence');
     fs.writeFileSync(path.join(dir, '2026-10-01.yml'), 'not: a list\n');
     try {
-      expect(() => repo.listEvidence({ learnerIds: ['kid-b'], from: '2026-11-01T00:00:00.000Z', to: null })).not.toThrow();
-      expect(() => repo.listEvidence({ learnerIds: ['kid-b'] })).toThrow(/corrupt/);
+      const windowed = repo.listEvidence({ learnerIds: ['kid-b'], from: '2026-11-01T00:00:00.000Z', to: null });
+      expect(daysRead()).not.toContain('2026-10-01');
+      // An unbounded read does reach it, skips it, and still answers the good days.
+      expect(repo.listEvidence({ learnerIds: ['kid-b'] })).toEqual(windowed);
+      expect(daysRead()).toContain('2026-10-01');
     } finally {
       fs.rmSync(path.join(dir, '2026-10-01.yml'));
     }
