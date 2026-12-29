@@ -2773,6 +2773,8 @@ public class PhoneHomeActivity extends Activity {
             if (index == PANE_OTHER) refreshOther();
             if (index == PANE_SPEAKERS) refreshIntake();
         });
+        // What is on now, not what was at the last ask (up to 30 s ago); once shown it goes on every 5 s.
+        timer.post(playingPoll);
         return tabs;
     }
 
