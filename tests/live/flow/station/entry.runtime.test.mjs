@@ -44,6 +44,15 @@ test('continues first admin password setup', async ({page,context}) => {
   await expect(page.getByText(/Set up this station.s administrator/)).toBeVisible()
 })
 
+test('household actions reflect known counts', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: '1 member' })).toHaveAttribute('href', '/admin/household/members');
+  await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Set up a screen' })).toHaveAttribute('href', '/admin/household/screens');
+  await expect(page.getByText('Getting Started')).toHaveCount(0);
+});
+
 test('starts setup for a new household', async ({page, context}) => {
   await installStationFixtures(context, {needsSetup:true,newHousehold:true,setupAdmin:null})
   await page.goto('/')
@@ -73,7 +82,7 @@ test('shares a single scoped session with the wordmark', async ({page, context})
   })
   await installStationFixtures(context, { sessionMode: 'scoped' })
   await page.goto('/')
-  await expect(page.getByText('Sam')).toBeVisible()
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible()
   expect(requests).toHaveLength(1)
 })
 
@@ -84,7 +93,7 @@ test('offers a retry after a failed public check', async ({page, context}) => {
   await expect(page.getByText('Station reachable')).toHaveCount(0)
   await page.getByRole('button', {name:'Retry'}).click()
   await expect(page.getByText('Station reachable')).toBeVisible()
-  await expect(page.getByText('Sam')).toBeVisible()
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible()
 })
 
 test('keeps a single heading and comfortable mobile targets', async ({page, context}) => {
@@ -101,7 +110,7 @@ test('keeps a single heading and comfortable mobile targets', async ({page, cont
 test('conceals stale household data throughout a recheck', async ({ page, context }) => {
   await installStationFixtures(context)
   await page.goto('/')
-  await expect(page.getByText('Sam')).toBeVisible()
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible()
   let release
   const pending = new Promise(resolve => { release = resolve })
   await page.route('**/auth/context', async route => {
@@ -112,12 +121,12 @@ test('conceals stale household data throughout a recheck', async ({ page, contex
   })
   await page.evaluate(() => window.dispatchEvent(new Event('dayside:feature-off')))
   await expect(page.getByText('Checking station…')).toBeVisible()
-  await expect(page.getByText('Sam')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toHaveCount(0)
   await expect(page.getByText('Station reachable')).toHaveCount(0)
   release()
   await expect(page.getByText('Station reachable')).toBeVisible()
   await expect(page.locator('a[href="/admin"]')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Your Household', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Household', exact: true })).toHaveCount(0)
 })
 
 test('puts the screen trial in reach before the app list on phones', async ({page, context}) => {
@@ -191,7 +200,8 @@ test('shows a private snapshot and refreshes only on request', async ({ page, co
 
 async function expectPublicDirectory(page) {
   await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
-  await expect(page.getByText(/Maple House|Sam\b|Your Household|Getting Started|^Server$|192\.0\.2\.10/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '1 member' })).toHaveCount(0);
+  await expect(page.getByText(/Maple House|Sam\b|^Household$|Getting Started|^Server$|192\.0\.2\.10/)).toHaveCount(0);
   await expect(page.locator('a[href^="/admin"], a[href="/auto"], a[href="/finances"]')).toHaveCount(0);
 }
 
@@ -239,7 +249,7 @@ for (const sessionMode of ['legacy', 'scoped']) {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('link', { name: 'Study' })).toBeVisible();
     await expect(signIn).toHaveCount(0);
-    await expect(page.getByText(/Your Household|Getting Started|^Server$/)).toHaveCount(0);
+    await expect(page.getByText(/^Household$|Getting Started|^Server$/)).toHaveCount(0);
     expect(privateReads).toEqual([]);
     // Initial entry, cookie proof for scoped login, then one fresh directory check.
     expect(sessionReads).toEqual(sessionMode === 'scoped'
@@ -265,7 +275,7 @@ for (const sessionMode of ['legacy', 'scoped']) {
 test('rechecks a scoped account changed in another tab before showing private data', async ({ page, context }) => {
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
-  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Device Fleet' }).click();
   await expect(page.getByText('Server', { exact: true })).toBeVisible();
   let release;
@@ -282,7 +292,8 @@ test('rechecks a scoped account changed in another tab before showing private da
   await expectPublicDirectory(page);
   release();
   await expect(page.getByText('Maple House')).toBeVisible();
-  await expect(page.getByText(/Sam\b|Your Household|Getting Started|^Server$/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '1 member' })).toHaveCount(0);
+  await expect(page.getByText(/Sam\b|^Household$|Getting Started|^Server$/)).toHaveCount(0);
   await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
   await page.unroute('**/auth/me');
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
@@ -294,7 +305,7 @@ test('rechecks a scoped account changed in another tab before showing private da
 test('rechecks a scoped administrator without retaining identity on denial, failure or revocation', async ({ page, context }) => {
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
-  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
   for (const status of [403, 503, 401]) {
     await page.route('**/auth/me', route => route.fulfill({ status, json: {} }), { times: 1 });
     await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
@@ -325,7 +336,7 @@ test('hides legacy admin details while rechecking a restored page', async ({ pag
     if (request.url().endsWith('/auth/context')) reads.push(request.url());
   });
   await page.goto('/');
-  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
   expect(reads).toHaveLength(1);
   let release;
   const pending = new Promise(resolve => { release = resolve; });
@@ -544,7 +555,7 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
       expect(await label.textContent()).toBe(app);
       await expect(menu).toBeHidden();
       await expect(trigger('Station')).toBeHidden();
-      await expect(page.getByText('Sam')).toBeHidden();
+      await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeHidden();
     } finally {
       release();
     }
@@ -563,7 +574,7 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
 test('retires the loading wordmark when a scoped app denies access', async ({ page, context }) => {
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
-  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
   const station = page.getByRole('button', { name: 'Dayside Station' });
   const logo = await station.locator('img').elementHandle();
   await station.click();
@@ -579,7 +590,7 @@ test('retires the loading wordmark when a scoped app denies access', async ({ pa
     expect(await logo.isVisible()).toBe(true);
     await expect(page.locator('.ds-wordmark:visible')).toHaveText('Dayside Admin');
     await expect(station).toBeHidden();
-    await expect(page.getByText('Sam')).toBeHidden();
+    await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeHidden();
   } finally {
     release();
   }

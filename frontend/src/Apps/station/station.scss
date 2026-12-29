@@ -35,7 +35,7 @@
   p, .mantine-Text-root { font-size: .9rem; color: var(--ds-text-mid); }
 }
 
-.station-status, .station-heading, .station-steps {
+.station-status, .station-heading, .station-household {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -104,7 +104,10 @@
   }
 }
 
-.station-steps { margin-top: 1rem; }
+.station-household {
+  a { min-width: 44px; }
+  button { color: var(--ds-accent); }
+}
 
 .launcher-settings {
   display: grid;

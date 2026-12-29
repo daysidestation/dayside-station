@@ -35,9 +35,9 @@ function summary(scope) {
 
 it('drops the previous household on revoke', () => {
   const { rerender } = summary('one');
-  expect(screen.getByText('Member A')).toBeVisible();
+  expect(screen.getByRole('link', { name: '1 member' })).toBeVisible();
   rerender(<HouseholdSummary adminScope={null} featuresOff={[]} />);
-  expect(screen.queryByText('Member A')).toBeNull();
+  expect(screen.queryByRole('link', { name: '1 member' })).toBeNull();
 });
 
 it('makes no private requests without a grant', () => {
@@ -49,6 +49,7 @@ it('distinguishes an unknown screen inventory from zero', () => {
   resources['/api/v1/screens'] = { error: new Error('Offline') };
   summary('one');
   expect(screen.getByText('Screens unavailable')).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Set up a screen' })).toBeNull();
   expect(screen.queryByText('Getting Started')).toBeNull();
 });
 
@@ -66,26 +67,26 @@ it('ignores a late household response after an account switch', async () => {
   DaysideAPI.mockImplementation(path => resources[path].data)
     .mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }));
   const { rerender } = summary('one');
-  resources['/api/v1/admin/household'].data = { members: [{ display_name: 'Member B' }] };
+  resources['/api/v1/admin/household'].data = { members: [{ display_name: 'Member B' }, {}] };
   rerender(<HouseholdSummary adminScope="two" featuresOff={[]} />);
-  await screen.findByText('Member B');
+  await screen.findByRole('link', { name: '2 members' });
   await act(async () => resolveFirst({ members: [{ display_name: 'Member A' }] }));
-  expect(screen.queryByText('Member A')).toBeNull();
-  expect(screen.getByText('Member B')).toBeVisible();
+  expect(screen.queryByRole('link', { name: '1 member' })).toBeNull();
+  expect(screen.getByRole('link', { name: '2 members' })).toBeVisible();
 });
 
 it('disables reads and links for excluded admin destinations', () => {
   const { rerender } = summary('one');
   rerender(<HouseholdSummary adminScope="one" featuresOff={[{ admin: ['/admin/household'] }]} />);
-  expect(screen.queryByText('Member A')).toBeNull();
-  expect(screen.queryByRole('link', { name: 'Screens' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '1 member' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '1 screen' })).toBeNull();
   expect(useApiResource).toHaveBeenCalledWith('/api/v1/screens', expect.objectContaining({ enabled: false }));
 });
 
 it('hides all private sections on authorization failure', () => {
   resources['/api/v1/screens'] = { error: { status: 403 } };
   summary('one');
-  expect(screen.queryByText('Your Household')).toBeNull();
+  expect(screen.queryByText('Household')).toBeNull();
 });
 
 it('shows unfinished setup and restart without revealing answers or identifiers', () => {
@@ -97,9 +98,11 @@ it('shows unfinished setup and restart without revealing answers or identifiers'
   resources['/api/v1/screens'].data.screens = [{ id: 'private' }];
   resources['/api/v1/admin/integrations'].data.integrations = [{ hasAuth: true, token: 'private' }];
   const { container } = summary('one');
-  expect(screen.getByText('Member')).toBeVisible();
-  expect(screen.getByText('Calendar needs setup')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Restart the station' })).toBeVisible();
+  const links = screen.getAllByRole('link');
+  expect(links).toHaveLength(4);
+  expect(links[0]).toHaveAccessibleName('Finish app setup and restart the station');
+  expect(links[0]).toHaveAttribute('href', '/admin/household/setup');
+  expect(screen.getByRole('link', { name: '1 integration' })).toBeVisible();
   expect(container.textContent).not.toContain('private');
 });
 
@@ -110,8 +113,10 @@ it('identifies the unavailable section on each retry button', () => {
   expect(screen.getByRole('button', { name: 'Retry App setup' })).toBeVisible();
 });
 
-it('shows a count for a confirmed empty member list', () => {
+it('offers setup for confirmed empty resources', () => {
   resources['/api/v1/admin/household'] = { data: { members: [] } };
   summary('one');
-  expect(screen.getAllByText('0 configured')).toHaveLength(2);
+  expect(screen.getByRole('link', { name: 'Add a member' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Add an integration' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Setup complete' })).toBeVisible();
 });

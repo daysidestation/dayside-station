@@ -1,5 +1,5 @@
 import React from 'react';
-import { Anchor, Avatar, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Button, Group, Text, Title } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { useApiResource } from '../../lib/hooks/useApiResource.js';
 import { isUnder } from '../../modules/Features/FeatureOff.jsx';
@@ -29,12 +29,11 @@ function Section({ resource, label, to, children }) {
       </Group>
     );
   }
-  return (
-    <Stack gap={0}>
-      <Anchor component={Link} to={to}>{label}</Anchor>
-      {children}
-    </Stack>
-  );
+  return <Link to={to}>{children}</Link>;
+}
+
+function countLabel(count, noun, action) {
+  return count === 0 ? action : `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 function HouseholdReader({ featuresOff }) {
@@ -47,45 +46,33 @@ function HouseholdReader({ featuresOff }) {
   const sections = [members, screens, integrations, setup].filter(Boolean);
   if (!sections.length || sections.some(section => [401, 403].includes(section.error?.status))) return null;
 
-  const unfinished = setup?.items?.filter(app => app.state === 'unfinished');
-  const steps = [];
-  if (members?.items?.length === 0) steps.push(['Add a member', destinations.members]);
-  if (screens?.items?.length === 0) steps.push(['Set up a screen', destinations.screens]);
-  if (unfinished?.length) steps.push(['Finish app setup', destinations.setup]);
-  if (setup?.items && setup.data.restartRequired) steps.push(['Restart the station', destinations.setup]);
+  const unfinished = setup?.items?.some(app => app.state === 'unfinished');
+  const restart = setup?.items && setup.data.restartRequired;
+  let setupLabel = 'Setup complete';
+  if (unfinished && restart) setupLabel = 'Finish app setup and restart the station';
+  else if (unfinished) setupLabel = 'Finish app setup';
+  else if (restart) setupLabel = 'Restart the station';
+
+  const setupLink = (
+    <Section key="setup" resource={setup} label="App setup" to={destinations.setup}>
+      {setupLabel}
+    </Section>
+  );
 
   return (
-    <section>
-      <Title order={2}>Your Household</Title>
-      <div className="station-grid">
-        <Section resource={members} label="Members" to={destinations.members}>
-          <Group>
-            {members?.items?.length === 0 && <Text>0 configured</Text>}
-            {members?.items?.map((member, index) => {
-              const name = member.display_name?.trim() || 'Member';
-              const initials = name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-              return <Group key={index} gap="xs"><Avatar size="sm" aria-hidden="true">{initials}</Avatar><Text>{name}</Text></Group>;
-            })}
-          </Group>
-        </Section>
-        <Section resource={screens} label="Screens" to={destinations.screens}>
-          <Text>{screens?.items?.length} configured</Text>
-        </Section>
-        <Section resource={integrations} label="Integrations" to={destinations.integrations}>
-          <Text>{integrations?.items?.filter(item => item.hasAuth).length} configured</Text>
-        </Section>
-        <Section resource={setup} label="App setup" to={destinations.setup}>
-          {setup?.items && !unfinished.length && !setup.data.restartRequired && <Text>Complete</Text>}
-          {unfinished?.map(app => <Text key={app.id}>{app.title} needs setup</Text>)}
-          {setup?.data?.restartRequired && <Text>Restart required</Text>}
-        </Section>
-      </div>
-      {steps.length > 0 && (
-        <div className="station-steps">
-          <Title order={2}>Getting Started</Title>
-          {steps.map(([label, to]) => <Anchor key={label} component={Link} to={to}>{label}</Anchor>)}
-        </div>
-      )}
+    <section className="station-household">
+      <Title order={2}>Household</Title>
+      {(unfinished || restart) && setupLink}
+      <Section resource={members} label="Members" to={destinations.members}>
+        {countLabel(members?.items?.length, 'member', 'Add a member')}
+      </Section>
+      <Section resource={screens} label="Screens" to={destinations.screens}>
+        {countLabel(screens?.items?.length, 'screen', 'Set up a screen')}
+      </Section>
+      <Section resource={integrations} label="Integrations" to={destinations.integrations}>
+        {countLabel(integrations?.items?.filter(item => item.hasAuth).length, 'integration', 'Add an integration')}
+      </Section>
+      {!unfinished && !restart && setupLink}
     </section>
   );
 }
