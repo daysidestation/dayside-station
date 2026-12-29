@@ -258,6 +258,7 @@
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/piano/grant","variant":"","operationId":"device.deviceId.piano.grant.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/prepare","variant":"","operationId":"device.deviceId.prepare.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/presence","variant":"","operationId":"device.deviceId.presence.post"},
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/activity-control","variant":"","operationId":"device.deviceId.activity-control.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/reading","variant":"","operationId":"device.deviceId.reading.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/session/brief/close","variant":"","operationId":"device.deviceId.session.brief.close.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/session/claim","variant":"","operationId":"device.deviceId.session.claim.post"},

@@ -13,7 +13,7 @@ import PianoTile from '../../PianoTile.jsx';
 import { balancedColumns } from '../../tileGridLayout.js';
 import { SkeletonStage } from '../../Skeleton.jsx';
 import GameBoundary from '../../../game-platform/host/GameBoundary.jsx';
-import { PianoGameContext } from '../../../PianoActivity.jsx';
+import { PianoGameContext, PianoGameLeave } from '../../../PianoActivity.jsx';
 import { resolvePianoPlayerName } from '../../../game-platform/identity/playerName.js';
 import useSchoolGameAccess from '../../useSchoolGameAccess.js';
 import { gamesDisabledFor, gamesOfferedTo, gameOfferedTo } from '../../gameAccessPolicy.js';
@@ -544,7 +544,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
           <MatchGateContext.Provider value={matchGate}>
             <GameBudgetContext.Provider value={gameBudget}>
               <GameMountWitness gameId={gameId} matchId={matchId} learnerId={learnerId} logger={logger} onMount={onGameMount} />
-              <PianoGameContext.Provider value={gameId}>
+              <PianoGameContext.Provider value={gameId}><PianoGameLeave.Provider value={exit}>
               <entry.LazyComponent
                 key={matchId}
                 activeNotes={activeNotes}
@@ -559,7 +559,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
                 onNoteOn={pressNote}
                 onNoteOff={releaseNote}
               />
-              </PianoGameContext.Provider>
+              </PianoGameLeave.Provider></PianoGameContext.Provider>
             </GameBudgetContext.Provider>
           </MatchGateContext.Provider>
         </Suspense>

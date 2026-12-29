@@ -56,7 +56,7 @@ it('says the mode, what needs attention, the last few changes and how many there
   const changes = recent.getAllByRole('listitem');
   expect(changes.length).toBeLessThanOrEqual(5);
   expect(changes[0].querySelector('.access-over__label').textContent).toMatch(/^Revision \d+$/);
-  expect(changes[1].querySelector('.access-over__words').textContent).toBe('Gave the role Helper (helper) to adult-three and teen-one.');
+  expect(changes[1].querySelector('.access-over__words').textContent).toBe('Gave the role Helper to adult-three and teen-one.');
   expect(changes[1].querySelector('a').getAttribute('href')).toMatch(/^\/admin\/access\/history\?rev=/);
   expect(recent.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history');
   // How many there are of each kind, each count the way into its list.

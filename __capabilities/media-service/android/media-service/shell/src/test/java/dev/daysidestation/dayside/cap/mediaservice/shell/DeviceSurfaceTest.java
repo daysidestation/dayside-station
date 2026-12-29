@@ -421,6 +421,16 @@ public class DeviceSurfaceTest {
         return DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", false, null, DeviceSurface.Capabilities.parse(caps));
     }
 
+    @Test public void anAppsOwnControlsAreRowsInItsWords() {
+        java.util.List<DeviceSurface.AppControl> rows = DeviceSurface.AppControl.decode("{\"activityId\":\"a\",\"items\":[{\"id\":\"next\",\"label\":\"Next picture\"},"
+                + "{\"id\":\"end\",\"label\":\"End workout\",\"confirm\":true},{\"id\":\"x\",\"label\":\"Not now\",\"available\":false}]}");
+        assertEquals(2, rows.size());
+        assertEquals("Next picture", rows.get(0).row());
+        assertEquals("End workout\u2026", rows.get(1).row());
+        assertEquals("a", rows.get(1).activityId);
+        assertTrue(DeviceSurface.AppControl.decode("").isEmpty() && DeviceSurface.AppControl.decode("{").isEmpty());
+    }
+
     @Test public void aSessionWithReadingSelectsTheReadingFace() throws Exception {
         DeviceSurface.Reading open = reading(READING_SNAP);
         assertEquals(126, open.page);

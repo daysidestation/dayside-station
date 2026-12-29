@@ -715,10 +715,17 @@ describe('DetailView of something to read', () => {
     show('komga:b');
     await waitFor(() => expect(screen.getByTestId('detail-progress')).toHaveTextContent('Page 12 of 90'));
   });
-  it('an ebook says it cannot be opened yet', () => {
-    contentState.info = { title: 'A Novel', type: 'ebook', mediaType: 'document', format: 'readable_flow' };
+  it('an ebook opens in the reader', () => {
+    contentState.info = { title: 'A Novel', type: 'ebook', mediaType: 'document', format: 'readable_flow', metadata: { type: 'ebook', fileFormat: 'epub' } };
     show('abs:e');
-    expect(screen.getByTestId('detail-no-ebooks')).toHaveTextContent('Ebooks can’t be opened here yet.');
+    fireEvent.click(screen.getByTestId('detail-read'));
+    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'abs:e' });
+    expect(screen.queryByTestId('detail-play-now')).toBeNull();
+  });
+  it('an ebook in another kind of file says which, and has no Read', () => {
+    contentState.info = { title: 'A Novel', type: 'ebook', mediaType: 'document', format: 'readable_flow', metadata: { type: 'ebook', fileFormat: 'pdf' } };
+    show('abs:e');
+    expect(screen.getByTestId('detail-closed-book')).toHaveTextContent('This book is a PDF file, which can’t be opened here yet.');
     expect(screen.queryByTestId('detail-read')).toBeNull();
     expect(screen.queryByTestId('detail-play-now')).toBeNull();
   });

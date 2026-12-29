@@ -15,7 +15,7 @@
 import { HUB_SPEAKER_ID_PREFIX } from '#shared-contracts/media/hubSpeaker.mjs';
 
 const ROUTED = Object.freeze([
-  'transport', 'queue', 'config', 'session', 'input', 'claim', 'handoff', 'adoptSnapshot',
+  'transport', 'queue', 'config', 'session', 'input', 'claim', 'handoff', 'adoptSnapshot', 'activity',
 ]);
 
 export const isSpeakerDevice = (deviceId) => typeof deviceId === 'string' && deviceId.startsWith(HUB_SPEAKER_ID_PREFIX);

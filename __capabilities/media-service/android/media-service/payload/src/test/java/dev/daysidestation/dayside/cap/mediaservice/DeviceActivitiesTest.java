@@ -489,6 +489,30 @@ public class DeviceActivitiesTest {
         assertEquals("summary, first page, second page",3,asked.size());
     }
 
+    @Test public void whatAnAppOffersReachesTheRemoteWhateverKindItIs() throws Exception {
+        JSONObject offer = new JSONObject().put("schema","controls").put("version",1).put("payload",new JSONObject().put("activityId","kite")
+                .put("items",new JSONArray().put(new JSONObject().put("id","cut").put("label","Cut the line").put("confirm",true))));
+        JSONObject kite = new JSONObject().put("id","kite").put("schema","kite.flight").put("version",1).put("label","Kite").put("primary",true)
+                .put("payload",new JSONObject()).put("contexts",new JSONArray().put(offer));
+        java.util.List<String> sent = new java.util.ArrayList<>();
+        Wire wire = new Wire() {
+            @Override public Reply get(String path) {
+                if (path.contains("/session?")) return new Reply(204,"");
+                return new Reply(200,"{\"version\":1,\"deviceId\":\"den\",\"revision\":1,\"activities\":" + new JSONArray().put(kite) + "}");
+            }
+            @Override public Reply postJson(String path, String body) { sent.add(path + " " + body); return new Reply(200,"{\"ok\":true}"); }
+        };
+        ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "",() -> "id-1",() -> 0L).withAside(Runnable::run);
+        remote.session("den");
+        JSONObject reply = remote.session("den");
+        assertEquals("nothing plays",204,reply.getInt("status"));
+        assertEquals("Cut the line",reply.getJSONObject("controls").getJSONArray("items").getJSONObject(0).getString("label"));
+        assertTrue(remote.command(new JSONObject().put("device","den").put("command","activity").put("activityId","kite").put("action","cut").put("confirmed",true)).getBoolean("accepted"));
+        assertTrue(sent.get(0),sent.get(0).startsWith("/api/v1/device/den/activity-control "));
+        JSONObject body = new JSONObject(sent.get(0).substring(sent.get(0).indexOf(' ') + 1));
+        assertEquals("kite cut true",body.getString("activityId") + " " + body.getString("action") + " " + body.getBoolean("confirmed"));
+    }
+
     @Test public void aDeviceWithSeveralScreensSaysThemInOneLine() throws Exception {
         String[] status = {"{\"reachable\":true,\"screens\":[{\"id\":\"tv\",\"name\":\"TV\",\"power\":\"on\",\"role\":\"main\"},"
                 + "{\"id\":\"desk\",\"name\":\"Desk\",\"power\":\"no-picture\",\"role\":\"sidecar\"},{\"id\":\"wall\",\"name\":\"Wall\",\"power\":\"unknown\"},{\"id\":\"x\"}]}"};

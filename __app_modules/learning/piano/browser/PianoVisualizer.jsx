@@ -17,7 +17,7 @@ import { useNoteLauncher } from './game-platform/launcher/useNoteLauncher.js';
 import { comboNotesForKeyboard } from './game-platform/launcher/comboForKeyboard.js';
 import { useNotesHeldAtMount } from './game-platform/input/heldAtMount.js';
 import { useLauncherUser } from './game-platform/launcher/useLauncherUser.js';
-import { PianoActivity } from './PianoActivity.jsx';
+import { PianoActivity, PianoGameLeave } from './PianoActivity.jsx';
 import PlayerConfirm from './game-platform/launcher/PlayerConfirm.jsx';
 import { bindNoteSlots, useNoteSelection, SELECTION_NOTES } from './game-platform/input/useNoteSelection.js';
 import NoteLauncher from './game-platform/launcher/NoteLauncher.jsx';
@@ -654,7 +654,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
           >
             <Suspense fallback={null}>
               <MatchGateContext.Provider value={officeMatchGate}>
-              <GameBudgetContext.Provider value={gameBudget}>
+              <GameBudgetContext.Provider value={gameBudget}><PianoGameLeave.Provider value={quitGame}>
               {practice && activeGameId === 'sheet-music' && (!users.length || !appConfig)
                 ? <PracticeLoading activeNotes={activeNotes} practice={practice} onLeave={quitGame}
                     rosterStatus={rosterStatus} retryRoster={retryRoster} configFailed={configFailed} retryConfig={retryConfig} />
@@ -688,7 +688,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
                 onPickUser={pickUser}
                 onDeactivate={quitGame}
               />}
-              </GameBudgetContext.Provider>
+              </PianoGameLeave.Provider></GameBudgetContext.Provider>
               </MatchGateContext.Provider>
             </Suspense>
           </GameBoundary>

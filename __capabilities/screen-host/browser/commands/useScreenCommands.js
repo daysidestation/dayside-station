@@ -5,6 +5,7 @@ import { deliverPress } from '../input/deliverPress.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { reportActivity } from '../../../../frontend/src/lib/kioskBridge.js';
 import { useDeviceCommandReceiver } from './DeviceCommandReceiver.jsx';
+import { runActivityControl } from '../activity.mjs';
 import { screenHandlerTable } from './screenCapabilities.js';
 
 let _logger;
@@ -136,6 +137,13 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
       }
       bus.emit('reading:command', { ...params, commandId });
       return;
+    }
+
+    // A control an activity on this page offers. A person steered it, as with a press. Answered through the receiver.
+    if (command === 'activity') {
+      ctl?.markHumanInput?.();
+      logger().info('commands.activity', { action: params.action, activityId: params.activityId, origin: origin ?? null });
+      return runActivityControl(params);
     }
 
     // Show briefly (RQ-PLAY-11): a camera, or a clip asked to be brief, goes

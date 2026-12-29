@@ -5,7 +5,7 @@ import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, ACTIONS_PATH, HISTORY_PATH, LIST_PATH, WARNINGS_PATH } from './accessLinks.js';
 import ModeControl from './ModeControl.jsx';
 import { AccessProblem, Section } from './EntityPage.jsx';
-import { describeRevision, whenSaved } from './PolicyHistory.jsx';
+import { sentenceOf, whenSaved } from './PolicyHistory.jsx';
 import { useRefusals } from './Refusals.jsx';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { ACTIONS, COMMON, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, capital, recentWords } from './words.js';
@@ -52,7 +52,7 @@ const labelOf = row => (row.kind === 'membership' ? HISTORY.place : HISTORY.revi
 export function lastChange(policy) {
   const [row] = newestFirst(policy);
   if (!row) return null;
-  return { what: labelOf(row), at: row.at, text: row.sentence ?? describeRevision(row) };
+  return { what: labelOf(row), at: row.at, text: sentenceOf(row) };
 }
 
 const RECENT = 5;
@@ -115,7 +115,7 @@ export default function AccessHome() {
                 <Link to={`${HISTORY_PATH}?rev=${encodeURIComponent(row.receipt ?? '')}`}>
                   <span className="access-over__note" title={whenSaved(row.at)}>{recentWords(row.at)}</span>
                   <span className="access-over__label">{labelOf(row)}</span>
-                  <span className="access-over__words">{row.sentence ?? describeRevision(row)}</span>
+                  <span className="access-over__words">{sentenceOf(row)}</span>
                 </Link>
               </li>)}</ol> : <p className="access__none">{OVERVIEW.unpublished}</p>}
             </Section>}

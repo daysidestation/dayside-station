@@ -1,4 +1,5 @@
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
+import { ActivityControls } from '../fleet/ActivityControls.jsx';
 import { ActivityView } from '../fleet/ActivityView.jsx';
 import { isScreenItself } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
@@ -293,6 +294,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
       </div>
       <div className="fleet-card-actions">
         {featured && play}
+        {!offline && <ActivityControls deviceId={sourceId} activity={activity} />}
         {isActive && (
           <>
             {/* Either word will do: the asked state shows before the screen's own answer. */}

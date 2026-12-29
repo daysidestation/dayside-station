@@ -121,7 +121,7 @@ export const Standing = ({ here, children }) => (here ? <span className="access-
  * spoken name where `children` carry places to break.
  */
 /** An id that only spells the name again tells nothing more. */
-const spells = (name, id) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') === id;
+export const spells = (name, id) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') === id;
 
 export function EntityLink({ kind, id, children, label, mono = true, bare = false }) {
   const name = useNameOf()(kind, id);

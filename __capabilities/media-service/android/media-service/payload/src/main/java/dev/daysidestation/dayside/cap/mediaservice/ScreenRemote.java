@@ -706,10 +706,15 @@ final class ScreenRemote {
         }
     }
 
+    private DeviceActivities doingOn(String device) {
+        Followed known = followed.get(device);
+        return known == null || known.read == null || clock.getAsLong() - known.at >= KEPT_MS ? null : known.read.doing;
+    }
+
     /** The screens of a device with several, in one line, from the last read {@link #addActivities} may still use. */
     private String screensOf(String device) {
-        Followed known = followed.get(device);
-        return known == null || known.read == null || clock.getAsLong() - known.at >= KEPT_MS || known.read.doing.stale ? "" : known.read.doing.screens;
+        DeviceActivities doing = doingOn(device);
+        return doing == null || doing.stale ? "" : doing.screens;
     }
 
     /**
@@ -746,6 +751,9 @@ final class ScreenRemote {
         }
         String screens = r.status == 200 || r.status == 204 ? screensOf(device) : "";
         if (!screens.isEmpty()) reply.put("screens", screens);
+        DeviceActivities doing = r.status == 200 || r.status == 204 ? doingOn(device) : null;
+        JSONObject controls = doing == null ? null : doing.controls();
+        if (controls != null) reply.put("controls", controls);
         return reply;
     }
 
@@ -916,10 +924,22 @@ final class ScreenRemote {
                 path = "/reading";
                 break;
             }
+            case "activity": {
+                // One of the controls the app on the screen offers (its activity's `controls`), as it named it.
+                for (String key : new String[] { "activityId", "action" }) {
+                    String value = request.optString(key, "");
+                    if (value.isEmpty()) throw new IllegalArgumentException(key);
+                    body.put(key, value);
+                }
+                if (request.optBoolean("confirmed", false)) body.put("confirmed", true);
+                body.put("origin", origin());
+                path = "/activity-control";
+                break;
+            }
             default:
                 throw new IllegalArgumentException("command");
         }
-        boolean onDevice = kind.equals("input") || kind.equals("reading");
+        boolean onDevice = kind.equals("input") || kind.equals("reading") || kind.equals("activity");
         String target = url.apply((onDevice ? "/api/v1/device/" + checked(device) : base(device)) + path);
         Http.Reply r;
         try {

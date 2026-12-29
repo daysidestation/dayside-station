@@ -1,5 +1,5 @@
 import { definitionFor, selectPrimary } from '#shared-contracts/device-activity/registry.mjs';
-import { contextFor, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
+import { contextFor, controlsOf, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
 import { playbackActions, playbackProgress } from '#shared-contracts/device-activity/playbackProgress.mjs';
 import { READING_ACTIONS } from '#shared-contracts/media/reading.mjs';
 import { legacySnapshot } from '#shared-contracts/media/effectiveSession.mjs';
@@ -47,6 +47,12 @@ function playback(p,detail,principal) {
   return result;
 }
 
+/** What the app offers to have done to this activity, for a reader who may work the screen. */
+function offered(e,principal) {
+  const items = principal.canControl?.(e.payload.sessionId ?? e.id) === true ? controlsOf(e) : [];
+  return items.length ? {schema:'controls',version:1,payload:{activityId:e.id,items:items.map(i => pick(i,['id','label','confirm','available']))}} : null;
+}
+
 // A workout grant covers only the base activity. Never derive visibility of
 // measurements from a name grant or infer a grant from a missing callback.
 function workout(e,principal,detail) {
@@ -58,6 +64,8 @@ function workout(e,principal,detail) {
     if (visible.length) payload.riderCount = visible.length;
     return result;
   }
+  const controls = offered(e,principal);
+  if (controls) result.contexts = [controls];
   if (visible.length) result.audience = {people:visible.map(p =>
     p.guest ? {guest:true,role:'rider',id:'guest'} : pick(p,['id','name','role']))};
   const allowed = new Set(visible.filter(p => !p.guest && principal.canViewMeasurements?.(p.id) === true)
@@ -139,6 +147,8 @@ function present(e,principal,detail,ids,deviceId,visible) {
     if (!detail && !['lifecycle','view'].includes(c.schema)) continue;
     contexts.push({schema:c.schema,version:c.version,payload:scalar(c.payload,[...d.required,...d.optional])});
   }
+  const controls = detail && offered(e,principal);
+  if (controls) contexts.push(controls);
   // A player's page says nothing about what may be done to what it plays: its session shows that. Sound that belongs
   // to something else, such as the music of a slideshow, is not controlled by itself.
   if (detail && media(e) && !e.parentId && principal.canControl?.(e.payload.sessionId ?? e.id) === true

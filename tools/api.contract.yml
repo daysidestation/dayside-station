@@ -206,6 +206,30 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.device.controls
+  label: "Command line: see what can be done on a device now"
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.do
+  label: "Command line: do one of the things an app on a device offers"
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.device.off
   label: "Command line: turn a device off"
   serviceId: fleet
@@ -1098,6 +1122,32 @@ operations:
     owner: device
     kind: data
     projectionId: cli.device.show.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.controls
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device controls'
+  variant: ''
+  access: protected
+  action: cli.device.controls
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.controls.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.do
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device do'
+  variant: ''
+  access: protected
+  action: cli.device.do
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.do
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
 - operationId: cli.device.off

@@ -70,11 +70,10 @@
   .access-through__edit, .access-through__control { flex: 1 0 100%; justify-content: flex-start; }
   .access-through__control:empty { display: none; }
   .access-through__value > .access-through__state { order: 1; flex: 1 0 100%; }
-  // How a thing stands shares the line of what it is.
-  .access-through__row:has(> .access-through__state:not(:empty)) {
-    > .access-through__label { flex: 1 1 auto; }
-    > .access-through__state { order: 1; }
-    > .access-through__value { order: 2; flex: 1 0 100%; }
+  // Read, not edited: what it is stands beside the thing, in one column down the part.
+  .access-through:not(.access-through--edit, .access-through--holds) > .access-through__row {
+    display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 12px; align-content: start;
+    > .access-through__state { grid-column: 2; color: var(--ds-text-low); &:empty { display: none; } }
   }
 }
 // Short values stand several to a line; nothing in the form is as wide as the page.

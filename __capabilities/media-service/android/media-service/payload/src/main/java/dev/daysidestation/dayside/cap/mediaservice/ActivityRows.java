@@ -176,6 +176,16 @@ final class ActivityRows {
         return true;
     }
 
+    /** What an app offers to have done, in its own words: this phone knows none of it by name. */
+    private static boolean controls(JSONArray items) {
+        if (items == null || items.length() == 0) return false;
+        for (int i=0; i<items.length(); i++) {
+            JSONObject c = items.optJSONObject(i);
+            if (c == null || !text(c,"id","label") || !optional(c,"confirm available","boolean")) return false;
+        }
+        return true;
+    }
+
     private static boolean contextPayload(String schema, String host, JSONObject p) {
         if (p == null) return false;
         boolean media = "media.playback".equals(host), game = "game.session".equals(host);
@@ -188,6 +198,7 @@ final class ActivityRows {
                     && strings(p.optJSONArray("authority")) && p.optJSONArray("authority").length() > 0;
             case "outputs": return text(p,"deviceId") && oneOf(p,"kind","audio display") && optional(p,"available","boolean");
             case "controlTarget": return text(p,"activityId") && strings(p.optJSONArray("actions")) && optional(p,"deviceId","text");
+            case "controls": return text(p,"activityId") && controls(p.optJSONArray("items"));
             case "origin": return oneOf(p,"kind","local remote scheduled inherited") && optional(p,"dispatchId moveId handoffId","text");
             case "view": return number(p,"zoom",0,false) && p.optDouble("zoom") > 0
                     && oneOf(p,"fit","page width") && oneOf(p,"layout","single double");
@@ -216,7 +227,7 @@ final class ActivityRows {
         for (int i=0; i<values.length(); i++) {
             JSONObject c = values.optJSONObject(i);
             if (c == null || !number(c,"version",1,true) || c.optLong("version") != 1
-                    || !oneOf(c,"schema","lifecycle interruption sharedSession producer outputs controlTarget origin view observation "
+                    || !oneOf(c,"schema","lifecycle interruption sharedSession producer outputs controlTarget controls origin view observation "
                             + "attention completion source segment episode audience piano.game emulation party")) continue;
             String schema = c.optString("schema");
             if (!seen.add(schema) && !oneOf(c,"schema","outputs controlTarget attention")) return null;
@@ -262,8 +273,8 @@ final class ActivityRows {
         if (steps.length() > 0 && progress(steps)) fields.put("progress",steps);
         for (int i=0; contexts != null && i<contexts.length(); i++) {
             JSONObject c = contexts.optJSONObject(i);
-            if (c != null && "controlTarget".equals(c.opt("schema")) && number(c,"version",1,true) && c.optLong("version") == 1
-                    && contextPayload("controlTarget",row.optString("schema"),c.optJSONObject("payload"))) actions.put(c);
+            if (c != null && oneOf(c,"schema","controlTarget controls") && number(c,"version",1,true) && c.optLong("version") == 1
+                    && contextPayload(c.optString("schema"),row.optString("schema"),c.optJSONObject("payload"))) actions.put(c);
         }
         if (actions.length() > 0) fields.put("contexts",actions);
         return new JSONObject(fields);

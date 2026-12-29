@@ -154,6 +154,8 @@ function mapCommand(result, res) {
   if (code === ERROR_CODES.IDEMPOTENCY_CONFLICT) return res.status(409).json(buildErrorBody({ error, code }));
   // The device cannot do this at all (a playback-hub speaker asked to shuffle,
   // change speed, take a D-pad press, …): retrying will not help.
+  // The activity ended, or changed, between the station's look and the screen's.
+  if (code === 'ACTIVITY_ENDED' || code === 'CONTROL_UNAVAILABLE') return res.status(409).json(buildErrorBody({ error, code }));
   if (code === 'UNSUPPORTED') return res.status(422).json(buildErrorBody({ error, code }));
   return res.status(502).json(buildErrorBody({ error, code }));
 }
@@ -990,6 +992,27 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     const { origin, error: originError } = commandOrigin(req);
     if (originError) return badRequest(res, originError);
     return mapCommand(await sessionService.reading(req.params.deviceId, { ...readingParams(req.body), commandId, origin }), res);
+  }));
+
+  // What an activity on the screen says may be done to it now. The station asks for nothing it does not offer, and a
+  // control that has to be confirmed is refused until the person has.
+  router.post('/:deviceId/activity-control', asyncHandler(async (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const { deviceId } = req.params;
+    const { commandId, activityId, action, confirmed } = req.body || {};
+    for (const [name, value] of Object.entries({ commandId, activityId, action })) {
+      if (!nonEmpty(value)) return res.status(400).json(buildErrorBody({ error: `${name} required (non-empty string)`, code: 'VALIDATION' }));
+    }
+    const { origin, error: originError } = commandOrigin(req);
+    if (originError) return badRequest(res, originError);
+    const control = activityService?.controlFor(deviceId, activityId, action);
+    if (!control || control.available === false) {
+      return res.status(409).json(buildErrorBody({ error: 'That cannot be done now', code: 'CONTROL_UNAVAILABLE' }));
+    }
+    if (control.confirm && confirmed !== true) {
+      return res.status(409).json(buildErrorBody({ error: `Confirm "${control.label}" first`, code: 'CONFIRMATION_REQUIRED' }));
+    }
+    return mapCommand(await sessionService.activity(deviceId, { activityId, action, commandId, origin }), res);
   }));
 
   // Cancellation is coordinated before a cold screen owns a session. A claim

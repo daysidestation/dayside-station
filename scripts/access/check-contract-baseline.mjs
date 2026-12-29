@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Check the pushed Git objects, even when HEAD or the uncommitted files differ.
 // The installed checker still owns registration, dispatch and coverage checks.
-import { realpathSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { attachPermissionOperations, matchingAction, permissionRecord } from '#composition/access/contractCatalog.mjs';
@@ -69,12 +69,7 @@ export function checkPushedBaseline(values) {
   return { ...review, count: records.length };
 }
 
-// Older supported Node releases lack import.meta.main. Node resolves a script
-// to an absolute argv path, but only the module path normally follows symlinks.
-// An importer using node -e can instead supply a revision as argv[1].
-const invoked = import.meta.main ?? (isAbsolute(process.argv[1] ?? '')
-  && realpathSync(process.argv[1]) === realpathSync(import.meta.filename));
-if (invoked) try {
+if (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) try {
   const { values } = parseArgs({ options: { ref: { type: 'string', default: 'HEAD' }, base: { type: 'string' } } });
   const { issues, count, roleComparisonUnavailable, reviewRequired } = checkPushedBaseline(values);
   if (roleComparisonUnavailable) {

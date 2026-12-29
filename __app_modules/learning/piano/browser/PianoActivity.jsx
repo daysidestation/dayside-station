@@ -9,6 +9,8 @@ export const ScorePlaceContext = createContext(null);
 export const LiveMatch = createContext(null);
 export const PianoContext = createContext({});
 export const PianoGameContext = createContext(null);
+// How the place that opened a game leaves it.
+export const PianoGameLeave = createContext(null);
 
 export function PianoActivity({ mode, profile, voice, children }) {
   const [id] = useState(mountId);
@@ -24,18 +26,18 @@ export function PianoActivity({ mode, profile, voice, children }) {
   return <PianoContext.Provider value={value}>{children}</PianoContext.Provider>;
 }
 
-/** @param {{stays?: boolean, progress?: object[]}} [options] `stays`: it would be lost on another screen, so nothing moves it */
-export function usePianoActivity(schema, payload, label, sharedSession, { stays = false, progress = null } = {}) {
+/** @param {{stays?: boolean, progress?: object[], controls?: object[]}} [options] `stays`: it would be lost on another screen, so nothing moves it */
+export function usePianoActivity(schema, payload, label, sharedSession, { stays = false, progress = null, controls = null } = {}) {
   const [id] = useState(mountId);
   const { parentId, audience } = useContext(PianoContext);
   useDeviceActivity(useMemo(() => payload && ({
-    id, schema, focused: true, payload, label, ...(progress && { progress }),
+    id, schema, focused: true, payload, label, ...(progress && { progress }), ...(controls && { controls }),
     ...((sharedSession || stays) && {contexts:[
       ...(sharedSession ? [{schema:'sharedSession',version:1,payload:{activityId:id,sessionId:sharedSession,role:'host'}}] : []),
       ...(stays ? [staysHere(id)] : []),
     ]}),
     ...(parentId && { parentId }), ...(audience && { audience }),
-  }), [id, schema, payload, label, parentId, audience, sharedSession, stays, progress]));
+  }), [id, schema, payload, label, parentId, audience, sharedSession, stays, progress, controls]));
 }
 
 /** While mounted, tell the open score the part of its place this screen knows (`{ from, to }` or `{ label, next }`). */

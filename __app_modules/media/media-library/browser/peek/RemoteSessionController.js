@@ -21,7 +21,7 @@ import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '@share
 import { hasNativePlaybackRenderer } from '@shared-contracts/media/playback-owner.mjs';
 import { lockedControls } from "../controller/lockedControls.js";
 
-function uuid() {
+export function uuid() {
   try { if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID(); } catch { /* ignore */ }
   return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }

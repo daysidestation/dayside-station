@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button, SegmentedControl, Select } from '@mantine/core';
 import { EntityLink, Section, Standing } from './EntityPage.jsx';
+import { useNameOf } from './accessShell.js';
 import { COMMON, HEADING, KIND, PART, PERSON, ROLE_EDIT, WORD } from './words.js';
 import { MODE_PATH, NEW_ROLE_PATH } from './accessLinks.js';
 import { EditingLock } from './ChangeReview.jsx';
@@ -104,6 +105,7 @@ function PersonalRow({ data, row, editing, edit, beside = edit, standing }) {
  * personal settings become controls; each change goes straight to the review.
  */
 export default function PersonAccess({ data, model, editing = null, membership = null, edit = false }) {
+  const nameOf = useNameOf();
   const policy = editing?.policy ?? null;
   const roles = rolesOf(data, policy).filter(row => !(membership?.membership && row.through === 'membership'));
   const canEdit = Boolean(edit && editing && policy);
@@ -126,10 +128,10 @@ export default function PersonAccess({ data, model, editing = null, membership =
       {data.decidedBy !== 'policy' && data.profileRoles !== undefined && <li className="access-through__row">
         <span className="access-through__label">{PERSON.profileRoles}</span>
         <span className="access-through__value">{data.profileRoles === null && <><span className="access__unknown-figure">?</span> <span className="access-through__note">{PERSON.profileUnread}</span></>}
-          {data.profileRoles?.length > 0 && <span className="access__run">{data.profileRoles.map(id => <span key={id} className="access__id">{id}</span>)}</span>}
+          {data.profileRoles?.length > 0 && <span className="access__run">{data.profileRoles.map(id => (nameOf('role', id) ? <span key={id}>{nameOf('role', id)}</span> : <span key={id} className="access__id">{id}</span>))}</span>}
           {data.profileRoles?.length === 0 && <span className="access__none">{COMMON.none}</span>}
           <Standing here={edit}>{profileStands}</Standing>
-        <span className="access-through__note">{PERSON.readByOld} <Link to="/admin/household/members">{PERSON.editedOnMembers}</Link></span></span>
+        <span className="access-through__note"><Link to="/admin/household/members">{PERSON.editedOnMembers}</Link></span></span>
         <Standing here={!edit}>{profileStands}</Standing>
         {edit && <span className="access-through__control" />}
       </li>}

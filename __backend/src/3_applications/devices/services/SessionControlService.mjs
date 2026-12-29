@@ -267,6 +267,11 @@ export class SessionControlService extends ISessionControl {
     return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'reading', commandId, params, ...originField(origin) }));
   }
 
+  /** One of the controls an activity on the screen offers. Same gates as any command. */
+  activity(deviceId, { commandId, origin, ...params }) {
+    return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'activity', commandId, params, ...originField(origin) }));
+  }
+
   queue(deviceId, commandId, params, origin) {
     return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'queue', commandId, params, ...originField(origin) }));
   }

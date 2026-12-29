@@ -6,6 +6,7 @@ import { buildCommandAck, validateCommandEnvelope } from '@shared-contracts/medi
 import { COMMAND_HANDLER_PRESENCE_TOPIC, HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { capabilityOfCommand, normalizeCapabilities } from '@shared-contracts/media/capabilities.mjs';
 import { DeviceStatePublisher } from '../publishers/DeviceStatePublisher.jsx';
+import { runActivityControl } from '../activity.mjs';
 import { deriveCapabilities, handlerFor } from './handlerTable.js';
 
 /**
@@ -114,6 +115,8 @@ const REJECT_ALL = () => false;
 function resolve(handlers, envelope) {
   const needed = capabilityOfCommand(envelope);
   if (needed) return [handlers?.[needed.group]?.[needed.word], needed.group, needed.word];
+  // Every surface's activities say themselves what may be done to them, so no table has to list it.
+  if (envelope.command === 'activity' && !handlers?.other?.activity) return [({ params }) => runActivityControl(params), null, 'activity'];
   return [handlers?.other?.[envelope.command], null, envelope.command];
 }
 

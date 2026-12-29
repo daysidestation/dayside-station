@@ -15,11 +15,15 @@ export function registerActivity(entry) {
   const owner = {};
   function update(next) {
     if (entries.get(id) !== owner) return;
-    const value = {version:1,...next,id,primary:false};
+    // The report says what may be done; what does it stays here.
+    const {controls:offered = [],...said} = next;
+    const value = {version:1,...said,id,primary:false};
+    if (offered.length) value.contexts = [...(value.contexts ?? []),controlsContext(id,offered)];
     value.label ??= definitionFor(value)?.fallback;
     if (!validate(value)) throw new TypeError('Invalid activity ' + value.schema);
     owner.playerRef = value.activityPlayerRef;
     delete value.activityPlayerRef;
+    owner.controls = offered;
     const presented = isOverlay(value) && (!owner.value || !isOverlay(owner.value));
     owner.value = value;
     changed(presented ? id : null);
@@ -37,6 +41,19 @@ export function registerActivity(entry) {
   entries.set(id,owner);
   try { update(entry); } catch (error) { entries.delete(id); throw error; }
   return {update,dispose};
+}
+
+const controlsContext = (activityId,offered) => ({schema:'controls',version:1,payload:{activityId,
+  items:offered.map(({id,label,confirm,available}) => ({id,label,...(confirm && {confirm}),...(available === false && {available}) }))}});
+
+/** Does one of the controls an activity on this page offers now. A control's `run` may answer `{ ok: false, code, error }`. */
+export async function runActivityControl({activityId,action}) {
+  const owner = entries.get(activityId);
+  if (!owner) return {ok:false,code:'ACTIVITY_ENDED',error:'That is no longer on this screen'};
+  const control = owner.controls.find(c => c.id === action);
+  if (!control || control.available === false) return {ok:false,code:'CONTROL_UNAVAILABLE',error:'That cannot be done now'};
+  const result = await control.run();
+  return result?.ok === false ? result : {ok:true};
 }
 
 export const ActivityParent = createContext(null);

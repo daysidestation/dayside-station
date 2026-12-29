@@ -7,7 +7,7 @@ import { useCallSignaling } from "./useCallSignaling.js";
 import { useWebRTCPeer } from '../../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js';
 import { useMediaHealth } from "../../../../../frontend/src/modules/Input/hooks/useMediaHealth.js";
 
-export function useCallActivity({value,media}) {
+export function useCallActivity({value,media},hangUp) {
   const phase = ({
     reserving:'ringing', probing:'ringing', waking:'ringing', waiting_tv:'ringing',
     negotiating:'negotiating', verifying_media:'negotiating', connected:'connected',
@@ -16,7 +16,8 @@ export function useCallActivity({value,media}) {
   })[value];
   const available = phase === 'connected' || phase === 'degraded';
   useDeviceActivity(phase ? {schema:'call.session',focused:true,payload:{phase,
-    ...(available && {audio:media.audio,video:media.video})}} : null);
+    ...(available && {audio:media.audio,video:media.video})},
+    ...(hangUp && phase !== 'ended' && {controls:[{id:'end',label:'Hang up',confirm:true,run:hangUp}]})} : null);
 }
 
 const randomId = prefix => `${prefix}-${crypto.randomUUID()}`;
@@ -30,7 +31,9 @@ const FINISH_TIMEOUT_MS = 5_000;
 
 export function useCallController({ peer, mediaStatus, retryLocalMedia, remoteVideoRef }) {
   const [state, dispatch] = useReducer(callReducer, initialCallState);
-  useCallActivity(state);
+  const endRef = useRef(null);
+  // The page stops the camera and microphone when a call ends, however it was ended.
+  useCallActivity(state,() => endRef.current?.('remote_hangup'));
   const stateRef = useRef(state); stateRef.current = state;
   const abortRef = useRef(null);
   const reservationRef = useRef(null);
@@ -297,6 +300,7 @@ export function useCallController({ peer, mediaStatus, retryLocalMedia, remoteVi
       dispatch({ type: 'CANCEL', attemptId, reason });
     }
   }, [teardown]);
+  endRef.current = end;
   const dismiss = useCallback(() => {
     const { value, callId, reason } = stateRef.current;
     if (value === 'failed' && callId) teardown(reason);
