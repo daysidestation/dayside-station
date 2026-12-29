@@ -17,9 +17,9 @@ DaysideStation uses a hierarchical, file-based configuration system with:
 
 | Concern | Location | Varies By |
 |---------|----------|-----------|
-| App ports, timezone | `system.yml` + `system-local.{env}.yml` | Environment |
+| App ports, timezone | `system/config/system.yml` + `system/config/system-local.{env}.yml` | Environment |
 | Service URL resolution | `system/config/services.yml` | Environment |
-| Shared services (MQTT, printer) | `system/adapters.yml` | - |
+| Shared services (MQTT, printer) | `system/config/adapters.yml` | - |
 | Per-household services | `household[-{id}]/integrations.yml` | Household |
 | Per-household secrets | `household[-{id}]/auth/*.yml` | Household |
 | Household identity | `household[-{id}]/household.yml` | Household |
@@ -28,8 +28,8 @@ DaysideStation uses a hierarchical, file-based configuration system with:
 
 ### Key Principle: Households Define What, System Defines Where
 
-- **Households** specify logical service names and ports
-- **System** resolves service names to physical hosts per environment
+- **Households** say which services they use
+- **System** (`services.yml`) gives the address of each service per environment
 - Households never reference environment names (no abstraction leak)
 
 ### How an override is merged
@@ -70,7 +70,7 @@ DAYSIDE_ENV={env.prod_host}                    # Environment name
 |-----|---------|----------|-------|
 | `docker` | Docker container | 3111 | Production |
 | `{env.prod_host}` | Docker host | 3112 | Dev (3111 taken by prod) |
-| `{env.dev_host}` | Laptop | 3111 | Dev (services at 10.0.0.x) |
+| `{env.dev_host}` | Laptop | 3111 | Dev (services over the home network) |
 
 ---
 
@@ -79,35 +79,36 @@ DAYSIDE_ENV={env.prod_host}                    # Environment name
 ```
 data/
 ├── system/
-│   ├── system.yml              # Base config (ports, timezone)
-│   ├── system-local.docker.yml # Prod env overrides
-│   ├── system-local.{env.prod_host}.yml
-│   ├── system-local.{env.dev_host}.yml
-│   ├── services.yml            # Service → URL per environment
-│   ├── adapters.yml            # Shared service config
-│   ├── secrets.yml             # System-wide API keys
-│   ├── logging.yml             # Log levels
-│   ├── media-routines.yml      # homeAssistant.configDir — where the Library app reads HA routines (media-app-technical §2.6)
-│   └── apps/                   # App-specific config
+│   ├── config/
+│   │   ├── system.yml              # Base config (ports, timezone)
+│   │   ├── system-local.{env}.yml  # Overrides per environment (docker, {env.prod_host}, {env.dev_host})
+│   │   ├── services.yml            # Service → URL per environment
+│   │   ├── adapters.yml            # Shared service config
+│   │   ├── bots.yml                # Bot ids and webhook paths
+│   │   ├── auth.yml                # Sign-in settings
+│   │   ├── logging.yml             # Log levels
+│   │   └── media-routines.yml      # homeAssistant.configDir — where the Library app reads HA routines
+│   ├── auth/                       # System credentials, one file per service
+│   ├── secrets.yml                 # System-wide API keys
+│   ├── history/ai-usage/           # AI usage ledger
+│   └── apps/                       # App-specific config
 │
 ├── household/                  # Default household — DOMAIN-FIRST
 │   ├── household.yml           # Identity, users
-│   ├── integrations.yml        # Service names + ports
-│   ├── auth/
-│   │   ├── plex.yml            # token only
-│   │   └── homeassistant.yml
+│   ├── integrations.yml        # Which providers the household uses
+│   ├── auth/                   # One credential file per provider
 │   ├── screens/  assets/       # Not domains — different scope
 │   ├── fitness/                # A DOMAIN owns everything for itself
 │   │   ├── exercise-index.yml  #   live state
 │   │   ├── workouts/           #   live state
 │   │   └── log/                #   append-only, date-keyed, prunable
 │   ├── school/  piano/  finance/  weather/  automotive/    …one per domain
-│   ├── hardware/               #   scales.yml, barcode/, omr/, pressure-mats/
+│   ├── hardware/               #   devices.yml, scales.yml, barcode/, omr/, pressure-mats/
 │   ├── gaming/                 #   rules, content, manifests, profiles, assets
 │   ├── media/                  #   config.yml = DOMAIN, app.yml = SURFACE; screens.yml (screen registry),
 │   │                           #   routines.yml (imported routine catalog) — written by the app only
-│   ├── history/                #   media-plays/<day>.yml (play ledger), media-routines.yml (routine runs)
-│   ├── triggers/               #   sources/responses/endpoints + bindings/ + state/
+│   ├── history/                #   media-plays/<day>.yml (play ledger), media-routines (routine runs), media-occasions
+│   └── triggers/               #   sources/responses/endpoints + bindings/ + state/
 │
 ├── household-jones/            # Secondary household
 │   ├── household.yml
@@ -115,10 +116,10 @@ data/
 │   └── auth/
 │
 └── users/
-    ├── kckern/
-    │   ├── profile.yml
-    │   └── auth/
-    └── user_2/
+    └── {username}/
+        ├── profile.yml
+        ├── auth/
+        └── apps/
 ```
 
 ---
@@ -179,11 +180,10 @@ prod; for the periodic writers that sync cost is an accepted decision. **Do not
 add a `.dropboxignore` to it** — excluding an already-synced folder can remove
 the remote copy.
 
-`backend.log` is the exception and no longer uses that default anywhere. It
-appends continuously (~3 KB/s), so Dropbox re-uploaded it without pause, and
-with prod and a macbook dev server writing the same synced file it could not
-converge — five "conflicted copy" files in three minutes on 2026-08-16. Every
-environment now sets `logging.fileSink.path` to a non-synced but still
+`backend.log` is the exception. It appends continuously (~3 KB/s), so Dropbox
+re-uploaded it without pause, and with prod and a macbook dev server writing the same synced file it could not
+converge and left "conflicted copy" files. Every environment sets
+`logging.fileSink.path` to a non-synced but still
 persistent location, so the survives-a-restart guarantee is intact:
 
 | Env | Path |
@@ -218,8 +218,7 @@ volume: it returns them with its results and the app records them (`origin: work
 
 Audio is priced too. Whisper asks for `verbose_json` and bills the returned
 `duration` (`audioSeconds` on the row) at the per-minute rate; callers still get
-plain text. Text-to-speech (`1_adapters/ai/OpenAITTSAdapter.mjs`, moved out of
-`hardware/` because it is an OpenAI API client) writes one row per synthesis
+plain text. Text-to-speech (`1_adapters/ai/OpenAITTSAdapter.mjs`) writes one row per synthesis
 with `characters`, priced per million characters (`tts-1`, `tts-1-hd`). Audio
 rates live in the same `aiPricing.mjs` and take the same `pricing:` overrides.
 The AI-calling CLIs (`backfill-toc-offset`, `journalist-debrief-preview`,
@@ -303,9 +302,7 @@ traces — and logs `ai.usage.unattributed` (warn; caller, provider, endpoint,
 model, agentId, origin) the first time each caller appears in a process. A
 consumer that escapes scoping therefore names itself in the durable ledger,
 not only in the 7-day log store. Rows written before 2026-09-25 carry neither
-`app` nor `caller`; the September untagged spend (~$6.39, 85% of the month)
-was those pre-tagging rows — chiefly the artwork-queue icon picks of 09-23/24,
-the hourly finance categorization, and piano-games dialogue — not a live leak.
+`app` nor `caller`.
 `origin` is the entry point the call ran under
 (`http:METHOD /path`, `job:<id>`, `telegram:<bot>`, `tick:<name>`,
 `cli:<name>`), read from `0_system/runtime/aiContext.mjs`; it is for finding
@@ -382,9 +379,6 @@ logging:
 ```yaml
 app:
   port: 3112              # Different from Docker to avoid conflicts
-
-webhook:
-  port: 3120
 
 logging:
   fileSink:
@@ -490,27 +484,23 @@ lists the `services.yml` entry for each supported service.
 
 ### adapters.yml
 
-Shared services used by all households. Uses service names for resolution.
+Settings of shared adapters, used by all households.
 
 ```yaml
-# system/adapters.yml
+# system/config/adapters.yml
 
-mqtt:
-  service: mqtt
-  port: 1883
+thermal_printer_defaults:
+  upsideDown: true
+  timeout: 20000
 
-thermal_printer:
-  service: printer
-  port: 9100
-
-weather:
-  api_url: https://api.weather.gov
-  # No service resolution - external API
-
-strava:
-  api_url: https://www.strava.com/api/v3
-  # OAuth config, no local service
+thermal_printers:           # one entry per printer location
+  kitchen:
+    host: 192.0.2.20
+    port: 9100
 ```
+
+An adapter reads its block with `configService.getAdapterConfig(name)`. The addresses of network services
+(Plex, Home Assistant, MQTT) are in `services.yml`, not here.
 
 ---
 
@@ -524,19 +514,15 @@ Two things stay at the household root because they are not domains: `auth/`
 (the bootstrap loads it before any path resolver exists) and `screens/` +
 `assets/` (a different scope — per-surface and shared static).
 
-**There is no `apps/`, `common/`, `shared/`, `history/` or `state/` root.**
-Those five sat side by side with no rule saying which one a domain belonged in,
-so domains drifted into several at once: `fitness`, `gaming`, `piano`, `media`,
-`komga`, `school`, `weather` and `automotive` each lived under two roots
-simultaneously. The ambiguity was not cosmetic — it produced real bugs,
-including a `getHouseholdSharedPath` that hardcoded `'shared'` and made **every
-household calendar read return null**, because the file was in `common/`.
+**Do not add an `apps/`, `common/`, `shared/` or `state/` root.** A second root for one domain leaves no rule for where a
+file belongs, and readers then look in the wrong one. One such folder is left: `history/` holds the Library app's play ledger,
+routine runs and occasions. `configLoader` also still reads app configs from a legacy `apps/` folder, below the registry.
 
 Two rules follow:
 
 - **Resolve through `ConfigService.getHouseholdPath(rel, hid)`** (or
-  `DataService.household.read/write`). Building `<dataDir>/household/...` by
-  hand silently ignores `hid` and always resolves the default household.
+  `DataService.household.read/write`). A path built by hand as
+  `<dataDir>/household/...` ignores `hid` and always names the default household.
 - **Per-user data is NOT household data.** It stays at `users/{id}/apps/{app}/`
   and is reached with `getUserDir(userId)`. A domain can have both — `school`
   keeps household assignments and syllabi while each learner's attempts, report
@@ -545,7 +531,7 @@ Two rules follow:
 
 ### Where an app config lives: `shared/contracts/householdConfig.mjs`
 
-There is no `household/config/` directory. `shared/contracts/householdConfig.mjs`
+App configs do not go in a `household/config/` directory. `shared/contracts/householdConfig.mjs`
 is the only place an app's config path is declared — one registry, one map
 from app name to a domain-grouped path under the household folder:
 
@@ -561,7 +547,7 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
 });
 ```
 
-**Folder = the domain**, named after `__backend/src/3_applications/`.
+**Folder = the domain.**
 **Filename = the facet** — `config` for domain policy, another name for a
 surface or a second facet.
 
@@ -575,21 +561,22 @@ map — because everything else derives from it:
 |---|---|
 | `configLoader.loadHouseholdApps` | the app union built at boot |
 | `ConfigService.#resolveHouseholdAppConfigPath` | read AND write path resolution |
-| `AppsConfigService.APP_CONFIGS` | the admin per-app editor |
-| `YamlConfigFileService.ALLOWED_FILES` | the admin YAML browser allowlist |
+| `APP_CONFIGS` in `1_adapters/persistence/yaml/YamlAdminConfigStore.mjs` | the admin per-app editor |
+| `EDITABLE_CONFIG_FILES` in the same file | the admin YAML browser allowlist |
 | `frontend/src/modules/Admin/utils/adminConfigPaths.js` | the admin UI's fetch paths |
 
 It lives in `shared/` rather than `0_system/config/` because `3_applications/`
 may not import `#system/config/*` (rule `apps-no-config-internals`), and a
 naming contract is not config internals — no logic, no I/O.
 
-**It is a security boundary.** Because `ALLOWED_FILES` derives from it, adding
+**It is a security boundary.** Because `EDITABLE_CONFIG_FILES` derives from it, adding
 an entry grants the admin YAML browser read/write on that file. Never register
-a path under an auth directory. (`MASKED_DIRS` is checked before the allowlist,
-so a mask still wins — but do not rely on that as the only defence.)
+a path under an auth directory. (`system/auth`, `household/auth` and
+`system/config/auth.yml` are masked before the allowlist is asked, so a mask
+still wins — but do not rely on that as the only defence.)
 
 **The admin per-app editor's IDs are not always the registry's app names.**
-`AppsConfigService.ADMIN_ID_TO_APP` maps the two that differ: the admin ID
+`ADMIN_ID_TO_APP` in `YamlAdminConfigStore.mjs` maps them. Two differ: the admin ID
 `media` resolves to the app name `media-app`, because the admin edits the
 LibraryApp SURFACE (browse menu, searchScopes at `household/media/app.yml`) —
 never the `media` DOMAIN config (`household/media/config.yml`), which holds
@@ -598,8 +585,8 @@ the Plex host and protocol and has no admin editor of its own. The admin ID
 the app is `harvest`. Every other admin ID matches its app name directly.
 
 Configs that are NOT in the registry, deliberately:
-- `home/dashboard` and `player/config` are read directly via
-  `dataService.household.read()` rather than through the app union.
+- `home/dashboard` is read directly by `YamlHomeDashboardConfigRepository`
+  rather than through the app union.
 - `triggers/` is bindings, not app config.
 - `gaming/retroarch/catalog.yml` is read and written via
   `dataService.household` (the RetroArch sync regenerates its `games:` list).
@@ -612,10 +599,10 @@ Configs that are NOT in the registry, deliberately:
   loaders (household identity at the household root, `loadHouseholdIntegrations`
   for integrations), not through the `HOUSEHOLD_APP_CONFIGS` union.
   `integrations.yml` is still reachable through the admin YAML browser — it's
-  one of the few entries added to `ALLOWED_FILES` by hand rather than derived,
+  one of the few entries added to `EDITABLE_CONFIG_FILES` by hand rather than derived,
   because `IntegrationsQueryService` is read-only and the file would otherwise
   be editable only by shelling into the container. `household.yml` and
-  `hardware/devices.yml` deliberately stay off `ALLOWED_FILES`: both have a
+  `hardware/devices.yml` deliberately stay off that list: both have a
   dedicated admin write surface (`HouseholdAdminService`, including device
   CRUD) instead of the generic YAML browser.
 
@@ -677,7 +664,7 @@ them:
 
 ```yaml
 rules:
-  - device: [fleet:speaker-red, fleet:speaker-yellow, fleet:speaker-white, fleet:speaker-green, fleet:speaker-blue]
+  - device: [fleet:speaker-a, fleet:speaker-b]
     hours: 20:00-07:00
     count: history
   - list: query:christmas-ambiance
@@ -763,37 +750,29 @@ apps:
 
 ### integrations.yml
 
-Per-household service configuration. References logical service names.
+Which providers a household uses. A key that is a provider name (`plex`, `homeassistant`) holds that provider's settings. A key
+that is a capability (`media`, `ai`, `messaging`, `decision`) holds a list of providers, or a provider per app.
 
-**Default household (uses base names):**
 ```yaml
 # household/integrations.yml
 
 plex:
-  service: plex
-  port: 32400
   protocol: dash
   platform: Chrome
 
-homeassistant:
-  service: homeassistant
-  port: 8123
+home_automation:
+  - provider: homeassistant
+
+ai:
+  - provider: openai
+
+decision:
+  - provider: jev
 ```
 
-**Secondary households (use suffixed names):**
-```yaml
-# household-jones/integrations.yml
-
-plex:
-  service: plex-jones
-  port: 32400
-  protocol: dash
-  platform: Chrome
-
-homeassistant:
-  service: homeassistant-jones
-  port: 8123
-```
+The address comes from `services.yml` by provider name and the credential from `household/auth/<provider>.yml`. No host or port
+belongs here. `5_composition/integrations/IntegrationLoader.mjs` builds the adapters; an unknown key logs
+`integration.unknown-key`.
 
 ### auth/*.yml
 
@@ -840,12 +819,12 @@ apps:
 Per-user OAuth tokens and API keys:
 
 ```yaml
-# users/kckern/auth/strava.yml
+# users/{username}/auth/strava.yml
 access_token: ...
 refresh_token: ...
 expires_at: 1234567890
 
-# users/kckern/auth/google.yml
+# users/{username}/auth/google.yml
 refresh_token: ...
 ```
 
@@ -866,8 +845,7 @@ those paths. `secrets.provider` in `system/config/system.yml` selects it:
 | `infisical` | A self-hosted Infisical project; nothing on disk | You run Infisical |
 | `yaml` | Plain text | Development only. At boot it logs `secrets.plaintext {count, files}` |
 
-`encrypted` needs this release or later: every reader now goes through the
-provider, so nothing reads the auth files directly.
+Every reader goes through the provider. Nothing reads the auth files directly.
 
 No provider protects against someone who controls the running host: the app
 must hold its secrets in memory. What they protect is every copy made outside
@@ -1009,7 +987,7 @@ token: ...
 Per-user OAuth tokens:
 
 ```yaml
-# users/kckern/auth/strava.yml
+# users/{username}/auth/strava.yml
 access_token: ...
 refresh_token: ...
 ```
@@ -1219,8 +1197,8 @@ Location: `__backend/src/0_system/config/`
 ```javascript
 import { initConfigService, configService } from './0_system/config/index.mjs';
 
-// At startup (once)
-initConfigService(dataDir);
+// At startup (once). It loads secrets, so it is asynchronous.
+await initConfigService(dataDir, { secretsProviderFactory });
 
 // Anywhere else
 const apiKey = configService.getSecret('OPENAI_API_KEY');
@@ -1229,13 +1207,13 @@ const apiKey = configService.getSecret('OPENAI_API_KEY');
 ### Service Resolution
 
 ```javascript
-// Get resolved service URL for a household
-const plexUrl = configService.resolveServiceUrl('default', 'plex');
-// → "http://localhost:32400" (in {env.prod_host} env)
+// Full URL for the running environment, or null
+const plexUrl = configService.resolveServiceUrl('plex');
+// → "http://plex:32400" (docker)
 
-// Get integration config
+// A household's settings for a provider
 const plexConfig = configService.getHouseholdIntegration('default', 'plex');
-// → { service: 'plex', port: 32400, protocol: 'dash', platform: 'Chrome' }
+// → { protocol: 'dash', platform: 'Chrome' }
 ```
 
 ### Other Methods
@@ -1265,14 +1243,14 @@ resolveUsername(platform, id)     // Maps external ID to username
 **Paths**
 ```javascript
 getDataDir()                      // Path to data directory
-getHouseholdPath(householdId)     // Path to household folder
+getHouseholdPath(rel, hid)        // Path inside the household folder
 getUserDir(username)              // Path to user data
 ```
 
 **System**
 ```javascript
 getEnv()                          // Environment name
-getPort()                         // Server port
+getAppPort()                      // Public app port (app.ports.{env}, else app.port, else 3111)
 ```
 
 ---
@@ -1289,7 +1267,7 @@ Each environment defines ONE port - the public-facing app port:
 | {env.prod_host} (dev) | 3112 | 3112 (Vite) | 3113 (hidden) |
 | {env.dev_host} (dev) | 3111 | 3111 (Vite) | 3112 (hidden) |
 
-> **Note:** Webhooks are now served on the main app port. The separate webhook port (3119) was deprecated.
+Webhooks are served on the same port.
 
 ### Dev Mode
 
@@ -1319,9 +1297,8 @@ server: {
 
 1. Create `household-{name}/` directory
 2. Add `household.yml` with identity and users
-3. Add `integrations.yml` with service names (use `{service}-{name}` pattern)
-4. Add `auth/*.yml` for service tokens
-5. Add service mappings to `services.yml`
+3. Add `integrations.yml` with the providers it uses
+4. Add `auth/{provider}.yml` for each credential
 
 ### New Service
 
@@ -1392,7 +1369,7 @@ Check that `services.yml` has an entry named exactly like the provider (`plex`, 
 Check that `services.yml` has the correct URL for your environment. Common issue: service mapped to `localhost` but running on a different machine, or a container name used outside the Docker network.
 
 ### "Household not found"
-Check directory name matches pattern: `household/` for default, `household-{name}/` for others.
+Check that the directory name matches the pattern (`household/` for default, `household-{name}/` for others) and that it holds a readable `household.yml`.
 
 ---
 

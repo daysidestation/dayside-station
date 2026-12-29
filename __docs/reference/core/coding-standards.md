@@ -14,8 +14,8 @@
 |------|------------|----------|
 | Classes | `PascalCase.mjs` | `SessionService.mjs`, `PlexAdapter.mjs` |
 | Value Objects | `PascalCase.mjs` | `SessionId.mjs`, `ZoneName.mjs` |
-| Utilities | `camelCase.mjs` | `time.mjs`, `shortId.mjs` |
-| Factory files | `camelCase.mjs` | `createPlayRouter.mjs` |
+| Utilities | `camelCase.mjs` | `time.mjs`, `id.mjs` |
+| Router files | `{domain}.mjs` | `play.mjs`, exporting `createPlayRouter` |
 | Barrel files | `index.mjs` | Always `index.mjs`, never `index.js` |
 | Directories | `kebab-case` | `home-automation/`, `value-objects/` |
 
@@ -24,10 +24,10 @@
 | Type | Convention | Examples |
 |------|------------|----------|
 | Classes | `PascalCase` | `SessionService`, `ValidationError` |
-| Factory functions | `camelCase` with `create` prefix | `createFitnessServices()`, `createPlayRouter()` |
+| Factory functions | `camelCase` with `create` prefix | `createFleetRouter()`, `createPlayRouter()` |
 | Methods | `camelCase` | `getSession()`, `findByDate()` |
 | Private members | `#camelCase` | `#httpClient`, `#buildPath()` |
-| Variables | `camelCase` | `sessionStore`, `dataRoot` |
+| Variables | `camelCase` | `sessionDatastore`, `dataRoot` |
 | Boolean variables | `is`/`has`/`can` prefix | `isActive`, `hasParticipants`, `canComplete` |
 
 ### Constants & Enums
@@ -36,7 +36,7 @@
 |------|------------|----------|
 | Module constants | `SCREAMING_SNAKE_CASE` | `TELEGRAM_API_BASE`, `DEFAULT_TIMEOUT_MS` |
 | Enum objects | `PascalCase` | `MessageType`, `ZoneName` |
-| Enum values | `SCREAMING_SNAKE_CASE` | `MessageType.VOICE`, `ZoneName.RECOVERY` |
+| Enum values | `SCREAMING_SNAKE_CASE` | `MessageType.VOICE`, `ZoneName.WARM` |
 | Enum arrays | `SCREAMING_SNAKE_CASE` plural | `ZONE_NAMES`, `MESSAGE_TYPES` |
 
 ---
@@ -49,26 +49,34 @@ Use `#` aliases for cross-layer imports. Never use relative paths that traverse 
 
 | Alias | Points To | Use For |
 |-------|-----------|---------|
-| `#domains/*` | `2_domains/*` | Entities, value objects, domain services |
-| `#adapters/*` | `1_adapters/*` | Repository implementations, gateways |
-| `#rendering/*` | `1_rendering/*` | Server-side presentation (thermal, PDF) |
-| `#apps/*` | `3_applications/*` | Use cases, containers, ports |
-| `#system/*` | `0_system/*` | Utils, config, logging |
+| `#system/*` | `__backend/src/0_system/*` | Utils, config, logging |
+| `#adapters/*` | `__backend/src/1_adapters/*` | Shared adapters |
+| `#rendering/*` | `__backend/src/1_rendering/*` | Shared server-side presentation (thermal, PDF) |
+| `#domains/*` | `__backend/src/2_domains/*` | Shared entities, value objects, domain services |
+| `#apps/*` | `__backend/src/3_applications/*` | Shared use cases, containers, ports |
+| `#api/*` | `__backend/src/4_api/*` | Shared HTTP helpers, middleware, routers |
+| `#composition/*` | `__backend/src/5_composition/*` | Wiring |
+| `#shared/*` | `shared/*` | Contracts and code used by server and browser |
+| `#backend/*`, `#frontend/*` | `__backend/*`, `frontend/src/*` | Tools and tests |
+| `#fixtures/*`, `#testlib/*` | `tests/_fixtures/*`, `tests/_lib/*` | Tests |
+
+Code inside one owner uses relative paths. Code in another owner is reached only through an entry listed in
+`tools/scripts/owner-entry-policy.mjs`; see [owner entry roles](./layers-of-abstraction/ddd-reference.md#owner-entry-roles).
 
 ```javascript
-// GOOD - alias imports
-import { Session } from '#domains/fitness';
+// GOOD - alias imports, with the full file name
+import { ValidationError } from '#domains/core/errors/index.mjs';
 import { formatLocalTimestamp } from '#system/utils/time.mjs';
 
-// BAD - relative path hell
-import { Session } from '../../../../2_domains/fitness/entities/Session.mjs';
+// BAD - relative path across layers
+import { ConversationId } from '../../../2_domains/messaging/value-objects/ConversationId.mjs';
 ```
 
 ### Import Organization
 
 Group imports in this order, separated by blank lines:
 
-1. Node.js built-ins (`fs`, `path`, `crypto`)
+1. Node.js built-ins (`path`, `crypto`). `fs` is only for [the filesystem gateway](./layers-of-abstraction/ddd-reference.md#filesystem-access)
 2. External packages (`yaml`, `moment-timezone`)
 3. `#system/*` imports
 4. `#domains/*` imports
@@ -77,30 +85,26 @@ Group imports in this order, separated by blank lines:
 7. Relative imports (`./`, `../`)
 
 ```javascript
-import { readFile } from 'fs/promises';
-import yaml from 'yaml';
+import path from 'path';
+import moment from 'moment-timezone';
 
-import { formatLocalTimestamp } from '#system/utils/time.mjs';
-import { ValidationError } from '#domains/core/errors';
-import { Session } from '#domains/fitness';
+import { loadYaml } from '#system/utils/FileIO.mjs';
+import { ValidationError } from '#domains/core/errors/index.mjs';
 
-import { buildSessionPath } from './paths.mjs';
+import { serializeSession } from '../../domain/entities/Session.mjs';
 ```
 
 ### Barrel Files
 
-Every domain and major module has an `index.mjs` that exports its public API. Import from the directory, not the index file directly.
+A module with a public API has an `index.mjs` that re-exports it. Name the file in the import: Node does not resolve a bare folder.
+Importing a single file directly, such as `#system/utils/time.mjs`, is also fine and is the more common form.
 
 ```javascript
-// GOOD - implied index.mjs
-import { Session, SessionId } from '#domains/fitness';
+// GOOD
+import { ValidationError } from '#domains/core/errors/index.mjs';
+
+// BAD - does not resolve
 import { ValidationError } from '#domains/core/errors';
-
-// BAD - explicit index.mjs (redundant)
-import { Session } from '#domains/fitness/index.mjs';
-
-// BAD - reaching into internals
-import { Session } from '#domains/fitness/entities/Session.mjs';
 ```
 
 ### Export Conventions
@@ -108,7 +112,7 @@ import { Session } from '#domains/fitness/entities/Session.mjs';
 | What | Pattern | Example |
 |------|---------|---------|
 | Classes | Named + default | `export class Foo {}` then `export default Foo;` |
-| Factory functions | Default only | `export default function createRouter() {}` |
+| Factory functions | Named, and default if the file has one factory | `export function createRouter() {}` |
 | Utilities | Named exports | `export function formatDate() {}` |
 | Constants | Named exports | `export const DEFAULT_TIMEOUT = 5000;` |
 | Barrel files | Named re-exports | `export { Foo } from './Foo.mjs';` |
@@ -128,39 +132,37 @@ Use ES2022 `#` private fields for all private members. Never use underscore pref
 ```javascript
 // GOOD - ES2022 private fields
 class SessionService {
-  #sessionStore;
+  #sessionDatastore;
   #logger;
 
   constructor(config) {
-    this.#sessionStore = config.sessionStore;
+    this.#sessionDatastore = config.sessionDatastore;
     this.#logger = config.logger || console;
   }
 
-  #buildPath(sessionId) {
-    return `${this.#dataRoot}/${sessionId}.yml`;
-  }
+  #isStale(session) { ... }
 }
 
 // BAD - underscore prefix (not truly private)
 class SessionService {
-  _sessionStore;
+  _sessionDatastore;
 
-  _buildPath(sessionId) { ... }
+  _isStale(session) { ... }
 }
 ```
 
 ### Constructor Validation
 
-Required dependencies throw immediately. Optional dependencies default gracefully.
+Required dependencies throw immediately. Optional dependencies default gracefully. A missing dependency is a wiring fault, so a plain `Error` is enough in domain-facing code; adapters throw `InfrastructureError`.
 
 ```javascript
 constructor(config) {
   // Required - fail fast with clear message
-  if (!config.sessionStore) throw new Error('sessionStore is required');
+  if (!config.sessionDatastore) throw new Error('sessionDatastore is required');
   if (!config.dataRoot) throw new Error('dataRoot is required');
 
   // Assign required
-  this.#sessionStore = config.sessionStore;
+  this.#sessionDatastore = config.sessionDatastore;
   this.#dataRoot = config.dataRoot;
 
   // Optional - graceful defaults
@@ -173,27 +175,22 @@ constructor(config) {
 
 Entities use static factory methods for creation. Constructors are for reconstitution from storage.
 
+The id and the time come from the caller. The domain makes neither.
+
 ```javascript
-class Session {
-  // Constructor - used by repositories to reconstitute from storage
-  constructor({ id, status, startTime, zones }) {
-    if (!id) throw new ValidationError('id is required');
-    this.#id = id;
-    this.#status = status;
-    this.#startTime = startTime;
-    this.#zones = zones;
+// __app_modules/wellness/health/server/domain/nutrition/entities/NutriLog.mjs (shortened)
+export class NutriLog {
+  constructor(props) { /* checks and assigns every field */ }
+
+  // New log
+  static create({ id, timestamp, userId, items }) {
+    if (!(timestamp instanceof Date)) throw new ValidationError('timestamp is required for NutriLog.create', { field: 'timestamp' });
+    if (!id) throw new ValidationError('id is required for NutriLog.create', { field: 'id' });
+    return new NutriLog({ id, userId, items, status: 'pending' /* ... */ });
   }
 
-  // Factory - used by application code to create new instances
-  static create({ timestamp, startTime, zones }) {
-    if (!timestamp) throw new ValidationError('timestamp is required');
-    return new Session({
-      id: SessionId.generate(timestamp),
-      status: 'pending',
-      startTime,
-      zones
-    });
-  }
+  // Stored log, called by the datastore
+  static from(obj, timezone) { /* ... */ }
 }
 ```
 
@@ -221,9 +218,8 @@ class Session {
 
 ### No Entity Serialization Methods
 
-New entities MUST NOT define `toJSON()` / `static fromJSON()`; datastores own
-hydration/dehydration (see the adapter-layer Hydration Pattern and
-`ops:docs/superpowers/plans/2026-07-08-serialization-ownership-migration.md`). The storage
+Entities MUST NOT define `toJSON()` / `static fromJSON()`; datastores own
+hydration/dehydration (see the [hydration pattern](./adapter-layer-guidelines.md#hydration-pattern-datastores)). The storage
 format is an adapter concern — an entity that serializes itself couples the
 domain model to the file shape.
 
@@ -241,8 +237,8 @@ class Foo {
 }
 ```
 
-Existing entity `toJSON()`s are ratcheted by the `domains-tojson` rule in
-`tools/scripts/audit-layer-imports.mjs` — the count may only fall.
+The rules `domains-tojson` and `domains-fromjson` in
+`tools/scripts/audit-layer-imports.mjs` stand at zero, so the audit refuses a new one.
 
 ---
 
@@ -269,35 +265,28 @@ constructor(config) {
 
 // BAD - positional arguments
 export function createPlayRouter(registry, watchStore, logger) { ... }
-
-// BAD - separate config and deps objects
-constructor(config, deps = {}) {
-  this.#httpClient = deps.httpClient;
-}
 ```
+
+Some adapters, such as `OpenAIAdapter`, take config values and services as two objects: `constructor(config, deps = {})`. Keep the
+form a family already has.
 
 ### Factory Functions
 
 Factory functions that create instances use `create` prefix and return configured objects.
 
 ```javascript
-// Factory for services (in bootstrap)
-export function createFitnessServices(config) {
-  const { dataRoot, homeAssistant, logger = console } = config;
-
-  const sessionStore = new YamlSessionStore({ dataRoot });
-  const sessionService = new SessionService({ sessionStore, logger });
-
-  return { sessionStore, sessionService };
+// Factory for services (in composition)
+export function createExampleServices(config) {
+  const { dataRoot, logger = console } = config;
+  const exampleDatastore = new YamlExampleDatastore({ dataRoot });
+  return { exampleService: new ExampleService({ exampleDatastore, logger }) };
 }
 
-// Factory for routers (in API layer)
-export default function createPlayRouter(config) {
-  const { registry, watchStore, logger = console } = config;
+// Factory for routers (in the API layer)
+export function createExampleRouter(config) {
+  const { exampleService, logger = console } = config;
   const router = Router();
-
-  router.get('/now', asyncHandler(playNowHandler({ registry, logger })));
-
+  router.get('/report', asyncHandler(exampleReportHandler({ exampleService, logger })));
   return router;
 }
 ```
@@ -308,17 +297,15 @@ Express handlers are always factory functions that return the handler.
 
 ```javascript
 // GOOD - factory returns handler
-export function sessionCreateHandler(config) {
-  const { container, logger = console } = config;
-
+export function homeDashboardToggleHandler({ operation }) {
   return async (req, res) => {
-    const result = await container.getCreateSession().execute(req.body);
-    res.json(result);
+    const entityId = requireParam(req.body, 'entityId');
+    res.json(await operation.execute({ entityId }));
   };
 }
 
 // BAD - direct handler export
-export async function sessionCreateHandler(req, res) {
+export async function homeDashboardToggleHandler(req, res) {
   // No way to inject dependencies
 }
 ```
@@ -329,13 +316,11 @@ Stateless utility functions are simple named exports. No factory pattern needed.
 
 ```javascript
 // GOOD - pure function, named export
-export function formatLocalTimestamp(date, timezone = 'America/Los_Angeles') {
-  return moment(date).tz(timezone).format('YYYY-MM-DD HH:mm:ss');
-}
+export const slugify = (text) => { ... };
 
 // BAD - unnecessary factory for pure function
-export function createTimestampFormatter(timezone) {
-  return (date) => moment(date).tz(timezone).format('...');
+export function createSlugifier() {
+  return (text) => { ... };
 }
 ```
 
@@ -345,7 +330,7 @@ export function createTimestampFormatter(timezone) {
 
 ### Error Types
 
-Use domain-specific error classes. Never throw generic `Error`.
+Use a typed error class. A plain `Error` is only for a missing constructor dependency.
 
 | Error Type | When to Use | Layer |
 |------------|-------------|-------|
@@ -354,6 +339,7 @@ Use domain-specific error classes. Never throw generic `Error`.
 | `EntityNotFoundError` | Referenced entity doesn't exist | Domain/App |
 | `ConfigurationError` | Invalid or missing configuration | System |
 | `InfrastructureError` | External system failure | Adapter |
+| `ApplicationError` | Use case precondition failed | Application |
 
 ### Error Structure
 
@@ -376,12 +362,12 @@ throw new EntityNotFoundError('Session', sessionId);
 
 ### Throwing vs Returning
 
-Throw errors, don't return failure objects.
+A fault is thrown. An answer the caller expects, such as `conflict`, is returned by name: see [outcomes and faults](./layers-of-abstraction/patterns-and-antipatterns.md#6-outcomes-are-returned-faults-are-thrown).
 
 ```javascript
 // GOOD - throw and let caller decide
-async execute({ sessionId }) {
-  const session = await this.#sessionStore.findById(sessionId);
+async execute({ sessionId, householdId }) {
+  const session = await this.#sessionDatastore.findById(sessionId, householdId);
   if (!session) {
     throw new EntityNotFoundError('Session', sessionId);
   }
@@ -389,8 +375,8 @@ async execute({ sessionId }) {
 }
 
 // BAD - returning failure objects
-async execute({ sessionId }) {
-  const session = await this.#sessionStore.findById(sessionId);
+async execute({ sessionId, householdId }) {
+  const session = await this.#sessionDatastore.findById(sessionId, householdId);
   if (!session) {
     return { success: false, error: 'Session not found' };
   }
@@ -423,25 +409,21 @@ Handlers let errors propagate. Middleware handles translation to HTTP.
 
 ```javascript
 // GOOD - handler lets errors propagate
-export function sessionGetHandler(config) {
-  const { container } = config;
-
-  return async (req, res) => {
-    const session = await container.getSession().execute(req.params.id);
-    res.json(session);
-  };
-}
+return async (req, res) => {
+  res.json(await getSession.execute({ sessionId: req.params.id }));
+};
 
 // BAD - handler catches and formats
 return async (req, res) => {
   try {
-    const session = await container.getSession().execute(req.params.id);
-    res.json(session);
+    res.json(await getSession.execute({ sessionId: req.params.id }));
   } catch (error) {
-    res.status(500).json({ error: error.message }); // Don't do this
+    res.status(500).json({ error: error.message });
   }
 };
 ```
+
+A handler that has to answer 500 itself uses `sendInternalError` from `4_api/utils/internalError.mjs`.
 
 ---
 
@@ -465,7 +447,6 @@ return async (req, res) => {
  * Manages fitness session lifecycle and persistence.
  *
  * @class SessionService
- * @property {string} dataRoot - Base directory for session storage
  */
 class SessionService {
 ```
@@ -489,18 +470,17 @@ async findByDateRange(startDate, endDate, householdId) {
 
 ```javascript
 /**
- * Create fitness domain services.
+ * Create the example services.
  *
  * @param {Object} config
  * @param {string} config.dataRoot - Base data directory
- * @param {Object} [config.homeAssistant] - Home Assistant config
  * @param {Object} [config.logger=console] - Logger instance
- * @returns {{ sessionStore: YamlSessionStore, sessionService: SessionService }}
+ * @returns {{ exampleService: ExampleService }}
  *
  * @example
- * const { sessionService } = createFitnessServices({ dataRoot: '/data' });
+ * const { exampleService } = createExampleServices({ dataRoot: '/data' });
  */
-export function createFitnessServices(config) {
+export function createExampleServices(config) {
 ```
 
 ### Value Object JSDoc
@@ -514,8 +494,8 @@ export function createFitnessServices(config) {
  * @class SessionId
  *
  * @example
- * const id = SessionId.generate(new Date());
- * const parsed = SessionId.parse('20260127143052');
+ * const id = SessionId.generate(startedAt);
+ * const parsed = SessionId.from('20260127143052');
  */
 class SessionId {
 ```
@@ -546,6 +526,8 @@ export const MessageType = Object.freeze({
 | Underscore private | `_privateMethod()` | `#privateMethod()` |
 | Generic names | `data`, `item`, `thing` | Domain terms: `session`, `entry` |
 | Generic `itemId` | `itemId` for any identifier | Domain-specific: see table below |
+| Verb-less functions | `session()` | `getSession()`, `createSession()` |
+| Abbreviated names | `sess`, `cfg`, `msg` | `session`, `config`, `message` |
 
 ### Domain Identifiers
 
@@ -559,17 +541,15 @@ Use domain-specific names for identifiers — never the generic `itemId`.
 | Gratitude | `optionId` | UUID | `a1b2c3d4-...` |
 | Adapter-native | `itemId` (acceptable) | varies | Plex ratingKey, ABS ID |
 
-The `ItemId` value object (in `2_domains/content`) parses compound `source:localId` strings. Its class name stays `ItemId` (internal DDD convention).
-| Verb-less functions | `session()` | `getSession()`, `createSession()` |
-| Abbreviated names | `sess`, `cfg`, `msg` | `session`, `config`, `message` |
+The `ItemId` value object (`__capabilities/content-catalog/server/domain/value-objects/ItemId.mjs`) parses compound `source:localId` strings. The agenda has its own `ItemId`, for agenda items.
 
 ### Imports
 
 | Anti-Pattern | Example | Instead |
 |--------------|---------|---------|
-| Relative path traversal | `../../../2_domains/fitness/...` | `#domains/fitness` |
-| Explicit index.mjs | `#domains/fitness/index.mjs` | `#domains/fitness` |
-| Reaching into internals | `#domains/fitness/entities/Session.mjs` | `#domains/fitness` |
+| Relative path traversal | `../../../2_domains/messaging/...` | `#domains/messaging/...` |
+| Folder without a file name | `#domains/core/errors` | `#domains/core/errors/index.mjs` |
+| Another owner's internals | `__capabilities/<x>/server/domain/...` from an app | The owner's listed entry |
 | Importing from wrong layer | Adapter imports in domain | Use dependency injection |
 
 ### Exports
@@ -577,7 +557,6 @@ The `ItemId` value object (in `2_domains/content`) parses compound `source:local
 | Anti-Pattern | Example | Instead |
 |--------------|---------|---------|
 | Multiple defaults | Two `export default` | One default per file |
-| No barrel exports | Missing index.mjs | Create index.mjs for public API |
 | Exporting internals | Exporting private helpers | Only export public API |
 
 ### Classes
@@ -604,7 +583,7 @@ The `ItemId` value object (in `2_domains/content`) parses compound `source:local
 |--------------|---------|---------|
 | Generic Error | `throw new Error('bad')` | `throw new ValidationError('...', { code })` |
 | Silent swallow | `catch (e) { }` | Log and handle or re-throw |
-| Return failure objects | `return { success: false }` | Throw error |
+| Return failure objects for faults | `return { success: false }` | Throw error, or return a named outcome |
 | Handler catch blocks | `catch (e) { res.status(500)... }` | Let middleware handle |
 | Missing error code | `throw new ValidationError('bad')` | Include `{ code: 'ERROR_CODE' }` |
 
@@ -628,7 +607,7 @@ The `ItemId` value object (in `2_domains/content`) parses compound `source:local
 
 ---
 
-## Admin Save Models (2026-07-10, audit C2)
+## Admin Save Models
 
 Admin editing surfaces fall into two interaction models. Pick by intent; do not mix within one surface.
 
@@ -643,5 +622,3 @@ Admin editing surfaces fall into two interaction models. Pick by intent; do not 
 - **Curation surfaces MUST surface mutation failures.** Optimistic local updates that fail silently leave the UI lying. Wrap writes so a rejection shows a `notifyFailure`/`runWithFeedback` toast and re-syncs state (refetch). See `__capabilities/content-catalog/browser/admin/ListsFolder.jsx`'s `mutate()` helper.
 - **One confirmation model.** Destructive config actions use `frontend/src/lib/ui/ConfirmModal.jsx`. Destructive curation actions prefer an Undo toast (`frontend/src/modules/Admin/shared/feedback.js` `showUndoToast`) over a modal gate. Never `window.confirm`.
 - **Shared formatters live in `frontend/src/modules/Admin/utils/formatters.js`.** Do not re-implement `formatSize`/`formatDuration`/`cronToHuman`/`capitalize` locally — import them. Extend the shared version (with a test) if a caller needs more.
-
-See `ops:docs/_wip/audits/2026-07-09-admin-ux-user-journey-and-combobox-audit.md` (C1–C5) for the findings this codifies.

@@ -5,10 +5,8 @@
 
 ## Overview
 
-**Vitest is the only unit and integration runner.** Jest was retired on 2026-11-28
-(its suites converted), and so were the orphaned `node:test` files, which no runner
-had been executing. Playwright runs browser flows. Self-contained packages with their
-own `package.json` (`__platforms/*`, the fitness controller satellite) keep their own
+**Vitest is the only unit and integration runner.** Playwright runs browser flows. Self-contained packages with their
+own `package.json` (`__platforms/*`, `__app_modules/wellness/fitness/services/fitness-controller`) keep their own
 `npm test`; the nightly gate runs those.
 
 Which runner owns a file is decided by its imports: `from 'vitest'`, or bare
@@ -126,7 +124,7 @@ relative paths: a moved test file then keeps working.
 | Unit | `npm run test:unit` | `tests/_fixtures/` and in-memory doubles |
 | Integrated | `npm run test:integrated` | a demo household generated for the run |
 | Live | `npm run test:live` | Live APIs and real backend (`tests/live/`) |
-| Runtime | `npm run test:browser --` | Real backend |
+| Browser flows | `npm run test:browser -- <spec>` | Real backend (`tests/live/flow/`) |
 | Browser platform | `npm run test:browser-platform --` | Built frontend and Playwright API fixtures |
 
 ### Browser-platform fixtures
@@ -223,10 +221,10 @@ plex:
 ## Writing New Tests
 
 1. **Choose the right category:**
-   - Unit test? → `tests/unit/suite/`
-   - API test? → `tests/integration/suite/`
+   - Unit test? → beside the file it tests, or `tests/unit/`
+   - API test against the demo household? → `tests/integrated/api/`
    - Live API / adapter? → `tests/live/api/`, `tests/live/adapter/`
-   - E2E? → `tests/runtime/suite/`
+   - Browser flow? → `tests/live/flow/`
 
 2. **Use path aliases:**
    ```javascript
@@ -246,8 +244,6 @@ plex:
 
 | Pattern | Type |
 |---------|------|
-| `*.unit.test.mjs` | Unit tests |
-| `*.assembly.test.mjs` | Multi-component unit tests |
-| `*.test.mjs` | Integration tests |
-| `*.spec.mjs` | Playwright tests |
-| `_smoke.*.test.mjs` | Smoke tests |
+| `*.test.mjs`, `*.test.js` | Vitest, Node environment |
+| `*.test.jsx` | Vitest, DOM environment |
+| `*.runtime.test.mjs`, `*.spec.mjs` | Playwright |

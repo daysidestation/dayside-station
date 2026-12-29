@@ -47,7 +47,6 @@ cues:
     in: 168.20            # seconds; numeric, may be fractional
     out: 168.55
     label: f-word
-    suggestedType: mute   # hint only; profile may override it
 ```
 
 Required practical invariants:
@@ -63,7 +62,6 @@ Required practical invariants:
   `precision: srt-line` (the time of a subtitle line, not of the word), so refine fits them.
 - `precision` records timing confidence. Approximate cues receive effect-specific
   safety widening; millisecond cues do not.
-- `suggestedType` is a source hint, not household policy.
 
 ## Profiles
 
@@ -368,8 +366,7 @@ The repository reads and writes it by the film's rough EDL (`getRefinedEdl(edl)`
 `shared/contracts/content-filter/refinedTimebase.mjs` (a refined EDL carries `timebase.clock`; a
 rough one never does). The refine pipeline itself is the same for every source. Every word the
 film transcript misses stays approximate — and source tags drift from the spoken word by several
-seconds, so an approximate mute can let the word play. (Until 2026-11-30 only VidAngel films could
-be refined: a VideoSkip film's run failed at the save.)
+seconds, so an approximate mute can let the word play.
 
 **Re-running refine is safe (R7).** `buildRefinedEdl` takes the file it replaces as
 `previous` and keeps its `scenes`, `sceneCalibration`, `certification.parent` and any other
@@ -580,11 +577,11 @@ PUT  /api/v1/content-filter/{rk}/scenes/{id}   { effect?, disabled?, card?: { ap
 
 ## Subtitle word-list cues and review
 
-`contentfilter srt-mutes` is **retired** (2026-12-01): it prints where to go instead (Admin → Content
-filter → Start a filter → Read its subtitles, see Films from their subtitles) and writes nothing.
+`contentfilter srt-mutes` writes nothing; it prints where to go instead (Admin → Content
+filter → Start a filter → Read its subtitles, see Films from their subtitles).
 Existing `source: srt` `addCues` keep playing; the word matcher
 (`__app_modules/media/media-library/server/domain/content-filter/subtitleWords.mjs`) and the word list
-`household/content-filter/bad-words.yml` are now the subtitles read's word pass. The matcher takes
+`household/content-filter/bad-words.yml` are the subtitles read's word pass. The matcher takes
 whole-word forms only, places word *i* of a line at `start + i·0.33 s` (capped at the caption end) and
 gives every listed word its own cue; ids are `srt<line start ms>_<token index>`, so they depend on the
 SRT alone. Category is `language/<group>/<leaf>`; severity comes from the word's tier
@@ -611,8 +608,7 @@ same word. The command refuses an `--out` path inside the overrides folder.
 Run offline; concurrency defaults to 4 (`--concurrency`), the confidence floor
 to 0.7 (`--min-confidence`). The CLI's `content-filter.cue-review.summary` /
 `.item` / `.failed` events print to the terminal and do not reach the log
-store; the review file is the record. There is no review UI yet; the next
-slice is an admin screen that reads the review file and writes `cueOverrides`.
+store; the review file is the record.
 
 ## Preview surround
 
@@ -656,9 +652,7 @@ resolves a drafted cue exactly as the saved nudge will play it (`draftAsNudge` i
 on a refined EDL the draft becomes `startMs`/`endMs` on the source's clock (unmapped through the
 copy's sync, the same as `ContentFilterReview`'s nudge), otherwise the cue's own `in`/`out`. Either
 way the cue is one span with no segments, padded, long-hide converted and stacked like any other cue.
-A draft outside the copy, or not a forward span, changes nothing. (Until 2026-11-23 the draft was
-laid over the resolved pieces by base id, so a two-segment cue played two identical pieces on top
-of one another, and a draft shorter than the hide limit still played as a blackout.)
+A draft outside the copy, or not a forward span, changes nothing.
 
 **Player logging.** The hook logs each of these once per change, not per re-resolve: a refresh or a
 dragged draft re-resolves the filter many times a second.
@@ -1405,7 +1399,8 @@ tighten machine certification where humans keep removing or changing the same ki
 
 Caveats: history is append-only, so a verdict on a row whose span later moved (a re-audit after a nudge)
 still counts here even though the live mark was dropped. `--since` takes `Nd`, `Nh` or an ISO date; a bare
-number is rejected. The keymap, verdict lifecycle and bleep level are under Review station above.
+number is rejected. The keymap, verdict lifecycle and bleep level are in
+[the review page](content-filter-review-page.md#review-station).
 
 ## QA and current limitations
 

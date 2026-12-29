@@ -425,13 +425,13 @@ share page passes them on and does not know what the site is. A mapping's rules 
 
 What plays is the video's own content id; the share is metadata about how it got there.
 
-| Concept | Before | Now |
-|---|---|---|
-| A shared video | `share:s<12hex>` | `<provider>:<videoId>` (`youtube:qr0f6t2UbOo`), from `ISharedMediaSource.contentIdFor` |
-| A shared playlist | `share:pl-<8hex>` | `<provider>:list/<listId>` (`youtube:list/PL…`; from a video on, `youtube:list/PL…/<videoId>`), from `listContentIdFor` |
-| A playlist item | `share:pl-<id>:<i>` | `<provider>:<videoId>` |
-| Job id | the content id | internal: fetch progress and status only (`/share/jobs/<job>`) |
-| Newest wins, attach, stop, the intro, the swap | keyed by the content id | keyed by the screen session's `currentItem.share` |
+| Concept | Id |
+|---|---|
+| A shared video | `<provider>:<videoId>` (`youtube:qr0f6t2UbOo`), from `ISharedMediaSource.contentIdFor` |
+| A shared playlist | `<provider>:list/<listId>` (`youtube:list/PL…`; from a video on, `youtube:list/PL…/<videoId>`), from `listContentIdFor` |
+| A playlist item | `<provider>:<videoId>` |
+| Job id | internal: fetch progress and status only (`/share/jobs/<job>`) |
+| Newest wins, attach, stop, the intro, the swap | keyed by the screen session's `currentItem.share` |
 
 Only the source adapter names its service: the use case asks `contentIdFor(sourceId)` / `listContentIdFor(listId, { from })` and never formats `youtube:`. A source that answers `null` (one not moved over) keeps the legacy `share:` ids, which `ShareContentSource` still serves (and answers 404 for once the job is forgotten, as before).
 
@@ -520,9 +520,9 @@ A destination is an `IShareDestination` (`household/share/server/application/por
 
 Casting a video stays the share router's handlers (the first rung); the gateway takes everything they do not.
 
-**Loads for a different title are never merged.** `WakeAndLoadService.execute` folds a repeated tap (same `play`) into the load already running for a screen, but a load for a DIFFERENT title waits for it and then runs its own, and the NEWEST request wins: one that is no longer the latest when its turn comes is skipped (`{ ok: false, superseded: true }`, no load), so A, B, C ends on C without playing B, and A, B, A ends on A (a repeat of the running title folds in only while nothing different is queued behind it). With the old rule a newer share arriving while the screen was still waking was answered with the older share's result, and the screen played the superseded job. The share handler also ignores a load whose job a newer share superseded in the meantime (no stop: the newer share owns the screen).
+**Loads for a different title are never merged.** `WakeAndLoadService.execute` folds a repeated tap (same `play`) into the load already running for a screen, but a load for a DIFFERENT title waits for it and then runs its own, and the NEWEST request wins: one that is no longer the latest when its turn comes is skipped (`{ ok: false, superseded: true }`, no load), so A, B, C ends on C without playing B, and A, B, A ends on A (a repeat of the running title folds in only while nothing different is queued behind it). The share handler also ignores a load whose job a newer share superseded in the meantime (no stop: the newer share owns the screen).
 
-**Kiosks on an older bundle.** The share origin (`kind: 'share'`) is new to the screen's command validator; a screen that has not reloaded since the deploy rejects it. `WakeAndLoadService` keeps the receiver's real rejection as `steps.load.wsError` (it used to say only `ack-timeout`), and the handler reads that, only when the load as a whole failed (a rejection followed by a URL load that played is a success and is not retried), and only for a job that still owns the screen. It then sends the load once more with a routine origin named for the phone ("<name>'s phone"), which the old bundle understands and shows as a readable note. Reload the kiosks after a deploy that changes the contracts. A share leaves no play-ledger or play-log origin at all (it is ephemeral), so nothing records the share origin beyond the screen's own note.
+**Kiosks on an older bundle.** The share origin (`kind: 'share'`) is new to the screen's command validator; a screen that has not reloaded since the deploy rejects it. `WakeAndLoadService` keeps the receiver's real rejection as `steps.load.wsError`, and the handler reads that, only when the load as a whole failed (a rejection followed by a URL load that played is a success and is not retried), and only for a job that still owns the screen. It then sends the load once more with a routine origin named for the phone ("<name>'s phone"), which the old bundle understands and shows as a readable note. Reload the kiosks after a deploy that changes the contracts. A share leaves no play-ledger or play-log origin at all (it is ephemeral), so nothing records the share origin beyond the screen's own note.
 
 **Who started the load.** The share's load of a screen carries `origin: { kind: 'share', device: 'phone', name? }` (the sharer's display name from the household profile when the share came with a username), so the screen's own note reads "Shared from <name>'s phone" (or "Shared from a phone"), never "Replaced by Automation" (what a load nobody names becomes). The contracts accept `kind: 'share'` (`envelopes.mjs`, `sessionControls.mjs`; the note label is `noteLabel` in `screenSessionControls.js`).
 
@@ -735,8 +735,8 @@ case and the browser code see a `provider` string, which picks a logo and accent
 from the provenance config (`services`).
 
 Adding a source (another video site): write an `ISharedMediaSource` adapter and add
-it to `sources` in `media/media-library/server/composition/share.mjs` (and the host to the
-fetch service's `ALLOWED_HOSTS`). Adding a kind (a photo, a recipe page): register
+it to `SITES` in `media/media-library/server/composition/shareSources.mjs`, its address to
+`household/share/chromium/share/known-sites.js`, and its host to the fetch service's `ALLOWED_HOSTS`. Adding a kind (a photo, a recipe page): register
 another handler in app.mjs's share block.
 
 ## Logs
@@ -748,7 +748,7 @@ only), `share.video.accepted` (`jobId`, `provider`, `sourceId`, `target`),
 `share.video.fetch-attempt` (`fetcher`, `n`), `share.fetch.failed` /
 `share.fetch.unreachable` (`fetcher`, `reason`), `share.video.progress` (debug,
 every 25%), `share.video.ready`, `share.video.streaming` (`reason`),
-`share.video.previewed` (debug), `share.preview.timeout | failed` (`videoId`), `share.preview.unrouted` (debug; `host`, 100 characters at most), `share.preview.ytdlp-busy` (debug), `share.video.stalled`, `share.video.adopted`, `share.video.screen-loaded`,
+`share.video.previewed` (debug), `share.preview.timeout | failed` (`videoId`), `share.preview.not-castable` (debug; `host`, 100 characters at most), `share.preview.ytdlp-busy` (debug), `share.video.stalled`, `share.video.adopted`, `share.video.screen-loaded`,
 `share.video.failed` (`stage: fetch | screen`), `share.video.retried` (`jobId`, `newJobId`, `target`, `reused`), `share.video.reused` (`jobId`, `file`: a second share took the file on disk), `share.stream.resolve-failed` (`jobId`, `error`), `share.file-index.recorded | stale | write-failed | unreadable`, `share.temp.swept`; the `youtube:` source logs `stream.resolve.selected` with `strategy: 'local-file'` when it plays a fetched file. yt-dlp:
 `ytdlp.single.start | done | failed`. Screen: component `share-intro`,
 `share-intro.start | ready | streaming | failed | gone | released | abandon`; component `share-frame`:

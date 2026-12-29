@@ -1,7 +1,7 @@
 # Contributor map
 
 Most feature work belongs in `__app_modules/<category>/<app>/`. Each application owns the
-surfaces it needs: `server/`, `browser/`, `tools/cli/`, `portable/`, and `services/`.
+surfaces it needs: `server/`, `browser/`, `cli/`, `portable/`, and `services/`.
 Tests for that feature usually live beside its implementation.
 
 The [application index](../../../__app_modules/README.md) groups applications into
@@ -56,8 +56,6 @@ verifies those links.
 Follow the [API contract playbook](../../runbooks/api-contract-playbook.md) for
 adding, changing or retiring routes and other registered operations.
 
-The application-module cutover is complete. Its preparation harnesses,
-readiness inventories, and release-specific build switches have been retired.
 Reusable HTTP test transports live in `tests/_lib/memory-http/`.
 
 Personal data, authoring drafts, logs, coverage, and scratch captures stay out
