@@ -101,6 +101,22 @@ describe('FleetView Play… affordance', () => {
     expect(screen.queryByTestId('fleet-takeover-office-tv')).toBeNull();
   });
 
+  it('calls a screen with a book open On, and one whose read-along is paused Paused', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'paused' }];
+    fleet.entries = { 'office-tv': { snapshot: { state: 'paused' } } };
+    const open = duration => new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(), activities: [
+      { id: 'r', schema: 'reading.session', version: 1, label: 'Reading', primary: true, payload: { workId: 'k:1', title: 'A book' } },
+      { id: 'p', schema: 'media.playback', version: 1, label: 'Playback', payload: { state: 'paused', currentItem: { contentId: 'k:1', title: 'A book', duration } } },
+    ] }]]);
+    fleet.activities = open(undefined);
+    const view = renderFleet();
+    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('On');
+    view.unmount();
+    fleet.activities = open(600);
+    renderFleet();
+    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('Paused');
+  });
+
   it('calls a screen with a picture on it On, and one that only has an app open Idle', () => {
     fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'idle' }];
     fleet.entries = { 'office-tv': { snapshot: { state: 'idle' } } };
