@@ -1,0 +1,30 @@
+{
+  "schema": "hardware-manifest.v1",
+  "readAt": "2026-01-01T10:00:00.000Z",
+  "interfaces": {
+    "usb": { "state": "read", "items": [
+      { "key": "usb:1a2b:0001:22ee4f2310c0", "basis": "id", "type": "device", "name": "Webcam",
+        "connected": true, "place": "1-4.2", "functions": ["audio-input", "video-input"] },
+      { "key": "usb:1a2b:0002", "basis": "model", "type": "device", "name": "Keyboard",
+        "connected": true, "place": "1-4.3", "functions": ["keyboard"] },
+      { "key": "usb:1a2b:0003@1-4.1.1", "basis": "place", "type": "device", "name": "ANT+ receiver",
+        "connected": true, "place": "1-4.1.1", "functions": ["ant-receiver"] },
+      { "key": "usb:1a2b:0003@1-4.1.2", "basis": "place", "type": "device", "name": "ANT+ receiver",
+        "connected": true, "place": "1-4.1.2", "functions": ["ant-receiver"] },
+      { "key": "usb:1a2b:0004", "basis": "model", "type": "hub", "name": "USB hub",
+        "connected": true, "place": "1-4" }
+    ] },
+    "display": { "state": "read", "items": [
+      { "key": "display:ABC-0001:8f082ff42a86", "basis": "id", "type": "display", "name": "Monitor",
+        "connected": true, "place": "HDMI-A-1", "functions": ["audio-output", "display-output"] },
+      { "key": "display:DP-1", "basis": "place", "type": "display",
+        "connected": true, "place": "DP-1", "functions": ["display-output"] }
+    ] },
+    "bluetooth": { "state": "read", "items": [
+      { "key": "bluetooth:02:00:00:00:00:01", "basis": "id", "type": "device", "name": "Speaker",
+        "connected": false, "lastSeenAt": "2026-01-01T09:00:00.000Z", "functions": ["audio-output"] }
+    ] },
+    "wifi": { "state": "read", "items": [] },
+    "ethernet": { "state": "not_readable", "reason": "unsupported" }
+  }
+}
