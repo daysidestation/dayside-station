@@ -93,6 +93,30 @@ final class DeviceActivities {
         return primary == null ? "" : (stale ? "Last seen · " : "") + render(primary,false,0);
     }
 
+    /**
+     * What a device's card draws of the same activity: {title, picture, state, and how far it is}. Something timed gives
+     * {position, duration, rate} to move on from; anything else with a total gives {fraction, place} as they stand.
+     * Null when nothing is on, or what is known is old: the words of {@link #summary} are all there is then.
+     */
+    JSONObject card() throws Exception {
+        if (primary == null || stale) return null;
+        JSONObject out = new JSONObject(), p = primary.optJSONObject("payload"), step = ActivityProgress.of(primary);
+        JSONObject item = p == null ? null : p.optJSONObject("currentItem");
+        String picture = item == null ? "" : item.optString("thumbnail");
+        if (picture.isEmpty() && p != null) picture = p.optString("cover");
+        if (!picture.isEmpty()) out.put("picture",picture);
+        boolean plays = playback(primary);
+        if (plays) out.put("state",p.optString("state"));
+        double current = step == null ? Double.NaN : step.optDouble("current"), total = step == null ? Double.NaN : step.optDouble("total");
+        if (plays && current >= 0) {
+            out.put("position",current).put("rate",step.optDouble("rate",1));
+            if (total > 0) out.put("duration",total);
+        } else if (current >= 0 && total > 0) {
+            out.put("fraction",Math.min(1,step.optDouble("to",current)/total)).put("place",ActivityProgress.place(step));
+        }
+        return out.put("title",plays || out.has("fraction") ? title(primary,0) : summary());
+    }
+
     // Drop volatile measurements on the phone even if the next read stalls.
     long measurementsExpireAt(long now) {
         long expiry = Long.MAX_VALUE;

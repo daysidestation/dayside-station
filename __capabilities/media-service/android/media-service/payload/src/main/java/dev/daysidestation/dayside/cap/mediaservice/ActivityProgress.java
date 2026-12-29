@@ -28,7 +28,7 @@ final class ActivityProgress {
             return clock(current) + (p.has("total") ? " of " + clock(p.optDouble("total")) : "");
         }
         long from = (long) current, to = p.optLong("to", from);
-        String range = to > from ? from + "\u2013" + to : String.valueOf(from);
+        String range = place(p);
         String of = p.has("total") ? " of " + p.optLong("total") : "";
         if ("tasks".equals(unit) || "rings".equals(unit)) {
             boolean one = p.optLong("total", to) == 1;
@@ -37,6 +37,13 @@ final class ActivityProgress {
         String noun = "pages".equals(unit) ? "page" : "rounds".equals(unit) ? "round" : p.optString("noun");
         if (noun.isEmpty()) return range + of;
         return noun.substring(0, 1).toUpperCase(Locale.ROOT) + noun.substring(1) + (to > from ? "s " : " ") + range + of;
+    }
+
+    /** Only where it is, for a small space: "4\u20135", "0:32". */
+    static String place(JSONObject p) {
+        if ("seconds".equals(p.optString("unit"))) return clock(p.optDouble("current"));
+        long from = (long) p.optDouble("current"), to = p.optLong("to", from);
+        return to > from ? from + "\u2013" + to : String.valueOf(from);
     }
 
     /** "1:42", or "1:02:03" from an hour on. */

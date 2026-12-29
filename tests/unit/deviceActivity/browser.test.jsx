@@ -312,6 +312,34 @@ it('waits for reconnect after open refusal and replaces only the current item',a
   }
 });
 
+it.each([[true,200],[false,409]])('sets its clock again from every answer (ok: %s)',async (ok,status)=>{
+  vi.useFakeTimers();
+  const sent = [];
+  let behind = 0;
+  vi.stubGlobal('fetch',async (_url,{body})=>{
+    const request = JSON.parse(body);
+    sent.push({...request,at:Date.now() - behind});
+    const opening = request.action === 'open';
+    return {ok:opening || ok,status:opening?200:status,json:async()=>({lease:'test',serverTime:Date.now() - behind})};
+  });
+  const app = registerActivity({schema:'app.running',payload:{appId:'app'}});
+  const stop = publishActivities('tv');
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    behind = -4000; // Station's clock has moved on, as after a sleep.
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(5000);
+    const last = sent.filter(s=>s.action==='replace').at(-1);
+    expect(Math.abs(last.report.observedAt - last.at)).toBeLessThanOrEqual(1);
+  } finally {
+    app.dispose();
+    stop();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
 it.each([401,403,404,405])('stops replacing after HTTP %i until reconnect and samples again',async status=>{
   vi.useFakeTimers();
   const sent = [];

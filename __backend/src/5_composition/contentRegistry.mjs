@@ -41,7 +41,7 @@ export function createContentRegistry(config, deps = {}) {
   // Register `plex-live:` — Plex's free live TV channels (needs the Plex token).
   registerPlexLiveTvProvider({ registry, config, deps });
 
-  registerRemoteCatalogSources(registry, config, httpClient);
+  registerRemoteCatalogSources(registry, config, httpClient, { logger: deps.logger ?? null });
 
   registerArtCanvasSources({ registry, config, httpClient, app });
 

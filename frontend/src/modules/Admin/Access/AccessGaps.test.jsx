@@ -48,9 +48,9 @@ const bar = () => within(screen.getByRole('group', { name: 'Changes not yet publ
 
 it('shows a whole-app selection saved before patterns as the pattern it is now, its own and its parent’s', () => {
   role('reader');
-  const holds = () => within(screen.getByRole('group', { name: 'Holds' }));
+  const holds = () => within(screen.getByRole('group', { name: 'What it includes' }));
   expect(holds().getByText('school.* (read; ordinary only)').closest('li').textContent).toContain('including future matching actions');
-  expect(holds().getByText('1 permission by name')).toBeTruthy();
+  expect(holds().getByText('1 permission chosen one by one')).toBeTruthy();
   cleanup();
   const { container } = role('older-reader');
   expect(holds().getByText('school.* (read; ordinary only)').closest('li').textContent).toMatch(/including future matching actions.*from reader$/);
@@ -68,7 +68,7 @@ it('shows a role’s content limits with where each comes from, and that they hi
   expect(made.getByText(/saved with the role and hide nothing yet\. They apply once Enforce is on, and warnings do not look at them\./)).toBeTruthy();
   cleanup();
   role('tutor');
-  expect(part('Made of').getByText('None. People with the role are shown everything their permissions reach.')).toBeTruthy();
+  expect(part('Made of').getByText('None. People with this role see everything its actions reach.')).toBeTruthy();
   cleanup();
   // A built-in role has none, and a policy that cannot be read claims nothing about them.
   role('admin');
@@ -147,7 +147,7 @@ it('says before the server does that two parent roles disagree about a limit, un
 
 it('keeps what the role holds and its limits on the page in Off, with no Edit', () => {
   role('reader', { ...OFF, [POLICY]: policyInOff() });
-  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('school.* (read; ordinary only)')).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'What it includes' })).getByText('school.* (read; ordinary only)')).toBeTruthy();
   expect(part('Made of').getByText(/hide nothing yet/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   expect(respond).not.toHaveBeenCalled();
@@ -335,8 +335,8 @@ it('puts the picker first in Edit and the content limits under it: one line whil
   await edit();
   const limits = screen.getByRole('group', { name: 'Content limits' });
   // The picker comes before the limits on the page.
-  expect(screen.getByRole('group', { name: 'Holds' }).compareDocumentPosition(limits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(limits.textContent).toBe('Content limitsNone. People with the role are shown everything their permissions reach.Set limits');
+  expect(screen.getByRole('group', { name: 'What it includes' }).compareDocumentPosition(limits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(limits.textContent).toBe('Content limitsNone. People with this role see everything its actions reach.Set limits');
   expect(screen.queryByRole('textbox', { name: 'Highest rating' })).toBeNull();
   await click(within(limits).getByRole('button', { name: 'Set limits' }));
   expect(screen.getByRole('textbox', { name: 'Highest rating' })).toBeTruthy();

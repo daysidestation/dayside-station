@@ -9,7 +9,7 @@ import { TreeControls, TreeRows, useOpenRows } from './AccessTree.jsx';
 import { buildPermissionTree, openableKeys, wordsOf } from './treeShapes.js';
 import { useAccessRead } from './useAccessModel.js';
 import { pathOf, patternLabel } from './rolePatterns.js';
-import { ACTIONS, COMMON, KIND, LOG_NAME, ROLE_EDIT, ROLE_PAGE, TREE, WHO, capital, counted } from './words.js';
+import { ACTIONS, COMMON, LOG_NAME, ROLE_EDIT, ROLE_PAGE, TREE, WHO, capital, counted } from './words.js';
 
 const leafRows = node => (node.leaf ? [node.leaf] : (node.full ?? node).children.flatMap(leafRows));
 const leavesUnder = node => leafRows(node).map(row => row.id);
@@ -158,7 +158,7 @@ export function patternFuture(entry) {
   return narrowed ? ACTIONS.matchingLater : ROLE_EDIT.later;
 }
 
-export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = 'permissions', plain = false }) {
+export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = ACTIONS.actions, plain = false }) {
   // Only what a permission is called and where it stands is shown of it, which no save changes.
   const outline = useContext(RoleOutline);
   const read = useAccessRead(outline ? null : `${ACCESS_API}/permission-tree`, LOG_NAME.permissions, { follows: false });
@@ -267,7 +267,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     <TreeControls onOpenAll={() => openRows.openAll(keys)} onCloseAll={() => openRows.closeAll(keys)}
       summary={outline ? (words.length ? ACTIONS.listed(total) : null) : pick ? ROLE_EDIT.heldOf(ticked.size, total)
         : words.length ? WHO.match(total, rows.length, label)
-          : plain ? counted(rows.length, KIND.permission.one.toLowerCase()) : WHO.inGroups(rows.length, groups)} />
+          : plain ? counted(rows.length, ACTIONS.action.toLowerCase()) : WHO.inGroups(rows.length, groups)} />
     {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={TREE.filter(outline ? ACTIONS.actions : label)} placeholder={TREE.filter(outline ? ACTIONS.actions : label)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={query} onChange={event => setQuery(event.currentTarget.value)} />}
     {filteringPicker && total > 0 && <p className="access__row-note" id={filterNote} role="status">{ROLE_EDIT.clearBranchFilter}</p>}

@@ -52,7 +52,7 @@ export default function createLogRouter(config) {
       if (outcome.kind === 'invalid_scope') return res.status(400).json({ error: `Invalid scope. Must be one of: ${outcome.validScopes.join(', ')}` });
       res.json(outcome.value);
     } catch (err) {
-      logger.error('life.log.scope-error', { scope, error: err.message });
+      logger.error('life.log.scope-error', { scope: req.params.scope, error: err.message });
       sendInternalError(res, { error: err.message });
     }
   });
@@ -95,7 +95,7 @@ export default function createLogRouter(config) {
       }
       res.json(outcome.value);
     } catch (err) {
-      logger.error('life.log.day-error', { date, error: err.message });
+      logger.error('life.log.day-error', { date: req.params.date, error: err.message });
       sendInternalError(res, { error: err.message });
     }
   });

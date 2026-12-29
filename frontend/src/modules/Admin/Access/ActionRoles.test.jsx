@@ -205,13 +205,13 @@ it('keeps the saved definition separate from role-targeted grants including over
   expect(within(extra).queryByRole('link', { name: regular[0].id })).toBeNull();
   expect(new URL(saved.getByRole('link', { name: own.id }).href).searchParams.get('permission')).toBe(own.id);
   expect(saved.getByRole('button', { name: /^Station core/ }).parentElement.textContent).toContain('39');
-  expect(saved.queryByText('By name')).toBeNull();
+  expect(saved.queryByText('Actions chosen one by one')).toBeNull();
   expect(saved.queryByText('Named directly')).toBeNull();
   expect(saved.getByRole('button', { name: /^Station core/ }).parentElement.textContent).toContain('through its defaults');
   pick('role:member');
   const member = within(await screen.findByRole('region', { name: 'Gives 1 of 327 actions' }));
   expect(member.queryByRole('button', { name: /^Station core/ })).toBeNull();
-  expect(member.queryByText('By name')).toBeNull();
+  expect(member.queryByText('Actions chosen one by one')).toBeNull();
   expect(member.getByRole('link', { name: own.id })).toBeTruthy();
 });
 
@@ -491,7 +491,7 @@ it('preserves a built-in default under an overlapping grant in the role and the 
     : original(path));
   open('/role/owner');
   const saved = within(await screen.findByRole('region', { name: 'Gives 1 of 6 actions' }));
-  expect(saved.queryByText('By name')).toBeNull();
+  expect(saved.queryByText('Actions chosen one by one')).toBeNull();
   expect(saved.queryByText('Named directly')).toBeNull();
   expect(saved.getByText('through its defaults')).toBeTruthy();
   const link = saved.getByRole('link', { name: action });
@@ -514,7 +514,7 @@ it('keeps an unverified direct grant unknown when expansion evidence is missing'
   open('/role/tutor');
   const saved = within(await screen.findByRole('region', { name: 'Action count unavailable' }));
   expect(saved.getByRole('link', { name: action })).toBeTruthy();
-  expect(saved.queryByText('By name')).toBeNull();
+  expect(saved.queryByText('Actions chosen one by one')).toBeNull();
   expect(saved.queryByText('Named directly')).toBeNull();
   expect(saved.getByText('Source unknown')).toBeTruthy();
 });
@@ -549,7 +549,7 @@ it('shows only the matching patterns from the policy for overlapping reads and w
   const reason = id => screen.getByRole('link', { name: id }).closest('li').querySelector('.access-tree__through').textContent;
   expect(reason(writeAction)).toBe('through nfc.*');
   expect(reason(readAction)).toBe('through nfc.*, nfc.tags.* (read)');
-  expect(screen.queryByText('By name')).toBeNull();
+  expect(screen.queryByText('Actions chosen one by one')).toBeNull();
   expect(screen.queryByText('Named directly')).toBeNull();
   expect(read.mock.calls.filter(([url]) => url === api + '/catalog')).toHaveLength(0);
   fixture.tree.permissions[0].roles.push({ id: 'tutor', how: 'direct' });
@@ -592,7 +592,7 @@ it('describes the actions in the policy count separately from older grants and p
   fireEvent.click(link);
   const gives = within(await screen.findByRole('region', { name: 'Gives 2 of 6 actions' }));
   expect(gives.queryByText(/\d+ actions? by name/)).toBeNull();
-  expect(gives.queryByText('By name')).toBeNull();
+  expect(gives.queryByText('Actions chosen one by one')).toBeNull();
   expect(gives.queryByText('Named directly')).toBeNull();
   expect(gives.getByText('*', { selector: '.access-through__value .access__id' })).toBeTruthy();
   expect(gives.getByText(/a person’s own records/)).toBeTruthy();
@@ -721,7 +721,7 @@ function inheritedFutureFixture(pattern = { pattern: 'archive.*', effects: ['rea
 }
 
 function checkInheritedFuture(label = 'archive.* (read)', wording = 'including future matching actions') {
-  const holds = within(screen.getByRole('group', { name: 'Holds' }));
+  const holds = within(screen.getByRole('group', { name: 'What it includes' }));
   const row = holds.getByText(label).closest('li');
   expect(row.querySelector('.access-through__state').textContent).toBe(wording);
   expect(row.textContent).toContain('From Reader via Older reader. From Reader via Coach.');
@@ -1175,7 +1175,7 @@ it('counts a draft’s inherited and patterned actions once, including overlap w
   expect(screen.getByText('Gives 4 of 6 actions')).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'notes.mine' }).disabled).toBe(true);
   expect(screen.getByRole('checkbox', { name: 'notes.mine' }).closest('li').textContent).toContain('From Reader.');
-  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('nfc.*')).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'What it includes' })).getByText('nfc.*')).toBeTruthy();
   expect(screen.queryByText(/permissions held, of/)).toBeNull();
   expect(screen.queryByText('Covers today')).toBeNull();
 });
@@ -1272,7 +1272,7 @@ it('shows zero held under a future reads-only wildcard over a write-only branch'
   const row = branch.closest('.access-tree__row');
   expect(row.textContent).toContain('0 of 4');
   expect(row.textContent).toContain('nfc.tags.* (read), including future matching actions');
-  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('including future matching actions')).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'What it includes' })).getByText('including future matching actions')).toBeTruthy();
   expect(tick('nfc.tags.map').checked).toBe(false);
   await review();
   expect(sent('preview')).toEqual(tagPreview(['buttons.press'], [{ pattern: 'nfc.tags.*', effects: ['read'] }]));
@@ -1346,7 +1346,7 @@ it('explains how to assign a new role and how its ID stays fixed', async () => {
   open('/roles/new');
   const field = await name();
   expect(await screen.findByText('Gives 0 of 6 actions')).toBeTruthy();
-  expect(screen.queryByText('Holds')).toBeNull();
+  expect(screen.queryByText('What it includes')).toBeNull();
   expect(screen.queryByText('Covers today')).toBeNull();
   expect(screen.queryByText(/permissions held, of/)).toBeNull();
   expect(screen.getByText('Save the role, then assign it from a person’s page.')).toBeTruthy();

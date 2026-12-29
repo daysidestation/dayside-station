@@ -163,10 +163,11 @@ States:
 | Idle, ready, asleep | icon | none: the icon and the name sit centred at the same minimum height (56 dp row, 68 dp card) | none |
 | A status to say | icon | the status | none |
 | Playing / paused | thumbnail (icon when it has none) | the title | only with a real position and duration |
+| Something else on (a document, a game) | its picture (icon when it has none) | the title, never "paused" | only with a measure that has a total; its place ("104–105") trails the name |
 
 Data: screens and speakers send the same fleet session shape (home's `HubFleetBridge` maps a
 playback-hub lane into it), read on the phone through `ScreenSnapshot` (the picker) or the
-session answer (the Devices tab): `state` (idle, paused, playing), `position` in seconds,
+session answer: `state` (idle, paused, playing), `position` in seconds,
 `currentItem.duration` in seconds, `currentItem.title`, `currentItem.thumbnail` (the payload
 makes a home-relative one absolute) and `config.playbackRate`. The snapshot carries no
 sample time, so the phone stamps when it received it, and the position moves on from there
@@ -180,6 +181,9 @@ Rules:
 - A bar only with a real duration. A missing or zero duration, or a null position (an older
   hub), draws no bar rather than a made-up one; the title still shows.
 - The fraction is clamped to 0..1.
+- On the Devices tab, a device that reports activities takes its title, picture and progress from the
+  [activity](../devices/device-snapshot.md) alone (`DeviceActivities.card`). The session answer is older by up to 20 seconds,
+  so nothing of it is mixed in; it is used only for a device that reports none.
 - `sheet.frame` (PlayOn) logs each tile's height and whether it has its line and its bar
   (`tileFrames`: `<height>dp`, with `+line` and `+bar` when present), so both states can be measured on a device.
 

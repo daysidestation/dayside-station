@@ -156,7 +156,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
   return { registry, savedQueryService, sequenceStore, httpClient, mediaProgressMemory, app };
 }
 
-export function registerRemoteCatalogSources(registry, config, httpClient) {
+export function registerRemoteCatalogSources(registry, config, httpClient, { logger = null } = {}) {
   // Register Immich adapter if configured
   if (config.immich?.host && config.immich?.apiKey && httpClient) {
     registry.register(
@@ -211,7 +211,7 @@ export function registerRemoteCatalogSources(registry, config, httpClient) {
       }, {
         httpClient,
         readContents: issueContents ? (bookId) => issueContents.read(bookId) : undefined,
-        logger: deps.logger?.child?.({ module: 'komga-adapter' }) || deps.logger || console,
+        logger: logger?.child?.({ module: 'komga-adapter' }) || logger || console,
       }),
       { category: komgaManifest.capability, provider: komgaManifest.provider }
     );

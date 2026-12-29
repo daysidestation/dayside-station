@@ -1,7 +1,7 @@
 import React from 'react';
 import {
-  IconApps, IconBook, IconBrandYoutube, IconBroadcast, IconDeviceGamepad2, IconDeviceTv, IconFile,
-  IconFolder, IconHeadphones, IconLibrary, IconList, IconMicrophone, IconMovie, IconMusic,
+  IconApps, IconBook, IconBrandYoutube, IconBroadcast, IconDeviceGamepad2, IconDeviceTv, IconFile, IconFileText,
+  IconFolder, IconLibrary, IconList, IconMicrophone, IconMovie, IconMusic,
   IconPalette, IconPhoto, IconSearch, IconVideo, IconWorld,
 } from '@tabler/icons-react';
 import { sourceRootPresentation } from "../search/resultPresentation.js";
@@ -11,7 +11,7 @@ import { sourceRootPresentation } from "../search/resultPresentation.js";
 const SOURCE_ICONS = {
   files: IconFolder, plex: IconMovie, 'plex-live': IconDeviceTv, 'local-content': IconLibrary,
   list: IconList, query: IconSearch, freshvideo: IconVideo, stream: IconBroadcast, url: IconWorld,
-  youtube: IconBrandYoutube, immich: IconPhoto, familyphotos: IconPhoto, abs: IconHeadphones, 'canvas-filesystem': IconPalette,
+  youtube: IconBrandYoutube, immich: IconPhoto, familyphotos: IconPhoto, abs: IconBook, komga: IconFileText, 'canvas-filesystem': IconPalette,
   singalong: IconMicrophone, readalong: IconBook, app: IconApps, retroarch: IconDeviceGamepad2, art: IconPalette,
 };
 

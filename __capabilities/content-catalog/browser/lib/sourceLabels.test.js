@@ -4,7 +4,7 @@ import { SOURCE_LABELS, sourceLabel, sourceLabelList } from "./sourceLabels.js";
 describe('sourceLabel', () => {
   it('maps every known source id to a friendly label', () => {
     expect(sourceLabel('plex')).toBe('Movies & TV');
-    expect(sourceLabel('abs')).toBe('Audiobooks');
+    expect(sourceLabel('abs')).toBe('Books');
     expect(sourceLabel('singalong')).toBe('Sing-along');
     expect(sourceLabel('files')).toBe('Local files');
     expect(sourceLabel('freshvideo')).toBe('Fresh videos');
@@ -51,6 +51,6 @@ describe('sourceLabelList', () => {
   });
 
   it('preserves order and skips empties', () => {
-    expect(sourceLabelList(['abs', null, 'plex'])).toEqual(['Audiobooks', 'Movies & TV']);
+    expect(sourceLabelList(['abs', null, 'plex'])).toEqual(['Books', 'Movies & TV']);
   });
 });

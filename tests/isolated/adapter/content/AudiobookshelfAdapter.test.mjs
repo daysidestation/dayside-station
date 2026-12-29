@@ -662,6 +662,20 @@ describe('AudiobookshelfAdapter', () => {
       expect((await build().getItem('abs:a')).mediaType).toBe('audio');
     });
 
+    test('come up beside the audiobooks when a search finds more of those than it shows', async () => {
+      const sound = Array.from({ length: 30 }, (_, n) => row(`a-${n}`, { numAudioFiles: 1 }));
+      const text = Array.from({ length: 30 }, (_, n) => row(`e-${n}`, { ebookFormat: 'epub' }));
+      mockHttpClient.get.mockImplementation(async (address) => {
+        if (address.includes('/search')) {
+          const rows = address.includes('/lib-a/') ? sound : text;
+          return { data: { book: rows.map((libraryItem) => ({ libraryItem })), authors: [] } };
+        }
+        return { data: { libraries: [{ id: 'lib-a', name: 'Audiobooks' }, { id: 'lib-e', name: 'Books' }], results: [], total: 0 } };
+      });
+      const { items } = await build().search({ text: 'history', take: 6 });
+      expect(items.map((item) => item.id)).toEqual(['abs:a-0', 'abs:e-0', 'abs:a-1', 'abs:e-1', 'abs:a-2', 'abs:e-2']);
+    });
+
     test('a library lists every book and knows which are ebooks', async () => {
       const rows = Array.from({ length: 1001 }, (_, n) => row(`e-${n}`, n === 0 ? { ebookFormat: 'pdf', numAudioFiles: 3 } : { ebookFormat: 'epub' }));
       mockHttpClient.get.mockImplementation(async (address) => {

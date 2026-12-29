@@ -69,7 +69,8 @@ import { prefetchBrowse } from "./prefetchBrowse.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
-import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
+import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isReadingSource, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
+import { readingOf } from "../lib/reading.js";
 import { rowHoldProps } from "./rowHold.js";
 import { useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
 import { browseListUrl } from "./browsePath.js";
@@ -265,6 +266,8 @@ export function BrowseView({
   };
   const rowLabelsFor = (row, from) => {
     const shared = rowExtrasFor(row);
+    // Something to read has no ▶: the row opens it.
+    if (readingOf(row)) return { read: true, playOn: 'Read on…', menu: shared?.menu ?? null, onMenuMore: shared?.onMenuMore ?? null, playingOn: shared?.playingOn ?? null };
     const { short, sentence } = labelsFor(row);
     const where = destinationFor(row);
     const elsewhere = where.targetIds.length > 0;
@@ -323,7 +326,7 @@ export function BrowseView({
   const tappedSource = sourceSegment && sourceOf(containerItem) === sourceSegment ? containerItem : null;
   const rootRows = useShelfRows(sourceSegment && !tappedSource ? browseListUrl('', { take: 50 }) : null);
   const sourceItem = useMemo(() => {
-    if (!sourceSegment) return null;
+    if (!sourceSegment || isPagesOnly(sourceSegment)) return null;
     const row = tappedSource ?? (rootRows.items ?? []).find((item) => sourceOf(item) === sourceSegment);
     return row ? { ...row, id: `${sourceSegment}:`, itemType: 'container', title: sourceRootPresentation(row).title } : null;
   }, [sourceSegment, tappedSource, rootRows.items]);
@@ -452,7 +455,7 @@ export function BrowseView({
   const openContainer = (row, id) => {
     pushFromBrowse('browse', {
       path: String(id).replace(':', '/'),
-      label: row.title ?? id,
+      label: sourceOf(row) ? sourceRootPresentation(row).title : row.title ?? id,
       modifiers,
       containerItem: { ...row, id },
       breadcrumbs: [...trail, { path, label: crumbLabel, containerItem }],
@@ -773,8 +776,11 @@ export function BrowseView({
           // The featured source's row keeps its place whatever its page turns
           // out to hold: its libraries by kind, or (not libraries) nothing under it.
           const featured = !!featuredRow;
-          const rest = items.filter((row) => !(featured && row === featuredRow));
-          const empty = rest.filter((row) => isEmptyShelf(summaries[String(row.id ?? row.itemId)]));
+          const isEmpty = (row) => isEmptyShelf(summaries[String(row.id ?? row.itemId)]);
+          // Beside a featured source's libraries, the books and magazines have a band of their own.
+          const reading = featured ? items.filter((row) => isReadingSource(row) && !isEmpty(row)) : [];
+          const rest = items.filter((row) => !(featured && row === featuredRow) && !reading.includes(row));
+          const empty = rest.filter(isEmpty);
           const held = rest.filter((row) => !empty.includes(row));
           // The other sources as a table: their own page, or the root of a household with no featured source.
           const sources = rest.length > 0 && (
@@ -793,7 +799,7 @@ export function BrowseView({
                     tag: 'div',
                     summary: featuredLibraries ? { total: featuredShelf.total, folders: true, samples: [] } : undefined,
                   })}
-                  {featuredLibraries && <LibraryGroups groups={groupLibraries(featuredLibraries)} renderRow={renderRow} />}
+                  {featuredLibraries && <LibraryGroups groups={[...groupLibraries(featuredLibraries), ...groupSources(reading)]} renderRow={renderRow} />}
                   {!featuredLibraries && !featuredShelf.settled && (
                     <Stack gap="xs">{[0, 1, 2].map((i) => <Skeleton key={i} height={44} radius="sm" />)}</Stack>
                   )}

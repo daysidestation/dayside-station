@@ -112,6 +112,7 @@
   th, td { padding: 8px 28px 8px 0; text-align: left; vertical-align: baseline; font-weight: 400; }
   th:last-child, td:last-child { padding-right: 0; }
   thead th { padding: 0 28px 6px 0; color: var(--ds-text-low); font-size: 0.8125rem; border-bottom: 1px solid var(--ds-border); white-space: nowrap; }
+  thead td { border-bottom: 1px solid var(--ds-border); }
   tbody tr { border-bottom: 1px solid color-mix(in srgb, var(--ds-border) 55%, transparent); }
   tbody tr:hover { background: color-mix(in srgb, var(--ds-text-high) 3%, transparent); }
   tbody th { white-space: nowrap; }
@@ -422,4 +423,35 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-map .access--entity, .access-map .access--index {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+// On a phone the list is the page: what the kind means and its totals, which the rows already say, need the room beside it.
+@container (max-width: 560px) { .access-about :is(.access-about__means, .access-about__states) { display: none; } }
+// There the names in a run stand apart to be tapped, so the gap separates them.
+@container (max-width: 760px) { .access-about__sep { display: none; } }
+
+// People on a phone: the name, and under it what sets this person apart. The whole row opens the person, where Edit is.
+// That everybody can sign in is not said seven times, and what wants attention is on the row it is about.
+@container (max-width: 560px) {
+  .access .access-index.access-index--person {
+    display: block;
+    tbody { display: block; }
+    tbody tr {
+      position: relative; display: flex; flex-wrap: wrap; gap: 1px 0; min-height: 58px; align-content: center; padding: 9px 28px 9px 0;
+      &::after {
+        content: ''; position: absolute; right: 4px; top: calc(50% - 4px); width: 7px; height: 7px;
+        border: solid var(--ds-text-low); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
+      }
+    }
+    tbody :is(th, td) { display: block; width: auto; max-width: none; padding: 0; text-align: left; white-space: normal; }
+    tbody th { flex: 1 0 100%; font-size: 1rem; }
+    tbody th a { position: static; &::after { inset: 0; } }
+    tbody td:is(.access-index__blank, .access-index__quiet, .access-index__edit) { display: none; }
+    tbody td:not(.access-index__blank, .access-index__quiet, .access-index__edit) ~ td:not(.access-index__blank, .access-index__quiet, .access-index__edit)::before {
+      content: '\00b7'; margin: 0 6px; color: var(--ds-text-low);
+    }
+    tbody td.access-index__number { color: var(--ds-text-mid); a { display: none; } &::after { content: attr(aria-label); } }
+  }
+  .access-about--person :is(h2, .access-about__needs) { display: none; }
+  .access-about--person .access-about__made { margin-top: 0; }
 }

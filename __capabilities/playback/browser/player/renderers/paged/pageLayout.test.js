@@ -1,4 +1,4 @@
-import { columnsFor, groupPages, groupOf, aspectOf, drawnSizes } from './pageLayout.js';
+import { columnsFor, groupPages, groupOf, aspectOf, drawnSizes, nearbyPages } from './pageLayout.js';
 
 const pages = (n, wide = []) => Array.from({ length: n }, (_, i) =>
   ({ index: i + 1, width: wide.includes(i + 1) ? 4269 : 3200, height: wide.includes(i + 1) ? 3200 : 4810 }));
@@ -53,4 +53,16 @@ describe('drawnSizes', () => {
     expect(aspectOf({ width: 3200, height: 6400 })).toBe(0.5);
     expect(aspectOf({})).toBe(0.7);
   });
+});
+
+describe('nearbyPages', () => {
+  const pages = count => Array.from({ length: count }, (_, i) => ({ index: i + 1, thumbnail: `/api/v1/t/${i + 1}` }));
+  const around = (count, open) => nearbyPages(pages(count), open).map(row => row.page);
+  it('keeps two pages before the open one and never runs past either end', () => {
+    expect(around(128, 98)).toEqual([96, 97, 98, 99, 100, 101, 102, 103]);
+    expect(around(128, 1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(around(128, 128)).toEqual([121, 122, 123, 124, 125, 126, 127, 128]);
+    expect(around(3, 2)).toEqual([1, 2, 3]);
+  });
+  it('leaves out a page without a picture', () => { expect(nearbyPages([{ index: 1 }], 1)).toEqual([]); });
 });

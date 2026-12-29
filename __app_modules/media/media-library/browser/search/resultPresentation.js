@@ -199,7 +199,8 @@ export function resultSubtitle(row, { context: withContext = true } = {}) {
   if (typeof childCount === 'number' && childCount > 0 && noun) {
     parts.push(`${childCount} ${childCount === 1 ? noun : nouns}`);
   } else {
-    const duration = formatDuration(row?.duration);
+    // Something to read counts pages there, not seconds.
+    const duration = row?.mediaType === 'document' ? null : formatDuration(row?.duration);
     if (duration) parts.push(duration);
   }
 

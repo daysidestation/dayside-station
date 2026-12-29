@@ -176,7 +176,7 @@ public class PhoneHomeActivity extends Activity {
         timer.removeCallbacks(playingPoll);
         ++activityRead;
         if (activityDialog != null) activityDialog.dismiss();
-        showActivities(new JSONObject(),legacyPlaying);
+        showActivities(null,null,legacyPlaying);
         dev.daysidestation.dayside.shellkit.LiveDownloads.unlisten(liveRedraw);
         super.onStop();
     }
@@ -2773,6 +2773,8 @@ public class PhoneHomeActivity extends Activity {
             if (index == PANE_OTHER) refreshOther();
             if (index == PANE_SPEAKERS) refreshIntake();
         });
+        // What is on now, not what was at the last ask (up to 30 s ago); once shown it goes on every 5 s.
+        timer.post(playingPoll);
         return tabs;
     }
 
@@ -3058,14 +3060,19 @@ public class PhoneHomeActivity extends Activity {
 
     private static final long PLAYING_POLL_MS = 30_000;
     private JSONObject activityLabels = new JSONObject();
+    /** The same activities as the cards draw them, and when they came. */
+    private JSONObject activityCards = new JSONObject();
+    private long activityAt;
     private int activityRead;
     private android.app.AlertDialog activityDialog;
     private String expandedDevice;
     private java.util.List<String> legacyPlaying = new java.util.ArrayList<>();
 
-    private void showActivities(JSONObject labels, java.util.List<String> ids) {
+    private void showActivities(JSONObject labels, JSONObject cards, java.util.List<String> ids) {
         boolean hadLabels = activityLabels.length() > 0;
         activityLabels = labels == null ? new JSONObject() : labels;
+        activityCards = cards == null ? new JSONObject() : cards;
+        activityAt = android.os.SystemClock.elapsedRealtime();
         if (activityDialog != null && !activityLabels.has(expandedDevice)) activityDialog.dismiss();
         legacyPlaying = ids;
         java.util.List<String> visible = new java.util.ArrayList<>(ids);
@@ -3133,9 +3140,9 @@ public class PhoneHomeActivity extends Activity {
                     java.util.List<String> ids = PlayingCount.ids(reply.optJSONArray("devices"), listed);
                     playingCount = ids.size();
                     if (nav != null) nav.badge(HomeSections.DEVICES, playingCount, "playing");
-                    showActivities(reply.optJSONObject("activities"),ids);
+                    showActivities(reply.optJSONObject("activities"),reply.optJSONObject("cards"),ids);
                 }, failure -> {
-                    if (read == activityRead) showActivities(null,legacyPlaying);
+                    if (read == activityRead) showActivities(null,null,legacyPlaying);
                 });
             }
             timer.postDelayed(this, devicesView != null && devicesView.isShown() ? 5000 : PLAYING_POLL_MS);
@@ -3349,8 +3356,8 @@ public class PhoneHomeActivity extends Activity {
         }
 
         void show(JSONObject reply) {
-            root.bind(card.render(reply,activityLabels.optString(id,""),legacyPlaying.contains(id),
-                    android.os.SystemClock.elapsedRealtime()));
+            root.bind(card.render(reply,activityLabels.optString(id,""),activityCards.optJSONObject(id),
+                    activityLabels.has(id) ? activityAt : android.os.SystemClock.elapsedRealtime()));
             now = card.state;
             root.setAlpha(!card.usesActivity && now.dimmed() ? 0.5f : 1f);
             if (reply != null) {

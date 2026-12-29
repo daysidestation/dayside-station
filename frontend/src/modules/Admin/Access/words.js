@@ -48,12 +48,12 @@ export const areaLevel = act => (act ? AREA_LEVEL.use : AREA_LEVEL.look);
 
 /** The other fixed words. */
 export const WORD = {
-  callList: 'Call list', notCovered: 'Not covered', oldChecks: 'the old checks',
-  inForce: 'in force today',
+  callList: 'Call list', notCovered: 'Not covered',
+  inForce: 'in use today',
   setInCode: 'Set in code', comesWithPlace: 'from their place in the household',
 };
 /** What a role or setting in the saved policy does now, while the older checks still answer. Where the mode is not known, only what is sure. */
-export const savedNow = mode => [{ warn: 'Warnings count it now.', off: 'It is not used while the station is in Off.' }[mode], 'It is enforced only when Enforce is on.'].filter(Boolean).join(' ');
+export const savedNow = mode => ({ warn: 'Warn only logs what this would refuse.', off: 'This is not used while the station is in Off.' }[mode] ?? 'This refuses nothing until Enforce is on.');
 
 /**
  * What a warning is, by what would stop it: the four classes the Warnings page
@@ -186,7 +186,7 @@ export const TREE = {
   giveNone: 'No role can be given this: it is kept for the owner, the administrators or the system.',
   giveParts: 'A role is given one part at a time. Open a part to give it.',
   noPermission: 'no permission',
-  figure: { permissions: count => (count === 1 ? 'permission' : 'permissions') },
+  figure: { permissions: count => (count === 1 ? 'action' : 'actions') },
 };
 
 /** The System and test page: what runs without a person. */
@@ -209,11 +209,11 @@ export const PERSON = {
   // What Edit changes, against what answers today. Said once, at the top of Edit.
   // The mode is explained in one place, the Overview, which the bar's mode opens: here it is a link.
   editNote: decidedBy => (decidedBy === 'policy' ? 'Edit changes the access policy. A change is in force as soon as it is published.'
-    : decidedBy === 'profile' ? 'Edit changes the saved policy, which is not in force for this person yet.'
-      : 'It could not be read which rules answer for this person today. Edit changes the saved policy.'),
+    : decidedBy === 'profile' ? 'Changes are saved, but do not decide this person’s access yet.'
+      : 'It could not be read what decides this person’s access today. Changes are saved for later.'),
   modeLink: 'What the mode means',
   // The server did not say which rules answer today, so the page claims neither.
-  savedOnly: comes => `In the saved policy: ${comes}`,
+  savedOnly: comes => `Set to use ${comes}`,
   ownOnly: 'their own records only',
   fromParent: 'from its parent role',
   byPattern: 'by',
@@ -226,8 +226,8 @@ export const PERSON = {
   unreadRules: 'It could not be read which rules answer for this person today.',
   // The rows of "Gets access through".
   place: 'Place', personal: 'Personal', profileRoles: 'Profile roles',
-  profileUnread: 'the profile could not be read', readByOld: `read by ${WORD.oldChecks};`, editedOnMembers: 'edited on the Members page',
-  through: { assignment: 'given in the access policy', idle: 'given in the access policy, and not in force: this person cannot use it as things stand' },
+  profileUnread: 'the profile could not be read', readByOld: 'from their profile;', editedOnMembers: 'change them on the Members page',
+  through: { assignment: 'given to them here', idle: 'given to them here, but this person cannot use it as things stand' },
   throughRole: 'through role', throughARole: 'through a role', throughGroup: 'through the group',
   onlyOn: resource => `only on ${resource.type} ${resource.id}`,
   access: { allowed: 'Allowed', conditional: 'Allowed when signed in', denied: 'Not allowed', unavailable: 'Not available to them' },
@@ -242,20 +242,20 @@ export const PERSON = {
     self: 'This is the sign-in you are using. An administrator cannot give themself a role; another administrator can.',
   },
   roleToGive: 'Role to give', giveRole: 'Give a role', noOtherRole: 'No other role to give',
-  roleEmpty: name => `${name} (gives no permission yet)`, roleBound: name => `${name} (bound to one machine)`,
+  roleEmpty: name => `${name} (gives no action yet)`, roleBound: name => `${name} (bound to one machine)`,
   boundNote: 'A role with a permission bound to one machine cannot be given yet.',
   removeRole: id => `Remove role ${id}`, leaveGroup: 'Leave group', leaveGroupFor: (group, role) => `Leave group ${group}, which gives role ${role}`,
   setting: { inherit: 'Follow roles', allow: 'Allow', deny: 'Deny' },
   settingFor: permission => `Personal setting for ${permission}`,
   giveSetting: 'Give a personal setting',
-  canTake: count => `${count.toLocaleString()} permissions can take one; all follow this person’s roles`,
+  canTake: count => `${count.toLocaleString()} actions can take one; all follow this person’s roles`,
   settingLimits: 'A personal allow or deny can be set only for another adult who can sign in, and only for the money permissions that are plain reads.',
 };
 
 /** The role editor. */
 export const ROLE_EDIT = {
   duplicate: 'Duplicate', limits: 'Content limits', setLimits: 'Set limits',
-  noLimits: 'None. People with the role are shown everything their permissions reach.',
+  noLimits: 'None. People with this role see everything its actions reach.',
   disagree: about => `The parent roles disagree about ${about.join(' and ')}. Set ${about.length > 1 ? 'them' : 'it'} under Content limits, or change the parent roles. The server refuses the role as it stands.`,
   dropped: count => `This role was changed somewhere else while Edit was open, so ${count === 1 ? 'the 1 change' : `the ${count} changes`} not yet reviewed ${count === 1 ? 'was' : 'were'} dropped. The page shows the role as it is now: make the changes again.`,
   kept: 'The policy was published while Edit was open. The changes not yet reviewed are still here.',
@@ -270,12 +270,12 @@ export const ROLE_EDIT = {
   name: 'Name', idWillBe: 'Its ID will be', idStays: ' and never changes.', idFromName: 'The ID is made from the name.',
   parents: 'Parent roles', parentsJob: 'The role also gets everything these roles give.',
   // What the role holds, and the picker.
-  holds: 'Holds', later: 'and whatever is added under it later', onePermission: 'that one permission',
+  holds: 'What it includes', later: 'and whatever is added under it later', onePermission: 'that one permission',
   stuck: count => `${count === 1 ? 'One permission named here can' : `${count.toLocaleString()} permissions named here can`} no longer be named in a role:`,
   removeStuck: count => (count === 1 ? 'Remove it' : 'Remove them'),
   nothingYet: 'Nothing yet. Tick a group, a row under it or one permission below.',
   readsOnly: 'Reads only', readsOnlyFor: pattern => `Reads only, for ${pattern}`, stopHolding: label => `Stop holding ${label}`,
-  byName: count => `${counted(count, 'permission')} by name`, nothingLater: 'nothing is added later',
+  byName: count => `${counted(count, 'permission')} chosen one by one`, nothingLater: 'new actions are not added',
   coversToday: 'Covers today',
   coversJob: 'A tick holds everything under that row, and whatever is declared there later. A permission with no box is held only that way.',
   clearBranchFilter: 'Clear the filter to change a whole branch.',
@@ -569,9 +569,9 @@ export const REVIEW = {
   parents: (now, was) => `Parent roles: ${now.length ? now.join(', ') : COMMON.none} (was ${was.length ? was.join(', ') : COMMON.none}).`,
   itGains: 'It gains', itLoses: 'It loses',
   changeGroup: id => `Change the group ${id}.`, adds: ids => `Adds ${ids.join(', ')}.`, removes: ids => `Removes ${ids.join(', ')}.`,
-  personal: (effect, person) => (effect === 'allow' ? `Allow ${person} this permission personally, ${PERSON.whateverRoles}.`
-    : effect === 'deny' ? `Deny ${person} this permission personally, ${PERSON.whateverRoles}.`
-      : `Remove the personal setting ${person} has on this permission. Their roles decide it again.`),
+  personal: (effect, person) => (effect === 'allow' ? `Allow ${person} this action personally, ${PERSON.whateverRoles}.`
+    : effect === 'deny' ? `Deny ${person} this action personally, ${PERSON.whateverRoles}.`
+      : `Remove the personal setting ${person} has on this action. Their roles decide it again.`),
   // Who it changes for.
   gains: 'gains', loses: 'loses',
   inApps: (count, apps) => `${counted(count, 'permission')} in ${apps}`, appCount: (app, count) => `${app} (${count})`,
@@ -647,7 +647,7 @@ export const PLACE_EDIT = {
   ],
   who: (person, outgoing = null) => `${outgoing ? `${person} and ${outgoing}` : person}. Nobody else’s place changes.`,
   whenHandover: 'Nothing is changed until you confirm on the next step.',
-  whenPublished: 'At once: publishing changes the person’s profile, which is what is in force today, and records it in the History.',
+  whenPublished: 'At once: publishing changes the person’s profile, which is what is in use today, and records it in the History.',
   confirmTitle: person => `Make ${person} the owner?`,
   confirmWhat: person => `You cannot take this back yourself. Only ${person} can hand the ownership on again, and ${person} can make you a member.`,
   confirmWhen: 'At once. Both are signed out everywhere.',
@@ -756,7 +756,7 @@ export const WHO = {
   // A list of permissions as a tree.
   through: way => `through ${way}`,
   // The top rows of the tree are groups, as on the Permissions page: the same word for the same row.
-  inGroups: (count, groups) => `${counted(count, 'permission')} in ${counted(groups, 'group')}`,
+  inGroups: (count, groups) => `${counted(count, 'action')} in ${counted(groups, 'group')}`,
   match: (count, of, what) => `${count.toLocaleString()} of ${of.toLocaleString()} ${what} match`,
   undeclared: 'Not in the action list:',
 };
@@ -909,7 +909,7 @@ export const ROLE_PAGE = {
   givesNothing: 'Gives nothing: it holds no pattern and names no permission.',
   // Made of.
   builtInJob: 'Built in. Nothing is stored for it: it is worked out from each person’s place in the household.',
-  alsoGives: 'it also gives what they give', limit: 'Content limit',
+  alsoGives: 'this role gives everything they give, too', limit: 'Content limit',
   group: 'Given to group', emptyGroup: 'nobody is in this group', takeFromGroup: id => `Take the role from group ${id}`,
   retire: 'Retire this role',
   // Gives: what it holds, and why each permission it covers is there.
@@ -930,8 +930,8 @@ const EMPTY_CALL_LIST = 'Its call list is empty';
 export const PRINCIPAL = {
   listed: { apps: 'apps', routes: 'routes', lines: 'lines', topics: 'topics' },
   person: {
-    comes: (count, through) => `${counted(count, 'permission')}${through.length ? `, through ${andList(through)}` : ''}.`,
-    canUse: comes => `Can use ${comes}`, saved: (comes, mode) => `The saved policy gives ${comes} ${savedNow(mode)}`,
+    comes: (count, through) => `${counted(count, 'action')}${through.length ? `, through ${andList(through)}` : ''}.`,
+    canUse: comes => `Can use ${comes}`, saved: (comes, mode) => `Set to use ${comes} ${savedNow(mode)}`,
     noAccount: 'No account. This person can sign in nowhere, so they can use nothing.',
     nothing: 'Can use nothing: no role or personal setting gives a permission.',
     aSetting: 'a personal setting', group: id => `group ${id}`,
@@ -995,7 +995,7 @@ export const ACTIONS = {
   copy: name => name + ' copy',
   gives: (count, total) => count == null ? 'Action count unavailable' : `Gives ${count.toLocaleString()} of ${total.toLocaleString()} actions`,
   listed: count => counted(count, 'action') + ' listed',
-  byName: 'By name', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
+  byName: 'Actions chosen one by one', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
   why: 'Why this role gives each action',
   otherGrants: 'Separate grants outside this role’s definition', matchingLater: 'including future matching actions',
   roleCounts: 'Role counts include separate grants.',
@@ -1076,4 +1076,6 @@ export const ACTIONS = {
   pageName: (name, last) => name + (last === '*' ? ' pages' : last?.startsWith(':') ? ' details' : ''),
   onScreen: name => name + ' on a screen',
   filterFor: (label, value) => label + ' ' + value,
+  // The roles that give every action of a group are said once, together.
+  allFor: (names, total) => names.join(', ') + (total === 1 ? ' 1 of 1' : ' all ' + total.toLocaleString()),
 };

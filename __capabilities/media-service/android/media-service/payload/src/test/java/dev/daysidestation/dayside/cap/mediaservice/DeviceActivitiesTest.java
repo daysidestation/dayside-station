@@ -15,6 +15,36 @@ public class DeviceActivitiesTest {
         return new JSONObject(new String(Files.readAllBytes(f.toPath()))).getJSONObject("activities").getJSONObject(schema).getJSONObject("valid");
     }
 
+    private static JSONObject card(JSONObject row) throws Exception {
+        return DeviceActivities.read(new JSONObject().put("version",1).put("activities",new JSONArray().put(row.put("primary",true)))).card();
+    }
+
+    @Test public void aCardTakesItsPictureAndProgressFromTheActivityWhateverIsOn() throws Exception {
+        JSONObject reading = entry("reading.session");
+        reading.getJSONObject("payload").put("title","August 2010").put("cover","/api/v1/proxy/komga/cover");
+        reading.put("progress",new JSONArray().put(new JSONObject().put("key","page").put("kind","pages").put("unit","pages")
+                .put("direction","up").put("current",104).put("to",105).put("total",128).put("rate",0).put("advancing",false)));
+        JSONObject doc = card(reading);
+        assertEquals("August 2010",doc.getString("title"));
+        assertEquals("/api/v1/proxy/komga/cover",doc.getString("picture"));
+        assertEquals("104\u2013105",doc.getString("place"));
+        assertEquals(105/128.0,doc.getDouble("fraction"),1e-6);
+        assertFalse("a document neither plays nor pauses",doc.has("state"));
+
+        JSONObject playing = entry("media.playback");
+        playing.getJSONObject("payload").put("state","playing").getJSONObject("currentItem").put("title","Flows").put("thumbnail","/api/v1/art");
+        playing.put("progress",new JSONArray().put(new JSONObject().put("key","playback").put("kind","elapsed").put("unit","seconds")
+                .put("direction","up").put("current",13).put("total",100).put("rate",1.5).put("advancing",true)));
+        JSONObject song = card(playing);
+        assertEquals("Flows",song.getString("title"));
+        assertEquals("/api/v1/art",song.getString("picture"));
+        assertEquals("playing",song.getString("state"));
+        assertEquals(13,song.getDouble("position"),0);
+        assertEquals(100,song.getDouble("duration"),0);
+        assertEquals(1.5,song.getDouble("rate"),0);
+        assertFalse(song.has("fraction"));
+    }
+
     @Test public void sharedReaderCases() throws Exception {
         File file = new File("../../../../../shared/contracts/device-activity/reader-cases.json");
         JSONArray cases = new JSONArray(new String(Files.readAllBytes(file.toPath())));

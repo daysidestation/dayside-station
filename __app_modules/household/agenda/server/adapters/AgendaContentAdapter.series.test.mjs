@@ -113,6 +113,10 @@ beforeEach(() => {
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); sequenceSource = null; });
 
 describe('a series on screens', () => {
+  it('answers its own top level with an empty list, not an error', async () => {
+    for (const top of ['', 'agenda:']) expect(await list(top)).toMatchObject({ id: 'agenda:', itemType: 'container', items: [] });
+  });
+
   it('offers tonight on the meeting evening, computed on read with nothing written', async () => {
     install();
     const menu = await list('agenda:midweek');

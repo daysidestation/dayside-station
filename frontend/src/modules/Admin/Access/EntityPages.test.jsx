@@ -148,10 +148,10 @@ it('shows a role by what it is made of, what it holds and what that covers today
   expect(within(screen.getByRole('region', { name: 'Made of' })).getByRole('link', { name: 'member' }).getAttribute('href')).toBe(linkTo({ kind: 'role', id: 'member' }));
   // "Holds" comes before "Covers today": what the role is given, then what that comes to.
   const gives = screen.getByRole('region', { name: 'Gives' });
-  expect([...gives.querySelectorAll('h3')].map(heading => heading.firstChild.textContent)).toEqual(['Holds', 'Covers today', 'Denied']);
-  expect(within(within(gives).getByRole('group', { name: 'Holds' })).getByText('2 permissions by name')).toBeTruthy();
+  expect([...gives.querySelectorAll('h3')].map(heading => heading.firstChild.textContent)).toEqual(['What it includes', 'Covers today', 'Denied']);
+  expect(within(within(gives).getByRole('group', { name: 'What it includes' })).getByText('2 permissions chosen one by one')).toBeTruthy();
   const covers = within(within(gives).getByRole('group', { name: 'Covers today' }));
-  expect(covers.getByText(/^\d+ permissions in \d+ groups$/)).toBeTruthy();
+  expect(covers.getByText(/^\d+ actions in \d+ groups$/)).toBeTruthy();
   // The count of where they are is said once, over the tree; the header gives the total and who has it.
   expect(container.querySelector('.access-head__summary, .access-head p')?.textContent ?? '').not.toMatch(/ in \d+ (apps|groups)/);
   expect(container.textContent.match(/ in \d+ (apps|groups)/g)).toHaveLength(1);
@@ -161,7 +161,7 @@ it('shows a role by what it is made of, what it holds and what that covers today
 
 it('shows a pattern a role holds, the parent it comes from, and an older whole-app selection as the pattern it now is', () => {
   open(<RolePage />, 'role', 'coach');
-  const holds = () => within(screen.getByRole('group', { name: 'Holds' }));
+  const holds = () => within(screen.getByRole('group', { name: 'What it includes' }));
   expect(holds().getByText('fitness.*').closest('li').textContent).toMatch(/and whatever is added under it later/);
   expect(screen.getByText('through fitness.*')).toBeTruthy();
   cleanup();
@@ -197,7 +197,7 @@ it('shows a person by place, roles and personal settings, then what that comes t
   expect(hrefs(container)).toContain(linkTo({ kind: 'permission', id: 'finance.reports.read' }));
   expect(hrefs(container)).toContain('/admin/household/members');
   // The header says what the saved policy comes to, and that it is not what answers today.
-  expect(container.querySelector('.access-head__summary').textContent).toMatch(/^The saved policy gives \d+ permissions, through Member and Helper\. Warnings count it now\. It is enforced only when Enforce is on\.$/);
+  expect(container.querySelector('.access-head__summary').textContent).toMatch(/^Set to use \d+ actions, through Member and Helper\. Warn only logs what this would refuse\.$/);
   // What they can use is the tree, by app, closed until asked for, each row with how it arrives.
   const can = within(screen.getByRole('region', { name: 'Can use' }));
   expect(can.getAllByRole('button', { expanded: false }).length).toBeGreaterThan(1);

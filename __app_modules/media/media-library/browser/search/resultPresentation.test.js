@@ -39,7 +39,7 @@ describe('resultSubtitle', () => {
   });
 
   it('falls back to a friendly source label when nothing else is known', () => {
-    expect(resultSubtitle({ id: 'abs:99', source: 'abs' })).toBe('Audiobooks');
+    expect(resultSubtitle({ id: 'abs:99', source: 'abs' })).toBe('Books');
     expect(resultSubtitle({ id: 'plex:99' })).toBe('Movies & TV'); // derived from id prefix
   });
 

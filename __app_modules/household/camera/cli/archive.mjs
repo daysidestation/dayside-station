@@ -480,7 +480,6 @@ async function runTier({ config, bcfg, auth, days, opts, logger, encoder, manife
       });
     }
   }
-  logger.info(`${opts.dryRun ? '[dry-run] ' : ''}total download: ${totalGB.toFixed(1)} GB`);
 }
 
 async function materializeUntagged({

@@ -89,6 +89,34 @@ describe('Browse index pages', () => {
     expect(new URLSearchParams(window.location.search).get('path')).toBe('sources');
   });
 
+  it('books and magazines are a band beside the featured libraries, by names people use, and not among the other sources', async () => {
+    const list = (id, title) => ({ id, title, itemType: 'container' });
+    const answers = {
+      ...ANSWERS,
+      'api/v1/list/?take=50': { items: [...ANSWERS['api/v1/list/?take=50'].items, list('komga:', 'komga'), list('abs:', 'abs')], total: 6 },
+      'api/v1/list/abs?take=3': { items: [list('abs:lib:a', 'Audiobooks'), list('abs:lib:b', 'Books')], total: 2 },
+      'api/v1/list/komga?take=3': { items: [list('komga:lib:c', 'Comics'), list('komga:lib:p', 'Periodicals')], total: 2 },
+    };
+    DaysideAPI.mockImplementation(async (url) => { if (!(url in answers)) throw new Error(`no answer for ${url}`); return answers[url]; });
+    show({ path: '' });
+    const band = await screen.findByTestId('browse-group-reading');
+    expect(band).toHaveTextContent('Books and magazines');
+    await waitFor(() => expect(within(band).getByTestId('browse-open-komga:')).toHaveTextContent('Comics, Periodicals'));
+    expect(within(band).getByTestId('browse-open-komga:')).toHaveTextContent('Magazines & comics');
+    expect(within(band).getByTestId('browse-open-abs:')).toHaveTextContent('Books');
+    await waitFor(() => expect(screen.getByTestId('browse-sources-open')).toHaveTextContent('Other sourcesSing-along, Apps'));
+  });
+
+  it('the magazines page goes by its name and offers nothing to play', async () => {
+    const answers = { ...ANSWERS, 'api/v1/list/komga?take=50': { items: [{ id: 'komga:lib:c', title: 'Comics', itemType: 'container' }], total: 1 } };
+    DaysideAPI.mockImplementation(async (url) => answers[url] ?? { items: [], total: 0 });
+    show({ path: 'komga', containerItem: { id: 'komga:', title: 'komga', itemType: 'container' } });
+    expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Magazines & comics');
+    await screen.findByText('Comics');
+    expect(screen.queryByText(/^Play/)).toBeNull();
+    expect(screen.queryByText('Shuffle')).toBeNull();
+  });
+
   it('Back from the other sources returns focus to their line', async () => {
     show({ path: '', focusedId: 'other-sources' });
     const line = await screen.findByTestId('browse-sources-open');

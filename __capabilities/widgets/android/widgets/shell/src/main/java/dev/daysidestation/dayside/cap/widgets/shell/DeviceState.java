@@ -68,7 +68,11 @@ enum DeviceState {
             legacy = DeviceTileModel.idle(name);
         }
 
-        DeviceTileModel render(JSONObject reply, String label, boolean playing, long receivedAt) {
+        /**
+         * {@code label} and {@code shown}: what home says the device is doing, in words and as the card draws it
+         * (the payload's DeviceActivities.card). Nothing of the session answer mixes in: it may be of the item before.
+         */
+        DeviceTileModel render(JSONObject reply, String label, JSONObject shown, long receivedAt) {
             if (reply != null && reply != lastReply) {
                 lastReply = reply;
                 JSONObject snapshot = reply.optJSONObject("snapshot");
@@ -81,10 +85,16 @@ enum DeviceState {
             }
             usesActivity = !label.isEmpty();
             if (!usesActivity) return legacy;
-            DeviceTileModel.NowPlaying item = legacy.now;
-            if (!playing || item == null) return DeviceTileModel.status(name,label);
-            return DeviceTileModel.playing(name,new DeviceTileModel.NowPlaying(item.thumbnail,label,
-                    item.positionMs,item.durationMs,item.playing,item.receivedAtMs,item.rate));
+            if (shown == null) return DeviceTileModel.status(name,label);
+            String doing = shown.optString("state");
+            DeviceTileModel.NowPlaying now = new DeviceTileModel.NowPlaying(shown.optString("picture"),shown.optString("title",label),
+                    ms(shown,"position"),ms(shown,"duration"),"playing".equals(doing),receivedAt,(float) shown.optDouble("rate",1));
+            return DeviceTileModel.playing(name,doing.isEmpty()
+                    ? now.still((float) shown.optDouble("fraction",-1),shown.optString("place")) : now);
+        }
+
+        private static long ms(JSONObject from, String seconds) {
+            return from.has(seconds) ? Math.round(from.optDouble(seconds) * 1000) : -1;
         }
 
         private DeviceTileModel playback(JSONObject snapshot, long receivedAt) {

@@ -247,7 +247,7 @@ it.each(['/admin/access/new-role', '/admin/access/roles/new'])('holds %s for one
   expect(reads()).toEqual([]);
   await answer(allowed());
   expect(await screen.findByRole('textbox', { name: 'Name' })).toBeTruthy();
-  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('school.*')).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'What it includes' })).getByText('school.*')).toBeTruthy();
   expect(reads().filter(call => call === 'GET /api/v1/admin/access/model')).toHaveLength(1);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
   expect(address).toBe(url);

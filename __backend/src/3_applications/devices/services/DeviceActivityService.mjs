@@ -9,8 +9,22 @@ import {
 import { HEARTBEAT_MS as PHONE_INTERVAL } from './PhoneInboxService.mjs';
 
 const TTL = 15000;
+/** How far a publisher's clock may run ahead of ours. Two computers drift apart by milliseconds an hour. */
+const CLOCK_AHEAD_MS = 5000;
 /** Every device is one page, and its record is its own (DeviceScreens). */
 const ONE_PAGE_EACH = {deviceOf:id => id,addressOf:id => id,mainOf:() => null,isInside:() => false};
+
+const earlier = (row,ms) => (row?.sampledAt === undefined ? row : {...row,sampledAt:Math.max(0,row.sampledAt - ms)});
+/** A report from a clock that runs a little ahead, told in our time: every reading in it moves by the same amount. */
+function onOurClock(report,now) {
+  const ahead = report.observedAt - now;
+  if (!(ahead > 0 && ahead <= CLOCK_AHEAD_MS)) return report;
+  return {...report,observedAt:now,activities:report.activities.map(entry => ({...entry,
+    ...(entry.progress && {progress:entry.progress.map(row => earlier(row,ahead))}),
+    ...(entry.contexts && {contexts:entry.contexts.map(context => ({...context,payload:earlier(context.payload,ahead)}))}),
+    ...(entry.payload?.participants && {payload:{...entry.payload,participants:entry.payload.participants.map(row => earlier(row,ahead))}}),
+  }))};
+}
 
 // Called only after authorizing the activity for an extended read. A new
 // playback tick can advance independently of an unchanged queue.
@@ -175,12 +189,13 @@ export class DeviceActivityService {
     if (reports.delete(owner.key)) this.#commit(d,reconcile(reports));
   }
 
-  replace(token, revision, report) {
+  replace(token, revision, sent) {
     const owner = this.#leases.get(token);
     if (!owner || !count(revision) || revision <= owner.revision) throw new Error('Stale producer');
-    validateReport(report);
+    validateReport(sent);
     const d = owner.device;
     const now = this.#clock.now();
+    const report = onOurClock(sent,now);
     if (report.observedAt < owner.observedAt || report.observedAt > now || now - report.observedAt >= owner.ttl
       || (report.revision !== undefined && report.revision !== revision)
       || (report.deviceId && ![this.#key(report.deviceId),this.#screens.addressOf(this.#canonicalize(report.deviceId))].includes(d.deviceId))) {

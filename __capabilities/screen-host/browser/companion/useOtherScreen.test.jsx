@@ -38,6 +38,18 @@ describe('useOtherScreen', () => {
     expect(api.read.mock.calls.at(-1)[0]).toContain('since=4');
   });
 
+  it.each([['the scores of a game', true, [3, 5]], ['a game by its name when they cannot be read', false, undefined]])('shows %s', async (_name, answers, scores) => {
+    const game = more => ({ id: 'g', schema: 'game.session', version: 1, primary: true, label: 'Jeopardy', payload: { title: 'Jeopardy', ...more } });
+    api.read.mockImplementation(async path => {
+      if (path.includes('view=detail')) return answers ? ok(snapshot(4, [game({ scores: [3, 5] })], { cursor: null })) : { ok: false, status: 409 };
+      return path.includes('since') ? new Promise(() => {}) : ok(snapshot(4, [game()]));
+    });
+    const { result } = renderHook(() => useOtherScreen('tv', true));
+    await run(200);
+    expect(result.current.activity).toMatchObject({ name: 'game', payload: { title: 'Jeopardy' } });
+    expect(result.current.activity.payload.scores).toEqual(scores);
+  });
+
   it('shows what is on although its list cannot be read', async () => {
     api.read.mockImplementation(async path => (list(path) ? { ok: false, status: 409 } : ok(snapshot(1, [song(1)]))));
     const { result } = renderHook(() => useOtherScreen('tv', true));

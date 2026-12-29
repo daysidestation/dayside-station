@@ -27,6 +27,12 @@ const LIBRARIES_TTL_MS = 10 * 60 * 1000;
 const LIBRARY_INDEX_TTL_MS = 60 * 60 * 1000;
 const LIBRARY_INDEX_PAGE = 1000;
 
+/** One list from several, first of each, then second of each: a large library of audiobooks cannot push out the ebooks. */
+function takingTurns(lists) {
+  const longest = Math.max(0, ...lists.map(list => list.length));
+  return Array.from({ length: longest }, (_, at) => lists.filter(list => at < list.length).map(list => list[at])).flat();
+}
+
 export class AudiobookshelfAdapter {
   #client;
   #proxyPath;
@@ -376,7 +382,7 @@ export class AudiobookshelfAdapter {
       const matchingAuthors = searchText
         ? await this.#authorListables(searchText, perLibrary.flatMap(r => r.authors))
         : [];
-      const allItems = this.#toSearchItems(perLibrary.flatMap(r => r.items), mediaType);
+      const allItems = takingTurns(perLibrary.map(r => this.#toSearchItems(r.items, mediaType)));
 
       // Combine - authors first (higher relevance), then items
       const combinedItems = [...matchingAuthors, ...allItems];

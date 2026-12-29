@@ -53,7 +53,7 @@ describe('Browse index model', () => {
   it('groups the other sources by what they are for, in the order they came; an unknown one goes under More', () => {
     const rows = ['plex-live:', 'abs:', 'readalong:', 'art:', 'app:', 'newsource:'].map((id) => ({ id }));
     expect(groupSources(rows).map((group) => [group.label, group.items.map((row) => row.id)])).toEqual([
-      ['Watch and listen', ['plex-live:', 'abs:']], ['Sing and read', ['readalong:']], ['Pictures', ['art:']], ['Games and apps', ['app:']], ['More', ['newsource:']],
+      ['Books and magazines', ['abs:']], ['Watch and listen', ['plex-live:']], ['Sing and read', ['readalong:']], ['Pictures', ['art:']], ['Games and apps', ['app:']], ['More', ['newsource:']],
     ]);
     expect(groupSources([])).toEqual([]);
   });

@@ -523,7 +523,7 @@ export function createFitnessReceiptRenderer(config) {
       for (const chEv of challenges) {
         const ch = chEv.event;
         const evTime = ch.at || ch.timestamp;
-        const timeStr = evTime && sessionStart
+        const timeStr = evTime
           ? moment.tz(evTime, tz).format('h:mm A')
           : '';
         const name = ch.title || ch.challenge_name || ch.name || 'Challenge';
@@ -563,7 +563,7 @@ export function createFitnessReceiptRenderer(config) {
       for (const mEv of media) {
         const m = mEv.event;
         const evTime = m.at || m.timestamp;
-        const timeStr = evTime && sessionStart
+        const timeStr = evTime
           ? moment.tz(evTime, tz).format('h:mm A')
           : '';
         const title = m.title || 'Untitled';
@@ -594,7 +594,7 @@ export function createFitnessReceiptRenderer(config) {
       for (const vmEv of voiceMemos) {
         const vm = vmEv.event;
         const evTime = vm.at || vm.timestamp;
-        const timeStr = evTime && sessionStart
+        const timeStr = evTime
           ? moment.tz(evTime, tz).format('h:mm A')
           : '';
         const dur = vm.duration_seconds ? formatDuration(vm.duration_seconds) : '';

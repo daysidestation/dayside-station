@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
@@ -23,4 +24,24 @@ it('no browser code uses a name that is not defined', async () => {
   const files = await eslint.lintFiles(['frontend/src', '__capabilities', '__app_modules']);
   expect(files.length).toBeGreaterThan(1000);
   expect(files.flatMap(file => file.messages.map(({ line, message }) => `${file.filePath}:${line} ${message}`))).toEqual([]);
+}, 240_000);
+
+/** The same for the server: a name nobody defined on the start-up path keeps the whole station down. */
+it('no server code uses a name that is not defined', async () => {
+  const eslint = new ESLint({
+    cwd: at('.'), useEslintrc: false, allowInlineConfig: false,
+    overrideConfig: {
+      parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+      env: { es2024: true, node: true },
+      rules: { 'no-undef': 'error' },
+      ignorePatterns: ['**/*.test.*', '**/dist/**', '**/node_modules/**'],
+    },
+  });
+  const files = await eslint.lintFiles(['__backend/**/*.mjs', '__capabilities/**/server/**/*.mjs', '__app_modules/**/server/**/*.mjs']);
+  expect(files.length).toBeGreaterThan(1000);
+  const results = (await Promise.all(files.map(async file => file.messages.some(({ fatal }) => fatal)
+    // This ESLint cannot read `with { type: 'json' }` yet, so those files are read again without it.
+    ? eslint.lintText((await readFile(file.filePath, 'utf8')).replace(/\bwith\s*\{\s*type:\s*['"]json['"]\s*\}/g, ''), { filePath: file.filePath })
+    : [file]))).flat();
+  expect(results.flatMap(file => file.messages.map(({ line, message }) => `${file.filePath}:${line} ${message}`))).toEqual([]);
 }, 240_000);

@@ -86,3 +86,31 @@ describe('UpNextView', () => {
     expect(screen.getByRole('heading').textContent).toBe('Agenda');
   });
 });
+
+describe('a game for several teams', () => {
+  const game = payload => ({ id: 'g', schema: 'game.session', version: 1, name: 'game', label: 'Jeopardy', progress: null,
+    payload: { gameId: 'jeopardy', title: 'Jeopardy', phase: 'playing', ...payload } });
+
+  it('shows every score, who leads and whose turn it is', () => {
+    render(<UpNextView activity={game({ scores: [400, 1200, -200], turn: 'Team 3' })} items={[]} readAt={1_000_000} />);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map(row => row.textContent)).toEqual(['Team 1400', 'Team 21,200', 'Team 3Playing now-200']);
+    expect(rows.map(row => [row.dataset.leads, row.dataset.turn])).toEqual([[undefined, undefined], ['true', undefined], [undefined, 'true']]);
+  });
+
+  it('names no leader while all are level, and shows no board for one score', () => {
+    const { rerender } = render(<UpNextView activity={game({ scores: [0, 0] })} items={[]} readAt={1_000_000} />);
+    expect(screen.getAllByRole('listitem').some(row => row.dataset.leads)).toBe(false);
+    rerender(<UpNextView activity={game({ scores: [900] })} items={[]} readAt={1_000_000} />);
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.getByRole('heading').textContent).toBe('Jeopardy');
+  });
+});
+
+it('beside a document, shows the pages around the open ones and marks those', () => {
+  const nearby = [97, 98, 99, 100].map(page => ({ page, picture: `/api/v1/t/${page}` }));
+  render(<UpNextView items={[]} readAt={1_000_000} activity={{ id: 'd', schema: 'reading.session', version: 1, name: 'reading', label: 'Reading',
+    payload: { workId: 'b', title: 'August 2010', nearby }, progress: { kind: 'pages', unit: 'pages', current: 98, to: 99, total: 128 } }} />);
+  expect(screen.getAllByRole('listitem').map(row => [row.textContent, row.getAttribute('aria-current')]))
+    .toEqual([['97', null], ['98', 'page'], ['99', 'page'], ['100', null]]);
+});

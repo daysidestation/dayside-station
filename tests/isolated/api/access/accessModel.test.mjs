@@ -287,8 +287,8 @@ describe('what a role holds, as patterns', () => {
       { id: 'adult-b', signIn: true, place: 'member', roleCount: 1, personalSettingCount: 1 },
       { id: 'child-a', signIn: false, place: 'member', roleCount: 0, personalSettingCount: 0 },
     ]);
-    expect(index.roles).toContainEqual({ id: 'lead', builtIn: false, peopleCount: 1, screenCount: 1, patternCount: 2 });
-    expect(index.roles).toContainEqual({ id: 'teacher', builtIn: false, peopleCount: 0, screenCount: 0, patternCount: 1 });
+    expect(index.roles).toContainEqual({ id: 'lead', name: 'Lead', builtIn: false, peopleCount: 1, screenCount: 1, patternCount: 2 });
+    expect(index.roles).toContainEqual({ id: 'teacher', name: 'Teacher', builtIn: false, peopleCount: 0, screenCount: 0, patternCount: 1 });
     expect(index.screens[0]).toEqual({ id: 'screen-a', label: 'Screen A', paired: true, areas: [{ id: 'media', act: true }], lastSeenAt: 100 });
     expect(index.services).toEqual([
       { id: 'other-worker', label: 'Other worker', apiCount: 0, lastCalledAt: null },

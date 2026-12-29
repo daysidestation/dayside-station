@@ -135,6 +135,31 @@ it('binds replacements to the verified device, credential and producer lifetime'
   await request(app).get(path).expect(403);
 });
 
+it('takes a report from a clock that has drifted ahead, and refuses one far ahead', async () => {
+  let now = 100_000;
+  const service = new DeviceActivityService({clock:{now:() => now}});
+  const token = service.open({deviceId:'tv',connectionId:'a',slot:'browser',instanceId:'page',generation:1});
+  const workout = at => ({mode:'full',observedAt:at,activities:[{...entry('fitness.workout'),
+    payload:{sessionId:'run',participants:[{personId:'kid',heartRateBpm:120,sampledAt:at - 10}]},
+    progress:[{key:'elapsed',kind:'elapsed',unit:'seconds',direction:'up',current:5,rate:1,advancing:true,sampledAt:at}]}]});
+  now += 5000;
+  const [taken] = service.replace(token,1,workout(now + 7)).activities;
+  expect(taken.payload.participants[0].sampledAt).toBe(now - 10);
+  expect(taken.progress[0].sampledAt).toBe(now);
+  now += 1;
+  expect(service.replace(token,2,workout(now + 7)).activities).toHaveLength(1);
+  expect(() => service.replace(token,3,workout(now + 60_000))).toThrow('Invalid observation');
+});
+
+it('tells the time with every answer to a report', async () => {
+  const app = router(new DeviceActivityService(), async () => ({deviceId:'tv',connectionId:'a'}));
+  const post = body => request(app).post(path).send({protocol,...body});
+  const {body:{lease}} = await post({action:'open',instanceId:'page',slot:'browser'}).expect(200);
+  const replace = () => post({action:'replace',lease,revision:1,report:{mode:'full',observedAt:Date.now(),activities:[entry('app.running')]}});
+  expect((await replace().expect(200)).body.serverTime).toEqual(expect.any(Number));
+  expect((await replace().expect(409)).body.serverTime).toEqual(expect.any(Number));
+});
+
 it('rechecks grants before releasing a waiting summary', async () => {
   const service = new DeviceActivityService();
   const access = vi.fn().mockResolvedValueOnce(household).mockResolvedValue(null);

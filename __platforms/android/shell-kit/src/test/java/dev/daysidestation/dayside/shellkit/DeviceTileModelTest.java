@@ -28,6 +28,18 @@ public class DeviceTileModelTest {
         assertEquals("Mac, Page 91 · Blue in Green", DeviceTileModel.playing("Mac", now(-1, -1, false, 0).onPage(91)).spoken());
     }
 
+    @Test public void anActivityThatDoesNotPlayHasItsPictureAndItsOwnMeasure() {
+        DeviceTileModel m = DeviceTileModel.playing("Office", new DeviceTileModel.NowPlaying("https://home/cover.jpg", "August 2010", -1, -1, false, 0, 1f)
+                .still(0.82f, "104\u2013105"));
+        assertTrue(m.showsThumbnail());
+        assertTrue(m.hasBar());
+        assertEquals("never paused", "August 2010", m.secondLine());
+        assertEquals(0.82f, m.fraction(0), 1e-4);
+        assertEquals("it does not move on by itself", 0.82f, m.fraction(60_000), 1e-4);
+        assertEquals("104\u2013105", m.trailing(60_000));
+        assertFalse("no measure, no bar", DeviceTileModel.playing("Office", now(-1, -1, false, 0).still(-1f, "")).hasBar());
+    }
+
     @Test public void aPlayingTileHasItsThumbnailBarAndTitle() {
         DeviceTileModel m = DeviceTileModel.playing("Office TV", now(60_000, 240_000, true, 1000));
         assertTrue(m.showsThumbnail());

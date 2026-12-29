@@ -16,13 +16,15 @@ export const FEATURED_SOURCE = 'plex';
 // the sources that are usually empty come last, so a row that folds into the
 // "Nothing to show" line never moves the rows above it.
 const ROOT_ORDER = [
-  'plex', 'plex-live', 'abs', 'singalong', 'readalong', 'immich', 'familyphotos',
+  'plex', 'abs', 'komga', 'plex-live', 'singalong', 'readalong', 'immich', 'familyphotos',
   'canvas-filesystem', 'art', 'retroarch', 'app',
   'youtube', 'archive', 'stream', 'url', 'freshvideo', 'list', 'query', 'files', 'local-content', 'text', 'agenda', 'intake', 'share',
 ];
 
 // What a source's rows are called. Without an entry: folders or items.
 const UNITS = {
+  abs: ['library', 'libraries'],
+  komga: ['library', 'libraries'],
   plex: ['library', 'libraries'],
   'plex-live': ['channel', 'channels'],
   retroarch: ['console', 'consoles'],
@@ -53,7 +55,8 @@ export const OTHER_SOURCES_PATH = 'sources';
 // The other sources by what a person does with them, in the order shown. A
 // source with no entry here goes under "More".
 const SOURCE_GROUPS = [
-  { key: 'listen', label: 'Watch and listen', sources: ['plex-live', 'abs'] },
+  { key: 'reading', label: 'Books and magazines', sources: ['abs', 'komga'] },
+  { key: 'listen', label: 'Watch and listen', sources: ['plex-live'] },
   { key: 'together', label: 'Sing and read', sources: ['singalong', 'readalong'] },
   { key: 'pictures', label: 'Pictures', sources: ['immich', 'familyphotos', 'canvas-filesystem', 'art'] },
   { key: 'play', label: 'Games and apps', sources: ['retroarch', 'app'] },
@@ -205,6 +208,12 @@ export function wholeShelf(summary) {
   return rows.every(({ item, name }) => name && (item?.id ?? item?.itemId)) ? rows : [];
 }
 
+/** The books and magazines, which the root lists beside the featured source's libraries and not among the others. */
+export function isReadingSource(row) {
+  return SOURCE_GROUPS[0].sources.includes(sourceOf(row));
+}
+/** A source of nothing but pages to read: there is nothing to play or shuffle in it. */
+export const isPagesOnly = (source) => source === 'komga';
 /** A source that holds nothing, or whose read failed (`failed`): it has nothing to show. */
 export function isEmptyShelf(summary) {
   return !!summary && summary.total === 0;
