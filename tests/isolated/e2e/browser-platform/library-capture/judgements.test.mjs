@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ART_TOLERANCE, LAYOUT_SHIFT_LIMIT, artMix, distortion, judgeCollection, judgeOverflow, layoutShiftScore, sameShape,
+} from './judgements.mjs';
+
+const poster = { naturalWidth: 400, naturalHeight: 600 };
+const wide = { naturalWidth: 640, naturalHeight: 360 };
+const square = { naturalWidth: 500, naturalHeight: 500 };
+const drawn = (natural, boxWidth, boxHeight, fit = 'cover') => ({ ...natural, boxWidth, boxHeight, fit });
+const codes = (verdict) => verdict.failures.map((failure) => failure.code);
+
+describe('artMix', () => {
+  it('reads only the two declared words', () => {
+    expect(artMix('mixed')).toBe('mixed');
+    expect(artMix('uniform')).toBe('uniform');
+    expect(artMix(null)).toBe('undeclared');
+    expect(artMix(undefined)).toBe('undeclared');
+    expect(artMix('')).toBe('undeclared');
+    expect(artMix('posters')).toBe('undeclared');
+  });
+});
+
+describe('sameShape', () => {
+  it('treats shapes within the tolerance as one', () => {
+    expect(ART_TOLERANCE).toBe(0.08);
+    expect(sameShape({ width: 100, height: 150 }, { width: 200, height: 300 })).toBe(true);
+    expect(sameShape({ width: 100, height: 150 }, { width: 100, height: 158 })).toBe(true);
+    expect(sameShape({ width: 100, height: 150 }, { width: 100, height: 100 })).toBe(false);
+  });
+});
+
+describe('distortion', () => {
+  it('is nothing for art drawn in its own shape', () => {
+    expect(distortion(drawn(poster, 100, 150))).toEqual({ cropped: 0, stretched: 0 });
+  });
+
+  it('measures what a cover crop hides, as a share of the hidden dimension', () => {
+    // A 16:9 picture covering a square box shows 9/16 of its width.
+    expect(distortion(drawn(wide, 90, 90)).cropped).toBeCloseTo(1 - 9 / 16, 5);
+    expect(distortion(drawn(wide, 90, 90)).stretched).toBe(0);
+  });
+
+  it('measures a stretch for a filled box', () => {
+    const result = distortion(drawn(square, 150, 100, 'fill'));
+    expect(result.cropped).toBe(0);
+    expect(result.stretched).toBeCloseTo(0.5, 5);
+  });
+
+  it('counts a contained picture as neither cropped nor stretched', () => {
+    expect(distortion(drawn(wide, 90, 90, 'contain'))).toEqual({ cropped: 0, stretched: 0 });
+    expect(distortion(drawn(wide, 90, 90, 'scale-down'))).toEqual({ cropped: 0, stretched: 0 });
+  });
+
+  it('measures what an unscaled picture loses to a smaller box', () => {
+    expect(distortion(drawn(square, 250, 500, 'none')).cropped).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('judgeCollection', () => {
+  it('passes one shape drawn in its own shape, declared or not', () => {
+    const images = [drawn(poster, 100, 150), drawn(poster, 100, 150)];
+    expect(judgeCollection({ mix: null, images })).toMatchObject({ ok: true, mix: 'undeclared', naturalShapes: 1, boxShapes: 1 });
+    expect(judgeCollection({ mix: 'uniform', images }).ok).toBe(true);
+  });
+
+  it('fails boxes of different shapes when the container does not declare mixed', () => {
+    const images = [drawn(poster, 100, 150), drawn(wide, 160, 90)];
+    expect(codes(judgeCollection({ mix: null, images }))).toContain('boxes-differ-undeclared');
+    expect(codes(judgeCollection({ mix: 'mixed', images }))).not.toContain('boxes-differ-undeclared');
+  });
+
+  it('fails a crop past the tolerance with no declared treatment, and names the image', () => {
+    const images = [drawn(square, 90, 90), drawn(wide, 90, 90)];
+    const verdict = judgeCollection({ mix: null, images });
+    expect(codes(verdict)).toEqual(['distorted-undeclared']);
+    expect(verdict.failures[0]).toMatchObject({ image: 1 });
+    expect(verdict.failures[0].cropped).toBeGreaterThan(ART_TOLERANCE);
+  });
+
+  it('lets a crop inside the tolerance pass', () => {
+    const images = [drawn(poster, 100, 150), drawn({ naturalWidth: 400, naturalHeight: 630 }, 100, 150)];
+    expect(judgeCollection({ mix: null, images }).ok).toBe(true);
+  });
+
+  it('accepts a crop in a container that declares mixed: the treatment is declared', () => {
+    const images = [drawn(square, 90, 90), drawn(wide, 90, 90)];
+    expect(judgeCollection({ mix: 'mixed', images }).ok).toBe(true);
+  });
+
+  it('fails a stretch past the tolerance', () => {
+    const images = [drawn(square, 90, 90, 'fill'), drawn(wide, 90, 90, 'fill')];
+    const verdict = judgeCollection({ mix: null, images });
+    expect(codes(verdict)).toEqual(['distorted-undeclared']);
+    expect(verdict.failures[0].stretched).toBeGreaterThan(ART_TOLERANCE);
+  });
+
+  it('fails a container that declares uniform but holds more than one natural shape', () => {
+    const images = [drawn(poster, 100, 150, 'contain'), drawn(wide, 100, 150, 'contain')];
+    expect(codes(judgeCollection({ mix: 'uniform', images }))).toEqual(['uniform-holds-mixed']);
+  });
+
+  it('leaves out a picture that has not loaded, and says how many', () => {
+    const images = [drawn(poster, 100, 150), drawn(poster, 100, 150), drawn({ naturalWidth: 0, naturalHeight: 0 }, 100, 150)];
+    expect(judgeCollection({ mix: null, images })).toMatchObject({ ok: true, judged: 2, unloaded: 1 });
+  });
+
+  it('judges nothing with fewer than two loaded pictures', () => {
+    expect(judgeCollection({ mix: null, images: [drawn(wide, 90, 90)] })).toMatchObject({ ok: true, judged: 1, failures: [] });
+  });
+});
+
+describe('judgeOverflow', () => {
+  const parent = { left: 0, right: 400 };
+
+  it('passes when every child ends inside its parent', () => {
+    expect(judgeOverflow({ parent, children: [{ name: 'search', left: 10, right: 300 }, { name: 'settings', left: 310, right: 400 }] }))
+      .toEqual({ ok: true, failures: [] });
+  });
+
+  it('fails each child whose right edge passes the parent’s, with how far', () => {
+    const verdict = judgeOverflow({ parent, children: [{ name: 'search', left: 10, right: 300 }, { name: 'settings', left: 380, right: 424 }] });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.failures).toEqual([{ name: 'settings', by: 24 }]);
+  });
+
+  it('allows half a pixel of rounding', () => {
+    expect(judgeOverflow({ parent, children: [{ name: 'settings', left: 380, right: 400.4 }] }).ok).toBe(true);
+    expect(judgeOverflow({ parent, children: [{ name: 'settings', left: 380, right: 400.6 }] }).ok).toBe(false);
+  });
+
+  it('cannot pass with no top bar measured', () => {
+    expect(judgeOverflow({ parent: null, children: [] })).toEqual({ ok: false, failures: [{ name: '(top bar not found)', by: null }] });
+  });
+});
+
+describe('layoutShiftScore', () => {
+  it('is zero with no shifts', () => {
+    expect(layoutShiftScore([])).toEqual({ score: 0, total: 0, shifts: 0 });
+  });
+
+  it('is the worst burst: shifts under a second apart, in a window of at most five seconds', () => {
+    const entries = [
+      { time: 100, value: 0.05 }, { time: 600, value: 0.07 },
+      { time: 4000, value: 0.02 },
+    ];
+    const result = layoutShiftScore(entries);
+    expect(result.score).toBeCloseTo(0.12, 5);
+    expect(result.total).toBeCloseTo(0.14, 5);
+    expect(result.shifts).toBe(3);
+  });
+
+  it('starts a new burst once a window is five seconds old', () => {
+    const entries = Array.from({ length: 8 }, (_, index) => ({ time: index * 900, value: 0.01 }));
+    // 0…4500 ms is one window (six shifts); 5400 ms starts the next.
+    expect(layoutShiftScore(entries).score).toBeCloseTo(0.06, 5);
+  });
+
+  it('leaves out shifts that follow the person’s own input', () => {
+    expect(layoutShiftScore([{ time: 100, value: 0.3, hadRecentInput: true }, { time: 200, value: 0.01 }]).score).toBeCloseTo(0.01, 5);
+  });
+
+  it('judges against 0.1', () => {
+    expect(LAYOUT_SHIFT_LIMIT).toBe(0.1);
+  });
+});

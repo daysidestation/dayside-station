@@ -1,0 +1,111 @@
+// The Library capture's verdicts, as pure rules over what the browser measured.
+// Nothing here touches a page: `pageProbes.mjs` collects the numbers and
+// `library.capture.mjs` passes them in.
+
+/** A picture may lose or gain this share of either dimension before it counts as cropped or stretched. */
+export const ART_TOLERANCE = 0.08;
+/** A page's layout shift must stay under this. */
+export const LAYOUT_SHIFT_LIMIT = 0.1;
+/** Sub-pixel rounding allowed before a top-bar child counts as past its parent. */
+const EDGE_TOLERANCE = 0.5;
+
+/** What a collection's `data-art-mix` says: 'mixed', 'uniform', or 'undeclared' for anything else. */
+export function artMix(value) {
+  return value === 'mixed' || value === 'uniform' ? value : 'undeclared';
+}
+
+/** Whether two boxes have the same shape, within the tolerance. */
+export function sameShape(a, b) {
+  const first = a.width / a.height;
+  const second = b.width / b.height;
+  return Math.max(first, second) / Math.min(first, second) - 1 <= ART_TOLERANCE;
+}
+
+/**
+ * How much of a picture its box hides or deforms, each as a share of the worse dimension.
+ * @param {{naturalWidth: number, naturalHeight: number, boxWidth: number, boxHeight: number, fit?: string}} image
+ */
+export function distortion({ naturalWidth, naturalHeight, boxWidth, boxHeight, fit = 'fill' }) {
+  const across = boxWidth / naturalWidth;
+  const down = boxHeight / naturalHeight;
+  const clean = (share) => (share < 1e-9 ? 0 : share);
+  if (fit === 'contain' || fit === 'scale-down') return { cropped: 0, stretched: 0 };
+  if (fit === 'cover') {
+    const scale = Math.max(across, down);
+    return { cropped: clean(Math.max(1 - across / scale, 1 - down / scale)), stretched: 0 };
+  }
+  if (fit === 'none') return { cropped: clean(Math.max(0, 1 - across, 1 - down)), stretched: 0 };
+  return { cropped: 0, stretched: clean(Math.max(across, down) / Math.min(across, down) - 1) };
+}
+
+function countShapes(boxes) {
+  const kept = [];
+  for (const box of boxes) if (!kept.some((other) => sameShape(other, box))) kept.push(box);
+  return kept.length;
+}
+
+/**
+ * One collection of cover pictures: a container and the pictures drawn in it.
+ * A picture that has not loaded has no natural shape and is left out.
+ * @param {{mix?: string|null, images: Array<object>}} collection
+ */
+export function judgeCollection({ mix: declared, images }) {
+  const mix = artMix(declared);
+  const loaded = images
+    .map((image, index) => ({ ...image, index }))
+    .filter((image) => image.naturalWidth > 0 && image.naturalHeight > 0 && image.boxWidth > 0 && image.boxHeight > 0);
+  const naturalShapes = countShapes(loaded.map((image) => ({ width: image.naturalWidth, height: image.naturalHeight })));
+  const boxShapes = countShapes(loaded.map((image) => ({ width: image.boxWidth, height: image.boxHeight })));
+  const failures = [];
+  if (loaded.length >= 2) {
+    if (boxShapes > 1 && mix !== 'mixed') failures.push({ code: 'boxes-differ-undeclared', boxShapes });
+    if (mix === 'uniform' && naturalShapes > 1) failures.push({ code: 'uniform-holds-mixed', naturalShapes });
+    // Declaring mixed is the declared treatment: its frame letterboxes over a cropped fill on purpose.
+    if (mix !== 'mixed') {
+      for (const image of loaded) {
+        const { cropped, stretched } = distortion(image);
+        if (cropped > ART_TOLERANCE || stretched > ART_TOLERANCE) {
+          failures.push({ code: 'distorted-undeclared', image: image.index, cropped, stretched });
+        }
+      }
+    }
+  }
+  return { ok: failures.length === 0, mix, judged: loaded.length, unloaded: images.length - loaded.length, naturalShapes, boxShapes, failures };
+}
+
+/**
+ * The top bar at one width: fails each child whose right edge passes its parent's.
+ * @param {{parent: {left: number, right: number}|null, children: Array<{name: string, left: number, right: number}>}} bar
+ */
+export function judgeOverflow({ parent, children }) {
+  if (!parent) return { ok: false, failures: [{ name: '(top bar not found)', by: null }] };
+  const failures = children
+    .filter((child) => child.right - parent.right > EDGE_TOLERANCE)
+    .map((child) => ({ name: child.name, by: Math.round((child.right - parent.right) * 10) / 10 }));
+  return { ok: failures.length === 0, failures };
+}
+
+/**
+ * Cumulative layout shift as browsers report it: the worst burst of shifts,
+ * where a burst ends after a second with none or once it is five seconds old.
+ * @param {Array<{time: number, value: number, hadRecentInput?: boolean}>} entries
+ */
+export function layoutShiftScore(entries) {
+  const shifts = entries.filter((entry) => !entry.hadRecentInput).sort((a, b) => a.time - b.time);
+  let score = 0;
+  let total = 0;
+  let burst = 0;
+  let burstStart = null;
+  let last = null;
+  for (const shift of shifts) {
+    if (burstStart === null || shift.time - last >= 1000 || shift.time - burstStart >= 5000) {
+      burst = 0;
+      burstStart = shift.time;
+    }
+    burst += shift.value;
+    last = shift.time;
+    total += shift.value;
+    score = Math.max(score, burst);
+  }
+  return { score, total, shifts: shifts.length };
+}
