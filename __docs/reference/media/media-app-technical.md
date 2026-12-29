@@ -3630,6 +3630,12 @@ Unknown fields MUST be ignored.
 - Controller unsubscribes on app unload.
 - On reconnect after a drop, the controller MUST re-subscribe. The backend
   replays the last `device-state` snapshot per topic.
+- After the replay the backend sends that client one direct reply,
+  `device-state:replay-complete` (`buildDeviceStateReplayComplete`,
+  `shared/contracts/media/envelopes.mjs`), listing the `device-state` topics the
+  subscribe named. A screen in the list that got no replay has nothing known
+  about it. It has a `type` and no `topic`, so it is not in the table above; see
+  `__docs/reference/core/features/websocket-bus.md`.
 
 ### 7.4 Backend liveness synthesis
 
