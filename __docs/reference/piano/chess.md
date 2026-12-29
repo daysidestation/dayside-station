@@ -14,7 +14,7 @@ Every element answers exactly one question, and a player can name the question. 
 answers no question is removed; two elements answering the same question are merged. The failure
 this rule exists to prevent is documented: a live session completed **zero moves in eight minutes**
 while the player spelled correct chords, because nothing on screen said what had been heard, what
-was in hand, or where it could go. Decoration is not the risk. Silence is.
+was in hand, or where it could go. Decoration is not the risk; leaving the question unanswered is.
 
 ## Who plays
 
@@ -55,7 +55,7 @@ the match gate), never the ladder, the archive or the resume slot. Not on the of
 5. **What chord names each square?** The board's rim carries the vocabulary. The player reads a
    root off one edge and a quality off the other.
 6. **Did the map move?** When the chord map re-deals between turns, the player must be told once —
-   loudly for a beat, then quietly — or they will spell yesterday's square.
+   loudly for a beat, then as a small reminder — or they will spell yesterday's square.
 
 ### While spelling a chord
 
@@ -78,11 +78,11 @@ the match gate), never the ladder, the archive or the resume slot. Not on the of
     stated in words, on screen, at the moment it applies — and because that instruction carries a
     deadline, the deadline is drawn with it: a rule beneath the sentence drains for exactly as long
     as the repeat will be heard. Without it the double is the one interaction that fails
-    invisibly, since a player who repeats a chord too late gets silence and no way to tell whether
+    invisibly, since a player who repeats a chord too late gets no answer and no way to tell whether
     they were slow or misheard. The window is deliberately slack — two and a half seconds, enough
     to read the sentence asking for the repeat and then play it, because the logged failures were
     players pausing to read rather than players fumbling a fast repeat.
-13. **Did I pick it up?** The single most expensive silence in the game's history. The square whose
+13. **Did I pick it up?** The answer a player can least do without. The square whose
     piece is in the air is marked unmistakably.
 14. **What am I holding right now?** A standing question, not a momentary one. A player hunting for
     a destination spends a long time plucking through chords, experimenting, losing their place —
@@ -104,7 +104,7 @@ the match gate), never the ladder, the archive or the resume slot. Not on the of
 18. **Why was that refused?** A refusal names its cause in a sentence and flashes the square. It
     never reveals a legal move — that would make refusal cheaper than asking.
 19. **Why was that ignored?** Different from refused, and more dangerous: exploring an unreachable
-    square while holding a piece is *deliberately* silent, so the player must be able to see that
+    square while holding a piece *deliberately* gets no refusal, so the player must be able to see that
     the game heard them and simply had nowhere to put the piece. The read-out carries this.
 
 ### After a move
@@ -143,10 +143,9 @@ the match gate), never the ladder, the archive or the resume slot. Not on the of
     otherwise the board restarts itself. A resigned game is not a win, loss or draw and does not
     count toward the ladder or the day's board-game count.
 
-    Why: on 2026-11-11 (`chess-1794439407456`) a child reached king, bishop and knight against a
-    bare king at ply 200 — not a draw by any rule, and not a mate he could find. Nothing on the
-    screen or under his hands could end it; leaving kept it resumable, so the same game had come
-    back on every launch for two days.
+    Why: a child can reach a position that is not a draw by any rule and not a mate he can find (king,
+    bishop and knight against a bare king). Leaving keeps the game resumable, so without this sheet
+    the same game comes back on every launch.
 
 ### The operator's stories
 
@@ -187,15 +186,13 @@ question 7 and nothing else.
 
 ### The move log is not chrome
 
-A move history answers no question a player asks during a game. It was removed. What was taken is
-kept, because material is a question children genuinely ask; the notation of how it happened is not.
+A move history answers no question a player asks during a game, so the screen shows none. What was
+taken is shown, because children do ask about material; the notation of how it happened is not.
 
-### Why the read-outs moved off the bottom
+### Why the read-outs are not on the bottom
 
-The bottom strip formerly carried two elements answering one question. A plaque named the chord, and
-beside it a read-out re-printed the same chord as a symbol plus the game's verdict on it. Idle, the
-read-out said "Listening", which is not an answer to anything. The two halves belong in different
-places: naming what is played is a chord-rail story (8, 9), and the verdict — heard it, cannot place
+Two read-outs side by side at the bottom would answer one question twice. The two halves belong in
+different places: naming what is played is a chord-rail story (8, 9), and the verdict — heard it, cannot place
 it, refused it, ignored it — is a state-rail story (10, 18, 19). Splitting them puts each answer
 beside the other answers of its kind, and leaves the instrument zone showing the instrument.
 
@@ -229,7 +226,7 @@ Every game played on this piano is archived under
 piano's local calendar day. One file is written per game, named
 `{user}_level{opponentLevel}_{duration}_{moveCount}ply_{result}_{outcome}_{timestamp}-{uuid}.yml`.
 The filename makes a directory listing useful without opening YAML; `levelunknown` is
-used honestly for an old/incomplete game where effective-opponent telemetry was never resolved.
+used for an old/incomplete game where effective-opponent telemetry was never resolved.
 An abandoned game is named `quit_quit`; its YAML retains the event detail in `ended_by` — `left`
 for a game the player walked away from, `restarted` for one they started another game on top of,
 `resigned` for one they gave up through the New game sheet.
@@ -290,7 +287,7 @@ The replay never takes a rung away. A game played at a level proves that level w
 the stored level is never lowered. A player with finished games but no `apps/chess/` directory is
 reported and left alone. But the stored level is not the only counted number a replay can move: a
 stored `ladder.yml` or `rivalries.yml` can hold results the archive does not — most often a rivalry
-win nothing in the archive backs up. Rather than write over that quietly, the CLI computes the whole
+win nothing in the archive backs up. Rather than write over that, the CLI computes the whole
 plan first and refuses `--write` outright, before moving a single file, if any player's counted
 ladder wins would fall or any rival's win, loss or draw count would fall or disappear — except a
 falling ladder-win count is not a decrease when the replay also promotes the player past their
@@ -323,7 +320,7 @@ player's screen. Every entry has its ply, event id, text, source, safe fallback 
 time. Planned lines, rejected model output, and replies that arrived too late are diagnostic events,
 not transcript evidence, so they are deliberately absent. `final_line` is derived from the ledger
 and is the only dialogue retained in compact cross-game rivalry memory. Older archives retain their
-legacy final line but are reported as “final line only.”
+old single final line but are reported as “final line only.”
 
 ### Standing on the result card
 
@@ -355,27 +352,25 @@ The kiosk runs this in a WebView on a 2018 tablet, and that device sets the rule
 Three rules bought back the reported jank, and it is worth knowing why each was a problem:
 
 **One move generation per position, not four per keystroke.** `playableSources` and
-`destinationsFor` each build a `new Chess(fen)` and run a full verbose movegen. Four call sites
-wanted one or the other, three unmemoized — so they ran on every render, and renders happen on every
-MIDI note on *and* off. A held chord is three to five of those inside 100ms. There is now a single
+`destinationsFor` each build a `new Chess(fen)` and run a full verbose movegen. Unmemoized, they
+run on every render, and renders happen on every MIDI note on *and* off. A held chord is three to five of those inside 100ms. There is a single
 `legalDestinations` memo keyed on the FEN and everything derives from it.
 
-**Stable identities for the board's props.** `ChessBoard` is memoized and `Square` now is too, but a
-fresh `[]` or `{}` per render defeats a memo exactly as thoroughly as changed data would — which
-cost 64 square subtrees and ~32 images per note event.
+**Stable identities for the board's props.** `ChessBoard` is memoized and so is `Square`, but a
+fresh `[]` or `{}` per render defeats a memo as thoroughly as changed data would, at a
+cost of 64 square subtrees and ~32 images per note event.
 
-**Candidate squares snap.** Transitioning `box-shadow` rasterized every lit square every frame for
-120ms, then again on release.
+**Candidate squares snap.** Do not transition `box-shadow`: it rasterizes every lit square every frame
+for 120ms, then again on release.
 
 ### The two actors move differently
 
 Your move slides in 180ms; the opponent's takes 420ms and lands no sooner than **1200ms** after
 yours. That floor counts the engine's own thinking, so a slow rung does not pay it twice. A reply
 that arrives while the player is still reading the rail they just triggered is a reply they never
-see — they look up at a board that changed by itself, which was the most-reported confusion with
-this game. For the same reason a captured piece now fades out instead of vanishing on the frame its
+see — they look up at a board that changed by itself. For the same reason a captured piece fades out instead of vanishing on the frame its
 taker renders, and the last-move mark is a solid 3px outline in a colour reserved for the opponent
-rather than a 2px dash at 42% opacity that nothing could read across a room.
+so it can be read across a room.
 
 ## The clock
 
@@ -434,15 +429,11 @@ localStorage checkpoint is a fast path for a reload; it is never the only copy.
 A server resume is indexed like a new game (`gaming:piano-chess:active:<user>`), so the
 checkpoint sweep keeps it (see "Only indexed sessions survive" in `piano-games.md`). A move
 whose save fails keeps the piece lifted and says "That move could not be saved. Play it
-again." Dropping it, as the board did until 2026-10-23, made the held destination chord read
+again." Dropping it would make the held destination chord read
 as a fresh pick-up, answered "Nothing on that square."
 
-**Incident, 2026-10-09.** A child one or two moves from mate (ply 74 against
-the level-1 opponent) left the board. The next morning the launch logged
-`chess.resume.stale-discarded {idleMs: 45776902, plies: 74}`: the checkpoint
-lived only in that tablet's localStorage, and the six-hour idle rule threw it
-away. The game was in the household archive the whole time and nothing read it
-back. The idle rule was the bug: it could destroy the only copy.
+An idle rule on the tablet alone must never throw a game away: a child who leaves a
+game one or two moves from mate expects it the next morning.
 
 **What is saved.** Every committed ply refreshes the server's copy
 (`POST /api/v1/piano-games/chess/progress`), debounced to one request per
@@ -492,8 +483,7 @@ counted as a new game.
 
 **Which copies are the same game.** By id, when both copies name any: ids in
 common are the same game, none in common are different games, even if they open
-alike. The moves are compared only when one copy has no ids (a checkpoint from
-before 2026-12).
+alike. The moves are compared only when one copy has no ids (an old checkpoint).
 
 **A second screen offers the game in progress on the first.** Every move saves
 the game, and the server does not know that a board is still open somewhere. Once
@@ -520,8 +510,8 @@ service, the pin CLI and the tests.
 The six-hour rule may only skip the **local** checkpoint, and only for a server
 copy that is confirmed to exist. If the server is unreachable or has no copy, a
 stale local checkpoint is **kept** (`chess.resume.stale-kept`). The one
-exception is a checkpoint older than the server's whole resume window, which is
-the 2026-09-27 month-old-board case. Every set-aside is logged
+exception is a checkpoint older than the server's whole resume window, so that a
+month-old board does not come back. Every set-aside is logged
 `chess.resume.local-discarded {reason}`, and a server copy that will not replay
 (`server-copy-unusable`) is ignored, never half-restored. Taken-back moves are
 not replayed; the board is the played line. Records written before `seed` was
@@ -578,7 +568,7 @@ separate worker from the one that plays (`stockfishAnalysisWorker.mjs`, not `sto
 and review needs the opposite.
 
 **Both sides get measured.** The opponent's numbers come out of the same pass as the child's, which
-is the only honest way to ask whether a rung is placed right. A rung that is nominally the bottom of
+is the only way to ask whether a rung is placed right. A rung that is nominally the bottom of
 the ladder but posts a better average than the child is the answer to "why does this feel so hard",
 and no amount of reading the config would have revealed it.
 
@@ -642,9 +632,9 @@ near zero loss and collapse together.
 
 Skill 4 through 20 sit inside 8cp of each other, and skill 0 is 19-26cp weaker — around the noise
 floor of a 40-position sample. The deeper reference did what it was supposed to (the numbers rose
-from ~34 to ~110, so it is finding real fault now) and the rungs still did not separate.
+from ~34 to ~110, so it does find real fault) and the rungs still did not separate.
 
-The honest reading: **at 400ms per move on positions from real games, Stockfish's skill dial barely
+The reading: **at 400ms per move on positions from real games, Stockfish's skill dial barely
 moves.** Movetime, not skill, is what spaces the upper ladder — which is why the default rungs raise
 both. Before re-spacing levels 9-20 on measurement, run the sweep across *movetime* rather than
 skill, and over more than 40 positions.
@@ -668,7 +658,7 @@ measured *stronger* than the 400ms search, not weaker. Stockfish has no child se
 `blunder_rate` is a working dial at depth 2 (146 → 134 → 101 → 83 → 74) but not at depth 1, where
 the 1-ply search is already so weak that the second-best move is no worse than the best.
 
-### The two tiers, as built
+### The two tiers
 
 `DEFAULT_LEVEL_RUNGS` in `__app_modules/games/chess/portable/ladder.mjs` maps each level to an engine:
 
@@ -687,15 +677,14 @@ a code change, which is the point of measuring in the first place. A short overr
 from the default rather than leaving a level unreachable.
 
 **Both tiers search off the event loop.** The homegrown opponent runs in `homegrownWorker.mjs`,
-exactly as Stockfish runs in `stockfishWorker.mjs`. It used to run inline, and a depth-2 rung took
-3-14 s per move on 2026-10-02, with every one of those seconds freezing the whole backend (the
-school Portal's code lookups sat behind a child's game for 28 s). If the thread cannot answer
+exactly as Stockfish runs in `stockfishWorker.mjs`. A depth-2 rung can take 3-14 s per move, and run
+inline every one of those seconds would freeze the whole backend. If the thread cannot answer
 (spawn failure, crash, or a search past `homegrownTimeoutMs`, default 30 s, which terminates the
 thread), the adapter plays a depth-1 reply inline, since that is the one search cheap enough for the
 event loop, and records it as `engine: 'fallback'`, not as the rung that was asked for.
 
-A rung now travels with its `engine`, `depth` and `blunder_rate` into the archive. Without that, a
-reviewed game could not say whether "level 3" meant the teaching engine or Stockfish — and since
+A rung travels with its `engine`, `depth` and `blunder_rate` into the archive. Without that, a
+reviewed game cannot say whether "level 3" meant the teaching engine or Stockfish — and since
 the mapping changes as the ladder is re-spaced, a bare level number is not a strength.
 
 ### Hints and analysis are not the opponent
@@ -703,10 +692,9 @@ the mapping changes as the ladder is re-spaced, a bare level number is not a str
 `POST /api/v1/piano-games/chess/analyze` answers "what is the best move here" at **full strength, always**,
 through a second engine instance that is never handicapped.
 
-This used to be `POST /move` with a hardcoded `rung: 'ruthless'` — the hint borrowed the opponent
-pathway. That had to go the moment the lower rungs stopped being Stockfish: asking the opponent
-engine for the best move would have handed a child whatever a deliberately-weak teaching engine
-liked. Opposition and analysis are different questions and now have different doors.
+A hint must not borrow the opponent pathway (`POST /move`): the lower rungs are a deliberately weak
+teaching engine, and its favourite move is not the best move. Opposition and analysis are different
+questions and have different doors.
 
 The same separation runs all the way down: `stockfishWorker.mjs` plays (one throttled bestmove out,
 evaluation discarded) and `stockfishAnalysisWorker.mjs` analyses (full skill, the score *is* the
@@ -731,7 +719,7 @@ Promotion is by recent form: win five of your last seven counted games. A lifeti
 "has beaten them nine times since March" stand in for how the child is playing today.
 
 - **The round says where you stand, while it still matters.** The result card explains a voided win
-  afterwards, once the round is already gone. Three things now speak up in time. The roster sheet
+  afterwards, once the round is already gone. Three things speak up in time. The roster sheet
   draws every win taken in this round in two rows — `Match wins` and `Practice wins` — so a child
   who has beaten someone six times sees six markers and not a bare "2 of 5" contradicting what they
   know. The rows are CUMULATIVE and only ever grow; the gate is recent form and may fall, so it is a
@@ -755,10 +743,8 @@ Promotion is by recent form: win five of your last seven counted games. A lifeti
   instead of editing it out from under them.
 - **An unknown level is not round 0.** A game filed before the ladder read answered carries
   `level: null`, and the counting rule compares `Number(record.level)` against the round being
-  climbed. `Number(null)` is `0`, so until 2026-09-16 such a game matched round 0 by coincidence
-  and counted there — the one round where it mattered, because that is where the beginners are.
-  Two call sites asserted in comments that the ladder declined an unknown level. It declined it
-  everywhere else. `promotionIneligibility` now rejects `null`, `undefined`, `''` and `NaN`
+  climbed. `Number(null)` is `0`, so a plain comparison would count such a game for round 0,
+  where the beginners are. `promotionIneligibility` rejects `null`, `undefined`, `''` and `NaN`
   explicitly, and a real round 0 game still counts.
 
 | What | Where |
@@ -767,7 +753,7 @@ Promotion is by recent form: win five of your last seven counted games. A lifeti
 | A player's progress — how far they have climbed, recent results | Per-user `apps/chess/ladder.yml` |
 
 The server owns the writes. If the kiosk decided its own promotions, a reloaded tab or a closed lid
-mid-write would lose a rung a child had earned — the one piece of state here they would genuinely
+mid-write would lose a rung a child had earned — the one piece of state here they would
 mind losing. A guest climbs nothing and always faces the bottom of the roster, and the screen says
 so rather than showing a progress bar that resets on reload.
 
@@ -813,13 +799,10 @@ after a takeback; replaying cannot.
 
 **A cluster has to hold still to count.** Three adjacent semitones are a hint, four are the best
 move and five are "show that again" — so a five-key press crosses the three- and four-key shapes on
-the way up, and a four-key press crosses the three. Until 2026-09-16 nothing debounced the held set,
-so a cluster that did not land perfectly flat was charged for the shapes the hand was only passing
-through: a best-move press also took a hint, and "show that again" — the gesture this page calls
-never charged — fired a real analysis request and voided the game for promotion. Neither appeared on
-screen; the child saw a help mark they had not asked for, and later a result card naming a rule they
-had not broken. `useSettledGesture.js` now holds a gesture for `GESTURE_SETTLE_MS` (140ms, the same
-window `advanceCursor` already used to decide a chord) before the help controller acts on it. The
+the way up, and a four-key press crosses the three. Without a settle time, a
+cluster that does not land perfectly flat is charged for the shapes the hand only passes through.
+`useSettledGesture.js` holds a gesture for `GESTURE_SETTLE_MS` (140ms, the same
+window `advanceCursor` uses to decide a chord) before the help controller acts on it. The
 raw gesture still suppresses chord narrowing the instant a cluster is down — only the *charge*
 waits. The settle lives inside `useChessHelpController` rather than at the call site, so a future
 caller cannot forget it.
@@ -835,8 +818,6 @@ caller cannot forget it.
   to start from a non-standard `initial_fen` and the board to say why.
 - **Inversions as distinct squares.** Graded by difficulty so a beginner is never addressed in
   slash chords.
-- **The opponent ladder** — 21 personas over the engine's skill levels, promotion by recent form,
-  per-user progress. Captured in `ops:docs/superpowers/plans/2026-08-12-piano-chess-opponent-ladder.md`.
 
 ## Board sizing
 
@@ -864,8 +845,6 @@ real 200-ply game as a fixture.
 A resumed game also arrives on the board in one render. `useChessAddressingProgress` treats more
 than two plies landing at once (`MAX_LIVE_PLIES_PER_UPDATE`) as a restore: one
 `chess.history-restored {from, to}` line, no per-move `chess.move` logs and no addressing-ladder
-samples. Before this, every historical move counted as a fresh instant correct address, and a
-199-ply resume promoted the addressing ladder five rungs in 40 ms (`addressing.rung-changed`
-8→13), re-dealing the board mid-game so the child's next chords named nothing
-(`chess.rejected unrecognised_chord`).
+samples. Counting them would treat every historical move as a fresh instant correct address,
+promote the addressing ladder several rungs at once and re-deal the board mid-game.
 
