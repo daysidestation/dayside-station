@@ -400,6 +400,13 @@
       "render": "EconomyCorrections"
     },
     {
+      "operation": "/admin/economy/gems",
+      "operationId": "browser.admin.economy.gems",
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "EconomyGems"
+    },
+    {
       "operation": "/admin/economy/kids",
       "operationId": "browser.admin.economy.kids",
       "surfaceId": "admin",
