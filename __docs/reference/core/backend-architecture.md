@@ -49,6 +49,12 @@ Cross-cutting concerns shared across all layers.
 | `proxy/` | External service proxy | ProxyService.mjs |
 | `utils/` | Shared utilities | Various helpers |
 
+#### What a scheduled run reports
+
+The scheduler records a job as failed only when its handler rejects. A handler that returns an error as a value looks like a success. So a run that achieved nothing it was asked to do rejects: the service it needs is down, or every item failed. A run that did part of the work resolves, and logs each item that failed. A run with nothing to do, or for a feature that is not set up, resolves.
+
+A job that moves rows between files saves the new place first and rejects when that save is not confirmed, so the rows stay where they were. The `archive-rotation` job works this way: an archive it cannot read or save leaves the recent file whole, and the next run tries again.
+
 ### 5_composition/
 
 The composition root — the one sanctioned cross-layer zone. `bootstrap.mjs` contains factory functions for creating all domain services with proper dependency injection; `__backend/src/5_composition/modules/` holds per-feature wiring modules (e.g. `lifeplan.mjs`, `deviceLiveness.mjs`, `screenPresence.mjs`) and per-domain API-router wiring. Import via the `#composition/*` alias.

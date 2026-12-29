@@ -82,6 +82,7 @@ export class CalendarAttentionReminders {
     const { rules, errors } = parseCalendarReminderRules(this.#loadRules());
     errors.forEach(error => this.#logger?.warn?.('notification.calendar.rule-invalid', { error }));
     let sent = 0;
+    const failures = [];
     const eventsByUser = new Map();
     for (const rule of rules) {
       if (!eventsByUser.has(rule.user)) {
@@ -89,6 +90,7 @@ export class CalendarAttentionReminders {
           eventsByUser.set(rule.user, (await this.#eventsReader.upcoming(rule.user)) || []);
         } catch (error) {
           this.#logger?.warn?.('notification.calendar.read-failed', { user: rule.user, error: error.message });
+          failures.push(error);
           eventsByUser.set(rule.user, []);
         }
       }
@@ -105,10 +107,13 @@ export class CalendarAttentionReminders {
           sent += 1;
           this.#logger?.info?.('notification.calendar.reminded', { user: rule.user, eventId: event.id, level: rule.attention.level });
         } catch (error) {
+          // Not tried again: a send that threw may still have reached the phone.
+          failures.push(error);
           this.#logger?.warn?.('notification.calendar.send-failed', { user: rule.user, eventId: event.id, error: error.message });
         }
       }
     }
+    if (failures.length && !sent) throw new AggregateError(failures, `Calendar reminders failed: ${failures[0].message}`);
     return { sent, rules: rules.length };
   }
 

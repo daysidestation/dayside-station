@@ -30,6 +30,7 @@ let archiveLogger = createLogger({
 let archiveRuntime = {
   loadArchiveConfig: () => ({ services: {}, defaults: {} }),
   userLoadFile: () => null,
+  userLoadStrict: () => null,
   userSaveFile: () => false,
   listArchiveYears: () => [],
 };
@@ -61,6 +62,22 @@ const userLoadFile = (username, service) => {
 const userSaveFile = (username, service, data) => {
   return archiveRuntime.userSaveFile(username, service, data);
 };
+
+/**
+ * Port: load a record that is about to be written back. A missing record is
+ * null. One that cannot be read throws, because writing over it would lose it.
+ */
+const loadForWrite = (username, service) => archiveRuntime.userLoadStrict(username, service);
+
+/** Save, or throw. A row may only leave one file once the other holds it. */
+const saveConfirmed = (username, service, data) => {
+  if (userSaveFile(username, service, data) !== true) {
+    throw new Error(`Could not save ${service} for ${username}`);
+  }
+};
+
+/** What makes a row the same row. A row without an ID is compared whole. */
+const rowKey = (entry, idField) => (entry[idField] == null ? JSON.stringify(entry) : `id:${entry[idField]}`);
 
 // Cache config to avoid repeated file reads
 let archiveConfig = null;
@@ -190,7 +207,7 @@ export const loadArchive = (username, service, year) => {
  * @param {string} service - Service name
  * @param {number|string} year - Year
  * @param {Object} data - Date-keyed archive data
- * @returns {boolean} Success
+ * @throws {Error} when the archive was not saved
  */
 export const saveToArchive = (username, service, year, data) => {
   archiveLogger.info('archive.saveToArchive', {
@@ -199,7 +216,7 @@ export const saveToArchive = (username, service, year, data) => {
     year,
     dateCount: Object.keys(data).length
   });
-  return userSaveFile(username, `archives/${service}/${year}`, data);
+  saveConfirmed(username, `archives/${service}/${year}`, data);
 };
 
 /**
@@ -250,18 +267,18 @@ export const appendToArchive = (username, service, entries) => {
   const yearsUpdated = [];
 
   for (const [year, dateData] of Object.entries(byYear)) {
-    const existing = loadArchive(username, service, year) || {};
+    const existing = loadForWrite(username, `archives/${service}/${year}`) || {};
 
     // Merge by date, dedupe by ID within each date
     for (const [dateKey, newEntries] of Object.entries(dateData)) {
       const existingDay = existing[dateKey] || [];
-      const existingIds = new Set(existingDay.map(e => e[idField]));
+      const existingIds = new Set(existingDay.map(e => rowKey(e, idField)));
 
       // Add only new entries
       for (const entry of newEntries) {
-        if (!existingIds.has(entry[idField])) {
+        if (!existingIds.has(rowKey(entry, idField))) {
           existingDay.push(entry);
-          existingIds.add(entry[idField]);
+          existingIds.add(rowKey(entry, idField));
         }
       }
 
@@ -398,7 +415,8 @@ export const getDataForDateRange = (username, service, startDate, endDate, optio
 
 /**
  * Rotate old entries from hot storage to yearly archives
- * Called by daily cron job
+ * Called by daily cron job. The archives are saved first: when one cannot be
+ * read or saved this throws and the recent file keeps every row.
  * @param {string} username - The username
  * @param {string} service - Service name
  * @returns {Object} Stats: { rotated, kept, yearsUpdated }
@@ -414,7 +432,7 @@ export const rotateToArchive = (username, service) => {
   const cutoffDate = moment().subtract(retentionDays, 'days').format('YYYY-MM-DD');
   const cutoffMoment = moment(cutoffDate);
 
-  const hotData = getHotData(username, service);
+  const hotData = loadForWrite(username, service);
   if (!hotData) {
     return { rotated: 0, kept: 0, yearsUpdated: [] };
   }
@@ -445,16 +463,16 @@ export const rotateToArchive = (username, service) => {
     // Save archives
     const yearsUpdated = [];
     for (const [year, data] of Object.entries(toArchive)) {
-      const existing = loadArchive(username, service, year) || {};
+      const existing = loadForWrite(username, `archives/${service}/${year}`) || {};
       Object.assign(existing, data);
       saveToArchive(username, service, year, existing);
       yearsUpdated.push(parseInt(year));
     }
 
     // Save trimmed hot data
-    saveToHot(username, service, toKeep);
-
     const rotatedCount = Object.keys(hotData).length - Object.keys(toKeep).length;
+    if (rotatedCount) saveConfirmed(username, service, toKeep);
+
     archiveLogger.info('archive.rotate.complete', {
       username,
       service,
@@ -496,7 +514,7 @@ export const rotateToArchive = (username, service) => {
     }
 
     // Save trimmed hot data
-    saveToHot(username, service, toKeep);
+    if (toArchiveEntries.length) saveConfirmed(username, service, toKeep);
 
     archiveLogger.info('archive.rotate.complete', {
       username,
@@ -508,142 +526,6 @@ export const rotateToArchive = (username, service) => {
 
     return { rotated: toArchiveEntries.length, kept: toKeep.length, yearsUpdated };
   }
-};
-
-/**
- * One-time migration: Split existing monolithic file into hot + cold archives
- * @param {string} username - The username
- * @param {string} service - Service name
- * @param {Object} options - { dryRun: boolean }
- * @returns {Object} Migration stats
- */
-export const migrateToHotCold = (username, service, options = {}) => {
-  const { dryRun = true } = options;
-  const config = getConfig(service);
-
-  if (!config) {
-    archiveLogger.warn('archive.migrate.notEnabled', { service });
-    return { success: false, error: 'Service not enabled in archive.yml' };
-  }
-
-  const retentionDays = config.retentionDays || 90;
-  const cutoffDate = moment().subtract(retentionDays, 'days').format('YYYY-MM-DD');
-  const cutoffMoment = moment(cutoffDate);
-
-  // Load current monolithic file
-  const allData = userLoadFile(username, service);
-  if (!allData) {
-    return { success: false, error: 'No existing data found' };
-  }
-
-  const timestampField = config.timestampField || 'timestamp';
-  const dateField = config.dateField || 'date';
-
-  let hotData, coldByYear;
-  let originalCount, hotCount, coldCount;
-
-  if (config.dataFormat === 'dateKeyed') {
-    hotData = {};
-    coldByYear = {};
-    originalCount = Object.keys(allData).length;
-
-    for (const [dateKey, value] of Object.entries(allData)) {
-      if (!(/^\d{4}-\d{2}-\d{2}$/.test(dateKey))) {
-        hotData[dateKey] = value;
-        continue;
-      }
-
-      if (moment(dateKey).isBefore(cutoffMoment)) {
-        const year = dateKey.substring(0, 4);
-        if (!coldByYear[year]) coldByYear[year] = {};
-        coldByYear[year][dateKey] = value;
-      } else {
-        hotData[dateKey] = value;
-      }
-    }
-
-    hotCount = Object.keys(hotData).length;
-    coldCount = originalCount - hotCount;
-
-  } else {
-    // Array format
-    hotData = [];
-    coldByYear = {};
-    originalCount = Array.isArray(allData) ? allData.length : 0;
-
-    if (!Array.isArray(allData)) {
-      return { success: false, error: 'Expected array data format' };
-    }
-
-    for (const entry of allData) {
-      let entryDate;
-      if (entry[timestampField]) {
-        entryDate = moment.unix(entry[timestampField]);
-      } else if (entry[dateField]) {
-        entryDate = moment(entry[dateField]);
-      } else {
-        hotData.push(entry);
-        continue;
-      }
-
-      if (entryDate.isBefore(cutoffMoment)) {
-        const year = entryDate.year();
-        const dateKey = entryDate.format('YYYY-MM-DD');
-
-        if (!coldByYear[year]) coldByYear[year] = {};
-        if (!coldByYear[year][dateKey]) coldByYear[year][dateKey] = [];
-        coldByYear[year][dateKey].push(entry);
-      } else {
-        hotData.push(entry);
-      }
-    }
-
-    hotCount = hotData.length;
-    coldCount = originalCount - hotCount;
-  }
-
-  // Calculate archive sizes
-  const archiveStats = {};
-  for (const [year, data] of Object.entries(coldByYear)) {
-    const entryCount = config.dataFormat === 'dateKeyed'
-      ? Object.keys(data).length
-      : Object.values(data).flat().length;
-    archiveStats[year] = { dates: Object.keys(data).length, entries: entryCount };
-  }
-
-  const stats = {
-    success: true,
-    dryRun,
-    service,
-    originalCount,
-    hotCount,
-    coldCount,
-    cutoffDate,
-    retentionDays,
-    archives: archiveStats,
-    yearsCreated: Object.keys(coldByYear).map(Number).sort()
-  };
-
-  if (dryRun) {
-    archiveLogger.info('archive.migrate.dryRun', stats);
-    return stats;
-  }
-
-  // Create backup
-  const backupPath = `${service}.premigration`;
-  userSaveFile(username, backupPath, allData);
-  archiveLogger.info('archive.migrate.backup', { username, service, backupPath });
-
-  // Save archives
-  for (const [year, data] of Object.entries(coldByYear)) {
-    saveToArchive(username, service, year, data);
-  }
-
-  // Save hot data
-  saveToHot(username, service, hotData);
-
-  archiveLogger.info('archive.migrate.complete', stats);
-  return stats;
 };
 
 /**
@@ -720,7 +602,6 @@ export default {
   appendToArchive,
   getDataForDateRange,
   rotateToArchive,
-  migrateToHotCold,
   listArchiveYears,
   getArchiveStatus,
   clearConfigCache

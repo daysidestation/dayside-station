@@ -88,6 +88,10 @@ export class SchoolMaintenanceExecutor {
         gapsAccepted: answerSheets.gapsAccepted?.length ?? 0,
       } : {}),
     });
+    const unwritten = result.skipped.filter(({ reason }) => reason === 'append-failed').length;
+    if (unwritten && !result.swept.length) {
+      throw new Error(`No stale session could be closed: ${unwritten} write(s) failed`);
+    }
     return answerSheets ? { ...result, answerSheets } : result;
   }
 }

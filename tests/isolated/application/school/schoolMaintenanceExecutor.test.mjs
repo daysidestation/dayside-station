@@ -87,4 +87,12 @@ describe('SchoolMaintenanceExecutor', () => {
     const out = await build({ markSessionAbandoned: sweeper(result) }).execute(SCHOOL_STALE_SWEEP_JOB, {});
     expect(out).toBe(result);
   });
+
+  it('fails when no stale session could be closed, and not when only some could', async () => {
+    const failed = { sessionId: 'ses_b', reason: 'append-failed' };
+    const run = (result) => build({ markSessionAbandoned: sweeper(result) }).execute(SCHOOL_STALE_SWEEP_JOB, {});
+    await expect(run({ swept: [], skipped: [failed] })).rejects.toThrow('No stale session could be closed');
+    await expect(run({ swept: [{ sessionId: 'ses_a' }], skipped: [failed] })).resolves.toBeTruthy();
+    await expect(run({ swept: [], skipped: [{ sessionId: 'ses_c', reason: 'in-progress' }] })).resolves.toBeTruthy();
+  });
 });

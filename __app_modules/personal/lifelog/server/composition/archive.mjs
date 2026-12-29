@@ -12,6 +12,7 @@ export async function configureLifelogArchive({ dataService, configService, root
   ArchiveServiceModule.configureArchiveService({
     loadArchiveConfig: archiveConfigSource.read,
     userLoadFile: archiveAccess.read.bind(archiveAccess),
+    userLoadStrict: archiveAccess.readStrict.bind(archiveAccess),
     userSaveFile: archiveAccess.write.bind(archiveAccess),
     listArchiveYears: archiveAccess.listYears.bind(archiveAccess),
     logger: rootLogger.child({ module: 'archive' }),

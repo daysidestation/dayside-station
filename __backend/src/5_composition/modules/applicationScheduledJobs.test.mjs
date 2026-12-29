@@ -76,6 +76,14 @@ describe('application scheduled-job composition', () => {
     });
   });
 
+  it('fails the run when media memory could not be checked at all', async () => {
+    const run = (result) => composition({ mediaMemoryValidator: { validateMediaMemory: async () => result } }).execute('media-memory-validator');
+    await expect(run({ aborted: true, reason: 'Library unreachable' })).rejects.toThrow('Library unreachable');
+    await expect(run({ checked: 2, failed: 2 })).rejects.toThrow('all 2 entries');
+    await expect(run({ checked: 2, failed: 1 })).resolves.toMatchObject({ failed: 1 });
+    await expect(run({ checked: 0, failed: 0 })).resolves.toMatchObject({ checked: 0 });
+  });
+
   it('runs calendar reminders when they are wired, and refuses the job when not', async () => {
     const calendarReminders = { run: vi.fn().mockResolvedValue({ sent: 1, rules: 1 }) };
     await expect(composition({ calendarReminders }).execute('calendar-reminders')).resolves.toEqual({ sent: 1, rules: 1 });

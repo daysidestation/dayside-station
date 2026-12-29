@@ -91,11 +91,20 @@ export function createApplicationScheduledJobs({
         'CalendarAttentionReminders',
       ).run(),
 
-      'media-memory-validator': (options) => requireDependency(
-        mediaMemoryValidator,
-        'media-memory-validator',
-        'MediaMemoryValidatorService',
-      ).validateMediaMemory({ dryRun: options.dryRun ?? false, nowMs: clock.epoch() }),
+      // The scheduler only knows resolve and reject, so a check that could not
+      // check anything is thrown.
+      'media-memory-validator': async (options) => {
+        const result = await requireDependency(
+          mediaMemoryValidator,
+          'media-memory-validator',
+          'MediaMemoryValidatorService',
+        ).validateMediaMemory({ dryRun: options.dryRun ?? false, nowMs: clock.epoch() });
+        if (result?.aborted) throw new Error(`Media memory was not checked: ${result.reason}`);
+        if (result?.failed > 0 && result.failed === result.checked) {
+          throw new Error(`Media memory check failed for all ${result.checked} entries`);
+        }
+        return result;
+      },
     },
   });
 }
