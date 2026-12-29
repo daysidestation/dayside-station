@@ -3,6 +3,8 @@
 // in other modules (state gates, printers, users, the identity relay, the
 // school calendar) are bound late with `bind()`, because those modules are
 // composed after the economy.
+import { weeklyPreview } from '../application/admin/WeeklyPreview.mjs';
+import { weekWindowFor } from '../../../../learning/school/server/study-calendar.mjs';
 import path from 'node:path';
 import { YamlMarketStore } from '../adapters/persistence/YamlMarketStore.mjs';
 import { resolveMarketConfig } from '../domain/market/config.mjs';
@@ -128,7 +130,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   // and the Admin's routes answer 503 ADMIN_UNAVAILABLE.
   let admin;
   try {
-    admin = createAdmin({ configService, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, termsFor: week => ports.weekTerms?.forWeek(week), getMigration: () => migration, timezone, boundaryHour, clock, log });
+    admin = createAdmin({ configService, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, terms: () => ports.weekTerms, getMigration: () => migration, timezone, boundaryHour, clock, log });
   } catch (error) {
     log.error?.('economy.admin.unavailable', { error: error.message, stage: 'create' });
     admin = { router: createUnavailableAdminRouter(error.message), read: null, settings: null, corrections: null, bind() {} };
@@ -209,12 +211,17 @@ export function closeRateReader({ configService, getConfig, market, logger }) {
   };
 }
 
-function createAdmin({ configService, termsFor, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, getMigration, timezone, boundaryHour, clock, log }) {
+function createAdmin({ configService, terms, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, getMigration, timezone, boundaryHour, clock, log }) {
   const adminLog = log.child ? log.child({ submodule: 'admin' }) : log;
   const late = { earnRules: null, weekOwed: null, settleWeek: null, ledgerStore: () => 'per-user' };
   const filePath = configService.getHouseholdAppConfigPath?.(null, 'economy');
   const historyDir = filePath ? path.join(path.dirname(filePath), 'config.history') : null;
+  const nextMonday = () => {
+    const day = studyDayForInstant(clock(), { timezone, boundaryHour });
+    return new Date(Date.parse(weekWindowFor(day).from) + 7 * 86400000).toISOString().slice(0, 10);
+  };
   const settings = filePath ? new EconomySettingsService({
+    nextMonday,
     writer: new YamlEconomyConfigWriter({ filePath, historyDir, clock }),
     reload: () => { configService.reloadHouseholdAppConfig(null, 'economy'); },
     draftStore: new YamlSettingsDraftStore({ baseDir }),
@@ -243,21 +250,36 @@ function createAdmin({ configService, termsFor, store, baseDir, ledger, market, 
       },
     },
     people: { list: () => (people.list() || []).filter((p) => !people.isParent(p)) },
-    closeRate: async week => (await termsFor(week))?.silverToGold ?? legacyRate(),
+    closeRate: async week => (await terms()?.forWeek(week))?.silverToGold ?? legacyRate(),
     ledgerStore: () => late.ledgerStore(),
     logger: adminLog,
   });
   const read = new EconomyAdminReadModel({ ledger, market, bank, jobs, facts, calendar, studyDayFor, getMigration, ledgerStore: () => late.ledgerStore() });
   const unbound = (what) => Object.assign(new Error(`${what} is not available yet`), { code: 'NO_EARN_RULES' });
-  const earnRules = {
-    describe: () => { if (!late.earnRules) throw unbound('earn rules'); return late.earnRules.describe(); },
-    replace: (a) => { if (!late.earnRules) throw unbound('earn rules'); return late.earnRules.replace(a); },
-    history: () => { if (!late.earnRules) throw unbound('earn rules'); return late.earnRules.history(); },
+  const need = (port, what) => {
+    if (!port) throw unbound(what);
+    return port;
   };
+  const rulesPort = () => need(late.earnRules, 'earn rules');
+  const learners = async () => late.preview?.displayLearners
+    ? late.preview.displayLearners() : (people.list() || []).filter(id => !people.isParent(id));
+  const earnRules = {
+    describe: async () => ({ ...await rulesPort().describe({ scheduled: true }), nextMonday: nextMonday(), learners: await learners() }),
+    replace: args => rulesPort().replace({ ...args, nextMonday }),
+    history: () => rulesPort().history(),
+  };
+  const weekly = weeklyPreview({
+    terms: () => need(terms(), 'weekly terms'), earnings: () => need(late.preview, 'earnings'),
+    economy: () => need(late.economy, 'wallet'), learners, earnRules: rulesPort, nextMonday,
+    legacyRate: () => {
+      const rules = configService.getHouseholdAppConfig?.(null, 'economy')?.week_close?.convert;
+      return Array.isArray(rules) ? rules.find(row => row?.from === 'silver' && row.to === 'gold')?.rate : null;
+    },
+  });
   const earningsWhatIf = ({ week }) => corrections.weekRows({ weeks: [week || studyDayFor(clock())] });
   const noSettings = new Proxy({}, { get: () => () => { throw Object.assign(new Error('economy settings are unavailable'), { code: 'CONFIG_UNREADABLE' }); } });
   const router = createEconomyAdminRouter({
-    settings: settings || noSettings, corrections, read, earnRules, earningsWhatIf, money, market, intents, ledger, getMigration, logger: adminLog,
+    settings: settings || noSettings, weekly, corrections, read, earnRules, earningsWhatIf, money, market, intents, ledger, getMigration, logger: adminLog,
   });
   return {
     router, read, settings, corrections,
@@ -265,7 +287,9 @@ function createAdmin({ configService, termsFor, store, baseDir, ledger, market, 
      * ledgerStore() is the store chosen at boot; configuredLedgerStore() what
      * the config says now (they differ until a restart).
      */
-    bind({ earnRules: rules, weekOwed, earningsPreview, payout, gamesConfig, emulatorSettings, fitnessNav, ledgerStore, configuredLedgerStore } = {}) {
+    bind({ economy, earnRules: rules, weekOwed, earningsPreview, payout, gamesConfig, emulatorSettings, fitnessNav, ledgerStore, configuredLedgerStore } = {}) {
+      if (economy) late.economy = economy;
+      if (earningsPreview) late.preview = earningsPreview;
       if (rules) late.earnRules = rules;
       if (typeof weekOwed === 'function') late.weekOwed = weekOwed;
       // The earnings preview gives what is owed: fresh, null off the roster.

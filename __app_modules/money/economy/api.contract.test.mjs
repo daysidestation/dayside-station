@@ -1,7 +1,8 @@
+import { settlementPlan } from './server/application/settlementPlan.mjs';
 import express from 'express';
 import request from 'supertest';
 import { expect, it, onTestFinished } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
@@ -30,17 +31,21 @@ const admin = '/api/v1/admin/economy';
 const earnings = '/api/v1/earnings';
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function fixture({ teacher = false, journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
+async function fixture({ weekly = false, teacher = false, journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'economy-contract-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'config.yml');
-  let now = new Date('2026-11-25T20:00:00Z');
+  let now = new Date(weekly ? '2026-12-30T20:00:00Z' : '2026-11-25T20:00:00Z');
   let config = {
     ledger: journal ? 'journal' : 'per-user', mode: 'live', earn: { 'piano-lesson-complete': { reward: 5, per: 'completion' } },
     spend: { 'arcade-play': { cost: 2, per: '10min', blackout: [] } },
     passes: { 'early-pass': { privileges: ['piano.games'], price: { silver: 3, gold: 1 }, cap: { per: 'study-day', count: 2, across: 'all-passes' }, authorization: 'trust', refund_within_ms: 60000 } },
     market: { ...BASE_CONFIG, parents: ['parent'], admin: { confirm_over: { silver: 1 } }, transfers: { enabled: true, currencies: ['silver'] }, ...(chores && { chores }) },
   };
+  if (weekly) {
+    config.week_terms = { approved_rates: [{ from: '2026-12-28', silverToGold: 0.1 }] };
+    config.week_close = { convert: [{ from: 'silver', to: 'gold', rate: 0.1 }] };
+  }
   if (cashOut) {
     config.market.price_sources = { ...config.market.price_sources, 'gold-usd': { kind: 'fixed', value: 0.5 } };
     config.market.cash_out = { enabled: true, currency: 'gold', rate: { source: 'gold-usd' }, tranches: ['earned', 'returns'],
@@ -81,9 +86,9 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
       onTestFinished(() => rt.stop());
       rt.bind({ userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey), ...(cashOut && { printerRegistry }) });
       const preview = new EarningsPreviewService({
-        rules: api.earnRulesService, schoolEvidence: { schoolWeek: async ({ week }) => ({
+        rules: api.earnRulesService, weekTerms: api.weekTerms, schoolEvidence: { schoolWeek: async ({ week, learnerId }) => ({
           sectionDays: [{ day: week.from, subject: 'language', state: 'served', reason: null, timeliness: 'on-time' }],
-          days: [], week: { weekId: week.from, state: 'met', open: false }, units: [],
+          days: weekly && learnerId === 'kid' ? [{ day: week.from, state: 'met' }] : [], week: { weekId: week.from, state: 'met', open: false }, units: [],
         }) },
         ringEvidence: { standings: async ({ learnerIds }) => learnerIds.map(learnerId => ({ learnerId, rings: 0 })) },
         learners: async () => [{ id: 'kid', name: 'Kid' }, { id: 'other', name: 'Other' }],
@@ -122,7 +127,7 @@ async function fixture({ teacher = false, journal = false, cashOut = false, chor
         scope: descriptor.scope === 'person' ? 'self' : 'household', grantee: { kind: 'account', id: member.accountId } });
     }
   }
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 114 });
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 120 });
   expect(compiled.permissions).toHaveLength(28);
   expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
     .toEqual(['earnings.rules.read', 'economy.market.status.read']);
@@ -309,8 +314,9 @@ it('keeps parent proofs, grant ownership and admin draft/correction effects inde
   await f.invoke('get', admin + '/settings/history');
   await f.invoke('post', admin + '/settings/rollback/1', admin + '/settings/rollback/{n}');
   const rules = await f.invoke('get', admin + '/earn-rules');
-  await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: rules.ruleset });
-  await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: rules.ruleset });
+  for (const baseRevision of [0, 1]) {
+    await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: { ...rules.ruleset, baseRevision, effectiveFrom: rules.nextMonday } });
+  }
   await f.invoke('get', admin + '/earn-rules/history');
   const liveRules = join(f.dir, 'economy', 'earn-rules.yml');
   const invalidRules = stringify({ rules: {} });
@@ -640,4 +646,95 @@ it('rejects malformed Arcade quote details in the schema and at the mounted endp
     await f.invoke('post', market + '/intents', market + '/intents', body, 400);
   }
   expect(f.rt.intents.open()).toEqual([]);
+});
+
+it('rejects stale drafts and preserves this week across Admin publication and rollback', async () => {
+  const f = await fixture({ journal: true, weekly: true });
+  const week = '2026-12-28', next = '2027-01-04';
+  const drawPath = admin + '/weekly-draw', settlement = admin + '/settlement/preview';
+  const ratePath = admin + '/settings/weekly-rate', rulesPath = admin + '/earn-rules';
+  await f.call.get(drawPath).expect(403);
+  f.actor('parent');
+  const files = () => readdirSync(f.dir, { recursive: true }).sort();
+  const initialFiles = files();
+  const activeBefore = await f.api.weekTerms.forWeek(week);
+  const draw = await f.invoke('get', drawPath);
+  expect(draw.contests).toEqual(activeBefore.draw);
+  expect(draw.contests).toHaveLength(13);
+  expect(draw.exposure).toEqual({ gemGold: 35, pearlGold: 20 });
+  await f.call.get(drawPath + '?week=2026-12-29').expect(400);
+  await f.call.get(settlement + '?week=2026-02-30').expect(400);
+  await f.call.head(drawPath).expect(200);
+  await f.call.head(settlement).expect(200);
+  expect(files()).toEqual(initialFiles);
+  await f.api.weekTerms.forWeek(week, { persist: true });
+  await f.api.economyService.deposit('kid', { amount: 7, source: 'payout' });
+  const before = structuredClone(f.rt.ledger.transactions());
+  const savedFiles = files();
+  const preview = await f.invoke('get', settlement);
+  const sampleClose = { postings: settlementPlan(activeBefore, [], [{ learnerId: 'kid', ruleId: 'pearl-green-week', awardedAmount: 1 }], { kid: 7 }) };
+  expect(preview.postings).toEqual(sampleClose.postings);
+  expect(preview.postings[0].creditMicros).toBe(700000);
+  expect(f.rt.ledger.transactions()).toEqual(before);
+  const { ruleset, nextMonday } = await f.invoke('get', rulesPath);
+  expect(nextMonday).toBe(next);
+  const policy = ruleset.gemLimits[0];
+  const draft = draw => ({ rules: ruleset.rules, baseRevision: ruleset.revision, effectiveFrom: next,
+    gemLimits: [policy, { ...policy, from: next, draw: { ...policy.draw, slots: 9, ...draw } }] });
+  for (const invalid of [{ guaranteed: ['activity-contest:unknown'] }, { guaranteed: ['ring-contest', 'ring-contest'] }, { activityWeights: { 'ring-contest': -1 } },
+    { weights: { 'ring-contest': { Diamond: 0 } } }]) {
+    await f.call.post(drawPath).send({ doc: draft(invalid) }).expect(400);
+    await f.call.put(rulesPath).send({ doc: draft(invalid) }).expect(400);
+  }
+  const doc = draft({ guaranteed: ['ring-contest'] });
+  const proposed = await f.invoke('post', drawPath, drawPath, { doc });
+  expect(proposed.contests).toHaveLength(9);
+  expect(proposed.contests[0].id).toBe('ring-contest');
+  expect((await f.api.earnRulesService.get()).revision).toBe(0);
+  expect(files()).toEqual(savedFiles);
+  const published = await f.invoke('put', rulesPath, rulesPath, { doc });
+  const stale = await f.call.put(rulesPath).send({ doc });
+  expect(stale.status).toBe(409);
+  expect((await f.api.weekTerms.forWeek(next)).draw).toEqual(proposed.contests);
+  expect((await f.invoke('get', drawPath + '?week=' + next)).contests).toEqual(proposed.contests);
+  const settings = await f.invoke('get', admin + '/settings');
+  const rate = { week: next, silverToGold: 0.2, baseRevision: settings.revision };
+  await f.call.put(ratePath).send({ ...rate, week }).expect(409);
+  const changed = await f.invoke('put', ratePath, ratePath, rate);
+  await f.call.put(ratePath).send(rate).expect(409);
+  expect((await f.api.weekTerms.forWeek(next)).silverToGold).toBe(0.2);
+  expect((await f.rt.bank.forPerson('kid')).weekTerms.silverToGold).toBe(0.1);
+  const activeAfterPublish = await f.api.weekTerms.forWeek(week);
+  expect(activeAfterPublish).toEqual(activeBefore);
+  await f.invoke('put', ratePath, ratePath, { ...rate, baseRevision: changed.revision, silverToGold: null });
+  expect((await f.api.weekTerms.forWeek(next)).silverToGold).toBe(0.1);
+  await f.invoke('put', rulesPath, rulesPath, { doc: { ...ruleset, baseRevision: published.revision, effectiveFrom: next } });
+  expect((await f.api.weekTerms.forWeek(next)).draw).toHaveLength(13);
+  f.grants.push({ id: 'deny.weekly', action: 'admin.economy.write', effect: 'deny', scope: 'household', grantee: { kind: 'account', id: 'parent' } });
+  await f.call.get(drawPath).expect(200);
+  await f.call.get(settlement).expect(200);
+  await f.call.post(drawPath).send({ doc: { ...doc, baseRevision: 2 } }).expect(200);
+  await f.call.put(ratePath).send(rate).expect(403);
+  await f.call.put(rulesPath).send({ doc }).expect(403);
+});
+
+it('keeps legacy draws intact through the household Monday and refuses unguarded Admin writes', async () => {
+  const f = await fixture({ timezone: 'America/Los_Angeles' });
+  f.actor('parent');
+  f.advance(Date.parse('2027-01-04T11:59Z') - Date.parse('2026-11-25T20:00Z'));
+  const path = admin + '/earn-rules';
+  const { ruleset, nextMonday } = await f.invoke('get', path);
+  const rules = ruleset.rules.filter(r => r.id !== 'gem-most-rings');
+  await f.call.put(path).send({ doc: { rules } }).expect(400);
+  await f.invoke('put', path, path, { doc: { rules, effectiveFrom: nextMonday, baseRevision: 0, users: { kid: { multiplier: 2 } } } });
+  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(13);
+  expect((await f.api.earnRulesService.get()).users).toEqual({});
+  const history = await f.invoke('get', path + '/history');
+  expect(history.find(r => r.revision === 0)).toEqual(ruleset);
+  await f.call.get(admin + '/settlement/preview').expect(409);
+  f.advance(60000);
+  expect((await f.api.weekTerms.earningsFor('2027-01-04')).draw).toHaveLength(12);
+  expect((await f.api.earnRulesService.get()).users.kid.multiplier).toBe(2);
+  expect((await f.api.weekTerms.rulesFor(null)).revision).toBe(1);
+  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(13);
 });

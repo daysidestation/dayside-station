@@ -83,20 +83,21 @@ export function createWeekTerms({ household, store, drawStore, earnRules, config
 
   const forWeek = (week = currentWeek(), options) => getWeekTerms(household, week, options);
   return {
-    getWeekTerms, forWeek, closeMs, dueWeek,
+    getWeekTerms, forWeek, closeMs, dueWeek, currentWeek,
     previewMigration: () => previewSilverRate(config.catalog()),
     async earningsFor(week, { persist = false } = {}) {
       const terms = await forWeek(week, { persist });
       if (terms) return { rules: terms.rules, draw: weeklyDraw(terms) };
-      const rules = await earnRules.get();
+      const rules = await earnRules.get(week);
       const publish = persist && config.catalog().mode === 'live';
       if (publish && week > currentWeek()) throw new Error('Cannot freeze a future study week');
       const draw = await drawForWeek({ household, week, rules, store: drawStore, persist: publish });
       return { rules, draw };
     },
     async rulesFor(day, options) {
-      const terms = await forWeek(day ? weekWindowFor(day).from : currentWeek(), options);
-      return terms?.rules ?? earnRules.get();
+      const week = day ? weekWindowFor(day).from : currentWeek();
+      const terms = await forWeek(week, options);
+      return terms?.rules ?? earnRules.get(week);
     },
   };
 }

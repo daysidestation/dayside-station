@@ -50,7 +50,15 @@ export class YamlEconomyConfigWriter {
     return { text, revision: revisionOf(text), doc: value };
   }
 
-  writeMarket({ market, baseRevision, actor, summary }) {
+  writeMarket({ market, ...options }) {
+    return this.#write('market', market, options);
+  }
+
+  writeWeekTerms({ weekTerms, ...options }) {
+    return this.#write('week_terms', weekTerms, options);
+  }
+
+  #write(key, value, { baseRevision, actor, summary }) {
     const { text, revision } = this.read();
     if (revision !== baseRevision) {
       throw Object.assign(fail('STALE_DRAFT', 'the economy config changed since this draft was started'), { details: { baseRevision, revision } });
@@ -60,7 +68,12 @@ export class YamlEconomyConfigWriter {
     let next;
     try {
       if (doc.contents == null) doc.contents = doc.createNode({});
-      doc.set('market', doc.createNode(market, { aliasDuplicateObjects: false }));
+      doc.set(key, doc.createNode(value, { aliasDuplicateObjects: false }));
+      // The runtime YAML reader interprets plain ISO dates as timestamps.
+      if (key === 'week_terms') {
+        const rates = doc.getIn(['week_terms', 'approved_rates'], true);
+        for (const rate of rates.items) rate.get('from', true).type = 'QUOTE_DOUBLE';
+      }
       next = String(doc);
     } catch (e) {
       throw Object.assign(fail('CONFIG_UNWRITABLE', `economy config cannot be rewritten: ${e.message}`), { cause: e });

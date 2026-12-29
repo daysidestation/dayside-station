@@ -1,3 +1,4 @@
+import { studyDayForInstant } from '../../../../learning/school/server/domain-study-day.mjs';
 // __backend/src/5_composition/modules/economyApi.mjs
 // Composition wiring for the household Economy API router. Follows the gratitudeApi
 // module pattern, but returns { economyService, router } rather than a bare router:
@@ -87,6 +88,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   // The household earn rules (weekly earnings preview; the future payout).
   // Built here so every surface that edits or reads them shares one instance.
   const earnRulesService = new EarnRulesService({
+    studyDay: ms => studyDayForInstant(ms, studyCalendar),
     store: new YamlEarnRulesStore({ configService, logger }),
     clock,
     logger,
@@ -98,6 +100,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
     earnRules: earnRulesService, config: configProjection, calendar: studyCalendar, clock,
   });
   market.bind({ weekTerms });
+  market.bindAdmin({ economy: economyService });
   // Each week's contest winners, recorded before anyone is paid. One instance:
   // the preview and the payout must share its write queue.
   let rewardEvents;

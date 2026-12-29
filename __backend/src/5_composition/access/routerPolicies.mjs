@@ -188,6 +188,9 @@ export function policyForHttp(method, path) {
   if (family === 'meeting-approvals') return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
   if (family === 'supervision') return policy(family, kind, { action: 'supervision.parent' });
   if (family === 'admin') {
+    if (method === 'POST' && path === '/api/v1/admin/economy/weekly-draw') {
+      return policy('economy', 'data', { action: 'admin.economy', authority: 'admin' });
+    }
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
     if (group === 'api-explorer') {
       if (read && route === 'catalog' && !detail) return policy('access', 'data', { id: 'explorer.view', delegated: true });

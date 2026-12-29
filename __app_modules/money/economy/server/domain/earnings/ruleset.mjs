@@ -496,6 +496,8 @@ export function validateRuleset(doc) {
   const users = normalizeUsers(doc.users, ids);
   const awardsFrom = normalizeAwardsFrom(doc.awardsFrom);
   validateAwards(rules, users, awardsFrom);
+  const effectiveFrom = dayText(doc.effectiveFrom);
+  if (effectiveFrom != null && weekdayOf(effectiveFrom) !== 1) fail('Publication requires a Monday', 'effectiveFrom');
   const weeklyGoldFrom = dayText(doc.weeklyGoldFrom);
   if (weeklyGoldFrom != null && (!awardsFrom || weeklyGoldFrom < awardsFrom || weekdayOf(weeklyGoldFrom) !== 1)) {
     fail('Weekly Gold must start on an award Monday', 'weeklyGoldFrom');
@@ -524,6 +526,7 @@ export function validateRuleset(doc) {
   }
   return {
     revision: Number.isInteger(doc.revision) && doc.revision >= 0 ? doc.revision : 0,
+    ...(effectiveFrom ? { effectiveFrom } : {}),
     revisedAt: doc.revisedAt ?? null,
     revisedBy: doc.revisedBy ?? null,
     currency: 'silver',

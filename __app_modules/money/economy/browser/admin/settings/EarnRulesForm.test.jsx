@@ -313,3 +313,22 @@ describe('EarnRulesForm', () => {
     expect(thresholdsComplete('250:2+0+1')).toBe(true);
   });
 });
+
+it('previews a learner multiplier and opt-in certification target before saving for Monday', async () => {
+  const nextMonday = '2027-01-04';
+  api.earnRules.get.mockResolvedValue({ ok: true, value: { nextMonday, learners: ['kid-one'], kinds: [...KINDS, 'activity-variety'],
+    ruleset: { ...RULESET, awardsFrom: '2026-12-28' } } });
+  api.earnRules.preview = vi.fn().mockResolvedValue({ ok: true, value: { week: nextMonday, contests: [], exposure: { gemGold: 0, pearlGold: 1 } } });
+  api.earnRules.replace.mockResolvedValue({ ok: true, value: { revision: 4 } });
+  renderPage(<EarnRulesForm />);
+  fireEvent.change(await screen.findByLabelText('kid-one Silver multiplier'), { target: { value: '1.5' } });
+  fireEvent.click(screen.getByText('Add certification goal'));
+  fireEvent.change(screen.getByLabelText('pearl-certifications certifications'), { target: { value: '6' } });
+  fireEvent.click(screen.getByText('Preview exposure'));
+  await screen.findByText(/1 Gold in Pearls/);
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
+  const doc = api.earnRules.replace.mock.calls[0][0];
+  expect(doc).toMatchObject({ baseRevision: 3, effectiveFrom: nextMonday, users: { 'kid-one': { multiplier: 1.5 } } });
+  expect(doc.rules.at(-1)).toMatchObject({ count: 6, effective: { from: nextMonday } });
+});

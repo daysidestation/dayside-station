@@ -221,14 +221,17 @@ components:
     EarningsWindows: {"type": "object", "properties": {"school": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}, "rings": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}}, "required": ["school", "rings"]}
     EarningsLine: {"type": "object", "properties": {"ruleId": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "ref": {"type": "string"}, "status": {"type": "string"}, "count": {"type": "number"}, "amount": {"$ref": "#/components/schemas/EarnedAmounts"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "evidence": {"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "object"}]}, "progress": {"type": "object"}, "sessions": {"type": "array", "items": {"type": "object"}}}, "required": ["ruleId", "kind", "label", "ref", "status", "count", "amount"]}
     LearnerEarnings: {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "currency": {"type": "string"}, "rulesRevision": {"type": "integer"}, "multiplier": {"type": "number"}, "windows": {"$ref": "#/components/schemas/EarningsWindows"}, "totals": {"$ref": "#/components/schemas/EarnedAmounts"}, "pending": {"$ref": "#/components/schemas/EarnedAmounts"}, "lines": {"type": "array", "items": {"$ref": "#/components/schemas/EarningsLine"}}, "contestClosed": {"type": "boolean"}, "today": {"type": "string"}, "evidence": {"type": "object", "properties": {"school": {"type": "string"}, "rings": {"type": "string"}}, "required": ["school", "rings"]}, "work": {"type": "object", "properties": {"days": {"type": "array", "items": {"type": "object"}}, "sectionDays": {"type": "array", "items": {"type": "object"}}, "week": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "units": {"type": "array", "items": {"type": "object"}}, "debriefs": {"type": "array", "items": {"type": "object"}}, "rings": {"type": "number"}}, "required": ["days", "sectionDays", "week", "units", "rings"]}}, "required": ["learnerId", "learnerName", "currency", "rulesRevision", "multiplier", "windows", "totals", "pending", "lines", "contestClosed", "today", "evidence", "work"]}
-    EarnRuleset: {"type": "object", "properties": {"weeklyGoldFrom": {"type": "string"}, "awardsFrom": {"type": "string"}, "gemLimits": {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "string"}, "draw": {"type": "object", "properties": {"slots": {"type": "integer", "minimum": 0}, "guaranteed": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}}, "activityWeights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 1000000}}}}, "cooldownWeeks": {"type": "integer", "minimum": 0, "maximum": 4}, "requireTwo": {"type": "boolean"}, "maxPerUser": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}}, "required": ["from", "maxPerUser"]}}, "revision": {"type": "integer"}, "currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object"}]}, "rate": {"type": "object"}, "match": {"type": "object"}}, "required": ["id", "kind"]}}, "users": {"type": "object", "additionalProperties": {"type": "object"}}, "revisedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "revisedBy": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["revision", "currency", "rules"]}
-    EarnRulesDescription: {"type": "object", "properties": {"ruleset": {"$ref": "#/components/schemas/EarnRuleset"}, "kinds": {"type": "array", "items": {"type": "string"}}}, "required": ["ruleset", "kinds"]}
+    EarnRuleset: {"type": "object", "properties": {"weeklyGoldFrom": {"type": "string"}, "awardsFrom": {"type": "string"}, "gemLimits": {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "string"}, "draw": {"type": "object", "properties": {"slots": {"type": "integer", "minimum": 0}, "guaranteed": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}}, "activityWeights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 1000000}}, "rotate": {"type": "boolean"}, "pearlGold": {"type": "integer", "minimum": 1, "maximum": 1000000}, "gold": {"type": "object", "properties": {"Diamond": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Ruby": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Sapphire": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Emerald": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Amethyst": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Amber": {"type": "integer", "minimum": 1, "maximum": 1000000}}, "required": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"], "additionalProperties": false}, "cycle": {"type": "array", "minItems": 1, "items": {"enum": ["Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}}, "weights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "object", "propertyNames": {"enum": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}, "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 1000000}}}}, "required": ["rotate", "pearlGold", "gold", "cycle", "weights"]}, "cooldownWeeks": {"type": "integer", "minimum": 0, "maximum": 4}, "requireTwo": {"type": "boolean"}, "maxPerUser": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}}, "required": ["from", "maxPerUser"]}}, "revision": {"type": "integer"}, "currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object"}]}, "rate": {"type": "object"}, "match": {"type": "object"}}, "required": ["id", "kind"]}}, "users": {"type": "object", "additionalProperties": {"type": "object"}}, "revisedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "revisedBy": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "effectiveFrom": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}}, "required": ["revision", "currency", "rules"]}
+    EarnRulesDescription: {"type": "object", "properties": {"ruleset": {"$ref": "#/components/schemas/EarnRuleset"}, "kinds": {"type": "array", "items": {"type": "string"}}, "nextMonday": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "learners": {"type": "array", "items": {"type": "string", "minLength": 1}}}, "required": ["ruleset", "kinds"]}
     MigrationReport: {"type": "array", "items": {"type": "object", "properties": {"userId": {"type": "string"}, "posted": {"type": "integer"}, "markers": {"type": "integer"}}, "required": ["userId", "posted", "markers"]}}
     MigrationPlan: {"type": "object", "properties": {"status": {"type": "object", "properties": {"appliedAt": {"type": "string"}, "report": {"$ref": "#/components/schemas/MigrationReport"}}, "required": []}, "plan": {"type": "object", "properties": {"users": {"type": "array", "items": {"type": "object", "properties": {"userId": {"type": "string"}, "entries": {"type": "integer"}, "transactions": {"type": "integer"}, "markers": {"type": "integer"}, "alreadyMigrated": {"type": "integer"}, "legacy": {"type": "object", "additionalProperties": {"type": "number"}}, "journal": {"type": "object", "additionalProperties": {"type": "number"}}, "differences": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "legacy": {"type": "number"}, "journal": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "reason": {"type": "string"}}, "required": ["currency", "legacy", "journal"]}}}, "required": ["userId", "entries", "transactions", "markers", "alreadyMigrated", "legacy", "journal", "differences"]}}}, "required": ["users"]}}, "required": ["status", "plan"]}
     MarketConfiguration: {"type": "object", "properties": {"mode": {"type": "string"}, "currencies": {"type": "object", "additionalProperties": {"type": "object"}}, "products": {"type": "object", "additionalProperties": {"type": "object"}}, "price_sources": {"type": "object", "additionalProperties": {"type": "object"}}, "offers": {"type": "object", "additionalProperties": {"type": "object"}}, "policies": {"type": "array", "items": {"type": "object"}}, "transfers": {"type": "object"}, "parents": {"type": "array", "items": {"type": "string"}}, "metered": {"type": "object"}}, "required": []}
     CorrectionBatch: {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["adjust", "reverse", "backfill", "reprice"]}, "actor": {"type": "string"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "createdAt": {"type": "string"}, "journalCount": {"type": "integer"}, "status": {"type": "string"}, "people": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "lines": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "delta": {"type": "number"}, "person": {"type": "string"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["currency", "delta"]}}, "writtenOff": {"type": "number"}}, "required": ["person", "lines"]}}, "txnId": {"type": "string"}, "weeks": {"type": "array", "items": {"type": "string"}}, "txns": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"$ref": "#/components/schemas/JournalTransaction"}]}}, "dryRun": {"type": "boolean"}}, "required": ["id", "kind", "actor", "reason", "createdAt", "journalCount", "status", "people"]}
     MarketInstrument: {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}, "owner": {"type": "string"}, "kind": {"type": "string"}, "token": {"type": "string"}}, "required": ["id", "state", "owner", "kind"]}
     FreeEntitlement: {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "product": {"type": "string"}, "state": {"type": "string"}, "units": {"type": "number"}, "remaining": {"type": "number"}}, "required": ["id", "product", "state"]}
+    WeeklyDraft: {"type": "object", "properties": {"doc": {"type": "object", "properties": {"currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["unit", "school-activity", "section-day", "section-week", "day-met", "week-met", "ring-threshold", "ring-contest", "debrief-day", "debrief-week", "ring-days", "activity-days", "activity-contest", "milestone", "activity-variety"]}, "label": {"type": "string"}, "match": {"type": "object"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object", "properties": {"silver": {"type": "integer"}, "gems": {"type": "integer"}}, "required": []}]}, "rate": {"type": "object"}, "thresholds": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "kind"]}}, "baseRevision": {"type": "integer", "minimum": 0}, "effectiveFrom": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "gemLimits": {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "string"}, "draw": {"type": "object", "properties": {"slots": {"type": "integer", "minimum": 0}, "guaranteed": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}}, "activityWeights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 1000000}}, "rotate": {"type": "boolean"}, "pearlGold": {"type": "integer", "minimum": 1, "maximum": 1000000}, "gold": {"type": "object", "properties": {"Diamond": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Ruby": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Sapphire": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Emerald": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Amethyst": {"type": "integer", "minimum": 1, "maximum": 1000000}, "Amber": {"type": "integer", "minimum": 1, "maximum": 1000000}}, "required": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"], "additionalProperties": false}, "cycle": {"type": "array", "minItems": 1, "items": {"enum": ["Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}}, "weights": {"type": "object", "propertyNames": {"pattern": "^(ring-contest|activity-contest:[a-z0-9-]+)$"}, "additionalProperties": {"type": "object", "propertyNames": {"enum": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}, "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 1000000}}}}, "required": ["rotate", "pearlGold", "gold", "cycle", "weights"]}, "cooldownWeeks": {"type": "integer", "minimum": 0, "maximum": 4}, "requireTwo": {"type": "boolean"}, "maxPerUser": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}}, "required": ["from", "maxPerUser"]}}, "users": {"type": "object", "additionalProperties": {"type": "object"}}}, "required": ["rules", "baseRevision", "effectiveFrom"]}}, "required": ["doc"], "additionalProperties": false}
+    WeeklyDraw: {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "revision": {"type": "integer", "minimum": 0}, "contests": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string", "minLength": 1}, "ruleId": {"type": "string", "minLength": 1}, "prize": {"type": "object", "properties": {"name": {"enum": ["Diamond", "Ruby", "Sapphire", "Emerald", "Amethyst", "Amber"]}, "color": {"type": "string", "pattern": "^#[0-9a-f]{6}$"}, "gold": {"type": "integer", "minimum": 1, "maximum": 1000000}}, "required": ["name", "color", "gold"], "additionalProperties": false}}, "required": ["id", "ruleId"], "additionalProperties": false}}, "exposure": {"type": "object", "properties": {"gemGold": {"type": "integer", "minimum": 0}, "pearlGold": {"type": "number", "minimum": 0}}, "required": ["gemGold", "pearlGold"], "additionalProperties": false}}, "required": ["week", "revision", "contests", "exposure"], "additionalProperties": false}
+    SettlementPreview: {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "revision": {"type": "integer", "minimum": 0}, "postings": {"type": "array", "items": {"type": "object", "properties": {"ref": {"type": "string", "minLength": 1}, "source": {"type": "string", "minLength": 1}, "beneficiary": {"type": "string", "minLength": 1}, "debit": {"type": "number", "minimum": 0}, "creditMicros": {"type": "integer", "minimum": 1}, "week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "rate": {"type": "number", "exclusiveMinimum": 0}}, "required": ["ref", "source", "beneficiary", "debit", "creditMicros", "week", "rate"], "additionalProperties": false}}}, "required": ["week", "revision", "postings"], "additionalProperties": false}
 operations:
 - surfaceId: "http.economy"
   channel: http
@@ -487,7 +490,7 @@ operations:
     description: "Read live market configuration and optional draft. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "resolved": {"type": "object", "properties": {"valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}, "config": {"$ref": "#/components/schemas/MarketConfiguration"}}, "required": ["valid", "errors", "defaultsUsed", "config"]}, "draft": {"anyOf": [{"type": "object", "properties": {"baseRevision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "areas": {"type": "array", "items": {"type": "string"}}, "actor": {"type": "string"}, "at": {"type": "string"}, "stale": {"type": "boolean"}}, "required": ["baseRevision", "market", "areas", "actor", "at", "stale"]}, {"type": "null"}]}}, "required": ["revision", "market", "resolved", "draft"]}, "examples": {"sample": {"value": {"revision": "fixture-revision", "market": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}, "resolved": {"valid": true, "errors": [], "defaultsUsed": [], "config": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}}, "draft": null}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "resolved": {"type": "object", "properties": {"valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}, "config": {"$ref": "#/components/schemas/MarketConfiguration"}}, "required": ["valid", "errors", "defaultsUsed", "config"]}, "draft": {"anyOf": [{"type": "object", "properties": {"baseRevision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "areas": {"type": "array", "items": {"type": "string"}}, "actor": {"type": "string"}, "at": {"type": "string"}, "stale": {"type": "boolean"}}, "required": ["baseRevision", "market", "areas", "actor", "at", "stale"]}, {"type": "null"}]}, "weeklyRate": {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "pending": {"type": "boolean"}, "conflict": {"type": "boolean"}, "silverToGold": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"type": "null"}]}}, "required": ["week", "pending", "conflict", "silverToGold"], "additionalProperties": false}}, "required": ["revision", "market", "resolved", "draft"]}, "examples": {"sample": {"value": {"revision": "fixture-revision", "market": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}, "resolved": {"valid": true, "errors": [], "defaultsUsed": [], "config": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}}, "draft": null}}}}}}
       "401": *response1
       "403": *response2
       "500": *response3
@@ -2520,7 +2523,8 @@ operations:
       "500": *response3
       "503": *response11
       "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "doc is required", "code": "BAD_REQUEST"}}, "INVALID_EARN_RULES-1": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"doc": {"type": "object", "properties": {"currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["unit", "school-activity", "section-day", "section-week", "day-met", "week-met", "ring-threshold", "ring-contest", "debrief-day", "debrief-week", "ring-days", "activity-days", "activity-contest", "milestone", "activity-variety"]}, "label": {"type": "string"}, "match": {"type": "object"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object", "properties": {"silver": {"type": "integer"}, "gems": {"type": "integer"}}, "required": []}]}, "rate": {"type": "object"}, "thresholds": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "kind"]}}}, "required": ["rules"]}}, "required": ["doc"]}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}]}}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraft"}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}], "baseRevision": 0, "effectiveFrom": "2027-01-04"}}}}}}}
 - surfaceId: "http.earnings"
   channel: http
   operation: "GET /api/v1/economy/events"
@@ -2591,3 +2595,127 @@ operations:
       "403": *response23
       "500": *response24
       "503": *response25
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/weekly-draw"
+  variant: ""
+  operationId: "admin.economy.weekly-draw.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read the study week draw and gross prize exposure in Gold. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraw"}, "examples": {"sample": {"value": {"week": "2027-01-04", "revision": 18, "contests": [{"id": "ring-contest", "ruleId": "gem-most-rings", "prize": {"name": "Diamond", "color": "#19dff5", "gold": 6}}], "exposure": {"gemGold": 6, "pearlGold": 10}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "503": *response11
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/settlement/preview"
+  variant: ""
+  operationId: "admin.economy.settlement.preview.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Preview evaluated postings without moving money or freezing terms. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SettlementPreview"}, "examples": {"sample": {"value": {"week": "2027-01-04", "revision": 18, "postings": [{"ref": "close:kid:2027-01-04", "source": "silver", "beneficiary": "kid", "debit": 7, "creditMicros": 700000, "week": "2027-01-04", "rate": 0.1}]}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "503": *response11
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/weekly-draw"
+  variant: ""
+  operationId: "admin.economy.weekly-draw.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read the study week draw and gross prize exposure in Gold. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response21
+      "401": *response22
+      "403": *response23
+      "500": *response24
+      "503": *response25
+      "400": {description: Service refusal}
+      "409": {description: Service refusal}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/settlement/preview"
+  variant: ""
+  operationId: "admin.economy.settlement.preview.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Preview evaluated postings without moving money or freezing terms. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response21
+      "401": *response22
+      "403": *response23
+      "500": *response24
+      "503": *response25
+      "400": {description: Service refusal}
+      "409": {description: Service refusal}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/weekly-draw"
+  variant: ""
+  operationId: "admin.economy.weekly-draw.post"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Validate a proposed Monday draw and calculate exposure without saving. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraw"}, "examples": {"sample": {"value": {"week": "2027-01-04", "revision": 18, "contests": [{"id": "ring-contest", "ruleId": "gem-most-rings", "prize": {"name": "Diamond", "color": "#19dff5", "gold": 6}}], "exposure": {"gemGold": 6, "pearlGold": 10}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "503": *response11
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraft"}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}], "baseRevision": 0, "effectiveFrom": "2027-01-04"}}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "PUT /api/v1/admin/economy/settings/weekly-rate"
+  variant: ""
+  operationId: "admin.economy.settings.weekly-rate.put"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Approve or cancel a rate for the next study Monday. Requires a signed administrator session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string", "minLength": 1}, "historyNumber": {"type": "integer", "minimum": 0}, "reloaded": {"type": "boolean"}}, "required": ["revision", "historyNumber", "reloaded"], "additionalProperties": false}, "examples": {"sample": {"value": {"revision": "abc", "historyNumber": 1, "reloaded": true}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "503": *response11
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "baseRevision": {"type": "string", "minLength": 1}, "silverToGold": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"type": "null"}]}}, "required": ["week", "baseRevision", "silverToGold"], "additionalProperties": false}, "examples": {"sample": {"value": {"week": "2027-01-04", "baseRevision": "abc", "silverToGold": 0.1}}}}}}

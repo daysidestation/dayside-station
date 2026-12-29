@@ -53,6 +53,7 @@ export const economyAdminApi = {
   /* settings */
   settings: {
     get: () => call('settings'),
+    weeklyRate: data => call('settings/weekly-rate', data, 'PUT'),
     /** `baseRevision`: the revision the form loaded; the server refuses STALE_DRAFT once it has moved on. */
     draft: (area, patch, baseRevision = null) => call('settings/draft', { area, patch, ...(baseRevision ? { baseRevision } : {}) }, 'POST'),
     discard: () => call('settings/draft', {}, 'DELETE'),
@@ -64,6 +65,8 @@ export const economyAdminApi = {
   /* earn rules */
   earnRules: {
     get: () => call('earn-rules'),
+    preview: doc => call('weekly-draw', { doc }, 'POST'),
+    settlement: week => call('settlement/preview' + qs({ week })),
     replace: (doc) => call('earn-rules', { doc }, 'PUT'),
     history: () => call('earn-rules/history'),
     whatIf: (week) => call(`earn-rules/what-if${qs({ week })}`),
