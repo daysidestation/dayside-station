@@ -55,6 +55,21 @@ function setup({ mixed = false, count = 1 } = {}) {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('Equipment in rider cards', () => {
+  it('shows one session reading for a claimed two-sensor bike and one meter on release', () => {
+    const { container, ctx, refresh, claims } = setup({ mixed: true });
+    ctx.equipment = [{ ...ctx.equipment[0], cadence: [40, 41] }];
+    ctx.fitnessSessionInstance.getEquipmentCadence = id => id === 'bike' && { rpm: 60, connected: true };
+    refresh();
+    const bikes = container.querySelectorAll('.device-wrapper [data-kind="bike"]');
+    expect(bikes).toHaveLength(1);
+    expect(bikes[0].textContent).toContain('60 RPM');
+    expect(container.querySelector('.rpm-device-item')).toBeNull();
+    claims.bike = null;
+    refresh();
+    expect(container.querySelectorAll('.rpm-device-item')).toHaveLength(1);
+    expect(container.querySelector('.rpm-device-name').textContent).toBe('Blue Bike');
+  });
+
   it('leaves just the unclaimed bike pinned in a mixed roster', () => {
     const { container } = setup({ mixed: true });
     expect(container.querySelectorAll('.rpm-device-item')).toHaveLength(1);

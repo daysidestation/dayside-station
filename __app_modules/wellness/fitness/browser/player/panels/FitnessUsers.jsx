@@ -9,7 +9,7 @@ import FlipMove from 'react-flip-move';
 import "../FitnessSidebar.scss";
 import { DaysideMediaPath } from '@/lib/api.mjs';
 import { EquipmentReading } from "../RiderEquipment.jsx";
-import { bikeReading, equipmentClaims, groupRiderEquipment, riderAliases } from "../riderEquipment.js";
+import { bikeReading, combineBikeSensors, equipmentClaims, groupRiderEquipment, riderAliases } from "../riderEquipment.js";
 import RpmDeviceAvatar from "../../components/RpmDeviceAvatar.jsx";
 import { VibrationCard } from "./RealtimeCards/VibrationCard.jsx";
 import { StepMatCard } from "./RealtimeCards/StepMatCard.jsx";
@@ -424,14 +424,15 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
         const entry = {
           name: e.name,
           id: e.id || e.name.toLowerCase(),
+          cadence: e.cadence,
           type: e.type,
           showRevolutions: e.showRevolutions ?? (e.type === 'jumprope')
         };
         if (e?.rpm) {
           entry.rpm = e.rpm;
         }
-        if (e?.cadence) {
-          map[String(e.cadence)] = entry;
+        for (const id of [e.cadence].flat()) {
+          if (id != null) map[String(id).trim()] = entry;
         }
         if (e?.speed) {
           map[String(e.speed)] = entry;
@@ -686,9 +687,10 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
   const readings = [];
   const listDevices = [];
   const rpmGroup = sortedDevices.find(device => device.type === 'rpm-group');
+  const meters = combineBikeSensors(rpmGroup?.devices || [], equipmentMap, session);
   for (const device of sortedDevices) {
     if (device === rpmGroup) {
-      for (const sensor of device.devices) {
+      for (const sensor of meters) {
         const bike = bikeReading(sensor, equipmentMap[String(sensor.deviceId)]);
         if (bike) readings.push(bike);
       }
@@ -713,7 +715,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
   const pinnedDevices = standalone.filter(reading => reading.kind !== 'bike');
   if (rpmGroup) {
     const attached = new Set([...byDevice.values()].flat().map(reading => reading.snapshot));
-    const devices = rpmGroup.devices.filter(sensor => !attached.has(sensor));
+    const devices = meters.filter(sensor => !attached.has(sensor));
     if (devices.length) pinnedDevices.unshift({ ...rpmGroup, devices });
   }
 

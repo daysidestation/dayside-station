@@ -18,6 +18,37 @@ function fixture() {
 }
 
 describe('fullscreen rider equipment', () => {
+  it('shows one session reading for a claimed two-sensor bike and one meter on release', () => {
+    context = fixture();
+    context.equipment[0].cadence = ['sensor', 'second'];
+    context.rpmDevices.push({ deviceId: 'second', cadence: 60 });
+    context.fitnessSessionInstance.getEquipmentCadence = id => id === 'bike' && { rpm: 60, connected: true };
+    const { container, rerender } = render(<FullscreenVitalsOverlay visible />);
+    const bikes = container.querySelectorAll('.vital-rider [data-kind="bike"]');
+    expect(bikes).toHaveLength(1);
+    expect(bikes[0].textContent).toBe('60 RPM');
+    expect(container.querySelector('.vital-rpm')).toBeNull();
+    context.fitnessSessionInstance.getEquipmentRider = () => null;
+    rerender(<FullscreenVitalsOverlay visible />);
+    expect(container.querySelectorAll('.vital-rpm')).toHaveLength(1);
+  });
+
+  it('uses the roster primary when an inactive strap comes first and keeps guests and anonymous straps', () => {
+    context = fixture();
+    context.heartRateDevices.unshift({ deviceId: 'old', heartRate: 106, inactiveSince: 1 });
+    context.heartRateDevices.push({ deviceId: 'anonymous', heartRate: 126 });
+    context.getUserByDevice = id => id === 'anonymous' ? null : { id: 'owner', name: 'Owner' };
+    context.participantRoster = [{ id: 'owner', hrDeviceId: 'hr', hrDeviceIds: ['old', 'hr'] }];
+    const { container, rerender } = render(<FullscreenVitalsOverlay visible />);
+    expect(container.querySelectorAll('.vital-rider')).toHaveLength(2);
+    expect(container.querySelector('.equipment-reading').closest('.vital-rider').textContent).toContain('91');
+    context.deviceAssignments = [{ deviceId: 'old', occupantId: 'friend', occupantName: 'Friend' }];
+    rerender(<FullscreenVitalsOverlay visible />);
+    expect(container.querySelectorAll('.vital-rider')).toHaveLength(3);
+    expect(container.querySelector('img[alt="Friend"]')).toBeTruthy();
+    expect(container.querySelector('.equipment-reading').closest('.vital-rider').textContent).toContain('91');
+  });
+
   it('moves the bike on a claim-only render without duplicating the portrait', () => {
     context = fixture();
     let claim = 'owner';

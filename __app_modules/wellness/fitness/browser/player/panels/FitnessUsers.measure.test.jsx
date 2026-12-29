@@ -20,6 +20,11 @@ async function checkRoster(page, count) {
       fits: boxes.every((box, i) => box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1 &&
         box.left >= bounds.left && box.right <= bounds.right && box.height > 0 &&
         (!i || box.top >= boxes[i - 1].bottom - 1)),
+      footersFit: cards.every((card, i) => [...card.querySelectorAll('.rider-equipment, .equipment-reading')].every(el => {
+        const box = el.getBoundingClientRect();
+        return box.height > 0 && box.top >= boxes[i].top - 1 && box.bottom <= boxes[i].bottom + 1 &&
+          el.scrollHeight <= el.clientHeight + 1;
+      })),
       overflow: ['auto', 'scroll'].includes(getComputedStyle(roster).overflowY),
       warningAbove: document.querySelector('.hw-warning button').getBoundingClientRect().bottom <= bounds.top,
       pinnedBelow: bounds.bottom <= pinned.top + 1 && pinned.bottom <= document.querySelector('.fitness-sidebar-media').getBoundingClientRect().top,
@@ -27,7 +32,7 @@ async function checkRoster(page, count) {
         el.scrollWidth > el.clientWidth + 1).map(el => el.innerText)
     };
   });
-  expect(layout).toEqual({ count, fits: true, overflow: false, warningAbove: true, pinnedBelow: true, clipped: [] });
+  expect(layout).toEqual({ count, fits: true, footersFit: true, overflow: false, warningAbove: true, pinnedBelow: true, clipped: [] });
 }
 
 it.each(kioskSizes)('fits $count riders at $width × $height with a receiver warning', async size => {
@@ -49,6 +54,9 @@ it.each(kioskSizes)('fits $count riders at $width × $height with a receiver war
     expect(await rider.locator('.equipment-reading').count()).toBe(3);
     for (const label of ['82 RPM', '112 SPM', '1456 steps', '1234 stomps', 'Asleep', '1373 punches']) {
       expect(await rider.textContent()).toContain(label);
+    }
+    for (const label of ['24 PPM', '603 peak']) {
+      expect(await rider.locator('[data-kind="ball"] > span').filter({ hasText: label }).isVisible()).toBe(true);
     }
     const wheel = rider.locator('.equipment-reading__wheel');
     expect(await wheel.evaluate(el => getComputedStyle(el).animationName)).toBe('none');

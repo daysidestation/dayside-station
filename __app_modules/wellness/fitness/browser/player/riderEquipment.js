@@ -32,6 +32,20 @@ export function riderAliases(participant, assignment, resolvedUser) {
   return [...new Set(guest.some(id => ids.includes(id)) ? [...guest, ...ids] : guest)];
 }
 
+// Only combine sensors already admitted by the RPM selector. Keep the first
+// visible sensor's position and colour while the session resolves live RPM.
+export function combineBikeSensors(devices, equipmentMap, session) {
+  const seen = new Set();
+  return devices.flatMap(device => {
+    const equipment = equipmentMap[String(device.deviceId)];
+    if (!Array.isArray(equipment?.cadence) || !bikeReading(device, equipment)) return [device];
+    if (seen.has(equipment.id)) return [];
+    seen.add(equipment.id);
+    const reading = session?.getEquipmentCadence?.(equipment.id);
+    return [reading ? { ...device, cadence: reading.rpm } : device];
+  });
+}
+
 export function bikeReading(device, equipment) {
   if (![device.type, equipment?.type].every(type => !type || ['cadence', 'stationary_bike', 'bike'].includes(type))) return null;
   return {

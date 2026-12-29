@@ -11,7 +11,7 @@ import { GENERIC_EQUIPMENT_FALLBACK_SRC, PunchingBallGlyph } from "../../shared/
 import { DEFAULT_ANONYMOUS_HR_HARD_FLOOR_BPM } from "../../hooks/fitness/ParticipantRoster.js";
 import { resolveUserZone } from "./resolveUserZone.js";
 import { EquipmentReading } from "../RiderEquipment.jsx";
-import { bikeReading, equipmentClaims, groupRiderEquipment, riderAliases } from "../riderEquipment.js";
+import { bikeReading, combineBikeSensors, equipmentClaims, groupRiderEquipment, riderAliases } from "../riderEquipment.js";
 import "./FullscreenVitalsOverlay.scss";
 import { fullscreenVitalsLayout } from "./fullscreenVitalsLayout.js";
 import { isStepMatInUse } from "../../hooks/fitness/PressureMatActivityTracker.js";
@@ -106,8 +106,10 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
       equipment.forEach((item) => {
         if (!item) return;
         const equipmentId = item.id || String(item.cadence || item.speed || item.ble || '');
-        if (item.cadence != null) {
-          map[String(item.cadence)] = {
+        for (const id of [item.cadence].flat()) {
+          if (id == null) continue;
+          map[String(id).trim()] = {
+            cadence: item.cadence,
             name: item.name || String(item.cadence),
             type: item.type,
             id: equipmentId
@@ -134,7 +136,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
 
   // A picker change can re-render without a fresh sensor snapshot. Resolve
   // both the visible identity and the claim aliases from that same assignment.
-  const hrItems = (Array.isArray(heartRateDevices) ? heartRateDevices : [])
+  const visibleStraps = (Array.isArray(heartRateDevices) ? heartRateDevices : [])
     .filter((device) => {
       if (!device || device.deviceId == null) return false;
       // Mirror the roster's hard floor: a sub-hard-floor reading on a device
@@ -143,15 +145,30 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
       const hr = Number.isFinite(device.heartRate) ? device.heartRate : null;
       if (!mapped && hr != null && hr < DEFAULT_ANONYMOUS_HR_HARD_FLOOR_BPM) return false;
       return true;
-    })
+    });
+
+  // Suppress a secondary strap only while its roster primary is visible
+  // and still represents the owner. Guest picks can precede roster updates.
+  const assignmentFor = id => deviceAssignments?.find(entry => String(entry?.deviceId) === id)
+    || getDeviceAssignment?.(id);
+  const secondary = new Set();
+  for (const participant of participantRoster || []) {
+    const primary = String(participant?.hrDeviceId);
+    if (!participant?.hrDeviceIds?.length || participant.isGuest ||
+        !visibleStraps.some(device => String(device.deviceId) === primary) || assignmentFor(primary)) continue;
+    for (const id of participant.hrDeviceIds) {
+      if (String(id) !== primary) secondary.add(String(id));
+    }
+  }
+  const hrItems = visibleStraps
+    .filter(device => !secondary.has(String(device.deviceId)) || assignmentFor(String(device.deviceId)))
     .map((device) => {
       const id = String(device.deviceId);
       const user = getUserByDevice?.(device.deviceId) || null;
       const participant = participantRoster?.find(p => String(p?.hrDeviceId) === id)
         || participantsByDevice?.get?.(id) || participantsByDevice?.[id]
         || activeHeartRateParticipants?.find(p => String(p?.deviceId) === id);
-      const assignment = deviceAssignments?.find(entry => String(entry?.deviceId) === id)
-        || getDeviceAssignment?.(id);
+      const assignment = assignmentFor(id);
       const ids = riderAliases(participant, assignment, user);
       // An old roster entry or the strap owner may still be present.
       const current = !assignment || ids.includes(participant?.id) || ids.includes(participant?.profileId)
@@ -203,10 +220,9 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
       };
     });
 
-  const rpmMeters = useMemo(() => {
-    const cadenceConfig = deviceConfiguration?.cadence || {};
-
-    return rpmDevices.map((device) => {
+  const cadenceConfig = deviceConfiguration?.cadence || {};
+  const rpmMeters = combineBikeSensors(rpmDevices, equipmentMap, fitnessCtx?.fitnessSessionInstance)
+    .map((device) => {
       const isJumprope = device.type === 'jumprope';
       const equipmentConfig = isJumprope
         ? (equipment.find((e) => e.ble === device.deviceId) || equipmentMap[String(device.deviceId)])
@@ -231,7 +247,6 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
         overlayBg
       };
     });
-  }, [rpmDevices, equipmentMap, equipment, deviceConfiguration?.cadence]);
 
   // Same admission rule as the panel card: a mat is shown only while it is in
   // use (a step or stomp within STEP_MAT_CARD_IDLE_MS). Re-judged on each
