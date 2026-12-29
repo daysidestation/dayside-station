@@ -1,6 +1,7 @@
 /**
  * The hardware a device can see, in one shape for every platform (hardware-manifest.v1). A device lists what is there
- * now. An interface it cannot read says why, which is different from an empty list.
+ * now. An interface it cannot read says why, which is different from an empty list. `readAt` is left out when there is
+ * no usable time, because some boards have no clock: whoever receives the manifest knows when it came.
  */
 import { INTERFACES, interfaceOf, keyFits } from './hardwareKey.mjs';
 
@@ -11,8 +12,10 @@ export const FUNCTIONS = Object.freeze(['ant-receiver', 'audio-input', 'audio-ou
 const TYPES = Object.freeze(['device', 'hub', 'adapter', 'display']);
 const MAX_ITEMS = 256;
 
-const line = (value, max) => (typeof value === 'string' && value.trim() && value.trim().length <= max
-  && !/[\x00-\x1f\x7f]/.test(value) ? value.trim() : undefined);
+const line = (value, max) => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text && !/[\x00-\x1f\x7f]/.test(text) ? text.slice(0, max) : undefined;
+};
 // A full time with its zone, on a day that exists. Date.parse alone would guess the rest and read 30 February as 2 March.
 const TIME = /^(\d{4}-\d\d-\d\d)T.*(?:Z|[+-]\d\d:\d\d)$/;
 const time = value => {
@@ -32,8 +35,10 @@ function item(raw, kind) {
 
 function section(raw, kind) {
   if (raw?.state === 'read' && Array.isArray(raw.items)) {
+    // A cut list would make the rest look unplugged.
+    if (raw.items.length > MAX_ITEMS) return { state: 'not_readable', reason: 'failed' };
     const items = new Map();
-    for (const entry of raw.items.slice(0, MAX_ITEMS)) {
+    for (const entry of raw.items) {
       const read = item(entry, kind);
       if (read && !items.has(read.key)) items.set(read.key, read);
     }
@@ -42,10 +47,9 @@ function section(raw, kind) {
   return { state: 'not_readable', reason: REASONS.includes(raw?.reason) ? raw.reason : 'not_reported' };
 }
 
-/** @returns {object | null} the manifest with every interface present, or null when it is not one. */
+/** @returns {object | null} the manifest with every interface present, or null when its schema is not this one. */
 export function parseManifest(raw) {
-  const readAt = time(raw?.readAt);
-  if (raw?.schema !== MANIFEST_SCHEMA || !readAt) return null;
-  return { schema: MANIFEST_SCHEMA, readAt,
-    interfaces: Object.fromEntries(INTERFACES.map(kind => [kind, section(raw.interfaces?.[kind], kind)])) };
+  if (raw?.schema !== MANIFEST_SCHEMA) return null;
+  return compact({ schema: MANIFEST_SCHEMA, readAt: time(raw.readAt),
+    interfaces: Object.fromEntries(INTERFACES.map(kind => [kind, section(raw.interfaces?.[kind], kind)])) });
 }

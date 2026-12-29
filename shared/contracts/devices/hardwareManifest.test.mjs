@@ -24,17 +24,20 @@ describe('hardware-manifest.v1', () => {
       .toEqual({ state: 'not_readable', reason: 'not_reported' });
   });
 
-  it('refuses a raw serial, an unknown schema and a missing time', () => {
+  it('refuses a raw serial and an unknown schema', () => {
     expect(hardwareKey('usb:1a2b:3c4d:SERIAL-1')).toBe(false);
     expect(hardwareKey('display:ABC-0001:SERIAL-1')).toBe(false);
     expect(parseManifest({ ...fixture, schema: 'v2' })).toBeNull();
-    expect(parseManifest({ ...fixture, readAt: undefined })).toBeNull();
   });
 
   // Date.parse reads "soon 1" as a day in 2001, and a time without a zone in the zone of whoever reads it.
   it.each(['soon', 'soon 1', '2026', '2026-01-01T10:00:00', '2026-02-30T10:00:00Z',
-    '2026-02-29T23:00:00-07:00'])('refuses %s as a time', readAt =>
-    expect(parseManifest({ ...fixture, readAt })).toBeNull());
+    '2026-02-29T23:00:00-07:00', undefined, null, 7])('leaves out %s as a time and keeps the rest', readAt => {
+    const { readAt: _, ...rest } = fixture;
+    const parsed = parseManifest({ ...fixture, readAt });
+    expect(parsed).toEqual(rest);
+    expect(parsed).not.toHaveProperty('readAt');
+  });
 
   it('takes a leap day', () =>
     expect(parseManifest({ ...fixture, readAt: '2028-02-29T10:00:00Z' }).readAt).toBe('2028-02-29T10:00:00.000Z'));
@@ -67,9 +70,30 @@ describe('hardware-manifest.v1', () => {
 
   it('drops a bad item, a key of another interface and a repeated key, and keeps the rest', () => {
     const items = [null, 'x', [], stick, stick, { ...stick, key: 'bluetooth:02:00:00:00:00:01' },
-      { ...stick, key: 'usb:1a2b:3c4d', connected: 'yes' }, { ...stick, key: 'usb:1a2b:3c4d' }];
+      { ...stick, key: 'usb:1a2b:3c4d' }];
     expect(usbItems(items)).toEqual([stick]);
   });
+
+  it.each([{ connected: 'yes' }, { connected: undefined }, { type: 'gadget' }, { type: undefined }])(
+    'drops an item whose only fault is %j', fault => expect(usbItems([{ ...stick, ...fault }])).toEqual([]));
+
+  it('calls a list that is too long failed: a cut list would make the rest look unplugged', () => {
+    const many = count => Array.from({ length: count }, (_, at) => ({ ...stick, key: `usb:1a2b:${at.toString(16).padStart(4, '0')}`, basis: 'model' }));
+    expect(usbItems(many(256))).toHaveLength(256);
+    expect(parseManifest(usb(many(257))).interfaces.usb).toEqual({ state: 'not_readable', reason: 'failed' });
+  });
+
+  it('trims a name and a place, shortens a long one, and drops one with a control character inside', () => {
+    expect(usbItems([{ ...stick, name: ' Monitor\n', place: '1-4.2\n' }])).toEqual([{ ...stick, name: 'Monitor', place: '1-4.2' }]);
+    expect(usbItems([{ ...stick, name: 'n'.repeat(121), place: 'p'.repeat(81) }]))
+      .toEqual([{ ...stick, name: 'n'.repeat(120), place: 'p'.repeat(80) }]);
+    expect(usbItems([{ ...stick, name: 'a\nb', place: ' \n' }])).toEqual([stick]);
+  });
+
+  it.each([['permission', 'permission'], ['unsupported', 'unsupported'], ['failed', 'failed'], ['on strike', 'not_reported']])(
+    'gives the reason %s as %s', (reason, given) =>
+      expect(parseManifest({ ...fixture, interfaces: { usb: { state: 'not_readable', reason } } }).interfaces.usb)
+        .toEqual({ state: 'not_readable', reason: given }));
 
   it('drops functions and fields it does not know', () => {
     expect(usbItems([{ ...stick, serial: 'SERIAL-1', functions: ['serial', 'teleport'] }]))
