@@ -31,7 +31,7 @@ const HOST = [
   'frontend/src/composition/participants',
   'frontend/src/modules/AppContainer',
   // The TV menu host: the menu stack, and the agenda's menu host and its controller.
-  '__app_modules/media/media/browser/menu/MenuStack.jsx',
+  '__app_modules/media/media-library/browser/menu/MenuStack.jsx',
   '__app_modules/household/agenda/browser/AgendaMenuHost.jsx',
   '__app_modules/household/agenda/browser/agendaMenuController.js',
 ];
@@ -101,15 +101,15 @@ describe('the screen host names no item type, experience or series', () => {
   it('scans the TV menu host files and their own tests', () => {
     const scanned = hostSources.map(rel);
     for (const file of [
-      '__app_modules/media/media/browser/menu/MenuStack.jsx',
-      '__app_modules/media/media/browser/menu/MenuStack.participants.test.jsx',
+      '__app_modules/media/media-library/browser/menu/MenuStack.jsx',
+      '__app_modules/media/media-library/browser/menu/MenuStack.participants.test.jsx',
       '__app_modules/household/agenda/browser/AgendaMenuHost.jsx',
       '__app_modules/household/agenda/browser/AgendaMenuHost.test.jsx',
       '__app_modules/household/agenda/browser/agendaMenuController.js',
       '__app_modules/household/agenda/browser/agendaMenuController.test.js',
     ]) expect(scanned).toContain(file);
     // A single file brings only its own tests, not its folder.
-    expect(scanned).not.toContain('__app_modules/media/media/browser/menu/PlexMenuRouter.jsx');
+    expect(scanned).not.toContain('__app_modules/media/media-library/browser/menu/PlexMenuRouter.jsx');
     expect(sources.map(rel)).toEqual(expect.arrayContaining(scanned));
   });
 

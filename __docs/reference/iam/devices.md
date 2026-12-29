@@ -28,7 +28,7 @@ Follow the [Android authentication runbook](../android/README.md#authentication)
 
 ## A person using a screen as a remote
 
-With enforcement on, someone signed in at `/media` can see the household's screens and
+With enforcement on, someone signed in at `/library` can see the household's screens and
 speakers and control them. Their role needs:
 
 | Permission | Allows |

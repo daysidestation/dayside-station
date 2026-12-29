@@ -47,6 +47,8 @@
   background: var(--school-surface);
 }
 
+.school-bank-screen .ec-deposit { display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
+
 // The three stats across the top, a row of their own.
 .school-bank-screen__balances {
   display: flex; flex-direction: row; flex-wrap: wrap; gap: 1rem;

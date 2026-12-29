@@ -237,7 +237,7 @@ export const operations = new Map([
       '__app_modules/learning/school/server/rendering/documents/vendorFonts.mjs',
     ],
   }],
-  ['__app_modules/media/media/browser/surround/modules/ClipBand.measure.test.jsx', {
+  ['__app_modules/media/media-library/browser/surround/modules/ClipBand.measure.test.jsx', {
     purpose: 'Serve predefined surround font buffers in layout fixture',
     reads: [
       '7d370fd2cf17d9ea0955d705cf2c2887d6c7c015261f775eda8126a003a9a7c1',
@@ -249,82 +249,82 @@ export const operations = new Map([
       'a7f9ef8360621adac997105af5369d68e4ace0d4ee46706643aaf2b305320474',
     ],
   }],
-  ['__app_modules/media/media/cli/concert-index.cli.mjs', {
+  ['__app_modules/media/media-library/cli/concert-index.cli.mjs', {
     digest: '360ff83e131ee0a93f00a1f2afc4dd96ada383f16aea63081ce0a824dbd29489',
     type: 'tool', purpose: 'ffmpeg clips, ffprobe chapters and configured Python or uv audio classifier',
     sites: ['process:365', 'process:424'],
     targets: [
-      '__app_modules/media/media/cli/audio-events.py',
+      '__app_modules/media/media-library/cli/audio-events.py',
     ],
   }],
-  ['__app_modules/media/media/cli/concert-index.cli.test.mjs', {
+  ['__app_modules/media/media-library/cli/concert-index.cli.test.mjs', {
     digest: '417cbce1206746be2534753ce6e599d23fbbe4e7cd6e66d7e868d95a044bf669',
     type: 'host-source', purpose: 'Run concert index help and validation through both entrypoints',
     sites: ['process:309'],
     targets: [
       'tools/cli/concert-index.cli.mjs',
-      '__app_modules/media/media/cli/concert-index.cli.mjs',
+      '__app_modules/media/media-library/cli/concert-index.cli.mjs',
     ],
   }],
-  ['__app_modules/media/media/cli/contentfilter.cli.mjs', {
+  ['__app_modules/media/media-library/cli/contentfilter.cli.mjs', {
     digest: 'dd95210dae5f915dde00dc0ebb85fb1ca1a86f2ccb4f01475e4764097abba702',
     type: 'tool', purpose: 'Operator Python or uv runtime with fixed align helper and merge parsed edit list and override documents',
     sites: ['process:615', 'read:917', 'read:941', 'read:943', 'read:1015'],
     targets: [
-      '__app_modules/media/media/cli/contentfilter/align.py',
+      '__app_modules/media/media-library/cli/contentfilter/align.py',
     ],
   }],
-  ['__app_modules/media/media/cli/contentfilter/copySetup.mjs', {
+  ['__app_modules/media/media-library/cli/contentfilter/copySetup.mjs', {
     digest: '903197eeb1fe71d777463f6a63883a1610220bd4728682ab6f75e22281b9dff9',
     type: 'tool', purpose: 'Operator Python or uv runtime with fixed transcribe helper',
     sites: ['process:59'],
     targets: [
-      '__app_modules/media/media/cli/contentfilter/transcribe.py',
+      '__app_modules/media/media-library/cli/contentfilter/transcribe.py',
     ],
   }],
-  ['__app_modules/media/media/cli/contentfilter/pinCommand.mjs', {
+  ['__app_modules/media/media-library/cli/contentfilter/pinCommand.mjs', {
     digest: 'b290f94dd979004379d4bf22a769714f1aa11ccbb822adf23990371e773fd8f9',
     type: 'tool', purpose: 'Operator Python or uv runtime with fixed relisten helper',
     sites: ['process:97'],
     targets: [
-      '__app_modules/media/media/cli/contentfilter/relisten.py',
+      '__app_modules/media/media-library/cli/contentfilter/relisten.py',
     ],
   }],
-  ['__app_modules/media/media/server/adapters/content-filter/PythonWordAligner.mjs', {
+  ['__app_modules/media/media-library/server/adapters/content-filter/PythonWordAligner.mjs', {
     digest: 'd1b8b040ddd52884fa33e71a8f9907ac47d9d8ad6f8cf3f7caeebfbe07bc6822',
     type: 'tool', purpose: 'Operator Python or uv runtime with fixed align_words helper',
     sites: ['process:33'],
     targets: [
-      '__app_modules/media/media/cli/contentfilter/align_words.py',
+      '__app_modules/media/media-library/cli/contentfilter/align_words.py',
     ],
   }],
-  ['__app_modules/media/media/server/adapters/content-filter/ChildProcessContentFilterCli.mjs', {
+  ['__app_modules/media/media-library/server/adapters/content-filter/ChildProcessContentFilterCli.mjs', {
     digest: '1ea0a65396bf4cbd8c874ee3255274490afc3c7fbda5da0e52330de295c41513',
     type: 'host-source', purpose: 'Node content filter worker with optional nice prefix',
     sites: ['process:40'],
     targets: [
-      '__app_modules/media/media/cli/contentfilter.cli.mjs',
+      '__app_modules/media/media-library/cli/contentfilter.cli.mjs',
     ],
     callers: {
-      '__app_modules/media/media/cli/contentfilter.cli.mjs': 'dd95210dae5f915dde00dc0ebb85fb1ca1a86f2ccb4f01475e4764097abba702',
-      '__app_modules/media/media/server/composition/content-filter-jobs.mjs': '94dc9b25ed1dddcd23c7ae74e31408590ff275ae57396686df1019aa2e73ffda',
+      '__app_modules/media/media-library/cli/contentfilter.cli.mjs': 'dd95210dae5f915dde00dc0ebb85fb1ca1a86f2ccb4f01475e4764097abba702',
+      '__app_modules/media/media-library/server/composition/content-filter-jobs.mjs': '94dc9b25ed1dddcd23c7ae74e31408590ff275ae57396686df1019aa2e73ffda',
     },
   }],
-  ['__app_modules/media/media/server/adapters/content-filter/MagickRefineRenderer.mjs', {
+  ['__app_modules/media/media-library/server/adapters/content-filter/MagickRefineRenderer.mjs', {
     digest: '5a1082435031b55f00f3269872c64924c9195f4113ff4cc41da86adfec286988',
     type: 'tool', purpose: 'ImageMagick installation version probe',
     sites: ['process:25'],
   }],
-  ['__app_modules/media/media/server/application/content-filter/usecases/plainNodeImport.test.mjs', {
+  ['__app_modules/media/media-library/server/application/content-filter/usecases/plainNodeImport.test.mjs', {
     digest: '20bfc86c5874f66c57d208a63a81c4e5e697f2cfdfbd6337a13fb4766ba5cbda',
     type: 'host-source', purpose: 'Inline Node imports the five content-filter use cases',
     sites: ['process:15'],
     targets: [
-      '__app_modules/media/media/server/application/content-filter/usecases/ContentFilterReview.mjs',
-      '__app_modules/media/media/server/application/content-filter/usecases/ContentFilterLibrary.mjs',
-      '__app_modules/media/media/server/application/content-filter/usecases/ContentFilterScenes.mjs',
-      '__app_modules/media/media/server/application/content-filter/usecases/GetContentFilter.mjs',
-      '__app_modules/media/media/server/application/content-filter/usecases/ContentFilterArt.mjs',
+      '__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterReview.mjs',
+      '__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterLibrary.mjs',
+      '__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterScenes.mjs',
+      '__app_modules/media/media-library/server/application/content-filter/usecases/GetContentFilter.mjs',
+      '__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterArt.mjs',
     ],
   }],
   ['__app_modules/wellness/fitness/cli/lib/scan.mjs', {
@@ -545,7 +545,7 @@ export const operations = new Map([
     type: 'tool', purpose: 'Vite preview server and page import of the same preview store',
     sites: ['process:129:npx', 'import:183'],
     targets: [
-      '__app_modules/media/media/browser/content-filter/preview/previewStore.js',
+      '__app_modules/media/media-library/browser/content-filter/preview/previewStore.js',
     ],
   }],
   ['tests/_infrastructure/harnesses/chord-staff-replay.mjs', {
@@ -706,10 +706,10 @@ export const operations = new Map([
     type: 'tool', purpose: 'ImageMagick generates a gray test frame',
     sites: ['process:21'],
     targets: [
-      '__app_modules/media/media/server/adapters/content-filter/MagickRefineRenderer.mjs',
+      '__app_modules/media/media-library/server/adapters/content-filter/MagickRefineRenderer.mjs',
     ],
     callers: {
-      '__app_modules/media/media/server/adapters/content-filter/MagickRefineRenderer.mjs': '5a1082435031b55f00f3269872c64924c9195f4113ff4cc41da86adfec286988',
+      '__app_modules/media/media-library/server/adapters/content-filter/MagickRefineRenderer.mjs': '5a1082435031b55f00f3269872c64924c9195f4113ff4cc41da86adfec286988',
     },
   }],
   ['tests/isolated/cli/content-filter-refine-visual-only.test.mjs', {
@@ -1185,14 +1185,14 @@ export const operations = new Map([
       'de503759e442e799da2c8741875aabf3e63f9e33ce82aa345c09e85a5b5dddb3',
     ],
   }],
-  ['__app_modules/media/media/cli/contentfilter/refineCommand.mjs', {
+  ['__app_modules/media/media-library/cli/contentfilter/refineCommand.mjs', {
     purpose: 'Read YAML edits and overrides for refinement',
     reads: [
       'd554aeed59ffb8811fa9e953ba38d2f72b112e56f3a33c8d35ba4abb90d151f2',
       'af9b7910bbd1d0fe59b65684b634f4fa190f2d4ffda273187b409f101c912933',
     ],
   }],
-  ['__app_modules/media/media/cli/contentfilter/syncCommand.mjs', {
+  ['__app_modules/media/media-library/cli/contentfilter/syncCommand.mjs', {
     purpose: 'Calculate and persist sync values in parsed edit documents',
     reads: [
       '5342b26385ce48ff4301226828cb78b0de1e93fa85a05c2f21ee10ac120cdf7d',
@@ -1200,20 +1200,20 @@ export const operations = new Map([
       '6544cdba5653afcc15826802e5c3f3ff69c10bf10d1c156a6e6443e725728eaa',
     ],
   }],
-  ['__app_modules/media/media/cli/contentfilter/workerCommand.mjs', {
+  ['__app_modules/media/media-library/cli/contentfilter/workerCommand.mjs', {
     purpose: 'Index transcript JSON by media identifier',
     reads: [
       'fe0c4242c68c5c4fc35f2b5f685c4dda446b1c899c81002bef7ba5861df2c19a',
     ],
   }],
-  ['__app_modules/media/media/cli/plex-sync.cli.mjs', {
+  ['__app_modules/media/media-library/cli/plex-sync.cli.mjs', {
     purpose: 'Read Plex YAML media configuration and rating metadata',
     reads: [
       '3728d2dfcaeaefdbf2117f7e298151ba4d20567aa2faed8521a31cd6886fb6df',
       '9e680373cc627f44912458b904e0cffaeb73fa008ea594cfb525cb44311c555c',
     ],
   }],
-  ['__app_modules/media/media/server/adapters/persistence/FilesystemContentFilterRepository.mjs', {
+  ['__app_modules/media/media-library/server/adapters/persistence/FilesystemContentFilterRepository.mjs', {
     purpose: 'Index persisted JSON word segments by media key',
     reads: [
       '9ee2e78643da278bbb3810ec8d02e5363b4b1dd9b782a118f43a5cebcde9661e',

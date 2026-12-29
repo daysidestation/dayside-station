@@ -1,4 +1,4 @@
-import { LocalSessionContext, useControllerSnapshot } from '../../../media/browser/embedded.mjs';
+import { LocalSessionContext, useControllerSnapshot } from '../../../media-library/browser/embedded.mjs';
 import { adjustableNonMusic, isMusicPlayback } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 import { feedMedia } from './feedMedia.js';
 /* eslint-disable react-refresh/only-export-components -- provider and its required consumer hook form one context module */

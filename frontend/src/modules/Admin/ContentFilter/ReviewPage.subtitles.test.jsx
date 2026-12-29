@@ -10,7 +10,7 @@ const calls = [];
 const reload = vi.fn();
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: () => ({ data: payload, loading: false, error: null, reload, refresh: async () => {}, poll: async () => {} }) }));
 vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); return {}; } }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
 
 const started = new Date(Date.now() - 3 * 60000).toISOString();

@@ -16,7 +16,7 @@ const surfaces = [
 const query = process.env.MEDIA_ACCEPTANCE_SCOPE_QUERY || 'Frozen';
 
 async function openSearch(page, isPhone) {
-  await page.goto('/media');
+  await page.goto('/library');
   if (isPhone) {
     await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
     await page.getByTestId('media-search-launcher').click();

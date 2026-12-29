@@ -32,7 +32,7 @@ vi.mock('../../../../../__capabilities/playback/browser/contracts.mjs', async (i
   onMediaInfoFetched: (listener) => { fetched.listener = listener; return () => { fetched.listener = null; }; },
 }));
 
-vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({
   default: () => <div data-testid="menu-stack">MenuStack</div>,
 }));
 vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({

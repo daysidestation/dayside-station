@@ -1,5 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
+// The baseline checker needs Node's ESM resolution in this package scope.
+export function resolveBrowserPolicyImport(specifier) {
+  return import.meta.resolve(specifier);
+}
+
 // The browser entry catalog describes the shell's existing access boundary.
 // A shell declaration cannot dispatch an API effect.
 const policies = Object.freeze({
@@ -34,6 +39,7 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
     case 'AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp': return 'finance-household';
     case 'AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions': return 'personal-settings';
     case 'PhoneServiceAuth':
+    case 'MediaRedirect':
     case 'FeedApp': return 'personal';
     case 'OfficeRedirect':
     case 'SchoolDeepLinkRedirect':

@@ -3,13 +3,13 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 
 test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
-test.describe('MediaApp — search states', () => {
+test.describe('LibraryApp — search states', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
   });
 
   test('the empty box shows Continue or the idle prompt on focus', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByRole('textbox', { name: 'Search media…' }).focus();
     // Owner ruling 2026-11-27: the empty box shows Continue / Recent searches
     // (the seeded household has unfinished items); the prompt only when both are empty.
@@ -27,7 +27,7 @@ test.describe('MediaApp — search states', () => {
         body: 'data: {"event":"complete","query":"zzzqqq-nonsense-1234"}\n\n',
       });
     });
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByRole('textbox', { name: 'Search media…' }).fill('zzzqqq-nonsense-1234');
     await expect.poll(() => requests).toBe(1);
     await expect(page.getByRole('listbox').getByText('No results', { exact: true })).toBeVisible();
@@ -41,7 +41,7 @@ test.describe('MediaApp — search states', () => {
         body: 'data: {"event":"error","message":"Search fixture failure"}\n\n',
       });
     });
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByRole('textbox', { name: 'Search media…' }).fill('hello');
     const error = page.getByTestId('stream-global-error');
     await expect(error).toContainText("Couldn't load search results.");
@@ -66,7 +66,7 @@ test.describe('MediaApp — search states', () => {
       });
     });
 
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByRole('button', { name: 'Video', exact: true }).click();
     await page.getByRole('textbox', { name: 'Search media…' }).fill('not-in-video');
     // The failed source is retried in Video first; Video stays picked until

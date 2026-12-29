@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SlotStatus } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotStatus.mjs";
+import { SlotStatus } from "../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/SlotStatus.mjs";
 
 const base = {
   position: 5, color: 'grey', bt_connected: true, paused: false, now_playing: null,

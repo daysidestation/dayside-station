@@ -33,7 +33,7 @@ describe('piano achievement provider', () => {
   it('names itself and its activities', () => {
     const p = provider();
     expect(p.name).toBe('piano');
-    expect(p.activities).toEqual(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
+    expect(p.activities).toEqual(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
   });
 
   it('reports a first-ever win per level only when that first win is in the week', async () => {
@@ -146,7 +146,7 @@ describe('piano achievement provider', () => {
     const missing = await createPianoAchievementProvider({
       gameHistory: history(() => []), attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] },
     }).week(args);
-    expect(missing.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold']);
+    expect(missing.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications']);
   });
 
   it('one child\'s unreadable piece log says nothing about another child', async () => {

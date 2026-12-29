@@ -72,7 +72,7 @@ const media = (page) => page.evaluate(() => {
 });
 
 /** This device plays the live channel; wait until it is genuinely playing. */
-async function playLiveHere(page, url = '/media?play=fixture:live') {
+async function playLiveHere(page, url = '/library?play=fixture:live') {
   await openMedia(page, url);
   await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Acceptance live channel', { timeout: 40000 });
   await expect.poll(async () => (await media(page))?.paused, { timeout: 60000 }).toBe(false);
@@ -86,7 +86,7 @@ async function closeSearchIfOpen(page) {
 
 /** Reload the app: the local session comes back paused; Resume plays it again. */
 async function reloadAndResumeHere(page) {
-  await openMedia(page, '/media');
+  await openMedia(page, '/library');
   await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Acceptance live channel', { timeout: 40000 });
   await page.getByTestId('mini-toggle').click();
   await expect.poll(async () => (await media(page))?.paused, { timeout: 60000 }).toBe(false);
@@ -173,7 +173,7 @@ test('[HOUSE.2a/AC2+AC4, PLACE.7a/AC1+AC2] the house row\'s Move here brings tha
   try {
     // The screen plays Hospital with Keepy Uppy queued behind it, built the way a person would:
     // aim at the screen, play one, add the next.
-    await openMedia(sender, '/media');
+    await openMedia(sender, '/library');
     await aimAt(sender, DEVICE);
     const search = sender.getByRole('textbox', { name: 'Search media…' });
     await search.fill('hospital');
@@ -229,7 +229,7 @@ test('[PLACE.7a/AC4] [HOUSE.2a/AC2+AC4] if it cannot move, the person is told wh
     await expect.poll(async () => (await state(request))?.state, { timeout: 120000 }).toBe('playing');
     // This device's network refuses the stream: it genuinely cannot start the item here.
     await sender.route('**/api/v1/stream/plex:**', (route) => route.abort());
-    await openMedia(sender, '/media');
+    await openMedia(sender, '/library');
     await sender.getByTestId('app-nav-fleet').click();
     await sender.getByTestId(`fleet-takeover-${DEVICE}`).click();
     await expect(sender.getByTestId('dispatch-tray')).toContainText(/Couldn.t move Hospital here/, { timeout: 90000 });

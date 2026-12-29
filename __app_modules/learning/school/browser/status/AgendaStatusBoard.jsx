@@ -47,19 +47,8 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
  * Exported for reuse by adult surfaces that may mount a more interactive
  * variant later.
  *
- * Two read-only doors are the exceptions: the two weeks open the term popup
- * (TermModal) and the coin cell opens that kid's bank screen through
- * `onOpenBank(learnerId)`, which the Portal wires to its economy-bank launch.
- * Neither starts tracked work. Without `onOpenBank` the cell is plain.
- * School opens the personal Rewards Chest for the selected learner.
- *
- * THE COIN CEREMONY (2026-10-21; ledger ruling 2026-11-09). When a child's
- * bank history gains MINTED EARNING entries (payouts and earn-rule mints, not
- * deposits, corrections, refunds, conversions or spends) that an earlier
- * network read did not hold, a short "+N" pop with their face and the new
- * silver total appears over the board pane (never the keypad) and the coin
- * cue plays (`useCoinCeremony`, `coinCeremonyModel.js`). It is the one moving
- * thing, and it is transient. The cards themselves still do not move.
+ * The two weeks open the term popup. The chest opens personal rewards.
+ * Economy owns the balance, event feed and payment ceremonies.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWebSocketSubscription } from "../../../../../frontend/src/hooks/useWebSocket.js";
@@ -74,18 +63,13 @@ import { schoolLog } from "../schoolLog.js";
 import DayGrid from "../shared/dayGrid/DayGrid.jsx";
 import { weekStart, addDays } from "../shared/dayGrid/dayGridModel.js";
 import {
-  dayOffTitle, dayStatus, makeupLines, summarize, ringProgressByLearner, triangleRows, earningsByLearner, figureInWeek,
+  dayOffTitle, dayStatus, makeupLines, summarize, ringProgressByLearner, triangleRows,
   applyBoardChange, boardChangeFromSchoolEvent, boardChangeFromGateEvent, serverViewOf,
 } from "./agendaStatusModel.js";
-import CoinIcon from "../../../../../frontend/src/lib/icons/CoinIcon.jsx";
-import { coinFigure } from "../../../../../frontend/src/lib/coins/coinFigure.js";
 import RewardsChest from '../rewards/RewardsChest.jsx';
-import GemIcon from "../../../../../frontend/src/lib/icons/GemIcon.jsx";
 import { readBoardCache, writeBoardCache } from "./boardCache.js";
 import TermModal from "./TermModal.jsx";
-import CoinCeremony from "./CoinCeremony.jsx";
-import { useCoinCeremony } from "./useCoinCeremony.js";
-import { SCHOOL_REFRESH_EVENTS, DAY_SCOPED_EVENTS, COINS_CHANGED, coalescer } from "./schoolRefreshEvents.js";
+import { SCHOOL_REFRESH_EVENTS, DAY_SCOPED_EVENTS, COINS_CHANGED } from "./schoolRefreshEvents.js";
 
 const REFRESH_MS = 5 * 60_000;
 /**
@@ -362,56 +346,8 @@ function RestDayStatus({ title }) {
  *   decision lives in `SchoolApp` on `isPanelSurface(screenId)`, not in a
  *   flag this component could be handed by mistake.
  */
-/**
- * THE COINS: silver (EARNED this week, from the earnings preview, big), gold
- * (lasting, smaller) and gems (only while some are held). This silver is
- * not the bank: the Portal's bank strip shows what is IN the bank (the ledger
- * balance, less anything spent), so the two may differ and each is named for
- * what it is. As a two-column grid — icon cell, number cell — so
- * the coins centre on one line and the numbers start at one edge, down every
- * card. ONE NUMBER PER COIN, no faded "+N" (2026-10-21): silver is what was
- * earned; gems are what is HELD this week, the contest gem included while its
- * holder leads (see `earningsByLearner`). No captions: the icon is the
- * label; the words are for a screen reader. Nothing until a read lands, and
- * nothing for a cached silver figure from another week.
- */
-function Coins({ figure, gold, studyDay }) {
-  const week = figureInWeek(figure, studyDay);
-  const hasGold = Number.isFinite(gold);
-  if (!week && !hasGold) return null;
-  const showGems = week && week.gems > 0;
-  return (
-    <div className="school-status-board__coin-grid">
-      {week && (
-        <>
-          <CoinIcon className="school-status-board__coin-icon school-status-board__coin-icon--silver" metal="silver" />
-          <span className="school-status-board__figure school-status-board__figure--silver" role="img" aria-label={`${week.silver} silver earned this week`}>
-            {week.silver}
-          </span>
-        </>
-      )}
-      {hasGold && (
-        <>
-          <CoinIcon className="school-status-board__coin-icon school-status-board__coin-icon--gold" metal="gold" />
-          <span className="school-status-board__figure school-status-board__figure--gold" role="img" aria-label={`${coinFigure(gold)} gold`}>{coinFigure(gold)}</span>
-        </>
-      )}
-      {showGems && (
-        <>
-          <GemIcon className="school-status-board__coin-icon school-status-board__coin-icon--gem" />
-          <span className="school-status-board__figure school-status-board__figure--gem" role="img" aria-label={`${week.gems} gem${week.gems === 1 ? '' : 's'} this week`}>
-            {week.gems}
-          </span>
-        </>
-      )}
-    </div>
-  );
-}
-
-const coinDoorLabel = (name, week) => (week ? `${name}'s bank, ${week.silver} silver this week` : `${name}'s bank`);
-
 const NO_KIDS = Object.freeze([]);
-export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment = null, onOpenBank = null, onOpenRewards = null, rewardsReady = null, coinCeremony = null }) {
+export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment = null, onOpenRewards = null, paused = false, coinCeremony = null }) {
   const schoolApi = useSchoolApi(); const readGates = useSchoolRingGates();
   const [openingRewardsFor, setOpeningRewardsFor] = useState(null);
   useEffect(() => {
@@ -430,24 +366,6 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
   // covers the whole roster, so folding it in would mean re-settling every
   // card when it lands — and a slow State Gates read would hold the plans back.
   const [rings, setRings] = useState(() => seed?.rings ?? {});
-  // This week's silver (the earnings preview), learnerId -> figure + the week
-  // it prices. Settles independently of the plans, like the rings.
-  const [earnings, setEarnings] = useState(() => seed?.earnings ?? {});
-  const [gold, setGold] = useState(() => seed?.gold ?? {});
-  // THE COIN CEREMONY: fed by the EARNING entries in each learner's bank
-  // history (the ledger), read over the network in `refreshCoins` only, never
-  // by the cache seed, the week's projection or a bare balance, so a reload
-  // never replays a pop and a deposit never celebrates. Called through a ref
-  // so `refreshCoins` keeps its identity (its identity drives the first-read
-  // effect).
-  const ceremonyConfig = useMemo(() => onOpenRewards ? { ...coinCeremony, enabled: false } : coinCeremony, [coinCeremony, onOpenRewards]);
-  const ceremony = useCoinCeremony({ kids, config: ceremonyConfig });
-  const observeCoinsRef = useRef(ceremony.observe);
-  observeCoinsRef.current = ceremony.observe;
-  const openBank = useCallback((kidId) => {
-    schoolLog.selfService('status-board.bank-open', { learnerId: kidId });
-    onOpenBank?.(kidId);
-  }, [onOpenBank]);
   // Whose term popup is open (a learner id), or null.
   const [termFor, setTermFor] = useState(null);
   // Earlier days this week still owed, per learner, from the LIVE day's
@@ -592,85 +510,6 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
         schoolLog.selfServiceError?.('status-board.state-gates-failed', { error: error?.message });
       });
   }, [schoolApi, readGates]);
-
-  // Earnings reads overlap (scans, school events, gate events and the coins
-  // burst all fire one), so they can land out of order. Each is numbered and a
-  // response older than the last one APPLIED is dropped: otherwise a stale
-  // lower figure would flicker the card back and reset the ceremony's
-  // baseline, and the next read would pop the same rise twice.
-  const earningsSentRef = useRef(0);
-  const earningsAppliedRef = useRef(0);
-  const bankRefusedRef = useRef(false);
-  const bankSentRef = useRef({});
-  const bankAppliedRef = useRef({});
-  const refreshCoins = useCallback(() => {
-    // Personal rewards are read fresh inside their modal; no roster balances or
-    // public earning announcements are needed on the resting School screen.
-    if (onOpenRewards) return;
-    if (schoolApi.earningsRoster) {
-      // One roster read prices everyone. Fired alongside the plans, never
-      // awaited; a failed read keeps the figures already on the cards.
-      const seq = ++earningsSentRef.current;
-      Promise.resolve(schoolApi.earningsRoster(day ?? null))
-        .then((res) => {
-          if (!aliveRef.current) return;
-          if (res?.ok && seq < earningsAppliedRef.current) {
-            schoolLog.selfService('status-board.earnings-stale-dropped', { seq, applied: earningsAppliedRef.current });
-            return;
-          }
-          if (res?.ok) {
-            earningsAppliedRef.current = seq;
-            // The projection feeds the figure on the card only. It never
-            // feeds the ceremony: a projected-but-unminted amount is no news.
-            setEarnings(earningsByLearner(res.data));
-          } else if (res) schoolLog.selfServiceError?.('status-board.earnings-failed', { status: res.status ?? null });
-        })
-        .catch((error) => {
-          schoolLog.selfServiceError?.('status-board.earnings-failed', { error: error?.message });
-        });
-    }
-    // The ceremony's feed: each learner's bank history, whose EARNING entries
-    // (`earnedSilver`) are what was minted. Reads can land out of order; one
-    // older than the last applied is dropped (it would reset the baseline and
-    // pop the same entries twice).
-    if (schoolApi.economyBank && !bankRefusedRef.current) {
-      for (const kid of kids) {
-        const bankSeq = (bankSentRef.current[kid.id] ?? 0) + 1;
-        bankSentRef.current[kid.id] = bankSeq;
-        Promise.resolve(schoolApi.economyBank(kid.id))
-          .then((res) => {
-            // A bank needs a person signed in. A shared screen asks once.
-            if (isRefusal(res)) bankRefusedRef.current = true;
-            if (!aliveRef.current || !res?.ok || !Array.isArray(res.data?.history)) return;
-            if (bankSeq < (bankAppliedRef.current[kid.id] ?? 0)) return;
-            bankAppliedRef.current[kid.id] = bankSeq;
-            observeCoinsRef.current({ [kid.id]: { lines: res.data.history, silver: res.data.balances?.silver ?? null } });
-          })
-          .catch((error) => {
-            schoolLog.selfServiceError?.('status-board.bank-failed', { learnerId: kid.id, error: error?.message });
-          });
-      }
-    }
-    if (!schoolApi.boardCoins) return;
-    // One coin read per learner; each lands (or fails) on its own and a failure
-    // keeps that learner's figure.
-    for (const kid of kids) {
-      Promise.resolve(schoolApi.boardCoins(kid.id))
-        .then((res) => {
-          if (!aliveRef.current) return;
-          if (res && !res.ok) {
-            schoolLog.selfServiceError?.('status-board.coins-failed', { learnerId: kid.id, status: res.status ?? null });
-            return;
-          }
-          const goldBalance = res?.ok ? res.data?.gold : undefined;
-          if (!Number.isFinite(goldBalance)) return;
-          setGold((current) => ({ ...current, [kid.id]: goldBalance }));
-        })
-        .catch((error) => {
-          schoolLog.selfServiceError?.('status-board.coins-failed', { learnerId: kid.id, error: error?.message });
-        });
-    }
-  }, [day, kids, onOpenRewards, schoolApi]);
 
   /**
    * Re-read the given learners (all of them when `learnerIds` is omitted).
@@ -913,16 +752,15 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
   useEffect(() => {
     refresh();
     refreshRings();
-    refreshCoins();
-  }, [refresh, refreshRings, refreshCoins]);
+  }, [refresh, refreshRings]);
 
   // Periodic refresh — minutes, not seconds; a hidden panel refreshes nothing.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden') { refresh(); refreshRings(); refreshCoins(); }
+      if (document.visibilityState !== 'hidden') { refresh(); refreshRings(); }
     }, REFRESH_MS);
     return () => clearInterval(timer);
-  }, [refresh, refreshRings, refreshCoins]);
+  }, [refresh, refreshRings]);
 
   // Persist what has settled, so the next mount paints it immediately.
   useEffect(() => {
@@ -934,8 +772,8 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
         term: terms[row.kid.id],
       };
     }
-    writeBoardCache({ studyDay, learners, rings, earnings, gold });
-  }, [rows, terms, rings, earnings, gold, studyDay]);
+    writeBoardCache({ studyDay, learners, rings });
+  }, [rows, terms, rings, studyDay]);
 
   /**
    * COMPLETED WORK CHANGES THE BOARD NOW, not in up to five minutes.
@@ -974,22 +812,9 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
       source: 'omr', event, learnerId, studyDay,
     });
     if (learnerId) rereadForEvent(learnerId, event); else refresh(null);
-    // Graded work is what moves the week's silver.
-    refreshCoins();
-  }, [studyDay, rosterIds, refresh, refreshCoins, rereadForEvent]);
+  }, [studyDay, rosterIds, refresh, rereadForEvent]);
   useWebSocketSubscription('omr', onScan, [onScan]);
 
-  // Coins moved on the ledger (gold after a convert): the coin figures only,
-  // once per burst (at most 3 s late), since a payout run mints entry by
-  // entry. The timer calls the LATEST refreshCoins through a ref, so a roster
-  // change mid-burst is not read stale.
-  const refreshCoinsRef = useRef(refreshCoins);
-  refreshCoinsRef.current = refreshCoins;
-  const coinsBurst = useMemo(() => coalescer(() => {
-    if (!aliveRef.current) return;
-    refreshCoinsRef.current();
-  }), []);
-  useEffect(() => () => coinsBurst.cancel(), [coinsBurst]);
   const onSchool = useCallback((payload) => {
     const event = payload?.event;
     if (!SCHOOL_REFRESH_EVENTS.has(event)) return;
@@ -1002,11 +827,7 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
       return;
     }
     if (!learnerId || !rosterIds.has(learnerId)) return;
-    if (event === COINS_CHANGED) {
-      coinsBurst.poke();
-      return;
-    }
-
+    if (event === COINS_CHANGED) return;
     const eventStudyDay = payload?.studyDay ?? payload?.studyDate ?? null;
     // A piece of work that belongs to another study day (a late scan,
     // yesterday's lesson) has nothing to say about today's board. Not every
@@ -1017,8 +838,7 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
       source: 'school', event, learnerId, studyDay: eventStudyDay ?? studyDay,
     });
     rereadForEvent(learnerId, event, boardChangeFromSchoolEvent(payload));
-    refreshCoins();
-  }, [studyDay, rosterIds, refreshCoins, coinsBurst, rereadForEvent]);
+  }, [studyDay, rosterIds, rereadForEvent]);
   useWebSocketSubscription('school', onSchool, [onSchool]);
 
   const onStateGates = useCallback((event) => {
@@ -1033,7 +853,6 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
       const change = boardChangeFromGateEvent(event);
       const sameDay = !change?.studyDay || !studyDay || change.studyDay === studyDay;
       rereadForEvent(dayLearner, 'school.day-complete', sameDay ? change : null);
-      refreshCoins();
       return;
     }
     const current = event?.payload?.current;
@@ -1047,13 +866,12 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
     // The rings, and that learner's card: closing a workout is what moves the
     // gate, and the day digest's Fitness disc rides on the same event.
     refreshRings();
-    refreshCoins();
     refresh(learnerId ? [learnerId] : null);
-  }, [rosterIds, refreshRings, refreshCoins, refresh, rereadForEvent, studyDay]);
+  }, [rosterIds, refreshRings, refresh, rereadForEvent, studyDay]);
   useWebSocketSubscription('state-gates', onStateGates, [onStateGates]);
   // Date-scoped event handling above stays local; shared repair covers missed
   // notifications when the existing connection or the surface returns.
-  useSchoolInvalidation({ topics: [], events: [], refresh: () => { refresh(); refreshRings(); refreshCoins(); } });
+  useSchoolInvalidation({ topics: [], events: [], refresh: () => { refresh(); refreshRings(); } });
 
 
   const visible = useMemo(() => rows ?? [], [rows]);
@@ -1129,29 +947,14 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
               )}
             </div>
             <div className="school-status-board__coins" data-testid="board-coins">
-              {onOpenRewards ? (
-                <RewardsChest name={kid.name}
-                  disabled={Boolean((openingRewardsFor && openingRewardsFor !== kid.id) || (rewardsReady && !rewardsReady[kid.id]))}
+              {onOpenRewards && (
+                <RewardsChest name={kid.name} learnerId={kid.id} coinCeremony={coinCeremony} paused={paused || !!termFor}
+                  disabled={Boolean(openingRewardsFor && openingRewardsFor !== kid.id)}
                   onBeginOpening={() => {
                     schoolLog.selfService('board.rewards-opening', { learnerId: kid.id });
                     setOpeningRewardsFor(kid.id);
                   }}
                   onOpen={() => { setOpeningRewardsFor(null); onOpenRewards(kid.id); }} />
-              ) : onOpenBank && (figureInWeek(earnings[kid.id], studyDay) || Number.isFinite(gold[kid.id])) ? (
-                // The coin cell is the door to this kid's bank screen: a real
-                // button, so keyboard/OK reach it. Opening the bank starts no
-                // tracked work; the bank screen's Back returns to the keypad.
-                <SchoolButton variant="plain"
-                  type="button"
-                  className="school-status-board__coins-door"
-                  data-testid="board-coins-door"
-                  aria-label={coinDoorLabel(kid.name, figureInWeek(earnings[kid.id], studyDay))}
-                  onClick={() => openBank(kid.id)}
-                >
-                  <Coins figure={earnings[kid.id]} gold={gold[kid.id]} studyDay={studyDay} />
-                </SchoolButton>
-              ) : (
-                <Coins figure={earnings[kid.id]} gold={gold[kid.id]} studyDay={studyDay} />
               )}
             </div>
             {/* LAST WEEK AND THIS WEEK, and the fitness rings under them.
@@ -1193,9 +996,6 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
           makeup={makeupLines(makeup[termFor], terms[termFor]?.today ?? studyDay)}
           onClose={closeTerm}
         />
-      )}
-      {!onOpenRewards && ceremony.toast && (
-        <CoinCeremony key={ceremony.toast.id} toast={ceremony.toast} durationMs={ceremony.durationMs} onDone={ceremony.done} />
       )}
     </div>
   );

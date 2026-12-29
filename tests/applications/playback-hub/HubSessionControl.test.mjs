@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { HubSessionControl } from "../../../__app_modules/media/media/server/application/playback-hub/HubSessionControl.mjs";
+import { HubSessionControl } from "../../../__app_modules/media/media-library/server/application/playback-hub/HubSessionControl.mjs";
 
 const NOW = Date.parse('2026-12-01T12:00:10.000Z');
 
@@ -217,7 +217,7 @@ describe('HubSessionControl outcomes', () => {
 
 describe('PlaybackHubContainer.createSessionControl', () => {
   it('builds a HubSessionControl whose landed press refreshes the broadcaster', async () => {
-    const { PlaybackHubContainer } = await import("../../../__app_modules/media/media/server/application/playback-hub/PlaybackHubContainer.mjs");
+    const { PlaybackHubContainer } = await import("../../../__app_modules/media/media-library/server/application/playback-hub/PlaybackHubContainer.mjs");
     const gateway = { playback: vi.fn(async () => ({ ok: true, body: {} })), getStatus: vi.fn(async () => []) };
     const container = new PlaybackHubContainer({ gateway, configRepository, eventPublisher: { publish() {} },
       logger: { info() {}, warn() {}, debug() {} }, broadcasterOptions: { sleepFn: async () => {} } });

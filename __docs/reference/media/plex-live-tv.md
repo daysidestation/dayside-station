@@ -74,7 +74,7 @@ proxy exposes only channel media.
 | Proxy hooks it uses (`getBodyRewriter`, `allowsPath`) | `__backend/src/0_system/proxy/ProxyService.mjs`, `IProxyAdapter.mjs` |
 | Lineup reader (`GET /lineups/plex/channels`, token in a header) | `__backend/src/1_adapters/content/media/plex-live/PlexLiveTvLineup.mjs` |
 | Content source (`plex-live:<slug>` → item) | `__backend/src/1_adapters/content/media/plex-live/PlexLiveTvContentSource.mjs` |
-| Registration | `registerPlexLiveTvProvider` in `__app_modules/media/media/server/composition/content-providers.mjs`; proxy in `5_composition/bootstrap.mjs` |
+| Registration | `registerPlexLiveTvProvider` in `__app_modules/media/media-library/server/composition/content-providers.mjs`; proxy in `5_composition/bootstrap.mjs` |
 | Routes | `/api/v1/proxy/plex-live/*` and `/api/v1/proxy/plex-live-art/*` in `4_api/v1/routers/proxy.mjs` |
 
 The item is `mediaType: hls_video`, `duration: null`, `resumable: false`,

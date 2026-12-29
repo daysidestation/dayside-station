@@ -4,16 +4,16 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
 import '@mantine/core/styles.css';
-import '../../../__app_modules/media/media/browser/MediaApp.scss';
-import { FleetContext } from '../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx';
-import { createFleetStore } from '../../../__app_modules/media/media/browser/fleet/fleetStore.js';
-import { documentOf } from '../../../__app_modules/media/media/browser/fleet/openDocument.js';
-import { readingActivity } from '../../../__app_modules/media/media/browser/fleet/openDocument.testkit.js';
-import { PeekContext } from '../../../__app_modules/media/media/browser/peek/PeekContext.js';
-import { createAckRouter } from '../../../__app_modules/media/media/browser/peek/ackRouter.js';
-import { createIntentStore } from '../../../__app_modules/media/media/browser/peek/intent.js';
-import { createRemoteSessionController } from '../../../__app_modules/media/media/browser/peek/RemoteSessionController.js';
-import { ReadingControls } from '../../../__app_modules/media/media/browser/shell/ReadingControls.jsx';
+import '../../../__app_modules/media/media-library/browser/LibraryApp.scss';
+import { FleetContext } from '../../../__app_modules/media/media-library/browser/fleet/FleetProvider.jsx';
+import { createFleetStore } from '../../../__app_modules/media/media-library/browser/fleet/fleetStore.js';
+import { documentOf } from '../../../__app_modules/media/media-library/browser/fleet/openDocument.js';
+import { readingActivity } from '../../../__app_modules/media/media-library/browser/fleet/openDocument.testkit.js';
+import { PeekContext } from '../../../__app_modules/media/media-library/browser/peek/PeekContext.js';
+import { createAckRouter } from '../../../__app_modules/media/media-library/browser/peek/ackRouter.js';
+import { createIntentStore } from '../../../__app_modules/media/media-library/browser/peek/intent.js';
+import { createRemoteSessionController } from '../../../__app_modules/media/media-library/browser/peek/RemoteSessionController.js';
+import { ReadingControls } from '../../../__app_modules/media/media-library/browser/shell/ReadingControls.jsx';
 
 const session = { sessionId: 's1', state: 'paused', position: 0, currentItem: { contentId: 'komga:1', title: 'Magazine', format: 'readable_paged' } };
 

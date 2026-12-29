@@ -13,7 +13,7 @@ const FeedApp = React.lazy(() => import("../../../../__app_modules/media/feed/br
 const FinanceApp = React.lazy(() => import("../../../../__app_modules/money/finance/browser/kiosk.mjs"));
 const HealthApp = React.lazy(() => import("../../../../__app_modules/wellness/health/browser/kiosk.mjs"));
 const LifeApp = React.lazy(() => import("../../../../__app_modules/personal/life/browser/kiosk.mjs"));
-const MediaApp = React.lazy(() => import("../../../../__app_modules/media/media/browser/kiosk.mjs"));
+const MediaApp = React.lazy(() => import("../../../../__app_modules/media/media-library/browser/kiosk.mjs"));
 const PianoApp = React.lazy(() => import("../../../../__app_modules/learning/piano/browser/kiosk.mjs"));
 const NotesApp = React.lazy(() => import("../../../../__app_modules/personal/notes/browser/NotesApp.jsx"));
 const ShowrunnerApp = React.lazy(() => import("../../../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx"));
@@ -37,7 +37,7 @@ export function registeredRoutes({InstructApp, StationEntry}) {
     <Route path="/health" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/health/*" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/life/*" element={<PhoneServiceAuth><RouteActivity appId="life"><LifeApp /></RouteActivity></PhoneServiceAuth>} />
-    <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
+    <Route path="/library" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
     <Route path="/notes" element={<PhoneServiceAuth><RouteActivity appId="notes"><NotesApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/showrunner" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/showtime" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />

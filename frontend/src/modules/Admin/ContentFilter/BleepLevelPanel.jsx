@@ -1,6 +1,6 @@
 import { Button, Group, Text } from '@mantine/core';
 import { createAppLogger } from '../../../lib/ui/index.js';
-import { createBleepTone } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { createBleepTone } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 
 /**
  * The bleep volume in one place (owner, 2026-11-22: "where is settings where I can adjust the global /

@@ -15,7 +15,7 @@ import { getPlayerSessionRegistry } from "../../../../../__capabilities/playback
 import { isSlideshowItem } from '@shared-contracts/media/playerFeatures.mjs';
 import { playbackQualityChange } from '@shared-contracts/media/playbackQuality.mjs';
 import { musicBehindVerdict } from "../../../../../__capabilities/playback/browser/contracts.mjs";
-import { Player as Player } from "../../../../../__app_modules/media/media/browser/playback.mjs";
+import { Player as Player } from "../../../../../__app_modules/media/media-library/browser/playback.mjs";
 import CameraOverlay from "../../../../../__app_modules/household/camera/browser/overlay.mjs";
 import { MusicBehindLayer } from "../../../../../__capabilities/playback/browser/music-behind.mjs";
 import { requestRestore } from './ScreenSessionControlsHost.jsx';

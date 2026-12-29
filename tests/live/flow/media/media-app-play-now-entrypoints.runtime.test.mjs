@@ -22,7 +22,7 @@ async function prepareQueuedArrival({ context, sender }) {
     if (request.url().includes('/api/v1/device/acceptance-media/load')) loads.push(request);
   });
 
-  await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+  await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await receiver.goto('/screen/living-room', { waitUntil: 'domcontentloaded' });
   await expect.poll(async () => sender.evaluate(async () => {
     const response = await fetch('/api/v1/device/acceptance-media/receiver-ready');

@@ -61,7 +61,7 @@ import { installBridgeWifiProbe } from './PianoKiosk/bridgeWifiProbe.js';
 import { applyPianoBodyTheme } from "./pianoBodyTheme.js";
 import { Videos } from './PianoKiosk/modes/Videos/Videos.jsx';
 import { Music } from './PianoKiosk/modes/Music/Music.jsx';
-import { Games } from './PianoKiosk/modes/Games/Games.jsx';
+import { Games, PianoRewardCeremonies } from './PianoKiosk/modes/Games/Games.jsx';
 import { Exercises } from './PianoKiosk/modes/Exercises/Exercises.jsx';
 import { Studio } from './PianoKiosk/modes/Studio/Studio.jsx';
 import { Producer } from './PianoKiosk/modes/Producer/Producer.jsx';
@@ -324,6 +324,8 @@ function PianoShell() {
         busy={inUse} lastTouch={activitySignal.lastActivityAt} />
       <PianoBreadcrumbProvider>
         <div className="piano-app" data-fullscreen={fullscreen ? 'true' : undefined}>
+          <PianoRewardCeremonies interrupted={playing || videoActive || stageHeld || onStage || whoOpen
+            || playerLocks.length > 0 || activeNotes?.size > 0} />
           <ProfilePicker
             open={whoOpen && playerLocks.length === 0}
             users={users}

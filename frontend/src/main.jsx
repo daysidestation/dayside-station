@@ -15,7 +15,7 @@ import './styles/utilities.scss';
 import { installRootTokens } from './lib/theme/installRootTokens.js';
 import { createAppTheme } from './lib/theme/createAppTheme.js';
 import PhoneServiceAuth from './modules/Auth/PhoneServiceAuth.jsx';
-import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect } from './routeRedirects.jsx';
+import { MediaRedirect, OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect } from './routeRedirects.jsx';
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { RouteLeaveGuard } from './lib/RouteLeaveGuard.jsx';
@@ -66,7 +66,7 @@ const loadAppContainer = () => import('./modules/AppContainer/AppContainer.jsx')
 const StandaloneApp = React.lazy(() => loadAppContainer().then(module => ({default:module.StandaloneApp})));
 const Blank = React.lazy(() => import('./modules/Blank/Blank.jsx'));
 const NotFound = React.lazy(() => import('./modules/NotFound/NotFound.jsx'));
-const FilterPoc = React.lazy(() => import('../../__app_modules/media/media/browser/debug.mjs'));
+const FilterPoc = React.lazy(() => import('../../__app_modules/media/media-library/browser/debug.mjs'));
 const PairPage = React.lazy(() => import('./modules/Station/PairPage.jsx'));
 const SetupPage = React.lazy(() => import('./modules/Auth/SetupPage.jsx'));
 const InviteAccept = React.lazy(() => import('./modules/Auth/InviteAccept.jsx'));
@@ -242,6 +242,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/app/:appId" element={<AppDirectRoute />} />
         <Route path="/tv/*" element={<TVRedirect />} />
         <Route path="/tv" element={<TVRedirect />} />
+        <Route path="/media" element={<MediaRedirect />} />
         <Route path="/media/channels/*" element={<RouteActivity appId="channels"><LiveStreamApp /></RouteActivity>} />
         {/* /games is reserved for browse. The page asks for sign-in itself when
             the server will not admit it (EmulatorAccessPolicy). */}

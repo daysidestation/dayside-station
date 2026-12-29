@@ -14,7 +14,7 @@ import { getMoveState } from '../move/moveProgress.js';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: api }));
-vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({ default: () => null }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({ default: () => null }));
 let film;
 vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({
   default: React.forwardRef(function MockPlayer(props, ref) { film = props; return <div ref={ref} data-testid="film" />; }),

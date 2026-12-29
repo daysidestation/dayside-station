@@ -22,7 +22,7 @@ import FeedErrorBoundary from "./FeedErrorBoundary.jsx";
 import FeedDataControls from "./FeedDataControls.jsx";
 import FeedPlayerMiniBar from "./players/FeedPlayerMiniBar.jsx";
 import FeedPlayerSheet from "./players/FeedPlayerSheet.jsx";
-import { MediaPlaybackProvider } from '../../media/browser/embedded.mjs';
+import { MediaPlaybackProvider } from '../../media-library/browser/embedded.mjs';
 import { useFeedPlayback } from "./players/useFeedPlayback.js";
 import { FeedPlaybackStatus } from "./players/FeedPlayback.jsx";
 import { useApiResource } from "../../../../frontend/src/lib/hooks/useApiResource.js";

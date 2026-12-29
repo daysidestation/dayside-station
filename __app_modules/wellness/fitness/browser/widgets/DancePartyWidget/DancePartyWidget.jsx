@@ -1,6 +1,6 @@
 import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { Player as Player } from "../../../../../media/media/browser/playback.mjs";
+import { Player as Player } from "../../../../../media/media-library/browser/playback.mjs";
 import { ContentDisplayUrl } from '@/lib/api.mjs';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { resolveDancePlaylists, resolveAmbience } from "./resolveDancePlaylists.js";

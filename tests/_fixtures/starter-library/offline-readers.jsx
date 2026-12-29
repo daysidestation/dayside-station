@@ -15,9 +15,9 @@ import InstalledScore from '../../../__app_modules/learning/piano/browser/PianoK
 import { SchoolSurfaceProvider } from '../../../__app_modules/learning/school/browser/portal/SchoolSurface.jsx';
 import { SchoolProfileProvider } from '../../../__app_modules/learning/school/browser/identity/SchoolProfileContext.jsx';
 import LearningContentReader from '../../../__app_modules/learning/school/browser/catalog/LearningContentReader.jsx';
-import { TVMenu } from '../../../__app_modules/media/media/browser/menu/Menu.jsx';
-import { ShowView } from '../../../__app_modules/media/media/browser/menu/ShowView.jsx';
-import { SeasonView } from '../../../__app_modules/media/media/browser/menu/SeasonView.jsx';
+import { TVMenu } from '../../../__app_modules/media/media-library/browser/menu/Menu.jsx';
+import { ShowView } from '../../../__app_modules/media/media-library/browser/menu/ShowView.jsx';
+import { SeasonView } from '../../../__app_modules/media/media-library/browser/menu/SeasonView.jsx';
 import ArtMode from '../../../frontend/src/composition/screens/widgets/ArtMode.jsx';
 
 const piano = {

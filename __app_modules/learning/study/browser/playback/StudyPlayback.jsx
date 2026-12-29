@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
-import { CastButton, EmbeddedPlaybackStatus, MediaPlaybackProvider, useSessionController } from '../../../../media/media/browser/embedded.mjs';
+import { CastButton, EmbeddedPlaybackStatus, MediaPlaybackProvider, useSessionController } from '../../../../media/media-library/browser/embedded.mjs';
 import Listening from '../Listening.jsx';
 import { playbackInput } from '../schedule.js';
 import { openStudyWindow } from './studyWindow.js';

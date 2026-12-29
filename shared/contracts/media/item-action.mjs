@@ -84,7 +84,7 @@ export function collectionItemsOf(action) {
 /**
  * The play context fields a screen may receive; the ledger's normaliser
  * validates their values. This list must track the fields of
- * `__app_modules/media/media/server/domain/playContext.mjs`: a field added
+ * `__app_modules/media/media-library/server/domain/playContext.mjs`: a field added
  * there is dropped on sends to a screen until it is added here.
  */
 const PLAY_CONTEXT_FIELDS = Object.freeze(['surface', 'initiation', 'entry', 'launchedFrom', 'tags', 'audience']);

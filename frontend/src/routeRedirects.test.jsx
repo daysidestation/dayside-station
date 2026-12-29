@@ -19,6 +19,7 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
 import {
   OfficeRedirect,
+  MediaRedirect,
   TVRedirect,
   SchoolDeepLinkRedirect,
 } from './routeRedirects.jsx';
@@ -63,6 +64,11 @@ describe('routeRedirects — the query string is part of the destination', () =>
   it('keeps School deep-link segments intact', () => {
     expect(redirect('/school/launch-preview/abc123', '/school/*', <SchoolDeepLinkRedirect />))
       .toBe('/app/school/launch-preview/abc123');
+  });
+
+  it('opens an old /media link in the Library, on the same page', () => {
+    expect(redirect('/media?view=detail&contentId=plex%3A1#chapter-2', '/media', <MediaRedirect />))
+      .toBe('/library?view=detail&contentId=plex%3A1#chapter-2');
   });
 
   it('carries the autoplay params through /tv', () => {

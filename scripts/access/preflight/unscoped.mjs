@@ -7,7 +7,7 @@ import { inventory } from '#composition/access/operationInventory.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { ConfigService } from '#system/config/ConfigService.mjs';
 import { legacyCredentialHousehold } from '#composition/access/browserCutover.mjs';
-import { registerPagedMediaToc } from '../../../__app_modules/media/media/server/agent-registration.mjs';
+import { registerPagedMediaToc } from '../../../__app_modules/media/media-library/server/agent-registration.mjs';
 import { AgentOrchestrator } from '../../../__capabilities/agent-runtime/server/application/AgentOrchestrator.mjs';
 import { mountAgentHttp } from '../../../__capabilities/agent-runtime/server/api/mountAgentHttp.mjs';
 import { KomgaClient } from '../../../__capabilities/content-catalog/server/adapters/providers/readable/komga/KomgaClient.mjs';

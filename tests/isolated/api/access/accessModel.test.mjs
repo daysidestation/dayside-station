@@ -17,7 +17,7 @@ const operation = (operationId, text, action, extra = {}) => ({
   surfaceId: 'http.' + operationId.split('.')[0], channel: 'http', operation: text, variant: '', action, operationId, access: 'protected', ...extra,
 });
 const manifests = [
-  { owner: '__app_modules/media/media', permissions: [permission('media.queue.write', 'media', { effects: ['write'] }), permission('media.read', 'media')],
+  { owner: '__app_modules/media/media-library', permissions: [permission('media.queue.write', 'media', { effects: ['write'] }), permission('media.read', 'media')],
     operations: [
       operation('media.queue.add', 'POST /api/v1/media/queue', 'media.queue.write'),
       operation('media.queue.next', 'POST /api/v1/media/queue/next', 'media.queue.write'),

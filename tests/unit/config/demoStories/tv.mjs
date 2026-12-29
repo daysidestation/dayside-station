@@ -6,8 +6,8 @@ import request from 'supertest';
 import { parse, stringify } from 'yaml';
 import { snapshotTree } from '../../../_lib/demoHousehold.mjs';
 import { ZONE, at, browserApi, copyOf, hasFfmpeg, openContent, openHousehold, quiet, runGenerator } from '../../../_lib/demoStories.mjs';
-import { HouseholdMediaMemoryService } from '../../../../__app_modules/media/media/server/application/HouseholdMediaMemoryService.mjs';
-import { YamlHouseholdMediaListsDatastore } from '../../../../__app_modules/media/media/server/adapters/persistence/YamlHouseholdMediaListsDatastore.mjs';
+import { HouseholdMediaMemoryService } from '../../../../__app_modules/media/media-library/server/application/HouseholdMediaMemoryService.mjs';
+import { YamlHouseholdMediaListsDatastore } from '../../../../__app_modules/media/media-library/server/adapters/persistence/YamlHouseholdMediaListsDatastore.mjs';
 
 const FOLDER = 'video/slow-seasons';
 const [FIRST, HALF_SEEN, NEXT] = ['01 Spring', '02 Summer', '03 Autumn'].map((name) => `files:${FOLDER}/${name}.mp4`);

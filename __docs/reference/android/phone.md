@@ -3739,7 +3739,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   to the control's `acknowledged()`, so a settled report that differs 4 s later is a contradiction. The
   local player's seek bar holds its place too (a scrub on this phone). Speed has its intent and words but no
   command: the device session API has none to send, so a screen's speed is read, not set, from the phone.
-  Web remote controls outside the Media app follow the same rule through
+  Web remote controls outside the Library app follow the same rule through
   `shared/contracts/intent/settle.mjs` (`createSettle`: open/accepted/reading/view, the 15 s and 30 s
   windows, 4 s of words, readings stamped at their request's start). Their commands go through
   `shared/contracts/intent/serialize.mjs` (`createSerializer`, one per device: a home entity, a camera

@@ -22,7 +22,7 @@ const SESSION = {
   },
 };
 
-test.describe('MediaApp — Start fresh', () => {
+test.describe('LibraryApp — Start fresh', () => {
   test.beforeEach(async ({ page }) => {
     // Seed once, BEFORE the first navigation, so it hydrates into state; a
     // later reload must see what the app itself left behind.
@@ -38,7 +38,7 @@ test.describe('MediaApp — Start fresh', () => {
   });
 
   test('reset asks for confirmation before clearing', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await expect(page.getByTestId('mini-player-open-nowplaying')).toBeVisible({ timeout: 10000 });
 
     await page.getByTestId('settings-menu-trigger').click();
@@ -58,7 +58,7 @@ test.describe('MediaApp — Start fresh', () => {
   });
 
   test('[RELY.8a] Start fresh lists exactly what it clears, keeps what is unticked, and confirms first', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Arrival', { timeout: 15000 });
     await expect(page.getByRole('button', { name: /^Plays on Acceptance receiver/ }).first()).toBeVisible({ timeout: 30000 });
 

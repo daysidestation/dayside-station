@@ -1,8 +1,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { createContentFilterRouter } from '../../../../__app_modules/media/media/server/api/contentFilter.mjs';
-import { ReviewError } from '../../../../__app_modules/media/media/server/application/content-filter/usecases/ContentFilterReview.mjs';
+import { createContentFilterRouter } from '../../../../__app_modules/media/media-library/server/api/contentFilter.mjs';
+import { ReviewError } from '../../../../__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterReview.mjs';
 
 // A film the library cannot match to Plex: its page says why, and it never gets a run.
 const unmatched = { ratingKey: '9', title: 'Casino Royale', year: 2006, match: 'unmatched', unmatched: { reason: 'year-mismatch', text: 'Plex has the 1954 film' }, runtimeWarning: null };

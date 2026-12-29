@@ -1,8 +1,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { createContentFilterRouter } from '../../../../__app_modules/media/media/server/api/contentFilter.mjs';
-import { JobConflict } from '../../../../__app_modules/media/media/server/application/content-filter/jobs/ContentFilterJobs.mjs';
+import { createContentFilterRouter } from '../../../../__app_modules/media/media-library/server/api/contentFilter.mjs';
+import { JobConflict } from '../../../../__app_modules/media/media-library/server/application/content-filter/jobs/ContentFilterJobs.mjs';
 
 const mk = (jobs) => {
   const app = express();

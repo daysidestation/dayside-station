@@ -2,7 +2,7 @@ import React from 'react';
 import {render,screen,waitFor} from '@testing-library/react';
 import {it,expect,vi} from 'vitest';
 import {AgendaMenuHost} from './AgendaMenuHost.jsx';
-vi.mock('../../../media/media/browser/menu.mjs',()=>({default:({rootMenu})=><div>{rootMenu.title}</div>}));
+vi.mock('../../../media/media-library/browser/menu.mjs',()=>({default:({rootMenu})=><div>{rootMenu.title}</div>}));
 it('fetches the dated menu with the participant protocol and established auth',async()=>{
  localStorage.setItem('ds_token','token');
  const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({id:'agenda:series/plans/p',title:'Dated plan',items:[]})});

@@ -4,7 +4,7 @@ import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { DaysideAPI } from '../../../lib/api.mjs';
-import { previewStore, useFilterPreview } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore, useFilterPreview } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { LoadingState, ErrorState, SectionCard, createAppLogger } from '../../../lib/ui/index.js';
 import { ReviewList, clock } from './ReviewList.jsx';
 import { RunLock } from './RunLock.jsx';

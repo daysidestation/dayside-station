@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
-import { usePlayerHost, usePlaybackPosition, useSessionController } from '../../../media/media/browser/embedded.mjs';
+import { usePlayerHost, usePlaybackPosition, useSessionController } from '../../../media/media-library/browser/embedded.mjs';
 
 export function clock(seconds) {
   return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');

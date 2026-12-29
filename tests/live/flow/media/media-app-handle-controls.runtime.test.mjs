@@ -108,7 +108,7 @@ test.beforeAll(async ({ browser }) => {
 // the journey still fails if the Media shell never mounts.
 async function gotoMedia(page) {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await page.goto('/media', { waitUntil: 'domcontentloaded' });
+    await page.goto('/library', { waitUntil: 'domcontentloaded' });
     if (await page.getByTestId('media-shell').isVisible({ timeout: 45000 }).catch(() => false)) return;
   }
   await expect(page.getByTestId('media-shell')).toBeVisible();

@@ -30,7 +30,7 @@ for (const [size, viewport] of SIZES) {
       // A fresh browser opens the first-use naming card, a real overlay that on a
       // phone sits over the notice's Undo; this journey is about the notice, not naming.
       await markFirstUseDone(page);
-      await page.goto('/media');
+      await page.goto('/library');
       // Aims here, searches, opens the info view and presses PLAY (a row only opens it).
       await playArrivalHere(page);
       await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Arrival', { timeout: 30000 });

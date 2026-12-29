@@ -66,12 +66,8 @@ import {
 import MenuMusicController from "./nav/MenuMusicController.jsx";
 import EmergencyPlaybackController from "./player/EmergencyPlaybackController.jsx";
 import { FitnessFeedback, FeedbackCornerButton } from "./feedback/index.js";
-import { installRingCelebrationAudioUnlock, playRingCelebrationCue } from "./player/overlays/ringCelebrationAudio.js";
-import WorkoutCoinCeremony from "./player/overlays/WorkoutCoinCeremony.jsx";
-import RewardCeremony from '@/lib/economy/RewardsBoard/RewardCeremony.jsx';
-import { useRewardCeremony } from '@/lib/economy/RewardsBoard/useRewardCeremony.js';
-import { GAME_ACHIEVEMENT_RECORDED_EVENT } from "../../../../__capabilities/gaming/browser/platform/realtime/index.js";
-import { useWorkoutCoinCeremony, isRunOnScreen, WORKOUT_FINISHED_EVENT } from "./player/overlays/useWorkoutCoinCeremony.js";
+import { installRingCelebrationAudioUnlock } from "./player/overlays/ringCelebrationAudio.js";
+import WorkoutCoinCeremony, { isRunOnScreen } from "./player/overlays/WorkoutCoinCeremony.jsx";
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { getPlayerQueueOpRegistry } from "../../../../__capabilities/playback/browser/contracts.mjs";
 import { ScreenMoveProgress } from "../../../../frontend/src/composition/screens/move/ScreenMoveProgress.jsx";
@@ -83,15 +79,12 @@ registerBuiltinWidgets();
 // momentum chart, the sessions list and the calendar — all of which otherwise
 // showed skeletons on every return from the player. Deliberately NOT
 // `suggestions`: a stale "up next" flashing then changing is worse than a wait.
-const SCREEN_PERSISTED_SOURCES = ['sessions', 'standings'];
+const SCREEN_PERSISTED_SOURCES = ['sessions'];
 // Widgets that read the injected `dashboard` screen-data source.
 const DASHBOARD_WIDGETS = new Set(['fitness:coach', 'fitness:upnext']);
 // 30 s at the provider's 4/s sensor throttle is 120; see the profiler below.
 const EXCESSIVE_PROVIDER_UPDATES_PER_30S = 125;
 const FITNESS_CHART_WIDGETS = new Set(['fitness:chart']);
-// The momentum cards' bank silver + week's gem (economy standings).
-const MOMENTUM_WIDGETS = new Set(['fitness:momentum']);
-
 function layoutUsesWidget(node, widgets) {
   if (!node || typeof node !== 'object') return false;
   if (node.widget && widgets.has(node.widget)) return true;
@@ -921,9 +914,6 @@ const FitnessApp = () => {
       const userId = primaryUser.id || primaryUser.profileId;
       sources.dashboard = { source: `/api/v1/health-dashboard/${userId}`, refresh: 300 };
     }
-    if (layoutUsesWidget(screenCfg.layout, MOMENTUM_WIDGETS)) {
-      sources.standings = { source: '/api/v1/earnings/standings', refresh: 300 };
-    }
     return sources;
   }, [activeScreen, screensConfig, fitnessConfiguration]);
 
@@ -1737,7 +1727,8 @@ const FitnessApp = () => {
           <IdentityProvider>
           <HardwareProvider>
           <RemoteButtonsHost>
-          <GlobalOverlays moduleLive={currentView === 'module' && Boolean(activeModule)} />
+          <FitnessRewards moduleLive={currentView === 'module' && Boolean(activeModule)}>
+          <GlobalOverlays />
           <PressureMatEventBridge logger={logger} />
           <FitnessCastReceiver deviceId={FLEET_DEVICE_ID} onPlay={handleCastPlay} onHome={handleCastHome} />
           {/* A browser with no fleet identity is not controllable, and still says what it is running. */}
@@ -1988,6 +1979,7 @@ const FitnessApp = () => {
             )}
           </div>
         </div>
+          </FitnessRewards>
           </RemoteButtonsHost>
             </HardwareProvider>
           </IdentityProvider>
@@ -2064,28 +2056,21 @@ const PressureMatEventBridge = ({ logger }) => {
   return null;
 };
 
-const REWARD_EVENTS = [GAME_ACHIEVEMENT_RECORDED_EVENT, WORKOUT_FINISHED_EVENT];
-const REWARD_SOUND = { sound: 'school/_ux/coin.mp3', asset: 'coin' };
+function FitnessRewards({ moduleLive, children }) {
+  const sessionId = useFitnessSelector(c => c?.isSessionActive && (c.fitnessSession?.sessionId || c.fitnessSessionInstance?.sessionId));
+  const roster = useFitnessSelector(c => c?.participantRoster, sameRoster);
+  const queueLength = useFitnessSelector(c => c?.fitnessPlayQueue?.length);
+  const memoOpen = useFitnessSelector(c => c?.voiceMemoOverlayState?.open);
+  const { pathname } = useLocation();
+  return <WorkoutCoinCeremony sessionId={sessionId} roster={roster}
+    paused={memoOpen || isRunOnScreen({ moduleLive, queueLength, pathname })}>
+    {children}
+  </WorkoutCoinCeremony>;
+}
 
-const GlobalOverlays = ({ moduleLive = false }) => {
+const GlobalOverlays = () => {
   const fitnessCtx = useFitnessContext();
   useEffect(() => installRingCelebrationAudioUnlock(), []);
-  // Silver the bank actually minted for a workout (ledger entries, not a projection).
-  // It waits (parked, unstamped) while a video or a game is on screen, so it
-  // never pops over another rider's live run; it plays when they are done.
-  const location = useLocation();
-  const runOnScreen = isRunOnScreen({ moduleLive, queueLength: fitnessCtx?.fitnessPlayQueue?.length || 0, pathname: location?.pathname });
-  const { ceremony, dismiss: dismissCeremony } = useWorkoutCoinCeremony({ hold: runOnScreen });
-  // Remember participants after the workout closes so delayed rewards reach this screen.
-  const rewardRoster = useRef({ sessionId: null, ids: new Set() });
-  const liveSessionId = fitnessCtx?.fitnessSession?.sessionId || fitnessCtx?.fitnessSessionInstance?.sessionId || null;
-  if (liveSessionId && rewardRoster.current.sessionId !== liveSessionId) rewardRoster.current = { sessionId: liveSessionId, ids: new Set() };
-  for (const p of fitnessCtx?.participantRoster || []) {
-    const id = p?.profileId || p?.id;
-    if (id) rewardRoster.current.ids.add(String(id));
-  }
-  const acceptReward = useCallback((a) => (a.area === 'move' || ['glider-score', 'invaders-score', 'reflex-streak', 'glider-act', 'glider-bells', 'race-pb'].includes(a.activity)) && (a.holders ?? [a.learnerId]).some(id => rewardRoster.current.ids.has(String(id))), []);
-  const rewards = useRewardCeremony({ surface: 'fitness', events: REWARD_EVENTS, learnOnMount: true, accept: acceptReward });
   if (!fitnessCtx) return null;
 
   return (
@@ -2104,24 +2089,6 @@ const GlobalOverlays = ({ moduleLive = false }) => {
         preferredMicrophoneId={fitnessCtx.preferredMicrophoneId}
       />
       <FitnessToast toast={fitnessCtx.fitnessToast} onDone={fitnessCtx.dismissFitnessToast} />
-      {ceremony && (
-        <WorkoutCoinCeremony
-          key={ceremony.txnIds.join(',')}
-          sessionId={ceremony.sessionId}
-          learners={ceremony.learners}
-          txnIds={ceremony.txnIds}
-          onDone={dismissCeremony}
-        />
-      )}
-      {!ceremony && rewards.ceremony && (
-        <RewardCeremony
-          key={rewards.ceremony.id}
-          surface="fitness"
-          awards={rewards.ceremony.awards}
-          onShow={() => playRingCelebrationCue(REWARD_SOUND)}
-          onDone={rewards.done}
-        />
-      )}
     </>
   );
 };

@@ -31,6 +31,7 @@ export class ReadableItem extends Item {
    * @param {string} [props.manifestUrl] - Manifest URL for reader
    * @param {boolean} [props.resumable=true] - Whether reading can be resumed
    * @param {number} [props.resumePosition] - Current page (paged) or percent (flow)
+   * @param {string} [props.mediaType] - 'document' when a screen has to show pages to open it
    * @param {string} [props.audioItemId] - Linked audio item for read-along
    * @param {string} [props.thumbnail] - Thumbnail URL
    * @param {string} [props.description] - Item description
@@ -78,6 +79,7 @@ export class ReadableItem extends Item {
     this.resumable = props.resumable ?? true;
     this.resumePosition = props.resumePosition ?? null;
     this.audioItemId = props.audioItemId ?? null;
+    if (props.mediaType) this.mediaType = props.mediaType;
   }
 
   /**

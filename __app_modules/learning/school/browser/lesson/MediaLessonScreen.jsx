@@ -118,7 +118,7 @@ import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import PropTypes from 'prop-types';
-import { Player as Player } from "../../../../media/media/browser/playback.mjs";
+import { Player as Player } from "../../../../media/media-library/browser/playback.mjs";
 import SurroundFrame from "../../../../../__capabilities/playback/browser/surround-frame.mjs";
 import MediaLessonInterlude from "./MediaLessonInterlude.jsx";
 import { useScreenOverlay } from "../../../../../__capabilities/screen-host/browser/overlays.mjs";
@@ -139,7 +139,7 @@ import "./surround/registerLessonSurround.js";
 // drawn against (mahogany band, programme ink), so it names the `classical`
 // theme and loads its stylesheet. That is a stylesheet, not the classical
 // modules — `Surround/builtins.js` stays out of the school bundle.
-import { CLASSICAL_SURROUND_THEME } from "../../../../media/media/browser/surround-classical.mjs";
+import { CLASSICAL_SURROUND_THEME } from "../../../../media/media-library/browser/surround-classical.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import "./MediaLessonScreen.scss";
 

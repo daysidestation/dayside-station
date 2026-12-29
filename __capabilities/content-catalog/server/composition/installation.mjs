@@ -211,6 +211,7 @@ export function registerRemoteCatalogSources(registry, config, httpClient) {
       }, {
         httpClient,
         readContents: issueContents ? (bookId) => issueContents.read(bookId) : undefined,
+        logger: deps.logger?.child?.({ module: 'komga-adapter' }) || deps.logger || console,
       }),
       { category: komgaManifest.capability, provider: komgaManifest.provider }
     );

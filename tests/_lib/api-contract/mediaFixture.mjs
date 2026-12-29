@@ -1,24 +1,24 @@
-import { ContentFilterReview } from '../../../__app_modules/media/media/server/application/content-filter/usecases/ContentFilterReview.mjs';
-import { REVIEW_ROWS_VERSION } from '../../../__app_modules/media/media/server/domain/content-filter/reviewRowsVersion.mjs';
-import { MediaSourceHealer } from '../../../__app_modules/media/media/server/application/MediaSourceHealer.mjs';
+import { ContentFilterReview } from '../../../__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterReview.mjs';
+import { REVIEW_ROWS_VERSION } from '../../../__app_modules/media/media-library/server/domain/content-filter/reviewRowsVersion.mjs';
+import { MediaSourceHealer } from '../../../__app_modules/media/media-library/server/application/MediaSourceHealer.mjs';
 import { Readable } from 'node:stream';
-import { createMediaRouter } from '../../../__app_modules/media/media/server/api/media.mjs';
-import { createMediaHouseRouter } from '../../../__app_modules/media/media/server/api/mediaHouse.mjs';
-import { createHouseholdPlaylistsRouter } from '../../../__app_modules/media/media/server/api/householdPlaylists.mjs';
-import { createContentFilterRouter } from '../../../__app_modules/media/media/server/api/contentFilter.mjs';
-import { createLocalRouter } from '../../../__app_modules/media/media/server/api/local.mjs';
-import { createStreamRouter } from '../../../__app_modules/media/media/server/api/stream.mjs';
-import { createTrackRouter } from '../../../__app_modules/media/media/server/api/track.mjs';
-import { createProvenanceRouter } from '../../../__app_modules/media/media/server/api/provenance.mjs';
-import { createMediaSourceRouter } from '../../../__app_modules/media/media/server/api/mediaSource.mjs';
-import { MediaQueueService } from '../../../__app_modules/media/media/server/application/MediaQueueService.mjs';
-import { MediaQueue } from '../../../__app_modules/media/media/server/domain/entities/MediaQueue.mjs';
-import { ScreenRegistryService } from '../../../__app_modules/media/media/server/application/ScreenRegistryService.mjs';
-import { LocalMediaCatalogService } from '../../../__app_modules/media/media/server/application/LocalMediaCatalogService.mjs';
-import { ContentFilterClips } from '../../../__app_modules/media/media/server/application/content-filter/usecases/ContentFilterClips.mjs';
-import { FilesystemReviewClipStore } from '../../../__app_modules/media/media/server/adapters/persistence/FilesystemReviewClipStore.mjs';
+import { createMediaRouter } from '../../../__app_modules/media/media-library/server/api/media.mjs';
+import { createMediaHouseRouter } from '../../../__app_modules/media/media-library/server/api/mediaHouse.mjs';
+import { createHouseholdPlaylistsRouter } from '../../../__app_modules/media/media-library/server/api/householdPlaylists.mjs';
+import { createContentFilterRouter } from '../../../__app_modules/media/media-library/server/api/contentFilter.mjs';
+import { createLocalRouter } from '../../../__app_modules/media/media-library/server/api/local.mjs';
+import { createStreamRouter } from '../../../__app_modules/media/media-library/server/api/stream.mjs';
+import { createTrackRouter } from '../../../__app_modules/media/media-library/server/api/track.mjs';
+import { createProvenanceRouter } from '../../../__app_modules/media/media-library/server/api/provenance.mjs';
+import { createMediaSourceRouter } from '../../../__app_modules/media/media-library/server/api/mediaSource.mjs';
+import { MediaQueueService } from '../../../__app_modules/media/media-library/server/application/MediaQueueService.mjs';
+import { MediaQueue } from '../../../__app_modules/media/media-library/server/domain/entities/MediaQueue.mjs';
+import { ScreenRegistryService } from '../../../__app_modules/media/media-library/server/application/ScreenRegistryService.mjs';
+import { LocalMediaCatalogService } from '../../../__app_modules/media/media-library/server/application/LocalMediaCatalogService.mjs';
+import { ContentFilterClips } from '../../../__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterClips.mjs';
+import { FilesystemReviewClipStore } from '../../../__app_modules/media/media-library/server/adapters/persistence/FilesystemReviewClipStore.mjs';
 
-export const mediaOwner = '__app_modules/media/media';
+export const mediaOwner = '__app_modules/media/media-library';
 export const mediaActions = ['media.read', 'media.write', 'media-source.write', 'local.read', 'local.write', 'stream.read', 'content-filter.read', 'content-filter.write', 'track.read', 'provenance.read'];
 
 export function mountMediaFixture(app, { dir, listManagementService }) {

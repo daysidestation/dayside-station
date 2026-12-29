@@ -97,6 +97,10 @@ export default function RoleAssignments({ data, personId, busy, onPreview, onDra
             <Text size="sm">{row.resource ? row.resource.type + ' · ' + row.resource.id : 'Household'}</Text>
             {category && <Text size="sm" c="dimmed">Credential limits: {(assignedSubject.limits ?? []).join(', ')}</Text>}
             {row.available === false && <Text size="sm" c="dimmed">Unavailable source</Text>}
+            {row.subject.kind === 'account' && row.available === undefined && <Text size="sm" c="dimmed">
+              {assignedSubject ? 'This account belongs to another household. It cannot use this role here.'
+                : 'This account is not an active member here. Where it belongs cannot be confirmed.'}
+            </Text>}
           </Stack>
           {data.canChange && <Button variant="light" color="red" disabled={busy}
             onClick={() => onPreview({ kind: 'revoke', assignmentId: row.id })}>Preview revoke</Button>}
@@ -128,6 +132,10 @@ export default function RoleAssignments({ data, personId, busy, onPreview, onDra
       <Title order={4}>Grant a role</Title>
       <Select label="Subject" placeholder="Choose a subject" data={subjects.map(row => ({ value: JSON.stringify([row.kind, row.id]), label: workloadCategory(row) ? workloadCategory(row) + ' · ' + row.label : row.label }))}
         value={subjectKey} disabled={busy} onChange={value => { setSubjectKey(value); onDraftChange(); }} searchable required />
+      {/* Members are listed as people. The server lists an account only for somebody of another household. */}
+      {subject?.kind === 'account' && <Alert color="yellow" title="This account belongs to another household">
+        It cannot use a role from this household, even after you publish the assignment.
+      </Alert>}
       <Select label="Role" placeholder="Choose a role" data={roles.filter(row => row.definition || row.direct?.length || row.inherited?.length)
         .map(row => ({ value: row.id, label: row.name + (row.definition ? '' : ' (permission bundle)') }))}
         value={roleId} disabled={busy} onChange={value => { setRoleId(value); onDraftChange(); }} searchable required />

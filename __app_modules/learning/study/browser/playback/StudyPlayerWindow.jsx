@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { LoadingState } from '@/lib/ui/states.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
-import { MediaPlaybackProvider, useSessionController } from '../../../../media/media/browser/embedded.mjs';
+import { MediaPlaybackProvider, useSessionController } from '../../../../media/media-library/browser/embedded.mjs';
 import Listening from '../Listening.jsx';
 import { playInput } from './StudyPlayback.jsx';
 import { resolveSelection } from './studyWindow.js';

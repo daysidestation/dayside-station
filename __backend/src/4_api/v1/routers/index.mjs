@@ -17,7 +17,7 @@ export { createQueueRouter } from "../../../../../__capabilities/playback/server
 export { createSiblingsRouter } from "../../../../../__capabilities/content-catalog/server/api/siblings.mjs";
 export { createLocalContentRouter } from "../../../../../__capabilities/content-catalog/server/api/localContent.mjs";
 export { createPlayRouter } from "../../../../../__capabilities/playback/server/api/play.mjs";
-export { createStreamRouter } from "../../../../../__app_modules/media/media/server/api/stream.mjs";
+export { createStreamRouter } from "../../../../../__app_modules/media/media-library/server/api/stream.mjs";
 
 // Domain routers - Feed
 export { createFeedRouter } from "../../../../../__app_modules/media/feed/server/api/feed.mjs";

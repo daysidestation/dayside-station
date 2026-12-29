@@ -43,7 +43,7 @@ import { STATUS as MARKET_STATUS } from './market.mjs';
 const STATUS = {
   ...MARKET_STATUS,
   NO_ADMIN: 401, PRECONDITION: 409, NOT_ISSUED: 409,
-  STALE_DRAFT: 409, NO_DRAFT: 409, CONFIG_INVALID: 422, CONFIG_UNREADABLE: 503, CONFIG_UNWRITABLE: 422,
+  STALE_RULES: 409, STALE_DRAFT: 409, NO_DRAFT: 409, CONFIG_INVALID: 422, CONFIG_UNREADABLE: 503, CONFIG_UNWRITABLE: 422,
   WRONG_AREA: 400, NO_HISTORY: 404, BATCH_APPLIED: 409, NOT_APPLIED: 409, STALE_PREVIEW: 409, NEEDS_CONFIRM: 428,
   BAD_KIND: 400, BAD_AMOUNT: 400, BAD_RATE: 400, ALREADY_REVERSED: 409, INSUFFICIENT: 402, UNKNOWN_TXN: 404,
   NOT_REVERSIBLE: 409, UNKNOWN_BATCH: 404, NO_PERSON: 400, NO_WEEKS: 400, UNKNOWN_CURRENCY: 400, OFF_GRID: 400, BAD_REQUEST: 400,
@@ -76,7 +76,7 @@ const isDay = (v) => {
 };
 const str = (v) => (typeof v === 'string' && v !== '' ? v : null);
 
-export function createEconomyAdminRouter({ settings, corrections, read, earnRules, earningsWhatIf, money, market, intents, ledger, getMigration = () => null, logger = console }) {
+export function createEconomyAdminRouter({ settings, weekly, corrections, read, earnRules, earningsWhatIf, money, market, intents, ledger, getMigration = () => null, logger = console }) {
   const router = express.Router();
 
   /* ---- read ---- */
@@ -102,6 +102,26 @@ export function createEconomyAdminRouter({ settings, corrections, read, earnRule
   router.post('/settings/save', route((req, { actor }) => settings.save({ actor })));
   router.get('/settings/history', route(() => settings.history()));
   router.post('/settings/rollback/:n', route((req, { actor }) => settings.rollback({ n: Number(req.params.n), actor })));
+
+  router.put('/settings/weekly-rate', route((req, { actor }) => {
+    const { week, baseRevision, silverToGold } = req.body ?? {};
+    return settings.publishRate({ actor, week, baseRevision, silverToGold });
+  }));
+
+  function monday(req) {
+    const { week } = req.query;
+    if (week === undefined) return null;
+    if (typeof week !== 'string' || !isDay(week) || new Date(week).getUTCDay() !== 1) {
+      throw refusal('BAD_REQUEST', 'week must be a Monday in YYYY-MM-DD format');
+    }
+    return week;
+  }
+  router.get('/weekly-draw', route(req => weekly.draw({ week: monday(req) })));
+  router.post('/weekly-draw', route(req => {
+    if (!req.body?.doc) throw refusal('BAD_REQUEST', 'doc is required');
+    return weekly.draw({ doc: req.body.doc });
+  }));
+  router.get('/settlement/preview', route(req => weekly.settlement({ week: monday(req) })));
 
   /* ---- earn rules ---- */
   router.get('/earn-rules', route(() => earnRules.describe()));

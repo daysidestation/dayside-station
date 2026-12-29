@@ -186,7 +186,7 @@ fetch passes them.
 
 ## The fetch service
 
-`__app_modules/media/media/services/ytdlp-fetch/` (`server.mjs`, `Dockerfile`, `docker-compose.yml`) is
+`__app_modules/media/media-library/services/ytdlp-fetch/` (`server.mjs`, `Dockerfile`, `docker-compose.yml`) is
 yt-dlp as a small HTTP service in the `ytdlp` sidecar. The sidecar shares the
 `vpn` container's network namespace, so every fetch leaves through the VPN, with
 PO tokens from `ytdlp-pot`. The video stays in the service's own storage
@@ -284,7 +284,7 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 
 ## The media sites
 
-`__app_modules/media/media/server/composition/shareSources.mjs` lists every site a shared link plays from, in the order
+`__app_modules/media/media-library/server/composition/shareSources.mjs` lists every site a shared link plays from, in the order
 they are asked. A link one of them takes opens the share page on Screen, before anything is guessed about it. The
 browser and the extension keep no list of their own: they ask `/preview`.
 
@@ -416,7 +416,7 @@ currentItem.share = {
 
 While held, `jobId` is the job the intro follows (for a playlist item, the one the backend created for it). The backend's screens port reads `{ contentId, share }` of the current item (`createShareScreens.current`) and `shownIsJob` matches the job id, or the playlist id and index; the same video from a menu has no share and is never the share.
 
-**The fetched file outlives the job.** A finished fetch is recorded in the file index (`IShareFileIndex`, the `ShareFileIndex` adapter) under `(provider, sourceId)`, with the name it was fetched under and its height when the fetcher knows it (the app's own yt-dlp and the fetch service do not report one yet, so it is usually `null`). `PlaySharedMedia.localFile(provider, sourceId)` answers `{ jobId, height, title, duration }` only when the media route can serve that file (`media(jobId)`: in memory, or adopted again from the source that holds it); an entry whose file nobody holds is forgotten. The lookup is READ-ONLY: a job not in memory is asked of the sources (`stored`) and never adopted into the 30-job store, and the `/jobs/<job>/media` route reads such a file the same way, so a plain menu play of a video whose file is on disk cannot evict a live share's job (status and the legacy `share:` item still adopt, for a phone following its job). A second share whose index hit turns out stale, after its job already went quickstart, still fetches its file. The `youtube:` content source asks it first (`attachShare({ localFiles, lists })`, wired in `media/media/server/composition/share.mjs`) and plays `/api/v1/share/jobs/<job>/media` (`metadata.localFile: true`, `fileHeight`); otherwise the stream cascade as before. A lookup never starts a fetch: playing `youtube:<id>` from a menu downloads nothing.
+**The fetched file outlives the job.** A finished fetch is recorded in the file index (`IShareFileIndex`, the `ShareFileIndex` adapter) under `(provider, sourceId)`, with the name it was fetched under and its height when the fetcher knows it (the app's own yt-dlp and the fetch service do not report one yet, so it is usually `null`). `PlaySharedMedia.localFile(provider, sourceId)` answers `{ jobId, height, title, duration }` only when the media route can serve that file (`media(jobId)`: in memory, or adopted again from the source that holds it); an entry whose file nobody holds is forgotten. The lookup is READ-ONLY: a job not in memory is asked of the sources (`stored`) and never adopted into the 30-job store, and the `/jobs/<job>/media` route reads such a file the same way, so a plain menu play of a video whose file is on disk cannot evict a live share's job (status and the legacy `share:` item still adopt, for a phone following its job). A second share whose index hit turns out stale, after its job already went quickstart, still fetches its file. The `youtube:` content source asks it first (`attachShare({ localFiles, lists })`, wired in `media/media-library/server/composition/share.mjs`) and plays `/api/v1/share/jobs/<job>/media` (`metadata.localFile: true`, `fileHeight`); otherwise the stream cascade as before. A lookup never starts a fetch: playing `youtube:<id>` from a menu downloads nothing.
 
 Where the index lives, so it survives a deploy (a deploy recreates the container):
 
@@ -573,7 +573,7 @@ no item). It holds on both sides:
 
 Consequence: a share playing on a screen is not in the play-ledger "now playing"
 view; the screen's own device state is what shows it. Tested as one table in
-`__app_modules/media/media/server/application/ephemeralShare.test.mjs`.
+`__app_modules/media/media-library/server/application/ephemeralShare.test.mjs`.
 
 **What the phone reads, and when.** The phone polls `GET /jobs/<job>` itself (every 2 s while the
 fetch runs on the phone's Now playing; the screen watch uses 3 s) and asks for the `share:<job>` item only once `state` is `ready` or `streaming`;
@@ -623,7 +623,7 @@ table in `4_api/v1/routers/api.mjs`.
 ## Played from Media's search
 
 Pasting a video link (or a bare 11-character id) into
-the Media app's search box plays it on a screen as a share
+the Library app's search box plays it on a screen as a share
 (`__docs/reference/media/media-app.md`, "Finding and starting things"). The page
 asks `/preview` what the link is and `/targets` where it can go, and plays with
 `POST /api/v1/share/link`. A preview of `kind: 'video'` is a card;
@@ -651,7 +651,7 @@ that target's id; an older server (no `device`) offers nothing rather than guess
 the load carries `origin: { kind: 'device', id: <the X-Dayside-Device id>, name?:
 <the browser's chosen name, from 'from'> }` (`PlaySharedMedia.accept({ origin })`, kept
 on the job, so a retarget carries it too). A request naming no device is a routine
-named by `from` (or "Media app").
+named by `from` (or "Library app").
 
 **Logs.** The route logs nothing of the link; the handler logs the video id as for any
 share. The page logs `search-link` events with the link's host or the bare id only.
@@ -664,11 +664,11 @@ share. The page logs `search-link` events with the link's host or the bare id on
 | Application | `household/share/server/application/ShareRouter.mjs` | Stale check, URL → first matching handler, status and media. Knows no service by name |
 | Application | `household/share/server/application/shareQuickInputs.mjs` | One quick-input intake per target (bot `share`, kind text), over one ledger |
 | API | `household/share/server/api/share.mjs` | The routes above (`/link`: the site's way in) |
-| Browser | `media/media/browser/search/link/` | Media's search: `linkCandidate` (what to ask about; screens from targets), `shareLinkApi` (no request logging of the link), `useLinkResult` (the card, its ▶ and ⋯) |
-| Application | `media/media/server/application/share/PlaySharedMedia.mjs` | The media handler: job, fetch, stream fallback, stall deadline, screen load, adoption after a restart, failure handling |
-| Application | `media/media/server/application/share/ports/ISharedMediaSource.mjs` | `recognize`, `fetch` (→ an opaque media resource), `stored`, `cancel`, `streamContentId`, `contentIdFor` (the video's own id: what a screen plays), `listContentIdFor` (a playlist's own id, optionally from a video on), `label` (its untitled video's name), `imageHosts` (the only hosts the relay fetches its stills from), optional `playlist` (items name their own `url`: the use case builds no service's link) |
-| Application | `media/media/server/application/share/ShareJobs.mjs` | Jobs in memory |
-| Application | `media/media/server/application/share/ports/IShareFileIndex.mjs` | Which fetched file holds which video (`record`, `lookup(provider, sourceId)`, `forget`) |
+| Browser | `media/media-library/browser/search/link/` | Media's search: `linkCandidate` (what to ask about; screens from targets), `shareLinkApi` (no request logging of the link), `useLinkResult` (the card, its ▶ and ⋯) |
+| Application | `media/media-library/server/application/share/PlaySharedMedia.mjs` | The media handler: job, fetch, stream fallback, stall deadline, screen load, adoption after a restart, failure handling |
+| Application | `media/media-library/server/application/share/ports/ISharedMediaSource.mjs` | `recognize`, `fetch` (→ an opaque media resource), `stored`, `cancel`, `streamContentId`, `contentIdFor` (the video's own id: what a screen plays), `listContentIdFor` (a playlist's own id, optionally from a video on), `label` (its untitled video's name), `imageHosts` (the only hosts the relay fetches its stills from), optional `playlist` (items name their own `url`: the use case builds no service's link) |
+| Application | `media/media-library/server/application/share/ShareJobs.mjs` | Jobs in memory |
+| Application | `media/media-library/server/application/share/ports/IShareFileIndex.mjs` | Which fetched file holds which video (`record`, `lookup(provider, sourceId)`, `forget`) |
 | Adapter | `__backend/src/1_adapters/video/ShareFileIndex.mjs` | That index: every entry in memory, the durable ones (the fetch service's files) in `household/share/file-index.yml`; 200 at most; swept with the files |
 | Adapter | `__backend/src/1_adapters/content/media/youtube/YouTubeContentSource.mjs` | `youtube:<id>`: the local file first (`localFiles.find`, a lookup only), then Piped, yt-dlp, embed. `youtube:list/<listId>[/<videoId>]`: a container of `youtube:<videoId>` items (`lists.read`) |
 | Contract | `shared/contracts/media/shareRef.mjs` | The share as load query keys (`shareJob`, `sharePlaylist`), as a queue item's `share`, and the `currentItem.share` validator |
@@ -676,26 +676,26 @@ share. The page logs `search-link` events with the link's host or the bare id on
 | Adapter | `__backend/src/1_adapters/video/YtDlpFetchServiceAdapter.mjs` | Client of the fetch service; media streamed from it |
 | Adapter | `__backend/src/1_adapters/video/LocalVideoFetcher.mjs` | The app's own yt-dlp (`YtDlpAdapter.downloadOne`) into `/tmp/dayside-share`; hourly sweep |
 | Adapter | `__backend/src/1_adapters/video/FailoverVideoFetcher.mjs` | Fetchers in order; too large or cancelled is final |
-| Adapter | `media/media/server/adapters/YtDlpAdapter.mjs` `downloadOne` | One video to an exact `.mp4`, progress template, 90 s stall, length and size limits; argv array, never a shell |
+| Adapter | `media/media-library/server/adapters/YtDlpAdapter.mjs` `downloadOne` | One video to an exact `.mp4`, progress template, 90 s stall, length and size limits; argv array, never a shell |
 | Adapter | `__backend/src/1_adapters/content/media/share/ShareContentSource.mjs` | The legacy `share:<job>` (and `share:pl-<id>[:<i>]`) ids, kept for screens and phones that still hold them: queueable from the moment of the share; the job's media route, or the stream's item when streaming; `metadata.ephemeral`. A failed or forgotten job is no item (a clean 404) |
-| Composition | `media/media/server/composition/share.mjs`, `household/share/server/composition/share.mjs` | Wiring. The only place that names the YouTube source and the fetchers |
-| Browser | `media/media/browser/share/useShareIntro.jsx` | The intro for an item with share metadata (`media.share`, or a legacy `share:` id): polls the job (700 ms), holds the play request, abandons a failed share, lets go of a lost one under its own id |
-| Browser | `media/media/browser/share/upgradeFrameRules.js`, `ShareUpgradeFrame.jsx` / `.scss` | The provisional frame: when it shows (`provisionalFrame`), the backdrop, the "HD" mark and progress, the grow at the swap and its note; handed to the Player as the intro's `frame` |
-| Browser | `media/media/browser/share/shareFileHandoff.js` | The seamless swap's state machine (one `step()` per frame: park, wait, start, settle, show; `revert`, `follow`) |
+| Composition | `media/media-library/server/composition/share.mjs`, `household/share/server/composition/share.mjs` | Wiring. The only place that names the YouTube source and the fetchers |
+| Browser | `media/media-library/browser/share/useShareIntro.jsx` | The intro for an item with share metadata (`media.share`, or a legacy `share:` id): polls the job (700 ms), holds the play request, abandons a failed share, lets go of a lost one under its own id |
+| Browser | `media/media-library/browser/share/upgradeFrameRules.js`, `ShareUpgradeFrame.jsx` / `.scss` | The provisional frame: when it shows (`provisionalFrame`), the backdrop, the "HD" mark and progress, the grow at the swap and its note; handed to the Player as the intro's `frame` |
+| Browser | `media/media-library/browser/share/shareFileHandoff.js` | The seamless swap's state machine (one `step()` per frame: park, wait, start, settle, show; `revert`, `follow`) |
 | Player | `__capabilities/playback/browser/player-support/mediaHandoff.js`, `renderers/VideoPlayer.jsx` | Staging a second element in the Player's shell, offering it under its URL, and the next VideoPlayer mount of that URL taking it |
 | Player | `__capabilities/playback/browser/player/hooks/useQueueController.js`, `Player.jsx`, `SinglePlayer.jsx` | A load's `shareJob` / `sharePlaylist` becomes each item's `share`; a single shared video is not resolved before its intro lets go; SinglePlayer hands the item's share to the intro |
 | Player | `__capabilities/playback/browser/sessions/playerSessionBridge.js` | Publishes `currentItem.share` from the queue item (and the hold's state and progress while held) |
 | Screen | `frontend/src/composition/screens/session/shareFileSwap.js` | The quickstart swap: matches the screen by `currentItem.share.jobId`, re-adopts the same id |
-| Browser | `media/media/browser/provenance/ProvenanceHandoff.jsx` | `progress` and `failed` props |
+| Browser | `media/media-library/browser/provenance/ProvenanceHandoff.jsx` | `progress` and `failed` props |
 | Player | `__capabilities/playback/browser/player/components/SinglePlayer.jsx` | `intro.holdRequest` (no play-info fetch while held), `intro.abandon` (advance past the title), `intro.hold` reported through `onRequestHold` (Player `getRequestHold`, read by `playerSessionBridge.js`); `intro.frame` (the frame slot: backdrop, chrome, the video's inset; `frame.provisional` reported through `onProvisional`, Player `getProvisional`) |
-| Service | `__app_modules/media/media/services/ytdlp-fetch/` | The fetch service and its image |
+| Service | `__app_modules/media/media-library/services/ytdlp-fetch/` | The fetch service and its image |
 
 Only the adapters know which service a link is from. The share router, the use
 case and the browser code see a `provider` string, which picks a logo and accent
 from the provenance config (`services`).
 
 Adding a source (another video site): write an `ISharedMediaSource` adapter and add
-it to `sources` in `media/media/server/composition/share.mjs` (and the host to the
+it to `sources` in `media/media-library/server/composition/share.mjs` (and the host to the
 fetch service's `ALLOWED_HOSTS`). Adding a kind (a photo, a recipe page): register
 another handler in app.mjs's share block.
 

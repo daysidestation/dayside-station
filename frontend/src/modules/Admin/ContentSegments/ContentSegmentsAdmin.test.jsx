@@ -29,8 +29,8 @@ vi.mock('../../../lib/api.mjs', () => ({
     throw new Error(`unexpected ${path}`);
   },
 }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
-const { previewStore } = await import('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
+const { previewStore } = await import('../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs');
 const { markStore } = await import('../shared/media/markStore.js');
 const { ContentSegmentsLibrary, ContentSegmentsEditor } = await import('./ContentSegmentsAdmin.jsx');
 

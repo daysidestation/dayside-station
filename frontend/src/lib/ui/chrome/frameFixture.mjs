@@ -33,8 +33,8 @@ export async function buildFrameFixture() {
         import { dsRootCss } from './src/lib/theme/tokens.mjs';
         import homeCss from '../__app_modules/household/home/browser/HomeApp.scss?inline';
         import healthCss from '../__app_modules/wellness/health/browser/health.scss?inline';
-        import mediaCss from '../__app_modules/media/media/browser/shell/MediaShell.scss?inline';
-        import mediaAppCss from '../__app_modules/media/media/browser/MediaApp.scss?inline';
+        import mediaCss from '../__app_modules/media/media-library/browser/shell/MediaShell.scss?inline';
+        import mediaAppCss from '../__app_modules/media/media-library/browser/LibraryApp.scss?inline';
         import feedCss from '../__app_modules/media/feed/browser/FeedApp.scss?inline';
         const styles = { Home: homeCss, Health: healthCss, Media: mediaAppCss + mediaCss, Feed: feedCss };
         const { width, navigation } = window.fixture;

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { FixHubSlot } from "../../../__app_modules/media/media/server/application/playback-hub/usecases/FixHubSlot.mjs";
-import { FakeHubGateway } from "../../../__app_modules/media/media/server/application/playback-hub/test/FakeHubGateway.mjs";
+import { FixHubSlot } from "../../../__app_modules/media/media-library/server/application/playback-hub/usecases/FixHubSlot.mjs";
+import { FakeHubGateway } from "../../../__app_modules/media/media-library/server/application/playback-hub/test/FakeHubGateway.mjs";
 import { ValidationError } from '../../../__backend/src/2_domains/core/errors/ValidationError.mjs';
 
 describe('FixHubSlot', () => {

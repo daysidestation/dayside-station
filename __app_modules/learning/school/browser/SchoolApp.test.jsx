@@ -244,7 +244,7 @@ vi.mock("./Programs/SentenceLadder/languageApi.js", () => { const endpoints = {
 }; return {...endpoints, createLanguageApi: () => endpoints.languageApi}; });
 
 // SchoolMaterialPlayer wraps the real, heavy shared Player (lazy-imported) —
-// stub it the same way MediaApp.test.jsx does, so materials-flow tests never
+// stub it the same way LibraryApp.test.jsx does, so materials-flow tests never
 // pay for (or depend on) real playback engine internals.
 vi.mock("../../../../__capabilities/playback/browser/player/Player.jsx", () => ({
   default: ({ play }) => <div data-testid="player-stub">Player: {play?.contentId ?? 'none'}</div>,

@@ -6,7 +6,7 @@ import { createCalendarRouter } from "../../../../../__app_modules/personal/cale
 import { createEntropyRouter } from './entropy.mjs';
 import { createHarvestRouter } from './harvest.mjs';
 import { createLifelogRouter } from "../../../../../__capabilities/lifelog/server/api/lifelog.mjs";
-import { createMediaRouter } from "../../../../../__app_modules/media/media/server/api/media.mjs";
+import { createMediaRouter } from "../../../../../__app_modules/media/media-library/server/api/media.mjs";
 import { createHomeDashboardRouter } from "../../../../../__app_modules/household/home/server/api/home-dashboard.mjs";
 import { createJournalistRouter } from "../../../../../__app_modules/personal/journalist/server/api/journalist.mjs";
 import { createNutribotRouter } from "../../../../../__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs";

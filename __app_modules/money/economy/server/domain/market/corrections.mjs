@@ -54,12 +54,12 @@ export function planClawback({ amount, balances = {}, closeRate, goldPrecision =
  *
  * A week is overpaid by paid + paying − owed when that is positive; the
  * person's overpaid weeks are clawed back together (silver first, then gold
- * at the close rate, never below zero, the rest written off). `clawback`
+ * at each week's close rate, oldest debt first, the rest written off). `clawback`
  * keeps the overpayment per week, taken or written off, so a later reprice
  * nets it and never claws the same week twice. People with nothing overpaid
  * are left out.
  */
-export function planReprice({ rows = [], balances = {}, closeRate, reason = null, goldPrecision = 6, silverPrecision = 0 }) {
+export function planReprice({ rows = [], balances = {}, rates = new Map(), closeRate, reason = null, goldPrecision = 6, silverPrecision = 0 }) {
   const over = new Map();
   for (const r of rows) {
     const d = toUnits(r.paid?.silver || 0, silverPrecision) + toUnits(r.paying?.silver || 0, silverPrecision) - toUnits(r.owed?.silver || 0, silverPrecision);
@@ -71,9 +71,26 @@ export function planReprice({ rows = [], balances = {}, closeRate, reason = null
   const people = [];
   for (const [person, weeksUnits] of over) {
     const clawback = Object.fromEntries(Object.entries(weeksUnits).map(([w, u]) => [w, fromUnits(u, silverPrecision)]));
-    const amount = fromUnits(Object.values(weeksUnits).reduce((a, b) => a + b, 0), silverPrecision);
+    // Pool adjacent equal rates to retain the legacy single rounding step.
+    const groups = [];
+    for (const week of Object.keys(weeksUnits).sort()) {
+      const rate = rates.get(week) ?? closeRate;
+      if (!groups.length || groups.at(-1).rate !== rate) groups.push({ rate, units: 0 });
+      groups.at(-1).units += weeksUnits[week];
+    }
+    const take = { silver: 0, gold: 0 };
+    let writtenOff = 0;
+    for (const { rate, units } of groups) {
+      const remaining = {
+        silver: (balances[person]?.silver ?? 0) - take.silver,
+        gold: snap((balances[person]?.gold ?? 0) - take.gold, goldPrecision),
+      };
+      const part = planClawback({ amount: fromUnits(units, silverPrecision), balances: remaining, closeRate: rate, goldPrecision });
+      take.silver += part.take.silver;
+      take.gold = snap(take.gold + part.take.gold, goldPrecision);
+      writtenOff = snap(writtenOff + part.writtenOff, goldPrecision);
+    }
     const line = (currency, delta) => ({ person, currency, delta, tranche: 'earned', reason });
-    const { take, writtenOff } = planClawback({ amount, balances: balances[person] || {}, closeRate, goldPrecision });
     const lines = [];
     if (take.silver > 0) lines.push(line('silver', -take.silver));
     if (take.gold > 0) lines.push(line('gold', -take.gold));

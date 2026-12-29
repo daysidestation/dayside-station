@@ -72,7 +72,7 @@ data/
 │   ├── adapters.yml            # Shared service config
 │   ├── secrets.yml             # System-wide API keys
 │   ├── logging.yml             # Log levels
-│   ├── media-routines.yml      # homeAssistant.configDir — where the Media app reads HA routines (media-app-technical §2.6)
+│   ├── media-routines.yml      # homeAssistant.configDir — where the Library app reads HA routines (media-app-technical §2.6)
 │   └── apps/                   # App-specific config
 │
 ├── household/                  # Default household — DOMAIN-FIRST
@@ -541,7 +541,7 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   chess:       'gaming/chess',
   vehicles:    'automotive/vehicles',
   media:       'media/config',      // the DOMAIN (plex host, protocol, board ids)
-  'media-app': 'media/app',         // the MediaApp SURFACE (browse menu, searchScopes)
+  'media-app': 'media/app',         // the LibraryApp SURFACE (browse menu, searchScopes)
   …
 });
 ```
@@ -576,7 +576,7 @@ so a mask still wins — but do not rely on that as the only defence.)
 **The admin per-app editor's IDs are not always the registry's app names.**
 `AppsConfigService.ADMIN_ID_TO_APP` maps the two that differ: the admin ID
 `media` resolves to the app name `media-app`, because the admin edits the
-MediaApp SURFACE (browse menu, searchScopes at `household/media/app.yml`) —
+LibraryApp SURFACE (browse menu, searchScopes at `household/media/app.yml`) —
 never the `media` DOMAIN config (`household/media/config.yml`), which holds
 the Plex host and protocol and has no admin editor of its own. The admin ID
 `shopping` resolves to the app name `harvest` — the admin calls it Shopping;
@@ -682,12 +682,12 @@ The built-ins apply only when there is no valid rule: no file, an unresolved
 `$ref`, or every rule invalid. In the last case the service logs
 `media.carry-on.policy_invalid` with `{ rules: <count given> }`. Read per
 request (`readContinueRules`,
-`__app_modules/media/media/server/domain/continuePolicy.mjs`), so
+`__app_modules/media/media-library/server/domain/continuePolicy.mjs`), so
 `/system/reload` applies an edit. Rules and built-ins:
 `__docs/reference/media/media-app.md`, "Why a play counts toward carry on".
 
 **`play_reading.app_screens`.**
-Names the screens that belong to an app, so the Media app reads their plays as
+Names the screens that belong to an app, so the Library app reads their plays as
 app plays (Fitness, piano, school) rather than household watching:
 
 ```yaml
@@ -701,10 +701,10 @@ Values are `fitness`, `piano` or `school`; any other key or value is dropped,
 and a missing or malformed block reads as none. It only affects plays recorded
 before play contexts existed (2026-12-01): a ledger row that carries its own
 `context` is read by that context. Read per request by
-`readPlayReadingConfig` (`__app_modules/media/media/server/application/playReadingConfig.mjs`)
+`readPlayReadingConfig` (`__app_modules/media/media-library/server/application/playReadingConfig.mjs`)
 through `HouseholdMediaMemoryService.appScreens()`, so `/system/reload` applies it.
 
-The same block decides where the Media app may send a play by itself. It is
+The same block decides where the Library app may send a play by itself. It is
 served to the browser as `appScreens` in `GET /api/v1/media/config`
 (`MediaSurfaceConfigService`), and a screen named there (`fleet:<devices.yml
 id>` for a configured screen, `browser:<id>` for a browser) is listed under

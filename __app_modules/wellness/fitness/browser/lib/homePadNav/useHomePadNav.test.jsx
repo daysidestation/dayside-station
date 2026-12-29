@@ -3,17 +3,17 @@ import { render, fireEvent, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // The home view as the garage draws it: Momentum's cards (a reward badge on a
-// face, a gem rail at each foot) and the headline's gem chip, inside a root
+// face, a Silver rail at each foot) and the headline's gem chip, inside a root
 // driven by useHomePadNav. Layout is stubbed (jsdom draws nothing).
 const sessions = [{
   startTime: Date.now() - 3_600_000,
   totalRings: 300,
   participants: { kid_a: { displayName: 'Kid A', rings: 300, zoneMinutes: { active: 20 } } },
 }];
-const learner = (id) => ({ learnerId: id, learnerName: id, silver: 5, weekRings: 0, gems: [{ area: 'move', held: 1, color: '#1e88e5' }] });
-const STANDINGS = { mode: 'live', learners: [learner('kid_a'), learner('kid_b')] };
+const learner = id => ({ learnerId: id, name: id, available: 5 });
+const view = { mode: 'live', learners: [learner('kid_a'), learner('kid_b')], contests: [], goals: [] };
 vi.mock('../../../../../../__capabilities/screen-host/browser/data/useScreenData.js', () => ({
-  useScreenData: (key) => (key === 'standings' ? STANDINGS : { sessions, total: 1 }),
+  useScreenData: () => ({ sessions, total: 1 }),
 }));
 vi.mock('../../useFitnessScreen.js', () => ({
   useFitnessScreen: () => ({
@@ -37,13 +37,14 @@ vi.mock('../../widgets/FitnessMomentum/reward/RewardEpisodeFlow.jsx', () => ({
   ),
 }));
 
+import { FitnessRewardsContext } from '../../player/overlays/WorkoutCoinCeremony.jsx';
 import FitnessMomentum from '../../widgets/FitnessMomentum/FitnessMomentum.jsx';
 import { useHomePadNav } from './useHomePadNav.js';
 
 function Home({ active = true, children = null }) {
   const ref = useRef(null);
   useHomePadNav({ rootRef: ref, active });
-  return <div ref={ref}><FitnessMomentum />{children}</div>;
+  return <div ref={ref}><FitnessRewardsContext.Provider value={{ view }}><FitnessMomentum /></FitnessRewardsContext.Provider>{children}</div>;
 }
 
 // A role="dialog" overlay WITHOUT aria-modal that hears keys itself (window,
@@ -108,7 +109,7 @@ describe('useHomePadNav — the garage home view by pad', () => {
     expect(ringed()).toEqual([]);
   });
 
-  it('the first arrow lands a ring on a badge; arrows then move between badge and gem rail', () => {
+  it('the first arrow lands a ring on a badge; arrows then move between badge and Silver rail', () => {
     render(<Home />);
     key('ArrowDown');
     expect(ringed()).toEqual([badges()[0]]);

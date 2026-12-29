@@ -27,6 +27,12 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1024, height: 600
     await page.getByLabel('Layout', { exact: true }).selectOption('workspace');
     await main.getByRole('button', { name: 'Done', exact: true }).focus();
     await page.keyboard.press('Tab');
+    // Chromium includes scrollable regions in the narrow layout's tab order.
+    if (await page.evaluate(() => document.activeElement.tagName === 'DIV'
+      && (document.activeElement.scrollHeight > document.activeElement.clientHeight
+        || document.activeElement.scrollWidth > document.activeElement.clientWidth))) {
+      await page.keyboard.press('Tab');
+    }
     const focused = await page.evaluate(() => ({ tag: document.activeElement.tagName, outline: getComputedStyle(document.activeElement).outlineStyle }));
     expect(['INPUT', 'BUTTON', 'SELECT']).toContain(focused.tag);
     expect(focused.outline).not.toBe('none');
@@ -51,6 +57,8 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1024, height: 600
     await main.getByRole('button', { name: 'Rewards', exact: true }).click();
     const dialog = main.getByRole('dialog');
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Available balance')).toContainText('24 Silver');
+    await expect(dialog.locator('.ec-badge')).toHaveCount(13);
     const hostRect = await main.boundingBox(), dialogRect = await dialog.boundingBox();
     expect(dialogRect.x).toBeGreaterThanOrEqual(hostRect.x - 1);
     expect(dialogRect.y).toBeGreaterThanOrEqual(hostRect.y - 1);
@@ -66,17 +74,20 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1024, height: 600
     await page.keyboard.type('asd');
     await expect(main.locator('.school-typing__char.is-correct')).toHaveCount(3);
     await page.getByLabel('Activity', { exact: true }).selectOption('board');
-    const board = main.locator('.wl-stage');
+    const board = main.locator('.wl-workspace');
     await expect(board).toBeVisible();
     const stageRect = await board.boundingBox();
-    const stageFrameRect = await main.locator('.wl-stage-frame').boundingBox();
+    const stageFrameRect = await main.locator('.school-activity__content').first().boundingBox();
     expect(stageRect.width).toBeLessThanOrEqual(stageFrameRect.width + 1);
     expect(stageRect.height).toBeLessThanOrEqual(stageFrameRect.height + 1);
     expect(stageRect.y).toBeGreaterThanOrEqual(stageFrameRect.y - 1);
     expect(stageRect.y + stageRect.height).toBeLessThanOrEqual(stageFrameRect.y + stageFrameRect.height + 1);
-    const clip = await main.locator('.school-activity__content').boundingBox();
+    const clip = await board.locator('.school-activity__content').boundingBox();
     const firstTile = await main.locator('.fixture-board > span').first().boundingBox();
-    const lastTile = await main.locator('.fixture-board > span').last().boundingBox();
+    // CardLadderStage now scrolls the reference board inside its own activity frame.
+    const last = main.locator('.fixture-board > span').last();
+    await last.scrollIntoViewIfNeeded();
+    const lastTile = await last.boundingBox();
     expect(firstTile.y).toBeGreaterThanOrEqual(clip.y - 1);
     expect(lastTile.y + lastTile.height).toBeLessThanOrEqual(clip.y + clip.height + 1);
     await page.screenshot({ path: testInfo.outputPath(`${viewport.width}x${viewport.height}-fixed-stage.png`), fullPage: true });

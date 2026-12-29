@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cueMatchesKinds } from '../../../__app_modules/media/media/server/domain/content-filter/refine/cueKinds.mjs';
+import { cueMatchesKinds } from '../../../__app_modules/media/media-library/server/domain/content-filter/refine/cueKinds.mjs';
 
 const V = new Set(['visual']);
 describe('cueMatchesKinds (refine --kinds)', () => {

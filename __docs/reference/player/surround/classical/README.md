@@ -12,7 +12,7 @@ in `ops:docs/superpowers/{specs,plans}/2026-08-18-player-surround-*.md`.
 **The look is opt-in.** The surround frame is neutral layout; the concert-hall
 look (curtain, programme stock, mahogany, the Garamonds) is the `classical`
 theme, owned by the media module at
-`__app_modules/media/media/browser/surround/themes/`. A definition in
+`__app_modules/media/media-library/browser/surround/themes/`. A definition in
 `_surrounds/` wears it only when it says `theme: classical` — every shipped one
 does. A new definition that omits it renders neutral. See
 [design.md § Themes](../design.md#themes).

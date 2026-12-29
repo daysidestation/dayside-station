@@ -101,6 +101,7 @@
       {"surfaceId":"delegated-job","channel":"job","operation":"coaching:weekly-digest","variant":"","operationId":"job.coaching.weekly-digest"},
       {"surfaceId":"delegated-job","channel":"job","operation":"economy:payout-reconcile","variant":"","operationId":"job.economy.payout-reconcile"},
       {"surfaceId":"delegated-job","channel":"job","operation":"economy:week-close","variant":"","operationId":"job.economy.week-close"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"economy:week-close-recover","variant":"","operationId":"job.economy.week-close-recover"},
       {"surfaceId":"delegated-job","channel":"job","operation":"fitness:strava-reconcile","variant":"","operationId":"job.fitness.strava-reconcile"},
       {"surfaceId":"delegated-job","channel":"job","operation":"fitness:strava-sync-health","variant":"","operationId":"job.fitness.strava-sync-health"},
       {"surfaceId":"delegated-job","channel":"job","operation":"school:parent-digest","variant":"","operationId":"job.school.parent-digest"},

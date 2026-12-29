@@ -95,8 +95,8 @@ const viewerHtml = `<!doctype html><div id="root"></div>
 <script type="module">
   import React from 'react';
   import { createRoot } from 'react-dom/client';
-  import { useFleetActivities, useActivityDirectory } from '/__app_modules/media/media/browser/fleet/FleetProvider.jsx';
-  import { ActivityView } from '/__app_modules/media/media/browser/fleet/ActivityView.jsx';
+  import { useFleetActivities, useActivityDirectory } from '/__app_modules/media/media-library/browser/fleet/FleetProvider.jsx';
+  import { ActivityView } from '/__app_modules/media/media-library/browser/fleet/ActivityView.jsx';
   function Viewer() {
     const snapshot = useFleetActivities(useActivityDirectory(true),true).get('tv');
     return snapshot ? React.createElement(ActivityView,{snapshot}) : null;

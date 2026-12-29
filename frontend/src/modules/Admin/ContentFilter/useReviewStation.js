@@ -4,7 +4,7 @@ import { getToken } from '../../../lib/auth.js';
 import { invalidateApiResources } from '../../../lib/hooks/useApiResource.js';
 import { createAppLogger } from '../../../lib/ui/index.js';
 import { flushLogs } from '../../../lib/logging/Logger.js';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { DEFAULT_SCOPE, WIDEN_STEP, actionKeysFor, effectButton, hasVerdict, isOpen, isSceneRow, keysKindOf, needsCheck, nextKind, plays, scopeRows, stageScope, stepFrom, triedRefine } from './reviewScope.js';
 import { defaultStage, railStages } from './railStages.js';
 import { effectChoices } from './RowEditor.jsx';

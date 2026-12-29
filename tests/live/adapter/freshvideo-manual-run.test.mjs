@@ -14,9 +14,9 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
-import { createFreshVideoJobHandler } from "../../../__app_modules/media/media/server/application/FreshVideoJobHandler.mjs";
-import { YtDlpAdapter } from "../../../__app_modules/media/media/server/adapters/YtDlpAdapter.mjs";
-import { FilesystemFreshVideoMediaStore } from "../../../__app_modules/media/media/server/adapters/persistence/FilesystemFreshVideoMediaStore.mjs";
+import { createFreshVideoJobHandler } from "../../../__app_modules/media/media-library/server/application/FreshVideoJobHandler.mjs";
+import { YtDlpAdapter } from "../../../__app_modules/media/media-library/server/adapters/YtDlpAdapter.mjs";
+import { FilesystemFreshVideoMediaStore } from "../../../__app_modules/media/media-library/server/adapters/persistence/FilesystemFreshVideoMediaStore.mjs";
 
 function getBasePath() {
   if (process.env.DAYSIDE_BASE_PATH) return process.env.DAYSIDE_BASE_PATH;

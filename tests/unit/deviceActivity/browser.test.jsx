@@ -4,7 +4,7 @@ import { it, expect, vi } from 'vitest';
 import { exercise } from './roundTrip.jsx';
 import { DeviceStatePublisher, RouteActivity } from '../../../__capabilities/screen-host/browser/publishers/DeviceStatePublisher.jsx';
 import { registerActivity, publishActivities } from '../../../__capabilities/screen-host/browser/publishers/activityStore.js';
-import { createLocalSessionController } from '../../../__app_modules/media/media/browser/session/LocalSessionController.js';
+import { createLocalSessionController } from '../../../__app_modules/media/media-library/browser/session/LocalSessionController.js';
 import { ScreenSessionPublishers } from '../../../frontend/src/composition/screens/ScreenSessionPublishers.jsx';
 import { createRegistrySessionSource, getPlayerSessionRegistry, SessionSourceProvider } from '../../../__capabilities/playback/browser/sessions.mjs';
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
@@ -83,7 +83,7 @@ it('preserves legacy playback on old servers',async()=>{
   expect(trace.playingCounts).toEqual([0,1,0]);
 });
 
-it('reads the MediaApp local owner and keeps browser identity',async()=>{
+it('reads the LibraryApp local owner and keeps browser identity',async()=>{
   const local = createLocalSessionController({clientId:'test'});
   const deviceId = 'browser:test';
   const trace = await exercise(<RouteActivity appId="media" deviceId={deviceId} local={local}/>,[

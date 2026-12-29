@@ -94,3 +94,16 @@ describe('RatesForm', () => {
     expect(withKind({ kind: 'feed', provider: 'static', value: 3 }, 'fixed')).toEqual({ kind: 'fixed', value: 3 });
   });
 });
+
+it('requires explicit approval of a separate Monday rate without saving market prices', async () => {
+  const state = settingsValue(MARKET);
+  state.value.weeklyRate = { week: '2027-01-04', silverToGold: 0.1, pending: false, conflict: false };
+  api.settings.get.mockResolvedValue(state);
+  api.settings.weeklyRate = vi.fn().mockResolvedValue({ ok: true, value: { reloaded: true } });
+  page();
+  fireEvent.change(await screen.findByLabelText('Gold per Silver at weekly close'), { target: { value: '0.2' } });
+  expect(api.settings.weeklyRate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Approve for 2027-01-04'));
+  await waitFor(() => expect(api.settings.weeklyRate).toHaveBeenCalledWith({ week: '2027-01-04', silverToGold: 0.2, baseRevision: 'r1' }));
+  expect(api.settings.save).not.toHaveBeenCalled();
+});

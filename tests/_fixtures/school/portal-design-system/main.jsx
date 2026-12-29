@@ -12,7 +12,6 @@ import '../../../../__app_modules/learning/school/browser/School.scss';
 import '../../../../__app_modules/learning/school/browser/Programs/Flashcards/CardLadder/CardLadder.scss';
 import './fixture.scss';
 
-const snapshot = { learnerId: 'fixture', mode: 'live', silver: 12, gold: 3, rings: 40, groups: [], gems: [] };
 function Commands({ name }) {
   const [count, setCount] = useState(0);
   useSchoolCommands({ f8: () => setCount(value => value + 1) });
@@ -37,7 +36,7 @@ function Main() {
       </form>}
     </SchoolActivityFrame>
     <div className="fixture-status">Main command F8 <Commands name="Main" /></div>
-    {modal && <RewardsModal learner={{ id: 'fixture', name: 'Fixture learner' }} snapshot={snapshot} idleMs={0} onClose={() => setModal(false)} />}
+    {modal && <RewardsModal learner={{ id: 'fixture', name: 'Fixture learner' }} idleMs={0} onClose={() => setModal(false)} />}
   </>;
 }
 function Cell() {

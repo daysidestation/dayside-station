@@ -2,7 +2,7 @@
 
 The Player is the shared media-playback engine behind every surface that plays
 video, audio, slideshows, or ambient music — the fitness display, the living-room
-TV, kiosk screens, ArtMode, and the interactive MediaApp. It takes a resolved
+TV, kiosk screens, ArtMode, and the interactive LibraryApp. It takes a resolved
 playable (a URL plus metadata) and is responsible for getting pixels and sound on
 screen and **keeping them there** through transcode warmup, dead sessions, dropped
 frames, network blips, autoplay blocks, and stalls — without an operator touching
@@ -14,7 +14,7 @@ anything.
 
 ---
 
-Explicit limits and MediaApp controls are documented in
+Explicit limits and LibraryApp controls are documented in
 [Playback quality overrides](./playback-quality.md), including URL parameters,
 current-item replacement and the stall remediation ladder.
 
@@ -294,12 +294,12 @@ the host does not already provide it, and it means something now.**
 
 **How the surface is operated** comes from `PlaybackSurfaceContext`. Screens
 provide it from `input.type` in their config (`inputFromScreenType`). The
-fitness app and the piano tablet provide `touch`. With no provider (MediaApp,
+fitness app and the piano tablet provide `touch`. With no provider (LibraryApp,
 admin) it is `pointer`.
 
 | Input | Surfaces | The card |
 |---|---|---|
-| `touch` / `pointer` | fitness, portal, piano, MediaApp | Tap targets, no key hints |
+| `touch` / `pointer` | fitness, portal, piano, LibraryApp | Tap targets, no key hints |
 | `remote` | living room (D-pad) | The same buttons. The first enabled action takes focus, arrows move, OK activates once and never reaches page keys. A key line appears only when there is a choice |
 | `numpad` | office keypad (function keys, no OK or arrows) | No buttons and nothing shaped like one (no key pills): a plain sentence that names the keys by the screen's own key map labels (`keyLabelsFromKeymap`; `ScreenRenderer` fetches `api/v1/home/keyboard/<keyboard_id>`), e.g. "Press play/pause to try again. Press play to skip to <next>." The `toggle` key retries while held; during the rolling-cap cooldown it is swallowed and the sentence reads "…try again in Ns." The screen's next-episode countdown and sleep fade likewise show no buttons; the countdown says "Press back to cancel." |
 | `none` | an undeclared screen | No buttons. `useAutoHeldRecovery` retries every 20 s, 3 times, then plays the next item if there is one. Otherwise the card reads "This video couldn't be loaded". A retry refused by the shared ledger's rolling cap is not an attempt: it waits out the cooldown it names. A recovery that holds for a minute gives the next stall a fresh count |
@@ -311,7 +311,7 @@ The actions:
   names it ("Skip to …"). OK/Next skip keys (`useSourceWaitSkipKeys`) act
   under the same condition. On the last item a skip is only an exit.
 - **Close/Exit** is never offered. Every host owns its exit: the fitness ✕,
-  Back on screens, keypad 4. A host that runs its own queue (MediaApp,
+  Back on screens, keypad 4. A host that runs its own queue (LibraryApp,
   `onSkipHeldPlayback`) keeps Next in its own transport.
 - **Quality** has no desktop form on a TV. The card offers one rung:
   **Lower quality (720p / 480p)**, below the playing picture height, for a
@@ -320,7 +320,7 @@ The actions:
   overrides already in force (a bitrate cap, a forced transcode) are kept. The
   picture height is remembered per item, because the ladder's last remount
   leaves an element with no frame yet. A host
-  with its own quality sheet (`onOpenPlaybackQuality`, MediaApp) gets
+  with its own quality sheet (`onOpenPlaybackQuality`, LibraryApp) gets
   **Quality…**, which opens it.
 
 Events: `playback.held-card-action {action, input}`,

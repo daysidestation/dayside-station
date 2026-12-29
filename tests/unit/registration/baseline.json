@@ -815,8 +815,8 @@
     {
       "operation": "/instruct",
       "operationId": "browser.instruct",
-      "surfaceId": "admin",
-      "action": "admin.enter",
+      "surfaceId": "instruct",
+      "action": "instruct.enter",
       "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
@@ -834,6 +834,13 @@
       "render": "SetupCheck>LessonPhone"
     },
     {
+      "operation": "/library",
+      "operationId": "browser.library",
+      "surfaceId": "personal",
+      "action": "browser.personal.view",
+      "render": "SetupCheck>PhoneServiceAuth"
+    },
+    {
       "operation": "/life/*",
       "operationId": "browser.life.splat",
       "surfaceId": "personal",
@@ -845,7 +852,7 @@
       "operationId": "browser.media",
       "surfaceId": "personal",
       "action": "browser.personal.view",
-      "render": "SetupCheck>PhoneServiceAuth"
+      "render": "SetupCheck>MediaRedirect"
     },
     {
       "operation": "/media/channels/*",
@@ -955,29 +962,29 @@
     {
       "operation": "/school/teacher-next",
       "operationId": "browser.school.teacher.next",
-      "surfaceId": "admin",
-      "action": "admin.enter",
+      "surfaceId": "instruct",
+      "action": "instruct.enter",
       "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
       "operation": "/school/teacher-next/*",
       "operationId": "browser.school.teacher.next.splat",
-      "surfaceId": "admin",
-      "action": "admin.enter",
+      "surfaceId": "instruct",
+      "action": "instruct.enter",
       "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
       "operation": "/school/teacher",
       "operationId": "browser.school.teacher",
-      "surfaceId": "admin",
-      "action": "admin.enter",
+      "surfaceId": "instruct",
+      "action": "instruct.enter",
       "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
       "operation": "/school/teacher/*",
       "operationId": "browser.school.teacher.splat",
-      "surfaceId": "admin",
-      "action": "admin.enter",
+      "surfaceId": "instruct",
+      "action": "instruct.enter",
       "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
@@ -1226,6 +1233,7 @@
     "/finance": "/finances",
     "/admin/(index)": "content/lists/menus",
     "/admin/*": "content/lists/menus",
+    "MediaRedirect": "/library?preview=demo",
     "OfficeRedirect": "/screen/office",
     "TVRedirect": "/screen/living-room?preview=demo",
     "SchoolDeepLinkRedirect": "/app/school/subject/demo?preview=demo"
@@ -1391,9 +1399,9 @@
         },
         {
           "id": "media",
-          "label": "Media",
-          "href": "/media",
-          "description": "Browse and play your media.",
+          "label": "Library",
+          "href": "/library",
+          "description": "Watch, listen and read.",
           "icon": "IconPlayerPlay"
         },
         {

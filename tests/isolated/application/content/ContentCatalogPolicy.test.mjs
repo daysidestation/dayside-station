@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BrowseCatalogService } from "../../../../__app_modules/media/media/server/application/BrowseCatalogService.mjs";
+import { BrowseCatalogService } from "../../../../__app_modules/media/media-library/server/application/BrowseCatalogService.mjs";
 import { ContentAccessPolicyService } from "../../../../__app_modules/games/arcade/server/application/ContentAccessPolicyService.mjs";
 
 describe('content configuration queries', () => {

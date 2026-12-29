@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync, writeFileSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
-import { resolveMagick } from '../../../__app_modules/media/media/server/adapters/content-filter/MagickRefineRenderer.mjs';
+import { resolveMagick } from '../../../__app_modules/media/media-library/server/adapters/content-filter/MagickRefineRenderer.mjs';
 
 const only = (...names) => (bin) => names.includes(bin);
 
@@ -14,7 +14,7 @@ describe('resolveMagick', () => {
 
 describe('renderer output size on this host\'s ImageMagick', () => {
   it('pads a small cell crop up to the model minimum (280 px per side)', async () => {
-    const { MagickRefineRenderer } = await import('../../../__app_modules/media/media/server/adapters/content-filter/MagickRefineRenderer.mjs');
+    const { MagickRefineRenderer } = await import('../../../__app_modules/media/media-library/server/adapters/content-filter/MagickRefineRenderer.mjs');
     const { execFileSync } = await import('child_process');
     const dir = mkdtempSync(path.join(tmpdir(), 'cf-img-'));
     const src = path.join(dir, 'f.png');

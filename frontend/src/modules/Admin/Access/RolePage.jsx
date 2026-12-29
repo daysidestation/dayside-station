@@ -144,6 +144,12 @@ function Gives({ data, stored }) {
     return outline ? { node: ACTIONS.sourceUnknown } : null;
   };
   const kept = Object.entries(data.covers?.withheld ?? {}).filter(([, count]) => count > 0);
+  const why = <>
+    {(!outline || ids.length > 0) && <GivenTree name={`role.${data.id}`} ids={ids} through={through} none={COMMON.nothing} />}
+    {extra.length > 0 && <p className="access__row-note">{ACTIONS.otherGrants}{' '}
+      <span className="access__run">{extra.map(id => <Link key={id} to={outline.permissionLink(id)}>{id}</Link>)}</span></p>}
+    {kept.length > 0 && <p className="access__row-note">{ROLE_PAGE.kept(kept.map(([reason, count]) => `${count.toLocaleString()} ${WITHHELD[reason] ?? reason}`).join(', '))}</p>}
+  </>;
   const title = outline ? ACTIONS.gives(outline.counts.get(data.id), outline.data.byPermission.size) : HEADING.gives;
   return <Section title={title} job={outline && (ids.length || extra.length) ? ACTIONS.roleRequirements : null}>
     {(!outline || holds.length > 0 || direct.size > 0) && <div role="group" aria-label={ROLE_EDIT.holds}>
@@ -164,10 +170,9 @@ function Gives({ data, stored }) {
     </div>}
     <div role="group" aria-label={outline ? title : ROLE_EDIT.coversToday}>
       {!outline && <h3>{ROLE_EDIT.coversToday}<span className="access__count">{ids.length}</span></h3>}
-      {(!outline || ids.length > 0) && <GivenTree name={`role.${data.id}`} ids={ids} through={through} none={COMMON.nothing} />}
-      {extra.length > 0 && <p className="access__row-note">{ACTIONS.otherGrants}{' '}
-        <span className="access__run">{extra.map(id => <Link key={id} to={outline.permissionLink(id)}>{id}</Link>)}</span></p>}
-      {kept.length > 0 && <p className="access__row-note">{ROLE_PAGE.kept(kept.map(([reason, count]) => `${count.toLocaleString()} ${WITHHELD[reason] ?? reason}`).join(', '))}</p>}
+      {/* Beside the action list this tree repeats its groups, so there it waits folded. */}
+      {!outline ? why : (ids.length > 0 || extra.length > 0 || kept.length > 0)
+        && <details className="access__group access__group--why"><summary><span className="access__group-name">{ACTIONS.why}</span></summary>{why}</details>}
     </div>
     {data.denied?.length > 0 && <div role="group" aria-label={ROLE_PAGE.denied}>
       <h3>{ROLE_PAGE.denied}<span className="access__count">{data.denied.length}</span></h3>

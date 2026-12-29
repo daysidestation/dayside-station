@@ -1,8 +1,8 @@
-# Media App — Technical Contracts
+# Library app — Technical Contracts
 
 ## 1. Scope & Conventions
 
-This document defines every external contract the Media App relies on: HTTP
+This document defines every external contract the Library app relies on: HTTP
 endpoints, WebSocket protocols, URL parameters, data shapes, event schemas,
 log event taxonomy, and client-side persistence schemas.
 
@@ -322,7 +322,7 @@ falls back to the screen path.
   without complaint and does not pass them on: the hub path (PlayCommand, the
   hub adapter) gains optional `shuffle` and `start` in a separate change
   (BULBCAST task B9). Until then the container plays from its start, in order.
-- **A move onto a speaker** goes straight to the adopt load: the Media app
+- **A move onto a speaker** goes straight to the adopt load: the Library app
   skips the typed hand-off for a `speaker-*` destination (a speaker has no
   owner to capture; the hand-off only timed out after ~5 s), and counts the
   move once the speaker reports playing the moved item or its container,
@@ -348,7 +348,7 @@ falls back to the screen path.
   "timeout"` when the use case reports it `unreachable` with `cause:
   "timeout"` or no cause (an older hub can hold `/api/play` past its request
   timeout for a speaker that is off and still play). Neither waits for sound:
-  the Media app's 60 s rule on the speaker's own state decides. An
+  the Library app's 60 s rule on the speaker's own state decides. An
   `unreachable` with `cause: "network"` means the hub never got the request,
   so it is refused as `unreachable` ("Couldn't reach the playback hub").
 - **Refused** (`ok: false`, `failedStep: "load"`, `refusal: <code>`, `error:
@@ -478,9 +478,9 @@ instead (`{ screenOn, override, result }`).
 **Exists.** The household's shared memory of what has played on every screen:
 recent (RQ-FIND-11), carry on with per-screen spots (RQ-FIND-12, RQ-PLAY-08/09),
 watched marks (RQ-FIND-13), favourites (RQ-FIND-14) and removal from the
-household list (RQ-FIND-15). The router is `__app_modules/media/media/server/api/media.mjs`.
-The service is `__app_modules/media/media/server/application/HouseholdMediaMemoryService.mjs`.
-List rules live in `__app_modules/media/media/server/domain/householdMediaList.mjs`.
+household list (RQ-FIND-15). The router is `__app_modules/media/media-library/server/api/media.mjs`.
+The service is `__app_modules/media/media-library/server/application/HouseholdMediaMemoryService.mjs`.
+List rules live in `__app_modules/media/media-library/server/domain/householdMediaList.mjs`.
 Spot rules live in `__capabilities/playback/server/domain/services/mediaSpots.mjs`.
 
 All routes take the optional `?household=<id>` used by the rest of
@@ -592,7 +592,7 @@ list's plays, never as picks of each item. A plain media container (a show, a
 season) is not stamped. A queue's `name` is null: carry on names the list from
 the catalog (a saved query's `title:`).
 
-The Media app builds its context once per play in `useContentDispatch`
+The Library app builds its context once per play in `useContentDispatch`
 (`lib/mediaPlayContext.js`): `surface: media`, the initiation, `entry` from
 the surface that was tapped and `launchedFrom` for a container. A local play
 puts it on the queue item; a play sent to a screen puts it on the item
@@ -776,7 +776,7 @@ are hidden. Each recent entry also carries `lastPlayedAt`: the same moment as
 read in the zone progress stamps are written in (`progressTimeZone`, injected
 in `composition/api-runtime.mjs`); left out when `lastPlayed` is not a time.
 The phone uses it to step back on resuming a kept item at home's place
-(readalong spec 5.9); the web Media app does not read it.
+(readalong spec 5.9); the web Library app does not read it.
 
 **Response:** `{ "items": [HouseholdEntry], "degraded": false }` — `degraded: true` when a
 catalog lookup ran out of time or failed, so some display fields are missing (not "not found");
@@ -870,7 +870,7 @@ audio (the web's Continue). Rules in `domain/continueListening.mjs`.
 
 Both settings are read from the household media config, `<household>/media/config.yml`
 (`getHouseholdAppConfig(null, 'media').continue`, wired in
-`__app_modules/media/media/server/composition/api-runtime.mjs`; defaults from
+`__app_modules/media/media-library/server/composition/api-runtime.mjs`; defaults from
 `continueSettings` in `domain/continueListening.mjs`):
 
 ```yaml
@@ -977,7 +977,7 @@ sittings and named on the server. `limit` caps the sittings (default 60, at
 most 200), newest first.
 
 - Rows are grouped by `groupSittings` in
-  `__app_modules/media/media/server/domain/playReading.mjs`: one screen, one
+  `__app_modules/media/media-library/server/domain/playReading.mjs`: one screen, one
   kind of play, one surface and one launched-from, with no gap over 45 min
   between starts, no start more than 4 h after the first, and one local date.
 - A play that is not household use (a `development` or `test` tag) is left
@@ -990,7 +990,7 @@ most 200), newest first.
   sitting's `surface` is that screen's app.
 - Songs on a speaker are ambient: a track row (`kind: track`) reads as
   ambient on any surface, whatever its `initiation`, so a playlist sent to a
-  speaker from the Media app (`surface: media`, `initiation: sent`, then
+  speaker from the Library app (`surface: media`, `initiation: sent`, then
   `queue`) reads as one "Music · N songs" sitting, like phone music.
 - `label` is `sittingLabel(sitting, { appScreens, nameOf })`: an occasion by
   its list name ("A household list" without one), a routine by its name
@@ -1157,7 +1157,7 @@ service exists. Logs `media.household.playlist.created` (`list`, `count`).
 `__backend/src/3_applications/media/{HouseholdMediaMemoryService,PlayLedgerRecorder,LivenessNowPlayingReader}.test.mjs`,
 `__backend/src/3_applications/content/usecases/{MarkContentWatched,RecordPlaybackProgress.spots}.test.mjs`,
 `__backend/src/4_api/v1/routers/{media.household,play.spots}.test.mjs`,
-`__app_modules/media/media/server/api/householdPlaylists.test.mjs`,
+`__app_modules/media/media-library/server/api/householdPlaylists.test.mjs`,
 `tests/isolated/adapter/persistence/{YamlMediaProgressMemory.spots,YamlHouseholdMediaListsDatastore,YamlPlayLedgerDatastore}.test.mjs`.
 
 
@@ -1507,8 +1507,8 @@ the ledger title and a null picture. Merged duplicates are included
 
 **Exists.** The start page's Favourites and Carry on, built server-side
 (RQ-FIND-16, FIND.7a). Service:
-`__app_modules/media/media/server/application/MediaSuggestionsService.mjs`; rules:
-`__app_modules/media/media/server/domain/mediaSuggestions.mjs`. The rows
+`__app_modules/media/media-library/server/application/MediaSuggestionsService.mjs`; rules:
+`__app_modules/media/media-library/server/domain/mediaSuggestions.mjs`. The rows
 "Usually (here) at this time" and "New" were removed on 2026-12-01 (they
 answered questions the household does not ask; see media-app.md, "Jobs to be
 done"); being new is now one reason a pick is offered (§2.9a).
@@ -1556,8 +1556,8 @@ Log events: `media.suggestions.built` (info: household build, counts, ms);
 **Exists** (2026-12-01). The start page's "Something for now" (job 5): at
 most **5** things the household already holds, each with **one** stated
 reason, the same all day. Service:
-`__app_modules/media/media/server/application/MediaPicksService.mjs`; rules:
-`__app_modules/media/media/server/domain/mediaPicks.mjs`. No gateway call.
+`__app_modules/media/media-library/server/application/MediaPicksService.mjs`; rules:
+`__app_modules/media/media-library/server/domain/mediaPicks.mjs`. No gateway call.
 
 `GET /picks` (`?household=` as elsewhere; **501** when not wired) →
 
@@ -1611,7 +1611,7 @@ source failed), `.day_read_failed`, `.day_write_failed`, `plex.unwatched.failed`
 **Verified by (§2.5–2.9):**
 `__backend/src/2_domains/media/{screenRegistry,routineCatalog,routineHistory,mediaSuggestions,playLedger}.test.mjs`,
 `__backend/src/3_applications/media/{ScreenRegistryService,ScreenSignalsReader,RoutineCatalogService,RoutineHistoryService,RoutineLoadRecorder,LoadOriginHints,ScreenPlaybackService,MediaSuggestionsService,PlayLedgerRecorder,HouseholdMediaMemoryService}.test.mjs`,
-`__app_modules/media/media/server/{domain/mediaPicks,application/MediaPicksService,composition/mediaHouse.invalidation}.test.mjs`,
+`__app_modules/media/media-library/server/{domain/mediaPicks,application/MediaPicksService,composition/mediaHouse.invalidation}.test.mjs`,
 `__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.unwatched.test.mjs`,
 `__backend/src/4_api/v1/routers/mediaHouse.{screens,routines,playback,suggestions}.test.mjs`,
 `__backend/src/1_adapters/{devices/ConfigMediaScreenCatalog,eventbus/EventBusScreenPresence,home-automation/HomeAssistantRoutineFileSource,content/media/plex/PlexAdapter.recentlyAdded}.test.mjs`,
@@ -1624,7 +1624,7 @@ composition contract `media.routine-loads-reach-history-and-ledger-origin`.
 **Exists** (2026-12-01). The start page's Occasions: the household's own
 lists and play patterns, classed once a day with one typed decision each, at
 most **6** shown. Rules (pure):
-`__app_modules/media/media/server/domain/occasions.mjs`; service:
+`__app_modules/media/media-library/server/domain/occasions.mjs`; service:
 `server/application/OccasionsService.mjs`; lists:
 `server/adapters/occasions/ContentListsOccasionSource.mjs`; store:
 `server/adapters/persistence/YamlOccasionsStore.mjs`; schedule:
@@ -1825,7 +1825,7 @@ now." with Try again), `household.load-failed`,
 ### 2.11 Track extras (waveform, quality, lyrics, chapters)
 
 What a player shows beside the transport for one track. Router
-`__app_modules/media/media/server/api/track.mjs`, service
+`__app_modules/media/media-library/server/api/track.mjs`, service
 `application/TrackExtrasService.mjs`, pure parsing in `domain/trackExtras.mjs`.
 Only Plex tracks have extras today (`PlexAdapter.getTrackLevels` /
 `getTrackLyrics`); any other source answers 204.
@@ -2139,7 +2139,7 @@ speed cannot change on a live stream"), and so does any item no native video or
 audio renderer plays (`hasNativePlaybackRenderer`: a readalong or singalong,
 an image, a composite, an app, a game, a reader, an embed: "Playback speed
 can't change for this item"); no Player answers `PLAYBACK_OWNER_UNAVAILABLE`. The applied
-rate is published as `snapshot.config.playbackRate` (§9.2). The Media app's
+rate is published as `snapshot.config.playbackRate` (§9.2). The Library app's
 Remote offers Speed when `capabilities.speed.available` (an on-demand item
 that is not live and whose format has a native renderer). The browser's own
 player (`LocalSessionController.capabilities`) gives the same verdict for what
@@ -2308,14 +2308,14 @@ the end) → 400; unknown speaker → 404; any other hub error → 502
 `DEVICE_REFUSED`. The same `commandId` within 60 s replays its first answer.
 
 **What a remote offers.** Neither the phone (`ScreenPlayer.commands()`) nor
-the Media app remote (`RemoteSessionController.capabilities`) reads a
+the Library app remote (`RemoteSessionController.capabilities`) reads a
 capability list from the snapshot; both derive controls from it. A speaker's
 snapshot therefore carries: `config.volume` (the phone offers volume only when
 it is reported), no `config.playbackRate` (the phone offers speed only when a
 rate is reported), `currentItem.duration` when known (both offer seeking only
 with a length), and the hub queue (the phone offers transport, next and jump
 only with queue entries). The phone also offers shuffle, repeat and queue edits
-whenever there is a queue, and the Media app offers speed for any audio item;
+whenever there is a queue, and the Library app offers speed for any audio item;
 those answer 422 for a speaker until the clients read `config.locked`.
 
 **`config.locked`** (optional, `LOCKABLE_CONTROLS` in
@@ -2324,7 +2324,7 @@ from the fixed set `shuffle`, `repeat`, `queueEdit` (add, play next, remove,
 reorder, clear; jump is not a queue edit), `rate`, `subtitles`, `input` (the
 D-pad). A remote hides or disables a locked control. Absent or empty means
 nothing is locked, so screens, which do not publish it, are unchanged. A
-speaker publishes all six. Neither the Media app remote nor the phone reads it
+speaker publishes all six. Neither the Library app remote nor the phone reads it
 yet.
 
 **Claim.** Take Over (`…/session/claim`) is refused for a speaker (422). It
@@ -2364,7 +2364,7 @@ a `display`. Nothing is switched on and no address is loaded. The screen takes t
 answer is `ok: false` with `failedStep: "load"` and nothing is kept for later. A document is confirmed
 when the screen reports it open within 30 seconds. Any other load to a browser screen is 404.
 
-The screen list carries the capabilities such a screen advertises, under its own id. The Media app steers a
+The screen list carries the capabilities such a screen advertises, under its own id. The Library app steers a
 browser screen that advertises some through the device routes, like any screen. The others are tabs of the
 app and are steered tab to tab.
 
@@ -2419,7 +2419,7 @@ within 60s MUST be a no-op.
 `deferredRetry=0`. `DeviceContentDispatchService` strips it from the receiver
 query and passes `deferredRetry: false` to `WakeAndLoadService`, so a press that
 fails (for example "Display did not turn on") is never replayed by the backend
-45 s later. The Media app always sends it; routines that omit it keep the
+45 s later. The Library app always sends it; routines that omit it keep the
 one-shot deferred retry. Retry is only ever the person's explicit Retry.
 
 **No receiver, no "sent".** `WebSocketContentAdapter.load` refuses to broadcast
@@ -2558,7 +2558,7 @@ setAddOnly, setEndOfQueue, setStopAfterCurrent}` and sends its optional
 `shuffle`, `repeat`, `queueEdit`, `rate`, `subtitles`, `input`; absent means
 nothing is locked, so screens are unchanged. A playback-hub speaker publishes
 all six, except `repeat` when its hub supports repeat and the lane is not a
-wind-down lane (the hub's `repeat_supported`). The Media app does not offer a
+wind-down lane (the hub's `repeat_supported`). The Library app does not offer a
 locked control (`controller/lockedControls.js`): the queue panel hides Shuffle,
 Repeat (while locked), Clear and the row edits (move, remove; Play now stays), the remote reports
 speed unavailable ("This speaker plays at normal speed"), and the track menu
@@ -2948,7 +2948,7 @@ default (30 s); `brief=0` makes it take the screen instead (the programme
 stops). Anything else is brief only when asked. The screen acks with
 `appliedAs: "brief"` (§6.3); `WakeAndLoadService` then confirms playback on
 the published `controls.brief` (its current item never changes) and never
-sends a `camera:` ref to the transcode prewarm. The Media app sends
+sends a `camera:` ref to the transcode prewarm. The Library app sends
 `brief=1&title=…` from an item's **Show briefly on…**
 (`buildDispatchUrl({ brief, title })`).
 
@@ -2971,7 +2971,7 @@ stays up, but closing it returns nothing (`brief.programme-ended`).
 polls (every 500 ms, bounded at 30 s, on the injected clock/scheduler) for
 `getTopicSubscriberCount(topic) > 0` AND `commandHandlerLivenessService.isFresh(deviceId)`
 before broadcasting — the raw count includes wildcard subscribers (a phone's
-Media app), which made a cold TV look subscribed at once. A screen that never
+Library app), which made a cold TV look subscribed at once. A screen that never
 gets there is a failed load (`Screen not connected`, `wake-and-load.load.brief-no-subscriber`),
 and so is a brief whose handler ack does not come back `ok`; never `ok`.
 
@@ -3085,7 +3085,7 @@ It asks the screen to lift a lock it put on the video (the garage's workout lock
 `fitness/fingerprint-unlock.md`), or `OVERRIDE_UNAVAILABLE` when its player cannot ask. A video that is not locked just plays. The request carries no verified person (`X-Dayside-Device` only), so home cannot limit
 it to a parent; the garage's fingerprint is the check.
 
-`keepMusic` is additive: the Media app's stop guard sends it on every Stop it
+`keepMusic` is additive: the Library app's stop guard sends it on every Stop it
 issues (true after Keep; false after "Stop music too", with nothing to ask,
 from a house row's Stop, "Stop and turn the screen off", Stop all and a
 dispatch attempt's Stop). A non-boolean is a 400 on the device route and an
@@ -3368,7 +3368,7 @@ Shuffle on; Stop, Stop after this one and the sleep timer still stop. A cast's
 **View season / View show.** Paused on a screen, a TV episode's pause overlay
 names its show (▲) and season (▼); Up opens the show and Down the season in
 the screen's browse menu (`menu:open` with its content id, as `?list=` does).
-Offered only where a screen handles `menu:open`, so a Player in the Media app
+Offered only where a screen handles `menu:open`, so a Player in the Library app
 keeps its arrows (`__capabilities/playback/browser/player/lib/episodePlace.js`).
 The menu replaces the Player (the screen's overlay is one slot), so `menu:open` carries
 `returnToPaused: true` and the screen keeps the paused snapshot (item, position, queue). When the
@@ -3387,7 +3387,7 @@ at the end of the current item once, then clears itself
 through `__app_modules/Player/lib/naturalEndPolicy.js`. A registration carries
 `isOwner(playerInstanceId)` and only the Player the screen session is bound
 to (its action owner) is consulted — any other Player on the page (a school
-lesson, a composite view, the Media app) keeps its own end behaviour. Skips,
+lesson, a composite view, the Library app) keeps its own end behaviour. Skips,
 failures and clears never reach it. A skip, seek, transport or queue command
 — or the current item changing by any route — supersedes a running countdown,
 and the policy's `release()` lets go of the held end so the finished item can
@@ -3457,7 +3457,7 @@ A screen without the extension behaves exactly as before.
 (`__app_modules/Player/lib/trackPolicy.js`, like `naturalEndPolicy.js`): an owner
 registers `{ isOwner(playerInstanceId), getPreference, setPreference,
 onTracks }`; only the Player it claims (the screen's bound playback owner, or
-the Media app's own Player) lists tracks, applies a remembered choice or
+the Library app's own Player) lists tracks, applies a remembered choice or
 accepts `setTracks`. Every other Player resolves, renders and registers as
 before, and a page with no owner runs no track work at all. Tracks are the
 item's Plex streams (`plexTracksFromMetadata`: first media, first part;
@@ -3506,7 +3506,7 @@ owner as `skip-next`; video and audio keep the synthetic Tab), and a running
 slideshow publishes `playing` (`playerSessionBridge`). The music outlives the
 slideshow: stopping the photos leaves it playing until `stop`. A plaque on
 the screen shows the song. The decision to keep it is the controller's
-(§ "Media app" below). A Stop that names an origin (another device, after
+(§ "Library app" below). A Stop that names an origin (another device, after
 its "Keep the music?" question) leaves the music; a Stop with none (the TV
 remote, a routine), the sleep timer and the screen going to sleep stop it.
 That origin rule is only the fallback: a Stop carrying an explicit boolean
@@ -3530,7 +3530,7 @@ its own, and the Player's `AudioLayer` (queue `audio`) dies with its parent
 and has no control surface. Music behind therefore reuses the Player itself
 as an auxiliary instance rather than `compose`.
 
-**Media app.** `PlayerFeatureControls` (mounted once in `TransportBar`, so
+**Library app.** `PlayerFeatureControls` (mounted once in `TransportBar`, so
 for this device and every screen's Remote) reads `snapshot.controls.tracks /
 .musicBehind / .brief` for a screen and `session/localPlayerFeatures.js` for
 this device (`PlayerBridge` claims its Player; `MusicBehindHost` runs the

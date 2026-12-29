@@ -545,4 +545,14 @@ public class BrowseTreeTest {
         assertTrue(media.has("relations"));
         assertFalse(rows.get(1).toJson().has("media"));
     }
+
+    /** Magazines and ebooks are read, and the player opens no pages: a series would open to nothing. */
+    @Test public void whatIsReadIsNotListed() throws Exception {
+        org.json.JSONObject response = new org.json.JSONObject("{\"items\":["
+                + "{\"id\":\"komga:series:s\",\"title\":\"Sample Geographic\",\"itemType\":\"container\",\"mediaType\":\"document\"},"
+                + "{\"id\":\"plex:9\",\"title\":\"An Album\",\"itemType\":\"container\"}]}");
+        assertEquals(1, BrowseTree.fromList(response, "shelf:books", backend).nodes.size());
+        assertEquals("c:plex:9", BrowseTree.fromSearch(response, backend, 20).get(0).id);
+        assertEquals(1, BrowseTree.fromSearch(response, backend, 20).size());
+    }
 }

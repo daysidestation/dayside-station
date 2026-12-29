@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { ShareFileIndex, SHARE_FILE_INDEX_MAX } from './ShareFileIndex.mjs';
-import { isShareFileIndex } from '../../../../__app_modules/media/media/server/application/share/ports/IShareFileIndex.mjs';
-import { PlaySharedMedia } from '../../../../__app_modules/media/media/server/application/share/PlaySharedMedia.mjs';
-import { ShareJobs } from '../../../../__app_modules/media/media/server/application/share/ShareJobs.mjs';
+import { isShareFileIndex } from '../../../../__app_modules/media/media-library/server/application/share/ports/IShareFileIndex.mjs';
+import { PlaySharedMedia } from '../../../../__app_modules/media/media-library/server/application/share/PlaySharedMedia.mjs';
+import { ShareJobs } from '../../../../__app_modules/media/media-library/server/application/share/ShareJobs.mjs';
 
 const quiet = { warn() {}, info() {}, debug() {} };
 let file;

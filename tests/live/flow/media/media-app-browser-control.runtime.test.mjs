@@ -67,9 +67,9 @@ test('[HOUSE.4a] stable browser identities route a queue command through the act
     });
   }
   try {
-  await caller.goto('/media');
+  await caller.goto('/library');
   await expect(caller.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
-  await target.goto('/media');
+  await target.goto('/library');
   await expect(target.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
   const identity = browserPage => received.get(browserPage).find(message => message.type === 'identify_ack' && message.ok === true)?.clientId;
   await expect.poll(() => Boolean(identity(caller) && identity(target))).toBe(true);

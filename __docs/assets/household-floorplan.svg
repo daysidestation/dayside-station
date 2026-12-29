@@ -328,7 +328,7 @@
 <a href="https://github.com/daysidestation/dayside-station/blob/main/frontend/src/Apps/AdminApp.jsx" xlink:href="https://github.com/daysidestation/dayside-station/blob/main/frontend/src/Apps/AdminApp.jsx" target="_blank"><text x="628" y="1411" class="caption" style="font-weight:700;fill:#202e41">Admin</text></a>
 <text x="628" y="1428" class="small" style="opacity:.86">Device setup</text>
 <text x="628" y="1445" class="small" style="opacity:.86">Integrations</text>
-<a href="https://github.com/daysidestation/dayside-station/blob/main/__app_modules/media/media/browser/MediaApp.jsx" xlink:href="https://github.com/daysidestation/dayside-station/blob/main/__app_modules/media/media/browser/MediaApp.jsx" target="_blank"><text x="34" y="1473" class="caption" style="font-weight:700;fill:#202e41">Media</text></a>
+<a href="https://github.com/daysidestation/dayside-station/blob/main/__app_modules/media/media-library/browser/LibraryApp.jsx" xlink:href="https://github.com/daysidestation/dayside-station/blob/main/__app_modules/media/media-library/browser/LibraryApp.jsx" target="_blank"><text x="34" y="1473" class="caption" style="font-weight:700;fill:#202e41">Media</text></a>
 <text x="34" y="1490" class="small" style="opacity:.86">Browse libraries</text>
 <text x="34" y="1507" class="small" style="opacity:.86">Send playback to a screen</text>
 <a href="https://github.com/daysidestation/dayside-station/blob/main/__app_modules/wellness/health/browser/HealthApp.jsx" xlink:href="https://github.com/daysidestation/dayside-station/blob/main/__app_modules/wellness/health/browser/HealthApp.jsx" target="_blank"><text x="232" y="1473" class="caption" style="font-weight:700;fill:#202e41">Health</text></a>

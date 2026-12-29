@@ -22,8 +22,8 @@ vi.mock('../../../lib/hooks/useApiResource.js', () => ({
 }));
 vi.mock('./useReviewClips.js', () => ({ useReviewClips: () => {} }));
 vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); return {}; } }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div /> }));
-const { previewStore } = await import('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div /> }));
+const { previewStore } = await import('../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs');
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
 const { resetWriteQueues } = await import('./effectHolds.js');
 const { markStore } = await import('../shared/media/markStore.js');

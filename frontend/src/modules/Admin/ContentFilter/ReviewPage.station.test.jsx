@@ -40,13 +40,13 @@ vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) 
   }
   return pendingWrite ?? {};
 } }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div /> }));
 let toneLevels = [];
-vi.mock('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs', async (orig) => ({
+vi.mock('../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs', async (orig) => ({
   ...(await orig()),
   createBleepTone: ({ level }) => ({ start: () => { toneLevels.push(level); return true; }, stop: () => {} }),
 }));
-const { previewStore } = await import('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');
+const { previewStore } = await import('../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs');
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
 const { resetWriteQueues } = await import('./effectHolds.js');
 const { RUN_BUSY_TEXT } = await import('./useReviewStation.js');

@@ -5,10 +5,10 @@ import * as sass from 'sass';
 import AgendaStatusBoard, { withServerVerdict, REREAD_RETRY_MS } from "./AgendaStatusBoard.jsx";
 const RETRY_FIRST_MS = REREAD_RETRY_MS?.[0] ?? 15_000;
 import { BOARD_CACHE_KEY } from "./boardCache.js";
-import { dayStatus, summarize, ringsByLearner, ringProgressByLearner, triangleRows, earningsByLearner, figureInWeek } from "./agendaStatusModel.js";
+import { dayStatus, summarize, ringsByLearner, ringProgressByLearner, triangleRows } from "./agendaStatusModel.js";
 
 vi.mock("../schoolApi.js", () => ({
-  schoolApi: { agendaPreview: vi.fn(), boardDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), boardCoins: vi.fn() },
+  schoolApi: { agendaPreview: vi.fn(), boardDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), boardCoins: vi.fn(), economyBank: vi.fn() },
 }));
 // Capture the board's `omr` handler so a scan can be delivered to it directly.
 // The board must not wait out its five-minute poll to show a disc turning.
@@ -844,7 +844,7 @@ describe('a scan updates the board immediately', () => {
     },
   );
 
-  it('a coins-changed burst re-reads the coins once, and not the plans', async () => {
+  it('a coins-changed burst never reads private history, roster earnings or plans', async () => {
     schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{ subject: 'math', next: { unitId: 'm.01' } }],
@@ -855,37 +855,14 @@ describe('a scan updates the board immediately', () => {
     await waitFor(() => expect(screen.getByLabelText('0 of 1 done')).toBeTruthy());
     const school = wsHandlers.filter((h) => h.topic === 'school').at(-1);
     const plans = schoolApi.boardDay.mock.calls.length;
-    const coins = schoolApi.earningsRoster.mock.calls.length;
+    expect(schoolApi.economyBank).not.toHaveBeenCalled();
 
     school.cb({ event: 'coins-changed', learnerId: 'learner1' });
     school.cb({ event: 'coins-changed', learnerId: 'learner1' });
     school.cb({ event: 'coins-changed', learnerId: 'learner1' });
 
-    await waitFor(() => expect(schoolApi.earningsRoster.mock.calls.length).toBe(coins + 1));
+    expect(schoolApi.earningsRoster).not.toHaveBeenCalled();
     expect(schoolApi.boardDay.mock.calls.length).toBe(plans);
-  });
-
-  it('a coins-changed stream that never pauses still re-reads the coins within 3 s', async () => {
-    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
-    schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [], entries: [] } });
-    schoolApi.earningsRoster.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
-    render(<AgendaStatusBoard kids={[{ id: 'learner1', name: 'Learner One' }]} day="2026-08-26" />);
-    await waitFor(() => expect(schoolApi.earningsRoster).toHaveBeenCalled());
-    vi.useFakeTimers();
-    try {
-      const school = wsHandlers.filter((h) => h.topic === 'school').at(-1);
-      const coins = schoolApi.earningsRoster.mock.calls.length;
-      for (let t = 0; t < 2_500; t += 500) {
-        act(() => { school.cb({ event: 'coins-changed', learnerId: 'learner1' }); });
-        await act(async () => { await vi.advanceTimersByTimeAsync(500); });
-      }
-      expect(schoolApi.earningsRoster.mock.calls.length).toBe(coins);
-      act(() => { school.cb({ event: 'coins-changed', learnerId: 'learner1' }); });
-      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
-      expect(schoolApi.earningsRoster.mock.calls.length).toBe(coins + 1);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('ignores story events outside the displayed roster, from another study day, and unrelated traffic', async () => {
@@ -1425,20 +1402,6 @@ describe('the four partitions', () => {
     expect(modal).toContain('z-index: 150');
   });
 
-  it('hangs each +N after its own number, not at the end of the column', () => {
-    expect(styleRule('.school-status-board__figure')).toContain('justify-self: start');
-  });
-
-  it('fits a three-digit silver figure and its +NN inside the coins column', () => {
-    // The reserve for the hanging +NN is ~0.9 of the silver size, and the
-    // silver size follows the viewport WIDTH (the column is 13vw), so
-    // "123 +NN" fits at 1280×800 instead of crossing the card edge.
-    const grid = styleRule('.school-status-board__coin-grid');
-    expect(grid).toMatch(/padding-right: calc\(var\(--silver\) \* 0\.9\)/);
-    expect(grid).toMatch(/--silver: clamp\([^;]*vw/);
-    expect(styleRule('.school-status-board__figure--silver')).toContain('font-size: var(--silver)');
-  });
-
 });
 
 // 2026-09-25, from the wall: the board "keeps on spinning and shimmering". Every
@@ -1668,53 +1631,7 @@ describe('rest day on the board', () => {
   });
 });
 
-const WEEK = { from: '2026-10-19', to: '2026-10-25' };
-const priced = (learnerId, silver, { gems = 0, pending = {}, lines = [{ status: 'earned' }] } = {}) => ({
-  learnerId, totals: { silver, gems }, pending: { silver: 0, gems: 0, ...pending }, lines, windows: { school: WEEK },
-});
-const roster = (...learners) => ({ ok: true, status: 200, data: { windows: { school: WEEK }, learners } });
-
-describe('earningsByLearner', () => {
-  it('maps the roster preview by learner: earned silver, contest wins only', () => {
-    // A ring-contest lead files 5 silver + 1 gem under `pending` until Saturday
-    // noon: neither is earned yet.
-    expect(earningsByLearner(roster(priced('user_4', 21, { gems: 2 }), priced('user_5', 23, { pending: { silver: 5, gems: 1 } })).data)).toEqual({
-      user_4: { silver: 21, gems: 2, from: WEEK.from, to: WEEK.to, earned: [] },
-      user_5: { silver: 23, gems: 0, from: WEEK.from, to: WEEK.to, earned: [] },
-    });
-  });
-
-  it('keeps the earned lines, with their labels, for the coin window', () => {
-    const learner = priced('user_4', 9, { lines: [
-      { status: 'earned', ruleId: 'korean-daily', label: 'Korean (each day done)', amount: { silver: 6, gems: 0 } },
-      { status: 'earned', ruleId: 'green-week', label: 'Green week', amount: { silver: 0, gems: 1 } },
-      { status: 'pending', ruleId: 'scripture-week', label: 'Scripture', amount: { silver: 0, gems: 0 } },
-      { status: 'earned', ruleId: 'piano-daily', label: 'Piano (each day done)', amount: { silver: 0, gems: 0 } },
-    ] });
-    expect(earningsByLearner(roster(learner).data).user_4.earned).toEqual([
-      { ruleId: 'korean-daily', label: 'Korean (each day done)', silver: 6, gems: 0 },
-      { ruleId: 'green-week', label: 'Green week', silver: 0, gems: 1 },
-    ]);
-  });
-
-  it('figureInWeek: the figure only for the week it prices', () => {
-    const fig = { silver: 3, from: '2026-10-19', to: '2026-10-25' };
-    expect(figureInWeek(fig, '2026-10-21')).toBe(fig);
-    expect(figureInWeek(fig, '2026-10-26')).toBeNull();
-    expect(figureInWeek(fig, null)).toBe(fig);
-    expect(figureInWeek({ silver: undefined }, '2026-10-21')).toBeNull();
-    expect(figureInWeek(null, '2026-10-21')).toBeNull();
-  });
-
-  it("leaves out a learner it cannot price: every line 'can't tell', or no totals", () => {
-    const unknown = priced('user_4', 0, { lines: [{ status: 'indeterminate' }, { status: 'indeterminate' }] });
-    const broken = { learnerId: 'user_5', lines: [] };
-    expect(earningsByLearner(roster(unknown, broken).data)).toEqual({});
-    expect(earningsByLearner(null)).toEqual({});
-  });
-});
-
-describe('AgendaStatusBoard silver earned this week', () => {
+describe('AgendaStatusBoard rewards', () => {
   const DAY = '2026-10-20';
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1724,13 +1641,10 @@ describe('AgendaStatusBoard silver earned this week', () => {
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [{ subject: 'math', next: { unitId: 'math.01' } }],
       entries: [{ unitId: 'math.01', subject: 'math' }] } });
   });
-  const silverOf = (name) => screen.queryByLabelText(new RegExp(`^${name} silver earned this week$`));
 
-  it('personal reward doors replace all coin/gem figures with identical icon-only buttons', async () => {
-    schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21, { gems: 3 }), priced('learner2', 45, { gems: 1 })));
+  it('unidentified learners have no cached balances or direct bank access', async () => {
     const onOpenRewards = vi.fn();
-    const onOpenBank = vi.fn();
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} onOpenRewards={onOpenRewards} onOpenBank={onOpenBank} />);
+    render(<AgendaStatusBoard kids={KIDS} day={DAY} onOpenRewards={onOpenRewards} />);
     const first = await screen.findByRole('button', { name: "Open Learner One's rewards" });
     const second = screen.getByRole('button', { name: "Open Learner Two's rewards" });
     expect(first.textContent).toBe('');
@@ -1741,7 +1655,7 @@ describe('AgendaStatusBoard silver earned this week', () => {
     expect(schoolApi.boardCoins).not.toHaveBeenCalled();
     fireEvent.click(first);
     await waitFor(() => expect(onOpenRewards).toHaveBeenCalledWith('learner1'));
-    expect(onOpenBank).not.toHaveBeenCalled();
+    expect(schoolApi.economyBank).not.toHaveBeenCalled();
   });
 
   it('a second child cannot replace the first child during the chest opening', async () => {
@@ -1756,207 +1670,6 @@ describe('AgendaStatusBoard silver earned this week', () => {
     expect(onOpenRewards).toHaveBeenCalledWith('learner1');
   });
 
-  it('shows each learner\'s silver once the read lands, and nothing before it', async () => {
-    let land;
-    schoolApi.earningsRoster.mockReturnValue(new Promise((r) => { land = r; }));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(screen.getAllByLabelText('0 of 1 done').length).toBe(2));
-    expect(silverOf('\\d+')).toBeNull();
-    await act(async () => land(roster(priced('learner1', 21))));
-    expect(silverOf('21')).toBeTruthy();
-    // learner2 was not priced: no number is invented for them.
-    expect(screen.getAllByLabelText(/silver earned this week$/).length).toBe(1);
-    expect(schoolApi.earningsRoster).toHaveBeenCalledWith(DAY);
-  });
-
-  it('the coin cell is a real button that opens that kid\'s bank; stale week or no handler draws none', async () => {
-    schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21)));
-    const onOpenBank = vi.fn();
-    const { rerender } = render(<AgendaStatusBoard kids={KIDS} day={DAY} onOpenBank={onOpenBank} />);
-    const door = await screen.findByRole('button', { name: "Learner One's bank, 21 silver this week" });
-    expect(screen.queryByRole('button', { name: /Learner Two's bank/ })).toBeNull();
-    fireEvent.click(door);
-    expect(onOpenBank).toHaveBeenCalledWith('learner1');
-    rerender(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    expect(screen.queryByRole('button', { name: /'s bank/ })).toBeNull();
-  });
-
-  it('a figure for another week draws no bank door', async () => {
-    schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21)));
-    render(<AgendaStatusBoard kids={KIDS} day="2026-11-04" onOpenBank={vi.fn()} />);
-    await waitFor(() => expect(schoolApi.earningsRoster).toHaveBeenCalled());
-    await act(async () => {});
-    expect(screen.queryByRole('button', { name: /'s bank/ })).toBeNull();
-  });
-
-  it('one number per coin: no +N, and no credit for leads', async () => {
-    schoolApi.earningsRoster.mockResolvedValue(roster(
-      priced('learner1', 23, { pending: { silver: 5, gems: 1 } }),
-      priced('learner2', 10, { gems: 2 }),
-    ));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    const [one, two] = await waitFor(() => {
-      const cells = screen.getAllByTestId('board-coins');
-      expect(within(cells[0]).getByRole('img', { name: '23 silver earned this week' })).toBeTruthy();
-      return cells;
-    });
-    // Leading the ring contest: no "+5" silver, and no provisional Gem.
-    expect(one.textContent).not.toMatch(/\+/);
-    expect(within(one).queryByRole('img', { name: '1 gem this week' })).toBeNull();
-    expect(within(two).getByRole('img', { name: '10 silver earned this week' })).toBeTruthy();
-    expect(within(two).getByRole('img', { name: '2 gems this week' })).toBeTruthy();
-    // No visible captions anywhere in the cell.
-    expect(one.textContent).not.toMatch(/silver|gold|gem/i);
-  });
-
-  it('the coins sit in one cell per card, silver then gold, as a two-column grid', async () => {
-    schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21)));
-    schoolApi.boardCoins.mockResolvedValue({ ok: true, status: 200, data: { gold: 0 } });
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(silverOf('21')).toBeTruthy());
-    const cell = screen.getAllByTestId('board-coins')[0];
-    const grid = cell.querySelector('.school-status-board__coin-grid');
-    const names = [...grid.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'));
-    expect(names.slice(0, 2)).toEqual(['21 silver earned this week', '0 gold']);
-    // Each figure is an icon cell followed by a number cell: the grid aligns them.
-    expect(grid.children.length % 2).toBe(0);
-  });
-
-  it('a failed re-read keeps the figure already on the card', async () => {
-    schoolApi.earningsRoster.mockResolvedValueOnce(roster(priced('learner1', 21)));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(silverOf('21')).toBeTruthy());
-    schoolApi.earningsRoster.mockResolvedValue({ ok: false, status: 500, data: null });
-    await act(async () => wsHandlers.filter((h) => h.topic === 'school').at(-1).cb({ event: 'story-read', learnerId: 'learner1', studyDay: DAY }));
-    expect(silverOf('21')).toBeTruthy();
-  });
-
-  it('a school event for a learner re-reads the silver', async () => {
-    schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21)));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(silverOf('21')).toBeTruthy());
-    schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 24)));
-    await act(async () => wsHandlers.filter((h) => h.topic === 'school').at(-1).cb({ event: 'story-read', learnerId: 'learner1', studyDay: DAY }));
-    await waitFor(() => expect(silverOf('24')).toBeTruthy());
-  });
-
-  it('a cached figure from another week is not painted', async () => {
-    // The snapshot IS of this study day (so the seed is accepted), but its
-    // silver prices LAST week: the Coins week check alone must hide it.
-    localStorage.setItem(BOARD_CACHE_KEY, JSON.stringify({
-      studyDay: DAY, learners: {}, rings: {},
-      earnings: { learner1: { silver: 99, gems: 0, from: '2026-10-12', to: '2026-10-18' } },
-    }));
-    schoolApi.earningsRoster.mockReturnValue(new Promise(() => {}));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(screen.getAllByLabelText('0 of 1 done').length).toBe(2));
-    expect(silverOf('99')).toBeNull();
-  });
-
-  it('a cached figure from this week paints before the read lands', async () => {
-    localStorage.setItem(BOARD_CACHE_KEY, JSON.stringify({
-      studyDay: DAY, learners: {}, rings: {},
-      earnings: { learner1: { silver: 17, gems: 0, from: WEEK.from, to: WEEK.to } },
-    }));
-    schoolApi.earningsRoster.mockReturnValue(new Promise(() => {}));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    expect(silverOf('17')).toBeTruthy();
-  });
-
-  it('draws the standard coin: silver beside the week, gold beside the bank', async () => {
-    schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21)));
-    schoolApi.boardCoins.mockResolvedValue({ ok: true, status: 200, data: { gold: 3 } });
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(silverOf('21')).toBeTruthy());
-    const cell = screen.getAllByTestId('board-coins')[0];
-    await waitFor(() => expect(cell.querySelectorAll('svg.coin-icon[data-metal="gold"]')).toHaveLength(1));
-    expect(cell.querySelectorAll('svg.coin-icon[data-metal="silver"]')).toHaveLength(1);
-    expect(cell.querySelector('svg.coin-icon').getAttribute('viewBox')).toBe('0 0 36 36');
-  });
-});
-
-describe('AgendaStatusBoard gold', () => {
-  const DAY = '2026-10-20';
-  beforeEach(() => {
-    vi.clearAllMocks();
-    schoolApi.stateGates.mockResolvedValue({ ok: false, status: 0, data: null });
-    schoolApi.earningsRoster.mockResolvedValue({ ok: false, status: 0, data: null });
-    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
-    schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [{ subject: 'math', next: { unitId: 'math.01' } }],
-      entries: [{ unitId: 'math.01', subject: 'math' }] } });
-  });
-  const coins = (gold) => ({ ok: true, status: 200, data: { gold } });
-
-  it('a v1 board cache (gold that was really silver) never paints as gold', async () => {
-    localStorage.setItem('dayside.school.status-board.v1', JSON.stringify({
-      studyDay: DAY, learners: {}, rings: {}, earnings: {}, gold: { learner1: 40, learner2: 40 },
-    }));
-    schoolApi.boardCoins.mockResolvedValue({ ok: false, status: 503, data: null });
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(schoolApi.boardCoins).toHaveBeenCalledTimes(2));
-    expect(screen.queryByLabelText('40 gold')).toBeNull();
-    expect(screen.queryByLabelText(/ gold$/)).toBeNull();
-  });
-
-  it('shows each learner\'s gold', async () => {
-    schoolApi.boardCoins.mockResolvedValue(coins(3));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(screen.getAllByLabelText('3 gold')).toHaveLength(2));
-  });
-
-  it('a fractional gold balance shows its floor: 5.6 reads 5', async () => {
-    schoolApi.boardCoins.mockResolvedValue(coins(5.6));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(screen.getAllByLabelText('5 gold')).toHaveLength(2));
-    expect(screen.queryByLabelText('5.6 gold')).toBeNull();
-    expect(screen.queryByText('5.6')).toBeNull();
-  });
-
-  it('a coin read with no gold in it shows none', async () => {
-    schoolApi.boardCoins.mockResolvedValue({ ok: true, status: 200, data: {} });
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(schoolApi.boardCoins).toHaveBeenCalledTimes(2));
-    await act(async () => {});
-    expect(screen.queryByLabelText(/ gold$/)).toBeNull();
-  });
-
-  it('gold shows without silver, per learner, once its coin read lands', async () => {
-    schoolApi.boardCoins.mockImplementation((id) => Promise.resolve(id === 'learner1' ? coins(7) : { ok: false, status: 500, data: null }));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    expect(await screen.findByLabelText('7 gold')).toBeTruthy();
-    // learner2's read failed: no figure is invented for them.
-    expect(screen.getAllByLabelText(/ gold$/)).toHaveLength(1);
-    expect(schoolApi.boardCoins).toHaveBeenCalledWith('learner1');
-    expect(schoolApi.boardCoins).toHaveBeenCalledWith('learner2');
-  });
-
-  it('a zero balance is shown as 0, not hidden', async () => {
-    schoolApi.boardCoins.mockResolvedValue(coins(0));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(screen.getAllByLabelText('0 gold')).toHaveLength(2));
-  });
-
-  it('a failed re-read keeps the gold already shown', async () => {
-    schoolApi.boardCoins.mockResolvedValue(coins(4));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(screen.getAllByLabelText('4 gold')).toHaveLength(2));
-    expect(schoolApi.boardCoins).toHaveBeenCalledTimes(2);
-    schoolApi.boardCoins.mockRejectedValue(new Error('down'));
-    await act(async () => wsHandlers.filter((h) => h.topic === 'school').at(-1).cb({ event: 'story-read', learnerId: 'learner1', studyDay: DAY }));
-    // The re-read really happened (one coin read per learner) and failed.
-    expect(schoolApi.boardCoins).toHaveBeenCalledTimes(4);
-    expect(screen.getAllByLabelText('4 gold')).toHaveLength(2);
-  });
-
-  it('logs a coin read that comes back not-ok, with the learner and status', async () => {
-    const logged = vi.spyOn(schoolLog, 'selfServiceError');
-    schoolApi.boardCoins.mockImplementation((id) => Promise.resolve(id === 'learner1' ? coins(7) : { ok: false, status: 503, data: null }));
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    expect(await screen.findByLabelText('7 gold')).toBeTruthy();
-    await waitFor(() => expect(logged).toHaveBeenCalledWith('status-board.coins-failed', { learnerId: 'learner2', status: 503 }));
-    expect(logged).not.toHaveBeenCalledWith('status-board.coins-failed', expect.objectContaining({ learnerId: 'learner1' }));
-    logged.mockRestore();
-  });
 });
 
 vi.mock('../../../../../frontend/src/services/WebSocketService.js', async () => {

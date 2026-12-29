@@ -67,6 +67,14 @@ const CHILD_ACTIONS = new Set([
   'pool-approve', 'deposit', 'deposit-break', 'deposit-rollover', 'buy', 'sell', 'cash-out', 'remote-start',
 ]);
 
+function validArcadeQuote(quote) {
+  if (!Number.isSafeInteger(quote?.amount) || quote.amount < 1
+      || !Number.isFinite(quote.units) || quote.units <= 0
+      || typeof quote.expiresAt !== 'string' || Object.keys(quote).length !== 3) return false;
+  const expiry = Date.parse(quote.expiresAt);
+  return Number.isFinite(expiry) && new Date(expiry).toISOString() === quote.expiresAt;
+}
+
 const route = (fn) => asyncHandler(async (req, res) => {
   try {
     res.json(await fn(req));
@@ -82,8 +90,10 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
 
   // Scoped activity routes are already bound to this verified storage key.
   // Hide foreign objects just as we would a missing intent or grant.
-  const owns = (req, key) => !req.authIdentity?.membership
-    || (!!key && req.authIdentity.membership.storageKey === key);
+  // An account without a membership cannot inherit a terminal's access.
+  // Terminal callers without account identity are gated by mounted dispatch.
+  const owns = (req, key) => !req.authIdentity
+    || (!!key && req.authIdentity.membership?.storageKey === key);
   const visibleGrant = (req, grant) => !req.authIdentity?.membership ||
     (grant?.participants?.length === 1 && owns(req, grant.participants[0].person) &&
       owns(req, grant.host) && !Object.keys(grant.covers ?? {}).length);
@@ -118,6 +128,11 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
 
   router.post('/quotes', route(async (req) => {
     const { person, offer, currency } = req.body || {};
+    if (!owns(req, person)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+    if (req.body?.arcade === true) {
+      if (!person || currency !== 'silver' || offer != null) throw new HttpRefusal('NOT_SOLD', 'Choose Arcade Silver.');
+      return market.arcadeQuote(person);
+    }
     return market.quote(person, offer, currency);
   }));
 
@@ -125,10 +140,30 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     const { owner, action, details = {}, offer = null, currency = null } = req.body || {};
     if (!owner || !action) throw new HttpRefusal('BAD_REQUEST', 'owner and action are required');
     if (!CHILD_ACTIONS.has(action)) throw new HttpRefusal('BAD_REQUEST', `${action} cannot be opened here`);
+    if (req.authIdentity && !req.authIdentity.membership) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+    const shown = details?.arcadeQuote;
+    if (shown !== undefined && (action !== 'purchase' || !validArcadeQuote(shown))) {
+      throw new HttpRefusal('BAD_REQUEST', 'Use the game time amount, minutes and expiry from the quote.');
+    }
     let quote = null;
     if (action === 'purchase' || action === 'top-up') {
-      quote = await market.quote(owner, offer, currency);
+      if (!owns(req, owner)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+      quote = shown ? await market.arcadeQuote(owner) : await market.quote(owner, offer, currency);
+      if (shown) {
+        const expires = Date.parse(shown.expiresAt);
+        if (!(expires > ledger.now()) || quote.offer !== offer || quote.currency !== currency
+            || quote.amount !== shown.amount || quote.units !== shown.units) {
+          throw new HttpRefusal('QUOTE_EXPIRED', 'Game time price changed or expired. Check again.');
+        }
+        quote.expiresAt = new Date(Math.min(expires, Date.parse(quote.expiresAt))).toISOString();
+        if (market.spendable(owner, currency) < quote.amount) throw new HttpRefusal('UNAFFORDABLE', 'Not enough Silver.');
+      }
       if (quote.outcome === 'refuse' || quote.outcome === 'quote-only') throw new HttpRefusal('POLICY_REFUSED', quote.message || 'Not right now.');
+    }
+    if (action === 'cash-out') {
+      if (!owns(req, owner)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+      const { currency, usd, usdPerCoin, expiresAt } = money.cashOutQuote({ person: owner, coins: details?.coins, shown: details?.cashOutQuote });
+      quote = { currency, usd, usdPerCoin, expiresAt };
     }
     if (action === 'transfer') {
       const pre = await money.previewTransfer({ from: owner, to: details.to, currency: details.currency, amount: details.amount });
@@ -145,7 +180,11 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
   }));
 
   router.get('/transfers/preview', route((req) => money.previewTransfer({ from: req.query.from, to: req.query.to, currency: req.query.currency, amount: Number(req.query.amount) })));
-  router.get('/cash-out/quote', route((req) => { const { reading, ...q } = money.cashOutQuote({ person: req.query.person, coins: Number(req.query.coins) }); return q; }));
+  router.get('/cash-out/quote', route((req) => {
+    if (!owns(req, req.query.person)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+    const { reading, ...q } = money.cashOutQuote({ person: req.query.person, coins: Number(req.query.coins) });
+    return q;
+  }));
   router.get('/deposits/preview', route((req) => savings.previewDeposit({ person: req.query.person, offerId: req.query.offer, amount: Number(req.query.amount) })));
 
   /* ---- consumers ---- */
@@ -167,7 +206,13 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
 
   /* ---- parent ---- */
   router.get('/parent/overview', route(async (req) => { await requireParent(req); return bank.parentOverview(); }));
-  router.post('/parent/approvals/:id', route(async (req) => { const p = await requireParent(req); return money.decideApproval(req.params.id, { approve: !!req.body?.approve, parent: p, note: req.body?.note || null }); }));
+  router.post('/parent/approvals/:id', route(async (req) => {
+    const parent = await requireParent(req);
+    const proof = req.body?.parentIntentId || req.query?.parentIntentId;
+    if (!money.approvals().some(item => item.id === req.params.id)) throw new HttpRefusal('NO_APPROVAL', 'nothing waiting with that id');
+    if (!await intents.claimApproval(proof, parent, req.params.id)) throw new HttpRefusal('NOT_PARENT', 'Confirm again for this decision.');
+    return money.decideApproval(req.params.id, { approve: !!req.body?.approve, parent, note: req.body?.note || null });
+  }));
   router.post('/parent/redeem', route(async (req) => { const p = await requireParent(req); return money.redeem({ token: req.body?.token, parent: p }); }));
   router.post('/parent/cash-in', route(async (req) => {
     const p = await requireParent(req);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createAppLogger } from '../../../lib/ui/index.js';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { markMode, markLabel } from './markMode.js';
 import { usePendingMark } from '../shared/media/markStore.js';
 

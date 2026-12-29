@@ -471,6 +471,76 @@ it('preserves fixed refusal registrations across compilation and serialized cove
   expect(checkSurfaceCoverage({ catalog: reconstructed, mounted }).ok).toBe(true);
 });
 
+describe('installed caller eligibility', () => {
+  const installed = callerKinds => {
+    const manifest = validManifest();
+    const definition = manifest.permissions[0];
+    Object.assign(definition, { callerKinds, defaultRoles: [],
+      proof: callerKinds.map(kind => kind === 'account' ? 'session' : kind) });
+    const input = compiledFixture(manifest);
+    input.inventory.actions = [new ActionCatalog([definition]).action(permission.id)];
+    input.syntheticRoles = [
+      { id: 'reader', name: 'Reader', direct: [], parents: [], patterns: ['fixture.*'] },
+      { id: 'delegate', name: 'Delegate', direct: [], parents: ['reader'] },
+      { id: 'fixed', name: 'Fixed', direct: [permission.id], parents: [] },
+    ];
+    return input;
+  };
+
+  it.each(['device', 'service'])('keeps a new %s grant visible without giving it to people', kind => {
+    const input = installed([kind]);
+    const report = checkApiContracts({ ...input, previousBaseline: { permissions: [] }, previousActions: [] });
+    expect(report.exitCode).toBe(0);
+    expect(report.permissionDeltas).toEqual([expect.objectContaining({ id: permission.id, reviewRequired: true })]);
+    expect(report.roleDeltas.map(row => row.role)).toEqual(['fixed']);
+    expect(checkApiContracts({ ...input, previousActions: input.inventory.actions }).roleDeltas).toEqual([]);
+  });
+
+  it.each(['device', 'service'])('tracks both directions of a %s eligibility change on the same ID', kind => {
+    const restricted = installed([kind]);
+    const mixed = installed(['account', 'device']);
+    const compare = (before, after) => checkApiContracts({ ...after, previousBaseline: before.baseline,
+      previousActions: before.inventory.actions });
+    for (const [report, gain] of [[compare(restricted, mixed), true], [compare(mixed, restricted), false]]) {
+      expect(report.exitCode).toBe(0);
+      expect(report.permissionDeltas).toEqual([]);
+      expect(report.reviewRequired).toBe(gain);
+      expect(report.roleDeltas.map(row => row.role)).toEqual(['admin', 'delegate', 'owner', 'reader']);
+      for (const delta of report.roleDeltas) {
+        expect(delta.before.map(p => p.id)).toEqual(gain ? [] : [permission.id]);
+        expect(delta.after.map(p => p.id)).toEqual(gain ? [permission.id] : []);
+      }
+    }
+  });
+
+  it('keeps historical uncertainty advisory in CI and still checks the current candidate', () => {
+    const input = { ...installed(['account']), previousActions: [] };
+    const report = checkApiContracts(input);
+    expect(report).toMatchObject({ exitCode: 0, reviewRequired: true, roleDeltas: [], roleComparisonUnavailable: true });
+    expect(report.issues).toContainEqual(expect.objectContaining({
+      code: 'previous-role-comparison-unavailable', severity: 'warning',
+    }));
+    const added = checkApiContracts({ ...input, previousBaseline: { permissions: [] } });
+    expect(added.permissionDeltas).toContainEqual(expect.objectContaining({ id: permission.id, reviewRequired: true }));
+    const invalid = checkApiContracts({ ...input, inventory: { ...input.inventory, actions: [] },
+      baseline: { permissions: [], gaps: [{ key: ['missing-declaration'], count: 1 }] }, previousBaseline: input.baseline });
+    expect(invalid.exitCode).toBe(1);
+    expect(invalid.issues.filter(issue => issue.severity === 'error').map(issue => issue.code)).toEqual(
+      expect.arrayContaining(['role-comparison-unavailable', 'unreviewed-permission-change', 'baseline-expanded']));
+    expect(checkApiContracts({ ...input, syntheticRoles: [{ id: 'invalid' }] }).exitCode).toBe(1);
+  });
+
+  it('reports an ordinary addition and refuses to guess missing installed eligibility', () => {
+    const input = installed(['account']);
+    const report = checkApiContracts({ ...input, previousBaseline: { permissions: [] }, previousActions: [] });
+    expect(report.roleDeltas.map(row => row.role)).toEqual(['admin', 'delegate', 'fixed', 'owner', 'reader']);
+    const result = checkApiContracts({ ...input, inventory: { ...input.inventory, actions: [] } });
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: 'role-comparison-unavailable', action: permission.id }));
+    expect(result.exitCode).toBe(1);
+    expect(result.roleDeltas).toEqual([]);
+  });
+});
+
 it('reports inherited effective role changes for supplied synthetic definitions', () => {
   const input = fixture();
   const previous = { ...permission, defaultRoles: [] };

@@ -10,7 +10,7 @@ import { useScreenOverlay } from "../../../../../__capabilities/screen-host/brow
 import { useHasMenuNavigationContext, useMenuNavigationContext, useOptionalMenuNavigationContext } from "../../../../../__capabilities/screen-host/browser/menu-navigation.mjs";
 import { usePip } from "../../../../../__capabilities/screen-host/browser/pip.mjs";
 import { DaysideAPI } from '../../../lib/api.mjs';
-import MenuStack from "../../../../../__app_modules/media/media/browser/menu.mjs";
+import MenuStack from "../../../../../__app_modules/media/media-library/browser/menu.mjs";
 import {menuSourceHost,resolveMenuSource,screenOwnership} from '../menuSourceHosts.js';
 import {TVActionDialog} from '../../participants/TVActionDialog.jsx';
 import { ScreenPlayer as Player } from '../publishers/ScreenPlayer.jsx';

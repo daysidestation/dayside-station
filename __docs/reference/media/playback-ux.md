@@ -62,7 +62,7 @@ The Media and embedded remote tests operate the settings and queue menus on sepa
 
 | Surface | Evidence | Limit |
 | --- | --- | --- |
-| Media Now Playing, mini player, screen Remote | [Rendered tests](../../../__app_modules/media/media/browser/shell/playbackUx.test.jsx) exercise both queue shapes, playing and paused, live and locked. They verify the other controller receives no command. | In-memory session controllers. Browser and speaker targets need separate fixtures. |
+| Media Now Playing, mini player, screen Remote | [Rendered tests](../../../__app_modules/media/media-library/browser/shell/playbackUx.test.jsx) exercise both queue shapes, playing and paused, live and locked. They verify the other controller receives no command. | In-memory session controllers. Browser and speaker targets need separate fixtures. |
 | Feed embedded screen remote | Same suite mounts the remote after target selection. | Does not exercise transfer. |
 | Feed sheet, mini player and active detail | [Rendered tests](../../../__app_modules/media/feed/browser/players/playbackUx.test.jsx) use a local session controller, including opening the sheet from the mini player. | No decoder or natural-end simulation. |
 | Fitness workout | [Thumbnail tests](../../../__app_modules/wellness/fitness/browser/player/footer/playbackUx.test.jsx) check segment selection, zoom and disabled input. | Footer component with a player spy. |

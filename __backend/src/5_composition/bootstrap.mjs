@@ -13,7 +13,7 @@ import { createFinanceServices as owned_createFinanceServices } from "../../../_
 import { createFeedServices as owned_createFeedServices } from "../../../__app_modules/media/feed/server/composition.mjs";
 import { createAgentRuntimeServices } from '../../../__capabilities/agent-runtime/server/composition.mjs';
 import { registerLifeplanGuide } from '../../../__app_modules/personal/life/server/agent-registration.mjs';
-import { registerPagedMediaToc } from '../../../__app_modules/media/media/server/agent-registration.mjs';
+import { registerPagedMediaToc } from '../../../__app_modules/media/media-library/server/agent-registration.mjs';
 import { createConciergeServices as createConciergeModule } from '../../../__app_modules/household/concierge/server/composition.mjs';
 import {relocatedProviderManifests} from './integrations/providerManifests.mjs';
 import {pianoCurriculumEnrichment,configurePianoCurriculum} from '../../../__app_modules/learning/piano/server/composition/plex-curriculum.mjs';
@@ -651,7 +651,7 @@ export function createLanguageTranscriptionService({ openaiAdapter, logger = con
  * @param {Object} [config.logger] - Logger instance
  * @returns {Object} Media services
  */
-export { createMediaServices } from '../../../__app_modules/media/media/server/composition/runtime.mjs';
+export { createMediaServices } from '../../../__app_modules/media/media-library/server/composition/runtime.mjs';
 
 // =============================================================================
 // EventBus Bootstrap
@@ -989,7 +989,7 @@ export function createHomeAutomationAdapters(config) { return owned_createHomeAu
  * @param {Object} [config.logger] - Logger instance
  * @returns {Promise<{ container: PlaybackHubContainer, router: import('express').Router } | null>}
  */
-export {createPlaybackHubServices} from '../../../__app_modules/media/media/server/composition/playback-hub.mjs';
+export {createPlaybackHubServices} from '../../../__app_modules/media/media-library/server/composition/playback-hub.mjs';
 
 /**
  * Create the audio intake services: a phone streaming to the playback hub as
@@ -998,7 +998,7 @@ export {createPlaybackHubServices} from '../../../__app_modules/media/media/serv
  * and returns `{ container, router }` for /api/v1/intake, or null when no hub
  * is configured.
  */
-export {createIntakeServices, createIntakeScreens} from '../../../__app_modules/media/media/server/composition/intake.mjs';
+export {createIntakeServices, createIntakeScreens} from '../../../__app_modules/media/media-library/server/composition/intake.mjs';
 
 // =============================================================================
 // Camera Bootstrap

@@ -28,7 +28,7 @@ async function receiverState(page) {
 
 async function startArrival(context, sender, phone) {
   const receiver = await context.newPage();
-  await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+  await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await receiver.goto('/screen/living-room', { waitUntil: 'domcontentloaded' });
   await expect.poll(async () => sender.evaluate(async () => {
     const response = await fetch('/api/v1/device/acceptance-media/receiver-ready');

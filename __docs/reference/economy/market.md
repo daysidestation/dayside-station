@@ -161,14 +161,16 @@ Currencies are config (`market.currencies`): `precision`, `display`
 (name, icon, rounding), `mint_by`, `spendable_on` (product kinds),
 `conversion` (`to`, `when`, `rate.source`), `cash_out` (`tranches`), `expiry`.
 The household runs silver (everyday), gold (long-term; the only currency that
-cashes out), Gems and Pearls. See [weekly Gem competitions](economy.md#gem-competitions)
+cashes out), Gems and Pearls. See [weekly Gem competitions](rewards.md#competitions-and-settlement)
 for the rotating Gold values and joint prizes. Older unpriced payouts can
 also use the original fixed rates in config
 (`currencies.gems.types.<rule or type>.value`): `settle_to` + `rate` turns those
 gems into that currency once the week they were earned has closed (a type is
 matched by its earn rule id, or `match.rule`); no value (the fallback) is a
-badge. Silver → gold at the Sunday close stays the earning side's
-`week_close.convert`. A new
+badge. Silver uses `week_close.convert` unless the
+[approved weekly terms](economy.md#weekly-terms) supply a dated rate.
+Settlement uses the same planner as Admin preview. Compare integer
+`creditMicros` with net credits in the journal before display rounding. A new
 currency — a household coin pegged to anything — is one more entry.
 
 [Weekly rewards and game-time pricing](rewards.md) describes personal Silver
@@ -313,8 +315,13 @@ person (others join with their own finger).
   escrow, the thermal printer prints a certificate (amount, child, dates, a QR
   `dsx:certificate:<id>`); **a print that fails takes nothing**. It is paid out
   once — from the Bank's grown-up panel, or by a barcode scan from a scanner
-  listed in `redemption.scanners` (empty by fallback) — and draws the reserve. Reprint voids the old id. Expiry
-  refunds (`certificate.on_expire`).
+  listed in `redemption.scanners` (empty by fallback) — and draws the reserve.
+  The quote includes `usdPerCoin` and `expiresAt`. Send it as
+  `details.cashOutQuote` with `details.coins`. Confirmation checks the price
+  and expiry again under the ledger lock. A failed first print voids the
+  instrument and releases escrow. A parent reprint keeps the same ID, QR,
+  dates and escrow even if the copy jams. All copies share one redemption.
+  Expiry follows `certificate.on_expire`.
 - **The reserve** (`reserve`): `funding.usd_per_month`, `coins_per_usd`; a share
   (`interest_share`) funds `house:interest`, which pays interest and investment
   gains. Below `floors.warn_below_usd` parents are notified.
@@ -661,7 +668,10 @@ Apply runs under the market store's lock throughout, a payout batch's
 settles and their evidence reads included, so nothing else posts between
 the check and the posting. A crash-resumed payout batch that finds a dry run
 now (catalog or market) posts nothing, not even its clawback.
-The close rate for a clawback is the `silver-to-gold` source, else the economy
+A clawback uses the [approved terms](economy.md#weekly-terms) of each overpaid
+week. It applies available Silver to the oldest overpayment first and converts
+any remainder at that week's rate. Weeks without approved terms use the
+`silver-to-gold` source, else the economy
 `week_close.convert[0].rate`, else 0.1.
 
 Status codes (the market's map, with the Admin's on top): 409 `PRECONDITION`/`NOT_ISSUED`/`STALE_DRAFT`/`NO_DRAFT`/`BATCH_APPLIED`/`NOT_APPLIED`/`STALE_PREVIEW`/`ALREADY_REVERSED`/`NOT_REVERSIBLE`/`BATCH_TXN`,

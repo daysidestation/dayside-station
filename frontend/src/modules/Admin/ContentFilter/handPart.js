@@ -5,7 +5,7 @@
  */
 import { WORD_CATEGORIES, OTHER_CATEGORIES } from '../../../../../shared/contracts/content-filter/categories.mjs';
 import { effectChoices } from './RowEditor.jsx';
-import { resolveEffectiveCues, reviewRows } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { resolveEffectiveCues, reviewRows } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 
 /** The smallest part (the server's MIN_PART_SEC). */
 export const MIN_PART_SEC = 0.05;

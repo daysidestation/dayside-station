@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { HubStatusBroadcaster } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubStatusBroadcaster.mjs";
-import { SlotStatus } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotStatus.mjs";
+import { HubStatusBroadcaster } from "../../../__app_modules/media/media-library/server/application/playback-hub/runtime/HubStatusBroadcaster.mjs";
+import { SlotStatus } from "../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/SlotStatus.mjs";
 
 const slot = new SlotStatus({ position: 5, color: 'grey', bt_connected: true, paused: false, now_playing: null,
   volume: 30, playlist_pos: 1, playlist_count: 3, armed_source: null,

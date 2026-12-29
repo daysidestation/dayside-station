@@ -17,22 +17,20 @@ import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import RewardsChest from './__app_modules/learning/school/browser/rewards/RewardsChest.jsx';
 import RewardsModal from './__app_modules/learning/school/browser/rewards/RewardsModal.jsx';
-const snapshot = id => ({ learnerId:id, week:'2026-11-09', mode:'live', silver:24, gold:3, rings:1260,
- groups:[{id:'move',label:'Move'},{id:'school',label:'School'},{id:'games',label:'Games'}],
- gems:Array.from({length:13},(_,index)=>({id:'gem-'+index,label:['Moved 5 days','Most rings','Green week','Reading','Piano'][index%5],group:['move','school','games'][index%3],color:['#1e88e5','#f2c94c','#2e9e5b'][index%3],cell:{state:index%3?'pending':'earned',week:index%3?0:1,streak:index%3?{have:3,need:4,reach:'on-track'}:null,parts:[]}})) });
 function Fixture(){
  const [kid,setKid]=useState(null);
- return <main style={{padding:24}}><h1>Today at school</h1>{['Alex','Jamie'].map(name => <div key={name} style={{display:'flex',gap:32,alignItems:'center'}}><span>{name}</span><div style={{width:160,height:160}}><RewardsChest name={name} onOpen={()=>setKid({id:name.toLowerCase(),name})}/></div></div>)}{kid&&<RewardsModal key={kid.id} learner={kid} snapshot={snapshot(kid.id)} onClose={()=>setKid(null)} onOpenBank={()=>setKid(null)} />}</main>;
+ return <main style={{padding:24}}><h1>Today at school</h1>{['Alex','Jamie'].map(name => <div key={name} style={{display:'flex',gap:32,alignItems:'center'}}><span>{name}</span><div style={{width:160,height:160}}><RewardsChest name={name} learnerId={name.toLowerCase()} onOpen={()=>setKid({id:name.toLowerCase(),name})}/></div></div>)}{kid&&<RewardsModal key={kid.id} learner={kid} onClose={()=>setKid(null)} onOpenBank={()=>setKid(null)} />}</main>;
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);
 `;
 const bundle = await build({
   stdin: { contents: entry, loader: 'jsx', resolveDir: repo }, jsx: 'automatic', bundle: true, write: false,
   outdir: '/fixture', format: 'iife', nodePaths: [join(repo, 'frontend/node_modules')],
-  alias: { '@': join(repo, 'frontend/src'), react: join(repo, 'frontend/node_modules/react'), 'react-dom': join(repo, 'frontend/node_modules/react-dom') },
+  alias: { '@shared-contracts': join(repo, 'shared/contracts'), '@': join(repo, 'frontend/src'), react: join(repo, 'frontend/node_modules/react'), 'react-dom': join(repo, 'frontend/node_modules/react-dom') },
   define: { 'process.env.NODE_ENV': '"test"' }, loader: { '.svg': 'dataurl' }, logLevel: 'silent',
   plugins: [{ name: 'rewards-fixture', setup(builder) {
     builder.onResolve({ filter: /\.svg\?url$/ }, args => ({ path: resolve(dirname(args.importer), args.path.replace('?url', '')) }));
+    builder.onResolve({ filter: /useRewards\.js$/ }, () => ({ path: join(repo, 'tests/_fixtures/school/rewards-fixture.js') }));
     builder.onResolve({ filter: /schoolLog\.js$/ }, () => ({ path: 'logger', namespace: 'fixture' }));
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const schoolLog={selfService(){},selfServiceError(){}};' }));
     builder.onLoad({ filter: /\.scss$/ }, ({ path }) => ({ contents: sass.compile(path).css, loader: 'css' }));
@@ -53,50 +51,35 @@ const errors = [];
 const evidence = [];
 try {
   const page = await browser.newPage();
-  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', error => { errors.push(error.message); console.error(error); });
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (!url.pathname.startsWith('/api/')) return route.continue();
     if (url.pathname.startsWith('/api/v1/static/img/users/')) return route.fulfill({ status: 404, body: 'No fixture avatar' });
-    let data;
-    if (url.pathname.includes('/preview/')) data = { learnerId: url.pathname.split('/').at(-1), totals: { silver: 24 }, lines: [] };
-    else if (url.pathname.endsWith('/bank')) data = { mode: 'live', balances: { silver: 15, gold: 3 } };
-    else if (url.pathname.endsWith('/gems')) {
-      const categories = Array.from({ length: 24 }, (_, index) => ({ id: `gem-${index}`, label: `Reading achievement ${index + 1}`, color: '#82c5b8' }));
-      data = { mode: 'live', learners: [{ learnerId: 'alex', name: 'Alex' }, { learnerId: 'jamie', name: 'Jamie' }], categories,
-        cells: Object.fromEntries(categories.map(category => [category.id, { alex: { state: 'pending', week: 0, parts: [{ ruleId: 'reader', label: 'Story time', state: 'pending', progress: { have: 3, need: 4 }, reach: 'on-track' }] }, jamie: { state: 'earned', week: 99, parts: [] } }])) };
-    } else throw Error(`Unexpected API call: ${url.pathname}`);
-    return route.fulfill({ json: data });
+    throw Error(`Unexpected API call: ${url.pathname}`);
   });
   for (const [width, height] of [[1280, 800], [320, 568], [390, 844], [667, 375], [820, 450], [1024, 600], [1920, 1080], [320, 256]]) {
     await page.setViewportSize({ width, height }); await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto(origin);
     const door = page.getByRole('button', { name: "Open Alex's rewards" });
-    assert.equal(await door.textContent(), '');
-    const doorBox = await door.boundingBox();
-    const chestBox = await door.locator('.school-rewards-chest').boundingBox();
-    assert.ok(chestBox.width >= doorBox.width * .9 && chestBox.height >= doorBox.height * .9, 'chest fills its cell');
-    await page.mouse.move(doorBox.x + doorBox.width/2, doorBox.y + doorBox.height/2);
-    await page.mouse.down();
-    assert.ok((await door.getAttribute('class')).includes('is-opening'), 'starts before release');
-    await page.mouse.up();
+    assert.match(await door.textContent(), /24 Silver/);
+    await door.click();
     assert.equal(await page.getByRole('dialog').count(), 0, 'modal waits for opening');
     const modal = page.getByRole('dialog', { name: "Alex's rewards" });
     await modal.waitFor({ state: 'visible' }); await modal.getByText('24', { exact: true }).waitFor();
     const geometry = await modal.evaluate(el => {
-      const r = el.getBoundingClientRect(), close = el.querySelector('.school-rewards-modal__close').getBoundingClientRect(), body = el.querySelector('.school-rewards-modal__grid-box');
-      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, closeTop: close.top, closeBottom: close.bottom, bodyOverflow: body.scrollWidth > body.clientWidth, documentOverflow: document.documentElement.scrollWidth > innerWidth, scrolls: el.scrollHeight > el.clientHeight || body.scrollHeight > body.clientHeight, gems: el.querySelectorAll('.gem-glyph').length, gemWidth: el.querySelector('.gem-glyph')?.getBoundingClientRect().width };
+      const r = el.getBoundingClientRect(), close = el.querySelector('[aria-label="Close rewards"]').getBoundingClientRect(), body = el.querySelector('.school-rewards-modal__body');
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, closeTop: close.top, closeBottom: close.bottom, bodyOverflow: body.scrollWidth > body.clientWidth, documentOverflow: document.documentElement.scrollWidth > innerWidth, scrolls: el.scrollHeight > el.clientHeight || body.scrollHeight > body.clientHeight, gems: el.querySelectorAll('.ec-badge').length, gemWidth: el.querySelector('.ec-badge')?.getBoundingClientRect().width };
     });
     assert.ok(geometry.left >= 0 && geometry.top >= 0 && geometry.right <= width + .5 && geometry.bottom <= height + .5, JSON.stringify(geometry));
     assert.ok(geometry.closeTop >= 0 && geometry.closeBottom <= height, 'close visible');
     assert.ok(!geometry.bodyOverflow && !geometry.documentOverflow, 'no horizontal overflow');
-    assert.ok(!geometry.scrolls, 'all rewards fit in one view');
+    await modal.locator('.ec-badge').last().scrollIntoViewIfNeeded();
     assert.equal(geometry.gems, 13);
     if(width===1280) assert.ok(geometry.gemWidth>=80, 'large gems on the Portal');
     const bankBox=await modal.getByRole('button',{name:'Bank log'}).boundingBox();
     assert.ok(bankBox.y+bankBox.height<=height, 'bank link visible without scrolling');
-    const fitting=await modal.locator('.school-rewards-modal__grid').evaluate(el=>{const p=el.parentElement.getBoundingClientRect(),r=el.getBoundingClientRect();return r.width<=p.width+.5&&r.height<=p.height+.5});
-    assert.ok(fitting, 'glyph grid is not clipped');
     assert.ok(!(await modal.textContent()).includes('Jamie'), 'only own data');
     await page.screenshot({ path: join(outDir, `${width}x${height}.png`) });
 

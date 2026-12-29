@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
-import { MediaQueueService } from "../../../../__app_modules/media/media/server/application/MediaQueueService.mjs";
-import { MediaQueue } from "../../../../__app_modules/media/media/server/domain/entities/MediaQueue.mjs";
-import { MediaQueueCommandService } from "../../../../__app_modules/media/media/server/application/MediaQueueCommandService.mjs";
+import { MediaQueueService } from "../../../../__app_modules/media/media-library/server/application/MediaQueueService.mjs";
+import { MediaQueue } from "../../../../__app_modules/media/media-library/server/domain/entities/MediaQueue.mjs";
+import { MediaQueueCommandService } from "../../../../__app_modules/media/media-library/server/application/MediaQueueCommandService.mjs";
 import request from 'supertest';
 import express from 'express';
 import { createProxyRouter } from '#api/v1/routers/proxy.mjs';
-import { createMediaRouter } from '../../../../__app_modules/media/media/server/api/media.mjs';
-import { PlaybackAudiencePolicy } from '../../../../__app_modules/media/media/server/application/PlaybackAudiencePolicy.mjs';
+import { createMediaRouter } from '../../../../__app_modules/media/media-library/server/api/media.mjs';
+import { PlaybackAudiencePolicy } from '../../../../__app_modules/media/media-library/server/application/PlaybackAudiencePolicy.mjs';
 
 it('Authorize shared media delivery', async () => {
   const actor = { householdId: 'visitor', membership: { personId: 'sam' } };

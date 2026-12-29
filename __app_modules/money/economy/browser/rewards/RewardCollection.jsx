@@ -1,0 +1,96 @@
+import { IconArrowLeft, IconHistory, IconX } from '@tabler/icons-react';
+import RewardIcon from './RewardIcon.jsx';
+import { useRewards } from './useRewards.js';
+import { Avatar, ContestDetail, GemGrid } from './GemGrid.jsx';
+import { GoalDetail, PearlGoals, AchievementCollection } from './PearlGoals.jsx';
+import { WalletSummary, WeeklySummary, RewardAmount, SettlementPreview, TransactionHistory, TransactionDetail } from './WalletSummary.jsx';
+
+function ConnectedCollection({ options, ...props }) {
+  const period = props.period ?? options.period ?? 'current';
+  const { view, loading, refresh, error } = useRewards({ ...options, period });
+  if (!view) return <div role="status">{loading ? 'Loading rewards…' : 'Rewards unavailable'}
+    {!loading && props.interaction !== 'display' && <button type="button" onClick={refresh}>Retry</button>}
+  </div>;
+  return <RewardCollection context={options.context} {...props} view={view} period={period} error={error} />;
+}
+
+export function RewardCollection({ options, view, ...props }) {
+  if (options) return <ConnectedCollection options={options} {...props} />;
+  if (!view || view.mode === 'off') return <p role="status">Rewards unavailable</p>;
+  return <Collection view={view} {...props} />;
+}
+
+// The host owns the selected detail, period, navigation and focus. The
+// collection only emits requests and resolves IDs against the current view.
+function Collection({ view, context, period = 'current', sections, layout = 'overview', interaction = 'touch',
+  onPeriodChange, onClose, onIdentify, identifiedLearnerId, ledger, detail, onDetailChange, onBack, error }) {
+  const { learnerId, learners, week, contests, goals, achievements } = view;
+  const display = interaction === 'display';
+  const room = view.actions?.includes('room.view');
+  const person = learners.find(row => row.learnerId === learnerId);
+  const show = section => sections ? sections.includes(section) : layout !== 'competition' || section === 'contests';
+  const wallet = person && show('wallet');
+  const weekly = person && show('weekly');
+  const personal = person && !room && show('goals');
+  const competition = show('contests');
+  const awards = person && !room && show('achievements') && achievements
+    && (achievements.medallions || achievements.trophies?.length > 0 || achievements.trophyUnavailable) && <AchievementCollection achievements={achievements} />;
+  const privateAccess = !room && person && identifiedLearnerId === learnerId;
+  const history = privateAccess && ledger?.userId === learnerId && Array.isArray(ledger.history);
+  const financial = { learnerId, identifiedLearnerId, ledger };
+  const open = !display && onDetailChange;
+  const page = !display && detail;
+  const contest = competition && contests.find(c => c.contestId === page?.contest);
+  const goal = personal && goals.find(g => g.ruleId === page?.goal);
+  const rings = context === 'fitness' && contests.find(c => c.activity === 'rings');
+  const area = context && context !== 'all' ? context[0].toUpperCase() + context.slice(1) : '';
+  const title = area && area !== 'School' ? area + ' contests' : 'Weekly contests';
+  const weekLabel = week && new Date(week).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const canOpen = wallet && !display && (privateAccess ? open : onIdentify);
+  return <div className="economy-collection" data-layout={layout} data-interaction={interaction}>
+    {error && <small role="status">Rewards may be out of date</small>}
+    {page ? <div className="ec-detail">
+      {onBack && <button type="button" onClick={onBack}><IconArrowLeft /> Back</button>}
+      {contest ? <ContestDetail {...{ contest, learners }} />
+        : goal ? <GoalDetail goal={goal} />
+        : wallet && privateAccess && page.wallet ? <section className="ec-panel">
+          <h3><RewardIcon type="gold" /> <RewardAmount amount={view.wallet.gold ?? (history ? ledger.balances?.gold : null)} unit="Gold" /></h3>
+          <p><RewardAmount amount={view.period.spent} unit="Silver" /> spent · <RewardAmount amount={view.period.pending} unit="Silver" /> pending</p>
+          <SettlementPreview settlement={view.settlement} />
+          {history && <TransactionHistory {...financial} onSelect={open && (transaction => open({ transaction }))} />}
+        </section>
+        : wallet && history && page.transaction != null ? <TransactionDetail {...financial} transaction={page.transaction} />
+        : <p role="status">Details unavailable</p>}
+    </div> : <>
+      {(layout !== 'inline' || canOpen || onPeriodChange || onClose) && <header className="ec-heading">
+        {person && <Avatar key={learnerId} id={learnerId} learners={learners} />}
+        <div>
+          <h2>{person ? (person.name || learnerId) + '’s ' + (area === 'Fitness' ? 'fitness ' : '') + 'rewards' : 'Rewards'}</h2>
+          {weekLabel && <small>Week of {weekLabel}</small>}
+        </div>
+        {!display && <nav>
+          {onPeriodChange && ['previous','current'].map(value => <button type="button" data-period={value} key={value}
+            aria-pressed={period === value} onClick={() => onPeriodChange(value)}>{value === 'current' ? 'This week' : 'Previous'}</button>)}
+          {canOpen && <button type="button" data-wallet={learnerId} onClick={() => privateAccess ? open({ wallet: true }) : onIdentify(learnerId)}>
+            <IconHistory />{history || !privateAccess ? 'Coin history' : 'Wallet details'}</button>}
+          {onClose && <button type="button" onClick={onClose} aria-label="Close rewards"><IconX /></button>}
+        </nav>}
+      </header>}
+      <div className="ec-body">
+        {(wallet || weekly || personal || awards || (!person && show('wallet'))) && <div className="ec-personal">
+          {(wallet || weekly) && <div className="ec-panel ec-totals">
+            {wallet && <WalletSummary view={view} />}{weekly && <WeeklySummary view={view} />}
+          </div>}
+          {!person && show('wallet') && learners.filter(row => 'available' in row).map(row =>
+            <div key={row.learnerId} className="ec-panel ec-standing">
+              <Avatar id={row.learnerId} learners={learners} /><b>{row.name || row.learnerId}</b>
+              <RewardAmount amount={row.available} unit="Silver" />
+            </div>)}
+          {personal ? <PearlGoals goals={goals} onSelect={open && (g => open({ goal: g.ruleId }))}>{awards}</PearlGoals> : awards}
+          {rings && competition && rings.standings.length > 0 && <ContestDetail compact contest={rings} learners={learners} />}
+        </div>}
+        {competition && <GemGrid {...{ contests, learners, title }} onSelect={open && (c => open({ contest: c.contestId }))} />}
+      </div>
+    </>}
+  </div>;
+}

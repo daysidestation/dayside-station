@@ -1,6 +1,6 @@
 import { recordReplay } from './replayEvidence.mjs';
 import React from 'react';
-import { ActivityView } from '../../../__app_modules/media/media/browser/fleet/ActivityView.jsx';
+import { ActivityView } from '../../../__app_modules/media/media-library/browser/fleet/ActivityView.jsx';
 import { readSnapshot } from '../../../shared/contracts/device-activity/registry.mjs';
 import { act, fireEvent, render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -16,9 +16,9 @@ import { WebSocketEventBus } from '../../../__backend/src/1_adapters/eventbus/We
 import { createArcadeGameSessionTracking } from '../../../__app_modules/games/arcade/server/composition/arcadeGameSessions.mjs';
 import { RetroArchArcadeGameObservationSource } from '../../../__app_modules/games/arcade/server/adapters/RetroArchArcadeGameObservationSource.mjs';
 import { createArcadeGameSessionReporter } from '../../../__app_modules/games/emulator/browser/player/arcadeGameSessionReporter.js';
-import { mapHubStatus } from '../../../__app_modules/media/media/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs';
-import { HubStatusBroadcaster } from '../../../__app_modules/media/media/server/application/playback-hub/runtime/HubStatusBroadcaster.mjs';
-import { createHubFleetBridge, stopHubFleetBridge } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
+import { mapHubStatus } from '../../../__app_modules/media/media-library/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs';
+import { HubStatusBroadcaster } from '../../../__app_modules/media/media-library/server/application/playback-hub/runtime/HubStatusBroadcaster.mjs';
+import { createHubFleetBridge, stopHubFleetBridge } from '../../../__app_modules/media/media-library/server/composition/hubFleetBridge.mjs';
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 const viewer = { canView:()=>true, canViewItem:()=>true, canViewPerson:()=>true };

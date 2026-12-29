@@ -146,7 +146,7 @@ it('reads legacy snapshots with bounds only on the matching queue occurrence', (
 });
 
 it('restores source coordinates for a move from an extrapolated fleet snapshot exactly once', async () => {
-  const { createMoveRequest } = await import('../../../__app_modules/media/media/browser/cast/movePlayback.js');
+  const { createMoveRequest } = await import('../../../__app_modules/media/media-library/browser/cast/movePlayback.js');
   const move = snapshot => createMoveRequest({operationId:'m',destinationId:'screen',snapshot}).snapshot;
   const published = effectiveSession({...raw,meta:{...raw.meta,playbackOwner:{ownerInstanceId:'screen',playbackRevision:1}}});
   const moved = move({...published,position:104});

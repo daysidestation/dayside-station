@@ -38,7 +38,7 @@ The [browser entry point](../../../frontend/src/main.jsx) uses client-side routi
 | Browser path | Dependency |
 | --- | --- |
 | `/admin` | Admin session through `AuthGate` |
-| `/media` | `PhoneServiceAuth` |
+| `/library` | `PhoneServiceAuth` |
 | `/screen/museum` | Screen configuration from `/api/v1/screens/museum` and WebSocket connectivity |
 
 Use a separate synthetic household with limited credentials. Keep production identities, secrets and harness powers out of public UAT.
@@ -54,6 +54,28 @@ Some routes are declared `public` because the caller cannot hold a permission ye
 | `/api/v1/school/calc/*` | The calculator relay's token |
 
 A signed-in parent needs `supervision.parent.read` or `supervision.parent.write` for diagnostics, health, stop, release and request decisions. A supervision route added later needs one of these too, until it is listed in the [route policy](../../../__backend/src/5_composition/access/routerPolicies.mjs).
+
+## Weekly rewards
+
+GET and HEAD on `/api/v1/earnings/rewards` and `/api/v1/economy/events`
+use registered dispatch. Every read checks household, operation, actor,
+subject, current grant and proof. Context can only narrow this scope.
+
+- The household projection requires `earnings.roster.rewards.read` with a
+  verified account session. The self path requires `earnings.history` and a
+  selected learner matching the account's household membership and storage
+  key. It provides personal progress without private Gold or settlement.
+- A paired display needs a current shared-screen credential and matching
+  operation. Only approved identities and Silver are available by default.
+  Contextual standings require explicit approval on every matched row.
+  Selecting a face cannot open a ledger. The personal School bank read checks
+  `economy.history` separately.
+- Reject mismatched subjects or context with 403. On denial clear the mounted
+  view and cursor. Reconnecting with a prior cursor repeats the permission
+  check. The notification topic carries no private data.
+- Draw and settlement previews use `admin.economy.read`, including the
+  read-only proposed draw POST. Publishing rules or a weekly rate requires
+  `admin.economy.write`. See [examples and rollback](../economy/rewards.md#shared-response).
 
 ## Verification at merge
 

@@ -26,6 +26,7 @@ export default function GameTimeForm({ value, onChange, ctx }) {
     <Stack gap="md">
       <Section title="Silver per 15 minutes">
         <Text size="sm">Leave a price blank to use household pricing. A personal price replaces Silver discounts and surcharges. Gold prices stay the same.</Text>
+        <Text size="sm">The 90–120 minutes per week target is a planning guide. Actual play depends on earnings and limits. For example, at 10 Silver per 15 minutes, 60 Silver buys 90 minutes and 80 buys 120.</Text>
         {loading && <Text>Loading learners…</Text>}
         {error && <Text role="alert">Could not load learners. Reopen Game time to try again.</Text>}
         {rosterKids(overview).map(({ person, name, weeklySilver }) => {

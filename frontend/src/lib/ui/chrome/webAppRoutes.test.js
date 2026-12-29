@@ -20,7 +20,7 @@ const apps = {
 const special = {
   '/admin/*': 'AppFrame with guarded drawer and breadcrumbs',
   '/feed/*': 'PlaybackFrame with persistent feed audio',
-  '/media': 'PlaybackFrame with a persistent player',
+  '/library': 'PlaybackFrame with a persistent player',
   '/settings/sessions': 'Account session utility',
   '/scan': 'Camera capture',
   '/share': 'Incoming share target',
@@ -62,8 +62,8 @@ it.each(Object.entries(apps))('%s opts into the shared grid on every AppChrome b
 it.each([
   ['media/feed/browser/FeedApp.jsx', 'PlaybackFrame'],
   ['media/feed/browser/FeedApp.jsx', 'PlaybackHeader'],
-  ['media/media/browser/shell/MediaAppShell.jsx', 'PlaybackFrame'],
-  ['media/media/browser/shell/Dock.jsx', 'PlaybackHeader'],
+  ['media/media-library/browser/shell/MediaAppShell.jsx', 'PlaybackFrame'],
+  ['media/media-library/browser/shell/Dock.jsx', 'PlaybackHeader'],
 ])('%s uses %s', (path, component) => {
   expect(elements('__app_modules/' + path).some(node => tag(node) === component)).toBe(true);
 });

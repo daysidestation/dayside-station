@@ -61,7 +61,7 @@ for (const [label, viewport, surface] of surfaces) {
       await route.continue();
     });
 
-    await page.goto('/media');
+    await page.goto('/library');
     if (surface === 'browse') await openDestinationSurface(page, surface);
     else {
       await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
@@ -114,7 +114,7 @@ for (const [label, viewport, surface] of surfaces) {
 test('[PLACE.2a/AC4] the aim is sticky after two hours, with sent playback active or not', async ({ context, page: sender }) => {
   const receiver = await context.newPage();
   await sender.clock.install();
-  await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+  await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await receiver.goto('/screen/living-room', { waitUntil: 'domcontentloaded' });
   await expect.poll(async () => sender.evaluate(async () => {
     const response = await fetch('/api/v1/device/acceptance-media/receiver-ready');

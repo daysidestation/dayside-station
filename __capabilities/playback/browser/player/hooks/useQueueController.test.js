@@ -331,7 +331,7 @@ describe('useQueueController re-fetches after remount (signature cache carryover
 });
 
 // A saved query of clips (surround-segments) resolves through the same queue
-// endpoint whichever way it starts: a menu's Queue action, or a MediaApp
+// endpoint whichever way it starts: a menu's Queue action, or a LibraryApp
 // `?queue=query:<name>` deep link, whose single session item reaches the
 // Player as `play: { contentId }`. Each clip must keep its window and frame.
 describe('useQueueController with a clip query', () => {

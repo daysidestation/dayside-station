@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 // screen's one device id, and the play ledger (one session per screen) opened a
 // new row on every heartbeat, alternating song and backdrop.
 const playerProps = vi.hoisted(() => []);
-vi.mock('../../../../../media/media/browser/playback.mjs', () => ({
+vi.mock('../../../../../media/media-library/browser/playback.mjs', () => ({
   Player: (props) => { if (props) playerProps.push(props); return null; },
 }));
 vi.mock('@/lib/api.mjs', () => ({ ContentDisplayUrl: (id) => `/display/${id}`, DaysideAPI: vi.fn().mockResolvedValue({}), DaysideMediaPath: (p) => p }));

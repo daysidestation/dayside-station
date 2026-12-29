@@ -5,7 +5,7 @@ import { playArrivalHere } from './lib/mediaDriver.mjs';
 // Regression: the platform Player's global hotkey listener (Backspace→prev,
 // Space→toggle, Tab→next) must never hijack typing. Historically it ate
 // Backspace in the search box whenever a session was active.
-test.describe('MediaApp — typing in search while playback is active', () => {
+test.describe('LibraryApp — typing in search while playback is active', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
     // After the clear (init scripts run in order): the first-use card is a real overlay.
@@ -18,7 +18,7 @@ test.describe('MediaApp — typing in search while playback is active', () => {
   // Only real key events show it (jsdom's act() batching hides it).
   test('every typed letter stays in the idle desktop box', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/media');
+    await page.goto('/library');
     const input = page.getByRole('textbox', { name: 'Search media…' });
     await input.click();
     await input.pressSequentially('silly symphony', { delay: 40 });
@@ -26,7 +26,7 @@ test.describe('MediaApp — typing in search while playback is active', () => {
   });
 
   test('Backspace and Space edit the query instead of driving the player', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
 
     // Start real playback so the Player (and its keyboard handler) is mounted:
     // search, tap the movie (plays here), leave the handle up.

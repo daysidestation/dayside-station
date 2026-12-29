@@ -9,9 +9,9 @@ const calls = [];
 let reply = {};
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: () => ({ data: payload, loading: false, error: null, reload: () => {}, refresh: async () => {}, poll: async () => {} }) }));
 vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); return reply; } }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
-const { previewStore } = await import('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');
+const { previewStore } = await import('../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs');
 
 const empty = { title: 'Home Film', household: true, certification: { level: 'none' }, audit: { ok: true, fresh: true, failures: [] }, rows: [], reviewed: 0, total: 0, job: null,
   signOff: { ready: false, missing: ['No parts yet: press / at a moment to add one'], parent: null },

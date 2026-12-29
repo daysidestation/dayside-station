@@ -5,11 +5,11 @@ import path from 'path';
 
 const execFileSync = vi.fn();
 vi.mock('child_process', async (orig) => ({ ...(await orig()), execFileSync: (...a) => execFileSync(...a) }));
-vi.mock('../../../__app_modules/media/media/server/adapters/content-filter/FfmpegRefineMedia.mjs', () => ({
+vi.mock('../../../__app_modules/media/media-library/server/adapters/content-filter/FfmpegRefineMedia.mjs', () => ({
   FfmpegRefineMedia: class { async probe() { return { width: 1920, height: 1080, fps: 24, duration: 100 }; } },
 }));
 
-const { prepareCopy } = await import('../../../__app_modules/media/media/cli/contentfilter/copySetup.mjs');
+const { prepareCopy } = await import('../../../__app_modules/media/media-library/cli/contentfilter/copySetup.mjs');
 
 const plex = { MediaContainer: { Metadata: [{ title: 'T', Media: [{ Part: [{ id: 9, key: '/p' }] }] }] } };
 const base = () => ({ rk: '1', flags: { src: '/x.mp4' }, mediaFilterDir: mkdtempSync(path.join(tmpdir(), 'cf-')), loadPlexConfig: () => ({ token: 't', host: 'h' }), getJson: async () => plex });

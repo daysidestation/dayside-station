@@ -10,6 +10,7 @@
       {"surfaceId":"personal","channel":"spa","operation":"/health","variant":"","operationId":"browser.health"},
       {"surfaceId":"personal","channel":"spa","operation":"/health/*","variant":"","operationId":"browser.health.splat"},
       {"surfaceId":"personal","channel":"spa","operation":"/home","variant":"","operationId":"browser.home"},
+      {"surfaceId":"personal","channel":"spa","operation":"/library","variant":"","operationId":"browser.library"},
       {"surfaceId":"personal","channel":"spa","operation":"/life/*","variant":"","operationId":"browser.life.splat"},
       {"surfaceId":"personal","channel":"spa","operation":"/media","variant":"","operationId":"browser.media"},
       {"surfaceId":"personal","channel":"spa","operation":"/notes","variant":"","operationId":"browser.notes"},

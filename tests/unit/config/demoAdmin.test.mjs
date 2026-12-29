@@ -30,7 +30,7 @@ import { ListManagementService } from '../../../__capabilities/content-catalog/s
 import { createAdminContentSegmentsRouter } from '../../../__capabilities/content-catalog/server/api/admin/contentSegments.mjs';
 import { YamlSurroundSegmentWriter } from '../../../__capabilities/content-catalog/server/adapters/persistence/YamlSurroundSegmentWriter.mjs';
 import { YamlJobDatastore } from '../../../__backend/src/1_adapters/scheduling/YamlJobDatastore.mjs';
-import { createContentFilterRuntime } from '../../../__app_modules/media/media/server/composition/content-filter.mjs';
+import { createContentFilterRuntime } from '../../../__app_modules/media/media-library/server/composition/content-filter.mjs';
 import { YamlListDatastore } from '../../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs';
 import { ListConfigCodec } from '../../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs';
 

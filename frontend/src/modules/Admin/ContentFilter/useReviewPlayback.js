@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import getLogger from '../../../lib/logging/Logger.js';
 import { DaysideAPI } from '../../../lib/api.mjs';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { chooseReviewPlayback } from './reviewPlayback.js';
 
 let _logger;

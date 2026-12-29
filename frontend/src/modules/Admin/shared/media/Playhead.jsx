@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { previewStore } from '../../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 
 // jsdom (and a hidden tab) may lack requestAnimationFrame: a 16 ms timer stands in.
 const nextFrame = (cb) => (typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame(cb) : setTimeout(cb, 16));

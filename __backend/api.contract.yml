@@ -1077,6 +1077,20 @@ operations:
     effectTarget: job.economy.week-close
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
+- operationId: job.economy.week-close-recover
+  surfaceId: delegated-job
+  channel: job
+  operation: 'economy:week-close-recover'
+  variant: ''
+  access: protected
+  action: job.run
+  installed: when-configured
+  registeredDispatch:
+    owner: economy
+    kind: command
+    effectTarget: job.economy.week-close-recover
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
 - operationId: job.fitness.strava-reconcile
   surfaceId: delegated-job
   channel: job

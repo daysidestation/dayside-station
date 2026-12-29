@@ -116,11 +116,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       registrationPlugin(),
-      browserRouteInventoryPlugin({
-        sourceFile: path.join(__dirname, 'src/main.jsx'),
-        applicationRegistry: path.join(__dirname, 'src/lib/appRegistry.js'),
-        nested: [{ parent: '/admin/*', sourceFile: path.join(__dirname, 'src/Apps/AdminApp.jsx') }],
-      }),
+      browserRouteInventoryPlugin(),
       buildIdHtmlPlugin(id),
     ],
     // Build id in every asset name — see buildId() for why content hashes alone

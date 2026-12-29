@@ -37,9 +37,9 @@
       "icons": [{ "src": "/icons/shortcut-scroll.svg", "sizes": "96x96", "type": "image/svg+xml" }]
     },
     {
-      "name": "Media",
-      "short_name": "Media",
-      "url": "/media",
+      "name": "Library",
+      "short_name": "Library",
+      "url": "/library",
       "icons": [{ "src": "/icons/shortcut-media.svg", "sizes": "96x96", "type": "image/svg+xml" }]
     },
     {

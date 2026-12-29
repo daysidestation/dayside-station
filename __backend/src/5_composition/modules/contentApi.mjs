@@ -1,10 +1,10 @@
 import { createCatalogProxyServices } from "../../../../__capabilities/content-catalog/server/composition/proxy-services.mjs";
 import { createContentQueryRouter } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createPlaybackQueueRouter } from '../../../../__capabilities/playback/server/composition/content-api.mjs';
-import { createLocalMediaRouter } from '../../../../__app_modules/media/media/server/composition/content-api.mjs';
+import { createLocalMediaRouter } from '../../../../__app_modules/media/media-library/server/composition/content-api.mjs';
 import { createContentQueryContext, createContentBrowseOperations, createLegacyContentOperations, createTextApi, createLibraryApi } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createPlaybackSurroundContext, createPlaybackProgressOperations, createPlaybackReadOperations, createPlaybackSettingsOperations } from '../../../../__capabilities/playback/server/composition/content-api.mjs';
-import { createMediaResourceOperations, createMediaBrowseState } from '../../../../__app_modules/media/media/server/composition/content-api.mjs';
+import { createMediaResourceOperations, createMediaBrowseState } from '../../../../__app_modules/media/media-library/server/composition/content-api.mjs';
 // __backend/src/5_composition/modules/contentApi.mjs
 // Composition wiring for  API router(s). Extracted from bootstrap.mjs (Task P2.7-E).
 
@@ -16,7 +16,7 @@ import { createPlaybackSettingsRouter } from "../../../../__capabilities/playbac
 import { createProxyPassthroughHandlers, createProxyRouter } from "#api/v1/routers/proxy.mjs";
 
 import { createSiblingsRouter } from "../../../../__capabilities/content-catalog/server/api/siblings.mjs";
-import { createStreamRouter } from "../../../../__app_modules/media/media/server/api/stream.mjs";
+import { createStreamRouter } from "../../../../__app_modules/media/media-library/server/api/stream.mjs";
 import { createNeutralStreamRouter } from "../../../../__capabilities/content-catalog/server/api/stream.mjs";
 
 import { ContentAlternatesService } from "../../../../__capabilities/content-catalog/server/application/ContentAlternatesService.mjs";
@@ -29,7 +29,7 @@ import { YamlLessonSittingLog } from "../../../../__app_modules/learning/piano/s
 import { InMemoryLegitJudgementCache } from "../../../../__app_modules/learning/piano/server/adapters/InMemoryLegitJudgementCache.mjs";
 import { createLessonSittingJudge } from "../../../../__app_modules/learning/piano/server/composition/lesson-good-faith.mjs";
 
-import { validateSearchQuery } from "../../../../__app_modules/media/media/server/domain/validateMediaSearchQuery.mjs";
+import { validateSearchQuery } from "../../../../__app_modules/media/media-library/server/domain/validateMediaSearchQuery.mjs";
 
 import { ContentAccessPolicyService } from "../../../../__app_modules/games/arcade/server/application/ContentAccessPolicyService.mjs";
 import { createWatchCompletionRules } from "#shared/contracts/media/watchCompletion.mjs";

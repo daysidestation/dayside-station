@@ -47,7 +47,7 @@ function recordPlaybackConsole(page, testInfo) {
 }
 
 async function queueTwo(page) {
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
   await addToQueue(page, 'Arrival');
   await addToQueue(page, 'Disclosure Day');

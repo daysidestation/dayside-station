@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Select } from '@/lib/ui';
-import { Player } from '../../../../../media/media/browser/playback.mjs';
+import { Player } from '../../../../../media/media-library/browser/playback.mjs';
 import { playlistQueue } from '../../player/panels/playlistQueue.js';
 import { RunnerTarget } from './WorkoutRunner.jsx';
 import { humanizeSlug } from './workoutRunnerDisplay.js';

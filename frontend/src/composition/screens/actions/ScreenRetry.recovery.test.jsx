@@ -10,20 +10,20 @@ import { ScreenOverlayProvider } from '../../../../../__capabilities/screen-host
 import { getActionBus, resetActionBus } from '../../../../../__capabilities/screen-host/browser/input.mjs';
 import { useCommandAckPublisher } from '../../../../../__capabilities/screen-host/browser/publishers/useCommandAckPublisher.js';
 import { wsService } from '../../../services/WebSocketService.js';
-import { createRemoteSessionController } from '../../../../../__app_modules/media/media/browser/peek/RemoteSessionController.js';
-import { createAckRouter } from '../../../../../__app_modules/media/media/browser/peek/ackRouter.js';
-import { createFleetStore } from '../../../../../__app_modules/media/media/browser/fleet/fleetStore.js';
-import { DispatchProvider } from '../../../../../__app_modules/media/media/browser/cast/DispatchProvider.jsx';
-import { useDispatch } from '../../../../../__app_modules/media/media/browser/cast/useDispatch.js';
-import { PeekContext } from '../../../../../__app_modules/media/media/browser/peek/PeekContext.js';
+import { createRemoteSessionController } from '../../../../../__app_modules/media/media-library/browser/peek/RemoteSessionController.js';
+import { createAckRouter } from '../../../../../__app_modules/media/media-library/browser/peek/ackRouter.js';
+import { createFleetStore } from '../../../../../__app_modules/media/media-library/browser/fleet/fleetStore.js';
+import { DispatchProvider } from '../../../../../__app_modules/media/media-library/browser/cast/DispatchProvider.jsx';
+import { useDispatch } from '../../../../../__app_modules/media/media-library/browser/cast/useDispatch.js';
+import { PeekContext } from '../../../../../__app_modules/media/media-library/browser/peek/PeekContext.js';
 
 // Isolate only actual IO/rendering. Player/ledger, screen handler/registry,
 // ACK publisher/router, remote controller and tray dispatcher all stay real.
 vi.mock('../../../services/WebSocketService.js', () => ({ wsService: { send: vi.fn() } }));
 vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({ items: [] }) }));
 vi.mock('../../../../../__capabilities/playback/browser/player/components/SinglePlayer.jsx', () => ({ SinglePlayer: () => <div /> }));
-vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({ default: () => null }));
-vi.mock('../../../../../__app_modules/media/media/browser/net/ws.js', () => ({ subscribeTopic: () => () => {}, parseDeviceTopic: () => null }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({ default: () => null }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/net/ws.js', () => ({ subscribeTopic: () => () => {}, parseDeviceTopic: () => null }));
 
 let now, ledger;
 beforeEach(() => {

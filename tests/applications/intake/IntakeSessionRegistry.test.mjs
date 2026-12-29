@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { IntakeSessionRegistry } from "../../../__app_modules/media/media/server/application/intake/IntakeSessionRegistry.mjs";
-import { IntakeSession } from "../../../__app_modules/media/media/server/domain/intake/entities/IntakeSession.mjs";
+import { IntakeSessionRegistry } from "../../../__app_modules/media/media-library/server/application/intake/IntakeSessionRegistry.mjs";
+import { IntakeSession } from "../../../__app_modules/media/media-library/server/domain/intake/entities/IntakeSession.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 const obs = ({ title = 'Clair de Lune', status = 'playing', positionMs = 0, sampledAt = 1000 } = {}) => ({

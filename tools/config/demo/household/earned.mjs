@@ -39,7 +39,7 @@ async function openPayouts({ dataDir, timeZone, clock, gamesClock }) {
   const userService = new ConfigUserDirectory(configService);
   const loadFitnessConfig = () => configService.getHouseholdAppConfig(householdId, 'fitness');
   const fitness = createFitnessServices({
-    configService, mediaRoot: configService.getMediaDir(), defaultHouseholdId: householdId, haGateway: null, loadFitnessConfig, now: () => clock().getTime(), logger,
+    configService, mediaRoot: configService.getMediaDir(), defaultHouseholdId: householdId, haGateway: null, loadFitnessConfig, now: gamesClock, logger,
   });
   const learners = createSchoolLearnerDirectory({ userService, configService, householdId, logger });
   const measures = await createInstalledWeeklyMeasures({

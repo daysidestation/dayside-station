@@ -5,7 +5,7 @@ import RewardsChest, { CHEST_OPEN_MS } from './RewardsChest.jsx';
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('RewardsChest', () => {
-  it('is icon-only, waits for opening, and ignores repeated taps', () => {
+  it('hides unverified balances, waits for opening and ignores repeated taps', () => {
     vi.useFakeTimers();
     const onOpen = vi.fn();
     render(<RewardsChest name="Alex" onOpen={onOpen} />);

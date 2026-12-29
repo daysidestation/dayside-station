@@ -89,6 +89,7 @@ final class BrowseTree {
             String subtitle = Json.first(Json.str(item, "artist"), Json.str(item, "grandparentTitle"), Json.str(item, "parentTitle"));
             String art = art(backend, Json.str(item, "thumbnail"));
             MediaNode n = null;
+            if ("document".equals(Json.str(item, "mediaType"))) continue;   // read, not heard: a series of magazines, an ebook
             if ("container".equals(Json.str(item, "itemType"))) {
                 n = new MediaNode(MediaId.container(id), title, subtitle, art, true, false);
             } else if (item.optJSONObject("play") != null && !NOT_AUDIO.contains(mediaType(item))) {
@@ -915,6 +916,7 @@ final class BrowseTree {
                 continue;
             }
             if (out.size() >= max) continue;   // only looking for a reference now
+            if ("document".equals(Json.str(item, "mediaType"))) continue;
             if ("container".equals(Json.str(item, "itemType"))) {
                 // The car plays no video (D3): a show or a season is not offered; the phone's search is Lookup's.
                 String videoKind = VideoRows.kindOf(item);

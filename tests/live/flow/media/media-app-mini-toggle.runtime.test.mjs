@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playArrivalHere } from './lib/mediaDriver.mjs';
 
-test.describe('MediaApp — mini player toggle', () => {
+test.describe('LibraryApp — mini player toggle', () => {
   test.beforeEach(async ({ page }) => {
     // Clear localStorage BEFORE any app script runs so a previously
     // persisted paused session does not hydrate into state.
@@ -13,7 +13,7 @@ test.describe('MediaApp — mini player toggle', () => {
 
   // Search and tap the movie (a tap plays at the aim: this device); leaves the handle up.
   async function startPlayback(page) {
-    await page.goto('/media');
+    await page.goto('/library');
     await playArrivalHere(page);
   }
 

@@ -56,3 +56,12 @@ describe('GameTimeForm', () => {
     expect(patch.entitlement).toBeNull();
   });
 });
+
+it('allows clearing the personal price without seeding rates from the example', async () => {
+  const market = { ...MARKET, metered: { ...MARKET.metered, silver_per_15_minutes: { kid: 10, other: 8 } } };
+  api.settings.get.mockResolvedValue(settingsValue(market, { config: market }));
+  page();
+  fireEvent.change(await screen.findByLabelText('Kid'), { target: { value: '' } });
+  expect(screen.getByText(/90–120 minutes/)).toBeTruthy();
+  expect((await previewPatch()).metered.silver_per_15_minutes).toEqual({ other: 8 });
+});

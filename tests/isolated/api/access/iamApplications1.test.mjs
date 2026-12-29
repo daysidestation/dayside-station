@@ -105,14 +105,17 @@ import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '#compo
 
 it('classifies direct links, setup, invitation and development routes from the actual browser', () => {
   const main = readFileSync('frontend/src/main.jsx', 'utf8');
-  const manifest = browserRoutesFromSource(main, 'frontend/src/main.jsx');
   const generated = readFileSync('frontend/src/composition/generated/Routes.jsx', 'utf8');
+  const manifest = browserRoutesFromSource(main, 'frontend/src/main.jsx');
+  expect(manifest.opaque).toEqual([]);
   const { classifications } = inspectBuiltBrowserSurfaces(manifest, createBrowserSurfaceCatalog());
   expect(classifications).toMatchObject({ '/setup': 'setup-only', '/invite/:token': 'public',
+    '/library': 'personal', '/media': 'personal',
     '/instruct': 'instruct', '/school/teacher/*': 'instruct', '/school/teacher-next/*': 'instruct',
     '/admin/*': 'admin', '/budget': 'finance-household', '/finances': 'finance-household',
     '/settings/sessions': 'personal-settings', '/filter-poc': 'development-only', '*': 'unavailable' });
   expect(Object.values(classifications)).not.toContain('unknown');
+  expect(main).toContain("from './composition/generated/Routes.jsx'");
   expect(generated).toContain('path="/admin/*" element={<AuthGate app="admin">');
   expect(generated.match(/<AuthGate app="instruct" scopedOnly/g)).toHaveLength(5);
   expect(generated.match(/<AuthGate app="finance"/g)).toHaveLength(2);

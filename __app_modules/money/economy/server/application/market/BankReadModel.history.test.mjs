@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { historySentence, whatFor } from './BankReadModel.mjs';
+import { makeMarket } from '../../testing/marketTestkit.mjs';
+import { MarketCalendar } from '../../adapters/market/MarketCalendar.mjs';
+import { createWeekTerms } from '../weekTerms.mjs';
+import { BankReadModel, historySentence, whatFor } from './BankReadModel.mjs';
 
 // A child reads these lines on the garage bank. Shapes are the live journal's:
 // migrated payouts carry their old action in `meta.legacy.action`.
@@ -36,5 +39,31 @@ describe('BankReadModel spending paused', () => {
     expect(spendingPaused({ spending_paused: true })).toBe(true);
     expect(spendingPaused({})).toBe(false);
     expect(spendingPaused(null)).toBe(false);
+  });
+});
+
+describe('BankReadModel household week ending', () => {
+  it.each([
+    ['2026-03-07T20:00Z', '2026-03-08T20:00Z', '2026-03-09T06:00Z', '2026-03-08', '2026-03-15'],
+    ['2026-10-31T19:00Z', '2026-11-01T20:00Z', '2026-11-02T07:00Z', '2026-11-01', '2026-11-08'],
+  ])('keeps Saturday %s and Sunday together across a clock change', async (sat, sun, close, end, next) => {
+    const m = makeMarket({ week: { closes: { weekday: 0, hour: 23 } } });
+    const timezone = 'America/Los_Angeles';
+    const calendar = new MarketCalendar({ timezone, getConfig: () => m.ledger.config() });
+    const weeks = createWeekTerms({ calendar: { timezone }, clock: () => new Date(m.clock.now) });
+    const at = Date.parse(close);
+    for (const instant of [Date.parse(sat), Date.parse(sun), at - 1, at, at + 1800000 - 1, at + 1800000]) {
+      m.clock.now = instant;
+      await m.fund('kid1', 'gold', 1);
+    }
+    const read = async approved => {
+      const bank = new BankReadModel({ ...m, calendar, people: { profile: () => null }, intents: { open: () => [] },
+        weekTerms: week => approved ? { week: week ?? weeks.currentWeek(), silverToGold: 0.1 } : null,
+        closeMs: weeks.closeMs });
+      const result = await bank.forPerson('kid1');
+      return result.history.map(row => row.weekEnding).reverse();
+    };
+    expect(await read(false)).toEqual([end, end, end, next, next, next]);
+    expect(await read(true)).toEqual([end, end, end, end, end, next]);
   });
 });

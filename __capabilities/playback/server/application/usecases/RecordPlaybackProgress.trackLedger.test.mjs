@@ -8,7 +8,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { RecordPlaybackProgress } from './RecordPlaybackProgress.mjs';
 import { MediaProgress } from '../../../../content-catalog/server/domain/entities/MediaProgress.mjs';
-import { PlayLedgerRecorder } from '../../../../../__app_modules/media/media/server/application/PlayLedgerRecorder.mjs';
+import { PlayLedgerRecorder } from '../../../../../__app_modules/media/media-library/server/application/PlayLedgerRecorder.mjs';
 
 const plexTrack = {
   id: 'plex:9001', title: 'Test Song', type: null,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text } from '@mantine/core';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { plays, rowAction } from './reviewScope.js';
 import { timecode } from './ReviewList.jsx';
 import { Button } from '../../../lib/ui/Button.jsx';

@@ -50,8 +50,6 @@
   // Right-sized placeholder matching the ring + total footprint, so the
   // headline doesn't reflow when the real total hydrates in.
   &__house-rings--skel { width: 5rem; height: 1.4rem; border-radius: 5px; background: #2a2f38; }
-  // The Gems chip is the area legend (a gem in each area's colour, and its
-  // name) and the way into the Rewards Board.
   &__gems-chip {
     display: inline-flex;
     align-items: center;
@@ -68,7 +66,6 @@
     cursor: pointer;
   }
 
-  &__legend { display: inline-flex; align-items: center; gap: 0.2rem; white-space: nowrap; }
 
   // In the headline line: one line, cut short rather than wrapped, so the headline never grows.
   &__zero { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a9a9ae; font-size: 1.1rem; font-weight: 400; }
@@ -209,12 +206,7 @@
   &__rail.is-placeholder { cursor: default; }
   &__weekseg { width: 100%; display: block; }
 
-  // The foot of the card: silver, then one plain gem per area with gems held
-  // this week. A button (it opens the Rewards Board) as wide as the card. Every
-  // token is its picture over its count (the coin over the bank's silver, a gem
-  // over its number), the pictures one size and the counts one size, so every
-  // count sits on one line. The coin and three areas fit one line of the
-  // narrowest column at full size; the rare overflow wraps rather than shrinks.
+  // The full card width remains a touch target for Silver.
   &__rail {
     justify-self: stretch;
     align-self: stretch;
@@ -233,12 +225,12 @@
     color: inherit;
     font-family: inherit;
     cursor: pointer;
-    // The coin and every gem share one size; both counts share one size.
+    justify-content: center;
     --momentum-icon: clamp(26px, calc(var(--col) * 0.2), 40px);
     --momentum-count: clamp(20px, calc(var(--col) * 0.14), 28px);
   }
   &__rail:active, &__gems-chip:active { background: rgba(255, 255, 255, 0.12); }
-  &__silver, &__chip {
+  &__silver {
     flex: none;
     display: inline-flex;
     flex-direction: column;
@@ -249,6 +241,15 @@
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
-  &__coin, &__gem { width: var(--momentum-icon); height: var(--momentum-icon); flex: none; display: block; }
+  &__coin { width: var(--momentum-icon); height: var(--momentum-icon); flex: none; display: block; }
   &__count { margin-top: 2px; }
+}
+
+.fitness-competition {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: auto;
+  background: #0e141a;
+  overscroll-behavior: contain;
 }

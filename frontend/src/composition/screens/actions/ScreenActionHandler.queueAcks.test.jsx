@@ -13,7 +13,7 @@ import { SessionSourceProvider } from '../../../../../__capabilities/playback/br
 import { __resetPlayerQueueOpRegistryForTests } from '../../../../../__capabilities/playback/browser/player/lib/queueOpRegistry.js';
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
 
-vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({ default: () => <div data-testid="menu-stack" /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({ default: () => <div data-testid="menu-stack" /> }));
 vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({
   default: React.forwardRef(function MockPlayer(_props, ref) { return <div ref={ref} data-testid="player">Player</div>; }),
 }));

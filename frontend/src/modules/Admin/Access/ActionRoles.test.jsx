@@ -596,13 +596,17 @@ it('describes the actions in the policy count separately from older grants and p
   expect(gives.queryByText('Named directly')).toBeNull();
   expect(gives.getByText('*', { selector: '.access-through__value .access__id' })).toBeTruthy();
   expect(gives.getByText(/a person’s own records/)).toBeTruthy();
-  expect(gives.getByText(/Not declared by any contract now/).textContent).toContain('archive.read');
-  expect(gives.getByText(/Not declared by any contract now/).textContent).toContain('archive.write');
+  expect(gives.getByText(/Not in the action list/).textContent).toContain('archive.read');
+  expect(gives.getByText(/Not in the action list/).textContent).toContain('archive.write');
   expect(gives.getByText('A role alone isn’t enough. Each action can have other requirements.')).toBeTruthy();
   expect(gives.getByRole('link', { name: 'nfc.tags.map' })).toBeTruthy();
   expect(gives.getByRole('link', { name: 'nfc.tags.read' })).toBeTruthy();
   const extra = gives.getByRole('link', { name: 'nfc.tags.remove' });
   expect(extra.closest('p').textContent).toContain('Separate grants outside this role’s definition');
+  // The action list below has the same groups: this answer to why waits folded.
+  const why = gives.getByText('Why this role gives each action').closest('details');
+  expect(why.open).toBe(false);
+  expect(why.contains(extra)).toBe(true);
   expect(new URL(extra.href).searchParams.get('permission')).toBe('nfc.tags.remove');
   expect(screen.getAllByText(/^built in$/i)).toHaveLength(1);
   expect(screen.getByText(/Nothing is stored for it/)).toBeTruthy();
@@ -1496,6 +1500,21 @@ it('copies an inherited role and its own limits without changing its source or c
   await review();
   expect(sent('preview')[0].candidate).toEqual({ kind: 'saveRole', householdId: 'home',
     role: { name: 'Another reader', id: 'another-reader', parents: ['reader'], direct: [], patterns: [], content: { maxRating: 'PG-13' } } });
+});
+
+it('opens the copy on the first Duplicate right after a save, and still opens the copy once it is published', async () => {
+  const publish = async () => {
+    fireEvent.click(within(await review()).getByRole('button', { name: 'Publish' }));
+  };
+  open('/role/tutor?edit=1');
+  await changeName('Reading tutor');
+  await publish();
+  expect(await screen.findByText(/Published as revision 5/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Duplicate' }));
+  expect((await name()).value).toBe('Reading tutor copy');
+  await changeName('Second tutor');
+  await publish();
+  expect(await screen.findByRole('heading', { name: 'Second tutor' })).toBeTruthy();
 });
 
 it('reviews retirement only for a role without holders', async () => {

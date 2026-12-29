@@ -13,26 +13,46 @@ const GAPS = '_gaps.json';
 // Below the public tree's limit for a text file, with room for the next few routes.
 const FILE_BYTES = 80 * 1024;
 
-function assemble(files) {
+const optionalArrays = ['effects', 'defaultRoles', 'sharedWith', 'browserEntryOwners'];
+function validPermission(row) {
+  return typeof row?.id === 'string' && Array.isArray(row.operations)
+    && optionalArrays.every(field => row[field] === undefined || Array.isArray(row[field]));
+}
+
+function validGap(row) {
+  return Array.isArray(row?.key) && Number.isSafeInteger(row.count) && row.count > 0;
+}
+
+function assemble(names, read, historical = false) {
   const baseline = { gaps: [], permissions: [] };
-  for (const [name, text] of files) {
-    const entries = JSON.parse(text);
-    if (name === GAPS) baseline.gaps = entries;
-    else baseline.permissions.push(...entries);
+  for (const name of names) {
+    try {
+      const entries = JSON.parse(read(name));
+      if (!Array.isArray(entries) || !entries.every(name === GAPS ? validGap : validPermission)) {
+        throw new Error('Invalid reviewed baseline file');
+      }
+      if (name === GAPS) baseline.gaps = entries;
+      else baseline.permissions.push(...entries);
+    } catch (error) {
+      if (!historical) throw error;
+      // Retain other files, especially an independently readable gap allowance.
+      baseline.incomplete = true;
+    }
   }
   return baseline;
 }
 
 export function readBaseline(directory = root) {
-  return assemble(readdirSync(directory).filter(name => name.endsWith('.json')).sort()
-    .map(name => [name, readFileSync(join(directory, name), 'utf8')]));
+  const names = readdirSync(directory).filter(name => name.endsWith('.json')).sort();
+  return assemble(names, name => readFileSync(join(directory, name), 'utf8'));
 }
 
 /** The baseline as committed at `ref`, or null when that commit has none in this form. */
-export function readBaselineAt(ref) {
+export function readBaselineAt(ref, { historical = false } = {}) {
   const git = args => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const paths = git(['ls-tree', '--name-only', ref, '--', BASELINE_DIR + '/']).split('\n').filter(path => path.endsWith('.json'));
-  return paths.length ? assemble(paths.map(path => [path.slice(BASELINE_DIR.length + 1), git(['show', `${ref}:${path}`])])) : null;
+  const names = git(['ls-tree', '--name-only', ref, '--', BASELINE_DIR + '/']).split('\n')
+    .filter(path => path.endsWith('.json')).map(path => path.slice(BASELINE_DIR.length + 1));
+  return names.length ? assemble(names, name => git(['show', `${ref}:${BASELINE_DIR}/${name}`]), historical) : null;
 }
 
 const lines = (rows, indent) => rows.length ? '[\n' + rows.map(row => indent + '  ' + row).join(',\n') + '\n' + indent + ']' : '[]';

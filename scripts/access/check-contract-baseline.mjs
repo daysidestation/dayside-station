@@ -1,66 +1,34 @@
 #!/usr/bin/env node
 // Check the pushed Git objects, even when HEAD or the uncommitted files differ.
 // The installed checker still owns registration, dispatch and coverage checks.
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import yaml from 'js-yaml';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { attachPermissionOperations, matchingAction, permissionRecord } from '#composition/access/contractCatalog.mjs';
-import { expandContractManifest } from '#composition/access/contractManifest.mjs';
-import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
-import { BASELINE_DIR, readBaselineAt } from './contract-baseline.mjs';
-import { checkReviewedBaseline } from './check-api-contracts.mjs';
-
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-const tree = ref => git('rev-parse', '--verify', '--end-of-options', ref + '^{tree}').trim();
+import { BASELINE_DIR } from './contract-baseline.mjs';
+import { baselineAt, checkImportResolution, contractTree, declarationsAt, previousContractsAt, tree, verifyInputs } from './contract-tree.mjs';
+import { checkReviewedBaseline, historicalRoleWarning } from './check-api-contracts.mjs';
+import { browserInputs, checkBrowserRoutes } from './check-browser-routes.mjs';
 
 // Never execute code from another ref. If our local schema or authority rules
 // differ, the same declaration could silently resolve to a different permission.
 function checkContractInputs(ref) {
+  checkImportResolution(ref);
   const inputs = [
+    'scripts/access/check-contract-baseline.mjs',
     '__backend/src/3_applications/auth/ActionCatalog.mjs',
     '__backend/src/5_composition/access/apiContract.schema.json',
     '__backend/src/5_composition/access/contractManifest.mjs',
     '__backend/src/5_composition/access/registeredDispatch.mjs',
     '__backend/src/5_composition/access/browserEntryContract.mjs',
+    '__backend/src/5_composition/access/contractCatalog.mjs',
+    '__capabilities/iam/server/domain/roleGrants.mjs',
+    'scripts/access/check-api-contracts.mjs',
+    'scripts/access/contract-baseline.mjs',
+    'scripts/access/contract-tree.mjs',
+    ...browserInputs,
   ];
-  // Older revisions predate the shared comparison. They can still be
-  // replayed against the current checker to diagnose a historical failure.
-  const checker = 'scripts/access/check-contract-baseline.mjs';
-  if (git('ls-tree', '--name-only', ref, '--', checker).trim()) {
-    inputs.push(checker, 'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-baseline.mjs',
-      '__backend/src/5_composition/access/contractCatalog.mjs', '__capabilities/iam/server/domain/roleGrants.mjs');
-  }
-  // core.hooksPath may point to another checkout. Compare with that copy.
-  if (inputs.some(path => git('show', ref + ':' + path) !== readFileSync(new URL('../../' + path, import.meta.url), 'utf8'))) {
-    throw new Error('Local contract inputs differ from the pushed tree. Run this check in a clean checkout of the pushed revision.');
-  }
-}
-
-function baselineAt(ref) {
-  try { return readBaselineAt(ref); }
-  catch { throw new Error('Cannot read reviewed permission baseline at ' + ref.slice(0, 10)); }
-}
-
-function declarationsAt(ref) {
-  const paths = git('ls-tree', '-r', '-z', '--name-only', ref).split('\0').filter(name => name.endsWith('/api.contract.yml'));
-  if (!paths.length) throw new Error('No contract files found in the pushed tree');
-  return paths.map(path => {
-    const owner = path.slice(0, -'/api.contract.yml'.length);
-    if (!isContractOwnerPath(owner)) throw new Error('Invalid contract owner path');
-    const source = git('show', ref + ':' + path);
-    let manifest;
-    try { manifest = yaml.load(source); }
-    catch (error) {
-      const location = error.mark ? ':' + (error.mark.line + 1) + ':' + (error.mark.column + 1) : '';
-      throw new Error('Invalid YAML in ' + path + location);
-    }
-    if (manifest?.owner !== owner) throw new Error('Wrong owner in ' + path);
-    const { declaration, errors } = expandContractManifest(manifest);
-    if (!declaration) throw new Error(path + ': ' + errors.slice(0, 3).join(', '));
-    return declaration;
-  });
+  verifyInputs(ref, inputs);
 }
 
 function declaredPermissions(declarations) {
@@ -75,22 +43,37 @@ function declaredPermissions(declarations) {
   for (const { owner, operations } of declarations) for (const operation of operations) {
     attachPermissionOperations(permissions, { ...operation, owner }, operation.registeredDispatch?.conditionalPolicy, invalid);
   }
-  return [...permissions.values()].map(permission => {
+  const actions = [];
+  const records = [...permissions.values()].map(permission => {
     const action = matchingAction(catalog, permission);
     if (!action) throw new Error('Conflicting action constraints for ' + permission.id);
+    actions.push(action);
     return permissionRecord(permission, action.authority);
   });
+  return { catalog, permissions, records, actions };
 }
 
-try {
-  const { values } = parseArgs({ options: { ref: { type: 'string', default: 'HEAD' }, base: { type: 'string' } } });
+export function checkPushedBaseline(values) {
   const tip = tree(values.ref);
   checkContractInputs(tip);
   const baseline = baselineAt(tip);
   if (!baseline) throw new Error('Missing ' + BASELINE_DIR + ' at ' + values.ref);
-  const previousBaseline = values.base && !/^0+$/.test(values.base) ? baselineAt(tree(values.base)) ?? baseline : baseline;
-  const permissions = declaredPermissions(declarationsAt(tip));
-  const { issues } = checkReviewedBaseline({ permissions, baseline, previousBaseline });
+  const { paths, read } = contractTree(tip);
+  const declarations = declarationsAt(paths, read);
+  const { catalog, permissions, records, actions } = declaredPermissions(declarations);
+  checkBrowserRoutes(paths, read, declarations, catalog, permissions);
+  const previous = values.base && !/^0+$/.test(values.base)
+    ? previousContractsAt(values.base) : { previousActions: null };
+  const review = checkReviewedBaseline({ permissions: records, actions, baseline, ...previous });
+  return { ...review, count: records.length };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) try {
+  const { values } = parseArgs({ options: { ref: { type: 'string', default: 'HEAD' }, base: { type: 'string' } } });
+  const { issues, count, roleComparisonUnavailable, reviewRequired } = checkPushedBaseline(values);
+  if (roleComparisonUnavailable) {
+    console.error('pre-push: ' + historicalRoleWarning + ' reviewRequired=' + reviewRequired);
+  }
   if (issues.length) {
     for (const { code, action } of issues) {
       const location = code === 'baseline-expanded' ? ' in ' + BASELINE_DIR + '/_gaps.json' : '';
@@ -99,7 +82,7 @@ try {
     console.error('Review the API contract changes and commit the matching baseline. See __docs/runbooks/api-contract-playbook.md.');
     process.exitCode = 1;
   } else {
-    console.log(`pre-push: reviewed permission baseline passed (${permissions.length} permissions at ${values.ref.slice(0, 10)})`);
+    console.log(`pre-push: reviewed permission baseline passed (${count} permissions at ${values.ref.slice(0, 10)})`);
   }
 } catch (error) {
   console.error('pre-push: cannot check the reviewed permission baseline: ' + error.message);

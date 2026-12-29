@@ -139,3 +139,22 @@ describe('EconomyAdminReadModel: rollout', () => {
     expect(t.read.rollout().steps.find((s) => s.id === 'ledger_journal').done).toBe(true);
   });
 });
+
+it('averages four completed weeks including zero, ignoring reversed, older and current earnings', async () => {
+  const { weeklySilverMeans } = await import('./EconomyAdminReadModel.mjs');
+  const payout = (week, delta) => ({ type: 'payout', id: week, meta: { legacy: { ref: 'earn:kid:rule:' + week + ':early' } },
+    lines: [{ account: 'acct:kid:wallet:silver', delta }] });
+  const means = weeklySilverMeans([payout('2026-11-23', 500), payout('2026-11-30', 80), payout('2026-12-07', 40),
+    payout('2026-12-21', 100), payout('2026-12-28', 600), { type: 'reversal', links: { reverses: '2026-12-21' } }], '2026-12-30');
+  expect(means.get('kid')).toBe(30);
+});
+
+it('uses the study day before Monday rollover for the four-week window', async () => {
+  const t = setup({ ports: { studyDayFor: () => '2026-12-27', ledgerStore: () => 'journal',
+    calendar: { at: () => ({ date: '2026-12-28' }) },
+    bank: { parentOverview: async () => ({ roster: [{ person: 'kid' }] }) } } });
+  const ref = 'earn:kid:rule:2026-12-21:early';
+  await t.ledger.post({ type: 'payout', ref, meta: { legacy: { ref } }, authorizedBy: { kind: 'system', job: 'test' },
+    lines: [{ account: houseId('mint', 'silver'), delta: -40 }, { account: walletId('kid', 'silver'), delta: 40, tranche: 'earned' }] });
+  expect((await t.read.overview()).roster[0].weeklySilver).toBe(0);
+});

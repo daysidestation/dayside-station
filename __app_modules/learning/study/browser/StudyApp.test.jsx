@@ -36,7 +36,7 @@ import { watchlistPath, studyGroups, audioFor, readingFor } from './schedule.js'
 
 const playNow = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api.mjs', async orig => ({ ...await orig(), DaysideAPI: vi.fn() }));
-vi.mock('../../../media/media/browser/embedded.mjs', () => ({
+vi.mock('../../../media/media-library/browser/embedded.mjs', () => ({
   MediaPlaybackProvider: ({ children }) => children,
   useSessionController: () => ({ queue: { playNow } }),
   usePlayerHost: vi.fn(),

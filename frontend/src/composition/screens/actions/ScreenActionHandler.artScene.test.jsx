@@ -8,7 +8,7 @@ import { ScreenOverlayProvider } from '../../../../../__capabilities/screen-host
 import { ScreenSceneProvider, useScreenScene } from '../../../../../__capabilities/screen-host/browser/providers.mjs';
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
 
-vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({ default: () => null }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({ default: () => null }));
 vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({
   default: React.forwardRef(function MockPlayer(_props, ref) { return <div ref={ref} />; }),
 }));

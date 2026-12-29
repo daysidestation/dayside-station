@@ -57,7 +57,7 @@ async function newDevice(browser, viewport, name) {
   }, [name]);
   const page = await context.newPage();
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await page.goto('/media', { waitUntil: 'domcontentloaded' });
+    await page.goto('/library', { waitUntil: 'domcontentloaded' });
     if (await page.getByTestId('media-shell').waitFor({ state: 'visible', timeout: 40000 }).then(() => true, () => false)) break;
   }
   // A row only opens the info view and the destination never expires: begin with This

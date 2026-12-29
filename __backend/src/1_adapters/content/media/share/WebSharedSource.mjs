@@ -6,7 +6,7 @@
  *
  * Reference: __docs/reference/core/share.md
  */
-import { ISharedMediaSource } from "../../../../../../__app_modules/media/media/server/application/share/ports/ISharedMediaSource.mjs";
+import { ISharedMediaSource } from "../../../../../../__app_modules/media/media-library/server/application/share/ports/ISharedMediaSource.mjs";
 import { webMediaAddress, webMediaId } from '../../../../../../__capabilities/playback/server/domain/webMediaId.mjs';
 import { ANY_PUBLIC_HOST } from './ShareImageRelay.mjs';
 

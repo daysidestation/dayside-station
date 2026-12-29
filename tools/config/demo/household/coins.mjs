@@ -75,7 +75,13 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
       store: new YamlEarnRulesStore({ configService: { getHouseholdPath: householdPath }, logger: noLogger }),
       clock: () => new Date(localToIso(`${shiftDate(today, -HISTORY_DAYS)} 09:00:00`, timeZone)), logger: noLogger,
     });
-    if ((await rules.get()).revision === 0) await rules.replace({ doc: { currency: 'silver', rules: STORE.earning_rules, users: {} }, actorId: parents[0] });
+    // Gems and pearls start on the Monday the demo's history starts in, not on the app's own first week.
+    const weekday = new Date(`${window.startDay}T00:00:00Z`).getUTCDay();
+    const awardsFrom = shiftDate(window.startDay, -((weekday + 6) % 7));
+    const dated = STORE.earning_rules.map((rule) => (rule.award ? { ...rule, effective: { from: awardsFrom } } : rule));
+    if ((await rules.get()).revision === 0) {
+      await rules.replace({ doc: { currency: 'silver', awardsFrom, weeklyGoldFrom: null, gemLimits: [], rules: dated, users: {} }, actorId: parents[0] });
+    }
   }
   const instant = clock ?? new Date(localToIso(window.until, timeZone));
   const since = window.first ? window.startDay : wallClock(new Date(store.readJournal()[0]?.at ?? instant), timeZone).slice(0, 10);

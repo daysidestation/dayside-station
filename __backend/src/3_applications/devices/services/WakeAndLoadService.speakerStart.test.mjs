@@ -14,9 +14,9 @@ import { WakeAndLoadService } from './WakeAndLoadService.mjs';
 import { HubSpeakerLoad, CONFIRM_TIMEOUT_MS, LINK_CEILING_MS } from './HubSpeakerLoad.mjs';
 import { DeviceStartStatusService } from './DeviceStartStatusService.mjs';
 import { EventBusDeviceTransportGateway } from '../../../1_adapters/devices/EventBusDeviceTransportGateway.mjs';
-import { HubFleetBridge, QUEUE_REFRESH_MS } from '../../../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs';
-import { EventBusHubFleetRealtimeAdapter } from '../../../../../__app_modules/media/media/server/adapters/playback-hub/EventBusHubFleetRealtimeAdapter.mjs';
-import { SlotStatus } from '../../../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotStatus.mjs';
+import { HubFleetBridge, QUEUE_REFRESH_MS } from '../../../../../__app_modules/media/media-library/server/application/playback-hub/runtime/HubFleetBridge.mjs';
+import { EventBusHubFleetRealtimeAdapter } from '../../../../../__app_modules/media/media-library/server/adapters/playback-hub/EventBusHubFleetRealtimeAdapter.mjs';
+import { SlotStatus } from '../../../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/SlotStatus.mjs';
 
 const DEVICE_ID = 'speaker-test';
 const logger = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });

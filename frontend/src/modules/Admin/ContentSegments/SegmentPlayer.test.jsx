@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 
 const seen = [];
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: (props) => { seen.push(props); return <div data-testid="player" />; } }));
-const { previewStore } = await import('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: (props) => { seen.push(props); return <div data-testid="player" />; } }));
+const { previewStore } = await import('../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs');
 const { SegmentPlayer } = await import('./SegmentPlayer.jsx');
 const { REVIEW_QUALITY } = await import('../ContentFilter/ReviewPlayer.jsx');
 

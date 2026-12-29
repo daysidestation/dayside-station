@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { EffectMenu } from './EffectMenu.jsx';
 import { ActionIcon, Checkbox, Group, Popover, Select, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core';
 import { IconHelp } from '@tabler/icons-react';
-import { effectChip } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { effectChip } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { DEFAULT_SCOPE, ORDER_SCOPES, plays, scopeRows, tvFlagged } from './reviewScope.js';
 import { useScreenNames } from './useScreenNames.js';
 import { ChannelIcon, EffectIcon, LEGEND, RefiningIcon, StatusIcon, TimingIcon, timingState } from './partVisuals.jsx';

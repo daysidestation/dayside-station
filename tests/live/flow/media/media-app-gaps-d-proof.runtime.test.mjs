@@ -260,7 +260,7 @@ test('[RELY.4a/AC3] Start fresh is truly irreversible: it asks first, cancelling
       localStorage.setItem('media-app.session', JSON.stringify(seed));
     } catch { /* storage unavailable */ }
   }, session);
-  await page.goto('/media', { waitUntil: 'domcontentloaded' });
+  await page.goto('/library', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Arrival', { timeout: 40000 });
   const undoOffers = () => page.locator('[data-testid="item-action-undo"], [data-testid*="undo" i]').count()
     .then(async (n) => n + await page.getByRole('button', { name: /undo/i }).count());

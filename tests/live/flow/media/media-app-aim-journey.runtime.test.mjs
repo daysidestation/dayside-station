@@ -25,7 +25,7 @@ test('[PLACE.2a/AC2][PLACE.2a/AC3][PLACE.2a/AC5] remembered aim is sticky: still
     await route.continue();
   });
   await page.clock.install();
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
   await page.getByTestId('media-search-launcher').click();
   const searchMode = page.getByTestId('search-mode');
@@ -64,7 +64,7 @@ test('[PLACE.2a/AC5] a closed app restores a remote aim, and still does after mo
   });
   await context.clock.install({ time: startedAt });
   await context.clock.setFixedTime(startedAt);
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
   await page.getByTestId('media-search-launcher').click();
   const searchMode = page.getByTestId('search-mode');
@@ -76,7 +76,7 @@ test('[PLACE.2a/AC5] a closed app restores a remote aim, and still does after mo
 
   const beforeExpiry = await context.newPage();
   await context.clock.setFixedTime(beforeExpiryAt);
-  await beforeExpiry.goto('/media');
+  await beforeExpiry.goto('/library');
   const beforeExpiryFirstLayout = await readClockAndAim(beforeExpiry);
   expect(beforeExpiryFirstLayout).toMatchObject({ now: beforeExpiryAt.getTime(), aim: { targetIds: [receiverTargetId] } });
   await expect(beforeExpiry.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
@@ -94,7 +94,7 @@ test('[PLACE.2a/AC5] a closed app restores a remote aim, and still does after mo
   const afterExpiry = await context.newPage();
   const afterExpiryAt = new Date(beforeExpiryAt.getTime() + (2 * 60 * 60 * 1000) + 1);
   await context.clock.setFixedTime(afterExpiryAt);
-  await afterExpiry.goto('/media');
+  await afterExpiry.goto('/library');
   await expect(afterExpiry.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
   await afterExpiry.getByTestId('media-search-launcher').click();
   await expect(chipIn(afterExpiry.getByTestId('search-mode'))).toContainText('Acceptance receiver');
@@ -120,7 +120,7 @@ test('[PLACE.2b/AC1][PLACE.2b/AC2] phone switches receiver aim back to this devi
     }
     await route.continue();
   });
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
   await page.getByTestId('media-search-launcher').click();
   const searchMode = page.getByTestId('search-mode');
@@ -151,7 +151,7 @@ for (const [device, viewport] of [
       }
       await route.continue();
     });
-    await page.goto('/media');
+    await page.goto('/library');
     const search = page.getByRole('textbox', { name: 'Search media…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('tuttle twins');
@@ -180,7 +180,7 @@ test('[PLACE.2b/AC3] Start fresh defaults to returning the aim to This device wi
     }
     await route.continue();
   });
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
   await page.getByTestId('media-search-launcher').click();
   const searchMode = page.getByTestId('search-mode');

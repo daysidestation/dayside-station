@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDeviceRouter } from './device.mjs';
 import { DeviceSessionApiService } from '#apps/devices/services/DeviceSessionApiService.mjs';
 import { RoutingSessionControl } from '#apps/devices/services/RoutingSessionControl.mjs';
-import { HubSessionControl } from '../../../../../__app_modules/media/media/server/application/playback-hub/HubSessionControl.mjs';
+import { HubSessionControl } from '../../../../../__app_modules/media/media-library/server/application/playback-hub/HubSessionControl.mjs';
 
 const quiet = { info() {}, warn() {}, debug() {}, error() {} };
 const appWith = (sessionService) => {

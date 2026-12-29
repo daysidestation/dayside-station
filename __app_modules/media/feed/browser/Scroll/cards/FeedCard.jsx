@@ -7,7 +7,7 @@ import { feedLog } from "../feedLog.js";
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { Skeleton } from '@/lib/ui';
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
-import { CastButton, usePlayerHost } from '../../../../media/browser/embedded.mjs';
+import { CastButton, usePlayerHost } from '../../../../media-library/browser/embedded.mjs';
 import { feedMedia } from '../../players/feedMedia.js';
 import { useFeedPlayer } from "../../players/FeedPlayerContext.jsx";
 import { Button } from '@/lib/ui/Button.jsx';

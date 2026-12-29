@@ -29,7 +29,7 @@ test('adding a search result and resizing keeps the original audio playing in qu
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?play=plex:42');
+  await page.goto('/library?play=plex:42');
   const audio = page.locator('audio[src*="fixture-audio"]');
   await expect.poll(() => audio.evaluate(el => el.currentTime)).toBeGreaterThan(0);
   const original = await audio.elementHandle();

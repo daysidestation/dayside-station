@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Search in the Media App is catalog-wide by default, but a user can narrow it
+Search in the Library app is catalog-wide by default, but a user can narrow it
 to a **scope** — a named slice of the catalog ("Movies", "Music", "Books") —
 directly from the search affordance. Scopes are household configuration, not
 code: adding or reshaping them is a config edit.
@@ -38,11 +38,13 @@ The `params` string is appended directly to the streaming search endpoint URL
 
 | Param | Description | Example |
 |-------|-------------|---------|
-| `source` | Content source adapter name | `plex`, `immich`, `abs`, `singalong`, `youtube` |
-| `mediaType` | Media type filter | `video`, `audio`, `image` |
+| `source` | Content source adapter name | `plex`, `immich`, `abs`, `komga`, `singalong`, `youtube` |
+| `mediaType` | Media type filter | `video`, `audio`, `image`; `ebook` with `source=abs` |
 | `capability` | Content capability | `playable`, `displayable`, `readable` |
 | `take` | Max results | `50` |
 | `plex.libraryId` | Plex library section ID(s), comma-separated | `6,12` |
+| `abs.libraryId` | Audiobookshelf library ID(s), comma-separated | |
+| `komga.libraryId` | Komga library ID(s), comma-separated: one scope for magazines, one for comics | |
 
 ## Plex Library IDs
 

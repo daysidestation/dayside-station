@@ -135,7 +135,11 @@ export async function currentSharedScreen(req, operations) {
   if (!unchanged()) return false;
   try {
     const allowed = await admission.shared();
-    return unchanged() && allowed.some(row => operations.includes(row.operation));
+    if (!unchanged()) return false;
+    const matches = allowed.filter(row => operations.includes(row.operation));
+    if (!matches.length) return false;
+    req.screenAccess = { operations: matches, revision: admission.version };
+    return true;
   } catch { return false; }
 }
 
@@ -228,7 +232,7 @@ export function roomAccess({ sharedScreen, activitySeats, registry, scopedAuth, 
           return latest.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
             && g.effect !== 'deny' && g.resource.type === type && g.resource.id === target);
         };
-        stationRequests.set(req, { screen, action, method: req.method, url: req.originalUrl, householdId,
+        stationRequests.set(req, { screen, version, action, method: req.method, url: req.originalUrl, householdId,
           current: verifyContentTrim || shared ? null : current, shared, verifyActivity, verifyContentTrim, target: req.baseUrl + req.url });
       }
       admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));

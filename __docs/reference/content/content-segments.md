@@ -147,7 +147,7 @@ most 450 s per request.
 |---|---|
 | Model and validation | `shared/contracts/content-segments/editModel.mjs`, `__capabilities/content-catalog/server/domain/services/segmentEdit.mjs` |
 | Writer | `__capabilities/content-catalog/server/adapters/persistence/` (`YamlSurroundSegmentWriter.mjs`, `segmentFileEdit.mjs`, `yamlCstEdit.mjs`) |
-| Peaks | `__app_modules/media/media/server/adapters/segments/PlexRecordingPeaks.mjs` |
+| Peaks | `__app_modules/media/media-library/server/adapters/segments/PlexRecordingPeaks.mjs` |
 | Router | `__capabilities/content-catalog/server/api/admin/contentSegments.mjs` |
 | Page | `frontend/src/modules/Admin/ContentSegments/` |
 | Shared with Content filter | `frontend/src/modules/Admin/shared/media/` (RangeEditor, Waveform, Playhead, marks, PeaksContext) |

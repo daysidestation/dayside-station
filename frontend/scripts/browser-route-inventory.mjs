@@ -39,6 +39,7 @@ function booleanProp(props, name) {
 
 function entryRender(element, bindings) {
   if (element?.type === 'CallExpression' && element.callee.name === 'developmentRoute') {
+    if (!bindings.get(element)?.developmentRoute) return null;
     const child = entryRender(element.arguments[0], bindings);
     return child && 'developmentRoute:' + child;
   }
@@ -46,8 +47,10 @@ function entryRender(element, bindings) {
   const opening = element.openingElement;
   const name = opening.name.type === 'JSXIdentifier' ? opening.name.name
     : opening.name.type === 'JSXMemberExpression' ? opening.name.object.name + '.' + opening.name.property.name : null;
+  const binding = bindings.get(opening);
+  if (!binding?.reviewed || (name === 'React.Suspense' && !binding.react)) return null;
   if (name === 'AuthGate') {
-    if (!bindings.get(opening)?.authGate) return null;
+    if (!binding.authGate) return null;
     const props = attributes(opening);
     if (!props || [...props.keys()].some(key => !['app', 'scopedOnly', 'LegacyBoundary'].includes(key))) return null;
     const app = literal(props.get('app'));
@@ -55,7 +58,7 @@ function entryRender(element, bindings) {
     const boundary = props.get('LegacyBoundary')?.expression;
     const legacy = !props.has('LegacyBoundary') ? 'default'
       : boundary?.type === 'MemberExpression' && !boundary.computed && boundary.object.name === 'React'
-        && boundary.property.name === 'Fragment' && bindings.get(opening)?.react ? 'React.Fragment' : null;
+        && boundary.property.name === 'Fragment' && binding.react ? 'React.Fragment' : null;
     const children = element.children.filter(child => child.type !== 'JSXText' || child.value.trim());
     const child = children.length === 1 ? entryRender(children[0], bindings) : null;
     return app && scopedOnly !== null && legacy && child
@@ -63,7 +66,8 @@ function entryRender(element, bindings) {
   }
   // RouteActivity reports which app is open and renders its children. It is not
   // an access boundary, so the entry is whatever it wraps.
-  if (name === 'RouteActivity' && bindings.get(opening)?.routeActivity) {
+  if (name === 'RouteActivity') {
+    if (!binding.routeActivity) return null;
     const props = attributes(opening);
     const children = element.children.filter(child => child.type !== 'JSXText' || child.value.trim());
     return props?.size === 1 && literal(props.get('appId')) && children.length === 1 ? entryRender(children[0], bindings) : null;
@@ -73,7 +77,9 @@ function entryRender(element, bindings) {
 
 function routeOf(node, bindings) {
   const opening = node.type === 'JSXElement' ? node.openingElement : null;
-  if (opening?.name?.name !== 'Route') return null;
+  const route = bindings.get(opening)?.route;
+  if (!route) return null;
+  if (route === 'unsupported') return { unresolved: true };
   const props = attributes(opening);
   if (!props || [...props.keys()].some(key => !['key', 'path', 'element', 'index'].includes(key))) return { unresolved: true };
   if (!props.has('path')) return null;
@@ -86,6 +92,9 @@ function routeOf(node, bindings) {
 const setupModule = fileURLToPath(new URL('../src/modules/Auth/PublicAuthContext.jsx', import.meta.url));
 const authGateModule = fileURLToPath(new URL('../src/modules/Auth/AuthGate.jsx', import.meta.url));
 const activityModule = fileURLToPath(new URL('../../__capabilities/screen-host/browser/publishers.mjs', import.meta.url));
+const phoneModule = fileURLToPath(new URL('../src/modules/Auth/PhoneServiceAuth.jsx', import.meta.url));
+const socketModule = fileURLToPath(new URL('../src/contexts/WebSocketContext.jsx', import.meta.url));
+const redirectsModule = fileURLToPath(new URL('../src/routeRedirects.jsx', import.meta.url));
 
 function imported(path, name, sourceFile, expected, sourceLiteral, importedName = null) {
   const binding = path.scope.getBinding(name)?.path;
@@ -93,6 +102,95 @@ function imported(path, name, sourceFile, expected, sourceLiteral, importedName 
   const correctSource = sourceFile && expected ? typeof source === 'string' && resolve(dirname(sourceFile), source) === expected : source === sourceLiteral;
   return correctSource && (importedName === null ? binding?.isImportDefaultSpecifier()
     : binding?.isImportSpecifier() && binding.node.imported.name === importedName);
+}
+
+function routerModule(binding) {
+  return ['react-router-dom', 'react-router'].includes(binding?.parent?.source?.value);
+}
+
+function aliasesRoute(binding, seen = new Set()) {
+  if (!binding || seen.has(binding)) return false;
+  if (binding.isImportSpecifier()) {
+    return routerModule(binding) && (binding.node.imported.name ?? binding.node.imported.value) === 'Route';
+  }
+  if (!binding.isVariableDeclarator() || !binding.get('id').isIdentifier()) return false;
+  seen.add(binding);
+  const init = binding.node.init;
+  if (init?.type === 'Identifier') return aliasesRoute(binding.scope.getBinding(init.name)?.path, seen);
+  return init?.type === 'MemberExpression' && init.object.type === 'Identifier'
+    && (init.computed ? literal(init.property) : init.property.name) === 'Route'
+    && routerModule(binding.scope.getBinding(init.object.name)?.path);
+}
+
+function routerBinding(path) {
+  const tag = path.node.name;
+  const name = tag.type === 'JSXIdentifier' ? tag.name : tag.object?.name;
+  const binding = path.scope.getBinding(name)?.path;
+  if (tag.type === 'JSXMemberExpression') {
+    return routerModule(binding) && tag.property.name === 'Route' ? 'unsupported' : null;
+  }
+  if (aliasesRoute(binding)) {
+    return name === 'Route' && binding.isImportSpecifier() ? 'route' : 'unsupported';
+  }
+  if (name !== 'Route') return null;
+  // The isolated JSX snippets omit the router import.
+  return binding ? 'unsupported' : 'route';
+}
+
+function localInitializer(path, name) {
+  const binding = path.scope.getBinding(name);
+  if (binding?.scope.path.isProgram() && binding.constant && binding.path.isVariableDeclarator()) {
+    return binding.path.node.init;
+  }
+  return null;
+}
+
+function reviewedDevelopmentRoute(path) {
+  const init = localInitializer(path, 'developmentRoute');
+  if (init?.type !== 'ArrowFunctionExpression' || init.body.type !== 'ConditionalExpression') return false;
+  const { test, consequent, alternate } = init.body;
+  const env = test.object;
+  return test.type === 'MemberExpression' && !test.computed && test.property.name === 'DEV'
+    && env?.type === 'MemberExpression' && !env.computed && env.property.name === 'env'
+    && env.object.type === 'MetaProperty' && env.object.meta.name === 'import' && env.object.property.name === 'meta'
+    && init.params[0]?.type === 'Identifier' && consequent.name === init.params[0].name
+    && alternate.openingElement?.name.name === 'Blank';
+}
+
+function reviewedLoader(path, name, sourceFile, expectedSource) {
+  const lazy = localInitializer(path, name);
+  if (lazy?.type !== 'CallExpression' || lazy.callee.type !== 'MemberExpression'
+      || lazy.callee.computed || lazy.callee.object.name !== 'React' || lazy.callee.property.name !== 'lazy'
+      || lazy.arguments.length !== 1) return false;
+  // Resolve the loader where React.lazy is declared, outside the JSX scope.
+  const declaration = path.scope.getBinding(name).path;
+  if (!imported(declaration, 'React', null, null, 'react')) return false;
+  const argument = lazy.arguments[0];
+  const loader = argument.type === 'Identifier' ? localInitializer(declaration, argument.name) : argument;
+  if (loader?.type !== 'ArrowFunctionExpression' || loader.params.length) return false;
+  const load = loader.body;
+  const target = load.type === 'ImportExpression' ? literal(load.source) : literal(load.arguments?.[0]);
+  if (load.type !== 'ImportExpression' && (load.callee?.type !== 'Import' || load.arguments.length !== 1)) return false;
+  return Boolean(target && /^\.\.?\//.test(target) && resolve(dirname(sourceFile), target) === expectedSource);
+}
+
+function reviewedRenderer(path, sourceFile, adminSource) {
+  const name = path.node.name.name;
+  if (name === 'AdminApp') return reviewedLoader(path, name, sourceFile ?? browserRouteSources.sourceFile, adminSource);
+  if (name === 'PhoneServiceAuth') {
+    return imported(path, name, sourceFile, phoneModule, './modules/Auth/PhoneServiceAuth.jsx');
+  }
+  if (name === 'WebSocketProvider') {
+    return imported(path, name, sourceFile, socketModule, './contexts/WebSocketContext.jsx', name);
+  }
+  if (name === 'Navigate') return imported(path, name, null, null, 'react-router-dom', name);
+  if (['MediaRedirect', 'OfficeRedirect', 'TVRedirect', 'SchoolDeepLinkRedirect', 'TeacherNextRedirect'].includes(name)) {
+    return imported(path, name, sourceFile, redirectsModule, './routeRedirects.jsx', name);
+  }
+  if (name === 'AppDirectRoute' || name === 'TeacherConsoleRoute') {
+    return localInitializer(path, name)?.type === 'ArrowFunctionExpression';
+  }
+  return true;
 }
 
 const agendaModule = fileURLToPath(new URL('../../__app_modules/household/agenda/portable/agendaRoutes.mjs', import.meta.url));
@@ -162,14 +260,17 @@ function mountedUnderRoutes(path, name) {
   return null;
 }
 
-function validAdapter(path, name) {
+function validAdapter(path, name, sourceFile) {
   if (!name) return false;
   const binding = path.scope.getBinding(name);
   if (!binding?.scope.path.isProgram() || !binding.constant) return false;
-  if (['SchoolDeepLinkRedirect'].includes(name))
+  if (name === 'SchoolDeepLinkRedirect')
     return imported(path, name, null, null, './routeRedirects.jsx', name);
   if (['StationEntry', 'ScreenRoute'].includes(name)) return binding.path.isFunctionDeclaration();
-  return ['PersonalSessions', 'InstructApp'].includes(name) && binding.path.isVariableDeclarator();
+  if (name === 'InstructApp') {
+    return reviewedLoader(path, name, sourceFile, resolve(dirname(sourceFile), 'composition/instruct.jsx'));
+  }
+  return name === 'PersonalSessions' && binding.path.isVariableDeclarator();
 }
 
 function shorthand(node) {
@@ -179,7 +280,7 @@ function shorthand(node) {
 
 // Read only literal fragment returns. Never search for arbitrary JSX inside a
 // factory body, since a dead branch could then stand in for a missing gate.
-function inspectFactories(source, mounts) {
+function inspectFactories(source, mounts, sourceFile, adminSource) {
   const parsed = parse(source);
   const results = new Map();
   const bindings = new WeakMap();
@@ -204,11 +305,17 @@ function inspectFactories(source, mounts) {
         || lazy?.callee?.object?.name !== 'React' || lazy.callee.computed || lazy.callee.property.name !== 'lazy'
         || lazy.arguments.length !== 1 || loader?.type !== 'ArrowFunctionExpression' || loader.params.length
         || load?.callee?.type !== 'Import' || load.arguments.length !== 1 || !literal(load.arguments[0])) return null;
+    // The nested inventory is valid only for the exact Admin module, using
+    // its default export. A named-export selector can change the parent.
+    if (declaration.id.name === 'AdminApp' && body !== load) return null;
     components.add(declaration.id.name);
   }
   traverse(parsed, {
     JSXOpeningElement(path) {
       bindings.set(path.node, {
+        // The shell checks adapter bindings at the call site. Generated gates
+        // have their own relative imports, including in a relocated source tree.
+        reviewed: path.node.name.name !== 'AdminApp' || reviewedLoader(path, 'AdminApp', sourceFile, adminSource),
         authGate: imported(path, 'AuthGate', null, null, '../../modules/Auth/AuthGate.jsx'),
         react: imported(path, 'React', null, null, 'react'),
         routeActivity: imported(path, 'RouteActivity', null, null,
@@ -266,16 +373,37 @@ function inspectFactories(source, mounts) {
   return results.size === factories.length ? results : null;
 }
 
-export function browserRoutesFromSource(source, sourceFile) {
+function readLocalFile(file, optional) {
+  if (optional && !existsSync(file)) return undefined;
+  return readFileSync(file, 'utf8');
+}
+
+class BrowserSourceError extends Error {}
+
+function parseFile(read, file, parseSource, optional = false) {
+  try {
+    const source = read(file, optional);
+    if (source === undefined && optional) return undefined;
+    if (typeof source !== 'string') throw new Error();
+    return parseSource(source, file);
+  } catch (error) {
+    // Preserve the innermost filename, without carrying Babel's source excerpt.
+    if (error instanceof BrowserSourceError) throw error;
+    throw new BrowserSourceError('Cannot read browser routes in ' + file);
+  }
+}
+
+export function browserRoutesFromSource(source, sourceFile, nested = browserRouteSources.nested, readSource = readLocalFile) {
   const parsed = parse(source);
+  const adminSource = nested.find(group => group.parent === '/admin/*')?.sourceFile;
   // Resolve only bindings from the known portable contract. Shadowed names stay opaque.
   const constants = new WeakMap();
   const shell = sourceFile && resolve(sourceFile).endsWith('/main.jsx') ? dirname(resolve(sourceFile)) : null;
-  const generatedFile = shell && resolve(shell, 'composition/generated/Routes.jsx');
+  const generatedFile = resolve(shell ?? dirname(browserRouteSources.sourceFile), 'composition/generated/Routes.jsx');
   const mounts = new Map();
   const opaque = [];
   const reject = reason => opaque.push({channel:'spa', reason});
-  let expected = generatedFile && existsSync(generatedFile);
+  let expected = false;
   const bindings = new WeakMap();
   traverse(parsed, {
     ImportDeclaration(path) {
@@ -289,6 +417,7 @@ export function browserRoutesFromSource(source, sourceFile) {
     },
     CallExpression(path) {
       const name = path.node.callee.name;
+      if (name === 'developmentRoute') bindings.set(path.node, { developmentRoute: reviewedDevelopmentRoute(path) });
       if (!factories.includes(name)) return;
       expected = true;
       const parent = mountedUnderRoutes(path, name);
@@ -296,12 +425,14 @@ export function browserRoutesFromSource(source, sourceFile) {
       const adapters = shorthand(args);
       if (!parent || !imported(path, name, null, null, generatedImport, name)
           || mounts.has(name) || path.node.arguments.length !== 1 || args?.type !== 'ObjectExpression'
-          || adapters.some(key => !validAdapter(path, key))) {
+          || adapters.some(key => !validAdapter(path, key, sourceFile ?? browserRouteSources.sourceFile))) {
         reject('invalid_route_mount');
       } else mounts.set(name, {call:path.node, adapters, parent});
     },
     JSXOpeningElement(path) {
       bindings.set(path.node, {
+        route: routerBinding(path),
+        reviewed: reviewedRenderer(path, sourceFile, adminSource),
         authGate: imported(path, 'AuthGate', sourceFile, shell ? resolve(shell, 'modules/Auth/AuthGate.jsx') : authGateModule, './modules/Auth/AuthGate.jsx'),
         setupCheck: imported(path, 'SetupCheck', sourceFile, shell ? resolve(shell, 'modules/Auth/PublicAuthContext.jsx') : setupModule, './modules/Auth/PublicAuthContext.jsx', 'SetupCheck'),
         react: imported(path, 'React', null, null, 'react'),
@@ -321,12 +452,16 @@ export function browserRoutesFromSource(source, sourceFile) {
   });
   const routes = [];
   const fragments = new Map();
-  if (expected) {
+  // A direct shell can omit the fragment only if the same source tree has no generated routes.
+  if (expected || shell) {
     const parents = new Set([...mounts.values()].map(m => m.parent));
-    const generated = mounts.size === factories.length && parents.size === 1 && generatedFile
-      && existsSync(generatedFile) && inspectFactories(readFileSync(generatedFile, 'utf8'), mounts);
-    if (!generated) reject('unresolved_registered_routes');
-    else for (const [name, rows] of generated) fragments.set(mounts.get(name).call, rows);
+    const generated = parseFile(readSource, generatedFile, text =>
+      mounts.size === factories.length && parents.size === 1 && inspectFactories(text, mounts, generatedFile, adminSource), !expected);
+    if (generated) {
+      for (const [name, rows] of generated) fragments.set(mounts.get(name).call, rows);
+    } else if (generated !== undefined) {
+      opaque.push({ channel: 'spa', reason: 'unresolved_registered_routes', sourceFile: generatedFile });
+    }
   }
 
   function read(node, repeated = null, setupChecked = false) {
@@ -381,7 +516,23 @@ export function browserRoutesFromSource(source, sourceFile) {
   return { schema: 'dayside-browser-routes/v1', routes, opaque };
 }
 
-export function screenApplicationsFromSource(source, file) {
+function validScreenLookup(ast) {
+  const source = '../../../__capabilities/screen-host/portable/appIds.mjs';
+  let references = 0;
+  let reviewed = true;
+  traverse(ast, {
+    ReferencedIdentifier(path) {
+      if (path.node.name !== 'SCREEN_APP_IDS') return;
+      const owner = path.getFunctionParent();
+      if (owner?.isFunctionDeclaration() && owner.node.id?.name === 'getApp'
+          && owner.parentPath.isExportNamedDeclaration()) references++;
+      reviewed &&= imported(path, 'SCREEN_APP_IDS', null, null, source, 'SCREEN_APP_IDS');
+    },
+  });
+  return reviewed && references === 1;
+}
+
+export function screenApplicationsFromSource(source, file, readSource = readLocalFile, expectedIds) {
   const ast = parse(source);
   function registration(tree, name) {
     return tree.program.body.filter(node => node.type === 'ExportNamedDeclaration')
@@ -392,46 +543,60 @@ export function screenApplicationsFromSource(source, file) {
   const opaque = [];
   const ids = [];
   let entries = registry;
+  let sourceFile = file;
+  if (expectedIds && !validScreenLookup(ast)) {
+    return { ids, opaque: [{ reason: 'unresolved_screen_app_ids', sourceFile }] };
+  }
   if (file && registry?.type === 'Identifier' && registry.name === 'launches') {
     traverse(ast, {
       VariableDeclarator(path) {
         const module = '../composition/generated/launches.mjs';
         if (path.node.init !== registry || !imported(path, 'launches', null, null, module, 'launches')) return;
-        const generatedFile = resolve(dirname(file), module);
-        if (existsSync(generatedFile))
-          entries = registration(parse(readFileSync(generatedFile, 'utf8')), 'launches');
+        sourceFile = resolve(dirname(file), module);
+        entries = parseFile(readSource, sourceFile, text => registration(parse(text), 'launches'));
       },
     });
   }
   if (entries?.type !== 'ObjectExpression')
-    return { ids, opaque: [{ reason: 'screen_app_inventory_unavailable' }] };
+    return { ids, opaque: [{ reason: 'screen_app_inventory_unavailable', sourceFile }] };
   for (const property of entries.properties) {
     const key = property.key;
     const id = literal(key) ?? (key?.type === 'Identifier' ? key.name : null);
     if (property.type !== 'ObjectProperty' || property.computed || !id || ids.includes(id)) {
-      opaque.push({ reason: 'dynamic_screen_app' });
+      opaque.push({ reason: 'dynamic_screen_app', sourceFile });
     } else {
       ids.push(id);
     }
   }
+  if (expectedIds && (ids.length !== expectedIds.length || expectedIds.some(id => !ids.includes(id)))) {
+    opaque.push({ reason: 'screen_app_inventory_unavailable', sourceFile });
+  }
   return { ids, opaque };
 }
 
-export function browserRouteInventoryPlugin({ sourceFile, applicationRegistry, nested = [] }) {
+export const browserRouteSources = {
+  sourceFile: fileURLToPath(new URL('../src/main.jsx', import.meta.url)),
+  applicationRegistry: fileURLToPath(new URL('../src/lib/appRegistry.js', import.meta.url)),
+  nested: [{ parent: '/admin/*', sourceFile: fileURLToPath(new URL('../src/Apps/AdminApp.jsx', import.meta.url)) }],
+};
+
+export function buildBrowserRouteInventory({ sourceFile, applicationRegistry, nested = [] }, read = readLocalFile) {
+  const manifest = parseFile(read, sourceFile, (source, file) => browserRoutesFromSource(source, file, nested, read));
+  manifest.applications = parseFile(read, applicationRegistry,
+    (source, file) => screenApplicationsFromSource(source, file, read, SCREEN_APP_IDS));
+  manifest.nested = nested.map(({ sourceFile, parent }) => {
+    const inventory = parseFile(read, sourceFile, (source, file) => browserRoutesFromSource(source, file, nested, read));
+    return { parent, routes: inventory.routes, opaque: inventory.opaque };
+  });
+  return manifest;
+}
+
+export function browserRouteInventoryPlugin(sources = browserRouteSources) {
   return {
     name: 'dayside-browser-route-inventory',
     apply: 'build',
     generateBundle() {
-      const manifest = browserRoutesFromSource(readFileSync(sourceFile, 'utf8'), sourceFile);
-      manifest.applications = screenApplicationsFromSource(readFileSync(applicationRegistry, 'utf8'), applicationRegistry);
-      const { ids, opaque } = manifest.applications;
-      if (ids.length !== SCREEN_APP_IDS.length || SCREEN_APP_IDS.some(id => !ids.includes(id))) {
-        opaque.push({ reason: 'screen_app_inventory_unavailable' });
-      }
-      manifest.nested = nested.map(({ sourceFile, parent }) => {
-        const inventory = browserRoutesFromSource(readFileSync(sourceFile, 'utf8'), sourceFile);
-        return { parent, routes: inventory.routes, opaque: inventory.opaque };
-      });
+      const manifest = buildBrowserRouteInventory(sources);
       this.emitFile({ type: 'asset', fileName: '.dayside-browser-routes.json', source: JSON.stringify(manifest) });
     },
   };

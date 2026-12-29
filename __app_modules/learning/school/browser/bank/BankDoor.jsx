@@ -1,17 +1,8 @@
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 /**
- * BankDoor — the one way into a kid's bank on the locked panel (school economy
- * slice 1, C3). The board's coin cell (a button on the kid's own card) names
- * the kid, so it goes straight to
- * `choose(learnerId, via)`: `POST /school/bank/open`, which checks the roster
- * and answers an `economy-bank` launch target (`OpenBankAtPanel`). No grant:
- * the door is the roster check, and the bank read itself is unauthenticated in
- * slice 1.
- *
- * The door is a hook plus a sheet. A REFUSAL is drawn by the panel itself,
- * outside the board pane (`BankDoorSheet`: the shelf door's
- * "Whose bank?" screen of faces, `LearnerChoice`, with the refusal under it),
- * not inside the board. The faces there choose again through the same request.
+ * Rewards offers the bank to a verified learner. The School door checks
+ * roster membership, then the bank read separately requires economy.history.
+ * A refusal can return to another learner's rewards for identification.
  *
  * A LATE ANSWER OPENS NOTHING. Closing the sheet bumps a generation and the
  * reply is dropped, as on the shelf door. SchoolApp closes the door whenever
@@ -71,9 +62,9 @@ export function useBankDoor({ screenId = null, onLaunch }) {
     if (el?.isConnected && typeof el.focus === 'function') el.focus();
   }, []);
 
-  const choose = useCallback(async (learnerId, via = 'face') => {
+  const choose = useCallback(async (learnerId, via = 'rewards') => {
     if (inFlight.current || !learnerId) return;
-    if (via !== 'face') noteTrigger();
+    if (!asking) noteTrigger();
     inFlight.current = true;
     const gen = generation.current;
     setBusy(true);
@@ -99,7 +90,7 @@ export function useBankDoor({ screenId = null, onLaunch }) {
     trigger.current = null; // the bank screen takes over; nothing to hand back to
     setAsking(false);
     onLaunch(target, learnerId);
-  }, [screenId, onLaunch, log, noteTrigger, schoolApi]);
+  }, [asking, screenId, onLaunch, log, noteTrigger, schoolApi]);
 
   return useMemo(() => ({ asking, busy, error, close, choose }), [asking, busy, error, close, choose]);
 }
@@ -109,12 +100,12 @@ export function useBankDoor({ screenId = null, onLaunch }) {
  * focus on open and closes itself after `idleTimeoutSeconds` without a touch
  * (the bank screen's own idle exit; `<= 0` disables it).
  */
-export function BankDoorSheet({ door, roster = [], idleTimeoutSeconds = 0 }) {
+export function BankDoorSheet({ door, roster = [], onOpenRewards, idleTimeoutSeconds = 0 }) {
   if (!door.asking) return null;
-  return <Sheet door={door} roster={roster} idleTimeoutSeconds={idleTimeoutSeconds} />;
+  return <Sheet door={door} roster={roster} onOpenRewards={onOpenRewards} idleTimeoutSeconds={idleTimeoutSeconds} />;
 }
 
-function Sheet({ door, roster, idleTimeoutSeconds }) {
+function Sheet({ door, roster, onOpenRewards, idleTimeoutSeconds }) {
   const idle = useRef(null);
   const closeRef = useRef(door.close);
   closeRef.current = door.close;
@@ -127,7 +118,7 @@ function Sheet({ door, roster, idleTimeoutSeconds }) {
     <SchoolDialogFrame className="school-learner-door" title="Whose bank?" label="Whose bank"
       onClose={door.close} onActivity={noteActivity} feedback={door.busy ? 'Opening the bank…' : null}>
       {door.error && <p className="school-learner-door__error" role="alert">{door.error}</p>}
-      <LearnerChoice roster={roster} busy={door.busy} onChoose={(id) => door.choose(id, 'face')} />
+      <LearnerChoice roster={roster} busy={door.busy} onChoose={id => { door.close(); onOpenRewards(id); }} />
     </SchoolDialogFrame>
   );
 }

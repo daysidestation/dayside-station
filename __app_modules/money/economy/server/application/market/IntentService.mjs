@@ -59,6 +59,22 @@ export class IntentService {
     return intent;
   }
 
+  // A fingerprint session can still read the parent overview, but can
+  // decide just one pending transaction, even if printing then fails.
+  async claimApproval(id, parent, approval) {
+    let claimed = false;
+    await this.#store().updateState(INTENTS, state => {
+      const intent = state[id];
+      if (intent?.state === 'done' && intent.owner === parent && intent.action === 'identify'
+          && !intent.anyone && !intent.approvalId && intent.confirmations?.at(-1)?.by === parent) {
+        intent.approvalId = approval;
+        claimed = true;
+      }
+      return state;
+    });
+    return claimed;
+  }
+
   async cancel(id) {
     await this.#store().updateState(INTENTS, (s) => { if (s[id]?.state === 'open') s[id].state = 'cancelled'; return s; });
     return this.get(id);
@@ -118,7 +134,8 @@ export class IntentService {
     try {
       switch (intent.action) {
         case 'purchase': {
-          out = await this.#market.purchase({ person: intent.owner, quote: intent.quote, intentId: intent.id, authorizedBy });
+          out = await this.#market.purchase({ person: intent.owner, quote: intent.quote, intentId: intent.id,
+            authorizedBy, arcade: !!d.arcadeQuote });
           if (out.entitlement?.kind === 'voucher' && this.#money && !out.duplicate) out.voucher = (await this.#money.printVoucher({ entitlement: out.entitlement })).voucher;
           break;
         }
@@ -135,7 +152,7 @@ export class IntentService {
         case 'deposit-rollover': out = await this.#savings.setRollover(d.depositId, intent.owner, d.rollover); break;
         case 'buy': out = await this.#savings.buy({ person: intent.owner, assetId: d.assetId, amount: d.amount, intentId: intent.id, authorizedBy }); break;
         case 'sell': out = await this.#savings.sell({ person: intent.owner, positionId: d.positionId, units: d.units ?? null, intentId: intent.id, authorizedBy }); break;
-        case 'cash-out': out = await this.#money.cashOut({ person: intent.owner, coins: d.coins, intentId: intent.id, authorizedBy }); break;
+        case 'cash-out': out = await this.#money.cashOut({ person: intent.owner, coins: d.coins, quote: intent.quote, intentId: intent.id, authorizedBy }); break;
         case 'cash-in':
           // Real money in is recorded by an admin: only an intent the parent
           // route opened (createdByParent, set server-side) may mint coins.

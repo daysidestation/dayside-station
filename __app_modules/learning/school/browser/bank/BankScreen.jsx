@@ -1,16 +1,16 @@
+import { SettlementPreview } from '../../../../../frontend/src/lib/economy/RewardCollection.jsx';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 /**
  * BankScreen — one kid's coin bank on the Portal (school economy slice 1, C3).
- * Opened from the board's coin cell (SchoolApp's bank door), which checks the
- * roster and puts an identity on the panel. The bank read itself is
- * unauthenticated in slice 1.
+ * School opens the bank from the identified learner's rewards. The server
+ * checks economy.history independently before returning private history.
  *
  * THREE TABS. The screen's primary job is "here is the balance, how did it get
  * here", so History opens first and the other two are a tap away:
  *
- *   1. History. The balances (silver "becomes gold in N days"; gold and gems
- *      "yours for good"), then the ledger as a table grouped by day
+ *   1. History. The balances (silver "becomes gold in N days"; Gold savings
+ *      and priced Gems), Sunday deposit and the ledger as a table grouped by day
  *      (`BankLedger.jsx`). Earnings are paid in as they are earned, so the
  *      ledger is the whole story: there is no "not yet paid" panel.
  *   2. How to earn. Today's remaining work: the next sheet (`/next`) and the
@@ -79,13 +79,13 @@ const coinLabel = (icon, text) => (
   <span className="school-bank-screen__stat-label">{icon}{text}</span>
 );
 
-export default function BankScreen({ learner, onExit, idleTimeoutSeconds = 0, now = null, initialTab = null }) {
+export default function BankScreen({ learner, bankScopeKey, onExit, idleTimeoutSeconds = 0, now = null, initialTab = null }) {
   const learnerId = learner?.id ?? null;
   const log = useMemo(() => getLogger().child({ component: 'school-bank-screen' }), []);
   const api = useSchoolApi(); const { surfaceId, deviceId } = useSchoolSurface();
-  const enabled = Boolean(learnerId);
+  const enabled = Boolean(learnerId && bankScopeKey);
   const bankResource = useSchoolResource({
-    key: [surfaceId, deviceId, learnerId, 'bank'], enabled, policy: 'replace',
+    key: [surfaceId, deviceId, learnerId, 'bank', bankScopeKey], enabled, policy: 'replace',
     load: async (options) => {
       const response = typeof api.request === 'function' ? await api.request(`/api/v1/economy/users/${encodeURIComponent(learnerId)}/bank`, options) : await api.economyBank(learnerId);
       return response?.ok && !Number.isFinite(response.data?.balances?.silver) ? { ok: false, status: response.status, data: null, error: { kind: 'invalid-data' } } : response;
@@ -219,9 +219,13 @@ export default function BankScreen({ learner, onExit, idleTimeoutSeconds = 0, no
                   <StatCard
                     label={coinLabel(<GemIcon className="school-bank-screen__stat-icon" />, 'Gems')}
                     value={coinFigure(data.balances.gems)}
-                    trend="yours for good"
+                    trend="Priced Gems become Gold on Sunday"
                   />
                 </section>
+                {data.settlement && <section className="school-bank-screen__section" aria-label="Sunday deposit">
+                  <h3 className="school-bank-screen__heading">Sunday deposit</h3>
+                  <SettlementPreview settlement={data.settlement} />
+                </section>}
                 <section className="school-bank-screen__section school-bank-screen__history" aria-label="History" data-testid="bank-history">
                   <LedgerTable history={data.history} now={at} />
                 </section>
@@ -283,6 +287,7 @@ export default function BankScreen({ learner, onExit, idleTimeoutSeconds = 0, no
 }
 
 BankScreen.propTypes = {
+  bankScopeKey: PropTypes.string,
   /** Whose bank: `{ id, name }` from the roster. */
   learner: PropTypes.shape({ id: PropTypes.string.isRequired, name: PropTypes.string }),
   /** Back to the board; called with `'back'` or `'idle'`. */

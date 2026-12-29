@@ -40,7 +40,7 @@ async function call(request, method, url) {
 }
 const state = async (request) => (await call(request, 'GET', `${base}/receiver-state`)).body?.snapshot ?? null;
 
-async function openMedia(page, url = '/media') {
+async function openMedia(page, url = '/library') {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     if (await page.getByTestId('media-shell').waitFor({ state: 'visible', timeout: 40000 }).then(() => true, () => false)) return;
@@ -168,7 +168,7 @@ test('[PLAY.1a/AC5] laptop: the item reads "Starting on …" while its start is 
   await openMedia(page);
   await aimAtReceiver(page);
   // Open the item's details (its page), then tap Play now twice in quick succession.
-  await openMedia(page, `/media?view=detail&contentId=${encodeURIComponent(ARRIVAL)}`);
+  await openMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ARRIVAL)}`);
   const play = page.getByTestId('detail-play-now');
   await expect(play).toBeVisible({ timeout: 40000 });
   await play.dblclick();
@@ -183,7 +183,7 @@ test('[PLAY.1a/AC5] laptop: the item reads "Starting on …" while its start is 
 
 test('[PLAY.5a/AC3] laptop: pressing and holding Play next offers "At the very front"; it queues ahead of the item added before', async ({ page }) => {
   await page.setViewportSize(VIEWPORTS.laptop);
-  await openMedia(page, '/media?play=fixture:live');
+  await openMedia(page, '/library?play=fixture:live');
   await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Acceptance live channel', { timeout: 40000 });
   const search = page.getByRole('textbox', { name: 'Search media…' });
 

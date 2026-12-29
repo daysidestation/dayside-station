@@ -1,3 +1,5 @@
+import { AccessSessionContext } from '@/modules/Auth/useAccessSession.js';
+vi.mock('@/services/WebSocketService.js', () => ({ wsService: { subscribeTopic: vi.fn(), onStatusChange: vi.fn() } }));
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'fs';
@@ -300,16 +302,18 @@ describe('PassageBoard', () => {
 });
 
 describe('usePiecePearlOffer', () => {
-  const board = { mode: 'live', rewards: { personal: { kid: { goals: [
-    { activity: 'piano-whole-piece', target: 1, amount: 0, state: 'none' },
-  ] } } } };
+  const board = { mode: 'live', freshness: { asOf: '2026-12-29T10:00:00Z' }, learnerId: 'kid', goals: [
+    { activity: 'piano-whole-piece', offeredAmount: 1, awardedAmount: 0, state: 'none' },
+  ] };
   it('asks once the board opens and fails closed', async () => {
     api.call.mockResolvedValueOnce(board);
-    const hook = renderHook((props) => usePiecePearlOffer(props), { initialProps: { userId: 'kid', enabled: false } });
+    const session = { state: 'signed-in', householdId: 'home', accountId: 'user', personId: 'kid', sessionId: 's', policyRevision: 7 };
+    const wrapper = ({ children }) => <AccessSessionContext.Provider value={session}>{children}</AccessSessionContext.Provider>;
+    const hook = renderHook((props) => usePiecePearlOffer(props), { wrapper, initialProps: { userId: 'kid', enabled: false } });
     expect(api.call).not.toHaveBeenCalled();
     hook.rerender({ userId: 'kid', enabled: true });
     await act(async () => {});
-    expect(api.call).toHaveBeenCalledWith('api/v1/earnings/rewards');
+    expect(api.call.mock.calls[0][0]).toBe('api/v1/earnings/rewards?context=piano&learnerId=kid');
     expect(hook.result.current).toBe(true);
     api.call.mockRejectedValueOnce(new Error('down'));
     hook.rerender({ userId: 'other', enabled: true });

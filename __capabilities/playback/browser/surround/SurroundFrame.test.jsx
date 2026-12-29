@@ -26,7 +26,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // The concert-hall look is the media module's opt-in `classical` theme, not the
 // frame's base. Specs that assert the shipped classical composition compile it
 // beside the frame's own (neutral) sheet, in the order the page loads them.
-const CLASSICAL_SCSS = path.join(__dirname, '../../../../__app_modules/media/media/browser/surround/themes/classical.scss');
+const CLASSICAL_SCSS = path.join(__dirname, '../../../../__app_modules/media/media-library/browser/surround/themes/classical.scss');
 
 /**
  * Controllable ResizeObserver. happy-dom ships one, but it never fires, so the

@@ -6,11 +6,6 @@ beforeEach(() => vi.unstubAllGlobals());
 afterEach(() => vi.useRealTimers());
 
 describe('schoolApi', () => {
-  it('reads the shared Rewards Board for the rewards cache, not a fresh one (a background refresh, not a person opening it)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
-    await schoolApi.rewards();
-    expect(fetch.mock.calls[0][0]).toBe('/api/v1/earnings/rewards');
-  });
   it('asks for the server-selected study day when no day is supplied', async () => {
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ learners: [] }) }));
     await schoolApi.teacherDay();

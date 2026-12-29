@@ -1,4 +1,4 @@
-import { FlingButton } from '../../../media/browser/embedded.mjs';
+import { FlingButton } from '../../../media-library/browser/embedded.mjs';
 import { useRef } from 'react';
 import { proxyImage, safeImage } from "../Scroll/cards/utils.js";
 import { feedLog } from "../Scroll/feedLog.js";

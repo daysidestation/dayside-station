@@ -126,7 +126,8 @@ export class AudiobookshelfAdapter {
    * @returns {boolean}
    */
   #isEbook(item) {
-    return Boolean(item?.media?.ebookFile);
+    // A full item names its file; a list's shorter row names only the format.
+    return Boolean(item?.media?.ebookFile || item?.media?.ebookFormat);
   }
 
   /**
@@ -194,10 +195,10 @@ export class AudiobookshelfAdapter {
       }
 
       // Return appropriate item type based on content
-      if (this.#isEbook(item)) {
-        return this.#toReadableItem(item, progress);
-      } else if (this.#isAudiobook(item)) {
+      if (this.#isAudiobook(item)) {
         return this.#toPlayableItem(item, progress);
+      } else if (this.#isEbook(item)) {
+        return this.#toReadableItem(item, progress);
       }
 
       return null;
@@ -253,16 +254,38 @@ export class AudiobookshelfAdapter {
 
       // Library contents (items)
       if (localId.startsWith('lib:')) {
+        // From the index search keeps: a library of thousands takes the server seconds to list.
         const libraryId = localId.replace('lib:', '');
-        const data = await this.#client.getLibraryItems(libraryId);
-        const items = data.results || [];
-        return items.map(item => this.#toItemListable(item));
+        this.#libraryIndex(libraryId);
+        const { index, building } = this.#libraryIndexes.get(libraryId);
+        const { items } = index ?? await building;
+        return items.map(({ item }) => this.#toItemListable(item));
       }
 
       return [];
     } catch (err) {
       console.error('[AudiobookshelfAdapter] getList error:', err.message);
       return [];
+    }
+  }
+
+  /**
+   * One page of a library, cut by the server. Null when this is no library, or the server cannot cut it here: the
+   * caller then reads the whole list.
+   * @param {string} id
+   * @param {{skip: number, take: number}} page
+   * @returns {Promise<{items: ListableItem[], total: number}|null>}
+   */
+  async getListPage(id, { skip, take } = {}) {
+    const [, libraryId] = this.#stripPrefix(id).match(/^lib:(.+)$/) ?? [];
+    if (!libraryId || !Number.isInteger(skip) || !Number.isInteger(take) || skip < 0 || take < 1 || skip % take) return null;
+    try {
+      const data = await this.#client.getLibraryItems(libraryId, { page: skip / take, limit: take, minified: true });
+      if (!Number.isInteger(data?.total)) return null;
+      return { items: (data.results || []).map((item) => this.#toItemListable(item)), total: data.total };
+    } catch (err) {
+      console.error('[AudiobookshelfAdapter] getListPage error:', err.message);
+      return null;
     }
   }
 
@@ -627,6 +650,7 @@ export class AudiobookshelfAdapter {
       source: 'abs',
       title: metadata.title || item.id,
       contentType: 'flow',
+      mediaType: 'document',
       format: (ebookFile.ebookFormat || 'epub').toLowerCase(),
       contentUrl: this.#ebookUrl(item.id),
       resumable: true,
@@ -635,6 +659,9 @@ export class AudiobookshelfAdapter {
       description: metadata.description || null,
       metadata: {
         category: ContentCategory.WORK,
+        type: 'ebook',
+        // The format the play and info answers name: without it an ebook was taken for a video.
+        contentFormat: 'readable_flow',
         libraryId: item.libraryId,
         author: metadata.authorName || metadata.author,
         narrator: metadata.narratorName,
@@ -754,16 +781,20 @@ export class AudiobookshelfAdapter {
   #toItemListable(item) {
     const media = item.media || {};
     const metadata = media.metadata || {};
+    // A book with sound is heard, whatever file comes with it.
+    const ebook = this.#isEbook(item) && !this.#isAudiobook(item);
 
     return new ListableItem({
       id: `abs:${item.id}`,
       source: 'abs',
       title: metadata.title || item.id,
       itemType: 'leaf',
+      ...(ebook ? { mediaType: 'document' } : {}),
       thumbnail: this.#coverUrl(item.id),
       metadata: {
         category: ContentCategory.WORK,
-        type: this.#isEbook(item) ? 'ebook' : 'audiobook',
+        type: ebook ? 'ebook' : 'audiobook',
+        ...(ebook ? { contentFormat: 'readable_flow' } : {}),
         author: metadata.authorName || metadata.author,
         duration: media.duration,
         numAudioFiles: media.numAudioFiles

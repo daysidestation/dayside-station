@@ -16,7 +16,7 @@ The feature code belongs to its app or capability, in `<owner>/esp32/<module>/`.
 
 | Target | Does | Profile | Board | Variants |
 | --- | --- | --- | --- | --- |
-| [content-barcode-relay](targets/content-barcode-relay/README.md) | Reads media barcodes. Not in use: its scanner moved to the kitchen board | `media/barcode` | `m5stack-atom` | `m5-atom` |
+| [content-barcode-relay](targets/content-barcode-relay/README.md) | Reads media barcodes. Not in use: its scanner moved to the kitchen board | `media-library/barcode` | `m5stack-atom` | `m5-atom` |
 | [eink-panel](targets/eink-panel/README.md) | Drives e-paper displays | `screens/eink` | `seeed_xiao_esp32s3` | `e1003`, `e1004` |
 | [ir-blaster](targets/ir-blaster/README.md) | Sends infrared commands | `home-control/ir` | `m5stack-atom` | `m5-atom` |
 | [kitchen-relay](targets/kitchen-relay/README.md) | Kitchen scale and barcode scanner | `health/scale`, `health/barcode-reader` | `m5stack-atom` | `m5-atom` |

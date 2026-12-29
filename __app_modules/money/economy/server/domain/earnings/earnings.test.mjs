@@ -567,7 +567,7 @@ describe('evaluateEarnings — school kinds', () => {
       { day: '2026-10-26', unitId: 'cfm-w44-d1-jeremiah-31', result: 'passed' },
       { day: '2026-10-27', unitId: 'atlas-us-p104-texas', result: 'failed' },
       { day: '2026-10-27', unitId: 'em23-01', result: null },
-    ] });
+    ] }, { windows: { school: { from: '2026-10-26', to: '2026-11-01' } }, today: '2026-10-29' });
     const worksheets = line(out, 'worksheet-done');
     expect(worksheets).toMatchObject({ status: 'earned', count: 3, amount: { silver: 3, gems: 0 } });
     expect(worksheets.evidence.map((e) => [e.unitId, e.day])).toEqual([

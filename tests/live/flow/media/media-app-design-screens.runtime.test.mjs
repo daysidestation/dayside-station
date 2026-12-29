@@ -9,7 +9,7 @@ async function snap(page, name) {
   await page.screenshot({ path: path.join(OUT_DIR, `${name}.png`), fullPage: true });
 }
 
-test.describe('MediaApp — design screenshots', () => {
+test.describe('LibraryApp — design screenshots', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('media-app.first-use-done', 'journey'); } catch {} });
   });
@@ -18,7 +18,7 @@ test.describe('MediaApp — design screenshots', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // 01 home idle — fresh load, home view
-    await page.goto('/media');
+    await page.goto('/library');
     await page.waitForSelector('[data-testid="home-view"]');
     await snap(page, '01-home-idle');
 
@@ -77,7 +77,7 @@ test.describe('MediaApp — design screenshots', () => {
 
     // 07 mobile (narrow viewport), fresh home view
     await page.setViewportSize({ width: 420, height: 800 });
-    await page.goto('/media');
+    await page.goto('/library');
     await page.waitForSelector('[data-testid="home-view"]');
     // deliberate: screenshot settle — let the home view's art and layout settle at the new width
     await page.waitForTimeout(200);

@@ -9,25 +9,25 @@ import { project, legacySession } from '../../../__backend/src/3_applications/de
 import { exercise } from './roundTrip.jsx';
 import { DeviceStatePublisher } from '../../../__capabilities/screen-host/browser/publishers/DeviceStatePublisher.jsx';
 import { registerActivity } from '../../../__capabilities/screen-host/browser/publishers/activityStore.js';
-import { ActivityView } from '../../../__app_modules/media/media/browser/fleet/ActivityView.jsx';
-import { FleetContext, useFleetActivities } from '../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx';
-import { createFleetStore } from '../../../__app_modules/media/media/browser/fleet/fleetStore.js';
-import { createRemoteSessionController } from '../../../__app_modules/media/media/browser/peek/RemoteSessionController.js';
-import { createAckRouter } from '../../../__app_modules/media/media/browser/peek/ackRouter.js';
-import { FleetView } from '../../../__app_modules/media/media/browser/shell/FleetView.jsx';
-import { FleetIndicator } from '../../../__app_modules/media/media/browser/shell/FleetIndicator.jsx';
+import { ActivityView } from '../../../__app_modules/media/media-library/browser/fleet/ActivityView.jsx';
+import { FleetContext, useFleetActivities } from '../../../__app_modules/media/media-library/browser/fleet/FleetProvider.jsx';
+import { createFleetStore } from '../../../__app_modules/media/media-library/browser/fleet/fleetStore.js';
+import { createRemoteSessionController } from '../../../__app_modules/media/media-library/browser/peek/RemoteSessionController.js';
+import { createAckRouter } from '../../../__app_modules/media/media-library/browser/peek/ackRouter.js';
+import { FleetView } from '../../../__app_modules/media/media-library/browser/shell/FleetView.jsx';
+import { FleetIndicator } from '../../../__app_modules/media/media-library/browser/shell/FleetIndicator.jsx';
 
 const getController = vi.fn();
 const dispatchToTarget = vi.fn();
-vi.mock('../../../__app_modules/media/media/browser/cast/useDispatch.js',()=>({useDispatch:()=>({dispatchToTarget})}));
-vi.mock('../../../__app_modules/media/media/browser/search/useLiveSearch.js',()=>({
+vi.mock('../../../__app_modules/media/media-library/browser/cast/useDispatch.js',()=>({useDispatch:()=>({dispatchToTarget})}));
+vi.mock('../../../__app_modules/media/media-library/browser/search/useLiveSearch.js',()=>({
   useLiveSearch:()=>({results:[{id:'next',title:'Next song'}],setQuery:vi.fn()}),
 }));
-vi.mock('../../../__app_modules/media/media/browser/peek/usePeek.js',()=>({usePeek:()=>({getController})}));
-vi.mock('../../../__app_modules/media/media/browser/household/useMoveHere.js',()=>({useMoveHere:()=>vi.fn()}));
-vi.mock('../../../__app_modules/media/media/browser/shell/NavProvider.jsx',()=>({useNav:()=>({push:vi.fn()})}));
-vi.mock('../../../__app_modules/media/media/browser/house/HouseQuietControls.jsx',()=>({HouseQuietBar:()=>null}));
-vi.mock('../../../__app_modules/media/media/browser/house/useHouseSignals.js',()=>({
+vi.mock('../../../__app_modules/media/media-library/browser/peek/usePeek.js',()=>({usePeek:()=>({getController})}));
+vi.mock('../../../__app_modules/media/media-library/browser/household/useMoveHere.js',()=>({useMoveHere:()=>vi.fn()}));
+vi.mock('../../../__app_modules/media/media-library/browser/shell/NavProvider.jsx',()=>({useNav:()=>({push:vi.fn()})}));
+vi.mock('../../../__app_modules/media/media-library/browser/house/HouseQuietControls.jsx',()=>({HouseQuietBar:()=>null}));
+vi.mock('../../../__app_modules/media/media-library/browser/house/useHouseSignals.js',()=>({
   useStartStatuses:()=>new Map(),useStartedByAll:()=>new Map(),useStartedBy:()=>null,
 }));
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.useRealTimers();});

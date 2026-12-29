@@ -8,7 +8,7 @@ import { getMixStore, useMix } from '../../../../../__capabilities/audio-mix/bro
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
 
-vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({ default: () => null }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({ default: () => null }));
 vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({ default: () => null }));
 vi.mock('../../../services/WebSocketService.js', async original => ({
   ...await original(), wsService: { subscribe: () => () => {} },

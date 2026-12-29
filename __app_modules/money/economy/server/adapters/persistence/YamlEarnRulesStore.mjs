@@ -59,7 +59,9 @@ export class YamlEarnRulesStore extends IEarnRulesStore {
   async write(doc, { previous = null } = {}) {
     // Serialized: two quick edits must archive and replace in order.
     const run = this.#writeChain.then(() => {
-      if (previous && Number.isInteger(previous.revision) && previous.revision > 0) {
+      // Scheduled changes must be reversible even after a built-in default changes.
+      if (previous && Number.isInteger(previous.revision) &&
+        (previous.revision > 0 || (previous.revision === 0 && doc.effectiveFrom))) {
         const name = String(previous.revision).padStart(4, '0');
         saveYamlToPathAtomic(path.join(this.#path(HISTORY), `${name}.yml`), previous);
       }

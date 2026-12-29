@@ -33,7 +33,7 @@ const mocks = {
   '/sessions.mjs': `export const usePlayerSessionBinding=()=>{};`,
   '/api.mjs': `export const DaysideAPI=async(url,body)=>{const r=await fetch('/'+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('fixture rejected '+url);return r.json()};`,
   '/Logger.js': `export const getRecentEvents=()=>[];export const getConfig=()=>({});const sink=(event,data)=>window.fixtureMetrics.events.push({event,at:performance.now(),data}); const log={child:()=>log,info:sink,debug:sink,warn:sink,error:sink,sampled:sink};export default ()=>log;`,
-  '/media/media/browser/playback.mjs': `import {forwardRef,useRef,useEffect,useImperativeHandle} from 'react';
+  '/media/media-library/browser/playback.mjs': `import {forwardRef,useRef,useEffect,useImperativeHandle} from 'react';
     export default forwardRef(({play},ref)=>{const el=useRef();
       useEffect(()=>{window.fixtureMetrics.generations++;return()=>{window.fixtureMetrics.disposed++}},[]);
       useImperativeHandle(ref,()=>({getMediaElement:()=>el.current,getCurrentTime:()=>el.current?.currentTime||0,

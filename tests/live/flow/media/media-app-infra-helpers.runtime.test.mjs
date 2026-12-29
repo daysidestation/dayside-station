@@ -19,7 +19,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 test('[INFRA.netloss] network loss helper drops the bus socket, refuses new ones, and the app reconnects on restore', async ({ page }) => {
   test.setTimeout(120000);
   const net = await installNetworkControl(page);
-  await page.goto('/media', { waitUntil: 'domcontentloaded' });
+  await page.goto('/library', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('home-view')).toBeVisible({ timeout: 60000 });
   await expect.poll(() => net.accepted, { timeout: 30000, message: 'the Media app opens its bus socket' }).toBeGreaterThan(0);
 
@@ -38,7 +38,7 @@ test('[INFRA.netloss] network loss helper drops the bus socket, refuses new ones
 
 test('[INFRA.clock] fake clock helper jumps a 30-minute timer without waiting for it', async ({ page }) => {
   const clock = await installFakeClock(page);
-  await page.goto('/media', { waitUntil: 'domcontentloaded' });
+  await page.goto('/library', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('home-view')).toBeVisible({ timeout: 60000 });
   const startedAt = await clock.now();
   await page.evaluate(() => { window.__sleepFired = false; setTimeout(() => { window.__sleepFired = true; }, 30 * 60_000); });

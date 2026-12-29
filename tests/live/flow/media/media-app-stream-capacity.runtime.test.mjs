@@ -47,7 +47,7 @@ test('verified 60fps source sustains virtual playback under the selected branch 
       session: url.searchParams.get('X-Plex-Session-Identifier') ?? url.searchParams.get('session') });
   });
   try {
-    await page.goto('/media');
+    await page.goto('/library');
     const search = page.getByRole('textbox', { name: 'Search media…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('Mario Kart Arcade GP');

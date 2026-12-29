@@ -15,7 +15,7 @@ describe('AppsConfigService path registry', () => {
     expect(Object.keys(APP_CONFIGS)).not.toContain('keyboard');
   });
 
-  it('resolves the admin "media" app to the MediaApp surface file', () => {
+  it('resolves the admin "media" app to the LibraryApp surface file', () => {
     expect(APP_CONFIGS.media).toBe(`household/${HOUSEHOLD_APP_CONFIGS['media-app']}.yml`);
   });
 

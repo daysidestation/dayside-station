@@ -6,7 +6,7 @@ import { DaysideMediaPath } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { getPreferredScrollBehavior } from '../../../lib/ui/browserMotion.js';
 import { Button, EmptyState, ErrorState, StateMessage } from '../../../lib/ui/index.js';
-import { Player as Player } from "../../../../../__app_modules/media/media/browser/playback.mjs";
+import { Player as Player } from "../../../../../__app_modules/media/media-library/browser/playback.mjs";
 import { previewFrameVars } from './previewFrame.js';
 import { usePreviewScreens, FALLBACK_SCREEN } from './usePreviewScreens.js';
 import getLogger from '../../../lib/logging/Logger.js';

@@ -41,7 +41,7 @@ describe('audit-ui-tokens roots', () => {
 
   it('covers the seven web apps', () => {
     for (const part of ['modules/Admin', 'household/home', 'wellness/health', 'household/auto',
-      'personal/life', 'media/feed', 'media/media']) {
+      'personal/life', 'media/feed', 'media/media-library']) {
       expect(ROOTS.some(r => r.includes(part)), part).toBe(true);
     }
   });

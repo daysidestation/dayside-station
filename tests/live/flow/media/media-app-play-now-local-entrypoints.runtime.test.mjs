@@ -136,7 +136,7 @@ async function prepare({ context, sender, phone }) {
       localPlays.push({ request, session: url.searchParams.get('session') });
     }
   });
-  await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+  await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await receiver.goto('/screen/living-room', { waitUntil: 'domcontentloaded' });
   await expect.poll(async () => sender.evaluate(async () => {
     const r = await fetch('/api/v1/device/acceptance-media/receiver-ready');

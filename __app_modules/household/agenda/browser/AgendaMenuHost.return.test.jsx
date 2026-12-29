@@ -11,10 +11,10 @@ import {ScreenActionHandler} from '../../../../frontend/src/composition/screens/
 import {getActionBus} from '../../../../__capabilities/screen-host/browser/input.mjs';
 import {GamepadAdapter} from '../../../../__capabilities/screen-host/browser/input/adapters/GamepadAdapter.js';
 vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({...(await original()),DaysideAPI:vi.fn().mockResolvedValue({})}));
-vi.mock('../../../media/media/browser/menu/LaunchCard.jsx',()=>({default:()=> <div>External activity</div>}));
-vi.mock('../../../media/media/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
-vi.mock('../../../media/media/browser/surround-host.mjs',()=>({default:({children})=>children}));
-vi.mock('../../../media/media/browser/playback.mjs',()=>({default:()=>null,PlayerOverlayLoading:()=>null}));
+vi.mock('../../../media/media-library/browser/menu/LaunchCard.jsx',()=>({default:()=> <div>External activity</div>}));
+vi.mock('../../../media/media-library/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
+vi.mock('../../../media/media-library/browser/surround-host.mjs',()=>({default:({children})=>children}));
+vi.mock('../../../media/media-library/browser/playback.mjs',()=>({default:()=>null,PlayerOverlayLoading:()=>null}));
 it('returns to the selected dated plan and refreshes it after an activity',async()=>{
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'};
  const row={uid:'uid',label:'Activity',display:{contentId:'fake:x'},participantLaunches:{display:ref}};

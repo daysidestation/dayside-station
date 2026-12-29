@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { Playhead } from '../shared/media/Playhead.jsx';
 import { PendingMark } from '../shared/media/PendingMark.jsx';
 import { stripView, useStripView } from '../shared/media/stripView.js';

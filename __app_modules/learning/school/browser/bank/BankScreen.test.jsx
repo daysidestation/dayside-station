@@ -61,7 +61,7 @@ const AGENDA = {
 const tab = (id) => fireEvent.click(screen.getByTestId(`bank-tab-${id}`));
 
 async function renderScreen(props = {}) {
-  const view = render(<BankScreen learner={KID} onExit={vi.fn()} now={NOW} {...props} />);
+  const view = render(<BankScreen bankScopeKey="demo-session" learner={KID} onExit={vi.fn()} now={NOW} {...props} />);
   await act(async () => {});
   return view;
 }
@@ -212,7 +212,7 @@ describe('BankScreen', () => {
     expect(stats[0]).toHaveTextContent('becomes gold in 4 days');
     expect(stats[1]).toHaveTextContent('12');
     expect(stats[1]).toHaveTextContent('yours for good');
-    expect(stats[2]).toHaveTextContent('yours for good');
+    expect(stats[2]).toHaveTextContent('Priced Gems become Gold on Sunday');
 
     expect(screen.getByTestId('bank-history')).toBeInTheDocument();
     expect(screen.queryByTestId('bank-spend')).toBeNull();
@@ -524,7 +524,13 @@ it('repairs a missed bank update after reconnect without trusting old balances o
 it('does not show a prior learner balance while the next learner bank is pending', async () => {
   const view = await renderScreen();
   schoolApi.economyBank.mockReturnValue(new Promise(() => {}));
-  view.rerender(<BankScreen learner={{ id: 'sibling', name: 'Sibling' }} onExit={vi.fn()} now={NOW} />);
+  view.rerender(<BankScreen bankScopeKey="demo-session" learner={{ id: 'sibling', name: 'Sibling' }} onExit={vi.fn()} now={NOW} />);
   expect(screen.getByText('Opening your bank…')).toBeInTheDocument();
+  expect(screen.queryByTestId('bank-balances')).toBeNull();
+});
+
+it('never requests a private bank resource without a verified launch scope', async () => {
+  await renderScreen({ bankScopeKey: null });
+  expect(schoolApi.economyBank).not.toHaveBeenCalled();
   expect(screen.queryByTestId('bank-balances')).toBeNull();
 });

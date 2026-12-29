@@ -147,7 +147,7 @@ async function openMedia(sender, url, readyTestId) {
 }
 
 async function openRemote(sender, navTestId) {
-  await openMedia(sender, '/media', navTestId);
+  await openMedia(sender, '/library', navTestId);
   await sender.getByTestId(navTestId).click();
   await expect(sender.getByTestId(`fleet-peek-${DEVICE}`)).toBeVisible({ timeout: 30000 });
   await sender.getByTestId(`fleet-peek-${DEVICE}`).click();
@@ -298,7 +298,7 @@ test.describe('Subtitles on this device (STEER.12a, phone)', () => {
 
   test('the same control steers playback here', async ({ page }) => {
     const mints = streamMints(page);
-    await openMedia(page, `/media?view=detail&contentId=${EP1}`, 'detail-play-now');
+    await openMedia(page, `/library?view=detail&contentId=${EP1}`, 'detail-play-now');
     // This device, chosen on purpose (a fresh browser's PLAY would ask where).
     await aimHere(page);
     await page.getByTestId('detail-play-now').click();
@@ -387,7 +387,7 @@ test.describe('Show briefly (PLAY.8a, PLAY.8b)', () => {
 
     const loads = [];
     sender.on('request', (r) => { if (r.url().includes(`${base}/load`)) loads.push(new URL(r.url())); });
-    await openMedia(sender, `/media?view=detail&contentId=${KEEPY_UPPY}`, 'detail-more');
+    await openMedia(sender, `/library?view=detail&contentId=${KEEPY_UPPY}`, 'detail-more');
     await detailVerb(sender, 'detail-show-briefly');
     await shot(sender, 'play8a-show-briefly-picker');
     // The calm picker: a tap on the screen sends (no separate submit).

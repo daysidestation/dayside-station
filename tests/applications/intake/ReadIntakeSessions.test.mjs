@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { IntakeSessionRegistry } from "../../../__app_modules/media/media/server/application/intake/IntakeSessionRegistry.mjs";
-import { ListIntakeSessions } from "../../../__app_modules/media/media/server/application/intake/usecases/ListIntakeSessions.mjs";
-import { GetIntakeSession } from "../../../__app_modules/media/media/server/application/intake/usecases/GetIntakeSession.mjs";
+import { IntakeSessionRegistry } from "../../../__app_modules/media/media-library/server/application/intake/IntakeSessionRegistry.mjs";
+import { ListIntakeSessions } from "../../../__app_modules/media/media-library/server/application/intake/usecases/ListIntakeSessions.mjs";
+import { GetIntakeSession } from "../../../__app_modules/media/media-library/server/application/intake/usecases/GetIntakeSession.mjs";
 import { EntityNotFoundError } from '#domains/core/errors/index.mjs';
 
 const obs = (title, sampledAt = 1000) => ({

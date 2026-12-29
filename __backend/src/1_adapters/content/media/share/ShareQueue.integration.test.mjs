@@ -13,13 +13,13 @@ import { RegistryContentCatalogGateway } from '../../../../../../__capabilities/
 import { ContentAccessService } from '../../../../../../__capabilities/content-catalog/server/application/ContentAccessService.mjs';
 import { QueuePresentationService } from '../../../../../../__capabilities/playback/server/application/QueuePresentationService.mjs';
 import { createQueueRouter } from '../../../../../../__capabilities/playback/server/api/queue.mjs';
-import { PlaySharedMedia } from '../../../../../../__app_modules/media/media/server/application/share/PlaySharedMedia.mjs';
-import { ShareJobs } from '../../../../../../__app_modules/media/media/server/application/share/ShareJobs.mjs';
-import { parsePlaylistInfo } from '../../../../../../__app_modules/media/media/server/adapters/YtDlpAdapter.mjs';
+import { PlaySharedMedia } from '../../../../../../__app_modules/media/media-library/server/application/share/PlaySharedMedia.mjs';
+import { ShareJobs } from '../../../../../../__app_modules/media/media-library/server/application/share/ShareJobs.mjs';
+import { parsePlaylistInfo } from '../../../../../../__app_modules/media/media-library/server/adapters/YtDlpAdapter.mjs';
 import { YouTubeSharedVideoSource } from '../youtube/YouTubeSharedVideoSource.mjs';
 import { ShareContentSource } from './ShareContentSource.mjs';
 
-const real = JSON.parse(readFileSync(new URL('../../../../../../__app_modules/media/media/server/adapters/__fixtures__/yt-dlp-flat-playlist.json', import.meta.url), 'utf8'));
+const real = JSON.parse(readFileSync(new URL('../../../../../../__app_modules/media/media-library/server/adapters/__fixtures__/yt-dlp-flat-playlist.json', import.meta.url), 'utf8'));
 const quiet = { info() {}, warn() {}, debug() {}, error() {} };
 const PL = 'PLr7z7yWqxWRDOwwLppQfiQBjc9k7h9utW';
 

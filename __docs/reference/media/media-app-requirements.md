@@ -1,4 +1,4 @@
-# Media App — Requirements
+# Library app — Requirements
 
 **Status:** Accepted by the owner on 2026-09-14 (including the P0/P1/P2 priorities) and **delivered**: P0 (remaining-P0 Tasks 1–8), P1 and P2 are merged. This document **replaced** the earlier C1–C10 / N1–N6 requirements; §9 records how every one of those was carried over. What shipped, and how each story is evidenced, is in [`media-app.md`](./media-app.md), [`media-app-technical.md`](./media-app-technical.md) and the acceptance ledger.
 

@@ -5,7 +5,7 @@
  * Only GETs. Exit 0 when no check FAILs, else 1.
  */
 import { pathToFileURL } from 'node:url';
-import { copyState } from '../../__app_modules/media/media/cli/contentfilter/rehearsal.mjs';
+import { copyState } from '../../__app_modules/media/media-library/cli/contentfilter/rehearsal.mjs';
 
 const bare = (id) => (typeof id === 'string' ? id.replace(/^plex:/, '') : id);
 const MANUAL_DETAIL = 'sign in on the phone, flag one part, see it as Flagged on TV in Admin, undo it — runbook §2';

@@ -1,6 +1,6 @@
 .school-rewards-modal {
   box-sizing: border-box;
-  width: min(calc(100% - 1rem), 68rem);
+  width: min(calc(100% - 1rem), 80rem);
   height: fit-content;
   max-width: 100%;
   max-height: min(calc(100% - 1rem), 52rem);
@@ -15,28 +15,42 @@
 
   &[open] { display: flex; }
   &::backdrop { background: color-mix(in srgb, var(--ds-background) 72%, transparent); }
-  &__frame.school-activity { height: auto; gap: 0.75rem; padding: clamp(0.65rem, 2vw, 1.25rem); }
-  &__frame > .school-activity__actions { border-top: 1px solid var(--ds-border); padding-top: 0.65rem; }
-  &__frame > .school-activity__actions button { min-height: 44px; }
-  &__header {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.65rem;
+  &__body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .35rem;
   }
-  &__header .piano-avatar { width: 2.75rem; height: 2.75rem; object-fit: cover; }
-  h2 { margin: 0; font-size: clamp(1.15rem, 3vw, 1.85rem); overflow-wrap: anywhere; }
-  &__week { margin: 0.2rem 0 0; color: var(--ds-text-mid); font-size: 0.9rem; }
-  &__close { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; }
-  &__close svg { width: 1.25rem; height: 1.25rem; }
-  @media (max-width: 26rem) {
-    &__header .piano-avatar { width: 2.25rem; height: 2.25rem; }
-    h2 { font-size: 1.05rem; line-height: 1.15; }
+  .economy-collection {
+    padding: .65em;
+    .ec-weekly { flex: 1 1 14em; }
+    .ec-heading { margin-bottom: .55em; }
+    .ec-panel { padding: .75em; }
+    .ec-body, .ec-personal, .ec-goals, .ec-contests { gap: .6em; }
+    .ec-grid[data-density="dense"] { --size: 3.5em; gap: .3em; }
+  }
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .75rem;
+    padding: .5rem 1rem;
+    border-top: 1px solid var(--ds-border);
+    button {
+      min-height: 44px;
+      padding: .55em 1.2em;
+      border: 1px solid var(--ds-border, transparent);
+      border-radius: .8em;
+      background: var(--ds-surface-alt, color-mix(in srgb, currentColor 8%, var(--ds-background)));
+      color: inherit;
+      font: 600 1.125rem "Roboto Condensed", sans-serif;
+      cursor: pointer;
+      &:hover { background: color-mix(in srgb, currentColor 16%, var(--ds-background)); }
+      &:focus-visible { outline: 3px solid var(--ds-accent, currentColor); outline-offset: 2px; }
+    }
   }
 }
-
 .school-rewards-scrim > .school-rewards-modal {
   display: flex;
-  width: min(100%, 68rem);
+  width: min(100%, 80rem);
   max-height: min(100%, 52rem);
 }

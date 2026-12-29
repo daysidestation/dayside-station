@@ -206,14 +206,14 @@ export const webApps = [
   },
   {
     "id": "media",
-    "label": "Media",
+    "label": "Library",
     "feature": null,
-    "home": "/media",
-    "description": "Browse and play your media.",
+    "home": "/library",
+    "description": "Watch, listen and read.",
     "order": 8,
     "routes": [
       {
-        "path": "/media"
+        "path": "/library"
       }
     ],
     "icon": {
@@ -221,7 +221,7 @@ export const webApps = [
       "exported": "IconPlayerPlay"
     },
     "entry": {
-      "file": "../../../../__app_modules/media/media/browser/kiosk.mjs",
+      "file": "../../../../__app_modules/media/media-library/browser/kiosk.mjs",
       "exported": "default"
     }
   },
@@ -382,7 +382,7 @@ const destinations = [
   { ...{"id":"finance","label":"Finance","href":"/finances","description":"Build budgets and plan your finances.","order":5}, icon: Icon5 },
   { ...{"id":"health","label":"Health","href":"/health","description":"Track your health and workouts.","order":6}, icon: Icon6 },
   { ...{"id":"life","label":"Life","href":"/life","description":"Set goals, plan routines and grow.","order":7}, icon: Icon7 },
-  { ...{"id":"media","label":"Media","href":"/media","description":"Browse and play your media.","order":8}, icon: Icon8 },
+  { ...{"id":"media","label":"Library","href":"/library","description":"Watch, listen and read.","order":8}, icon: Icon8 },
   { ...{"id":"notes","label":"Notes","href":"/notes","description":"Write and organize notes.","order":9}, icon: Icon9 },
   { ...{"id":"showrunner","label":"Showtime","href":"/showtime","description":"Host and run a live show.","order":10}, icon: Icon10 },
   { ...{"id":"study","label":"Study","href":"/study","description":"Plan what to learn and track your progress.","order":11}, icon: Icon11 },

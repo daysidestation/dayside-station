@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { RouteNewIntakeSession } from "../../../__app_modules/media/media/server/application/intake/usecases/RouteNewIntakeSession.mjs";
-import { MoveIntakeSession } from "../../../__app_modules/media/media/server/application/intake/usecases/MoveIntakeSession.mjs";
-import { StopIntakeSession } from "../../../__app_modules/media/media/server/application/intake/usecases/StopIntakeSession.mjs";
-import { IntakeRouteTable } from "../../../__app_modules/media/media/server/application/intake/IntakeRouteTable.mjs";
-import { IntakeSessionRegistry } from "../../../__app_modules/media/media/server/application/intake/IntakeSessionRegistry.mjs";
-import { IntakeContainer } from "../../../__app_modules/media/media/server/application/intake/IntakeContainer.mjs";
-import { routeFor } from "../../../__app_modules/media/media/server/application/intake/intakeRouting.mjs";
-import { stopIfShowing } from "../../../__app_modules/media/media/server/application/intake/usecases/stopIfShowing.mjs";
-import { isIntakeScreenLoader } from "../../../__app_modules/media/media/server/application/intake/ports/IIntakeScreenLoader.mjs";
-import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media/server/application/intake/test/FakeAudioIntakeGateway.mjs";
+import { RouteNewIntakeSession } from "../../../__app_modules/media/media-library/server/application/intake/usecases/RouteNewIntakeSession.mjs";
+import { MoveIntakeSession } from "../../../__app_modules/media/media-library/server/application/intake/usecases/MoveIntakeSession.mjs";
+import { StopIntakeSession } from "../../../__app_modules/media/media-library/server/application/intake/usecases/StopIntakeSession.mjs";
+import { IntakeRouteTable } from "../../../__app_modules/media/media-library/server/application/intake/IntakeRouteTable.mjs";
+import { IntakeSessionRegistry } from "../../../__app_modules/media/media-library/server/application/intake/IntakeSessionRegistry.mjs";
+import { IntakeContainer } from "../../../__app_modules/media/media-library/server/application/intake/IntakeContainer.mjs";
+import { routeFor } from "../../../__app_modules/media/media-library/server/application/intake/intakeRouting.mjs";
+import { stopIfShowing } from "../../../__app_modules/media/media-library/server/application/intake/usecases/stopIfShowing.mjs";
+import { isIntakeScreenLoader } from "../../../__app_modules/media/media-library/server/application/intake/ports/IIntakeScreenLoader.mjs";
+import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media-library/server/application/intake/test/FakeAudioIntakeGateway.mjs";
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
 
 const CONFIG = { sources: { 'kc-s24': { default_screen: 'office-tv' } } };

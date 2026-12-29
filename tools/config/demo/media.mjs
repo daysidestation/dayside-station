@@ -6,12 +6,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { stringify } from 'yaml';
-import { buildPlayLedgerRow } from '../../../__app_modules/media/media/server/domain/playLedger.mjs';
-import { addFavourite } from '../../../__app_modules/media/media/server/domain/householdMediaList.mjs';
-import { touchScreen } from '../../../__app_modules/media/media/server/domain/screenRegistry.mjs';
-import { YamlHouseholdMediaListsDatastore } from '../../../__app_modules/media/media/server/adapters/persistence/YamlHouseholdMediaListsDatastore.mjs';
-import { YamlOccasionsStore } from '../../../__app_modules/media/media/server/adapters/persistence/YamlOccasionsStore.mjs';
-import { YamlScreenRegistryDatastore } from '../../../__app_modules/media/media/server/adapters/persistence/YamlScreenRegistryDatastore.mjs';
+import { buildPlayLedgerRow } from '../../../__app_modules/media/media-library/server/domain/playLedger.mjs';
+import { addFavourite } from '../../../__app_modules/media/media-library/server/domain/householdMediaList.mjs';
+import { touchScreen } from '../../../__app_modules/media/media-library/server/domain/screenRegistry.mjs';
+import { YamlHouseholdMediaListsDatastore } from '../../../__app_modules/media/media-library/server/adapters/persistence/YamlHouseholdMediaListsDatastore.mjs';
+import { YamlOccasionsStore } from '../../../__app_modules/media/media-library/server/adapters/persistence/YamlOccasionsStore.mjs';
+import { YamlScreenRegistryDatastore } from '../../../__app_modules/media/media-library/server/adapters/persistence/YamlScreenRegistryDatastore.mjs';
 import { YamlMediaProgressMemory } from '../../../__capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.mjs';
 import { MediaProgress } from '../../../__capabilities/content-catalog/server/progress.mjs';
 import { readYamlFromPath, saveYamlToPathAtomic } from '../../../__backend/src/0_system/utils/FileIO.mjs';

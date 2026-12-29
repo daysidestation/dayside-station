@@ -87,6 +87,19 @@ export class MarketService {
     return { action: 'purchase', checkPoint, person, product: offer.product, offer: offerId, type: 'purchase', units, ...extra };
   }
 
+  // Prefer the standard quarter hour, otherwise the shortest visible package.
+  // Always sell a configured package, never synthesize minutes from a balance.
+  async arcadeQuote(person) {
+    const cfg = this.#cfg();
+    const packages = Object.entries(cfg.offers || {}).filter(([, offer]) =>
+      !offer.hidden && offer.product === cfg.arcade?.product && cfg.products[offer.product]?.kind === 'metered'
+      && offer.package?.minutes > 0 && offer.price?.silver);
+    const selected = packages.find(([, offer]) => offer.package.minutes === 15)
+      ?? packages.sort((a, b) => a[1].package.minutes - b[1].package.minutes)[0];
+    if (!selected) throw new MarketError('NOT_SOLD', 'Game time is unavailable.');
+    return this.quote(person, selected[0], 'silver');
+  }
+
   /** A quote the bank shows and an intent carries (spec §5 quotes). */
   async quote(person, offerId, currency, { factor = 1 } = {}) {
     const cfg = this.#cfg();
@@ -102,10 +115,10 @@ export class MarketService {
 
   /**
    * Execute a purchase for a confirmed intent. Re-checks policy and balance
-   * inside the lock against the intent's quote (never a re-read price).
+   * at confirmation. A changed game-time price requires fresh consent.
    * → { entitlement, txn }
    */
-  async purchase({ person, quote, intentId, authorizedBy, approved = false }) {
+  async purchase({ person, quote, intentId, authorizedBy, approved = false, arcade = false }) {
     const cfg = this.#cfg();
     const nowMs = this.#now();
     if (quote.expiresAt && Date.parse(quote.expiresAt) <= nowMs) throw new MarketError('QUOTE_EXPIRED', 'that price has expired; check it again');
@@ -132,6 +145,18 @@ export class MarketService {
       get lines() { return lines; },
     }, {
       check: (ledger) => {
+        if (arcade) {
+          const config = this.#cfg();
+          const now = this.#now();
+          const current = quoteOffer({ offerId: quote.offer, currency: quote.currency,
+            config, ctx: { ...this.priceContext(now, facts), person }, nowMs: now });
+          if (Date.parse(quote.expiresAt) <= now || current.product !== quote.product
+              || config.arcade?.product !== current.product || config.offers[quote.offer].hidden
+              || current.kind !== 'metered' || current.currency !== 'silver'
+              || current.units !== quote.units || current.amount !== quote.amount) {
+            throw new MarketError('QUOTE_EXPIRED', 'Game time price changed or expired. Check again.');
+          }
+        }
         const tr = ledger.tranches(wallet);
         const have = eligibleBalance(tr, { precision });
         if (have < quote.amount) throw new MarketError('UNAFFORDABLE', 'not enough coins', { shortfall: Math.round((quote.amount - have) * 1e6) / 1e6, currency: quote.currency });

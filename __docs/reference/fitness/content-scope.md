@@ -1,6 +1,6 @@
 # Fitness content scope
 
-The fitness app only opens shows, and only lists menus, from the Plex libraries the household allows. The rule is enforced on the server. The Media app is not governed by it and keeps working for any content.
+The fitness app only opens shows, and only lists menus, from the Plex libraries the household allows. The rule is enforced on the server. The Library app is not governed by it and keeps working for any content.
 
 It exists because a past-session poster once linked to a regular-TV show page on the garage display (2026-12-19). The recap lock covered the PiP video, not the poster link, and the presence gate is about who is home, not what content is in scope.
 
@@ -33,7 +33,7 @@ Widening later, for example to let TV content in, is a config edit. No code chan
 
 Both checks fail closed: an item whose library is unknown counts as out of scope.
 
-The fitness menu (`nav/FitnessMenu.jsx`) reads `/api/v1/fitness/menu/:id`. It used to read the generic `/api/v1/list/plex/:id`, which the Media app still uses and which is not filtered. Like that route, each item says what it is (`terms`, `relations`, `art`), and carries them into the play queue; an item that cannot be described is still listed (`fitness.menu.describe_failed`).
+The fitness menu (`nav/FitnessMenu.jsx`) reads `/api/v1/fitness/menu/:id`. It used to read the generic `/api/v1/list/plex/:id`, which the Library app still uses and which is not filtered. Like that route, each item says what it is (`terms`, `relations`, `art`), and carries them into the play queue; an item that cannot be described is still listed (`fitness.menu.describe_failed`).
 
 The code is `server/application/contentScope.mjs` (rules), `FitnessConfigService` (`showScopeDenial`, `getMenuLibraries`), and the routes in `server/api/fitness.mjs`. The catalog method is `listCollectionItems` on `IFitnessContentCatalog`.
 

@@ -5,7 +5,7 @@ import { browserPreference } from '../../../lib/browserPreference.js';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { LoadingState, ErrorState, EmptyState, SectionCard, createAppLogger, useRetryRegion } from '../../../lib/ui/index.js';
-import { STAGE_LABELS } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { STAGE_LABELS } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { cardStep } from './railStages.js';
 import { elapsedText, runPhases } from './runProgress.js';
 import { StartFilter } from './StartFilter.jsx';

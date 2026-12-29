@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('MediaApp — inline cast from a result row', () => {
+test.describe('LibraryApp — inline cast from a result row', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
@@ -16,7 +16,7 @@ test.describe('MediaApp — inline cast from a result row', () => {
       });
     });
 
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByRole('textbox', { name: 'Search media…' }).fill('Arrival');
     const more = page.locator('[data-testid^="result-more-"]').first();
     await expect(more).toBeVisible({ timeout: 15000 });

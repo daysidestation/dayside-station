@@ -10,7 +10,7 @@ import { Button, Modal, Text, TextInput } from '@mantine/core';
 import { IconArrowBackUp, IconArrowForwardUp, IconHistory, IconPlus } from '@tabler/icons-react';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { LoadingState, ErrorState, EmptyState, ConfirmModal, Kbd, ProportionBar, ContextMenu } from '../../../lib/ui/index.js';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { validateModel } from '../../../../../shared/contracts/content-segments/editModel.mjs';
 import { RangeEditor, MIN_GAP, fineTimecode } from '../shared/media/RangeEditor.jsx';
 import { PeaksContext } from '../shared/media/PeaksContext.jsx';

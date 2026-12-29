@@ -7,7 +7,7 @@ import { build } from 'vite';
 // Render the production entry points, including their own styles. Intercept all
 // network requests so the tests never depend on a real household or login.
 const apps = {
-  Media: ['media/media', '.media-shell-body'],
+  Library: ['media/media-library', '.media-shell-body'],
   Feed: ['media/feed', '.reader-view'],
   Auto: ['household/auto', '.ds-chrome__tab'],
   Finance: ['money/finance', '.finance-year'],
@@ -104,7 +104,8 @@ it.each(Object.keys(apps))('%s aligns its live shell and keeps controls reachabl
       if (name === 'Instruct') {
         const targets = await page.locator('.ds-chrome-account__button, .ds-chrome__tab').evaluateAll(nodes =>
           nodes.map(node => Math.min(node.offsetHeight, node.offsetWidth)));
-        expect(targets).toHaveLength(5);
+        expect(await page.locator('.ds-chrome__tab-label').allTextContents()).toEqual(['Courses', 'People', 'Today', 'Live', 'Tools']);
+        expect(targets).toHaveLength(6);
         expect(Math.min(...targets)).toBeGreaterThanOrEqual(44);
       }
       const layout = await page.evaluate(() => {
@@ -126,7 +127,7 @@ it.each(Object.keys(apps))('%s aligns its live shell and keeps controls reachabl
         const year = await page.locator('.finance-year').boundingBox();
         expect(year.x + year.width / 2).toBeCloseTo(width / 2, 0);
       }
-      const body = ['Media', 'Feed'].includes(name) && width < 768 ? 0 : inset;
+      const body = ['Library', 'Feed'].includes(name) && width < 768 ? 0 : inset;
       expect(layout, name + ' at ' + width).toEqual({ title: name === 'Showrunner' ? 'Showtime' : name, left: inset, body, end: body, outside: [], overflow: 0 });
     }
     expect(errors).toEqual([]);

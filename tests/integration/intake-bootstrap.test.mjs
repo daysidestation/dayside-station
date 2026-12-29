@@ -25,7 +25,7 @@ import express from 'express';
 import request from 'supertest';
 import http from 'node:http';
 
-import { createIntakeServices, createIntakeScreens } from '../../__app_modules/media/media/server/composition/intake.mjs';
+import { createIntakeServices, createIntakeScreens } from '../../__app_modules/media/media-library/server/composition/intake.mjs';
 
 const SOURCE = {
   id: 'kc-s24',

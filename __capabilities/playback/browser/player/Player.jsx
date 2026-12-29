@@ -2938,7 +2938,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     if (result?.ok !== false) { setHeldFailure(null); lastProblemRef.current = null; }
     return result ?? { ok: true };
   }, [resilienceControllerRef, recoveryIdentity, overlayProps?.onRetryFromExhausted]);
-  // Quality from the held card: a host with its own dialog (MediaApp) opens
+  // Quality from the held card: a host with its own dialog (LibraryApp) opens
   // it; everywhere else the card offers one "Lower quality" rung, applied
   // straight to the current item (no desktop form on a TV).
   const openHeldQuality = useCallback(() => {

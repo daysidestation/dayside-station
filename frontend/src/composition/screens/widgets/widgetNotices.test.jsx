@@ -6,7 +6,7 @@ const { api, weather } = vi.hoisted(() => ({ api: vi.fn(), weather: { data: null
 vi.mock('../../../lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: api }));
 vi.mock('../../../../../__capabilities/screen-host/browser/data.mjs', () => ({ useScreenData: () => weather.data }));
 vi.mock('highcharts-react-official', () => ({ default: () => <div data-testid="chart" /> }));
-vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({ MenuStack: () => <div data-testid="menu" /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({ MenuStack: () => <div data-testid="menu" /> }));
 vi.mock('../../../../../__capabilities/screen-host/browser/overlays.mjs', () => ({ useScreenOverlay: () => ({ overlaySuspendsNavStack: false }) }));
 
 import Weather from '../../../modules/Weather/Weather.jsx';

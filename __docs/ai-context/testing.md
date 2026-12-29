@@ -183,7 +183,7 @@ second entry point, `vite.sidebar.config.mjs` (open `/sidebar.html`).
 
 ## Media acceptance fixtures
 
-The Media app's journeys (`tests/live/flow/media/`) run against `tests/_lib/media-redesign-server.mjs`, an owned acceptance server (exact-SHA preview) that mounts REAL backend services over in-memory or throwaway state. It never writes household data and never commands a household screen (only Office may be used as a physical screen). What it provides:
+The Library app's journeys (`tests/live/flow/media/`) run against `tests/_lib/media-redesign-server.mjs`, an owned acceptance server (exact-SHA preview) that mounts REAL backend services over in-memory or throwaway state. It never writes household data and never commands a household screen (only Office may be used as a physical screen). What it provides:
 
 | Piece | Where | What it is |
 |---|---|---|

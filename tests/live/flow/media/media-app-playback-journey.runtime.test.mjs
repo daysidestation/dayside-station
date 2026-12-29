@@ -72,7 +72,7 @@ test.afterEach(async ({ page }, testInfo) => {
 });
 
 async function startMovie(page) {
-  await page.goto('/media');
+  await page.goto('/library');
   return playMovie(page);
 }
 
@@ -194,7 +194,7 @@ test('[PLACE.1a/AC3][PLACE.1a/AC4][STEER.1b] opening a screen\'s controls does n
     }
     await route.continue();
   });
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible({ timeout: 30000 });
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: /^(?:\d+\s+)?Devices$/ }).click();
   // A screen not heard from lately sits under the Devices page's More.
@@ -355,7 +355,7 @@ test('[STEER.2a/AC3] expanded audio keeps its actual node while showing artwork 
     const url = new URL(response.url());
     if (url.pathname === '/api/v1/play/plex:584614') playbackReads.push(response.status());
   });
-  await page.goto('/media');
+  await page.goto('/library');
   if (device === 'phone') {
     await aimHere(page);
     await page.getByTestId('media-search-launcher').click();

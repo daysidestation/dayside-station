@@ -170,7 +170,7 @@ it.each([
 it('shows the place from the roles where the server has no route for it, and a reason when it could not be read', () => {
   person('adult-three', { overrides: { [MEMBERSHIP]: 404 } });
   expect(document.querySelector('.access-through__row--place')).toBeNull();
-  expect(screen.getByText('comes with the place')).toBeTruthy();
+  expect(screen.getByText('from their place in the household')).toBeTruthy();
   cleanup();
   person('adult-three', { overrides: { [MEMBERSHIP]: 503 } });
   expect(screen.getByText(/could not be read just now, so this person’s place is not shown and cannot be changed from here/)).toBeTruthy();

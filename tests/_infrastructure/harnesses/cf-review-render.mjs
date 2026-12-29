@@ -25,7 +25,7 @@ import { reviewRenderFixture } from '../../_fixtures/content-filter/reviewRender
 const { chromium } = pkg;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // The URL vite serves the page's own previewStore from, so the fake player binds the module the page uses.
-const STORE_URL = `/@fs${repo}/__app_modules/media/media/browser/content-filter/preview/previewStore.js`;
+const STORE_URL = `/@fs${repo}/__app_modules/media/media-library/browser/content-filter/preview/previewStore.js`;
 
 // One map: its keys are the valid --state values, its values drive the page. A state a later task adds goes here.
 const STATE_ACTIONS = {

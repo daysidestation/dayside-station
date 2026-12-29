@@ -64,7 +64,7 @@ import { ContentFilterLibrary, ContentFilterReview } from "../modules/Admin/Cont
 import {datedLessons} from '../composition/LessonPlanner.jsx';
 import { LearningAdmin } from "../composition/learning.jsx";
 import { ContentSegmentsLibrary, ContentSegmentsEditor } from "../modules/Admin/ContentSegments/ContentSegmentsAdmin.jsx";
-import PlaybackHubPage from "../../../__app_modules/media/media/browser/admin/playback-hub/PlaybackHubPage.jsx";
+import PlaybackHubPage from "../../../__app_modules/media/media-library/browser/admin/playback-hub/PlaybackHubPage.jsx";
 import SchoolVirtualConsole from "../../../__app_modules/learning/school/browser/admin-console.mjs";
 import SchoolReviewQueue from "../../../__app_modules/learning/school/browser/admin-review.mjs";
 import SchoolSessionHistory from "../../../__app_modules/learning/school/browser/admin-history.mjs";

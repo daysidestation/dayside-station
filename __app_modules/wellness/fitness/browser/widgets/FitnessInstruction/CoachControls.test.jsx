@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessSelector: () => null }));
 vi.mock('../../player/hooks/useGovernanceAudioDuck.js', () => ({ playCueOnce: vi.fn() }));
 const player = vi.hoisted(() => vi.fn(() => null));
-vi.mock('../../../../../media/media/browser/playback.mjs', () => ({ Player: player }));
+vi.mock('../../../../../media/media-library/browser/playback.mjs', () => ({ Player: player }));
 
 const plan = { id: 'squats', title: 'Squats', groups: [{ rounds: 1, exercises: [
   { slug: 'squat', sets: 3, reps: 8, restSeconds: 30 },

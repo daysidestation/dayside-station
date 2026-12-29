@@ -22,7 +22,7 @@ import { GratitudePrintPresentationService } from '../../../__app_modules/person
 import { ProviderFitnessContentCatalog } from "../../../__app_modules/wellness/fitness/server/adapters/ProviderFitnessContentCatalog.mjs";
 import { INSTALLED_STATE_GATES_POLICY } from './modules/installedStateGatesPolicy.mjs';
 import { YamlStateGatesPolicySource } from "../../../__capabilities/state-gates/server/adapters/index.mjs";
-import { createMediaHouseModule } from "../../../__app_modules/media/media/server/composition/mediaHouse.mjs";
+import { createMediaHouseModule } from "../../../__app_modules/media/media-library/server/composition/mediaHouse.mjs";
 import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
 import { createDeviceStartStatusService, stopDeviceStartStatusService } from './modules/deviceStartStatus.mjs';

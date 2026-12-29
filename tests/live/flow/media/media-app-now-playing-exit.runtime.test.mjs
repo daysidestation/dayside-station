@@ -2,17 +2,17 @@ import { test, expect } from '@playwright/test';
 import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playArrivalHere } from './lib/mediaDriver.mjs';
 
-test.describe('MediaApp — NowPlaying exit', () => {
+test.describe('LibraryApp — NowPlaying exit', () => {
   test.beforeEach(async ({ page, context }) => {
     // A fresh browser opens the first-use naming card over the header (a real overlay).
     await markFirstUseDone(context);
-    await page.goto('/media');
+    await page.goto('/library');
     await page.evaluate(() => localStorage.clear());
   });
 
   // Search, tap the movie (plays here), then open NowPlaying from the handle.
   async function startPlayback(page) {
-    await page.goto('/media');
+    await page.goto('/library');
     await playArrivalHere(page);
     await page.getByTestId('mini-player-open-nowplaying').click();
     await expect(page.getByTestId('now-playing-view')).toBeVisible({ timeout: 10000 });

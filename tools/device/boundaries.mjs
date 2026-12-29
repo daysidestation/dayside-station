@@ -69,7 +69,7 @@ const contractReads = new Map([
     '__platforms/android/tools/verify-lib.mjs',
     '__platforms/esp32/targets/pressure-mat-relay/firmware/tools/test-detector.mjs',
     '__app_modules/wellness/fitness/esp32/pressure-mat/test/detector.cpp',
-    '__app_modules/media/media/services/ytdlp-fetch/server.mjs',
+    '__app_modules/media/media-library/services/ytdlp-fetch/server.mjs',
   ]],
   ['tests/unit/device/build.test.mjs', [feature('webview-host') + 'payload/build.gradle']],
 ])

@@ -38,7 +38,7 @@ struct MediaSearchView: View {
     private var field: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(search.scope.map { "Search \($0.label)" } ?? "Search movies, shows and music", text: $search.text).textFieldStyle(.plain).focused($isTyping)
+            TextField(search.scope.map { "Search \($0.label)" } ?? "Search the library", text: $search.text).textFieldStyle(.plain).focused($isTyping)
                 // Opening the panel puts the cursor here, unless another field has it.
                 .onReceive(NotificationCenter.default.publisher(for: NSPopover.didShowNotification)) { _ in
                     if !(NSApp.keyWindow?.firstResponder is NSTextView) { isTyping = true }
@@ -268,11 +268,12 @@ struct PlayOn<Label: View>: View {
     let item: MediaResult
     var shuffled = false
     @ViewBuilder let label: Label
+    private var verb: String { shuffled ? "Shuffle" : item.medium == .document ? "Read" : "Play" }
 
     var body: some View {
         Menu { PlayOnItems(search: search, house: house, item: item, shuffled: shuffled) } label: { label }
             .menuStyle(.button).menuIndicator(.hidden)
-            .disabled(house.targets(for: item).isEmpty).help("\(shuffled ? "Shuffle" : "Play") \(item.title) on a screen").accessibilityLabel("\(shuffled ? "Shuffle" : "Play") \(item.title) on")
+            .disabled(house.targets(for: item).isEmpty).help("\(verb) \(item.title) on a screen").accessibilityLabel("\(verb) \(item.title) on")
     }
 }
 
@@ -281,10 +282,10 @@ struct PlayOnItems: View {
     @ObservedObject var house: HouseholdScreens
     let item: MediaResult
     var shuffled = false
-    var title = "Play On"
+    var title: String?
 
     var body: some View {
-        Section(title) {
+        Section(title ?? (item.medium == .document ? "Read On" : "Play On")) {
             ForEach(house.targets(for: item)) { screen in
                 Button(screen.online == true ? screen.title : "\(screen.title) (not connected)") { search.start(item, on: screen, shuffled: shuffled, in: house) }
             }
@@ -303,17 +304,21 @@ struct ResultActions: View {
             Button("Open the Remote for \(on.screen.title)") { house.picked = on.id; search.text = ""; Panel.open("media") }
         }
         if let next = search.next[item.id] { Menu("\(next.label) On") { PlayOnItems(search: search, house: house, item: next.item, title: next.item.title) } }
-        Menu("Play On") { PlayOnItems(search: search, house: house, item: item, title: item.title) }
-        if item.isContainer { Menu("Shuffle On") { PlayOnItems(search: search, house: house, item: item, shuffled: true, title: item.title) } }
+        if item.isEbook {
+            Text("Ebooks can’t be opened yet")
+        } else if !(item.isContainer && item.medium == .document) {
+            Menu(item.medium == .document ? "Read On" : "Play On") { PlayOnItems(search: search, house: house, item: item, title: item.title) }
+        }
+        if item.isContainer, item.medium != .document { Menu("Shuffle On") { PlayOnItems(search: search, house: house, item: item, shuffled: true, title: item.title) } }
         let queues = house.playing.filter(\.takesAdd).filter { playing in house.targets(for: item).contains { $0.id == playing.id } }
-        if !queues.isEmpty {
+        if !queues.isEmpty, item.medium != .document {
             Menu("Play Next On") { ForEach(queues) { on in Button(on.screen.title) { search.add(item, next: true, on: on.screen, in: house) } } }
             Menu("Add to Queue On") { ForEach(queues) { on in Button(on.screen.title) { search.add(item, next: false, on: on.screen, in: house) } } }
         }
         Divider()
         let isOne = search.favourites.contains(item.id)
         Button(isOne ? "Remove from Favourites" : "Add to Favourites") { Task { await search.setFavourite(item, !isOne) } }
-        if !item.isContainer, item.kind != "query" {
+        if !item.isContainer, item.kind != "query", item.medium != .document {
             Button("Mark Watched") { Task { await search.setWatched(item, true) } }
             Button("Mark Unwatched") { Task { await search.setWatched(item, false) } }
         }
@@ -379,7 +384,7 @@ struct MediaGrid: View {
                 Button { Self.open(item, search, from: shelf, isWide: isWide) } label: { content(item, "chevron.right") }
                     .buttonStyle(.plain).help("Open \(item.title)").accessibilityLabel("Open \(item.title)")
             } else {
-                PlayOn(search: search, house: house, item: item) { content(item, "play.fill") }.buttonStyle(.plain)
+                PlayOn(search: search, house: house, item: item) { content(item, item.isEbook ? "" : item.medium == .document ? "book.fill" : "play.fill") }.buttonStyle(.plain)
             }
             Menu { ResultActions(search: search, house: house, item: item) } label: {
                 Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 22, height: 28).contentShape(Rectangle())
@@ -412,8 +417,10 @@ struct MediaGrid: View {
                 }
             }
             Spacer(minLength: 6)
-            Image(systemName: mark).font(mark == "play.fill" ? .callout : .caption.weight(.semibold))
-                .foregroundStyle(mark == "play.fill" ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).frame(width: 16)
+            if !mark.isEmpty {
+                Image(systemName: mark).font(mark == "chevron.right" ? .caption.weight(.semibold) : .callout)
+                    .foregroundStyle(mark == "chevron.right" ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint)).frame(width: 16)
+            }
         }
         .contentShape(Rectangle())
     }

@@ -34,7 +34,8 @@ const isWord = (value) => typeof value === 'string' && value.trim() !== '';
  * the library's), or a text library row that does not say which level it is.
  */
 export function wordsOf(item) {
-  const terms = item?.terms;
+  // A search row has no `terms` yet; something to read brings its own words.
+  const terms = item?.terms ?? (item?.mediaType === 'document' ? item.metadata?.mediaTerms : undefined);
   if (terms === null || typeof terms !== 'object' || Array.isArray(terms) || terms.kind === 'unknown') return null;
   if ((item.sourceType ?? item.metadata?.sourceType) === 'librarySection') return null;
   if (!typeOf(item) && String(item.id ?? '').startsWith('text:')) return null;

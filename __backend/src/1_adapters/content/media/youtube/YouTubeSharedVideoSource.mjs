@@ -21,7 +21,7 @@
  * Reference: __docs/reference/core/share.md
  */
 import { YouTubeVideoId } from "../../../../../../__capabilities/content-catalog/server/domain/value-objects/YouTubeVideoId.mjs";
-import { ISharedMediaSource } from "../../../../../../__app_modules/media/media/server/application/share/ports/ISharedMediaSource.mjs";
+import { ISharedMediaSource } from "../../../../../../__app_modules/media/media-library/server/application/share/ports/ISharedMediaSource.mjs";
 import { isPrivateHost } from '#system/utils/privateHost.mjs';
 import { youtubeListContentId, youtubeListUrl, isRealPlaylistId, isYouTubeListId } from './YouTubeContentSource.mjs';
 

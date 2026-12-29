@@ -14,7 +14,7 @@ import { YouTubeContentSource } from '../../../../__backend/src/1_adapters/conte
 import { PIPED_STREAMS } from '../../../../__backend/src/1_adapters/content/media/youtube/fixtures/pipedStreams.fixture.mjs';
 import { YouTubeYtDlpLookup } from '../../../../__backend/src/1_adapters/content/media/youtube/YouTubeYtDlpLookup.mjs';
 import { YTDLP_INFO, dashMp4Head } from '../../../../__backend/src/1_adapters/content/media/youtube/fixtures/ytDlpInfo.fixture.mjs';
-import { pickPlayableFormat } from '../../../../__app_modules/media/media/server/adapters/YtDlpAdapter.mjs';
+import { pickPlayableFormat } from '../../../../__app_modules/media/media-library/server/adapters/YtDlpAdapter.mjs';
 import { resolvingRegistry } from '../../../../tests/_lib/resolvingRegistry.mjs';
 
 const logger = { debug() {}, info() {}, warn() {}, error() {}, sampled() {} };

@@ -161,7 +161,7 @@ describe('SurroundHost', () => {
 
   it('resolves built-in modules registered by application composition', async () => {
     // Built-in content modules belong to the application, not the host capability.
-    const { registerSurroundBuiltins } = await import('../../../../__app_modules/media/media/browser/surround/builtins.js');
+    const { registerSurroundBuiltins } = await import('../../../../__app_modules/media/media-library/browser/surround/builtins.js');
     registerSurroundBuiltins();
     const registry = getSurroundRegistry();
     expect(registry.get('segment-map')).toBeTruthy();

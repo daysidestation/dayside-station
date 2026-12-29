@@ -435,3 +435,21 @@ describe('LibraryService.shelf', () => {
     expect(svc.itemKind({ metadata: { librarySectionID: '4' } }, null)).toBe('show');
   });
 });
+
+describe('a shelf of pages', () => {
+  const config = media({ groups: [{ title: 'Read', shelves: [
+    { key: 'magazines', title: 'Magazines', word: 'Issues', from: ['komga:lib:m'] },
+    { key: 'books', title: 'Books', word: 'Pages', from: ['stories:lib:s1', 'komga:lib:b'] },
+  ] }] });
+  const shelves = async (opts) => (await service({ config }).svc.overview(opts)).groups.filter((g) => g.title === 'Read').flatMap((g) => g.shelves.map((s) => s.key));
+
+  it('is on every surface but the phone, which cannot open one', async () => {
+    expect(await shelves()).toEqual(['magazines', 'books']);
+    expect(await shelves({ surface: 'phone' })).toEqual(['books']);
+  });
+  it('shows its size from its first page, never the whole library', async () => {
+    const catalog = fakeCatalog();
+    await service({ config: media({ groups: [{ title: 'Read', shelves: [{ key: 'tales', title: 'Tales', word: 'Stories', from: ['stories:lib:big'] }] }] }), catalog }).svc.overview();
+    expect(catalog.calls).toContainEqual(['page', 'stories:lib:big', { skip: 0, take: expect.any(Number) }]);
+  });
+});

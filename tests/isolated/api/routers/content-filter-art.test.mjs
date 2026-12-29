@@ -1,7 +1,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { createContentFilterRouter } from '../../../../__app_modules/media/media/server/api/contentFilter.mjs';
+import { createContentFilterRouter } from '../../../../__app_modules/media/media-library/server/api/contentFilter.mjs';
 
 const mk = (art) => {
   const app = express();

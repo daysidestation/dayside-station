@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import yaml from 'js-yaml';
-import { runRefine } from '../../../__app_modules/media/media/cli/contentfilter/refineCommand.mjs';
+import { runRefine } from '../../../__app_modules/media/media-library/cli/contentfilter/refineCommand.mjs';
 
 // Final review 2026-11-30: a film whose cue source has no refined EDL ran the whole refine (hours of
 // transcription) and only failed at the save. It is refused before any work.

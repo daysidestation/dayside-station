@@ -9,7 +9,7 @@
  *
  * Reference: __docs/reference/core/share.md
  */
-import { ISharedMediaSource } from "../../../../../../__app_modules/media/media/server/application/share/ports/ISharedMediaSource.mjs";
+import { ISharedMediaSource } from "../../../../../../__app_modules/media/media-library/server/application/share/ports/ISharedMediaSource.mjs";
 
 export const IMMICH_PROVIDER = 'immich';
 const ASSET = /\/photos\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i;

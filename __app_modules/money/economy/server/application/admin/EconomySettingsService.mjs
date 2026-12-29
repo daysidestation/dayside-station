@@ -20,6 +20,7 @@
  * reload(), draftStore { read, write, clear }, resolve (resolveMarketConfig),
  * preview(resolvedConfig) → { rates, prices }, logger, clock.
  */
+import { previewSilverRate } from '../../domain/market/prices.mjs';
 import { applyAreaPatch, diffKeys } from '../../domain/market/settingsDraft.mjs';
 
 const fail = (code, message, details) => Object.assign(new Error(message), { code, ...(details ? { details } : {}) });
@@ -46,12 +47,14 @@ const summarize = (changed) => {
 };
 
 export class EconomySettingsService {
+  #nextMonday;
   #writer; #reload; #drafts; #resolve; #preview; #logger; #clock;
 
-  constructor({ writer, reload, draftStore, resolve, preview, logger, clock = () => Date.now() }) {
+  constructor({ nextMonday, writer, reload, draftStore, resolve, preview, logger, clock = () => Date.now() }) {
     if (!writer || !draftStore || !resolve || !preview || typeof reload !== 'function') {
       throw new Error('EconomySettingsService needs writer, reload, draftStore, resolve and preview');
     }
+    this.#nextMonday = nextMonday;
     this.#writer = writer;
     this.#reload = reload;
     this.#drafts = draftStore;
@@ -71,7 +74,46 @@ export class EconomySettingsService {
 
   #live() {
     const { revision, doc } = this.#writer.read();
-    return { revision, market: doc?.market || {} };
+    return { revision, market: doc?.market || {}, doc };
+  }
+
+  #weeklyRate(doc) {
+    const week = this.#nextMonday();
+    const rates = doc.week_terms?.approved_rates ?? [];
+    const convert = doc.week_close?.convert;
+    const paths = Array.isArray(convert) ? convert.filter(row =>
+      ['silver', 'gold'].some(c => row?.from === c || row?.to === c)) : [];
+    const migration = previewSilverRate({ ...doc, week_close: { convert: paths } });
+    const valid = Array.isArray(rates) && rates.every((row, i) => {
+      const date = new Date(row?.from);
+      return typeof row?.from === 'string' && date.getUTCDay() === 1 && date.toISOString().slice(0, 10) === row.from
+        && (!i || row.from > rates[i - 1].from) && Number.isFinite(row.silverToGold) && row.silverToGold > 0;
+    });
+    const latest = valid ? rates.filter(row => row.from <= week).at(-1) : null;
+    const conflict = !valid || paths.length !== 1 || paths[0].from !== 'silver' || paths[0].to !== 'gold'
+      || (!latest && migration.conflict);
+    return { week, conflict, pending: latest?.from === week, silverToGold: latest?.silverToGold ?? migration.silverToGold };
+  }
+
+  publishRate({ week, silverToGold, baseRevision, actor }) {
+    const { revision, doc } = this.#live();
+    const state = this.#weeklyRate(doc);
+    if (baseRevision !== revision || week !== state.week) throw fail('STALE_DRAFT', 'Settings or study week changed. Reload before publishing.');
+    if (state.conflict) throw fail('PRECONDITION', 'Resolve the weekly conversion settings before approving rates.');
+    if (this.#currentDraft(revision)) throw fail('PRECONDITION', 'Save or discard the open market draft first.');
+    const rates = (doc.week_terms?.approved_rates ?? []).filter(rate => rate.from !== week);
+    if (silverToGold === null) {
+      if (!state.pending) throw fail('PRECONDITION', 'No rate is scheduled for this Monday.');
+    } else {
+      if (!Number.isFinite(silverToGold) || silverToGold <= 0) throw fail('BAD_RATE', 'Enter a positive Gold rate.');
+      rates.push({ from: week, silverToGold });
+      rates.sort((a, b) => a.from.localeCompare(b.from));
+    }
+    const written = this.#writer.writeWeekTerms({
+      weekTerms: { ...doc.week_terms, approved_rates: rates }, baseRevision, actor,
+      summary: (silverToGold === null ? 'Cancel' : 'Approve') + ' weekly rate for ' + week,
+    });
+    return { ...written, reloaded: this.#reloadAfterWrite(actor, written.revision) };
   }
 
   /** The stored draft, only if it was started from `revision`. */
@@ -81,12 +123,12 @@ export class EconomySettingsService {
   }
 
   get() {
-    const { revision, market } = this.#live();
+    const { revision, market, doc } = this.#live();
     const { valid, errors, defaultsUsed, config } = this.#resolve(market);
     const draft = this.#drafts.read();
     // `resolved.config` is the live block with every fallback filled in: the
     // editor reads a key's default value from it.
-    return { revision, market, resolved: { valid, errors, defaultsUsed, config }, draft: draft ? { ...draft, stale: draft.baseRevision !== revision } : null };
+    return { revision, market, ...(this.#nextMonday && { weeklyRate: this.#weeklyRate(doc) }), resolved: { valid, errors, defaultsUsed, config }, draft: draft ? { ...draft, stale: draft.baseRevision !== revision } : null };
   }
 
   /**

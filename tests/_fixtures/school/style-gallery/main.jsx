@@ -11,7 +11,7 @@ import '../../../../__app_modules/learning/school/browser/Programs/LanguageReels
 import '../../../../__app_modules/learning/school/browser/Programs/RubiksCube/RubiksCube.scss';
 import '../../../../__app_modules/learning/school/browser/chess/ChessLessons.scss';
 import '../../../../__app_modules/games/chess/browser/ChessBoard.scss';
-import '../../../../frontend/src/lib/economy/RewardsBoard/RewardsBoard.scss';
+import '../../../../__app_modules/money/economy/browser/rewards/RewardCollection.scss';
 import '../../../../__app_modules/learning/school/browser/rewards/RewardsModal.scss';
 import '../../../../__app_modules/learning/school/browser/rewards/RewardsChest.scss';
 import './gallery.scss';

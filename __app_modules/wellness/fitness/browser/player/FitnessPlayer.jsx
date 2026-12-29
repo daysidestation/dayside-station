@@ -1,13 +1,13 @@
 import { useSessionVideo } from './useSessionVideo.js';
 import { usePlayerSessionBinding } from '../../../../../__capabilities/playback/browser/sessions.mjs';
 import { usePlaybackTimelineRecorder } from './usePlaybackTimelineRecorder.js';
-import { announceWorkoutFinished } from './overlays/useWorkoutCoinCeremony.js';
+import { WORKOUT_FINISHED_EVENT } from './overlays/WorkoutCoinCeremony.jsx';
 import { landSessionAfterClose } from './landSessionAfterClose.js';
 import React, { useState, useEffect, useRef, useLayoutEffect, useCallback, useMemo } from 'react';
 import FitnessSidebar from "./FitnessSidebar.jsx";
 import "./FitnessPlayer.scss";
 import { useFitness } from "../context/FitnessContext.jsx";
-import { Player as Player } from "../../../../media/media/browser/playback.mjs";
+import { Player as Player } from "../../../../media/media-library/browser/playback.mjs";
 import { usePlayerController as usePlayerController } from "../../../../../__capabilities/playback/browser/controller.mjs";
 import { DaysideMediaPath, DaysideAPI } from '@/lib/api.mjs';
 import FitnessPlayerFooter from "./FitnessPlayerFooter.jsx";
@@ -171,6 +171,13 @@ const DEFAULT_SIDEBAR = 250;
 const VIDEO_LOADING_STATUSES = new Set(['startup', 'recovering', 'stalling', 'exhausted']);
 
 const FITNESS_MAX_VIDEO_BITRATE = null;
+
+function announceWorkoutFinished(sessionId, redirect, landed) {
+  if (!sessionId || !redirect || redirect.returnToShow) return;
+  landed.then(() => window.dispatchEvent(new CustomEvent(WORKOUT_FINISHED_EVENT, {
+    detail: { sessionId: String(sessionId) },
+  })));
+}
 
 const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false, onSessionEndRedirect = null, onSchoolAttemptClosed = null }) => {
   useRenderProfiler('FitnessPlayer');
@@ -1341,7 +1348,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       statusUpdateRef.current.endSent = true;
       pendingCloseRef.current = false;
       // Unguarded by the stuck path: a stalled save only delays this refresh.
-      landSessionAfterClose(fitnessSessionInstance).finally(() => refetchScreenData?.('sessions'));
+      const landed = landSessionAfterClose(fitnessSessionInstance);
+      landed.finally(() => refetchScreenData?.('sessions'));
       if (setQueue) setQueue([]);
       setCurrentItem(null);
       if (typeof onSessionEndRedirect === 'function') {
@@ -1358,9 +1366,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
         } catch (err) {
           // best effort; we're already in a recovery path
         }
-        // A forced close still finished a workout; the hook's per-session
-        // guard keeps it from doubling a ceremony the normal path already showed.
-        announceWorkoutFinished({ sessionId: sid, redirect, session: fitnessSessionInstance });
+        announceWorkoutFinished(sid, redirect, landed);
       }
     }
   });
@@ -1431,17 +1437,10 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
           // The suggestions snapshot went stale with this workout's saves; this
           // request waits for its rebuild, so home lands on fresh Resume / Next Up.
           refetchScreenData('suggestions');
-          // The home cards' silver and gem moved with this workout's rings.
-          refetchScreenData('standings');
         });
     }
 
-    // The coin ceremony: what the ride was worth. Only when the close lands on
-    // the finished session (not a short browse-out back to the show). Closing
-    // the player does not end the session, so this waits for the LAST AUTOSAVE
-    // (≤15 s old), not a final save: the ride is priced as of then, and the
-    // bank entry that lands later may be a few rings higher.
-    announceWorkoutFinished({ sessionId: sid, redirect, session: fitnessSessionInstance });
+    announceWorkoutFinished(sid, redirect, landed);
 
     // School assessment starts only after Fitness has finished its own final
     // persistence. The callback carries playback coordination facts; the

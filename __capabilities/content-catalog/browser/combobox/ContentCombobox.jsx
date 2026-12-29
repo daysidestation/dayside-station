@@ -828,6 +828,7 @@ export function ContentCombobox({
               item={item}
               isContainerItem={container}
               onPlayAll={onPlayAll ? () => onPlayAll(item) : null}
+              read={!!resultRowLabels?.(item)?.read}
               onMore={onMore ? (action) => {
                 // A caller whose verb navigates away (Media's Details) returns
                 // 'close': the picker closes the way Escape does (a caller that

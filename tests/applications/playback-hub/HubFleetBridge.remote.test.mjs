@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { HubFleetBridge, mapLaneToSnapshot, WORDS_MAX_TRIES, WORDS_RETRY_MS } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
-import { hubTrackCredits, hubTrackTitles, hubTrackWords } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
+import { HubFleetBridge, mapLaneToSnapshot, WORDS_MAX_TRIES, WORDS_RETRY_MS } from "../../../__app_modules/media/media-library/server/application/playback-hub/runtime/HubFleetBridge.mjs";
+import { hubTrackCredits, hubTrackTitles, hubTrackWords } from '../../../__app_modules/media/media-library/server/composition/hubFleetBridge.mjs';
 import { validateSessionSnapshot } from '../../../shared/contracts/media/shapes.mjs';
 
 const NOW = '2026-12-01T12:00:00.000Z';

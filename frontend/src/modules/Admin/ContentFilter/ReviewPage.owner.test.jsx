@@ -17,7 +17,7 @@ vi.mock('../../../lib/hooks/useApiResource.js', () => ({
     return { data: payload, loading: false, error: null, reload: () => {} };
   },
 }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div /> }));
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
 
 describe('Content filter review owner change', () => {

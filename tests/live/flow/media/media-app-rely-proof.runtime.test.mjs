@@ -53,7 +53,7 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
 
     // AC2: the same outcome reads the same from another control (details) at this size.
     await closeSearch(page, vp);
-    await gotoMedia(page, `/media?view=detail&contentId=${encodeURIComponent(ITEM.HOSPITAL)}`);
+    await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.HOSPITAL)}`);
     await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
     await detailVerb(page, 'detail-add');
     await expect(rowWith(page, 'Added Hospital here')).toBeVisible({ timeout: 15000 });

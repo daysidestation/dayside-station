@@ -120,7 +120,7 @@ household sign-off (`mergeRunOverride`, `domain/content-filter/runOverride.mjs`)
 
 ## Resolution and effects
 
-`__app_modules/media/media/browser/content-filter/contentFilter.js` resolves the three layers into flat,
+`__app_modules/media/media-library/browser/content-filter/contentFilter.js` resolves the three layers into flat,
 effective cues. Precedence is:
 
 `cue override` → `cue effect` → `profile rule` → `cue type` fallback.
@@ -319,7 +319,7 @@ GET /api/v1/content-filter/{ratingKey}?profile=family
 ```
 
 If no EDL exists, the endpoint returns `404` with `no filter data`. The application port
-is defined by `__app_modules/media/media/server/application/content-filter/ports/IContentFilterRepository.mjs`;
+is defined by `__app_modules/media/media-library/server/application/content-filter/ports/IContentFilterRepository.mjs`;
 the filesystem adapter is replaceable without changing the use case.
 
 ```text
@@ -583,7 +583,7 @@ PUT  /api/v1/content-filter/{rk}/scenes/{id}   { effect?, disabled?, card?: { ap
 `contentfilter srt-mutes` is **retired** (2026-12-01): it prints where to go instead (Admin → Content
 filter → Start a filter → Read its subtitles, see Films from their subtitles) and writes nothing.
 Existing `source: srt` `addCues` keep playing; the word matcher
-(`__app_modules/media/media/server/domain/content-filter/subtitleWords.mjs`) and the word list
+(`__app_modules/media/media-library/server/domain/content-filter/subtitleWords.mjs`) and the word list
 `household/content-filter/bad-words.yml` are now the subtitles read's word pass. The matcher takes
 whole-word forms only, places word *i* of a line at `start + i·0.33 s` (capped at the caption end) and
 gives every listed word its own cue; ids are `srt<line start ms>_<token index>`, so they depend on the
@@ -643,7 +643,7 @@ whose `open(data)` shows an on-demand surround and `close()` removes it, without
 definition in the data volume. The content-filter surround is `FILTER_SURROUND` in
 `videoPresentation.jsx`: rail `content-filter-rail` in the right region and
 `content-filter-timeline` at the bottom, registered in
-`__app_modules/media/media/browser/surround/builtins.js`. The surround closes when the host
+`__app_modules/media/media-library/browser/surround/builtins.js`. The surround closes when the host
 replaces it (`by: host`) or the player unmounts. It closes with the rail's ✕ (or the shield) only: there is no Escape handler, because the player owns Escape. When the surround setting is `off`, `open()` is refused (returns `false`, `available` is false), nothing is marked open and the shield is not clickable; the shield is also not clickable when there is no `SurroundHost` or the load `failed`.
 
 **Preview store** (`browser/content-filter/preview/previewStore.js`): the live state the
@@ -1007,7 +1007,7 @@ Heavy runs execute in the **filter worker**, an optional process anyone can run 
 refine's Python tools (faster-whisper, torch/torchaudio; mlx-whisper on Apple silicon):
 
 ```bash
-node __app_modules/media/media/cli/contentfilter.cli.mjs worker --app <app url> [--data-dir <app data dir>]
+node __app_modules/media/media-library/cli/contentfilter.cli.mjs worker --app <app url> [--data-dir <app data dir>]
 ```
 
 When the station gave the worker its own key, pass it as `DAYSIDE_SERVICE_KEY`
@@ -1195,7 +1195,7 @@ per-cue level, and the review station keys.
 
 ### TV rehearsal flags (2026-12-01)
 
-The Media app's Remote can rehearse a film on the screen that plays it (see
+The Library app's Remote can rehearse a film on the screen that plays it (see
 [media-app.md](../media/media-app.md), "Filter rehearsal"). A signed-in grown-up flags a part whose timing is
 off; the flag is an ordinary review mark with extra fields, written through the same
 `PUT /:rk/review/:rowId` and `DELETE /:rk/review/:rowId` routes.
@@ -1419,10 +1419,10 @@ format.
 
 Related implementation:
 
-- `__app_modules/media/media/browser/content-filter/contentFilter.js`
-- `__app_modules/media/media/browser/content-filter/useContentFilter.js`
-- `__app_modules/media/media/server/adapters/persistence/FilesystemContentFilterRepository.mjs`
-- `__app_modules/media/media/browser/content-filter/filterMode.js`, `videoPresentation.jsx`
-- `__app_modules/media/media/browser/content-filter/preview/`
+- `__app_modules/media/media-library/browser/content-filter/contentFilter.js`
+- `__app_modules/media/media-library/browser/content-filter/useContentFilter.js`
+- `__app_modules/media/media-library/server/adapters/persistence/FilesystemContentFilterRepository.mjs`
+- `__app_modules/media/media-library/browser/content-filter/filterMode.js`, `videoPresentation.jsx`
+- `__app_modules/media/media-library/browser/content-filter/preview/`
 - `shared/contracts/content-filter/filterSettings.mjs`
-- `__app_modules/media/media/server/api/contentFilter.mjs`
+- `__app_modules/media/media-library/server/api/contentFilter.mjs`

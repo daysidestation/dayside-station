@@ -14,7 +14,7 @@
  * - Close/Exit is never offered: every host owns its exit (✕, Back, key 4).
  * - Skip only with a next item in the Player's own queue, and it names it.
  * - Quality: one "Lower quality" rung below what is playing, or the host's own
- *   dialog where one exists (MediaApp). Never the desktop form.
+ *   dialog where one exists (LibraryApp). Never the desktop form.
  * - numpad: no buttons (the office keypad has no OK or arrows) — the card
  *   names the keys that act. none: no buttons — the card states the automatic
  *   plan the Player runs.

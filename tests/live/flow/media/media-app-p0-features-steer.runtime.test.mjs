@@ -29,7 +29,7 @@ async function call(request, method, url, body) {
 }
 const state = async (request) => (await call(request, 'GET', `${base}/receiver-state`)).body?.snapshot ?? null;
 
-async function openMedia(page, url = '/media') {
+async function openMedia(page, url = '/library') {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     if (await page.getByTestId('media-shell').waitFor({ state: 'visible', timeout: 40000 }).then(() => true, () => false)) return;

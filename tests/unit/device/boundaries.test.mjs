@@ -751,8 +751,8 @@ it('binds a compiler and its output to the actual detector source before and aft
 
 it('separates operational bytes from private reads, process launches and imports', async () => {
   const { readFileSync } = await import('node:fs')
-  const source = readFileSync(new URL('../../../__app_modules/media/media/services/ytdlp-fetch/server.mjs', import.meta.url), 'utf8')
-  const file = '__app_modules/media/media/services/ytdlp-fetch/server.mjs'
+  const source = readFileSync(new URL('../../../__app_modules/media/media-library/services/ytdlp-fetch/server.mjs', import.meta.url), 'utf8')
+  const file = '__app_modules/media/media-library/services/ytdlp-fetch/server.mjs'
   const files = new Map([[file,source],['__platforms/android/private.js','']])
   const run = () => deviceReport(files).filter(e=>e.from===file)
   expect(run().filter(e=>e.kind==='read').map(e=>e.scope)).toEqual(['data','data','data'])

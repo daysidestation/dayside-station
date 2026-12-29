@@ -6,7 +6,7 @@ import {ScreenOverlayProvider} from '../../../../__capabilities/screen-host/brow
 import {createParticipantBrowserRegistry} from '../../../../frontend/src/composition/participants/participantBrowserRegistry.js';
 import {AgendaMenuHost} from '../../../../__app_modules/household/agenda/browser/AgendaMenuHost.jsx';
 import {createAgendaMenuController} from '../../../../__app_modules/household/agenda/browser/agendaMenuController.js';
-import MenuStack from '../../../../__app_modules/media/media/browser/menu/MenuStack.jsx';
+import MenuStack from '../../../../__app_modules/media/media-library/browser/menu/MenuStack.jsx';
 import {agendaLaunchWiring} from '../../../../__app_modules/household/agenda/server/testing/launchWiring.mjs';
 import {writtenPlanId} from '../../../../__app_modules/household/agenda/server/testing/writtenListIds.mjs';
 import {OccurrenceId} from '../../../../__app_modules/household/agenda/server/domain/ids.mjs';
@@ -17,9 +17,9 @@ import {ListMenuProjector} from '../../../../__capabilities/content-catalog/serv
 import {toListItem} from '../../../../__capabilities/content-catalog/server/api/list.mjs';
 import {ParticipantLaunchService,ParticipantConsumerRegistry,hashValue} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 vi.mock('../../../../frontend/src/lib/api.mjs',async original=>({...await original(),DaysideAPI:vi.fn().mockResolvedValue({})}));
-vi.mock('../../../../__app_modules/media/media/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
-vi.mock('../../../../__app_modules/media/media/browser/surround-host.mjs',()=>({default:({children})=>children}));
-vi.mock('../../../../__app_modules/media/media/browser/playback.mjs',()=>({default:()=>null,PlayerOverlayLoading:()=>null}));
+vi.mock('../../../../__app_modules/media/media-library/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
+vi.mock('../../../../__app_modules/media/media-library/browser/surround-host.mjs',()=>({default:({children})=>children}));
+vi.mock('../../../../__app_modules/media/media-library/browser/playback.mjs',()=>({default:()=>null,PlayerOverlayLoading:()=>null}));
 it.each(['root','nested'])('returns a saved activity to its dated preview after injected rollover from %s',async entry=>{
   let now=new Date('2026-11-17T00:00:00Z');const target={kind:'content',source:'neutral',id:'neutral:one',capabilities:{displayable:{action:'display',participantConsumer:{id:'neutral',version:1}}}};
   // A list written for the 2026-11-16 meeting; the meeting rolls over to 2026-11-23 once the clock passes it.

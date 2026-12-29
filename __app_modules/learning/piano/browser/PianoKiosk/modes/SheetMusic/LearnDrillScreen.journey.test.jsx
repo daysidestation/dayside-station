@@ -27,6 +27,7 @@ const middleCXml = `<?xml version="1.0"?><score-partwise version="4.0">
  </measure>`).join('')}
  </part></score-partwise>`;
 const stubs = [
+ [/lib\/economy\/RewardCollection\.jsx$/, `export const useRewards=()=>({view:null});`],
  // The ceremony curtain reads the game registry only for the game gate; its lazy games are not part of Learn.
  [/browser\/gameRegistry\.js$/, `export const getGameEntry=()=>null;`],
  [/lib\/logging\/Logger\.js$/, `const L={}; for(const level of ['info','warn','error','debug','sampled']) L[level]=(event,data)=>{ (window.__logs??=[]).push({level,event,data,at:Date.now()}); }; L.child=()=>L; export default ()=>L; export const getLogger=()=>L;`],

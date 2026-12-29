@@ -54,7 +54,7 @@ struct MediaResult: Decodable, Identifiable, Equatable {
         let said = metadata?.type ?? type
         return switch source {
         case "query", "menu", "program", "watchlist": source
-        case "abs": said == "author" ? "author" : "book"
+        case "abs": said == "author" || said == "ebook" ? said : "book"
         default: metadata?.textKind ?? said
         }
     }
@@ -69,10 +69,14 @@ struct MediaResult: Decodable, Identifiable, Equatable {
         }
     }
 
+    /// Text that flows, which no screen can open yet.
+    var isEbook: Bool { kind == "ebook" }
+
     enum Shape { case poster, square, wide }
     var shape: Shape {
         switch kind {
-        case "movie", "show", "season", "collection": .poster
+        case "movie", "show", "season", "collection", "issue", "ebook": .poster
+        case "series" where medium == .document: .poster
         case "episode", "video": .wide
         default: .square
         }
@@ -112,7 +116,7 @@ struct MediaResult: Decodable, Identifiable, Equatable {
     private static let kinds = [
         "movie": "Movie", "show": "Show", "season": "Season", "episode": "Episode", "album": "Album", "artist": "Artist", "track": "Track",
         "playlist": "Playlist", "collection": "Collection", "genre": "Genre", "chapter": "Chapter", "talk": "Talk", "hymn": "Hymn", "poem": "Poem",
-        "scripture": "Scripture", "audiobook": "Audiobook", "video": "Video", "book": "Book", "author": "Author", "query": "Saved query",
+        "scripture": "Scripture", "audiobook": "Audiobook", "video": "Video", "book": "Book", "author": "Author", "ebook": "Ebook", "issue": "Issue", "query": "Saved query",
         "menu": "Menu", "program": "Program", "watchlist": "Watchlist", "photo": "Photo", "image": "Photo", "game": "Game",
     ]
 
