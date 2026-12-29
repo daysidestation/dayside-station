@@ -692,7 +692,7 @@ export class PlaySharedMedia {
     if (playlist) this.#jobs.inPlaylist(job.id, playlist);
     this.#pruneSources();
     this.#sourceOf.set(job.id, found.source);
-    this.#logger.info?.('share.video.accepted', { jobId: job.id, provider: found.provider, sourceId: found.sourceId, target });
+    this.#logger.info?.('share.video.accepted', { jobId: job.id, provider: found.provider, sourceId: found.sourceId, target, startSeconds: job.startSeconds ?? null });
     // A playlist item never replaces its own playlist's other item: the playlist as a whole replaces others.
     if (target !== PHONE_TARGET && !playlist) { this.#supersedeOlder(job); this.#supersedeScreenPlaylists(job); }
     if (this.#fileIndex) void this.#reuseOrFetch(job, found.source);
@@ -770,7 +770,7 @@ export class PlaySharedMedia {
       // The one video, with a job of its own: a stored link that carried `list=PL…` must not become a playlist here.
       const again = this.#recognize(job.sourceUrl);
       const summary = again
-        ? this.#acceptOne({ url: job.sourceUrl, found: { ...again, playlistId: undefined }, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null, load: true, details: job.details, page: job.page })
+        ? this.#acceptOne({ url: job.sourceUrl, found: { ...again, playlistId: undefined, ...(job.startSeconds && { startSeconds: job.startSeconds }) }, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null, load: true, details: job.details, page: job.page })
         : this.accept({ url: job.sourceUrl, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null });
       this.#jobs.retriedAs(job.id, summary.jobId);
       this.#logger.info?.('share.video.retried', { jobId: job.id, newJobId: summary.jobId, target: next, reused: false });
