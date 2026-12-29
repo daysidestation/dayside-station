@@ -51,6 +51,9 @@
 already-wired use case or port; it does not import or construct it. These rules
 are authoritative where older examples in this reference use broader imports.
 
+`npm run audit:layers` checks this table. Two rules, `api-no-apps` and `apps-no-global-timers`, only warn in the normal
+run; `npm run audit:layers -- --strict` fails on them too.
+
 **The inner layers are stable; the outer layers are volatile.**
 
 ### Filesystem Access
@@ -155,6 +158,8 @@ failure is reaching for a forgiving reader in a place that needs a strict one:
 | Read text where absent and unreadable both mean "nothing" | `readFile` | — |
 | Replace a file so readers never observe a partial write | `saveYaml`, `saveYamlToPath`, `writeFile`, `writeFileAtomic`, `saveYamlToPathAtomic`, `writeBinaryAtomic` (all stage beside the target and rename; the first three keep an existing file's mode) | — |
 | Read YAML where a missing file means "empty" but unreadable or corrupt must not | `loadYaml` (throws on `EACCES` and on malformed YAML) | `loadYamlSafe` for ledgers, wallets, anything that is later rewritten |
+| Read a YAML document that will be amended and written back | `loadYamlForUpdate(path, isValid)` (only a verified absence is "nothing yet"; unreadable, malformed, empty or wrong-shaped throws) | `loadYamlSafe`, or `loadYaml(path) \|\| {}` |
+| Replace a file whose content could not be used | `keepUnreadableCopy` first (keeps the bytes as `<file>.unreadable-<hash>`), then an atomic write | writing over it |
 | Read YAML where malformed content may be treated as absent (caches, optional config) | `loadYamlSafe` (null for missing or malformed; still throws when unreadable) | — |
 | Create only if absent, preserving `EEXIST` | `writeFileExclusive` | `writeFile` |
 | Read a small owner-only control file that must not be a link, shared or swapped mid-read | `readOwnedPrivateFile` | `readFile` |
@@ -163,6 +168,15 @@ A ledger read with `readFile` turns a permissions failure into silent data loss,
 a ledger read with `loadYamlSafe` turns a corrupt file into an empty one that the
 next append then overwrites. `resolveYamlPath` and `loadYaml` treat only
 `ENOENT`/`ENOTDIR` as absent; anything else throws.
+
+**Before a read-modify-write.** One file often holds many records, so amending one rewrites them all. Check the shape
+of the whole document before changing it, build a new document instead of editing a cached one, and let a refused read
+fail the save. Choose per store what an unusable file does: refuse the write (approvals, School plans, finance notes),
+or keep the bytes aside and go on (relay day logs, Device Mixes).
+
+**When one change is two writes,** a failure can fall between them. Give the change an identity both files carry, so a
+retry or the next read can tell that the second write is missing and finish it. School plan history and vehicle trips
+work this way. In SQLite, use one transaction.
 
 ---
 
@@ -201,7 +215,7 @@ Level 1 (shared):       access, content, common, messaging, notification,
                         scheduling, entropy, state-gates
                           ↑
 Level 2 (features):     ambient, art, automotive, barcode, concierge, cost,
-                        feed, finance, fitness, gaming, gratitude, home-automation,
+                        devices, feed, finance, fitness, gaming, gratitude, home-automation,
                         journaling, lifeplan, livestream, media,
                         nutrition, playback-hub, trigger
                           ↑
@@ -210,14 +224,33 @@ Level 3 (aggregators):  health, journalist, lifelog, weekly-review
 
 **Rule:** Import DOWN only. Level 3 can use Level 2, but Level 2 cannot use Level 3.
 
-The table below assigns **every** domain folder in `2_domains/` a level (Decision D6, 2026-07-06). It covers the legacy `2_domains/` tree only; domains that live under an owner (`__capabilities/<owner>/server/domain/`, such as location) are bounded by their owner and are not listed here. The table may lag behind folders added since. `content` is Level 1 (shared), which legalizes `fitness → content` and `barcode → content`. Every new domain must be added to this table in the same PR that creates it.
+The table below assigns **every** domain folder in `2_domains/` a level (Decision D6, 2026-07-06). It covers the legacy `2_domains/` tree only; domains that live under an owner (`__capabilities/<owner>/server/domain/`, such as location) are bounded by their owner and are not listed here. Most names in it are historical: their code has moved to an owner, and the row keeps the level that moved domain is held to. The folders still in `2_domains/` are `access`, `barcode`, `common`, `content`, `core`, `cost`, `devices`, `entropy`, `finance`, `journaling`, `messaging`, `midi`, `notification`, `scan`, `scheduling` and `shutdown`. `content` is Level 1 (shared), which legalizes `fitness → content` and `barcode → content`. Every new domain must be added to this table in the same change that creates it.
 
 | Level | Domain folders |
 |-------|----------------|
 | **0 — Foundation** | `core` |
 | **1 — Shared** | `access`, `content`, `common`, `messaging`, `notification`, `scheduling`, `entropy`, `state-gates` |
-| **2 — Features** | `ambient`, `art`, `automotive`, `barcode`, `camera`, `concierge`, `cost`, `donow`, `economy`, `exercise`, `feed`, `finance`, `fitness`, `gaming`, `gratitude`, `home-automation`, `journaling`, `lifeplan`, `livestream`, `measures`, `media`, `midi`, `nutrition`, `piano`, `pianoaudio`, `playback-hub`, `scan`, `school`, `shutdown`, `trigger` |
+| **2 — Features** | `ambient`, `art`, `automotive`, `barcode`, `camera`, `concierge`, `cost`, `devices`, `donow`, `economy`, `exercise`, `feed`, `finance`, `fitness`, `gaming`, `gratitude`, `home-automation`, `journaling`, `lifeplan`, `livestream`, `measures`, `media`, `midi`, `nutrition`, `piano`, `pianoaudio`, `playback-hub`, `scan`, `school`, `shutdown`, `trigger` |
 | **3 — Aggregators** | `health`, `journalist`, `lifelog`, `weekly-review` |
+
+### Owner entry roles
+
+Code in one owner reaches another only through the entries listed in
+[`owner-entry-policy.mjs`](../../../../tools/scripts/owner-entry-policy.mjs). Each entry has a role, and the layer audit
+treats an import of that entry as an import of that layer.
+
+| Role | The entry exposes |
+|---|---|
+| `domain` | Values and rules without I/O |
+| `application` | Use cases, ports and projections |
+| `adapters` | A concrete adapter that another owner extends or reuses |
+| `rendering` | A renderer |
+| `api` | A router or a request parser |
+| `composition` | Factories that build and wire the owner |
+| `cli` | A command |
+| none (`null`) | Browser, portable and tool code, outside the server layers |
+
+The layer table under [The Dependency Rule](#the-dependency-rule) decides who may import each role.
 
 ---
 

@@ -502,7 +502,7 @@ the second screen plays on, the first screen's later saves are refused.
 **Which game resumes.** `GET /api/v1/piano-games/chess/users/:userId/resumable`
 returns the pinned game if there is one, else the newest open game updated within
 `resume_max_days` (learner chess config, default 3; 0 turns server resume off).
-Rules live in `shared/gaming/rulesets/chess/resumeSlot.mjs`, shared by the
+Rules live in `__app_modules/games/chess/portable/resumeSlot.mjs`, shared by the
 service, the pin CLI and the tests.
 
 **Launch order** (`useChessAuthority` + `chooseResumeSource`):
@@ -670,7 +670,7 @@ the 1-ply search is already so weak that the second-best move is no worse than t
 
 ### The two tiers, as built
 
-`DEFAULT_LEVEL_RUNGS` in `shared/gaming/rulesets/chess/ladder.mjs` maps each level to an engine:
+`DEFAULT_LEVEL_RUNGS` in `__app_modules/games/chess/portable/ladder.mjs` maps each level to an engine:
 
 | Levels | Engine | Graded by |
 |--------|--------|-----------|

@@ -430,7 +430,7 @@ including non-C save/reload.
 
 ## 7. Persistence & API
 
-### Backend — `__backend/src/4_api/v1/routers/piano.mjs`
+### Backend — `__app_modules/learning/piano/server/api/piano.mjs`
 
 The Producer pool is a **household pool** (not per-user like Studio), author-tagged.
 Three families, full CRUD each:
@@ -452,7 +452,7 @@ body (the kiosk's current player, trusted per design §6). `GET /{family}` retur
 
 Required heavy field per family: `loops → notes`, `crate → layers`, `songs → sections`.
 Creates and updates are normalized through
-`__backend/src/3_applications/piano/producerRecords.mjs` to `schemaVersion: 2`; all
+`__app_modules/learning/piano/server/application/producerRecords.mjs` to `schemaVersion: 2`; all
 creates, reads, and updates are validated for shape, musical-content hash, and
 referential integrity. Runtime reads never silently repair stored YAML: an invalid
 direct read returns `422 PRODUCER_RECORD_INVALID`, while a light list quarantines

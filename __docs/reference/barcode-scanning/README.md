@@ -4,7 +4,7 @@ How a physical scan reaches the Dayside Station backend and reaches the domain t
 
 The ingest path is a **Zebra DS2278 bridged over Bluetooth LE by an ESP32**
 (`__platforms/esp32/targets/content-barcode-relay`, firmware shared with `__platforms/esp32/targets/kitchen-relay`) that streams scans into the **WebSocket event bus**. The previous
-**USB HID → MQTT** path (`_extensions/barcode-scanner` + `scanner.py` + Mosquitto) has been
+**USB HID → MQTT** path (the former barcode-scanner extension, `scanner.py` and Mosquitto) has been
 **retired** (commit `f9418c018`). The old integration docs are kept but marked superseded:
 [`integrations/barcode-scanner.md`](../integrations/barcode-scanner.md),
 [`integrations/barcode-processing.md`](../integrations/barcode-processing.md),
@@ -412,9 +412,9 @@ both radios are LE and do not contend the way the retired Classic-SPP path did.
 | The `/scan` page | `frontend/src/modules/Scan/PhoneScanPage.jsx` |
 | Content/command body grammar | `__backend/src/2_domains/barcode/BarcodePayload.mjs` |
 | Command map | `__backend/src/2_domains/barcode/BarcodeCommandMap.mjs` |
-| Content grammar → trigger Response | `__backend/src/2_domains/trigger/services/BarcodeResolver.mjs` |
-| Content dispatch (screen broadcast, ack, fallback) | `__backend/src/3_applications/trigger/ContentDispatcher.mjs` |
-| Nutrition routing decision | `__backend/src/3_applications/nutribot/lib/routeNutribotScan.mjs` |
+| Content grammar → trigger Response | `__capabilities/device-dispatch/server/domain/services/BarcodeResolver.mjs` |
+| Content dispatch (screen broadcast, ack, fallback) | `__capabilities/device-dispatch/server/application/ContentDispatcher.mjs` |
+| Nutrition routing decision | `__app_modules/wellness/nutribot/server/application/lib/routeNutribotScan.mjs` |
 | Event bus | `__backend/src/0_system/eventbus/` |
 | Firmware (shared with the food scale) | `__platforms/esp32/targets/kitchen-relay/firmware/src/main.cpp` |
 

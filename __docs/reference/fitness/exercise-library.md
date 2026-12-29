@@ -110,7 +110,7 @@ constraint" returns the entire corpus silently. A malformed term matches nothing
 
 ## Fitness module
 
-`frontend/src/modules/Fitness/widgets/FitnessInstruction/`, registered as `fitness:instruction`
+`__app_modules/wellness/fitness/browser/widgets/FitnessInstruction/`, registered as `fitness:instruction`
 (legacy id `fitness_instruction`). Three states.
 
 > **Registration is not enough to make it reachable.** The Fitness Apps menu is an explicit
@@ -165,7 +165,7 @@ tab cannot stretch a 90-second rest.
 
 > **Audio.** The garage's Dayside terminal allows audible autoplay, but an ordinary browser blocks it
 > until a user gesture. Cues route through `installCueAudioUnlock` in
-> `frontend/src/modules/Fitness/player/hooks/audioCuePlayer.js`. **Never construct a fresh
+> `__app_modules/wellness/fitness/browser/player/hooks/audioCuePlayer.js`. **Never construct a fresh
 > `Audio`** — a new element has not been unlocked and stays silent. Browse and Build both begin
 > with taps, so a gesture always precedes Run; preserve that ordering.
 

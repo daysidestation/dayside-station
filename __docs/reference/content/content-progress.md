@@ -69,6 +69,29 @@ plex:12345:
   (≥ 5 min or ≥ 5% to count as unfinished; finished at the default rule —
   see [Default Classifier](#default-classifier)).
 
+### Stored files and failed writes
+
+One YAML file per namespace holds the records of many items, so a save rewrites the whole file.
+
+- A save reads the file strictly first. A file that is not there starts a new namespace. A file that is there but is
+  not valid YAML, or is not a mapping of items, stops the save with `PROGRESS_NAMESPACE_CORRUPT`: the file keeps its
+  bytes and the play report fails. No remote sync, media-server session or ledger entry follows a failed save.
+- Readers for display list a corrupt namespace as empty and log the reason. They never make a later save succeed.
+- A save builds a new document and the in-memory copy changes only after the write lands. After a write that could not
+  commit, memory and disk still agree.
+- Dropbox "conflicted copy" files beside a namespace are never read as a namespace.
+
+To recover a corrupt namespace: copy the file aside, fix it by hand or restore the last good version from the data
+folder's history, then play something from that library. Do not delete it to reset it.
+
+### Rows from before the canonical field names
+
+Old rows may use `seconds`, `mediaDuration` and `time` in place of `playhead`, `duration` and `lastPlayed`. They read
+as real progress. The canonical field wins whenever it is present, zero included. Reading changes nothing on disk. The
+first save that replaces such a row copies the namespace file to `<name>.yml.pre-canonical.bak` once, then writes the
+row with canonical names; `spots` and `lastDevice` carry over. Other old rows in the file stay as they are until they
+are next saved.
+
 ### Watched / unwatched marks
 
 `MarkContentWatched` (`POST /api/v1/media/household/watched`) writes the same

@@ -16,7 +16,7 @@ hashes to it. No sidecar exists for it yet.
 | pret Pikachu code | engine/events/pikachu_happiness.asm, engine/pikachu/pikachu_status.asm | happiness/mood semantics |
 | Data Crystal | https://datacrystal.tcrf.net/wiki/Pok%C3%A9mon_Yellow/RAM_map | corroboration (stub page: D46F happiness, D354 options, "most addresses -1 from Red") |
 
-Same tooling as Red: `tools/gen_pokemon_gen1.py` builds the draft from `raw/`; `tools/validate.mjs`
+Same tooling as Red: `gen_pokemon_gen1.py` builds the draft from `raw/`; `validate.mjs`
 passes it through `normalizeSidecar` (0 warnings, 38/38 states kept).
 
 **Nothing here is Red-minus-one by assumption.** Each address was looked up in pokeyellow.sym. Most WRAM

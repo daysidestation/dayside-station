@@ -1,6 +1,7 @@
 // __backend/src/0_system/utils/FileIO.mjs
 import fs from 'fs';
 import path from 'path';
+import { createHash } from 'node:crypto';
 import yaml from 'js-yaml';
 import axios from 'axios';
 
@@ -159,6 +160,53 @@ export function loadYamlSafe(basePath) {
     if (error?.name === 'YAMLException') return null;
     throw error;
   }
+}
+
+/**
+ * Read a YAML document that is about to be amended and written back.
+ *
+ * Only a verified absence answers `{ found: false }`. Every other failure
+ * throws, so a caller cannot rewrite a file it did not load:
+ *   - unreadable (EACCES, EIO...): the native error, with its code
+ *   - malformed YAML:              code YAML_MALFORMED
+ *   - wrong shape, empty file too: code YAML_WRONG_SHAPE
+ * @param {string} basePath - Path without extension
+ * @param {(value: any) => boolean} isValid - does the document have the expected shape?
+ * @returns {{ found: boolean, file: string|null, value: any }}
+ */
+export function loadYamlForUpdate(basePath, isValid) {
+  if (typeof isValid !== 'function') throw new TypeError('loadYamlForUpdate requires a shape check');
+  const file = resolveYamlPath(basePath);
+  if (!file) return { found: false, file: null, value: undefined };
+  const refuse = (code, reason, cause) => Object.assign(
+    new Error(`${path.basename(file)} ${reason}; it was not changed`, cause ? { cause } : undefined),
+    { code, file },
+  );
+  let value;
+  try {
+    value = yaml.load(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (error?.name === 'YAMLException') throw refuse('YAML_MALFORMED', 'is not valid YAML', error);
+    throw error;
+  }
+  if (!isValid(value)) throw refuse('YAML_WRONG_SHAPE', 'does not have the expected shape');
+  return { found: true, file, value };
+}
+
+/**
+ * Keep a copy of a file whose content could not be used, before a writer
+ * replaces it: `<file>.unreadable-<hash of its bytes>`. The same bytes are kept
+ * once however often this runs. Throws when the copy cannot be made, so the
+ * caller must not go on to overwrite.
+ * @param {string} filePath
+ * @returns {string|null} the copy's path, or null when there is no such file
+ */
+export function keepUnreadableCopy(filePath) {
+  if (!probeExists(filePath)) return null;
+  const hash = createHash('sha256').update(fs.readFileSync(filePath)).digest('hex').slice(0, 12);
+  const copy = `${filePath}.unreadable-${hash}`;
+  copyFileOnce(filePath, copy);
+  return copy;
 }
 
 /**

@@ -129,6 +129,10 @@ request stays open for the other approvers and for the next boot's resend.
 | Audit, one file per local day | `household/history/approvals/YYYY-MM-DD.yml` (`raise`, `notify`, `escalation`, `decision`, `decision-refused`, `grant`, `grant-end`, `expiry`) |
 | Log events | `approvals.<verb>` as above, `approvals.config-invalid`, `approvals.tick-failed`, `approvals.policy-unreadable` |
 
+The requests file is a mapping with a `requests` mapping inside. If it is there but unreadable, malformed, empty or
+another shape, reads and saves fail and the file is left as it is. The audit files hold the same events, so use them to
+check a repaired file. Only an absent file, or `requests: {}`, starts empty.
+
 ## A first real type
 
 `household/state-gates/approvals.yml`:

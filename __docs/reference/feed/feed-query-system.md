@@ -396,7 +396,7 @@ const feedPoolManager = new FeedPoolManager({
 
 ## Adapter Interface
 
-Every source adapter extends `IFeedSourceAdapter` (`__backend/src/3_applications/feed/ports/IFeedSourceAdapter.mjs`):
+Every source adapter extends `IFeedSourceAdapter` (`__app_modules/media/feed/server/application/ports/IFeedSourceAdapter.mjs`):
 
 ```javascript
 class IFeedSourceAdapter {
@@ -653,16 +653,16 @@ Files like `dailynews.yml` (`type: freshvideo`) are consumed by the content syst
 | File | Purpose |
 |------|---------|
 | `__backend/src/app.mjs` | Bootstrap: loads YAML, creates adapters, wires FeedPoolManager + FeedAssemblyService |
-| `__backend/src/3_applications/feed/services/FeedPoolManager.mjs` | Session pool management: paginated fetching, age filtering, proactive refill, snapshots, and exhaustion |
-| `__backend/src/3_applications/feed/services/FeedAssemblyService.mjs` | Orchestrator: pool → source preferences → filter/tier assembly → padding → history/cache |
-| `__backend/src/3_applications/feed/services/TierAssemblyService.mjs` | Four-tier assembly: flex allocation, selection, shortfall redistribution, interleaving |
-| `__backend/src/3_applications/feed/services/FlexAllocator.mjs` | CSS flexbox-inspired slot distribution algorithm |
-| `__backend/src/3_applications/feed/services/FlexConfigParser.mjs` | YAML flex config normalization and legacy migration |
-| `__backend/src/3_applications/feed/services/SpacingEnforcer.mjs` | 6-rule spacing enforcement: source/subsource caps, consecutive, spacing |
-| `__backend/src/3_applications/feed/services/FeedCacheService.mjs` | Stale-while-revalidate cache with per-source TTLs |
-| `__backend/src/3_applications/feed/services/FeedFilterResolver.mjs` | 4-layer resolution chain for `?filter=` param |
-| `__backend/src/3_applications/feed/services/ScrollConfigLoader.mjs` | Per-user scroll config loading, merging with defaults, age threshold resolution |
-| `__backend/src/3_applications/feed/ports/IFeedSourceAdapter.mjs` | Port interface: `sourceType`, `fetchPage()`, `getDetail()` |
-| `__backend/src/1_adapters/feed/sources/*.mjs` | 14 source adapter implementations |
-| `__backend/src/4_api/v1/routers/feed.mjs` | Express router: session scroll, detail/history lookup, search, item state, workspace, annotations, and portable data |
-| `frontend/src/modules/Feed/Scroll/Scroll.jsx` | React scroll component: finite-session loading, bounded card rendering, masonry, and detail navigation |
+| `__app_modules/media/feed/server/application/services/FeedPoolManager.mjs` | Session pool management: paginated fetching, age filtering, proactive refill, snapshots, and exhaustion |
+| `__app_modules/media/feed/server/application/services/FeedAssemblyService.mjs` | Orchestrator: pool → source preferences → filter/tier assembly → padding → history/cache |
+| `__app_modules/media/feed/server/application/services/TierAssemblyService.mjs` | Four-tier assembly: flex allocation, selection, shortfall redistribution, interleaving |
+| `__app_modules/media/feed/server/application/services/FlexAllocator.mjs` | CSS flexbox-inspired slot distribution algorithm |
+| `__app_modules/media/feed/server/application/services/FlexConfigParser.mjs` | YAML flex config normalization and legacy migration |
+| `__app_modules/media/feed/server/application/services/SpacingEnforcer.mjs` | 6-rule spacing enforcement: source/subsource caps, consecutive, spacing |
+| `__app_modules/media/feed/server/application/services/FeedCacheService.mjs` | Stale-while-revalidate cache with per-source TTLs |
+| `__app_modules/media/feed/server/application/services/FeedFilterResolver.mjs` | 4-layer resolution chain for `?filter=` param |
+| `__app_modules/media/feed/server/application/services/ScrollConfigLoader.mjs` | Per-user scroll config loading, merging with defaults, age threshold resolution |
+| `__app_modules/media/feed/server/application/ports/IFeedSourceAdapter.mjs` | Port interface: `sourceType`, `fetchPage()`, `getDetail()` |
+| `__app_modules/media/feed/server/adapters/sources/*.mjs` | 14 source adapter implementations |
+| `__app_modules/media/feed/server/api/feed.mjs` | Express router: session scroll, detail/history lookup, search, item state, workspace, annotations, and portable data |
+| `__app_modules/media/feed/browser/Scroll/Scroll.jsx` | React scroll component: finite-session loading, bounded card rendering, masonry, and detail navigation |

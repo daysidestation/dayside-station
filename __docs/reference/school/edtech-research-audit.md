@@ -266,12 +266,12 @@ is one downstream product projection, never the owner of those meanings.
 
 | Concern | Correct home |
 | --- | --- |
-| Curriculum/evidence meanings, probe and reflection invariants, non-stigmatizing vocabulary | `__backend/src/2_domains/school` |
-| Probe/tutor/recommendation orchestration and teacher/learner read-model use cases | `__backend/src/3_applications/school` |
+| Curriculum/evidence meanings, probe and reflection invariants, non-stigmatizing vocabulary | `__app_modules/learning/school/server/domain` |
+| Probe/tutor/recommendation orchestration and teacher/learner read-model use cases | `__app_modules/learning/school/server/application` |
 | YAML/content mounts, persistence, AI gateway, media providers, TI-family codecs | `__backend/src/1_adapters` and extension-owned adapters |
 | HTTP translation only | `__backend/src/4_api/v1` |
 | Dependency wiring only | `__backend/src/5_composition` |
-| Full web/kiosk learner and adult experiences | `frontend/src/modules/School` |
+| Full web/kiosk learner and adult experiences | `__app_modules/learning/school/browser` |
 | TI-86 rendering, keys, memory bounds, native handoff, and QR presentation | `__app_modules/learning/school/services/ti86-app` |
 | Electrical/link/BLE/network transport and diagnostics | `__platforms/esp32/targets/ticalc-relay` |
 | Subject/course facts and sequences | configured content/data mounts, never application code |

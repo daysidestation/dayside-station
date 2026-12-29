@@ -31,7 +31,7 @@ export function createRoomActivities({ runtime, dataService, dataDir, db, clock 
     return receipts ??= new ActivityReceipts(db ?? openReceipts(dataDir));
   }
   const seats = new ActivitySeats({ people, clock, gate,
-    receipts: { group: row => store().group(row), personal: row => store().personal(row) },
+    receipts: { record: row => store().record(row) },
     screens: new ScreensQueryService({ screensRepository: {} }),
   });
 

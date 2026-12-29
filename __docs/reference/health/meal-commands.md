@@ -339,6 +339,25 @@ anchor. Default identity order is density, artwork, name; the existing after-nam
 preference remains available. Daily cards round numbers only for display and keep
 units inline; food data and daily sums retain precision.
 
+### Receipt buttons
+
+A Telegram receipt carries short codes in its buttons, with the capture's log ID. Receipts already sent keep their old
+codes, so a code is never reused for another meaning.
+
+| Code | Button | Shown when |
+|---|---|---|
+| `a` | Confirm | pending |
+| `r` | Edit | pending or saved |
+| `x` | Discard (pending) or Undo (saved) | pending or saved |
+| `rs` | Restore | removed |
+| `p` with factor `f` | Confirm portion, or a multiple of it | the scan offers portion choices |
+| `cr` | Cancel edit | waiting for a correction |
+| `noop` | Processing | an edit is being applied |
+
+`ir` and `vr` retry a failed photo or voice capture and appear on those failure messages, not on receipts. Saved does
+not mean confirmed: a receipt can be saved while its foods still wait for review. A receipt too long for its message is
+cut with "Full entry in Health"; its buttons are unaffected.
+
 ### Inline numeric edit — the order holds still
 
 Meals sort heaviest-first, and dragging a portion, calorie or macro value

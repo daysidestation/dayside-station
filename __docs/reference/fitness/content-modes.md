@@ -166,16 +166,16 @@ cached in memory at startup).
 
 ## Source map
 
-- Label resolution: `frontend/src/hooks/fitness/resolveContentMode.js`,
-  `frontend/src/hooks/fitness/useContentMode.js`
-- Capture gating: `frontend/src/modules/Fitness/player/FitnessPlayer.jsx`,
-  `frontend/src/context/FitnessContext.jsx`,
-  `frontend/src/modules/Fitness/nav/FitnessModuleMenu.jsx`,
-  `frontend/src/modules/Fitness/widgets/CameraViewApp/CameraViewApp.jsx`
-- Study UX layout: `frontend/src/modules/Fitness/player/studyLayout.js`,
-  `frontend/src/modules/Player/components/PlayerOverlayPaused.jsx`
-- Loop engine: `frontend/src/modules/Fitness/player/hooks/useLoopWindow.js`
-- Study controls (jog/loop/mirror): `frontend/src/modules/Fitness/player/footer/StudyControls.jsx`
+- Label resolution: `__app_modules/wellness/fitness/browser/hooks/fitness/resolveContentMode.js`,
+  `__app_modules/wellness/fitness/browser/hooks/fitness/useContentMode.js`
+- Capture gating: `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx`,
+  `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx`,
+  `__app_modules/wellness/fitness/browser/nav/FitnessModuleMenu.jsx`,
+  `__app_modules/wellness/fitness/browser/widgets/CameraViewApp/CameraViewApp.jsx`
+- Study UX layout: `__app_modules/wellness/fitness/browser/player/studyLayout.js`,
+  `__capabilities/playback/browser/player/components/PlayerOverlayPaused.jsx`
+- Loop engine: `__app_modules/wellness/fitness/browser/player/hooks/useLoopWindow.js`
+- Study controls (jog/loop/mirror): `__app_modules/wellness/fitness/browser/player/footer/StudyControls.jsx`
 - Config: `plex.no_capture_labels`, `plex.study_ux_labels`, `study_mode` in the household
   fitness config
-- Admin UI: `frontend/src/modules/Admin/Apps/FitnessConfig.jsx`
+- Admin UI: `__app_modules/wellness/fitness/browser/admin/FitnessConfig.jsx`

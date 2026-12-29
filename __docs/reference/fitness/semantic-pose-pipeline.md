@@ -56,7 +56,7 @@ Raw Keypoints (33 x [x, y, z, score])   <- PoseDetectorService (BlazePose)
 
 ## Layer 1: Joint States
 
-**File:** `frontend/src/modules/Fitness/lib/pose/poseSemantics.js`
+**File:** `__app_modules/wellness/fitness/browser/lib/pose/poseSemantics.js`
 
 Transforms 33 BlazePose keypoints into 12 discrete body-relative states. All positions are relative to the person's own body landmarks (not camera frame), so classification is stable regardless of distance or camera angle.
 
@@ -93,7 +93,7 @@ The following properties from the previous version are no longer in Layer 1:
 
 ## Layer 1.5: Combo Booleans
 
-**File:** `frontend/src/modules/Fitness/lib/pose/poseSemantics.js` (same file as Layer 1)
+**File:** `__app_modules/wellness/fitness/browser/lib/pose/poseSemantics.js` (same file as Layer 1)
 
 Nine boolean flags derived from combinations of Layer 1 joint states. These provide exercise-level semantic meaning without temporal tracking.
 
@@ -177,7 +177,7 @@ Override per-property: `createSemanticExtractor({ leftKnee: { minHoldMs: 200 } }
 
 ## Layer 2: SemanticMove
 
-**File:** `frontend/src/modules/Fitness/lib/pose/poseActions.js`
+**File:** `__app_modules/wellness/fitness/browser/lib/pose/poseActions.js`
 
 Recognizes movement patterns from SemanticPosition streams over time. Three detector types:
 
@@ -284,7 +284,7 @@ All detectors expose: `{ update(position, timestamp), reset(), id }`.
 
 ## SemanticMoveDetector (Bridge)
 
-**File:** `frontend/src/modules/Fitness/domain/pose/SemanticMoveDetector.js`
+**File:** `__app_modules/wellness/fitness/browser/domain/pose/SemanticMoveDetector.js`
 
 Extends `MoveDetectorBase` to wire the semantic pipeline into PoseContext's move detector dispatch system. Handles:
 

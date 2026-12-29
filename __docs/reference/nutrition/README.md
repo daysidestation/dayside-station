@@ -86,7 +86,7 @@ first, and why the encoders throw rather than emit an unparseable code.
 
 ## The scan grammar
 
-`__backend/src/2_domains/nutrition/services/ScanVocabularyService.mjs` is the **single owner**
+`__app_modules/wellness/health/server/domain/nutrition/services/ScanVocabularyService.mjs` is the **single owner**
 of the grammar.
 Both the parser and the PDF sheet generator import it, so the printed page cannot drift from
 the parser.
@@ -174,7 +174,7 @@ collision exists: configured screen ids are `livingroom-tv`, `office-tv`, `piano
 
 ## The math
 
-`__backend/src/2_domains/nutrition/services/ScanNutritionService.mjs`.
+`__app_modules/wellness/health/server/domain/nutrition/services/ScanNutritionService.mjs`.
 
 ```
 net_g  = max(0, gross_g − (container ? container.grams : 0))

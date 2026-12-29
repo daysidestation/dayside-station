@@ -107,25 +107,25 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 
 | Component | File | Responsibility |
 |-----------|------|----------------|
-| **FitSyncAdapter** | `__backend/src/1_adapters/FitSyncAdapter.mjs` | Connects to ANT+ USB stick, reads HR sensor data, publishes to event bus |
-| **WebSocketEventBus** | `__backend/src/0_system/eventbus/WebSocketEventBus.mjs` | Pub/sub event bus with WebSocket server. Broadcasts `fitness` and `vibration` topics to browser clients |
-| **FitnessConfigService** | `__backend/src/3_applications/fitness/FitnessConfigService.mjs` | Reads fitness config (users, devices, zones, governance policies) from YAML |
-| **FitnessPlayableService** | `__backend/src/3_applications/fitness/FitnessPlayableService.mjs` | Resolves playable content for fitness (Plex media with governed labels) |
-| **SessionService** | `__backend/src/2_domains/fitness/services/SessionService.mjs` | Session CRUD operations with format normalization (v2/v3) |
-| **SessionDatastore** | `__backend/src/1_adapters/persistence/yaml/YamlSessionDatastore.mjs` | Persists session data as YAML files at `household/history/fitness/{date}/{sessionId}.yml` |
-| **SessionStatsService** | `__backend/src/2_domains/fitness/services/SessionStatsService.mjs` | Computes participant statistics (peak/avg HR, total coins, zone durations) from decoded timeline data |
-| **ZoneService** | `__backend/src/2_domains/fitness/services/ZoneService.mjs` | Zone resolution, group zone computation, threshold defaults, priority ordering |
-| **TimelineService** | `__backend/src/2_domains/fitness/services/TimelineService.mjs` | Delta-encodes/decodes heart rate series for efficient YAML storage |
-| **AmbientLedAdapter** | `__backend/src/1_adapters/fitness/AmbientLedAdapter.mjs` | Controls ambient LED strips via Home Assistant scenes (rate-limited, circuit-breaker protected) |
-| **VoiceMemoTranscription** | `__backend/src/1_adapters/fitness/VoiceMemoTranscriptionService.mjs` | Two-stage transcription: Whisper (with fitness context hints) → GPT-4o cleanup |
-| **ScreenshotService** | `__backend/src/3_applications/fitness/services/ScreenshotService.mjs` | Saves session screenshots (base64 decode → file storage) |
-| **FitnessAPI** | `__backend/src/4_api/v1/routers/fitness.mjs` | REST endpoints (see API Reference below) |
+| **Sensor bridge** | `__app_modules/wellness/fitness/services/fitness-controller/` | Separate process on the gym machine: reads ANT+ and BLE sensors and publishes to the event bus |
+| **WebSocketEventBus** | `__backend/src/1_adapters/eventbus/WebSocketEventBus.mjs` | Pub/sub event bus with WebSocket server. Broadcasts `fitness` and `vibration` topics to browser clients |
+| **FitnessConfigService** | `__app_modules/wellness/fitness/server/application/FitnessConfigService.mjs` | Reads fitness config (users, devices, zones, governance policies) from YAML |
+| **FitnessPlayableService** | `__app_modules/wellness/fitness/server/application/FitnessPlayableService.mjs` | Resolves playable content for fitness (Plex media with governed labels) |
+| **SessionService** | `__app_modules/wellness/fitness/server/application/services/SessionService.mjs` | Session CRUD operations with format normalization (v2/v3) |
+| **SessionDatastore** | `__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs` | Persists session data as YAML files at `household/history/fitness/{date}/{sessionId}.yml` |
+| **SessionStatsService** | `__app_modules/wellness/fitness/server/domain/services/SessionStatsService.mjs` | Computes participant statistics (peak/avg HR, total coins, zone durations) from decoded timeline data |
+| **ZoneService** | `__app_modules/wellness/fitness/server/domain/services/ZoneService.mjs` | Zone resolution, group zone computation, threshold defaults, priority ordering |
+| **TimelineService** | `__app_modules/wellness/fitness/server/domain/services/TimelineService.mjs` | Delta-encodes/decodes heart rate series for efficient YAML storage |
+| **AmbientLedAdapter** | `__app_modules/wellness/fitness/server/adapters/AmbientLedAdapter.mjs` | Controls ambient LED strips via Home Assistant scenes (rate-limited, circuit-breaker protected) |
+| **Voice memo transcription** | `__app_modules/wellness/fitness/server/adapters/ai/transcriptionProfiles/fitness.mjs` (the profile the shared transcription service runs) | Two-stage transcription: Whisper (with fitness context hints) → GPT-4o cleanup |
+| **ScreenshotService** | `__app_modules/wellness/fitness/server/application/services/ScreenshotService.mjs` | Saves session screenshots (base64 decode → file storage) |
+| **FitnessAPI** | `__app_modules/wellness/fitness/server/api/fitness.mjs` | REST endpoints (see API Reference below) |
 
 > **Shared watch state.** Workout progress is the household media memory (`media/memory/**`), which the Library app can also write: **marking an item unwatched there sets its playhead to 0 and clears `completedAt`**, which fitness reads (episode `completedAt` and watched state in show views). Marking watched sets 100% and keeps or stamps `completedAt`. See [content-progress.md](../content/content-progress.md#watched--unwatched-marks). Once an episode has a `completedAt` or a Plex `viewCount` ≥ 1, show views treat it as watched for good (the sequential lock never re-closes on a replay), overriding the library rule. Both marks are written only by the library's completion rule (or a natural end), so a long video stopped with real content left keeps its resume point.
 
 > **When a workout counts as watched.** Show checkmarks and `completedAt` use the per-library `watch_completion` rule in the household media config (`household/media/config.yml`), under `watch_completion.libraries.plex/14_fitness`: up to 45 min, 50% played; longer, 95% played **and** at most 5 min left; never with under 30 s of recorded watch time. Each item is judged by its own library, so Piano and School courses served by `FitnessPlayableService` (Lectures library) use the default 90%. Without the block, Fitness falls back to the default. The Fitness player does not judge completion; it reports `completed` only on a natural end. See [content-progress.md](../content/content-progress.md#per-library-rule-watch_completion).
 
-### Frontend — Session Layer (`frontend/src/hooks/fitness/`)
+### Frontend — Session Layer (`__app_modules/wellness/fitness/browser/hooks/fitness/`)
 
 | Component | File | Responsibility |
 |-----------|------|----------------|
@@ -147,7 +147,7 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 | **EventJournal** | `EventJournal.js` | Structured event log for session events (zone changes, coin awards, governance transitions) |
 | **DeviceAssignmentLedger** | `DeviceAssignmentLedger.js` | Tracks device-to-user assignments including guest overrides |
 
-### Frontend — UI Layer (`frontend/src/modules/Fitness/`)
+### Frontend — UI Layer (`__app_modules/wellness/fitness/browser/`)
 
 | Component | File | Responsibility |
 |-----------|------|----------------|
@@ -880,7 +880,7 @@ than per tick, so a persistently broken config costs two lines per session.
 
 ### SSOT
 
-`sortByZoneRank` in `frontend/src/modules/Fitness/domain/ParticipantFactory.js` is the
+`sortByZoneRank` in `__app_modules/wellness/fitness/browser/domain/ParticipantFactory.js` is the
 **single source of truth** for heart-rate participant ordering.
 
 `activeHeartRateParticipants` from `FitnessContext` is delivered **PRE-SORTED**.
@@ -921,7 +921,7 @@ the record only differs before anything is committed.
 
 ### Progress lookup: `zoneProgressIndex`
 
-`frontend/src/modules/Fitness/domain/zoneProgressIndex.js` is the SSOT for resolving
+`__app_modules/wellness/fitness/browser/domain/zoneProgressIndex.js` is the SSOT for resolving
 a participant's progress entry. `FitnessContext` builds it from `userVitalsMap` and
 exposes it as `zoneProgressIndex`; resolve through `lookupZoneProgress(index, keys)`.
 
@@ -1252,7 +1252,7 @@ The fitness UI uses a version-counter pattern instead of React's standard prop-b
 
 ## API Reference
 
-All endpoints are under `GET/POST /api/fitness/...` (router: `__backend/src/4_api/v1/routers/fitness.mjs`).
+All endpoints are under `GET/POST /api/fitness/...` (router: `__app_modules/wellness/fitness/server/api/fitness.mjs`).
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
@@ -1408,72 +1408,70 @@ When a workout counts as watched is not Fitness config: see `watch_completion` i
 
 | File | Layer | Purpose |
 |------|-------|---------|
-| `__backend/src/0_system/eventbus/WebSocketEventBus.mjs` | System | Pub/sub event bus with WebSocket server |
+| `__backend/src/1_adapters/eventbus/WebSocketEventBus.mjs` | System | Pub/sub event bus with WebSocket server |
 | `__backend/src/5_composition/bootstrap.mjs` | System | Wiring: creates fitness router with injected dependencies |
-| `__backend/src/1_adapters/FitSyncAdapter.mjs` | Adapter | ANT+ USB → event bus bridge |
-| `__backend/src/1_adapters/fitness/AmbientLedAdapter.mjs` | Adapter | Zone → LED scene control via Home Assistant |
-| `__backend/src/1_adapters/fitness/VoiceMemoTranscriptionService.mjs` | Adapter | Whisper + GPT-4o voice memo transcription |
-| `__backend/src/1_adapters/fitness/StravaClientAdapter.mjs` | Adapter | Strava API OAuth + activity streams |
+| `__app_modules/wellness/fitness/services/fitness-controller/` | Service | ANT+ and BLE sensors → event bus |
+| `__app_modules/wellness/fitness/server/adapters/AmbientLedAdapter.mjs` | Adapter | Zone → LED scene control via Home Assistant |
+| `__app_modules/wellness/fitness/server/adapters/ai/transcriptionProfiles/fitness.mjs` | Adapter | Voice memo transcription profile |
+| `__app_modules/wellness/fitness/server/adapters/StravaClientAdapter.mjs` | Adapter | Strava API OAuth + activity streams |
 | `__backend/src/1_adapters/harvester/fitness/FitnessSyncerAdapter.mjs` | Adapter | FitnessSyncer OAuth, token cache, circuit breaker |
 | `__backend/src/1_adapters/harvester/fitness/FitnessSyncerHarvester.mjs` | Adapter | Activity harvesting, incremental merge, archival |
-| `__backend/src/1_adapters/persistence/yaml/YamlSessionDatastore.mjs` | Adapter | YAML session persistence at `household/history/fitness/{date}/` |
-| `__backend/src/2_domains/fitness/entities/Session.mjs` | Domain | Session entity (v2/v3 format, timeline, participants) |
-| `__backend/src/2_domains/fitness/entities/Zone.mjs` | Domain | Zone entity (HR range, priority, color) |
-| `__backend/src/2_domains/fitness/entities/Participant.mjs` | Domain | Participant entity |
-| `__backend/src/2_domains/fitness/value-objects/SessionId.mjs` | Domain | SessionId format validation (YYYYMMDDHHmmss) |
-| `__backend/src/2_domains/fitness/value-objects/ZoneName.mjs` | Domain | Zone name enum |
-| `__backend/src/2_domains/fitness/services/SessionService.mjs` | Domain | Session CRUD, format normalization, date queries |
-| `__backend/src/2_domains/fitness/services/ZoneService.mjs` | Domain | Zone resolution, group zone, threshold defaults |
-| `__backend/src/2_domains/fitness/services/SessionStatsService.mjs` | Domain | Participant stats (peak/avg HR, coins, zone durations) |
-| `__backend/src/2_domains/fitness/services/TimelineService.mjs` | Domain | Delta encoding/decoding for timeline series |
-| `__backend/src/3_applications/fitness/FitnessConfigService.mjs` | Application | Config loading, playlist enrichment, member names |
-| `__backend/src/3_applications/fitness/FitnessPlayableService.mjs` | Application | Content resolution with watch state; watched judged by the item's library rule |
-| `__backend/src/3_applications/fitness/services/ScreenshotService.mjs` | Application | Screenshot persistence (base64 → file) |
-| `__backend/src/3_applications/fitness/ports/ISessionDatastore.mjs` | Port | Session persistence contract |
-| `__backend/src/3_applications/fitness/ports/IZoneLedController.mjs` | Port | Ambient LED control contract |
-| `__backend/src/3_applications/fitness/ports/IFitnessSyncerGateway.mjs` | Port | FitnessSyncer API contract |
-| `__backend/src/4_api/v1/routers/fitness.mjs` | API | REST endpoints |
+| `__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs` | Adapter | YAML session persistence at `household/history/fitness/{date}/` |
+| `__app_modules/wellness/fitness/server/domain/entities/Session.mjs` | Domain | Session entity (v2/v3 format, timeline, participants) |
+| `__app_modules/wellness/fitness/server/domain/entities/Zone.mjs` | Domain | Zone entity (HR range, priority, color) |
+| `__app_modules/wellness/fitness/server/domain/entities/Participant.mjs` | Domain | Participant entity |
+| `__app_modules/wellness/fitness/server/domain/value-objects/SessionId.mjs` | Domain | SessionId format validation (YYYYMMDDHHmmss) |
+| `__app_modules/wellness/fitness/server/domain/value-objects/ZoneName.mjs` | Domain | Zone name enum |
+| `__app_modules/wellness/fitness/server/application/services/SessionService.mjs` | Application | Session CRUD, format normalization, date queries |
+| `__app_modules/wellness/fitness/server/domain/services/ZoneService.mjs` | Domain | Zone resolution, group zone, threshold defaults |
+| `__app_modules/wellness/fitness/server/domain/services/SessionStatsService.mjs` | Domain | Participant stats (peak/avg HR, coins, zone durations) |
+| `__app_modules/wellness/fitness/server/domain/services/TimelineService.mjs` | Domain | Delta encoding/decoding for timeline series |
+| `__app_modules/wellness/fitness/server/application/FitnessConfigService.mjs` | Application | Config loading, playlist enrichment, member names |
+| `__app_modules/wellness/fitness/server/application/FitnessPlayableService.mjs` | Application | Content resolution with watch state; watched judged by the item's library rule |
+| `__app_modules/wellness/fitness/server/application/services/ScreenshotService.mjs` | Application | Screenshot persistence (base64 → file) |
+| `__app_modules/wellness/fitness/server/application/ports/ISessionDatastore.mjs` | Port | Session persistence contract |
+| `__app_modules/wellness/fitness/server/application/ports/IZoneLedController.mjs` | Port | Ambient LED control contract |
+| `__app_modules/wellness/fitness/server/api/fitness.mjs` | API | REST endpoints |
 
 ### Frontend — Hooks/Session
 
 | File | Purpose |
 |------|---------|
-| `frontend/src/hooks/fitness/FitnessSession.js` | Session orchestrator (central node) |
-| `frontend/src/hooks/fitness/DeviceEventRouter.js` | Device payload routing |
-| `frontend/src/hooks/fitness/DeviceManager.js` | Raw device tracking |
-| `frontend/src/hooks/fitness/UserManager.js` | Device → user mapping |
-| `frontend/src/hooks/fitness/ZoneProfileStore.js` | Zone stabilization (SSoT: current zone) |
-| `frontend/src/hooks/fitness/TreasureBox.js` | Coin engine |
-| `frontend/src/hooks/fitness/GovernanceEngine.js` | Governance state machine |
-| `frontend/src/hooks/fitness/FitnessTimeline.js` | Time-series data structure |
-| `frontend/src/hooks/fitness/TimelineRecorder.js` | Tick recording into timeline |
-| `frontend/src/hooks/fitness/SessionLifecycle.js` | Timer management (tick, autosave) |
-| `frontend/src/hooks/fitness/PersistenceManager.js` | Session validation + API persistence |
-| `frontend/src/hooks/fitness/ParticipantRoster.js` | Roster building |
-| `frontend/src/hooks/fitness/DisplayNameResolver.js` | Display name SSoT |
-| `frontend/src/hooks/fitness/GuestAssignmentService.js` | Guest device reassignment |
-| `frontend/src/hooks/fitness/DeviceAssignmentLedger.js` | Device ownership tracking |
-| `frontend/src/hooks/fitness/ActivityMonitor.js` | Active/idle/dropout detection |
-| `frontend/src/hooks/fitness/EventJournal.js` | Structured session event log |
-| `frontend/src/hooks/fitness/SessionSerializerV3.js` | Session payload serialization |
-| `frontend/src/hooks/fitness/buildSessionSummary.js` | Post-session summary computation |
-| `frontend/src/hooks/fitness/zoneMetadata.js` | Zone system metadata helpers |
-| `frontend/src/hooks/fitness/participantDisplayMap.js` | Participant rendering config |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/FitnessSession.js` | Session orchestrator (central node) |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceEventRouter.js` | Device payload routing |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceManager.js` | Raw device tracking |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/UserManager.js` | Device → user mapping |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/ZoneProfileStore.js` | Zone stabilization (SSoT: current zone) |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/TreasureBox.js` | Coin engine |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/GovernanceEngine.js` | Governance state machine |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/FitnessTimeline.js` | Time-series data structure |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/TimelineRecorder.js` | Tick recording into timeline |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/SessionLifecycle.js` | Timer management (tick, autosave) |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/PersistenceManager.js` | Session validation + API persistence |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/ParticipantRoster.js` | Roster building |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DisplayNameResolver.js` | Display name SSoT |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/GuestAssignmentService.js` | Guest device reassignment |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceAssignmentLedger.js` | Device ownership tracking |
+| `__app_modules/wellness/fitness/browser/domain/ActivityMonitor.js` | Active/idle/dropout detection |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/EventJournal.js` | Structured session event log |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/SessionSerializerV3.js` | Session payload serialization |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/buildSessionSummary.js` | Post-session summary computation |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/zoneMetadata.js` | Zone system metadata helpers |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/participantDisplayMap.js` | Participant rendering config |
 
 ### Frontend — UI
 
 | File | Purpose |
 |------|---------|
-| `frontend/src/Apps/FitnessApp.jsx` | App entry point, routing, config load |
-| `frontend/src/context/FitnessContext.jsx` | React context provider |
-| `frontend/src/modules/Fitness/FitnessPlayer.jsx` | Video player + governance lock |
-| `frontend/src/modules/Fitness/FitnessPlayerOverlay.jsx` | Lock screen overlay |
-| `frontend/src/modules/Fitness/FitnessSidebar.jsx` | Users, zones, coins sidebar |
+| `__app_modules/wellness/fitness/browser/FitnessApp.jsx` | App entry point, routing, config load |
+| `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx` | React context provider |
+| `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx` | Video player + governance lock |
+| `__app_modules/wellness/fitness/browser/player/FitnessPlayerOverlay.jsx` | Lock screen overlay |
+| `__app_modules/wellness/fitness/browser/player/FitnessSidebar.jsx` | Users, zones, coins sidebar |
 | `__app_modules/wellness/fitness/browser/widgets/FitnessChart/FitnessChart.jsx` | Real-time race chart |
-| `frontend/src/modules/Fitness/FitnessPlayerFooter.jsx` | Seek bar and controls |
-| `frontend/src/modules/Fitness/FitnessPlugins/FitnessPluginContainer.jsx` | Plugin host |
-| `frontend/src/modules/Fitness/VolumeProvider.jsx` | Volume coordination |
-| `frontend/src/modules/Fitness/frames/FitnessFrame.jsx` | Layout frame |
+| `__app_modules/wellness/fitness/browser/player/FitnessPlayerFooter.jsx` | Seek bar and controls |
+| `__app_modules/wellness/fitness/browser/player/FitnessModuleContainer.jsx` | Plugin host |
+| `__app_modules/wellness/fitness/browser/player/frames/FitnessFrame.jsx` | Layout frame |
 
 ---
 

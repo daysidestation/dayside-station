@@ -40,6 +40,37 @@ describe('YamlApprovalStore', () => {
   });
 });
 
+describe('YamlApprovalStore and a document it cannot trust (DS1)', () => {
+  const documents = {
+    'requests as a list': 'requests:\n  - typeId: a\n',
+    'null requests': 'requests: null\n',
+    'no requests key': 'other: 1\n',
+    'an empty file': '',
+    'malformed YAML': 'requests: [unclosed\n',
+    'a record that is not a mapping': 'requests:\n  apr-1: text\n',
+  };
+  for (const [label, text] of Object.entries(documents)) {
+    it(`refuses to save over ${label} and keeps the bytes`, async () => {
+      const dir = tmp();
+      const file = path.join(dir, 'requests.yml');
+      fs.writeFileSync(file, text);
+      const store = new YamlApprovalStore({ basePath: () => path.join(dir, 'requests'), nowMs: () => T0 });
+      await expect(store.save(raised())).rejects.toThrow(/was not changed/);
+      await expect(store.list()).rejects.toThrow(/requests\.yml/);
+      expect(fs.readFileSync(file, 'utf8')).toBe(text);
+      expect(fs.readdirSync(dir)).toEqual(['requests.yml']);
+    });
+  }
+
+  it('saves over a valid empty document', async () => {
+    const dir = tmp();
+    fs.writeFileSync(path.join(dir, 'requests.yml'), 'requests: {}\n');
+    const store = new YamlApprovalStore({ basePath: () => path.join(dir, 'requests'), nowMs: () => T0 });
+    await store.save(raised());
+    expect(await store.list()).toHaveLength(1);
+  });
+});
+
 describe('YamlApprovalAuditLog', () => {
   it('appends rows to one file per local day with ISO times', async () => {
     const dir = tmp();

@@ -20,10 +20,20 @@ import {
   dirExists,
   fileExists,
   listDirsMatching,
+  loadYaml,
   loadYamlSafe,
+  resolveYamlPath,
   saveYaml,
   yamlExists
 } from '#system/utils/FileIO.mjs';
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** A memo is text, an empty value, or an object carrying memo and/or effectiveDate. */
+const isMemoEntry = (entry) => entry === null || typeof entry === 'string' || typeof entry === 'number' || isPlainObject(entry);
+const isMemoMap = (value) => isPlainObject(value) && Object.values(value).every(isMemoEntry);
+const isPairList = (value) => Array.isArray(value)
+  && value.every(pair => isPlainObject(pair) && pair.debit !== undefined && pair.credit !== undefined);
 
 export class YamlFinanceDatastore extends IFinanceStore {
   #configService;
@@ -76,6 +86,38 @@ export class YamlFinanceDatastore extends IFinanceStore {
   #writeData(basePath, data) {
     ensureDir(path.dirname(basePath));
     saveYaml(basePath, data, { noRefs: true });
+  }
+
+  /**
+   * Read a user-annotation file before amending it. Only a file that is
+   * verifiably absent reads as "nothing yet". A file that exists but cannot be
+   * read, cannot be parsed or holds the wrong shape throws, so the caller never
+   * rewrites what it failed to load.
+   * @private
+   * @returns {{ found: boolean, value: any }}
+   */
+  #readAnnotations(basePath, { describe, isValid }) {
+    const name = path.basename(basePath);
+    let resolved;
+    let value;
+    try {
+      resolved = resolveYamlPath(basePath);
+      if (!resolved) return { found: false, value: undefined };
+      value = loadYaml(resolved);
+    } catch (err) {
+      throw new InfrastructureError(`${name} could not be read; nothing was changed`, {
+        code: 'FINANCE_STORE_UNREADABLE',
+        file: name,
+        cause: err?.code || err?.name || 'unknown'
+      });
+    }
+    if (!isValid(value)) {
+      throw new InfrastructureError(`${name} is not ${describe}; nothing was changed`, {
+        code: 'FINANCE_STORE_INVALID',
+        file: name
+      });
+    }
+    return { found: true, value };
   }
 
   // ==========================================================================
@@ -273,9 +315,13 @@ export class YamlFinanceDatastore extends IFinanceStore {
    * @param {string} [householdId]
    */
   saveMemo(transactionId, memo, householdId) {
-    const memos = this.getMemos(householdId);
-    memos[transactionId] = memo;
     const filePath = path.join(this.getBasePath(householdId), 'transaction.memos');
+    const { found, value } = this.#readAnnotations(filePath, {
+      describe: 'a map of transaction IDs to memos',
+      isValid: isMemoMap
+    });
+    const memos = found ? value : {};
+    memos[transactionId] = memo;
     this.#writeData(filePath, memos);
   }
 
@@ -334,24 +380,33 @@ export class YamlFinanceDatastore extends IFinanceStore {
    * @param {string} [householdId]
    */
   addPair(pair, householdId) {
-    const pairs = this.getPairs(householdId);
+    const { filePath, pairs } = this.#readPairsForWrite(householdId);
     const exists = pairs.some(p => p.debit === pair.debit && p.credit === pair.credit);
-    if (!exists) {
-      pairs.push(pair);
-      this.savePairs(pairs, householdId);
-    }
+    if (exists) return;
+    this.#writeData(filePath, [...pairs, pair]);
   }
 
   /**
-   * Remove a transaction pair
+   * Remove a transaction pair. Removing a pair that is not stored writes nothing.
    * @param {number} debit - Debit transaction ID
    * @param {number} credit - Credit transaction ID
    * @param {string} [householdId]
    */
   removePair(debit, credit, householdId) {
-    const pairs = this.getPairs(householdId);
+    const { filePath, pairs } = this.#readPairsForWrite(householdId);
     const filtered = pairs.filter(p => !(p.debit === debit && p.credit === credit));
-    this.savePairs(filtered, householdId);
+    if (filtered.length === pairs.length) return;
+    this.#writeData(filePath, filtered);
+  }
+
+  /** @private */
+  #readPairsForWrite(householdId) {
+    const filePath = path.join(this.getBasePath(householdId), 'transaction.pairs');
+    const { found, value } = this.#readAnnotations(filePath, {
+      describe: 'a list of debit and credit pairs',
+      isValid: isPairList
+    });
+    return { filePath, pairs: found ? value : [] };
   }
 
   // ==========================================================================

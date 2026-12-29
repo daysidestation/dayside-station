@@ -694,14 +694,14 @@ When the request includes `?focus=reddit:science`, the wire tier is filtered to 
 
 | File | Purpose |
 |------|---------|
-| `__backend/src/3_applications/feed/services/FeedAssemblyService.mjs` | Orchestrator: pool → preferences → filter/tier assembly → padding → history/cache |
-| `__backend/src/3_applications/feed/services/FeedFilterResolver.mjs` | 4-layer resolution chain for `?filter=` param |
-| `__backend/src/3_applications/feed/services/FeedPoolManager.mjs` | Session pool management: pagination, age filtering, refill, snapshots, exhaustion |
-| `__backend/src/3_applications/feed/services/TierAssemblyService.mjs` | Four-tier bucketing, flex allocation, within-tier selection, interleaving |
-| `__backend/src/3_applications/feed/services/FlexAllocator.mjs` | CSS flexbox-inspired slot distribution algorithm |
-| `__backend/src/3_applications/feed/services/FlexConfigParser.mjs` | YAML flex config normalization and legacy migration |
-| `__backend/src/3_applications/feed/services/SpacingEnforcer.mjs` | Distribution rules: max_per_batch, max_consecutive, min_spacing |
-| `__backend/src/3_applications/feed/services/ScrollConfigLoader.mjs` | User config loading, tier defaults, age threshold resolution |
-| `__backend/src/3_applications/feed/services/FeedCacheService.mjs` | Stale-while-revalidate cache with per-source TTLs |
-| `__backend/src/3_applications/feed/ports/IFeedSourceAdapter.mjs` | Port interface: `fetchPage()`, `fetchItems()`, `getDetail()` |
-| `__backend/src/4_api/v1/routers/feed.mjs` | Express router: `/scroll/sessions`, `/detail/:id`, `/items/:slug`, search, state, workspace, annotations, and portable data |
+| `__app_modules/media/feed/server/application/services/FeedAssemblyService.mjs` | Orchestrator: pool → preferences → filter/tier assembly → padding → history/cache |
+| `__app_modules/media/feed/server/application/services/FeedFilterResolver.mjs` | 4-layer resolution chain for `?filter=` param |
+| `__app_modules/media/feed/server/application/services/FeedPoolManager.mjs` | Session pool management: pagination, age filtering, refill, snapshots, exhaustion |
+| `__app_modules/media/feed/server/application/services/TierAssemblyService.mjs` | Four-tier bucketing, flex allocation, within-tier selection, interleaving |
+| `__app_modules/media/feed/server/application/services/FlexAllocator.mjs` | CSS flexbox-inspired slot distribution algorithm |
+| `__app_modules/media/feed/server/application/services/FlexConfigParser.mjs` | YAML flex config normalization and legacy migration |
+| `__app_modules/media/feed/server/application/services/SpacingEnforcer.mjs` | Distribution rules: max_per_batch, max_consecutive, min_spacing |
+| `__app_modules/media/feed/server/application/services/ScrollConfigLoader.mjs` | User config loading, tier defaults, age threshold resolution |
+| `__app_modules/media/feed/server/application/services/FeedCacheService.mjs` | Stale-while-revalidate cache with per-source TTLs |
+| `__app_modules/media/feed/server/application/ports/IFeedSourceAdapter.mjs` | Port interface: `fetchPage()`, `fetchItems()`, `getDetail()` |
+| `__app_modules/media/feed/server/api/feed.mjs` | Express router: `/scroll/sessions`, `/detail/:id`, `/items/:slug`, search, state, workspace, annotations, and portable data |

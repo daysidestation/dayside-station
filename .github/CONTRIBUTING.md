@@ -73,6 +73,7 @@ dependency conventions.
 npm run check:parse         # Parse and conflict-marker checks
 npm run audit:owners        # Application/capability boundaries
 npm run audit:links         # Static local import contracts
+npm run audit:docs          # Links and file paths in the reference pages
 npm run test:isolated       # Isolated feature tests
 npm run test:unit:vitest    # Gated unit tests
 npm run test:file -- <path> # One Vitest test file

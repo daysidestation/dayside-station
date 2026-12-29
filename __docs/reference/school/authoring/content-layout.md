@@ -8,7 +8,7 @@
 <subject>/<work>/<kind>/
 ```
 
-Nine subject shelves, fixed in code (`frontend/src/modules/School/home/subjects.js`
+Nine subject shelves, fixed in code (`__app_modules/learning/school/browser/home/subjects.js`
 and its backend twin `SUBJECT_IDS` in
 `2_domains/school/curriculum/unitValidation.mjs`):
 

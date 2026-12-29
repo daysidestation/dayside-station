@@ -2,9 +2,9 @@
 
 The piano kiosk's engraved-score mode: browse a folder of scores, open a MusicXML
 file, and practice it through a four-mode learning progression with per-notehead
-light-up. Lives in `frontend/src/modules/Piano/PianoKiosk/modes/SheetMusic/`,
+light-up. Lives in `__app_modules/learning/piano/browser/PianoKiosk/modes/SheetMusic/`,
 engraving through the shared OSMD renderer in
-`frontend/src/modules/MusicNotation/renderers/`.
+`__capabilities/music-notation/browser/renderers/`.
 
 Listen is the only mode that sends demonstration MIDI. Learn uses the engraved
 score as an open passage roadmap and launches focused `ExerciseRun` training
@@ -3429,7 +3429,7 @@ running on the per-step fallback (keyboard stays note-precise regardless).
 ## Key files
 
 Piano Hero is a separate MusicXML consumer under
-`frontend/src/modules/Piano/PianoHeroGame/`. Its score picker reuses the
+`__app_modules/learning/piano/browser/PianoHeroGame/`. Its score picker reuses the
 configured `sheetmusic.collections` tabs without repeating the route-level
 title. The selected collection is the single game-owned URL segment after
 `/piano/games/hero`; changing tabs replaces that segment rather than appending

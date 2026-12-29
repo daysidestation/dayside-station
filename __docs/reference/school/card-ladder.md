@@ -37,9 +37,7 @@ The progress rungs (new → introduced → learning → recognised → mastered)
 the sort piles (Not yet / Familiar / Got it) are unchanged.
 
 Spec: `ops:docs/superpowers/specs/2026-09-22-word-ladder-mastery-redesign.md` (rev 4).
-This page describes what **Plan 1 (core loop)** and **Plan 2 (tricky-word
-drill, speaking, on-screen keypad, practice menu)** actually ship; see
-[What is not yet built](#what-is-not-yet-built) for the rest.
+All five plans are built and described here. [What is deferred](#what-is-deferred) lists the rest.
 
 ## Where things live
 
@@ -1679,7 +1677,7 @@ own scope:
 
 - **Practice flashcards prev/undo** — spec §6 describes a practice
   flashcard run with prev/next and undo; Plan 2 shipped it forward-only (see
-  [The practice menu](#the-practice-menu-spec-6-post-goal)), by ruling.
+  [The practice menu](#the-practice-menu-anytime--owner-2026-11-06)), by ruling.
 - **Out of scope in the spec**: speech-recognition scoring (speaking is never
   graded), a trace viewer in the teacher console (the trace is a CLI), and
   test mode for programs other than the card ladder.
@@ -1730,7 +1728,7 @@ sheet — this is correct behaviour, not a bug to route around.
 ### Publishing and the reprint rule
 
 Both forms write through the same `writeQuizSource` in
-`cli/school/cardLadder.mjs`: an identical file (byte-for-byte) is left alone
+`__app_modules/learning/school/cli/cardLadder.mjs`: an identical file (byte-for-byte) is left alone
 (`unchanged: <file>`); a **different** file — the ordinary case for a
 reprint after new introductions or a scan-side re-grade — is refused unless
 `--force`. **A changed source must be republished as a new revision and a

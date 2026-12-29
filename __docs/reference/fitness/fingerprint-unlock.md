@@ -354,20 +354,20 @@ until a CLI resolves them. The continuous loop, enroll, and delete all short-cir
 reader in sim mode. See `__docs/runbooks/fingerprint-unlock-simulation.md`.
 
 ## Source map
-- Backend identity pipeline: `__backend/src/3_applications/fitness/` — the scan→identity relay
+- Backend identity pipeline: `__app_modules/wellness/fitness/server/application/` — the scan→identity relay
   (uuid→user index, user→authz, emergency pending-detection); the targeted unlock and
   enroll/delete request/result correlators and their live WS services; the management
   access policy (trust-on-first-use, self/admin gallery); the profile-write orchestrator.
-- Backend API: `__backend/src/4_api/v1/routers/fitness.mjs` — `/fingerprints*` and
+- Backend API: `__app_modules/wellness/fitness/server/api/fitness.mjs` — `/fingerprints*` and
   `/emergency/*` routes.
 - Backend persistence: `__backend/src/1_adapters/persistence/yaml/` — the user-profile
   datastore.
-- Frontend identity + unlock: `frontend/src/modules/Fitness/identity/` (the identity
+- Frontend identity + unlock: `__app_modules/wellness/fitness/browser/identity/` (the identity
   provider / router and its unlock sub-API), with the unlock prompt overlay and
-  governance-bypass helper under `frontend/src/modules/Fitness/player/`.
-- Frontend gated surfaces: `frontend/src/modules/Fitness/nav/` (menu) and
-  `frontend/src/modules/Fitness/player/` (show + player).
-- Frontend manager: `frontend/src/modules/Fitness/widgets/FingerprintManager/`.
+  governance-bypass helper under `__app_modules/wellness/fitness/browser/player/`.
+- Frontend gated surfaces: `__app_modules/wellness/fitness/browser/nav/` (menu) and
+  `__app_modules/wellness/fitness/browser/player/` (show + player).
+- Frontend manager: `__app_modules/wellness/fitness/browser/widgets/FingerprintManager/`.
 - On-box (all in the `dayside-sensor-bridge` service):
   `__app_modules/wellness/fitness/services/fitness-controller/src/` — the WS server (subscribes to the request topics), the
   libfprint enroll/identify helper, the continuous scan loop, the single-reader arbiter, and

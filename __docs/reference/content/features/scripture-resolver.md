@@ -2,7 +2,7 @@
 
 The `ScriptureResolver` converts human-readable scripture references into normalized file paths for both text (YAML data) and audio (MP3 media). It is the backend resolver plugin for the `scripture` readalong collection, declared via `resolver: scripture` in the collection manifest.
 
-**Source:** `__backend/src/1_adapters/content/readalong/resolvers/scripture.mjs`
+**Source:** `__capabilities/content-catalog/server/adapters/providers/readalong/resolvers/scripture.mjs`
 
 ---
 

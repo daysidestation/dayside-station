@@ -4,7 +4,7 @@ A kid-friendly notation/songwriting editor mode for the piano kiosk: a
 simplified Sibelius/Finale driven by the piano's MIDI (pitch) + a compact
 Bluetooth numpad (rhythm/navigation, Sibelius sticky-duration paradigm) +
 sparing touch. Lives at
-`frontend/src/modules/Piano/PianoKiosk/modes/Composer/` (placeholder today;
+`__app_modules/learning/piano/browser/PianoKiosk/modes/Composer/` (placeholder today;
 menu entry already registered in `PianoMenu.jsx` under id `composer`).
 Distinct from the **Composers** educational-reference mode.
 
@@ -353,7 +353,7 @@ snapping, fixed in the focus editor — never negotiated mid-capture.
 ## 8. Persistence — backend-only, built to survive children
 
 Frontend never writes files. Mirrors the studio CRUD in
-`__backend/src/4_api/v1/routers/piano.mjs` and the per-user store pattern
+`__app_modules/learning/piano/server/api/piano.mjs` and the per-user store pattern
 (`UserVideoProgressStore`, `YamlPianoStudioDatastore`):
 
 ```
@@ -365,7 +365,7 @@ DELETE /api/v1/piano/users/:userId/compositions/:id      → author + confirm ga
 GET    /api/v1/piano/compositions/shared                 → view-only, share-tagged, across users
 ```
 
-- **Store:** `ComposerSongStore` in `__backend/src/3_applications/piano/`
+- **Store:** `ComposerSongStore` in `__app_modules/learning/piano/server/application/`
   (ConfigService `getUserDir`), under
   `data/users/{userId}/apps/piano/composer/`:
   - `{id}.musicxml` — the score. `{id}.meta.yml` — **truth** for title,

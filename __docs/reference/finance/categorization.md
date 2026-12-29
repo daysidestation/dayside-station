@@ -7,8 +7,8 @@ Code:
 
 | Piece | File |
 |---|---|
-| Service (rules, LLM, Jev, Buxfer write) | `__backend/src/3_applications/finance/TransactionCategorizationService.mjs` |
-| Jev category judge | `__backend/src/3_applications/finance/TransactionCategoryJudge.mjs` |
+| Service (rules, LLM, Jev, Buxfer write) | `__app_modules/money/finance/server/application/TransactionCategorizationService.mjs` |
+| Jev category judge | `__app_modules/money/finance/server/application/TransactionCategoryJudge.mjs` |
 | Wiring | `createFinanceServices` in `__backend/src/5_composition/bootstrap.mjs`, called from `__backend/src/app.mjs` |
 | Config read | `YamlFinanceDatastore.getCategorizationConfig` |
 | Offline replay | `tools/cli/finance-jev-replay.cli.mjs` |

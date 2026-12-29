@@ -152,7 +152,7 @@ retrieval.
 | `PlanSchoolCalcSync` | reconcile desired/installed state, memory, collisions, ACKs, Catalog, and commit manifest |
 | `SyncSchoolCalcDevice` | run observe → queue import → request claim → outbound plan in retry-safe order |
 
-Ports under `__backend/src/3_applications/school/ports` cover codecs, Catalog and
+Ports under `__app_modules/learning/school/server/application/ports` cover codecs, Catalog and
 content sources, artifacts, devices, result ledger, and progress. Filesystem
 and TI-specific implementations remain in `1_adapters`.
 

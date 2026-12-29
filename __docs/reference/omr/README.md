@@ -261,7 +261,7 @@ Visible Red unit. Lincolnshire's in-stock list maps straight onto that split:
 | `3705` (ordered) | non-`SD` | **Visible Red** |
 | `2093-5SD`, `2093-6SD` | `SD` → I.R. | **Infrared** |
 
-**[Step 0b — which optical variant we have — is still unresolved](#step-0b), and
+**[Step 0b — which optical variant we have — is still unresolved](#optical-variant), and
 this is what hangs on it.** The happy case is that `3705` reads correctly, which
 retroactively confirms a Visible Red head and closes Step 0b for free. If `3705`
 transports but reads nothing while a pencil mark is clearly present, suspect an
@@ -329,7 +329,7 @@ cards" is not proof of fit. Check in this order, cheapest first:
 3. **Background ink.** A Visible Red head needs warm-red dropout printing; a
    green or black background reads as marks. If these cards were printed for the
    Chatsworth line they should already be correct — but this also means the cards
-   **double as the test for [Step 0b, the optical variant](#step-0b), which is
+   **double as the test for [Step 0b, the optical variant](#optical-variant), which is
    still unresolved.** If a pencil mark reads and the printed background doesn't,
    the head/ink pairing is right and that question closes itself.
 4. **Feed one blank card** before marking any. A blank card that transports and

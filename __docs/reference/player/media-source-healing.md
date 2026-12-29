@@ -85,11 +85,11 @@ path above. Releases are kept in memory for 10 minutes (500 keys).
 
 | Piece | File |
 |---|---|
-| Rules: rating-key parsing, part classification, push text | `__backend/src/2_domains/media/sourceHealth.mjs` |
-| Repair ladder, per-file episodes, alert | `__backend/src/3_applications/media/MediaSourceHealer.mjs` |
-| Plex `checkFiles=1` probe, then a one-byte request of the part itself: `checkFiles` only stats the file, and Plex can say `accessible` while serving the part 404 (mid scan). A 403 or 404 on the part is `unreadable` with `reason: part-refused`; an error on that request never escalates. | `__backend/src/1_adapters/content/media/plex/PlexSourceProbe.mjs`, `PlexClient.partStatus` |
-| Host SSH heal | `__backend/src/1_adapters/media/SshMediaHostHealer.mjs` |
-| Router | `__backend/src/4_api/v1/routers/mediaSource.mjs` |
+| Rules: rating-key parsing, part classification, push text | `__app_modules/media/media-library/server/domain/sourceHealth.mjs` |
+| Repair ladder, per-file episodes, alert | `__app_modules/media/media-library/server/application/MediaSourceHealer.mjs` |
+| Plex `checkFiles=1` probe, then a one-byte request of the part itself: `checkFiles` only stats the file, and Plex can say `accessible` while serving the part 404 (mid scan). A 403 or 404 on the part is `unreadable` with `reason: part-refused`; an error on that request never escalates. | `__app_modules/media/media-library/server/adapters/plex/PlexSourceProbe.mjs`, `PlexClient.partStatus` |
+| Host SSH heal | `__app_modules/media/media-library/server/adapters/SshMediaHostHealer.mjs` |
+| Router | `__app_modules/media/media-library/server/api/mediaSource.mjs` |
 | Host script (forced command) | `ops:scripts/media-source-heal.sh` |
 
 Request: `{ contentId: 'plex:696316', deviceId?, origin? }` (`origin: 'proxy'` = the proxy refused the file: refresh it on the host even if Plex says readable).
@@ -137,9 +137,9 @@ container mounts it. The backend SSHes to the host with a key that
 
 | Piece | File |
 |---|---|
-| Rules: refusal detection, backoff, decision, notice text | `frontend/src/modules/Player/lib/sourceAvailability.js` |
-| Hook: check, poll, settle | `frontend/src/modules/Player/hooks/useSourceAvailability.js` |
-| Integration | `frontend/src/modules/Player/hooks/useMediaResilience.js` |
+| Rules: refusal detection, backoff, decision, notice text | `__capabilities/playback/browser/player/lib/sourceAvailability.js` |
+| Hook: check, poll, settle | `__capabilities/playback/browser/player/hooks/useSourceAvailability.js` |
+| Integration | `__capabilities/playback/browser/player/hooks/useMediaResilience.js` |
 | Notice under the spinner | `PlayerOverlayLoading.jsx` (`sourceNotice`), `.loading-notice` in `Player.scss` |
 
 **Triggers**

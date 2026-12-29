@@ -156,14 +156,14 @@ Not every agent needs every pattern. A simple workflow agent that runs a fixed p
 
 ## Where it lives
 
-- Framework base: `__backend/src/3_applications/agents/framework/BaseAgent.mjs`
-- Tool bundle base: `__backend/src/3_applications/agents/framework/ToolFactory.mjs` (with `ToolBundle` extending it)
-- Orchestrator: `__backend/src/3_applications/agents/AgentOrchestrator.mjs`
-- Decorator interfaces and built-ins: `__backend/src/3_applications/agents/framework/decorators/`
-- Working memory port: `__backend/src/3_applications/agents/framework/ports/IWorkingMemory.mjs`
-- HTTP mount helper: `__backend/src/4_api/v1/agents/mountAgentHttp.mjs`
-- Wire format presets: `__backend/src/4_api/v1/agents/wireFormats/`
-- Bootstrap composition root: `__backend/src/bootstrap.mjs`
-- Frontend chat surface: `frontend/src/modules/Agent/AgentChatSurface.jsx`
-- Frontend runtime factory: `frontend/src/modules/Agent/runtime.js`
+- Framework base: `__capabilities/agent-runtime/server/application/framework/BaseAgent.mjs`
+- Tool bundle base: `__capabilities/agent-runtime/server/application/framework/ToolFactory.mjs` (with `ToolBundle` extending it)
+- Orchestrator: `__capabilities/agent-runtime/server/application/AgentOrchestrator.mjs`
+- Decorator interfaces and built-ins: `__capabilities/agent-runtime/server/application/framework/decorators/`
+- Working memory port: `__capabilities/agent-runtime/server/application/ports/IWorkingMemoryRecordStore.mjs`
+- HTTP mount helper: `__capabilities/agent-runtime/server/api/mountAgentHttp.mjs`
+- Wire format presets: `__capabilities/agent-runtime/server/api/wireFormats/`
+- Bootstrap composition root: `__backend/src/5_composition/bootstrap.mjs`
+- Frontend chat surface: `__capabilities/agent-runtime/browser/chat/AgentChatSurface.jsx`
+- Frontend runtime factory: `__capabilities/agent-runtime/browser/chat/runtime.js`
 - Per-agent frontend wrappers: `frontend/src/modules/<Domain>/<AgentName>/`

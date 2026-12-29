@@ -200,6 +200,123 @@ describe('YamlFinanceDatastore', () => {
     });
   });
 
+  describe('annotation writes never replace a file they could not read (SD05.1)', () => {
+    const financeDir = () => path.join(testDataRoot, 'household', 'finance');
+    const memoFile = () => path.join(financeDir(), 'transaction.memos.yml');
+    const pairFile = () => path.join(financeDir(), 'transaction.pairs.yml');
+    const snapshot = (file) => ({ bytes: fs.readFileSync(file), mode: fs.statSync(file).mode, mtimeMs: fs.statSync(file).mtimeMs });
+    const expectUntouched = (file, before) => {
+      expect(fs.readFileSync(file).equals(before.bytes)).toBe(true);
+      expect(fs.statSync(file).mode).toBe(before.mode);
+      expect(fs.statSync(file).mtimeMs).toBe(before.mtimeMs);
+      expect(fs.readdirSync(financeDir()).filter(name => name.includes('.tmp') || name.includes('staging'))).toEqual([]);
+    };
+
+    const wrongShapes = [
+      ['an empty file', ''],
+      ['a null document', 'null\n'],
+      ['a false document', 'false\n'],
+      ['malformed YAML', 'a: [1, 2\n  b: {\n'],
+      ['an empty array', '[]\n'],
+      ['a string scalar', 'just text\n'],
+      ['a list value', "'1':\n  - a\n  - b\n"],
+    ];
+
+    for (const [label, content] of wrongShapes) {
+      it(`refuses to save a memo over ${label}`, () => {
+        fs.writeFileSync(memoFile(), content);
+        const before = snapshot(memoFile());
+        expect(() => store.saveMemo('999', 'new memo')).toThrow(/transaction\.memos/);
+        expectUntouched(memoFile(), before);
+      });
+    }
+
+    it.skipIf(process.getuid?.() === 0)('refuses to save a memo when the file cannot be read', () => {
+      fs.writeFileSync(memoFile(), "'1': kept\n");
+      fs.chmodSync(memoFile(), 0o000);
+      const before = { mode: fs.statSync(memoFile()).mode, mtimeMs: fs.statSync(memoFile()).mtimeMs };
+      try {
+        expect(() => store.saveMemo('999', 'new memo')).toThrow();
+        expect(fs.statSync(memoFile()).mode).toBe(before.mode);
+        expect(fs.statSync(memoFile()).mtimeMs).toBe(before.mtimeMs);
+      } finally {
+        fs.chmodSync(memoFile(), 0o600);
+      }
+      expect(fs.readFileSync(memoFile(), 'utf8')).toBe("'1': kept\n");
+    });
+
+    it('creates the memo file only when it is absent', () => {
+      expect(fs.existsSync(memoFile())).toBe(false);
+      store.saveMemo('1', 'first');
+      expect(yaml.load(fs.readFileSync(memoFile(), 'utf8'))).toEqual({ 1: 'first' });
+    });
+
+    it('keeps every existing memo, including empty and dated ones', () => {
+      fs.writeFileSync(memoFile(), yaml.dump({ 1: 'kept', 2: null, 3: { memo: 'x', effectiveDate: '2026-01-02' }, 4: { effectiveDate: '2026-01-03' } }));
+      store.saveMemo('5', 'new');
+      expect(yaml.load(fs.readFileSync(memoFile(), 'utf8'))).toEqual({
+        1: 'kept', 2: null, 3: { memo: 'x', effectiveDate: '2026-01-02' }, 4: { effectiveDate: '2026-01-03' }, 5: 'new'
+      });
+    });
+
+    it('keeps both memos when two saves are started together', async () => {
+      await Promise.all([
+        Promise.resolve().then(() => store.saveMemo('1', 'one')),
+        Promise.resolve().then(() => store.saveMemo('2', 'two')),
+      ]);
+      expect(yaml.load(fs.readFileSync(memoFile(), 'utf8'))).toEqual({ 1: 'one', 2: 'two' });
+    });
+
+    const wrongPairShapes = [
+      ['malformed YAML', '- debit: [1\n'],
+      ['an empty file', ''],
+      ['a mapping', 'debit: 1\ncredit: 2\n'],
+      ['a list of scalars', '- 1\n- 2\n'],
+    ];
+
+    for (const [label, content] of wrongPairShapes) {
+      it(`refuses to remove a pair from ${label}`, () => {
+        fs.writeFileSync(pairFile(), content);
+        const before = snapshot(pairFile());
+        expect(() => store.removePair(7, 8)).toThrow(/transaction\.pairs/);
+        expectUntouched(pairFile(), before);
+      });
+
+      it(`refuses to add a pair to ${label}`, () => {
+        fs.writeFileSync(pairFile(), content);
+        const before = snapshot(pairFile());
+        expect(() => store.addPair({ debit: 7, credit: 8, desc: '' })).toThrow(/transaction\.pairs/);
+        expectUntouched(pairFile(), before);
+      });
+    }
+
+    it('writes nothing when the pair to remove is not there', () => {
+      fs.writeFileSync(pairFile(), '# hand-written note\n- debit: 1\n  credit: 2\n  desc: kept\n');
+      const before = snapshot(pairFile());
+      store.removePair(7, 8);
+      expectUntouched(pairFile(), before);
+    });
+
+    it('writes nothing when removing a pair and no file exists', () => {
+      store.removePair(7, 8);
+      expect(fs.existsSync(pairFile())).toBe(false);
+    });
+
+    it('writes nothing when the pair to add is already there', () => {
+      fs.writeFileSync(pairFile(), '# note\n- debit: 1\n  credit: 2\n  desc: kept\n');
+      const before = snapshot(pairFile());
+      store.addPair({ debit: 1, credit: 2, desc: 'again' });
+      expectUntouched(pairFile(), before);
+    });
+
+    it('adds and removes pairs in a readable list', () => {
+      store.addPair({ debit: 1, credit: 2, desc: 'a' });
+      store.addPair({ debit: 3, credit: 4, desc: 'b' });
+      store.removePair(1, 2);
+      expect(yaml.load(fs.readFileSync(pairFile(), 'utf8'))).toEqual([{ debit: 3, credit: 4, desc: 'b' }]);
+    });
+  });
+
   describe('applyMemos', () => {
     it('applies memos to transactions', () => {
       store.saveMemo('1', 'Memo for transaction 1');

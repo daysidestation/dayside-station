@@ -220,9 +220,9 @@ The AV1 row is the whole reason for the benchmark. The ffmpeg decode-only test
 | Concern | File |
 |---------|------|
 | GPU mapping into Plex | host `docker inspect plex` / compose at `/media/{user}/DockerDrive/Docker/` |
-| Which codec Plex is asked to produce (h264/hevc advertisement, caps) | `__backend/src/1_adapters/content/media/plex/transcodeProfile.mjs` |
-| Decision request + transcode-URL builder | `__backend/src/1_adapters/content/media/plex/PlexAdapter.mjs` |
-| Client segment/buffer diagnostics used as benchmark metrics | `frontend/src/modules/Player/renderers/VideoPlayer.jsx` |
+| Which codec Plex is asked to produce (h264/hevc advertisement, caps) | `__capabilities/content-catalog/server/adapters/providers/plex/transcodeProfile.mjs` |
+| Decision request + transcode-URL builder | `__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.mjs` |
+| Client segment/buffer diagnostics used as benchmark metrics | `__capabilities/playback/browser/player/renderers/VideoPlayer.jsx` |
 
 ## Related docs
 

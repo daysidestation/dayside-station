@@ -40,6 +40,20 @@ Unknown courses and malformed or duplicate program policies are refused. The
 program id `language` is normalized to the canonical `sentence-ladder` id at
 the write boundary.
 
+### Plan file and plan history
+
+A plan change writes two files: the learner's current plan (`school/plans/learners/`) and its history
+(`school/records/plans/learners/`). The current file carries a `change` with an `id` and `recordedAt`; the history entry
+repeats that id as `changeId`.
+
+- If the history write fails, the save reports an error although the new plan is in place. History readers, the report
+  card among them, still see the change at its first time. Saving the same plan again completes that one entry; saving a
+  different plan writes the missing entry first.
+- A plan or history file that is malformed, or holds another shape, stops the save and keeps its bytes.
+- A plan written by hand has no `change`, so it adds nothing to the history. Two saves of the same plan are two entries
+  when both succeeded.
+- Dates that were already in dispute before this rule are settled by hand.
+
 ## Enrollment
 
 A syllabus is a reusable template; enrollment materializes it into a frozen

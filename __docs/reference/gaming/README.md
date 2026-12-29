@@ -4,18 +4,18 @@ Gaming is a thin deterministic protocol shared by contexts that define games. Th
 
 Canonical packages:
 
-- `shared/gaming/kernel`: protocol, runtime, authority strategies, and coordinator.
-- `shared/gaming/experience`: portable result contracts.
-- `shared/gaming/mechanics`: deterministic dice, selection, scoring, deadlines, turn order, and random streams.
-- `shared/gaming/rulesets`: context-owned game behavior.
+- `__capabilities/gaming/portable/kernel`: protocol, runtime, authority strategies, and coordinator.
+- `__capabilities/gaming/portable/experience`: portable result contracts.
+- `__capabilities/gaming/portable/mechanics`: deterministic dice, selection, scoring, deadlines, turn order, and random streams.
+- `__capabilities/gaming/portable/rulesets`: context-owned game behavior.
 - `shared/interaction`: semantic input and experience manifests.
 - `shared/presentation/scenes`: optional sprite/tile scene compilation and semantic actions.
-- `frontend/src/modules/Gaming/platform`: environment-neutral session client, UI primitives, input normalization, authority, projections, and runtime.
-- `frontend/src/modules/Gaming/environments/party-games`: co-located surface policy, setup, hardware bridges, companions, and effects.
-- `frontend/src/modules/Gaming/experiences`: portable production presenters and their experience-specific UI.
+- `__capabilities/gaming/browser/platform`: environment-neutral session client, UI primitives, input normalization, authority, projections, and runtime.
+- `__app_modules/games/party-games/browser`: co-located surface policy, setup, hardware bridges, companions, and effects.
+- `__app_modules/games/party-games/browser/experiences`: portable production presenters and their experience-specific UI.
 - `frontend/src/lib/presentation`: reusable presentation runtime; it has no game authority.
 - `frontend/src/dev/GamePresentationHarness`: developer-only renderer diagnostics and catalog exploration.
-- `__backend/src/3_applications/gaming`: use cases, ports, projections, and effects.
+- `__app_modules/games/arcade/server/application`, `__app_modules/games/party-games/server/application` and `__capabilities/gaming/server/application`: use cases, ports, projections, and effects.
 
 `party-games` is the canonical shared-display environment and `/api/v1/gaming` is the Gaming API.
 
