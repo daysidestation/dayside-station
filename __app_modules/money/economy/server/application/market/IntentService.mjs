@@ -59,6 +59,22 @@ export class IntentService {
     return intent;
   }
 
+  // A fingerprint session can still read the parent overview, but can
+  // decide just one pending transaction, even if printing then fails.
+  async claimApproval(id, parent, approval) {
+    let claimed = false;
+    await this.#store().updateState(INTENTS, state => {
+      const intent = state[id];
+      if (intent?.state === 'done' && intent.owner === parent && intent.action === 'identify'
+          && !intent.anyone && !intent.approvalId && intent.confirmations?.at(-1)?.by === parent) {
+        intent.approvalId = approval;
+        claimed = true;
+      }
+      return state;
+    });
+    return claimed;
+  }
+
   async cancel(id) {
     await this.#store().updateState(INTENTS, (s) => { if (s[id]?.state === 'open') s[id].state = 'cancelled'; return s; });
     return this.get(id);

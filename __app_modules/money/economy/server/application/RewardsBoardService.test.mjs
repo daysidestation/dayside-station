@@ -72,18 +72,15 @@ describe('RewardsBoardService', () => {
     expect(await build({ sessions: {}, mode: 'off' }).board()).toMatchObject({ mode: 'off', learners: [], rewards: { gems: [], personal: {} } });
   });
 
-  it('GET /earnings/rewards serves the board no-store; 503 when unwired', async () => {
+  it('GET /earnings/rewards fails closed without an IAM dispatch', async () => {
     const rewardsBoard = build({ sessions: {} });
     const earningsPreview = { preview() {}, roster() {} };
     const earnRules = { describe() {} };
     const app = express();
     app.use('/earnings', createEarningsRouter({ earningsPreview, earnRules, rewardsBoard, logger: silent }));
     const res = await request(app).get('/earnings/rewards');
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(res.body.learners.map((l) => l.learnerId)).toEqual(['a', 'b']);
-    const bare = express();
-    bare.use('/earnings', createEarningsRouter({ earningsPreview, earnRules, logger: silent }));
-    expect((await request(bare).get('/earnings/rewards')).status).toBe(503);
+    expect(rewardsBoard.stats().computed).toBe(0);
   });
 });

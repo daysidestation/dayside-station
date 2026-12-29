@@ -172,6 +172,13 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (rule?.satellite) return authorizeSatellite({ req, res, invoke, primary });
     if (!rule || !runtime.routes.enabledFor(req)) return res.sendStatus(403);
     // Before the bindings below: each of those asks for a person or a device token.
+    if (rule.policy.owner === 'earnings' || rule.action === 'economy.history') {
+      // Resolve storage identities from current membership, never a display-supplied list.
+      req.rewardSubjects = () => (runtime.directory?.snapshot?.(primary)?.members ?? [])
+        .filter(m => m.active && m.householdId === primary && m.storageKey && m.storageKey !== 'guest'
+          && runtime.directory.storageOwner(primary, m.storageKey)?.personId === m.personId)
+        .map(m => m.storageKey);
+    }
     if (isSharedScreenRequest(req)) {
       if (!await currentSharedScreen(req, rule.keys.map(key => key.operation))) return res.sendStatus(403);
       res.set('Cache-Control', 'private, no-store');

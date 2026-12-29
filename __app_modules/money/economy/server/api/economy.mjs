@@ -99,7 +99,9 @@ export function createEconomyRouter({ economyService, bankService = null, logger
 
   if (bankService) {
     router.get('/users/:userId/bank', asyncHandler(async (req, res) => {
-      res.set('Cache-Control', 'no-store').json(await bankService.bank(req.params.userId));
+      if (req.screen?.shared && !req.rewardSubjects?.().includes(req.params.userId)) return res.sendStatus(403);
+      const bank = await bankService.bank(req.params.userId);
+      res.set('Cache-Control', 'no-store').json(req.screen?.shared ? { balances: { silver: bank.balances.silver } } : bank);
     }));
   }
 

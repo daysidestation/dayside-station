@@ -394,6 +394,9 @@ it('validates real numerical quotes, purchase intents and route-specific service
   expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
 
   const adminApproval = await cashOut('admin-approval');
+  await f.call.post(market + '/parent/approvals/' + adminApproval.approval)
+    .send({ approve: true, parentIntentId: parentProof.id }).expect(403);
+  expect(f.printing.attempts).toBe(1);
   expect(await f.invoke('post', admin + '/waiting/approvals/' + adminApproval.approval, admin + '/waiting/approvals/{id}', { approve: true }, 502))
     .toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
   expect(f.rt.money.instruments()[adminApproval.certificate.id].state).toBe('voided');

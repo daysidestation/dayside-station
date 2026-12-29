@@ -384,7 +384,8 @@ export function policyForHttp(method, path) {
   }
   if (family === 'earnings' && read) {
     if (group === 'rules' && !route) return policy(family, kind, { action: 'earnings.rules' });
-    if (['preview', 'standings', 'rewards'].includes(group) && !route) {
+    if (group === 'rewards' && !route) return policy(family, kind, { id: 'earnings.roster.rewards.read', authority: 'admin' });
+    if (['preview', 'standings'].includes(group) && !route) {
       return policy(family, kind, { action: 'earnings.roster.' + group, authority: 'admin' });
     }
     if (group === 'workout' && route === ':sessionId' && (!detail || detail === 'paid')) {

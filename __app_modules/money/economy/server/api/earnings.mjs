@@ -24,22 +24,42 @@
  * the current one. Use cases arrive built (api-no-apps / api-no-domains).
  */
 import express from 'express';
+import { resolveRewardScope, scopedRewards } from '../application/rewardScope.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
 export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnings = null, rewardsBoard = null, logger = console } = {}) {
   if (!earningsPreview?.preview || !earningsPreview?.roster) throw new Error('createEarningsRouter requires earningsPreview');
   if (!earnRules?.describe) throw new Error('createEarningsRouter requires earnRules');
   const router = express.Router();
+  const scoped = (operation, action, handler) => asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    let scope;
+    try {
+      scope = resolveRewardScope(req, { operation: '/earnings' + operation, action });
+    } catch (error) {
+      if ([401, 403].includes(error.status)) return res.sendStatus(error.status);
+      throw error;
+    }
+    await handler(req, res, scope);
+  });
+  const sharedRead = (operation, action, handler) => {
+    const check = scoped(operation, action, handler);
+    const read = asyncHandler((req, res) => handler(req, res, null));
+    return (req, res, next) => req.screen?.shared ? check(req, res, next) : read(req, res, next);
+  };
+  const displayPreview = ({ learnerId, learnerName, totals }) => ({ learnerId, learnerName, totals: { silver: totals?.silver } });
   const weekOf = (req) => (typeof req.query.week === 'string' && req.query.week ? req.query.week : null);
 
-  router.get('/preview', asyncHandler(async (req, res) => {
+  router.get('/preview', sharedRead('/preview', 'earnings.roster.preview.read', async (req, res, scope) => {
     // A display read: the Portal asks for it beside /rewards, so both share one priced week.
     const week = weekOf(req);
-    res.set('Cache-Control', 'no-store').json(await (rewardsBoard?.pricedWeek ? rewardsBoard.pricedWeek({ week }) : earningsPreview.roster({ week })));
+    const roster = await (rewardsBoard?.pricedWeek ? rewardsBoard.pricedWeek({ week }) : earningsPreview.roster({ week }));
+    res.set('Cache-Control', 'no-store').json(!scope ? roster : { learners: roster.learners.filter(l => scope.subjects.includes(l.learnerId)).map(displayPreview) });
   }));
 
-  router.get('/preview/:learnerId', asyncHandler(async (req, res) => {
-    res.set('Cache-Control', 'no-store').json(await earningsPreview.preview({ learnerId: req.params.learnerId, week: weekOf(req) }));
+  router.get('/preview/:learnerId', sharedRead('/preview/:learnerId', 'earnings.history', async (req, res, scope) => {
+    const learner = await earningsPreview.preview({ learnerId: req.params.learnerId, week: weekOf(req) });
+    res.set('Cache-Control', 'no-store').json(scope ? displayPreview(learner) : learner);
   }));
 
   router.get('/rules', asyncHandler(async (_req, res) => {
@@ -52,9 +72,14 @@ export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnin
     return true;
   };
 
-  router.get('/workout/:sessionId/paid', asyncHandler(async (req, res) => {
+  router.get('/workout/:sessionId/paid', sharedRead('/workout/:sessionId/paid', 'earnings.paid.read', async (req, res, scope) => {
     if (!workoutEarnings?.paid) { res.status(503).json({ error: 'workout earnings unavailable' }); return; }
-    res.set('Cache-Control', 'no-store').json(await workoutEarnings.paid(String(req.params.sessionId)));
+    const paid = await workoutEarnings.paid(String(req.params.sessionId));
+    res.set('Cache-Control', 'no-store').json(!scope ? paid : { sessionId: paid.sessionId, mode: paid.mode,
+      learners: paid.learners.filter(l => scope.subjects.includes(l.learnerId)).map(({ learnerId, learnerName, wallet, entries }) => ({
+        learnerId, learnerName, wallet: { silver: wallet?.silver },
+        entries: entries.filter(e => e.silver > 0).map(({ txnId, at, silver }) => ({ txnId, at, silver })),
+      })) });
   }));
 
   router.get('/workout/:sessionId', asyncHandler(async (req, res) => {
@@ -62,14 +87,17 @@ export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnin
     res.set('Cache-Control', 'no-store').json(await workoutEarnings.workout(String(req.params.sessionId)));
   }));
 
-  router.get('/standings', asyncHandler(async (_req, res) => {
+  router.get('/standings', sharedRead('/standings', 'earnings.roster.standings.read', async (req, res, scope) => {
     if (needWorkout(res)) return;
-    res.set('Cache-Control', 'no-store').json(await workoutEarnings.standings());
+    const standings = await workoutEarnings.standings();
+    res.set('Cache-Control', 'no-store').json(!scope ? standings : { mode: standings.mode,
+      learners: standings.learners.filter(l => scope.subjects.includes(l.learnerId)).map(({ learnerId, learnerName, silver }) => ({ learnerId, learnerName, silver })) });
   }));
 
-  router.get('/rewards', asyncHandler(async (req, res) => {
+  router.get('/rewards', scoped('/rewards', 'earnings.roster.rewards.read', async (req, res, scope) => {
     if (!rewardsBoard?.board) { res.status(503).json({ error: 'rewards board unavailable' }); return; }
-    res.set('Cache-Control', 'no-store').json(await rewardsBoard.board({ week: weekOf(req), fresh: req.query.fresh === '1' }));
+    const board = await rewardsBoard.board({ week: weekOf(req), fresh: req.query.fresh === '1' });
+    res.json(scopedRewards(board, scope));
   }));
 
   router.use(errorHandlerMiddleware({ shape: 'string', logger }));

@@ -167,7 +167,13 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
 
   /* ---- parent ---- */
   router.get('/parent/overview', route(async (req) => { await requireParent(req); return bank.parentOverview(); }));
-  router.post('/parent/approvals/:id', route(async (req) => { const p = await requireParent(req); return money.decideApproval(req.params.id, { approve: !!req.body?.approve, parent: p, note: req.body?.note || null }); }));
+  router.post('/parent/approvals/:id', route(async (req) => {
+    const parent = await requireParent(req);
+    const proof = req.body?.parentIntentId || req.query?.parentIntentId;
+    if (!money.approvals().some(item => item.id === req.params.id)) throw new HttpRefusal('NO_APPROVAL', 'nothing waiting with that id');
+    if (!await intents.claimApproval(proof, parent, req.params.id)) throw new HttpRefusal('NOT_PARENT', 'Confirm again for this decision.');
+    return money.decideApproval(req.params.id, { approve: !!req.body?.approve, parent, note: req.body?.note || null });
+  }));
   router.post('/parent/redeem', route(async (req) => { const p = await requireParent(req); return money.redeem({ token: req.body?.token, parent: p }); }));
   router.post('/parent/cash-in', route(async (req) => {
     const p = await requireParent(req);

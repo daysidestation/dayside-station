@@ -1,0 +1,110 @@
+import express from 'express';
+import request from 'supertest';
+import { it, expect } from 'vitest';
+import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
+import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { AccessService } from '#apps/auth/AccessService.mjs';
+import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
+import * as sharedScreen from '#apps/auth/sharedScreen.mjs';
+import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import { createEarningsRouter } from './earnings.mjs';
+import { createEconomyRouter } from './economy.mjs';
+import { createMarketRouter } from './market.mjs';
+
+const path = '/api/v1/earnings/rewards';
+const headers = { 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=test' };
+const board = { week: '2026-12-28', mode: 'live', learners: [{ learnerId: 'kid', name: 'Kid' }, { learnerId: 'gone', name: 'Gone' }],
+  rewards: { gems: [{ holders: ['gone'] }], personal: { kid: { silver: 4, gold: 8, trophies: ['private'] }, gone: { silver: 5 } } } };
+
+async function fixture(who, rewardsBoard = { board: () => board }) {
+  const catalog = createFoundationActionCatalog();
+  const members = ['kid', 'admin', 'teacher', 'delegate'].map(id => ({ householdId: 'home', personId: 'p-' + id,
+    storageKey: id, accountId: 'a-' + id, ageClass: id === 'kid' ? 'child' : 'adult', active: true,
+    roles: id === 'admin' ? ['admin'] : id === 'delegate' ? ['member', 'guardian.p-kid'] : ['member'] }));
+  const directory = new MembershipDirectory({ memberships: { read: () => ({ members }) } });
+  const member = members.find(m => m.storageKey === who);
+  const grants = member ? ['earnings.history', 'earnings.roster.rewards.read', 'economy.history', 'economy.market.parent.redeem.write']
+    .map(action => ({ id: action, action, effect: 'allow', grantee: { kind: 'account', id: member.accountId },
+      scope: action.endsWith('.history') ? 'self' : 'household' })) : [];
+  const runtime = { catalog, directory, routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => true },
+    accessService: new AccessService({ catalog, memberships: directory, audit: () => true, clock: () => 1,
+      policies: { read: () => ({ householdId: 'home', revision: 3, grants }) } }) };
+  const station = { id: 'panel', householdId: 'home', credentialId: 'key', kind: 'device', version: 5,
+    grants: sharedScreen.sharedScreenGrants('panel', [{ id: who === 'school' ? 'school' : 'fitness', act: false }]) };
+  const appRoutes = { earnings: ['earnings/*'], economy: ['economy/*'] };
+  const { result } = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
+    assemble() {
+      const app = express().set('trust proxy', 'loopback');
+      app.use('/api/v1', express.json(), (req, _res, next) => {
+        req.householdId = 'home';
+        if (member || who === 'workload') {
+          req.authIdentity = { householdId: 'home', membership: member, actor: { kind: member ? 'account' : 'service', id: member?.accountId ?? 'job' },
+            session: { id: 'sid' }, evidence: [{ kind: 'session', expiresAt: 100, ref: 'sid' }] };
+          req.user = { sub: member?.personId };
+        }
+        next();
+      }, roomAccess({ sharedScreen, registry: { verifyStation: () => station }, scopedAuth: runtime, installationHousehold: 'home', appRoutes }),
+      permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
+      (_req, _res, next) => { if (who === 'revoked') station.grants = []; next(); });
+      app.use('/api/v1/earnings', createEarningsRouter({ earnRules: { describe() {} },
+        earningsPreview: { preview: ({ learnerId }) => ({ learnerId }), roster() {} }, rewardsBoard,
+        workoutEarnings: { paid: () => ({ sessionId: 's', mode: 'live', learners: [{ learnerId: 'kid', learnerName: 'Kid',
+          wallet: { silver: 4, gold: 8 }, entries: [{ txnId: 't', at: 'now', silver: 2, note: 'private' }] }] }) } }));
+      app.use('/api/v1/economy', createEconomyRouter({ economyService: {}, bankService: { bank: () => ({
+        balances: { silver: 4, gold: 8 }, history: ['private'] }) } }));
+      app.use('/api/v1/economy/market', createMarketRouter({ approverCheck: async () => who, money: { redeem: () => ({}) } }));
+      return app;
+    } });
+  return request(result);
+}
+
+async function status(who, method, household = 'home') {
+  const app = await fixture(who);
+  return (await app[method.toLowerCase()](path).query({ household }).set(who === 'unpaired' ? {} : headers)).status;
+}
+
+it('Reject forged scope', async () => {
+  expect(await status('unpaired','GET')).toBe(401)
+  expect(await status('revoked','HEAD')).toBe(403)
+  expect(await status('fitness','GET','other-household')).toBe(403)
+});
+
+it('requires a live area grant for GET, HEAD and recovery with an old cursor', async () => {
+  const app = await fixture('fitness');
+  await app.head(path).set(headers).expect(200);
+  const safe = { mode: 'live', week: board.week, learners: [board.learners[0]], rewards: { gems: [], personal: { kid: { silver: 4 } } } };
+  await app.get(path).set(headers).expect(200, safe);
+  await app.get(path + '?context=school').set(headers).expect(403);
+  await app.get(path + '?learnerId=gone').set(headers).expect(403);
+  await app.get(path + '?cursor=old').set(headers).expect(200, safe);
+  await (await fixture('revoked')).get(path + '?cursor=old').set(headers).expect(403);
+});
+
+it('limits paid evidence and school bank reads while preserving the identified ledger', async () => {
+  const app = await fixture('fitness');
+  await app.get('/api/v1/earnings/workout/s/paid').set(headers).expect(200, { sessionId: 's', mode: 'live',
+    learners: [{ learnerId: 'kid', learnerName: 'Kid', wallet: { silver: 4 }, entries: [{ txnId: 't', at: 'now', silver: 2 }] }] });
+  const bank = '/api/v1/economy/users/kid/bank';
+  await (await fixture('school')).get(bank).set(headers).expect(200, { balances: { silver: 4 } });
+  await (await fixture('kid')).get(bank).expect(200, { balances: { silver: 4, gold: 8 }, history: ['private'] });
+});
+
+it('separates roster permission, self access and parent writes', async () => {
+  const kid = await fixture('kid');
+  await kid.get('/api/v1/earnings/preview/kid').expect(200);
+  await kid.get('/api/v1/earnings/preview/admin').expect(403);
+  await kid.get(path).expect(403);
+  await (await fixture('delegate')).get(path).expect(403);
+  const admin = await fixture('admin');
+  await admin.get(path).expect('Cache-Control', 'no-store').expect(200, {
+    ...board, learners: [board.learners[0]], rewards: { gems: [], personal: { kid: board.rewards.personal.kid } },
+  });
+  await admin.get(path + '?subject=teacher').expect(200, {
+    ...board, learners: [], rewards: { gems: [], personal: {} },
+  });
+  await (await fixture('admin', null)).get(path).expect(503);
+  await (await fixture('workload')).get(path).expect(401);
+  await (await fixture('teacher')).post('/api/v1/economy/market/parent/redeem').send({ parentIntentId: 'proof' }).expect(403);
+});
