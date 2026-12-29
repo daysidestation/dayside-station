@@ -128,6 +128,28 @@ export function matchesSocketObservation(operation, row) {
       || !policy || row.socketPolicy !== policy
       || operation.resourceType && operation.resourceType !== row.socketResourceType || !matchesRegisteredDispatch(operation, row.mountedBinding)) return false;
   const { action, operation: selector } = operation;
+  if (policy.startsWith('lesson-')) {
+    const command = policy === 'lesson-command';
+    const expected = command ? 'publish' : policy === 'lesson-interest' ? 'subscribe' : 'deliver';
+    if (selector === expected + ' instruct.media.v1') return row.socketResourceType === 'router'
+      && operation.registeredDispatch.owner === 'instruct' && (command
+        ? action === 'instruct.media.write' && operation.registeredDispatch.effectTarget === action
+        : action === 'instruct.media.read' && operation.registeredDispatch.projectionId === 'instruct.media.signaling');
+    if (selector === expected + ' instruct.participant.v1') return row.socketResourceType === 'router'
+      && operation.registeredDispatch.owner === 'instruct' && (command
+        ? action === 'instruct.participant.write' && operation.registeredDispatch.effectTarget === action
+        : action === 'instruct.participant.read' && operation.registeredDispatch.projectionId === 'instruct.participant.assignments');
+    if (action === 'instruct.guidance.write') return command && selector === 'publish instruct.activity.v1'
+      && row.socketResourceType === 'router' && operation.registeredDispatch.owner === 'instruct'
+      && operation.registeredDispatch.effectTarget === action;
+    if (action === 'instruct.activity.read') return !command && selector === expected + ' instruct.activity.v1'
+      && row.socketResourceType === 'router' && operation.registeredDispatch.owner === 'instruct'
+      && operation.registeredDispatch.projectionId === 'instruct.activity.status';
+    return selector === expected + ' instruct.v1' && row.socketResourceType === 'router'
+      && operation.registeredDispatch.owner === 'instruct' && (command
+        ? action === 'instruct.direct.write' && operation.registeredDispatch.effectTarget === action
+        : action === 'instruct.observe.read' && operation.registeredDispatch.projectionId === 'instruct.live.snapshot');
+  }
   if (policy === 'session' || policy === 'interest') return action === 'access.sessions.self'
     && row.socketResourceType === 'sessions' && (policy === 'session' ? selector === 'upgrade /ws' : selector.startsWith('subscribe '));
   if (policy === 'queue-command' || policy === 'queue-delivery') return action === 'media.queue'
@@ -137,12 +159,15 @@ export function matchesSocketObservation(operation, row) {
 
 function validSocketPermission(operation, permission, observation) {
   const self = operation.action === 'access.sessions.self';
+  const lesson = operation.registeredDispatch.socketPolicy.startsWith('lesson-') && !['instruct.activity.read', 'instruct.guidance.write', 'instruct.participant.read', 'instruct.media.read', 'instruct.media.write', 'instruct.participant.write'].includes(operation.action);
+  const command = ['media.queue', 'instruct.direct.write', 'instruct.guidance.write', 'instruct.media.write', 'instruct.participant.write'].includes(operation.action);
   return permission.resolver === (self ? 'browser.sessions' : registeredResolver)
     && permission.resourceType === observation.socketResourceType && permission.scope === (self ? 'person' : 'household')
     && permission.sensitive === true && permission.relationship === (self ? 'subject' : undefined)
     && isDeepStrictEqual(permission.callerKinds, ['account']) && isDeepStrictEqual(permission.surfaces, ['browser'])
-    && isDeepStrictEqual(permission.proof, ['session']) && !permission.authority && !permission.policyDomain && !permission.checks?.length
-    && isDeepStrictEqual(permission.effects, operation.action === 'media.queue' ? ['read', 'write', 'execute'] : ['read']);
+    && isDeepStrictEqual(permission.proof, ['session']) && (lesson ? permission.authority === 'admin' : !permission.authority)
+    && !permission.policyDomain && !permission.checks?.length
+    && isDeepStrictEqual(permission.effects, command ? ['read', 'write', 'execute'] : ['read']);
 }
 
 // A registered handler checks its own records, so a default role may reach only

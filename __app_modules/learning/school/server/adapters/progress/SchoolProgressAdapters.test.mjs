@@ -141,16 +141,63 @@ describe('generic School learning evidence repository', () => {
     ...overrides,
   });
 
-  function repositoryFixture() {
+  function repositoryFixture({ logger } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'school-evidence-'));
     temporaryDirectories.push(root);
-    return new YamlLearningEvidenceRepository({
+    const repository = new YamlLearningEvidenceRepository({
       configService: {
         getUserProfile: (id) => (id === 'kid-a' ? { id } : null),
         getUserDir: (id) => path.join(root, id),
       },
+      logger,
     });
+    repository.directory = path.join(root, 'kid-a', 'apps', 'school', 'learning-evidence');
+    return repository;
   }
+
+  // A Dropbox-synced tree can hold a zero-byte or half-written day file.
+  const GARBAGE = 'rows: [unclosed\n\t- {{ not yaml\n';
+  function damagedLedger() {
+    const logger = { warn: vi.fn() };
+    const repository = repositoryFixture({ logger });
+    repository.appendEvidence(reflection());
+    const empty = path.join(repository.directory, '2026-08-02.yml');
+    const garbage = path.join(repository.directory, '2026-08-03.yml');
+    fs.writeFileSync(empty, '');
+    fs.writeFileSync(garbage, GARBAGE);
+    return { repository, logger, empty, garbage };
+  }
+
+  it('skips an empty or unparsable day file, warns once per file, and returns the rest', () => {
+    const { repository, logger } = damagedLedger();
+    const list = () => repository.listEvidence({ learnerIds: ['kid-a'] });
+    expect(list()).toEqual([expect.objectContaining({ evidenceId: 'reflection-1' })]);
+    expect(list()).toHaveLength(1);
+    const warned = logger.warn.mock.calls.filter(([event]) => event === 'school.learning-evidence.day-unreadable');
+    expect(warned.map(([, data]) => data.file).sort()).toEqual(['2026-08-02.yml', '2026-08-03.yml']);
+    expect(warned[0][1]).toMatchObject({ learnerId: 'kid-a' });
+  });
+
+  it('still records evidence on another day beside a damaged day file', () => {
+    const { repository } = damagedLedger();
+    expect(repository.appendEvidence(reflection({
+      evidenceId: 'reflection-4', occurredAt: '2026-08-04T12:00:00.000Z',
+    }))).toMatchObject({ status: 'recorded' });
+    expect(repository.listEvidence({ learnerIds: ['kid-a'] }).map((entry) => entry.evidenceId))
+      .toEqual(['reflection-1', 'reflection-4']);
+  });
+
+  it('refuses to append to a day whose own file cannot be parsed, and leaves its bytes alone', () => {
+    const { repository, empty, garbage } = damagedLedger();
+    expect(() => repository.appendEvidence(reflection({
+      evidenceId: 'reflection-2', occurredAt: '2026-08-02T12:00:00.000Z',
+    }))).toThrow(/day '2026-08-02' is corrupt/);
+    expect(() => repository.appendEvidence(reflection({
+      evidenceId: 'reflection-3', occurredAt: '2026-08-03T12:00:00.000Z',
+    }))).toThrow(/day '2026-08-03' is corrupt/);
+    expect(fs.readFileSync(empty, 'utf8')).toBe('');
+    expect(fs.readFileSync(garbage, 'utf8')).toBe(GARBAGE);
+  });
 
   it('persists date-sharded evidence and reads a half-open time window', () => {
     const repository = repositoryFixture();

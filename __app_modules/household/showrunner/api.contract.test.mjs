@@ -28,7 +28,7 @@ scenes:
 `;
 
 /** The real module over stand-in devices: nothing here wakes or plays anything. */
-function module({ show = SHOW } = {}) {
+function module({ show = SHOW, ...ports } = {}) {
   const directory = mkdtempSync(path.join(tmpdir(), 'showrunner-'));
   if (show) { mkdirSync(path.join(directory, 'shows')); writeFileSync(path.join(directory, 'shows', 'winter.yml'), show); }
   const sendCommand = vi.fn(async () => ({ ok: true }));
@@ -42,7 +42,7 @@ function module({ show = SHOW } = {}) {
     wakeAndLoad: { execute: vi.fn() },
     fleet: { state: async () => ({ state: { power: { displays: { tv: 'on' } } } }), volume: async (_id, level) => ({ kind: 'ok', result: { ok: true }, level }), volumeState: async () => ({ kind: 'ok', result: { ok: true, level: 20 } }) },
     receivers: { isFresh: () => true, isWarm: () => true }, hasActiveCall: () => false, scheduler: new NodeApplicationScheduler(),
-    publish() {}, newId: () => crypto.randomUUID(), logger,
+    publish() {}, newId: () => crypto.randomUUID(), logger, ...ports,
   });
   showrunner.stop();
   return { ...showrunner, sendCommand };
@@ -116,4 +116,66 @@ it('takes the older sign-in, and nobody for being at home or for holding a devic
   expect(await ask({ roles: ['sysadmin'] })).toBe(401);
   expect(await ask({ authIdentity: { householdId: 'home', actor: { kind: 'device', id: 'member' } }, user: { sub: 'member', hid: 'home' } })).toBe(401);
   expect(signedInPerson({ authIdentity: { householdId: 'home', actor: { kind: 'account', id: 'account-1' }, membership: { personId: 'person-1', storageKey: 'member' } } }, 'home')).toBe('member');
+});
+
+
+it.each(['session', 'grant', 'role'])('rechecks a phone’s %s after the screen answers its power check', async revoked => {
+  const app = express();
+  const power = Promise.withResolvers();
+  const state = vi.fn(() => power.promise);
+  let allowed = true;
+  const identity = { householdId: 'home', actor: { kind: 'account', id: 'operator' },
+    membership: { storageKey: 'member' }, session: { id: 's1' } };
+  const { service, router, sendCommand } = module({
+    userService: { getProfile: () => allowed || revoked !== 'role' ? profiles.member : profiles.other },
+    fleet: { state, volumeState: async () => null },
+    scopedAuth: { routes: { isCurrent: () => true },
+      sessionStore: { resolve: () => allowed || revoked !== 'session' },
+      accessService: { authorize: async () => ({ effect: allowed || revoked !== 'grant' ? 'allow' : 'deny' }) } },
+  });
+  app.use(root, (req, _res, next) => { req.authIdentity = identity; next(); }, router);
+  await service.open('winter');
+  const response = request(app).post(root + '/scene').send({ sceneId: 'dinner', tapId: 'first' }).then(result => result);
+  await vi.waitFor(() => expect(state).toHaveBeenCalledOnce());
+  allowed = false;
+  power.resolve({});
+  expect((await response).status).toBe(403);
+  expect(sendCommand).not.toHaveBeenCalled();
+  expect((await service.live()).sceneId).toBeNull();
+});
+
+// One installation, two households: scoped sign-in is on for `scoped-home`
+// only. The household still on the older sign-in keeps its admin.
+it('asks for a scoped session only in a household where scoped sign-in is on', async () => {
+  const authorize = vi.fn(async () => ({ effect: 'allow' }));
+  const resolve = vi.fn(() => true);
+  const scopedAuth = { routes: { enabledFor: req => req.householdId === 'scoped-home', isCurrent: () => true },
+    sessionStore: { resolve }, accessService: { authorize } };
+  const serve = (householdId) => {
+    const { router } = module({ householdId, scopedAuth });
+    return async (identity, call = ['get', '/']) => {
+      const app = express();
+      app.use(root, (req, _res, next) => { Object.assign(req, { householdId }, identity); next(); }, router);
+      return (await request(app)[call[0]](root + call[1]).send(call[2])).status;
+    };
+  };
+  const tap = ['post', '/open', { showId: 'winter' }];
+
+  const older = serve('older-home');
+  expect(await older({ user: { sub: 'member', hid: 'older-home' } })).toBe(200);
+  expect(await older({ user: { sub: 'member', hid: 'older-home' } }, tap)).toBe(200);
+  expect(await older({ user: { sub: 'member', hid: 'older-home', exp: 1 } })).toBe(403);
+  expect(await older({ user: { sub: 'other', hid: 'older-home' } })).toBe(403);
+  expect(resolve).not.toHaveBeenCalled();
+  expect(authorize).not.toHaveBeenCalled();
+
+  const scoped = serve('scoped-home');
+  const account = { householdId: 'scoped-home', actor: { kind: 'account', id: 'account-1' },
+    membership: { storageKey: 'member' }, session: { id: 's1' } };
+  expect(await scoped({ user: { sub: 'member', hid: 'scoped-home' } })).toBe(403);
+  expect(await scoped({ authIdentity: account })).toBe(200);
+  expect(await scoped({ authIdentity: account }, tap)).toBe(200);
+  expect(resolve).toHaveBeenCalledWith({ householdId: 'scoped-home', accountId: 'account-1', sid: 's1' });
+  expect(authorize).toHaveBeenCalled();
+  expect(await scoped({ authIdentity: { ...account, session: undefined } })).toBe(403);
 });

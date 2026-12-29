@@ -2,8 +2,8 @@ import { Readable } from 'node:stream';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
-import { createShareRouter } from './server/api/share.mjs';
 import { sharedExtras } from './server/application/sharedDetails.mjs';
+import { createShareRouter } from './server/api/share.mjs';
 import { ShareRouter } from './server/application/ShareRouter.mjs';
 import { ShareGateway } from './server/application/ShareGateway.mjs';
 import { createShareQuickInputs } from './server/application/shareQuickInputs.mjs';
@@ -43,7 +43,7 @@ async function share() {
   let app;
   const fixture = await routerFixture({ owner: '__app_modules/household/share', count: 25, json: false, owned: () => true, mount: mounted => {
     app = mounted;
-    app.use(root, createShareRouter({ endpoints, policy, router, sorter, sharedExtras, logger }));
+    app.use(root, createShareRouter({ sharedExtras, endpoints, policy, router, sorter, logger }));
   } });
   const ports = Object.values(handler).filter(port => port.mock).concat(notes.deliver, sorter.sort);
   const withOptions = account => ({ ...fixture.as(account), options: path => account ? request(app).options(path).set('X-Fixture-Account', account) : request(app).options(path) });

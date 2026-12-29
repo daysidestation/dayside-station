@@ -6,6 +6,14 @@ import { sessionPassingPercent } from "../passBar.mjs";
 
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 const lastSeq = (events) => events.reduce((max, event) => Math.max(max, Number(event?.seq) || 0), 0);
+/**
+ * Whether a retry comes from the verified account a stored event names. An
+ * event written before the account was recorded names none: a retry of it is
+ * the same correction whoever is signed in now (nothing is rewritten). Two
+ * different named accounts are two requests.
+ */
+const sameVerifiedActor = (prior, verifiedActorId) => prior?.verifiedActorId === undefined
+  || prior.verifiedActorId === null || prior.verifiedActorId === verifiedActorId;
 
 function stableAdjustmentId({ sessionId, baseSeq, adjustedBy, reason, percent, correctCount, totalCount,
   missedItemIds, itemVerdicts }) {
@@ -40,7 +48,7 @@ export class AdjustSessionGrade {
 
   async execute({
     sessionId, percent, correctCount, totalCount, missedItemIds, itemVerdicts,
-    reason, adjustedBy = null, baseSeq, adjustmentId = null, apply = false,
+    reason, adjustedBy = null, verifiedActorId, baseSeq, adjustmentId = null, apply = false,
   } = {}) {
     this.#teacherGate.assert({ userId: adjustedBy,
       action: apply === true ? 'sessions.grade-adjust' : 'sessions.grade-adjust.preview', context: { sessionId } });
@@ -60,7 +68,7 @@ export class AdjustSessionGrade {
     });
     const prior = events.find((event) => event?.type === 'grade_adjusted' && event.adjustmentId === id);
     if (prior) {
-      const sameRequest = JSON.stringify({
+      const sameRequest = sameVerifiedActor(prior, verifiedActorId) && JSON.stringify({
         adjustedBy: prior.adjustedBy, reason: prior.reason, percent: prior.percent,
         correctCount: prior.correctCount, totalCount: prior.totalCount,
         missedItemIds: prior.missedItemIds, itemVerdicts: prior.itemVerdicts,
@@ -99,7 +107,7 @@ export class AdjustSessionGrade {
       type: 'grade_adjusted', at: this.#clock().toISOString(), sessionId,
       adjustmentId: id, ...normalized,
       ...(typeof passingPercent === 'number' ? { passingPercent } : {}),
-      reason: reason.trim(), adjustedBy, baseSeq: currentSeq, seq: currentSeq + 1,
+      reason: reason.trim(), adjustedBy, verifiedActorId, baseSeq: currentSeq, seq: currentSeq + 1,
     });
     if (built.errors.length) throw new ValidationError(built.errors.join('; '));
     const preview = reduceSession([...events, built.event]);
@@ -300,7 +308,7 @@ export class RetractSessionGradeAdjustment {
     this.#realtime = realtime;
   }
 
-  async execute({ sessionId, adjustmentId, reason, retractedBy = null, baseSeq, apply = false } = {}) {
+  async execute({ sessionId, adjustmentId, reason, retractedBy = null, verifiedActorId, baseSeq, apply = false } = {}) {
     this.#teacherGate.assert({ userId: retractedBy,
       action: apply === true ? 'sessions.grade-adjustment.retract' : 'sessions.grade-adjustment.retract-preview',
       context: { sessionId, adjustmentId } });
@@ -315,7 +323,7 @@ export class RetractSessionGradeAdjustment {
     if (target.retracted) {
       const prior = [...events].reverse().find((event) => event?.type === 'grade_adjustment_retracted'
         && event.adjustmentId === adjustmentId);
-      if (prior?.reason !== reason.trim() || prior?.retractedBy !== retractedBy) {
+      if (prior?.reason !== reason.trim() || prior?.retractedBy !== retractedBy || !sameVerifiedActor(prior, verifiedActorId)) {
         throw new DomainInvariantError(`adjustment ${adjustmentId} was already retracted by another request`, {
           code: 'IDEMPOTENCY_CONFLICT',
         });
@@ -332,7 +340,7 @@ export class RetractSessionGradeAdjustment {
       throw new DomainInvariantError(`session ${sessionId} changed after this preview`, { code: 'STALE_SAVE' });
     }
     const built = createEvent({ type: 'grade_adjustment_retracted', at: this.#clock().toISOString(), sessionId,
-      adjustmentId, reason: reason.trim(), retractedBy, baseSeq: currentSeq, seq: currentSeq + 1 });
+      adjustmentId, reason: reason.trim(), retractedBy, verifiedActorId, baseSeq: currentSeq, seq: currentSeq + 1 });
     if (built.errors.length) throw new ValidationError(built.errors.join('; '));
     const preview = reduceSession([...events, built.event]);
     let reconciliation = await this.#rewardReconciler.previewReward(state, preview);

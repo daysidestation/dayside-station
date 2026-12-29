@@ -55,3 +55,20 @@ describe('readBrickMeta', () => {
     expect(meta.artist).toBe('');
   });
 });
+
+describe('MusicXML passages', () => {
+  it('inherits timing before the range and sustains ties across a change of beat type and divisions', () => {
+    const note = (tie, duration) => '<note><pitch><step>C</step><octave>4</octave></pitch><tie type="' + tie +
+      '"/><duration>' + duration + '</duration></note>';
+    const score = wrap('<measure><attributes><divisions>2</divisions><time><beats>3</beats><beat-type>8</beat-type></time></attributes></measure>' +
+      '<measure><forward><duration>2</duration></forward>' + note('start', 1) + '</measure>' +
+      '<measure>' + attrs + note('stop', 4) + '</measure><measure>' + note('start', 2) + '</measure>');
+    expect(musicXmlToNotes(score, { start: 2, end: 4 })).toEqual({
+      ppq: 1, timeSig: [3, 8], notes: [
+        { midi: 60, ticks: 1, durationTicks: 1.5 },
+        { midi: 60, ticks: 5.5, durationTicks: 0.5 },
+      ],
+    });
+    expect(musicXmlToNotes(score, { start: 2, end: 5 })).toBeNull();
+  });
+});

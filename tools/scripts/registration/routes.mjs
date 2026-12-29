@@ -11,13 +11,14 @@ approve('ConnectApp', 'ConnectApp');
 approve('PhoneServiceAuth', null, 'phone');
 approve('FeedApp', 'FeedApp');
 approve('Navigate', 'Navigate');
+approve('AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', 'InstructApp', 'instruct', true);
 approve('AuthGate:auto:scopedOnly=false:legacy=React.Fragment:AutoApp', 'AutoApp', 'auto');
 approve('AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp', 'FinanceApp', 'finance');
 approve('AuthGate:admin:scopedOnly=false:legacy=default:AdminApp', 'AdminApp', 'admin');
 approve('AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions', 'PersonalSessions', 'settings', true);
 approve('StationEntry', 'StationEntry', null, true);
 for (const name of ['FitnessApp', 'PianoApp']) approve(name, name);
-for (const name of ['ScreenRoute', 'SchoolDeepLinkRedirect', 'TeacherConsoleRoute', 'TeacherNextRedirect'])
+for (const name of ['ScreenRoute', 'SchoolDeepLinkRedirect'])
   approve(name, name, null, true);
 
 function reviewed(path, operations) {
@@ -80,7 +81,7 @@ export function renderRoutes(experiences, operations) {
           element = '<RouteActivity appId=' + attribute(activityId) + '>' + element + '</RouteActivity>';
         if (gate === 'phone') element = '<PhoneServiceAuth>' + element + '</PhoneServiceAuth>';
         else if (gate) {
-          const extra = gate === 'settings' ? ' scopedOnly' :
+          const extra = gate === 'settings' || gate === 'instruct' ? ' scopedOnly' :
             gate === 'admin' ? '' : ' LegacyBoundary={React.Fragment}';
           element = '<AuthGate app=' + attribute(gate) + extra + '>' + element + '</AuthGate>';
         }

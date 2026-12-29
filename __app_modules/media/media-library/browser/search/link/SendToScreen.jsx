@@ -1,11 +1,14 @@
 import React, { Suspense, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core';
-import { IconMovie, IconPlayerPlay, IconPlayerTrackNext, IconPlaylistAdd } from '@tabler/icons-react';
+import { Button, Group, Stack, Text, Title } from '@mantine/core';
+import { IconMovie, IconPlayerPlay, IconPlayerTrackNext, IconPlaylistAdd, IconVideo } from '@tabler/icons-react';
 import { Skeleton } from '@/lib/ui';
 import lazyWithReload from '@/lib/chunkReload.js';
 import { describeBusy, pickerRowState } from '../../cast/castCopy.js';
-import { PickerRow, deviceRowIcon, metaLine } from '../../cast/PickerRow.jsx';
+import { lastScreen, offeredScreen, rememberScreen } from '../../cast/lastScreen.js';
+import { ReplacePrompt, metaLine } from '../../cast/PickerRow.jsx';
+import { SplitPlay } from '../../cast/SplitPlay.jsx';
 import { deviceLocation } from '../../fleet/deviceDisplay.js';
+import { deviceRowIcon } from '../../fleet/deviceIcon.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
 import { PlainButton } from '../../shared/PlainButton.jsx';
 import { problemOn, watchScreen } from './screenProblem.js';
@@ -17,6 +20,8 @@ const ScreenRemote = lazyWithReload(() => import('./ScreenRemote.jsx'));
 
 // The Library's own icons for these (household/ItemMenu.jsx).
 const ACTION_ICONS = { play: IconPlayerPlay, playNext: IconPlayerTrackNext, add: IconPlaylistAdd };
+// An offer of one thing to do says itself what that is (screens[].label).
+const JOIN = [{ value: 'play', label: 'Join', Icon: IconVideo }];
 
 /**
  * A cover of any shape, whole: square for an album, wide for a video, tall for a book. Its box stands from the first
@@ -48,33 +53,21 @@ function Item({ cover, title, screen, line }) {
 function Looking() {
   return <>
     <Text className="media-sr-only" role="status">Checking link and screens…</Text>
-    <Skeleton height={54} width="80%" radius="sm" />
-    <Stack gap={2}>{[116, 72].map(width => <Group key={width} h={52} gap={12} wrap="nowrap">
-      <Skeleton height={20} width={20} radius="sm" /><Stack gap={8}><Skeleton height={12} width={width} radius="sm" /><Skeleton height={10} width={48} radius="sm" /></Stack>
-    </Group>)}</Stack>
+    <Skeleton height={44} width={316} radius="xl" />
+    <div className="share-page__said"><Skeleton height={10} width={72} radius="sm" /></div>
   </>;
 }
 
-/** One screen, as the Library lists it. `said` is about what was just sent there, and takes the place of its status. */
-function ScreenRow({ screen, device, entry, action, said, busy, disabled, asking, onPress, onConfirm }) {
-  const status = pickerRowState({ entry, device });
-  const room = deviceLocation(device);
-  return <PickerRow testId={`share-screen-${screen.id}`} Icon={deviceRowIcon(device)} name={screen.label}
-    ActionIcon={ACTION_ICONS[action]}
-    // A room that the name already says is not said again.
-    meta={said || metaLine(screen.label.includes(room) ? '' : room, status.text)} metaTone={said ? 'active' : status.tone}
-    busy={busy} disabled={disabled || status.disabled} pending={asking}
-    replaceWhat={asking ? entry.snapshot.currentItem.title : null} confirmLabel="Play here instead" onPress={onPress} onConfirm={onConfirm} />;
-}
-
-/** One tap on a screen sends the link there. What sending means belongs to the offer (screenSender.js). */
+/** One press sends the link to the screen named on the button, the last one chosen. What sending means belongs to the offer (screenSender.js). */
 export function SendToScreen({ url, sender: { state, offer, retry }, title, sent, onSent, onPick }) {
   const [action, setAction] = useState('play');
   const [status, setStatus] = useState('');
   const [sending, setSending] = useState(null);
-  // The screen the status is about, and the one that asks before it replaces what is on.
-  const [told, setTold] = useState(null);
+  // The screen that asks before it replaces what is on.
   const [asking, setAsking] = useState(null);
+  const [chosen, setChosen] = useState(lastScreen);
+  // One screen can stand in the list twice, once for each parent who can be asked.
+  const [picked, setPicked] = useState(null);
   const [final, setFinal] = useState(false);
   const running = useRef(null);
   const fleet = useContext(FleetContext);
@@ -93,12 +86,14 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   useEffect(() => { if (arrived) { setDelivery(was => was && { ...was, arrived }); setAgain(false); } }, [arrived]);
   useEffect(() => () => { running.current?.abort('left'); running.current = null; watching.current?.(); }, []);
 
+  const choose = ({ deviceId }) => { if (deviceId) { setChosen(deviceId); rememberScreen(deviceId); } };
+
   async function send(screen) {
     if (running.current) return;
     const ctrl = running.current = new AbortController();
     const say = message => { if (running.current === ctrl) setStatus(message); };
     setSending(screen);
-    setTold(screen.id);
+    choose(screen);
     setAsking(null);
     watching.current?.();
     watching.current = null;
@@ -114,7 +109,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
       if (result.ok && offer.replaces && action === 'play') pagePlaysOn(url);
       if (running.current !== ctrl) return;
       setFinal(Boolean(result.final));
-      if (result.ok && screen.deviceId && action === 'play') {
+      if (result.ok && offer.replaces && action === 'play') {
         setDelivery({ deviceId: screen.deviceId, before: itemBefore, message: result.message });
         watching.current = watchScreen({ store, deviceId: screen.deviceId, name: screen.name, before, onChange: message => setStatus(message ?? result.message) });
       }
@@ -156,30 +151,34 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   const offering = !remotes.length || again;
   const others = offer.screens.filter(screen => !remotes.includes(screen));
   const line = delivery?.arrived && status === delivery.message ? '' : status;
-  // Said on the screen's own row; to a screen reader, from a place that is not inside a button.
-  const inRow = offering && others.some(({ id }) => id === told);
+  const deviceOf = screen => fleet?.devices?.find(({ id }) => id === screen.deviceId) ?? null;
+  const actions = offer.actions?.map(one => ({ ...one, Icon: ACTION_ICONS[one.value] })) ?? JOIN;
+  const choices = others.map(screen => {
+    const device = deviceOf(screen), status = pickerRowState({ entry: reports.get(screen.deviceId) ?? null, device });
+    const room = deviceLocation(device);
+    const doing = device ? status.text : '';
+    return { ...screen, Icon: deviceRowIcon(device), status: doing, disabled: status.disabled,
+      // A room that the name already says is not said again.
+      meta: metaLine(offer.actions ? screen.name.includes(room) ? '' : room : screen.label, doing) };
+  });
+  const to = choices.find(({ id }) => id === picked) ?? offeredScreen(choices, chosen);
+  const change = next => { setStatus(''); setAsking(null); next(); };
   return <Stack>
     <Item cover={offer.thumbnail} title={offer.title || title || hostname} screen={only?.name}
       line={offer.subtitle || (offer.title ? '' : pathname)} />
     {remotes.length > 0 && !again && <Suspense fallback={<div className="share-page__remote" />}>
       {remotes.map(({ deviceId, name }) => <ScreenRemote key={deviceId} deviceId={deviceId} name={name} named={!only} stale={reports.get(deviceId).isStale} />)}
     </Suspense>}
-    {offering && offer.screens.length > 0 && <>
-      {offer.actions?.length > 1 && <SegmentedControl size="sm" className="share-page__modes" aria-label="What to do" withItemsBorders={false}
-        value={action} onChange={next => { setAction(next); setAsking(null); }}
-        data={offer.actions.map(({ value, label }) => {
-          const Icon = ACTION_ICONS[value];
-          return { value, label: <span className="share-page__mode"><Icon size={18} stroke={1.75} aria-hidden />{label}</span> };
-        })} />}
-      <div className="share-page__screens" role="group" aria-label="Screens">
-        {others.map(screen => <ScreenRow key={screen.id} screen={screen} device={fleet?.devices?.find(({ id }) => id === screen.deviceId) ?? null}
-          entry={reports.get(screen.deviceId) ?? null} action={offer.actions && action} said={screen.id === told ? line : ''} busy={sending?.id === screen.id}
-          disabled={Boolean(sending) || final} asking={asking === screen.id} onPress={() => press(screen)} onConfirm={() => send(screen)} />)}
-      </div>
-    </>}
-    {(line || !offer.screens.length) && <Text role="status" className={inRow ? 'media-sr-only' : undefined}>{line || offer.none}</Text>}
+    {offering && to && <SplitPlay actions={actions} action={action} onAction={value => change(() => setAction(value))}
+      label={offer.actions ? undefined : to.label} says={to.says} screens={choices} screen={to.id}
+      onScreen={id => change(() => { setPicked(id); choose(choices.find(one => one.id === id)); })}
+      busy={Boolean(sending)} disabled={final || to.disabled} onPress={() => press(to)} />}
+    {asking && asking === to?.id ? <ReplacePrompt id={to.id} what={reports.get(to.deviceId).snapshot.currentItem.title} confirmLabel="Play here instead" onConfirm={() => send(to)} />
+      : (offering || line) && <div className="share-page__said">
+        <Text size="sm" role="status">{line || (offer.screens.length ? '' : offer.none)}</Text>
+        {offering && to && !line && <Text size="sm" c="dimmed">{metaLine(to.status, hint)}</Text>}
+      </div>}
     {sending?.cancellable && <Group><Button variant="subtle" onClick={() => running.current?.abort('cancel')}>Cancel</Button></Group>}
     {remotes.length > 0 && others.length > 0 && <Group><Button variant="subtle" size="compact-sm" className="share-page__again" aria-expanded={again} onClick={() => setAgain(!again)}>{again ? 'Back to the controls' : 'Send to another screen'}</Button></Group>}
-    {offering && hint && <Text size="xs" c="dimmed">{hint}</Text>}
   </Stack>;
 }

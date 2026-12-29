@@ -7,8 +7,8 @@ import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { Readable } from 'node:stream';
-import { createShareRouter } from './share.mjs';
 import { sharedExtras } from '../application/sharedDetails.mjs';
+import { createShareRouter } from './share.mjs';
 import { ShareRouter } from '../application/ShareRouter.mjs';
 import { ShareGateway } from '../application/ShareGateway.mjs';
 import { createShareQuickInputs } from '../application/shareQuickInputs.mjs';
@@ -70,7 +70,7 @@ function build({ devices = { phone: { quick_input: { share: ['user_1'] } } }, no
     logger: nullLogger,
   });
   const app = express();
-  app.use('/api/v1/share', createShareRouter({ endpoints, policy, router, sharedExtras, logger }));
+  app.use('/api/v1/share', createShareRouter({ sharedExtras, endpoints, policy, router, logger }));
   return { app, handler };
 }
 
@@ -590,8 +590,7 @@ describe('share routes: a link played from the household site', () => {
     const policy = sharePolicy({ targets: { 'livingroom-tv': { label: 'Living room TV' }, 'den-tv': { label: 'Den' } } });
     const app = express();
     app.use('/api/v1/share', createShareRouter({
-      sharedExtras,
-      endpoints: { byTarget: new Map(), default: null }, policy, router: new ShareRouter({ handlers: [handler], logger: nullLogger }),
+      sharedExtras, endpoints: { byTarget: new Map(), default: null }, policy, router: new ShareRouter({ handlers: [handler], logger: nullLogger }),
       targets: shareTargetsView(policy, (id) => id === 'livingroom-tv'), logger: nullLogger,
     }));
     const res = await request(app).get('/api/v1/share/targets');

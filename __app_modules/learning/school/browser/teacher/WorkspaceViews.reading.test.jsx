@@ -1,3 +1,4 @@
+import { BrowserRouter } from 'react-router-dom';
 /**
  * The Reading workspace — the shelf, the detail it opens, and the one rule
  * that outranks both (teacher reading admin design §6).
@@ -7,7 +8,8 @@
  * and a deep link into a reading must not walk around that.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as renderView, screen, fireEvent, waitFor } from '@testing-library/react';
+const render = ui => renderView(ui, { wrapper: BrowserRouter });
 import { ReadingView } from "./WorkspaceViews.jsx";
 
 vi.mock("../schoolApi.js", () => ({

@@ -1,5 +1,7 @@
+import { BrowserRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react';
+import { render as renderView, screen, waitFor, act, fireEvent, within } from '@testing-library/react';
+const render = ui => renderView(ui, { wrapper: BrowserRouter });
 import TodayTab from "./TodayTab.jsx";
 import { QueueView } from "../WorkspaceViews.jsx";
 import { TeacherProfileProvider, useTeacherProfile } from "../TeacherProfileContext.jsx";

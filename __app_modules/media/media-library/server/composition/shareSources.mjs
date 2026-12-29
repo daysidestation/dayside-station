@@ -1,10 +1,9 @@
 /**
  * The media sites the station can play a shared link from, in the order they are asked.
  *
- * A link one of these takes opens the share page on Screen, before anything is guessed about it.
- * The last looks for something to play at any other address; a link where it finds nothing is a note. To add a site: write its ISharedMediaSource, whose `recognize` says
- * which addresses are its own, and list it here. Nothing else, in the browser or the server,
- * keeps a list of sites.
+ * The last looks for something to play at any other address. To add a site: write its ISharedMediaSource, whose
+ * `recognize` says which addresses are its own, and list it here. The share page looks a link up only when its address is
+ * in `household/share/chromium/share/known-sites.js` or a site mapping read it, so a new site needs a line there too.
  *
  * Reference: __docs/reference/core/share.md
  */

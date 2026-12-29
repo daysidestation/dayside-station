@@ -7,9 +7,9 @@
   background: var(--mantine-color-body);
   --mantine-color-dimmed: var(--mantine-color-dark-1);
   > * { width: min(100%, 39rem); margin-inline: auto; }
-  &__head { display: flex; align-items: center; gap: .625rem; }
-  &__screens { display: flex; flex-wrap: wrap; gap: .5rem; }
-  &__preview { width: 100%; max-height: 50vh; object-fit: contain; border-radius: var(--mantine-radius-md); background: #000; }
+  &__head { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; }
+  &__preview { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: var(--mantine-radius-md); background: #000; }
+  &__do { min-height: 2.75rem; }
   &__help {
     font-size: var(--mantine-font-size-sm);
     summary { cursor: pointer; padding-block: .5rem; color: var(--mantine-color-dimmed); }

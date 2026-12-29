@@ -5,9 +5,15 @@
 import { randomUUID } from 'node:crypto';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createDeviceUseLog } from '#adapters/logging/deviceUseLog.mjs';
+import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import { DeviceCommandService } from '#apps/devices/services/DeviceCommandService.mjs';
 import * as backgroundService from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
+
+export function createStationOptions({ reports, pairs, screens, recoveryRoles, logger }) {
+  return { reports, pairs, screens, recoveryRoles, logger,
+    hardware: new StationHardwareService({ reports, logger }) };
+}
 
 /** `android` is only asked for when a command is sent, so it may be built later than this. */
 export function createDeviceCommands({ reports, configService, readHeld, readControls, sessions, android, logger }) {

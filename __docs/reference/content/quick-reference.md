@@ -36,7 +36,7 @@ A **driver** is a protocol adapter. A **source instance** is a named config that
 |--------|----------|-----------------|----------------|
 | `plex` | Remote HTTP API | video, dash_video, audio, image | Yes |
 | `immich` | Remote HTTP API | image, video | Yes |
-| `audiobookshelf` (source: `abs`) | Remote HTTP API | audio, readable_flow, readable_paged | Yes |
+| `audiobookshelf` (source: `abs`) | Remote HTTP API | audio, readable_flow | Yes |
 | `komga` | Remote HTTP API | readable_paged | Yes |
 | `filesystem` | Local disk | video, audio, image, singalong, readalong | Yes |
 | `yaml-config` | YAML file parse | (static references) | No (one per household) |
@@ -82,8 +82,8 @@ Format describes **what the content is** and determines **which renderer** displ
 | `audio` | Single audio stream | AudioPlayer | `<audio>` |
 | `singalong` | Scrolling lyrics + audio | SingalongScroller | `<audio>` (embedded) |
 | `readalong` | Scrollable text + optional audio/video | ReadalongScroller | `<audio>` (embedded) |
-| `readable_paged` | Fixed pages (comics, manga, PDF) | PagedReader | none |
-| `readable_flow` | Reflowable text (EPUB) | FlowReader | none |
+| `readable_paged` | Fixed pages (comics, manga, magazines) | PagedReader | none |
+| `readable_flow` | An ebook file (EPUB, PDF) | FlowReader | none |
 | `image` | Static visual | ImageDisplay | `<img>` |
 | `app` | Interactive UI with lifecycle | PlayableAppShell | none (app-defined) |
 
@@ -98,7 +98,7 @@ All responses include: `format`, `contentId`, `title`, `duration`, `thumbnail`
 | `singalong` | `audioUrl`, `verses` (array of verse arrays, each an array of line strings), `verseCount`, `duration` |
 | `readalong` | `audioUrl`, `text`/`verses`, `ambientAudioUrl`, `videoUrl` (optional) |
 | `readable_paged` | `contentUrl`, `totalPages`, `readingDirection` (ltr/rtl/ttb) |
-| `readable_flow` | `contentUrl`, `resumeCfi` |
+| `readable_flow` | `contentUrl`, `metadata.fileFormat`, `resume_position` (a page) |
 | `app` | `appId`, `appParam`, `appConfig` |
 | `image` | `imageUrl`, `dimensions` |
 
@@ -323,7 +323,7 @@ All renderers implement this interface so the queue controller is format-agnosti
 | ReadalongScroller | readalong | ContentScroller → `useMediaReporter` | Complete |
 | PlayableAppShell | app | Delegates to AppContainer | Minimal stub (exists, delegates to AppContainer) |
 | PagedReader | readable_paged | Page manifest; see [Paged documents](content-playback.md#paged-documents) | Complete |
-| FlowReader | readable_flow | CFI-based position | Placeholder stub |
+| FlowReader | readable_flow | The book file; see [Ebooks](content-playback.md#ebooks) | Complete for EPUB and PDF |
 
 ---
 

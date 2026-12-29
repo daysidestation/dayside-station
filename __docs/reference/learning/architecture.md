@@ -9,6 +9,7 @@ slides have different rules for what comes next.
 | Owner | Decision | Entry point |
 | --- | --- | --- |
 | Learning | Validate modules, publish revisions, run polls and project a safe audience view | [Portable lesson](../../../__capabilities/learning/portable/lesson.mjs), [room](../../../__capabilities/learning/server/domain/Room.mjs) |
+| Instruct | Publish plans, pin each enrollment to a revision and freeze each lesson at first launch | [Instructor workflows and owner acceptance](instruct.md) |
 | Household Identity | Bind devices to participants and assign session roles | [Session roster](../../../__capabilities/household-identity/portable/sessionRoster.mjs) |
 | Screen Host | Capture gamepad actions and report connected devices | [Browser input](../../../__capabilities/screen-host/browser/input.mjs) |
 | Household Agenda | Choose attendees, schedule presenters, record substitutions and advance rotations | [Agenda reference](../household/agenda.md) |
@@ -23,6 +24,19 @@ not show that the source was searched. A provider that fails throws, and that is
 coordinates storage and result delivery. Domain rules operate on values. The
 [DDD reference](../core/layers-of-abstraction/ddd-reference.md) describes the dependency
 direction. In particular, Learning has no need to import School, Agenda or Party Games.
+
+## Instruction across hosts
+
+An Instruct plan can refer to a published lesson. The learner’s first launch fixes
+the plan and selected activities. Learning owns the room and its pending question.
+School, Piano and Fitness each verify and store their own results. Instruct uses a
+receipt to decide progress once for each enrollment, activity slot and step.
+A demonstration or closing a session alone earns no credit.
+
+Agenda and Instruct share calendar and selection functions. Showrunner and
+Instruct share display arbitration. Each app keeps its own records and permissions.
+The [Instruct guide](instruct.md) describes the Teacher links, session recovery,
+restricted accounts and checks before deployment.
 
 ## From draft to room
 

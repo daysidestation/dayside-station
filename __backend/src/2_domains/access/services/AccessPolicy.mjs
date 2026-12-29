@@ -1,6 +1,9 @@
 import { AccessDecision } from '../value-objects/AccessDecision.mjs';
 
 const baseProof = { account: 'session', device: 'device', service: 'service' };
+// An instructional account cannot acquire general household rights from
+// defaults, an inherited role, or a broad policy. Self is session proof for WS.
+const instructionAccountActions = new Set(['access.sessions.self', 'instruct.enter', 'instruct.assigned.read', 'instruct.activity.read', 'instruct.guidance.write', 'instruct.media.read', 'instruct.media.write', 'instruct.assessment.read']);
 const challengeProofs = new Set(['biometric_self', 'biometric_user', 'biometric_admin']);
 const adultAdmin = membership => membership?.ageClass === 'adult'
   && (membership.roles?.includes('owner') || membership.roles?.includes('admin'));
@@ -51,6 +54,8 @@ export function decideAccess(ctx, action, resource, policy, evaluator, resolveGr
     && (!membership?.active || membership.householdId !== ctx.householdId || membership.accountId !== actor.id)) {
     return decision('deny', 'forbidden');
   }
+  if (actor.kind === 'account' && membership?.roles?.includes('instruct-only')
+      && !instructionAccountActions.has(action.id)) return decision('deny', 'forbidden');
   if ((action.authority === 'admin' || action.id.startsWith('admin.')) && (actor.kind !== 'account' || !adultAdmin(membership))) {
     // An administrator-level permission is an adult administrator's. The one other way
     // to it is a household role holding a pattern that covers it: the role carries that

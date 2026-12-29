@@ -33,6 +33,9 @@ const mount = (input, auth = null) => render(<PublicAuthContext.Provider value={
 const selected = () => screen.getAllByRole('tab').find(tab => tab.getAttribute('aria-selected') === 'true').textContent;
 const tabs = () => screen.getAllByRole('tab').map(tab => tab.textContent);
 const open = label => fireEvent.click(screen.getByRole('tab', { name: label }));
+// The split button's left part, which sends, and what its two lists offer.
+const playNow = 'Play now on Living Room TV';
+const choose = async (list, name) => { fireEvent.click(screen.getByRole('button', { name: list })); fireEvent.click(await screen.findByRole('menuitem', { name })); };
 const enter = field => fireEvent.keyDown(field, { key: 'Enter' });
 
 beforeEach(() => {
@@ -46,14 +49,16 @@ beforeEach(() => {
   sortShare.mockResolvedValue(null);
 });
 
-it.each([['Play now', 'play'], ['Play next', 'playNext'], ['Add to queue', 'add']])('one tap on a screen sends with the chosen action: %s', async (label, action) => {
+it.each([['Play now', 'play'], ['Play next', 'playNext'], ['Add to queue', 'add']])('sends as the button says, and choosing how sends nothing: %s', async (label, action) => {
   mount({ url });
-  const button = await screen.findByText('Living Room TV');
+  await screen.findByLabelText(playNow);
   expect(screen.queryByText('ghost')).toBeNull();
   expect(playLinkOn).not.toHaveBeenCalled();
   expect(getController).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText(label));
-  fireEvent.click(button);
+  if (action !== 'play') await choose('Play another way', label);
+  expect(playLinkOn).not.toHaveBeenCalled();
+  expect(queue[action] ?? playLinkOn).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText(`${label} on Living Room TV`));
   if (action === 'play') await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living'));
   else {
     expect(getController).toHaveBeenCalledWith('tv');
@@ -67,7 +72,7 @@ it.each([['Play now', 'play'], ['Play next', 'playNext'], ['Add to queue', 'add'
 it('says when a link was refused, and records nothing', async () => {
   playLinkOn.mockResolvedValue({ ok: false });
   mount({ url });
-  fireEvent.click(await screen.findByText('Living Room TV'));
+  fireEvent.click(await screen.findByLabelText(playNow));
   await screen.findByText(/did not start this/, { selector: '[role=status]' });
   expect(onSent).not.toHaveBeenCalled();
 });
@@ -82,7 +87,7 @@ it('says so when the screen it was sent to gives up on it, and takes it back whe
   const page = render(<PublicAuthContext.Provider value={null}><MantineProvider><FleetContext.Provider value={{ devices, store }}>
     <PeekContext.Provider value={{ getController }}><ShareTabs proposal={shareProposal({ url })} destinations={destinations} /></PeekContext.Provider>
   </FleetContext.Provider></MantineProvider></PublicAuthContext.Provider>);
-  fireEvent.click(await screen.findByText('Living Room TV'));
+  fireEvent.click(await screen.findByLabelText(playNow));
   // The problem it had before the send says nothing about this.
   await screen.findByText('Sent to Living Room TV', { selector: '[role=status]' });
   report({ kind: 'waiting', at: 2, reason: 'media-error-unplayable' });
@@ -108,12 +113,12 @@ it('gives a remote to the screen that plays this, now or when opened again, and 
   report({ contentId: 'plex:1', title: 'Something else' });
   const first = show();
   // It asks before it ends what is on, and queueing ends nothing.
-  fireEvent.click(await screen.findByText('Living Room TV'));
+  fireEvent.click(await screen.findByLabelText(playNow));
   expect(screen.getByText('Replace Something else?')).toBeTruthy();
-  fireEvent.click(screen.getByText('Living Room TV'));
+  fireEvent.click(screen.getByLabelText(playNow));
   expect(screen.queryByText('Replace Something else?')).toBeNull();
   expect(playLinkOn).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Living Room TV'));
+  fireEvent.click(screen.getByLabelText(playNow));
   // The second half of a double tap lands on the question and is no answer to it.
   fireEvent.click(screen.getByText('Play here instead'), { detail: 2 });
   expect(playLinkOn).not.toHaveBeenCalled();
@@ -126,13 +131,12 @@ it('gives a remote to the screen that plays this, now or when opened again, and 
   await waitFor(() => expect(remote()).toBeTruthy());
   expect(screen.queryByText('Sent to Living Room TV')).toBeNull();
   // The controls come first; sending it again is one line that opens the screens.
-  expect(screen.queryByLabelText('Add to queue')).toBeNull();
+  expect(screen.queryByLabelText('Play another way')).toBeNull();
   fireEvent.click(screen.getByText('Send to another screen'));
-  expect(screen.getByLabelText('Add to queue')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /Living Room TV/ })).toBeNull();
-  expect(screen.getByRole('button', { name: /Office Screen/ })).toBeTruthy();
+  expect(screen.queryByLabelText(playNow)).toBeNull();
+  expect(screen.getByLabelText('Play now on Office Screen')).toBeTruthy();
   fireEvent.click(screen.getByText('Back to the controls'));
-  expect(screen.queryByLabelText('Add to queue')).toBeNull();
+  expect(screen.queryByLabelText('Play another way')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
   expect(pause).toHaveBeenCalledTimes(1);
   report(null, 'idle');
@@ -148,7 +152,7 @@ it('treats a meeting as one more link: same tabs, no preview, no sorting, no his
   zoomAvailability.mockResolvedValue({ available: true });
   joinZoom.mockResolvedValue({ status: 'launched', observedInFront: true });
   mount({ text: 'Join https://zoom.us/j/123456789?pwd=secret' });
-  const join = await screen.findByText('Join on Living Room TV');
+  const join = await screen.findByLabelText('Join on Living Room TV');
   expect(tabs()).toEqual(['Screen', 'Note', 'Journal', 'Food']);
   expect(document.body.textContent).not.toContain('secret');
   expect(describeShare).not.toHaveBeenCalled();
@@ -160,10 +164,12 @@ it('treats a meeting as one more link: same tabs, no preview, no sorting, no his
   expect(join.closest('button').disabled).toBe(true);
 });
 
-it('opens a page nothing can play as a note, title first, with no Screen tab', async () => {
-  describeShare.mockResolvedValue(null);
+it('opens a page on no list as a note at once, title first, with no Screen tab and nothing looked up', async () => {
   mount({ url: 'https://example.org/story', title: 'A story' });
-  expect((await screen.findByLabelText('Note text')).value).toBe('A story\nhttps://example.org/story');
+  expect(screen.getByLabelText('Note text').value).toBe('A story\nhttps://example.org/story');
+  expect(screen.queryByText(/plays on a screen/)).toBeNull();
+  await act(async () => {});
+  expect(describeShare).not.toHaveBeenCalled();
   expect(tabs()).toEqual(['Note', 'Journal', 'Food']);
   expect(fetchShareTargets).not.toHaveBeenCalled();
   expect(sortShare).not.toHaveBeenCalled();
@@ -268,7 +274,7 @@ it('leaves a cookie-only session to the server, and shows a refusal', async () =
 });
 
 it('keeps a link share in the address, follows back/forward, and lists recent shares', async () => {
-  localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://video.example/old', title: 'Old one', screen: 'Living Room TV', action: 'play', at: Date.now() }]));
+  localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://video.example/old.mp4', title: 'Old one', screen: 'Living Room TV', action: 'play', at: Date.now() }]));
   const href = 'http://localhost/share#url=' + encodeURIComponent(url);
   render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => href} destinations={destinations} /></MemoryRouter></MantineProvider>);
   await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent(url)));
@@ -276,7 +282,7 @@ it('keeps a link share in the address, follows back/forward, and lists recent sh
   expect(screen.queryByLabelText('Share again: Old one')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Share something else' }));
   fireEvent.click(await screen.findByLabelText('Share again: Old one'));
-  await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent('https://video.example/old')));
+  await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent('https://video.example/old.mp4')));
   fireEvent.click(screen.getByRole('button', { name: 'Share something else' }));
   await waitFor(() => expect(location.hash).toBe(''));
   expect(screen.getByLabelText('Share again: Old one')).toBeTruthy();
@@ -306,7 +312,7 @@ const mappedShare = { url: 'https://photos.example/photos/1', play: ['immich:1']
 
 it('sends what a mapping read with the link, to look and to play', async () => {
   mount(mappedShare);
-  fireEvent.click(await screen.findByText('Living Room TV'));
+  fireEvent.click(await screen.findByLabelText(playNow));
   const sent = { play: ['immich:1'], details: { title: 'Beach' } };
   expect(describeShare).toHaveBeenCalledWith(mappedShare.url, expect.objectContaining({ sent }));
   await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(mappedShare.url, 'living', { sent }));
@@ -329,7 +335,7 @@ it('asks which one when a page has several, and picks none itself', async () => 
   const onPick = vi.fn();
   describeShare.mockResolvedValue({ kind: 'choices', title: 'Clips', choices: [{ url: 'https://a.example/1.mp4', title: 'One', cover: null }, { url: 'https://a.example/2.mp4', title: 'Two', cover: null }] });
   render(<MantineProvider><FleetContext.Provider value={{ devices }}><PeekContext.Provider value={{ getController }}>
-    <ShareTabs proposal={shareProposal({ url: 'https://a.example/all' })} destinations={destinations} onPick={onPick} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
+    <ShareTabs proposal={shareProposal({ url: 'https://a.example/all.mp4' })} destinations={destinations} onPick={onPick} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
   fireEvent.click(await screen.findByText('Two'));
   expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://a.example/2.mp4' }));
   expect(playLinkOn).not.toHaveBeenCalled();
@@ -340,7 +346,7 @@ it('offers the screens before a slow cover, then shows it', async () => {
   try {
     const answer = { kind: 'video', title: 'Overture', contentId: 'url:x' };
     describeShare.mockResolvedValueOnce({ ...answer, more: true }).mockResolvedValueOnce({ ...answer, thumbnail: 'https://a.example/c.jpg' });
-    const { container } = mount({ url: 'https://a.example/v' });
+    const { container } = mount({ url: 'https://a.example/v.mp4' });
     await screen.findByText('Living Room TV');
     expect(container.querySelector('img')).toBeNull();
     await vi.advanceTimersByTimeAsync(4100);
@@ -355,7 +361,7 @@ it('draws what it found last time at once, and still looks again', async () => {
   describeShare.mockResolvedValue({ kind: 'video', title: 'Overture (new name)', contentId: 'youtube:amlOe66kYTw' });
   mount({ url });
   expect(screen.getByText('Overture')).toBeTruthy();
-  fireEvent.click(screen.getByText('Living Room TV'));
+  fireEvent.click(screen.getByLabelText(playNow));
   await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living'));
   await screen.findByText('Overture (new name)');
 });
@@ -384,12 +390,12 @@ it('opens as a note at once when nothing here played last time', async () => {
 it('never keeps a meeting', async () => {
   zoomAvailability.mockResolvedValue({ available: true });
   mount({ text: 'Join https://zoom.us/j/123456789?pwd=secret' });
-  await screen.findByText('Join on Living Room TV');
+  await screen.findByLabelText('Join on Living Room TV');
   expect(JSON.stringify(localStorage)).not.toContain('zoom');
 });
 
 it('forgetting one link forgets what it was found to be, and no other', async () => {
-  const other = 'https://video.example/other';
+  const other = 'https://video.example/other.mp4';
   const found = u => ({ key: u, answer: null, screens: [], at: Date.now() });
   localStorage.setItem('dayside.share.found', JSON.stringify([found(url), found(`${url}\nfiles:x`), found(other)]));
   localStorage.setItem('dayside.share.history', JSON.stringify([{ url, title: 'Old one', at: Date.now() }]));
@@ -434,7 +440,7 @@ it('selected words can be a meal', async () => {
 });
 
 it('puts removed history back', async () => {
-  localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://video.example/old', title: 'Old one', at: Date.now() }]));
+  localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://video.example/old.mp4', title: 'Old one', at: Date.now() }]));
   render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => 'http://localhost/share'} destinations={destinations} /></MemoryRouter></MantineProvider>);
   for (const press of [() => screen.getByText('Clear all'), () => screen.getByLabelText('Remove Old one from history')]) {
     fireEvent.click(press());
@@ -469,11 +475,35 @@ it('lists a screen as the Library does: its kind, its name, and its room only wh
   fetchShareTargets.mockResolvedValue({ targets: [{ id: 'living', device: 'tv' }, { id: 'office', device: 'pc' }] });
   render(<MantineProvider><FleetContext.Provider value={{ devices: rooms }}><PeekContext.Provider value={{ getController }}>
     <ShareTabs proposal={shareProposal({ url })} destinations={destinations} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
-  const [tv, pc] = [await screen.findByRole('button', { name: /Living Room TV/ }), screen.getByRole('button', { name: /Office Screen/ })];
+  fireEvent.click(await screen.findByRole('button', { name: 'Screen: Living Room TV' }));
+  const [tv, pc] = await screen.findAllByRole('menuitem');
   expect(tv.textContent).toBe('Living Room TVReady');
   expect(pc.textContent).toBe('Office ScreenStudy · Ready');
   expect(tv.querySelector('.tabler-icon-device-tv')).toBeTruthy();
   expect(pc.querySelector('.tabler-icon-device-desktop')).toBeTruthy();
+});
+
+it('opens on the screen chosen last, passes over one that is gone, and sends nothing for choosing', async () => {
+  const show = (devices, targets) => {
+    fetchShareTargets.mockResolvedValue({ defaultTarget: 'living', targets });
+    return render(<MantineProvider><FleetContext.Provider value={{ devices }}><PeekContext.Provider value={{ getController }}>
+      <ShareTabs proposal={shareProposal({ url })} destinations={destinations} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
+  };
+  const both = [{ id: 'office', device: 'pc' }, { id: 'living', device: 'tv' }];
+  const first = show(twoDevices, both);
+  // The station's own choice, until there is a last one.
+  await screen.findByLabelText(playNow);
+  await choose('Screen: Living Room TV', /Office Screen/);
+  expect(screen.getByLabelText('Play now on Office Screen')).toBeTruthy();
+  expect(playLinkOn).not.toHaveBeenCalled();
+  first.unmount();
+  const second = show(twoDevices, both);
+  fireEvent.click(await screen.findByLabelText('Play now on Office Screen'));
+  await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'office'));
+  second.unmount();
+  localStorage.removeItem('dayside.share.found');
+  show(devices, [both[1]]);
+  await screen.findByLabelText(playNow);
 });
 
 it('tells Dispatch what a screen plays, and not what was only queued or refused', async () => {
@@ -482,15 +512,14 @@ it('tells Dispatch what a screen plays, and not what was only queued or refused'
   try {
     playLinkOn.mockResolvedValueOnce({ ok: false });
     mount({ url });
-    const row = await screen.findByText('Living Room TV');
-    fireEvent.click(row);
+    fireEvent.click(await screen.findByLabelText(playNow));
     await screen.findByText(/did not start this/, { selector: '[role=status]' });
-    fireEvent.click(screen.getByLabelText('Add to queue'));
-    fireEvent.click(row);
+    await choose('Play another way', 'Add to queue');
+    fireEvent.click(screen.getByLabelText('Add to queue on Living Room TV'));
     await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
     expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ dayside: 'playing' }), '*');
-    fireEvent.click(screen.getByLabelText('Play now'));
-    fireEvent.click(row);
+    await choose('Play another way', 'Play now');
+    fireEvent.click(screen.getByLabelText(playNow));
     await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ dayside: 'playing', about: url }, '*'));
   } finally { parent.mockRestore(); }
 });
@@ -508,7 +537,7 @@ it.each([
   const parent = vi.spyOn(window, 'parent', 'get').mockReturnValue(dispatch);
   try {
     mount({ url });
-    fireEvent.click(await screen.findByText('Living Room TV'));
+    fireEvent.click(await screen.findByLabelText(playNow));
     await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living', ...(startSeconds ? [{ startSeconds }] : [])));
     await screen.findByText(startSeconds ? 'Sent to Living Room TV, from 2:10' : 'Sent to Living Room TV', { selector: '[role=status]' });
   } finally { parent.mockRestore(); }

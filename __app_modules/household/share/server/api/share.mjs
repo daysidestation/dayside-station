@@ -50,10 +50,10 @@ function siteOrigin(req) {
  *   its household device (the composition builds it: sharePolicy's shareTargetsView); default: no device
  * @param {(body: object) => { play: string[], details: object|null }} deps.sharedExtras - what a client sent beside its link, cleaned
  */
-export function createShareRouter({ endpoints, policy, router: shareRouter, targets = null, sorter = null, sharedExtras, logger = console }) {
+export function createShareRouter({ sharedExtras, endpoints, policy, router: shareRouter, targets = null, sorter = null, logger = console }) {
+  if (typeof sharedExtras !== 'function') throw new Error('createShareRouter requires sharedExtras');
   const listed = targets ?? policy.targets.map((t) => ({ id: t.id, label: t.label, device: null }));
   if (!endpoints?.byTarget || !shareRouter) throw new Error('createShareRouter requires endpoints and the share router');
-  if (typeof sharedExtras !== 'function') throw new Error('createShareRouter requires sharedExtras');
   const router = express.Router();
   const route = (target) => ({ kind: 'text', logger, naming: { logContext: { bot: 'share', kind: 'text', target } } });
 

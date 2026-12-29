@@ -38,20 +38,19 @@ export function createGuidedLessonRuntime(deps, now = Date.now) {
     freeMs: config?.freeMs,
     progressionMs: config?.progressionMs,
   });
+  const exchange = deps.learning && lessonAssignment({
+    learning: deps.learning,
+    assignment: (scope) => guidedLessonService.assignment(scope),
+    readCourse: (id) => guidedLessonService.readCourse(id),
+    store: lessonMappingStore(configService),
+    evidence: roomEvidence(deps.schoolLearningEvidence),
+  });
   const router = createGuidedLessonRouter({
     householdId: deps.householdId,
-    exchange:
-      deps.learning &&
-      lessonAssignment({
-        learning: deps.learning,
-        assignment: (scope) => guidedLessonService.assignment(scope),
-        readCourse: (id) => guidedLessonService.readCourse(id),
-        store: lessonMappingStore(configService),
-        evidence: roomEvidence(deps.schoolLearningEvidence),
-      }),
+    exchange,
     service: guidedLessonService,
     grants: guidedLessonGrants,
     teacherGate: schoolTeacherGate,
   });
-  return { guidedLessonService, guidedLessonGrants, router };
+  return { guidedLessonService, guidedLessonGrants, router, exchange };
 }

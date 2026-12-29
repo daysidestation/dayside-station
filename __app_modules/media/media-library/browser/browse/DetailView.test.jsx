@@ -25,6 +25,8 @@ vi.mock("../search/useContentDispatch.js", () => ({ useContentDispatch: () => ({
 vi.mock("../controller/useSessionController.js", () => ({
   useSessionController: () => ({ queue: { playNow: queuePlayNow, playNext: vi.fn(), addUpNext: vi.fn(), add: vi.fn() } }),
 }));
+let readOn;
+vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: () => readOn }));
 vi.mock("../cast/CastButton.jsx", () => ({ CastButton: () => null }));
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ pop, push: navPush, backDestination }) }));
 vi.mock("../logging/mediaLog.js", () => {
@@ -62,6 +64,7 @@ beforeEach(() => {
   resetPreparedStarts();
   contentState = { info: { title: 'Episode 3', type: 'episode', thumbnail: 'episode.jpg' }, loading: false, error: null };
   backDestination = 'Browse';
+  readOn = { elsewhere: false, label: 'Read' };
   apiMock.mockReset();
   apiMock.mockImplementation(() => Promise.resolve({ items: [] }));
   devicesOverride = null;
@@ -698,6 +701,17 @@ describe('DetailView Keep on Phone (lifecycle spec §3.2)', () => {
 });
 
 describe('DetailView of something to read', () => {
+  it('Read names the screen it opens on, and Read here stays beside it', () => {
+    readOn = { elsewhere: true, label: 'Read on Study Mac', send: vi.fn(), choseHere: vi.fn() };
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
+    show('komga:b');
+    fireEvent.click(screen.getByRole('button', { name: 'Read on Study Mac' }));
+    expect(readOn.send).toHaveBeenCalledWith({ contentId: 'komga:b' }, 'December 1985');
+    expect(navPush).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Read here' }));
+    expect(readOn.choseHere).toHaveBeenCalled();
+    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
+  });
   const show = (contentId) => render(<MantineProvider><DetailView contentId={contentId} /></MantineProvider>);
   it('a magazine opens in the reader or on a screen, and offers nothing to play', () => {
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged', metadata: { type: 'issue', parentTitle: 'Sample Geographic' } };

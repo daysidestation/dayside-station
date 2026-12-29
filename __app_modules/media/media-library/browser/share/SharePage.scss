@@ -51,15 +51,10 @@
   &__remote .np-seekbar .np-control-unavailable { @extend .media-sr-only; }
   // Times start and end on the page's edges, like everything above and below them.
   &__remote .np-seek-time { min-width: 2.5rem; text-align: right; &.np-seek-elapsed { text-align: left; } }
-&__modes { align-self: flex-start; .mantine-SegmentedControl-label { min-height: 2.75rem; display: grid; place-items: center; } }
-  &__mode { display: flex; align-items: center; gap: .5rem; }
-  // A row's icon stands on the page's edge; its tint reaches past it.
-  &__screens { display: flex; flex-direction: column; gap: 2px; margin-inline: -.5rem; }
-  .cast-row__name, .cast-row__meta { white-space: normal; }
-  // The popout has room for its rows and no more: what is on is already named in the row, so asking adds only the button.
-  .cast-row--asking { flex-wrap: nowrap; .cast-row__button > .cast-row__icon:last-child { display: none; } }
-  .cast-row-confirm { flex: none; padding: 0 .25rem 0 0; }
-  .cast-row-confirm__text { @extend .media-sr-only; }
+  // What the button's screen is doing, what a press came to, and the question before it replaces something: one place, always there.
+  &__said, .cast-row-confirm { min-height: 2.75rem; padding: 0; align-items: center; }
+  &__said { padding-inline-start: 1rem; margin-top: -.5rem; }
+  .cast-row-confirm { justify-content: flex-start; gap: .25rem 1rem; padding-inline-start: 1rem; margin-top: -.5rem; }
   &__choice { width: 100%; min-height: 3.25rem; color: var(--media-text); }
   &__again.mantine-Button-root { margin-left: calc(var(--button-padding-x) * -1); }
   &__recent-row { min-height: 3rem; }

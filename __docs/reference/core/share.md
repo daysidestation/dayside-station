@@ -43,8 +43,9 @@ menu instead. The extension stores the station's address, your menu choices and 
 
 ### Share your screen
 
-The screen button beside the page's name, **Share your screen**, opens `/share/screen` in a small window of its own. Pick a household screen, then a tab,
-a window or the whole screen in the browser's own question. The picture goes straight from the computer to that screen
+The screen button beside the page's name, **Share your screen**, opens `/share/screen` in a small window of its own. Its button is the
+same split one as below: **Share**, and the household screen beside it. A press asks, in the browser's own question, for a tab, a window or
+the whole screen. The picture goes straight from the computer to that screen
 over the home network, for as long as the window is open. Closing it, **Stop sharing**, the browser's own stop bar and
 Back on the screen all end it. It uses a [Home Line lease](../call/README.md#a-shared-screen). The extension needs no
 extra permission for it, and the page also works without the extension.
@@ -70,17 +71,24 @@ If the TV goes on or off while a share runs on that pair, the share ends and the
   `/share/https://youtu.be/amlOe66kYTw` also work. Paths and queries can appear
   in web server logs. Never put invitations, credentials or private text there.
 - Opening the page only proposes. It shows a tab for each place the share can go:
-  **Screen** for a link, then **Note**, **Journal** and **Food**. When nothing at the link plays, it opens on
-  **Note**, which says so, and there is no **Screen** tab.
+  **Screen** for a link that can play on one, then **Note**, **Journal** and **Food**. Which links those are is a list
+  of address patterns, `household/share/chromium/share/known-sites.js`, plus whatever the household's own site mapping read
+  and meeting invitations. Any other link opens on **Note** at once: no **Screen** tab, and nothing is looked up. The popout draws its
+  loading picture by the same list. When a link on the list turns out to have nothing that plays, **Note** says so.
   One tab is already chosen, the person can take another, and the text goes with them. A shared page's address does
   not go to **Food** (`takesLinks: false` in its `capture.js`): that box opens empty.
-  Tapping a screen sends; Enter or **Save** saves. The screens are the rows of the Library's own picker (`cast/PickerRow.jsx`),
-  and **Play now** on one that is busy asks before it replaces what is on.
+  Enter or **Save** saves.
+- The **Screen** tab sends with one split button (`cast/SplitPlay.jsx`), the phone app's `PlayButton` in the browser. Left, the action, and a
+  press does exactly that; **⋮**, the other actions (**Play now**, **Play next**, **Add to queue**); right, the screen, whose list says what each
+  one is doing. Choosing in either list sends nothing. The line under it says what the screen is doing, then what the press came to, and
+  **Play now** on a busy screen asks there before it replaces what is on.
+- The screen chosen last is offered next time (`cast/lastScreen.js`, in this browser, shared with **Share your screen**). When it is gone, the
+  station's default share target is, else the first. Other pages use the button through `screens.mjs`.
 - What a media link was found to be is kept in this browser for a day (`linkMemory.js`, the last 20), so a second
   opening is complete at once while it is looked up again. Forgetting a link, or **Clear all**, clears it too. Meetings are never kept.
 - The share page does not know what a link is. It asks
   `search/link/screenSender.js` which screens can take the link, and hands it to the
-  one tapped. Each kind of link (`mediaLink.js`, `zoomLink.js`) finds itself in the
+  one on the button. Each kind of link (`mediaLink.js`, `zoomLink.js`) finds itself in the
   text, lists its screens and does its own sending, with its own permission. To
   support a new kind, add one there. Media search uses the same sender.
 - A media link is described by `POST /api/v1/share/preview` with JSON `{ "url": "…" }`.
@@ -291,8 +299,8 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 ## The media sites
 
 `__app_modules/media/media-library/server/composition/shareSources.mjs` lists every site a shared link plays from, in the order
-they are asked. A link one of them takes opens the share page on Screen, before anything is guessed about it. The
-browser and the extension keep no list of their own: they ask `/preview`.
+they are asked. The share page asks only about addresses in `household/share/chromium/share/known-sites.js`
+and those a site mapping read; the phone app and Media's search ask about any.
 
 | Site | Links | How it plays |
 |---|---|---|
@@ -301,7 +309,8 @@ browser and the extension keep no list of their own: they ask `/preview`.
 | The household's Immich | `<web address>/…/photos/<asset>` (`webUrl` under `immich` in `adapters.yml`) | `immich:<asset>`, the id Media plays. Albums are not taken yet |
 | Any other web address | a media file, or a page with one | `url:<address>`, below |
 
-To add a site, write an `ISharedMediaSource` and add one line to the list, above the last one.
+To add a site, write an `ISharedMediaSource` and add one line to the list, above the last one, and its
+addresses to `known-sites.js`. A site that the last source already plays needs only the second.
 
 ### Any other web address
 

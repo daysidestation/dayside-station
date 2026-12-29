@@ -39,8 +39,8 @@ export function createSchoolApiServices(legacy = {}) {
   } = legacy;
 
   const curriculumQuery = schoolCurriculumQuery ?? new SchoolCurriculumQueryService({
-    curriculum: curriculumForSyllabus,
-    getLearnerTimeline: options.getLearnerTimeline ?? null,
+    curriculum: curriculumForSyllabus, assignments: assignmentsStore,
+    sessions: options.courseSessions ?? null,
     manageCurriculumException: options.manageCurriculumException ?? null,
   });
 

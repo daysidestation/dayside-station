@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { RegradeBankAttempts } from "./RegradeBankAttempts.mjs";
+import { AdjustSessionGrade } from "./AdjustSessionGrade.mjs";
 import { GuestForbiddenError } from "../../domain/errors.mjs";
 
 const silent = { info() {}, warn() {}, error() {} };
@@ -99,12 +100,70 @@ describe('RegradeBankAttempts (admin advocacy #5)', () => {
         outcomeId: 'out_1', result: 'needs_remediation' },
     ] };
     const result = await make({ appended, sessions, sessionCorrection }).execute({
-      bankId: 'caps', fromDay: '2026-08-01', toDay: '2026-08-02', reason: 'key fixed', regradedBy: 'kckern', apply: true,
+      bankId: 'caps', fromDay: '2026-08-01', toDay: '2026-08-02', reason: 'key fixed', regradedBy: 'kckern', verifiedActorId: 'account', apply: true,
     });
 
-    expect(sessionCorrection).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'ses_1',
+    expect(appended[0].attempt.provenance).toMatchObject({ verifiedActorId: 'account', by: 'kckern' });
+    expect(sessionCorrection).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'ses_1', verifiedActorId: 'account',
       correctCount: 1, totalCount: 2, percent: 50, missedItemIds: ['q1'], apply: true }));
     expect(result.sessionCorrections).toEqual([expect.objectContaining({ sessionId: 'ses_1', status: 'corrected' })]);
+  });
+
+  describe('re-running a regrade whose session correction is already stored', () => {
+    // The real grade correction, over one shared session log. Each run gets a
+    // fresh attempt list, as when the corrective attempt rows were not kept.
+    function rerunFixture() {
+      const events = [
+        { type: 'created', at: '2026-08-01T10:00:00.000Z', sessionId: 'ses_1', seq: 1, learnerId: 'learner4', unitId: 'unit_1' },
+        { type: 'issued', at: '2026-08-01T10:01:00.000Z', sessionId: 'ses_1', seq: 2, artifactId: 'art_1' },
+        { type: 'submitted', at: '2026-08-01T10:02:00.000Z', sessionId: 'ses_1', seq: 3, transport: 'paper' },
+        { type: 'graded', at: '2026-08-01T10:03:00.000Z', sessionId: 'ses_1', seq: 4,
+          attemptIds: ['att_1', 'att_2'], percent: 0, passingPercent: 50, correctCount: 0, totalCount: 2 },
+        { type: 'outcome_recorded', at: '2026-08-01T10:04:00.000Z', sessionId: 'ses_1', seq: 5,
+          outcomeId: 'out_1', result: 'needs_remediation' },
+      ];
+      const sessions = {
+        readEvents: async () => events.map((event) => ({ ...event })),
+        appendEvent: async (sessionId, event) => {
+          const stored = { ...event, sessionId, seq: events.length + 1 };
+          events.push(stored);
+          return stored;
+        },
+      };
+      const economy = { adjust: vi.fn(async (_learnerId, args) => ({ txnId: `txn:${args.ref}` })) };
+      const correction = ({ pays }) => {
+        const adjust = new AdjustSessionGrade({ sessions, teacherGate: { assert() {} },
+          clock: () => new Date('2026-08-20T12:00:00.000Z'), logger: silent,
+          ...(pays ? { economy, economyEnabled: true, curriculum: { getUnit: async () => ({ reward: { amount: 5 } }) } } : {}) });
+        return (args) => adjust.execute(args);
+      };
+      const run = ({ verifiedActorId, pays }) => make({ sessions, sessionCorrection: correction({ pays }) }).execute({
+        bankId: 'caps', fromDay: '2026-08-01', toDay: '2026-08-02', reason: 'key fixed', regradedBy: 'kckern',
+        ...(verifiedActorId ? { verifiedActorId } : {}), apply: true,
+      });
+      return { events, economy, run };
+    }
+
+    it('a correction stored without a verified account is already corrected, and its reward is reconciled', async () => {
+      const f = rerunFixture();
+      const first = await f.run({ pays: false }); // as the older build wrote it
+      expect(first.sessionCorrections).toEqual([expect.objectContaining({ status: 'corrected' })]);
+      expect(f.events.find((event) => event.type === 'grade_adjusted').verifiedActorId).toBeUndefined();
+
+      const second = await f.run({ verifiedActorId: 'account', pays: true });
+
+      expect(second.sessionCorrections).toEqual([expect.objectContaining({ sessionId: 'ses_1', status: 'already_corrected' })]);
+      expect(f.economy.adjust).toHaveBeenCalledWith('learner4', expect.objectContaining({ delta: 5 }));
+      expect(f.events.filter((event) => event.type === 'grade_adjusted')).toHaveLength(1);
+    });
+
+    it('a correction stored by one verified account still refuses another', async () => {
+      const f = rerunFixture();
+      await f.run({ verifiedActorId: 'account', pays: false });
+      const second = await f.run({ verifiedActorId: 'other', pays: true });
+      expect(second.sessionCorrections).toEqual([expect.objectContaining({ sessionId: 'ses_1', status: 'correction_failed' })]);
+      expect(f.economy.adjust).not.toHaveBeenCalled();
+    });
   });
 
   it('gate-checked and reason required', async () => {

@@ -14,6 +14,7 @@ import { guid } from "../../../../../../__capabilities/playback/browser/contract
 import getLogger from '@/lib/logging/Logger.js';
 import { musicPlaysThroughHold, musicShouldPause } from "./musicVideoSync.js";
 import { marqueeScrollDistance } from "./marqueeDistance.js";
+import { playlistQueue } from './playlistQueue.js';
 import { useMusicRecovery } from "./useMusicRecovery.js";
 import { formatMusicErrorMessage, isRecoverableMusicError } from "./musicPlayerErrorFormat.js";
 
@@ -245,11 +246,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId }, ref) => {
 
   // Memoize Player props to prevent unnecessary useEffect re-runs in useQueueController
   // Without this, inline objects like queue={{}} and play={{}} are new refs on every render
-  const playerQueueProp = useMemo(() => ({
-    contentId: selectedPlaylistId ? `plex:${selectedPlaylistId}` : null,
-    plex: selectedPlaylistId,
-    shuffle: true
-  }), [selectedPlaylistId]);
+  const playerQueueProp = useMemo(() => playlistQueue(selectedPlaylistId), [selectedPlaylistId]);
 
   const playerPlayProp = useMemo(() => ({ volume: musicBinding.startVolume }), [musicBinding.startVolume]);
 

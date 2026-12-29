@@ -171,13 +171,9 @@ import Foundation
         }
         switch command.action {
         case .open(let document):
-            if open(document) {
-                pageHasScreen = true
-                awaitDocument(reloadsLeft: Self.reloads)
-                environment.log("reader.document_requested", [:])
+            if show(document) {
                 acknowledge(command, now: now)
             } else {
-                environment.log("reader.open_failed", [:])
                 acknowledge(command, now: now, code: "COMMAND_FAILED", error: "The Mac has no display to read on")
             }
         case .reading:
@@ -187,6 +183,18 @@ import Foundation
             environment.log("reader.command_refused", [:])
             acknowledge(command, now: now, code: "UNSUPPORTED", error: "This screen does not take \"\(word)\"")
         }
+    }
+
+    /// Opens a document, sent here or picked in this app: either way the page is the screen until it closes.
+    func show(_ document: ReaderDocument) -> Bool {
+        guard session != nil, open(document) else {
+            environment.log("reader.open_failed", [:])
+            return false
+        }
+        pageHasScreen = true
+        awaitDocument(reloadsLeft: Self.reloads)
+        environment.log("reader.document_requested", [:])
+        return true
     }
 
     // MARK: The page

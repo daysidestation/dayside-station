@@ -15,6 +15,7 @@ import {
   dirExists,
   loadYamlSafe,
   loadYaml,
+  resolveYamlPath,
   loadYamlCachedEntry,
   saveYaml,
   saveYamlToPathAtomic,
@@ -275,6 +276,32 @@ export class YamlSessionDatastore extends ISessionDatastore {
     if (pending) deleteYaml(paths.pendingMemoPath);
   }
 
+  // Finished instructor runs go through the same writer and per-session
+  // queue as ordinary saves. A collision cannot replace a kiosk session.
+  readCoached(id, householdId) {
+    try {
+      if (!/^\d{14}$/.test(id)) throw new Error('Invalid workout ID');
+      const { sessionFilePath } = this.getStoragePaths(id, householdId);
+      const path = resolveYamlPath(sessionFilePath);
+      if (!path) return null;
+      const row = loadYaml(path);
+      if (!row || String(row.sessionId) !== id) throw new Error('Invalid workout record');
+      return row;
+    } catch (cause) {
+      throw new InfrastructureError('Workout read failed', { cause });
+    }
+  }
+
+  async saveCoached(session, householdId, current) {
+    const data = dehydrateSessionRecord(session);
+    const paths = this.getStoragePaths(data.sessionId, householdId);
+    return this.#enqueue(paths, () => {
+      if (this.readCoached(data.sessionId, householdId) || resolveYamlPath(paths.pendingMemoPath) || !current()) return false;
+      this.#saveUnlocked(data, paths, householdId);
+      return true;
+    });
+  }
+
   #writes = new Map();
 
   async #enqueue(paths, operation) {
@@ -314,7 +341,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
         || snapshots.updatedAt != null);
     if (hasManifest) saveYaml(paths.snapshotsFilePath, snapshots, durable ? { durable: true } : {});
 
-    saveYaml(paths.sessionFilePath, history, { durable: durable || !!history.metadata?.memoDecisions });
+    saveYaml(paths.sessionFilePath, history, { durable: durable || Boolean(history.metadata?.memoDecisions || history.metadata?.coaching) });
     this.#invalidateIndexDay(paths.sessionDate, householdId);
   }
 

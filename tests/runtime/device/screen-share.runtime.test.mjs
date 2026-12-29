@@ -114,8 +114,11 @@ const picture = page => page.evaluate(() => { const v = document.querySelector('
 async function share() {
   const page = await context.newPage()
   await page.goto(origin + '/share/screen')
-  await expect(page.getByRole('button', { name: 'Hall Speaker' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Den TV' }).click()
+  // Only what can show a picture is offered.
+  await page.getByRole('button', { name: 'Screen: Den TV' }).click()
+  await expect(page.getByRole('menuitem')).toHaveText(['Den TV'])
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Share on Den TV' }).click()
   return page
 }
 
@@ -136,8 +139,9 @@ test('the shared picture plays on the screen, and Stop gives the screen back', a
   await page.screenshot({ path: info.outputPath('sharing.png') })
   await tv.screenshot({ path: info.outputPath('tv.png') })
   await page.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect(page.getByRole('status')).toHaveText('Stopped sharing to Den TV.')
   await expect(tv.getByText('Home page')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Den TV' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Share on Den TV' })).toBeVisible()
   await expect.poll(() => lease.hasActive('den-tv')).toBe(false)
   await page.screenshot({ path: info.outputPath('choose.png') })
 })
@@ -156,7 +160,7 @@ test('a screen that cannot be opened says so, and can be tried again', async ({}
   await expect(page.getByRole('alert')).toContainText('could not be opened')
   await page.screenshot({ path: info.outputPath('failed.png') })
   refuseWake = false
-  await page.getByRole('button', { name: 'Den TV' }).click()
+  await page.getByRole('button', { name: 'Share on Den TV' }).click()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
 })
 
@@ -168,15 +172,15 @@ test('a computer that does not start capturing says so; pressing Cancel opens wh
   await expect(page.getByText('Nothing to pick, or Share is grey?')).toBeVisible()
   await expect(help).toBeHidden()
   await refuse('NotAllowedError', 'Permission denied')
-  await page.getByRole('button', { name: 'Den TV' }).click()
-  await expect(page.getByRole('button', { name: 'Den TV' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Share on Den TV' }).click()
+  await expect(page.getByRole('button', { name: 'Share on Den TV' })).toBeEnabled()
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(help).toBeVisible()
   await refuse('NotAllowedError', 'Permission denied by system')
-  await page.getByRole('button', { name: 'Den TV' }).click()
+  await page.getByRole('button', { name: 'Share on Den TV' }).click()
   await expect(page.getByRole('alert')).toContainText('does not let Chrome record the screen')
   await refuse('AbortError')
-  await page.getByRole('button', { name: 'Den TV' }).click()
+  await page.getByRole('button', { name: 'Share on Den TV' }).click()
   await expect(page.getByRole('alert')).toContainText('did not start capturing')
   expect(lease.hasActive('den-tv')).toBe(false)
   await page.close()
@@ -193,7 +197,7 @@ test('a station that restarts mid-share leaves the picture up, and Stop still gi
   await expect.poll(async () => (await picture(tv)).t, { timeout: 15000 }).toBeGreaterThan(before + 3)
   const stopped = Date.now()
   await page.getByRole('button', { name: 'Stop sharing' }).click()
-  await expect(page.getByRole('button', { name: 'Den TV' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Share on Den TV' })).toBeVisible()
   await expect(tv.getByText('Home page')).toBeVisible({ timeout: 60000 })
   expect(Date.now() - stopped).toBeLessThan(15000)
 })
@@ -218,7 +222,7 @@ test('a TV switched off mid-share ends it and says why; sharing again opens on t
   await expect(page.getByRole('alert')).toContainText('the other screen in the room took over')
   await expect.poll(() => lease.hasActive('den-tv')).toBe(false)
   // The device stays on offer with its TV off.
-  await page.getByRole('button', { name: 'Den TV' }).click()
+  await page.getByRole('button', { name: 'Share on Den TV' }).click()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
   expect(new URL(opened[1].url()).pathname).toBe('/den-monitor')
   await expect.poll(async () => (await picture(opened[1]))?.w, { timeout: 15000 }).toBeGreaterThan(0)

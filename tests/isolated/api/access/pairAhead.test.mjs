@@ -217,7 +217,7 @@ it('binds the piano grant to a current station cookie before enforcement', async
     store: { load: () => ({ sequence: 0, checkpoint: null }) }, studyDay: () => '2026-12-27',
   });
   app.use('/piano', createPianoRouter({ pianoContainer: {}, producerRecords: {}, idFactory: () => 'id',
-    pairedPractice, pianoStation: pianoStationResolver({ pagesScreen: ahead.pagesScreen, sharedScreen: sharedScreenPolicy }) }));
+    pairedPractice, pianoStation: pianoStationResolver(ahead.pagesScreen, sharedScreenPolicy.sharedScreenAreas) }));
   const get = more => request(app).get('/piano/paired-practice').set({ ...headers, 'X-Piano-Instance': 'page',
     'X-Piano-Generation': grant.generation, 'X-Piano-Session': grant.sessionId, ...more });
   expect((await get().expect(200)).body).toMatchObject({ checkpoint: null, sequence: 0 });

@@ -16,6 +16,7 @@ import { policyForHttp } from './routerPolicies.mjs';
 
 const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist|feed|triage)(?:\/|$)/;
 const machineIntake = /^\/api\/v1\/journalist\/(?:webhook|voice|memo|text)(?:\/|$)/;
+const schoolTeacher = action => action === 'school.teacher.read' || action === 'school.teacher.write';
 const shared = /^\/api\/v1\/(?:home|home-dashboard|home-automation|screens|camera|piano)(?:\/|$)/;
 
 export const publicPlatform = policy => policy?.owner === 'platform' && policy.proof.includes('open');
@@ -24,7 +25,7 @@ export const publicPlatform = policy => policy?.owner === 'platform' && policy.p
 // determine the authority of a second mount with a different policy.
 export function inheritHttp({ runtime, primary, enforce }, opaque) {
   const layers = new Map();
-  const nativeLayers = new Set();
+  const mandatoryLayers = new Set();
   const paths = [];
   const unresolved = [];
   const admission = Router();
@@ -60,7 +61,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       // Previously persisted grants must still decode. Keep the old action
       // descriptor available without any executable surface or default grant.
       if (!catalog.action(action)) catalog.registerAction(policy);
-      nativeLayers.add(layer);
+      mandatoryLayers.add(layer);
       addRule(layer, method, path, selector, policy, { nativeContract: true });
       return selector;
     }
@@ -118,7 +119,11 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // A family declaration alone is insufficient evidence for release.
     const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite
       || assetBinding || householdNfc || administration || stationActivity || stationEffect || mixed || staff;
-    if (!isPublic && ((!enforce && !catalogDiscovery && !nfcContract) || !layer || (policy.delegated && !hasDelegate))) return hold();
+    // The two historical Teacher routes now open the authenticated Instruct
+    // workspace. Its native reads and writes must keep the same account checks
+    // even when inherited HTTP enforcement is only observing other surfaces.
+    if (layer && schoolTeacher(action)) mandatoryLayers.add(layer);
+    if (!isPublic && ((!enforce && !catalogDiscovery && !nfcContract && !schoolTeacher(action)) || !layer || (policy.delegated && !hasDelegate))) return hold();
     if (!catalog.action(action)) catalog.registerAction(boundPerson ? { ...policy, relationship: 'subject' } : policy);
     const current = catalog.action(action);
     if (boundPerson && current.relationship !== 'subject') return hold();
@@ -264,7 +269,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
 
   function install() {
     for (const [layer, rules] of layers) {
-      if (!enforce && !nativeLayers.has(layer)) continue;
+      if (!enforce && !mandatoryLayers.has(layer)) continue;
       const dispatch = layer.handle;
       layer.handle = function scopedDispatch(req, res, next) {
         const rule = rules.get(req.method);
@@ -273,7 +278,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
         // route dispatcher has no handler for HEAD. Preserve that fallthrough
         // while still denying a supported method with no classified rule.
         if (!rules.has(req.method) && layer.route?._handlesMethod(req.method) === false) return invoke();
-        return !enforce && rule && !rule.nativeContract ? invoke() : authorize(rule, req, res, next, invoke);
+        return !enforce && rule && !rule.nativeContract && !schoolTeacher(rule.action) ? invoke() : authorize(rule, req, res, next, invoke);
       };
     }
     if (!enforce) return;
@@ -316,10 +321,9 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
   // Only an installed, non-conflicting rule for this exact mounted selector
   // can attest that the inherited dispatcher wraps the layer.
   function registeredBinding(layer, selector) {
-    if (!enforce) return null;
     const method = selector.operation.split(' ', 1)[0];
     const rule = layers.get(layer)?.get(method);
-    if (rule?.nativeContract || !rule?.keys.some(key => key.surfaceId === selector.surfaceId && key.operation === selector.operation)) return null;
+    if ((!enforce && !schoolTeacher(rule?.action)) || rule?.nativeContract || !rule?.keys.some(key => key.surfaceId === selector.surfaceId && key.operation === selector.operation)) return null;
     const entry = catalog.surface(selector);
     return entry?.action === rule.action && entry.kind === rule.policy.kind && entry.owner === rule.policy.owner
       && (entry.conditionalPolicy ?? null) === rule.conditionalPolicy ? entry : null;

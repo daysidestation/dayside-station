@@ -37,7 +37,8 @@ const FULL_SYLLABUS = {
   policy: { module_order: 'sequence' },
   passing: 80,
   term: 'fall-2026',
-  // The two fields this panel must never touch.
+  planner: { mode: 'native' },
+  futureOptions: { enabled: true },
   timingTemplate: { schema: 'school.timing-template/v1', defaultAnchorId: 'anchor-1', opensBeforeDays: 3 },
   schedule: { daysOfWeek: [1, 2, 3, 4, 5] },
   updatedAt: '2026-08-01T00:00:00Z',
@@ -90,6 +91,9 @@ describe('SyllabiPanel — the round-trip guarantee', () => {
     // survive a save untouched, byte for byte.
     expect(body.timingTemplate).toEqual(FULL_SYLLABUS.timingTemplate);
     expect(body.schedule).toEqual(FULL_SYLLABUS.schedule);
+    expect(body.planner).toEqual(FULL_SYLLABUS.planner);
+    expect(body.futureOptions).toEqual(FULL_SYLLABUS.futureOptions);
+    expect(body.syllabusId).toBe(id);
     // `policy` IS an edited field (not a round-tripped one — see the field
     // vocabulary), but this save never touched the policy selects, so it
     // must come back exactly as it was seeded from the original record. This

@@ -78,7 +78,7 @@ function Details({ entry, readAt }) {
 export function ActivityView({ snapshot, compact = false }) {
   const { status, lastContactAt } = snapshot;
   const readAt = useMemo(() => Date.now(), [snapshot]);
-  const activities = useFreshActivities(snapshot).filter(entry => !isScreenItself(entry) && !isPlayerOfAnother(entry));
+  const activities = useFreshActivities(snapshot).filter((entry, _at, all) => !isScreenItself(entry) && !isPlayerOfAnother(entry, all));
   const primary = activities.find(e => e.primary);
   const age = lastContactAt == null ? null : Math.max(0, Math.floor((Date.now() - lastContactAt) / 1000));
   const offline = status?.reachable === false;

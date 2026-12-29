@@ -29,7 +29,7 @@
  *   screens.load(deviceId, query) -> Promise<{ ok }>;  screens.stop(deviceId) -> Promise
  *   notify(username, { title, body }) -> Promise
  *   presentation(provider) -> { provider, logo, accent } for the scene, or null
- *   schedule(fn, ms) -> run fn once after ms (the composition's timer)
+ *   schedule(fn, ms) -> run fn once after ms and return a cancellation function
  *   streamPlayable(contentId) -> Promise<boolean>   (optional) can the PHONE play this stream? an embed cannot
  *   displayName(username) -> string|null   (optional) the sharer's name for the screen's "Shared from ..." note
  *   coverLoads(url) -> Promise<boolean>   (optional) whether a cover sent with a share is a picture that answers
@@ -692,7 +692,7 @@ export class PlaySharedMedia {
     if (playlist) this.#jobs.inPlaylist(job.id, playlist);
     this.#pruneSources();
     this.#sourceOf.set(job.id, found.source);
-    this.#logger.info?.('share.video.accepted', { jobId: job.id, provider: found.provider, sourceId: found.sourceId, target });
+    this.#logger.info?.('share.video.accepted', { jobId: job.id, provider: found.provider, sourceId: found.sourceId, target, startSeconds: job.startSeconds ?? null });
     // A playlist item never replaces its own playlist's other item: the playlist as a whole replaces others.
     if (target !== PHONE_TARGET && !playlist) { this.#supersedeOlder(job); this.#supersedeScreenPlaylists(job); }
     if (this.#fileIndex) void this.#reuseOrFetch(job, found.source);
@@ -770,7 +770,7 @@ export class PlaySharedMedia {
       // The one video, with a job of its own: a stored link that carried `list=PL…` must not become a playlist here.
       const again = this.#recognize(job.sourceUrl);
       const summary = again
-        ? this.#acceptOne({ url: job.sourceUrl, found: { ...again, playlistId: undefined }, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null, load: true, details: job.details, page: job.page })
+        ? this.#acceptOne({ url: job.sourceUrl, found: { ...again, playlistId: undefined, ...(job.startSeconds && { startSeconds: job.startSeconds }) }, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null, load: true, details: job.details, page: job.page })
         : this.accept({ url: job.sourceUrl, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null });
       this.#jobs.retriedAs(job.id, summary.jobId);
       this.#logger.info?.('share.video.retried', { jobId: job.id, newJobId: summary.jobId, target: next, reused: false });
@@ -1011,8 +1011,12 @@ export class PlaySharedMedia {
     const source = this.#sourceOf.get(job.id);
     if (typeof source?.site !== 'function' || !job.page) return this.#presentation(job.provider);
     // The name alone after a moment: a slow site never holds the video up.
-    const late = new Promise((done) => { this.#schedule(() => done(null), Math.max(0, SITE_WAIT_MS - (this.#clock() - job.createdAt))); });
-    const site = await Promise.race([this.#siteOf(job, source), late]);
+    const remaining = Math.max(0, SITE_WAIT_MS - (this.#clock() - job.createdAt));
+    let cancel;
+    const late = new Promise((done) => { cancel = this.#schedule(() => done(null), remaining); });
+    const site = await Promise.race([this.#siteOf(job, source), late]).finally(() => {
+      if (typeof cancel === 'function') cancel();
+    });
     let host = null;
     try { host = new URL(String(job.page).replace(/^url:(?=https?:)/i, '')).hostname.replace(/^www\./, ''); } catch { /* no name to show */ }
     const siteName = site?.name ?? host;

@@ -14,7 +14,7 @@ import { nfcContracts, meetingContracts, createNfcAssignmentDirectory } from './
 import { iamContracts, nativePilotContract } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
-const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/school', '__app_modules/wellness/health',
+const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/instruct', '__app_modules/learning/school', '__app_modules/wellness/health',
   '__capabilities/content-catalog', '__app_modules/household/agenda', '__capabilities/learning', '__app_modules/money/finance', '__capabilities/audio-mix', 'frontend', 'tools', '__app_modules/wellness/fitness', '__app_modules/media/media-library',
   '__app_modules/learning/piano', '__app_modules/games/chess', '__app_modules/money/economy', '__app_modules/household/home', '__app_modules/personal/life', '__capabilities/lifelog', '__app_modules/household/share',
   '__app_modules/games/arcade', '__app_modules/games/emulator', '__app_modules/games/party-games', '__app_modules/household/auto', '__app_modules/household/camera',

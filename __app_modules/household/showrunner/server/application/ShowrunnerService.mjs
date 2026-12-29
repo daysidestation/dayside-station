@@ -1,7 +1,7 @@
 import { BLACK, nextTrigger, parseShow } from '../domain/parseShow.mjs';
 import { observeItem, sameContent } from '../domain/itemEnd.mjs';
 import { RoomLane } from './RoomLane.mjs';
-import { failed, screenName } from './outcomes.mjs';
+import { cancelled, failed, screenName } from './outcomes.mjs';
 import { appIdOf } from './ScreenRoomGateway.mjs';
 
 const WATCH_MS = 1000;
@@ -48,6 +48,7 @@ export class ShowrunnerNotFound extends Error {
 export class ShowrunnerService {
   #store; #content; #gateways; #people; #deviceKnown; #clock; #scheduler; #publish; #logger;
   #state; #revision; #lanes = new Map(); #taps = new Map(); #watches = new Map(); #messages = new Map(); #plan = null; #stopWatching = null;
+  #presentation; #generation = 0;
   #late = new Map(); #lastPress = Promise.resolve();
 
   /**
@@ -55,15 +56,23 @@ export class ShowrunnerService {
    * @param {object} ports.store shows and state (YamlShowStore)
    * @param {object} ports.content ShowContent
    * @param {{ piano: object, screen: object }} ports.gateways by room kind
+   * @param {object} ports.presentation shared display ownership and queues
    * @param {(userId: string) => { id: string, name: string } | null} ports.people
    * @param {(message: { revision: number }) => void} ports.publish
    */
-  constructor({ store, content, gateways, people, deviceKnown, clock, scheduler, publish, logger }) {
+  constructor({ store, content, gateways, presentation, people, deviceKnown, clock, scheduler, publish, logger }) {
     this.#store = store; this.#content = content; this.#gateways = gateways; this.#people = people; this.#deviceKnown = deviceKnown;
     this.#clock = clock; this.#scheduler = scheduler; this.#publish = publish; this.#logger = logger;
+    this.#presentation = presentation;
     const saved = store.readState();
     this.#state = { ...emptyState(), ...(saved ?? {}), done: saved?.done ?? {}, onNow: saved?.onNow ?? {}, chosen: saved?.chosen ?? {} };
     this.#revision = Number.isInteger(saved?.revision) ? saved.revision : 0;
+    // Restore used rooms from the saved show before a second caller can take one.
+    // Preview alone has no onNow records and acquires nothing.
+    if (saved?.showId && Object.keys(this.#state.onNow).length) {
+      const plan = this.#parse(saved.showId, store.readShow(saved.showId), raw => content.known(raw), this.#state.chosen);
+      for (const id of Object.keys(this.#state.onNow)) if (plan.rooms[id]) this.#lane(plan.rooms[id]).restore();
+    }
   }
 
   start() {
@@ -84,59 +93,40 @@ export class ShowrunnerService {
     return { shows, openShowId: shows.some((show) => show.id === this.#state.showId) ? this.#state.showId : null };
   }
 
-  async open(showId, { restart = false } = {}) {
+  async open(showId, { restart = false, guard } = {}) {
     if (!this.#store.listShows().includes(showId)) throw new ShowrunnerNotFound('There is no such show.');
-    const changes = () => restart || this.#state.showId !== showId;
-    const before = changes() && this.#state.showId ? this.#plan ?? await this.#load({ limitMs: 0 }) : null;
-    if (changes()) {
-      const same = this.#state.showId === showId;
-      const rooms = before ? this.#roomsOf(before, this.#state.sceneId) : [], used = this.#usedRooms(before);
-      this.#begin(showId);
+    if (restart || this.#state.showId !== showId) {
+      this.#begin(showId, guard);
       this.#logger.info?.('showrunner.opened', { showId, restart });
       this.#changed({ save: true });
-      if (same) for (const room of rooms) { if (room.kind === 'piano') this.#gateways.piano.release(room); }
-      else this.#leave(used);
     }
     return this.live();
   }
 
-  /** The show is over: every screen it used is its own again. */
-  async end() {
+  /** The show is over: only screens this generation still owns are left. */
+  async end(guard) {
     if (this.#state.showId) {
-      const used = this.#usedRooms(this.#plan ?? await this.#load({ limitMs: 0 }));
       this.#logger.info?.('showrunner.ended', { showId: this.#state.showId });
-      this.#begin(null);
+      this.#begin(null, guard);
       this.#changed({ save: true });
-      this.#leave(used);
     }
     return this.live();
   }
 
-  #begin(showId) {
+  #begin(showId, guard) {
+    this.#generation++;
     for (const entry of this.#late.values()) entry.signal.cancelled = true;
     this.#late.clear();
-    for (const lane of this.#lanes.values()) lane.cancelAll();
+    const restart = showId === this.#state.showId;
+    for (const lane of this.#lanes.values()) {
+      if (restart && lane.owned && lane.room.kind === 'piano') this.#gateways.piano.release(lane.room);
+      lane.release({ leave: !restart, guard });
+    }
     this.#lanes.clear();
     this.#watches.clear();
     this.#messages.clear();
     this.#plan = null;
     this.#state = emptyState(showId);
-  }
-
-  #usedRooms(plan) {
-    const ids = new Set([...Object.keys(this.#state.onNow), ...this.#roomsOf(plan, this.#state.sceneId).map((room) => room.id)]);
-    return [...ids].map((id) => plan?.rooms[id]).filter(Boolean);
-  }
-
-  /** Behind the answer. A scene that starts in the room meanwhile takes its place. */
-  #leave(rooms) {
-    for (const room of rooms) {
-      void this.#ask(room.id, { key: 'leave', yields: true, task: this.#guarded(async (signal) => {
-        const outcome = await this.#gateways[room.kind].leave(room, { signal });
-        if (!outcome.ok && !signal.cancelled) this.#logger.warn?.('showrunner.room.not-left', { roomId: room.id, code: outcome.code });
-        return outcome;
-      }) });
-    }
   }
 
   async live() {
@@ -159,7 +149,10 @@ export class ShowrunnerService {
         next: nextTrigger(scene, (id) => Boolean(done[`${scene.id}/${id}`])),
       })),
       rooms: Object.fromEntries(Object.values(plan.rooms).map((room) => {
-        const status = this.#gateways[room.kind].status(room), now = onNow[room.id];
+        const available = this.#lanes.get(room.device)?.available ?? this.#presentation.available(room.device);
+        const status = available ? this.#gateways[room.kind].status(room)
+          : { online: false, message: 'This screen is in use.', volume: null, media: null };
+        const now = available && onNow[room.id];
         return [room.id, {
           label: room.label, kind: room.kind, online: status.online, message: this.#messages.get(room.id) ?? status.message, volume: status.volume,
           now: now ? { sceneId: now.scene, triggerId: now.trigger ?? null, kind: now.kind, title: now.title, since: now.since, status: now.status } : null,
@@ -171,35 +164,36 @@ export class ShowrunnerService {
   }
 
   /** `rooms`: where to run it instead of what the file says, from now on in this show. */
-  startScene({ sceneId, rooms = null, tapId, operatorId }) {
-    return this.#tap(tapId, { action: 'scene', sceneId, rooms, operatorId, limitMs: 0 }, async (before, until) => {
+  startScene({ sceneId, rooms = null, tapId, operatorId, guard }) {
+    return this.#tap(tapId, { guard, action: 'scene', sceneId, rooms, operatorId, limitMs: 0 }, async (before, until) => {
       const plan = rooms ? this.#planWith({ [sceneId]: rooms }) : before;
       const scene = this.#scene(plan, sceneId);
       if (scene.state === 'broken') return failed('BROKEN', plan.problems.find((p) => p.scene === scene.id && !p.trigger)?.message ?? 'This scene cannot be used.');
       const room = plan.rooms[scene.room] ?? null;
       // The show is in one scene: a start still on its way to another room is off.
       for (const lane of this.#lanes.values()) lane.cancelIf((key) => key.startsWith('scene:') && key !== `scene:${sceneId}`);
-      return this.#ask(room?.id ?? NO_ROOM, {
-        key: `scene:${sceneId}`, urgent: true, info: this.#info(tapId, sceneId),
+      return this.#ask(room, {
+        guard, key: `scene:${sceneId}`, urgent: true, info: this.#info(tapId, sceneId),
         task: this.#guarded(async (signal) => {
           this.#announce();
           const outcome = room ? await this.#gateways[room.kind].rest(room, { ...restIn(plan, scene, room), signal, until }) : { ok: true, status: 'on' };
           if (!outcome.ok || signal.cancelled) return outcome;
-          const left = this.#roomsOf(before, this.#state.sceneId).filter((entry) => !scene.rooms.includes(entry.id));
+          const left = this.#roomsOf(before, this.#state.sceneId)
+            .filter(entry => !scene.rooms.some(id => plan.rooms[id]?.device === entry.device));
           if (room) this.#putRest(plan, room, sceneId, scene.look);
           this.#state.sceneId = sceneId;
           if (rooms) { this.#state.chosen[sceneId] = rooms; this.#plan = plan; }
           this.#changed({ save: true });
-          for (const entry of left) this.#settle(plan, entry);
-          this.#restOthers(plan, scene);
+          for (const entry of left) this.#settle(plan, entry, guard);
+          this.#restOthers(plan, scene, guard);
           return outcome;
         }),
       });
     });
   }
 
-  fire({ sceneId, triggerId, tapId, operatorId }) {
-    return this.#tap(tapId, { action: 'trigger', sceneId, triggerId, operatorId }, async (plan, until) => {
+  fire({ sceneId, triggerId, tapId, operatorId, guard }) {
+    return this.#tap(tapId, { guard, action: 'trigger', sceneId, triggerId, operatorId }, async (plan, until) => {
       const scene = this.#scene(plan, sceneId);
       const trigger = scene.triggers.find((entry) => entry.id === triggerId);
       if (!trigger) throw new ShowrunnerNotFound('That is no longer in the show.');
@@ -207,8 +201,8 @@ export class ShowrunnerService {
       const notLive = () => (this.#state.sceneId === sceneId ? null : failed('NOT_LIVE', `Start “${scene.title}” first.`));
       if (notLive()) return notLive();
       const room = plan.rooms[scene.room];
-      return this.#ask(room.id, {
-        key: `${sceneId}/${triggerId}`, info: this.#info(tapId, sceneId, triggerId),
+      return this.#ask(room, {
+        guard, key: `${sceneId}/${triggerId}`, info: this.#info(tapId, sceneId, triggerId),
         task: this.#guarded(async (signal) => {
           // The show may have gone to another scene while this one waited.
           if (notLive()) return notLive();
@@ -216,24 +210,24 @@ export class ShowrunnerService {
           const outcome = await this.#gateways[room.kind].run(room, trigger, {
             operatorId, signal, until, show: facts(plan), picture: scene.picture, silent: silentIn(scene, room), under: scene.after ?? scene.look ?? room.rest,
           });
-          if (signal.cancelled) return outcome;
+          if (!await signal.authorized() || signal.cancelled) return cancelled();
           if (!outcome.ok) {
             if (outcome.late) this.#late.set(room.id, { room, scene, trigger, signal, since: this.#clock.now() });
             if (scene.type === 'board') this.#content.forgetBoard(scene.source);
             return outcome;
           }
-          this.#fired(room, scene, trigger, outcome.status);
-          if (trigger.kind === 'look') this.#restOthers(plan, scene);
+          this.#fired(room, scene, trigger, outcome.status, signal);
+          if (trigger.kind === 'look') this.#restOthers(plan, scene, guard);
           return outcome;
         }),
       });
     });
   }
 
-  control({ sceneId, action: asked, value, tapId, operatorId }) {
+  control({ sceneId, action: asked, value, tapId, operatorId, guard }) {
     // A show without a background of its own goes to the resting look instead.
     const action = asked === 'background' && !this.#plan?.show.background ? 'rest' : asked;
-    return this.#tap(tapId, { action, sceneId, value, operatorId, limitMs: 0, inTurn: PRESSES.includes(action) }, async (plan, until) => {
+    return this.#tap(tapId, { guard, action, sceneId, value, operatorId, limitMs: 0, inTurn: PRESSES.includes(action) }, async (plan, until) => {
       const scene = this.#scene(plan, sceneId);
       const room = plan.rooms[scene.room];
       if (!room) return failed('NO_ROOM', 'This scene has no screen.');
@@ -241,29 +235,32 @@ export class ShowrunnerService {
       if (CARDS[action]) {
         const card = CARDS[action](plan.show);
         if (!card.ref) return failed('NO_PICTURE', 'This show has no title card.');
-        return this.#ask(room.id, {
-          key: action, urgent: true,
+        return this.#ask(room, {
+          guard, key: action, urgent: true,
           task: this.#guarded(async (signal) => {
             const outcome = await gateway.card(room, { ...card, show: facts(plan) }, { signal, until, silent: silentIn(scene, room) });
             if (!outcome.ok || signal.cancelled) return outcome;
             this.#putNow(room, { scene: sceneId, trigger: null, kind: card.kind, title: card.title, status: 'on' });
             this.#changed({ save: true });
-            this.#follow(plan, scene, action, (other, options) => this.#gateways[other.kind].card(other, { ...card, show: facts(plan) }, options), (other) => {
+            this.#follow(plan, scene, guard, action, (other, options) => this.#gateways[other.kind].card(other, { ...card, show: facts(plan) }, options), (other) => {
               this.#putNow(other, { scene: sceneId, trigger: null, kind: card.kind, title: card.title, status: 'on' });
             });
             return outcome;
           }),
         });
       }
-      if (action !== 'rest') return this.#guarded(() => gateway.control(room, action, value))({ cancelled: false });
-      return this.#ask(room.id, {
-        key: 'rest', urgent: true,
+      if (action !== 'rest') return this.#lane(room).submit({
+        key: action, control: true, guard,
+        task: this.#guarded(signal => gateway.control(room, action, value, signal)),
+      }, room);
+      return this.#ask(room, {
+        guard, key: 'rest', urgent: true,
         task: this.#guarded(async (signal) => {
           const look = this.#lookAfter(plan, room);
           const outcome = await gateway.rest(room, { ...restIn(plan, scene, room), look, signal, until });
           if (!outcome.ok || signal.cancelled) return outcome;
           this.#rested(room, look);
-          this.#restOthers(plan, scene);
+          this.#restOthers(plan, scene, guard);
           return outcome;
         }),
       });
@@ -272,7 +269,7 @@ export class ShowrunnerService {
 
   /** One look at every room with an item on; run once a second. */
   async watch() {
-    this.#watchLate();
+    await this.#watchLate();
     for (const [roomId, now] of Object.entries(this.#state.onNow)) {
       if (now.kind === 'start') {
         if (!this.#plan) await this.#load({ limitMs: 0 });
@@ -287,10 +284,13 @@ export class ShowrunnerService {
         if (!room && !this.#plan) await this.#load({ limitMs: 0 });
         continue;
       }
-      const lane = this.#lane(roomId);
+      const lane = this.#lane(room);
+      if (!lane.owned) continue;
       // A film that is still starting goes in this room's place: no look on top of it.
       if (lane.busy || this.#late.has(roomId)) continue;
-      const { watch: seen, outcome } = observeItem(watch, this.#gateways[room.kind].observe(room), this.#clock.now());
+      const observed = this.#gateways[room.kind].observe(room);
+      if (observed.seenAt < Date.parse(now.since)) continue;
+      const { watch: seen, outcome } = observeItem(watch, observed, this.#clock.now());
       this.#watches.set(roomId, seen);
       if (seen.seen && now.status === 'sent') { now.status = 'on'; this.#changed({ save: true }); }
       if (!outcome) continue;
@@ -299,6 +299,7 @@ export class ShowrunnerService {
         // Somebody else is using the screen: leave it alone.
         delete this.#state.onNow[roomId];
         this.#watches.delete(roomId);
+        lane.release({ leave: false });
         this.#changed({ save: true });
       } else if (room.kind === 'piano') this.#rested(room); // the tablet goes back to its own card
       else this.#restAfterItem(room, now, seen);
@@ -308,8 +309,8 @@ export class ShowrunnerService {
   /** A game is on once the TV names it, and over once the TV no longer does: what lay under it is up then. */
   #watchGame(roomId, now) {
     const room = this.#plan?.rooms[roomId];
-    if (!room || !now.app || this.#lane(roomId).busy) return;
-    const app = this.#gateways[room.kind].app(room);
+    if (!room || !now.app || !this.#lane(room).owned || this.#lane(room).busy) return;
+    const app = this.#gateways[room.kind].app(room, Date.parse(now.since));
     if (app === undefined) return;
     if (app?.id === now.app) {
       this.#watches.set(roomId, { seen: true });
@@ -326,21 +327,23 @@ export class ShowrunnerService {
   }
 
   /** A film whose tap was answered before the TV was ready, and that came on after all. */
-  #watchLate() {
-    for (const [roomId, { room, scene, trigger, since }] of this.#late) {
+  async #watchLate() {
+    for (const [roomId, { room, scene, trigger, since, signal }] of this.#late) {
+      if (signal.cancelled || !this.#lane(room).owned) { this.#late.delete(roomId); continue; }
       if (this.#clock.now() - since > LATE_MS) { this.#late.delete(roomId); continue; }
       const screen = this.#gateways[room.kind].observe(room);
       if (!screen.online || screen.seenAt < since || screen.state !== 'playing' || !sameContent(screen.content, trigger.content)) continue;
+      if (!await signal.authorized() || signal.cancelled || this.#late.get(roomId)?.signal !== signal) continue;
       this.#late.delete(roomId);
       this.#logger.info?.('showrunner.item.late', { roomId, content: trigger.content });
-      this.#fired(room, scene, trigger, 'on');
+      this.#fired(room, scene, trigger, 'on', signal);
     }
   }
 
   #restAfterItem(room, now, watch) {
     this.#watches.set(room.id, { ...watch, over: true });
     let own = null;
-    this.#lane(room.id).submit({
+    this.#lane(room).submit({
       key: `end:${now.since}`, yields: true,
       task: this.#guarded(async (signal) => {
         own = signal;
@@ -352,7 +355,7 @@ export class ShowrunnerService {
         else this.#say(room, `“${now.title}” ended, but the resting look did not come up. Tap Stop to try again.`);
         return outcome;
       }),
-    }).then(() => {
+    }, room).then(() => {
       // A tap took its place. If that tap comes to nothing, the item is still over and the look is still due.
       if (own?.cancelled && this.#state.onNow[room.id] === now) this.#watches.set(room.id, { ...watch, since: null, sign: null });
     });
@@ -362,11 +365,13 @@ export class ShowrunnerService {
    * The other rooms of a scene do what the one with the sound has just done, behind the answer.
    * One that does not says so in its own message: the scene goes on.
    */
-  #follow(plan, scene, key, put, done) {
+  #follow(plan, scene, guard, key, put, done) {
+    const used = new Set([plan.rooms[scene.room]?.device]);
     for (const id of scene.rooms) {
       const room = plan.rooms[id];
-      if (!room || id === scene.room) continue;
-      void this.#ask(id, { key: `also:${scene.id}:${key}`, urgent: true, yields: true, task: this.#guarded(async (signal) => {
+      if (!room || used.has(room.device)) continue;
+      used.add(room.device);
+      void this.#ask(room, { guard, key: `also:${scene.id}:${key}`, urgent: true, yields: true, task: this.#guarded(async (signal) => {
         const outcome = await put(room, { signal, silent: true });
         if (signal.cancelled) return outcome;
         if (outcome.ok) { done(room); this.#changed({ save: true }); } else this.#say(room, outcome.reason);
@@ -375,8 +380,8 @@ export class ShowrunnerService {
     }
   }
 
-  #restOthers(plan, scene) {
-    this.#follow(plan, scene, 'rest', (room, options) => this.#gateways[room.kind].rest(room, { ...restIn(plan, scene, room), ...options }),
+  #restOthers(plan, scene, guard) {
+    this.#follow(plan, scene, guard, 'rest', (room, options) => this.#gateways[room.kind].rest(room, { ...restIn(plan, scene, room), ...options }),
       (room) => this.#putRest(plan, room, scene.id, scene.look));
   }
 
@@ -385,15 +390,17 @@ export class ShowrunnerService {
    * The sound is in the new scene's room now, so the look comes without its music. What somebody else has
    * put on there meanwhile stays.
    */
-  #settle(plan, room) {
-    void this.#ask(room.id, {
-      key: 'settle', urgent: true, yields: true,
+  #settle(plan, room, guard) {
+    if (!this.#lane(room).owned) return;
+    void this.#ask(room, {
+      guard, key: 'settle', urgent: true, yields: true,
       task: this.#guarded(async (signal) => {
         const now = this.#state.onNow[room.id];
         if (this.#gateways[room.kind].usedElsewhere?.(room, { content: now?.content, app: now?.app, looks: looksOf(plan, room) })) {
           this.#logger.info?.('showrunner.room.used-elsewhere', { roomId: room.id });
           delete this.#state.onNow[room.id];
           this.#watches.delete(room.id);
+          this.#lane(room).release({ leave: false });
           this.#changed({ save: true });
           return { ok: true, status: 'on' };
         }
@@ -414,14 +421,17 @@ export class ShowrunnerService {
   }
 
   /** Every command somebody asks for. A film still on its way from an earlier tap is off. */
-  #ask(roomId, command) {
-    const late = this.#late.get(roomId);
-    if (late) { late.signal.cancelled = true; this.#late.delete(roomId); }
-    return this.#lane(roomId).submit(command);
+  #ask(room, command) {
+    for (const [id, late] of this.#late) if (late.room.device === room?.device) {
+      late.signal.cancelled = true;
+      this.#late.delete(id);
+    }
+    // This also covers rejected authority reads in detached follow/settle work.
+    return this.#guarded(() => this.#lane(room).submit(command, room))();
   }
 
   /** A trigger's screen has taken it. */
-  #fired(room, scene, trigger, status) {
+  #fired(room, scene, trigger, status, signal) {
     const ends = trigger.kind === 'play';
     this.#putNow(room, {
       scene: scene.id, trigger: trigger.id, kind: trigger.kind, title: ['announce', 'applause', 'background'].includes(trigger.kind)
@@ -429,7 +439,7 @@ export class ShowrunnerService {
       status, ...(ends ? { content: trigger.content } : {}), ...(trigger.kind === 'start' ? { app: appIdOf(trigger.content) } : {}),
     });
     // What goes up when this closes waits on the TV from now on.
-    if (room.kind === 'screen' && (ends || trigger.kind === 'start')) {
+    if (!signal.cancelled && room.kind === 'screen' && (ends || trigger.kind === 'start')) {
       Promise.resolve(this.#gateways.screen.layUnder(room, this.#lookAfter({ scenes: [scene] }, room)))
         .catch((error) => this.#logger.warn?.('showrunner.screen.not-laid-under', { roomId: room.id, error: error.message }));
     }
@@ -455,6 +465,12 @@ export class ShowrunnerService {
   }
 
   #putNow(room, now) {
+    // Aliases of this surface cannot keep independent return-to-rest watches.
+    for (const id of Object.keys(this.#state.onNow)) {
+      if (id === room.id || this.#plan?.rooms[id]?.device !== room.device) continue;
+      delete this.#state.onNow[id];
+      this.#watches.delete(id);
+    }
     this.#state.onNow[room.id] = { ...now, since: this.#iso() };
     this.#watches.delete(room.id);
     this.#messages.delete(room.id);
@@ -470,6 +486,7 @@ export class ShowrunnerService {
   #tap(tapId, facts, run) {
     let answer = this.#taps.get(tapId);
     if (!answer) {
+      facts.generation = this.#generation;
       answer = facts.inTurn ? this.#inTurn(() => this.#runTap(tapId, facts, run)) : this.#runTap(tapId, facts, run);
       this.#taps.set(tapId, answer);
       // Nothing was started: the same tap may be asked again.
@@ -486,9 +503,11 @@ export class ShowrunnerService {
     return turn;
   }
 
-  async #runTap(tapId, { limitMs, inTurn: _inTurn, ...facts }, run) {
+  async #runTap(tapId, { generation, guard, limitMs, inTurn: _inTurn, ...facts }, run) {
     const askedAt = this.#clock.now();
     const plan = await this.#load({ limitMs });
+    if (guard && !await guard.authorized()) return cancelled();
+    if (generation !== this.#generation || (guard && !guard.current())) return cancelled();
     const outcome = plan ? await run(plan, askedAt + ANSWER_MS) : failed('NO_SHOW', 'No show is open. Open it again.');
     this.#logger.info?.('showrunner.tap', {
       tapId, ...facts, showId: this.#state.showId, status: outcome.status, code: outcome.code ?? null, tookMs: this.#clock.now() - askedAt,
@@ -522,7 +541,18 @@ export class ShowrunnerService {
     if (file?.error) {
       return { show: { id, title: id, date: null, titleCard: null, background: null }, rooms: {}, scenes: [], problems: [{ scene: null, trigger: null, message: 'The show file could not be read. Check its layout.' }] };
     }
-    return parseShow(file?.raw, { id, people: this.#people, deviceKnown: this.#deviceKnown, resolved: resolve(file?.raw), chosen });
+    const devices = new Map();
+    const deviceKnown = alias => {
+      const device = this.#presentation.resolve(alias);
+      devices.set(alias, device);
+      return Boolean(device && this.#deviceKnown(device));
+    };
+    const plan = parseShow(file?.raw, { id, people: this.#people, deviceKnown, resolved: resolve(file?.raw), chosen });
+    for (const room of Object.values(plan.rooms)) {
+      room.alias = room.device;
+      room.device = devices.get(room.alias);
+    }
+    return plan;
   }
 
   /** The open show with other rooms for a scene, which nobody has started there yet. */
@@ -538,9 +568,12 @@ export class ShowrunnerService {
 
   #roomsOf(plan, sceneId) { return (plan?.scenes.find((scene) => scene.id === sceneId)?.rooms ?? []).map((id) => plan.rooms[id]).filter(Boolean); }
 
-  #lane(roomId) {
-    if (!this.#lanes.has(roomId)) this.#lanes.set(roomId, new RoomLane({ clock: this.#clock }));
-    return this.#lanes.get(roomId);
+  #lane(room) {
+    const device = room?.device ?? NO_ROOM;
+    if (!this.#lanes.has(device)) this.#lanes.set(device, new RoomLane({
+      clock: this.#clock, presentation: this.#presentation, owner: this.#state.showId, room,
+    }));
+    return this.#lanes.get(device);
   }
 
   #info(tapId, sceneId, triggerId = null) { return { tapId, sceneId, triggerId, startedAt: this.#iso() }; }

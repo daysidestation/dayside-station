@@ -29,6 +29,7 @@ export class ActionCatalog {
   #contracts = null;
   #contractParents = new Map();
   #permissions = Object.freeze([]);
+  #rolePermissions = new Map();
   #openApi = null;
   #resolvers = new Map();
   #legacyKeys = null;
@@ -130,6 +131,20 @@ export class ActionCatalog {
 
   legacySurface(selector) { return this.#surfaces.get(this.#key(selector)) ?? null; }
   permissions() { return this.#permissions; }
+
+  // Some operations enforce IAM in the handler even without compiled dispatch.
+  // Include their reviewed metadata in role expansion without publishing an
+  // unmounted operation or replacing any compiled permission.
+  registerRolePermission(permission) {
+    if (!this.action(permission.id)) throw new ValidationError('Unknown role permission', { code: 'invalid_binding' });
+    this.#rolePermissions.set(permission.id, Object.freeze(permission));
+  }
+
+  rolePermissions() {
+    const permissions = this.permissions();
+    const extra = [...this.#rolePermissions.values()].filter(p => !permissions.some(row => row.id === p.id));
+    return extra.length ? [...permissions, ...extra] : permissions;
+  }
   openApi() { return this.#openApi; }
   contractOperation(selector) { return this.#contracts?.get(this.#key(selector)) ?? null; }
   contractVariants(selector) {
@@ -218,6 +233,7 @@ export function createFoundationActionCatalog() {
     { id: 'finance.provider.read', scope: 'household', ...browser },
     { id: 'finance.refresh', scope: 'household', ...browser },
     { id: 'grants.change', scope: 'household', authority: 'admin', ...browser },
+    { id: 'instruct.enter', scope: 'household', ...browser },
     { id: 'admin.enter', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.invite.manage', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.sessions.manage', scope: 'household', authority: 'admin', ...browser },
@@ -243,6 +259,7 @@ export function createFoundationActionCatalog() {
   // from their owner declaration by composition.
   for (const [surfaceId, action, operations] of [
     ['finance-household', 'finance.enter', ['/budget', '/finances']],
+    ['instruct', 'instruct.enter', []],
     ['personal-settings', 'access.sessions.self', []],
     ['admin', 'admin.enter', ['/admin/*']],
   ]) {

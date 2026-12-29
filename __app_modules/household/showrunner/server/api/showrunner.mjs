@@ -36,11 +36,19 @@ export function createShowrunnerRouter({ service, callerOf }) {
     if (!caller?.userId) return res.status(401).json({ error: 'Sign in to run a show.' });
     if (!caller.canRun) return res.status(403).json({ error: 'Only an admin can run a show.' });
     req.showOperator = caller.userId;
+    req.showGuard = caller.guard;
     return next();
   });
 
   const answer = (work) => asyncHandler(async (req, res) => {
-    try { return res.json(await work(req)); } catch (error) {
+    try {
+      const guard = req.showGuard;
+      const action = req.method === 'POST' ? 'showrunner.write' : 'showrunner.read';
+      if (guard && (!await guard.authorized(action) || !guard.current())) return res.sendStatus(403);
+      const result = await work(req);
+      if (guard && (!await guard.authorized(action) || !guard.current())) return res.sendStatus(403);
+      return res.json(result);
+    } catch (error) {
       if (error?.code === 'showrunner_not_found') return res.status(404).json({ error: error.message });
       throw error;
     }
@@ -53,17 +61,17 @@ export function createShowrunnerRouter({ service, callerOf }) {
   router.get('/', answer(() => service.list()));
   router.get('/live', answer(() => service.live()));
 
-  router.post('/open', express.json(), needs('showId'), answer((req) => service.open(req.body.showId, { restart: req.body.restart === true })));
-  router.post('/end', answer(() => service.end()));
+  router.post('/open', express.json(), needs('showId'), answer((req) => service.open(req.body.showId, { restart: req.body.restart === true, guard: req.showGuard })));
+  router.post('/end', answer((req) => service.end(req.showGuard)));
   router.post('/scene', express.json(), needs('sceneId', 'tapId'), (req, res, next) => {
     const { rooms } = req.body;
     const good = rooms === undefined || (Array.isArray(rooms) && rooms.length > 0 && rooms.length <= 20 && rooms.every(isId));
     return good ? next() : bad(res, 'rooms must name at least one room.');
   }, answer((req) => service.startScene({
-    sceneId: req.body.sceneId, ...(req.body.rooms ? { rooms: [...new Set(req.body.rooms)] } : {}), tapId: req.body.tapId, operatorId: req.showOperator,
+    sceneId: req.body.sceneId, ...(req.body.rooms ? { rooms: [...new Set(req.body.rooms)] } : {}), tapId: req.body.tapId, operatorId: req.showOperator, guard: req.showGuard,
   })));
   router.post('/trigger', express.json(), needs('sceneId', 'triggerId', 'tapId'), answer((req) => service.fire({
-    sceneId: req.body.sceneId, triggerId: req.body.triggerId, tapId: req.body.tapId, operatorId: req.showOperator,
+    sceneId: req.body.sceneId, triggerId: req.body.triggerId, tapId: req.body.tapId, operatorId: req.showOperator, guard: req.showGuard,
   })));
   router.post('/control', express.json(), needs('sceneId', 'action', 'tapId'), (req, res, next) => {
     const { action, value } = req.body;
@@ -71,7 +79,7 @@ export function createShowrunnerRouter({ service, callerOf }) {
     if (action === 'volume' && !(Number.isFinite(value) && value >= 0 && value <= 100)) return bad(res, 'value must be 0 to 100.');
     return next();
   }, answer((req) => service.control({
-    sceneId: req.body.sceneId, action: req.body.action, tapId: req.body.tapId, operatorId: req.showOperator,
+    sceneId: req.body.sceneId, action: req.body.action, tapId: req.body.tapId, operatorId: req.showOperator, guard: req.showGuard,
     ...(req.body.action === 'volume' ? { value: Math.round(req.body.value) } : {}),
   })));
   return router;

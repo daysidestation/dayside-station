@@ -1,3 +1,4 @@
+import { createSchoolReads } from './schoolReads.mjs';
 import { createGuidedLessonRuntime } from './guidedLesson.mjs';
 import { StartCatalogMediaLesson } from '../application/usecases/StartCatalogMediaLesson.mjs';
 /** Existing school lifecycle runtime assembly; preserves construction order. */
@@ -706,7 +707,7 @@ try {
   // lifecycle-gated: the teachers read works on any install.
   const { GetTeachers } = await import("../application/usecases/GetTeachers.mjs");
   const getTeachers = new GetTeachers({
-    teachers: () => (configService.getHouseholdAppConfig(null, 'school') || {}).teachers,
+    teachers: () => (configService.getHouseholdAppConfig(householdId, 'school') || {}).teachers,
     roster: () => userService.getHouseholdRoster(householdId) ?? [],
     logger: rootLogger.child({ module: 'school-teachers' }),
   });
@@ -910,7 +911,7 @@ try {
       },
     });
   }
-  v1Routers.school = createSchoolRouter(createSchoolApiServices({
+  const schoolApi = createSchoolApiServices({
     writeObserver: dayReadWriteObserver,
     resolveSupervisionLearner:async req=>{
       const sessionId=req.params.sessionId,quizLearner=schoolService.sessionLearner?.(sessionId);if(quizLearner)return quizLearner;
@@ -1117,6 +1118,7 @@ try {
     getTranscript,
     renderTranscriptPdf: createTranscriptPdfRenderer(),
     renderSyllabusPdf: createSyllabusPdfRenderer(),
+    courseSessions: dependencies.schoolLifecycle.stores?.sessions ?? null,
     curriculumForSyllabus: dependencies.schoolLifecycle.stores?.curriculum ?? null,
     // Frozen-record reads work off `schoolDatastore` alone (no lifecycle
     // stores needed), so this is wired unconditionally.
@@ -1129,7 +1131,14 @@ try {
     reviewQueue: dependencies.schoolLifecycle.stores?.reviewQueue ?? null,
     academicPeriods: schoolAcademicPeriods,
     logger: rootLogger.child({ module: 'school-api' })
-  }));
+  });
+  v1Routers.school = createSchoolRouter(schoolApi);
+  const schoolReads = createSchoolReads({
+    sessions: dependencies.schoolLifecycle.stores?.sessions,
+    householdId, configService, schoolLearnerDirectory, getTeacherToday, getTeachers,
+    guidedLessonService: guidedLesson.guidedLessonService, exchange: guidedLesson.exchange,
+    schoolRecordsQuery: schoolApi.schoolRecordsQuery, schoolCurriculumQuery: schoolApi.schoolCurriculumQuery,
+  });
 
   const { LanguageAudioResource } = await import("../application/LanguageAudioResource.mjs");
   const { FilesystemLanguageAudioRepository } = await import("../adapters/media/FilesystemLanguageAudioRepository.mjs");
@@ -1265,5 +1274,5 @@ try {
   if (dependencies.schoolLifecycle.selfServiceRouter) {
     v1Routers.school.use('/self-service', dependencies.schoolLifecycle.selfServiceRouter);
   }
-  return { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook, worksheetPlatforms };
+  return { schoolReads, schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook, worksheetPlatforms };
 }

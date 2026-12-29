@@ -302,7 +302,7 @@ export class SheetMusicAdminService {
    * overwriting. `filename` is optional: absent, one is suggested from the header.
    * @returns {Promise<{ id: string, title: string|null, composer: string|null, filename: string }>}
    */
-  async upload({ buffer, originalName, folder, filename } = {}) {
+  async upload({ buffer, originalName, folder, filename } = {}, authorizeWrite) {
     const reject = (code, message = `Upload refused: ${code}`) => {
       this.#logger?.warn?.('piano.sheetmusic.upload-rejected', { code, folder: logValue(folder), originalName: logValue(originalName) });
       return codedError(code, message);
@@ -351,6 +351,7 @@ export class SheetMusicAdminService {
     if (collision) throw reject(collision.code);
 
     const id = `files:docs/sheet-music/${folder}/${name}`;
+    await authorizeWrite?.();
     try {
       await this.#writeScoreExclusive(id, buffer);
     } catch (error) {
@@ -405,6 +406,12 @@ export class SheetMusicAdminService {
   async uploadFolders() {
     if (typeof this.#collectionRefs !== 'function') return [];
     return allowedUploadFolders(await this.#collectionRefs());
+  }
+
+  // The lesson picker needs titles and stable ids only. Do not read any
+  // learner, practice, cover or Learn file for this scoped operation.
+  async scoreFiles() {
+    return (await this.#listScores()).map(({ id, file }) => ({ id, title: titleFromFile(file) }));
   }
 
   async library() {

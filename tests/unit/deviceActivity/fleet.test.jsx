@@ -294,3 +294,12 @@ it('lists a slideshow by its name and photo, not also the file its player has up
   const view = render(<ActivityView snapshot={{...readSnapshot(show),status:{},lastContactAt:Date.now()}}/>);
   expect(view.container.textContent).toBe('Summer · Photo 3 of 40');
 });
+
+it('lists an open document once, and still the sound of one that is read aloud',()=>{
+  const {snapshot:open} = cases.find(c=>c.name.startsWith('every viewer describes a magazine'));
+  const text = activities => render(<ActivityView snapshot={{...readSnapshot({...open,activities}),status:{},lastContactAt:Date.now()}}/>).container.textContent;
+  expect(text(open.activities)).toBe('August 2010 · Pages 90–91 of 128 · KazirangaUp next · Lost Giants');
+  const [doc,player] = open.activities;
+  const sound = {...player,payload:{...player.payload,currentItem:{...player.payload.currentItem,duration:600}}};
+  expect(text([doc,sound])).toContain('August 2010 · paused');
+});

@@ -51,3 +51,38 @@ it('lets HEAD skip earlier unsupported command layers but refuses a supported un
   expect(read).toHaveBeenCalledTimes(2);
   expect(unclassified).not.toHaveBeenCalled();
 });
+
+it.each([true, false])('protects the exact School teacher dispatch even with enforcement %s', async enforce => {
+  const app = express();
+  let current = true;
+  let allowed = true;
+  const command = vi.fn((_req, res) => res.sendStatus(204));
+  const runAuthorized = vi.fn(async ({ action, revalidate }, invoke) => {
+    expect(action).toBe('school.teacher.write');
+    expect(revalidate()).toBe(true);
+    if (!allowed) throw Object.assign(new Error('denied'), { code: 'forbidden' });
+    return invoke();
+  });
+  const runtime = { catalog: createFoundationActionCatalog(), sessionStore: { resolve: () => current },
+    routes: { enabledFor: () => true, isCurrent: () => true }, accessService: { runAuthorized } };
+  const inherited = inheritHttp({ runtime, primary: 'home', enforce }, []);
+  const path = '/api/v1/school/attempts/regrade';
+  app.use(express.json(), (req, _res, next) => {
+    req.householdId = 'home';
+    if (req.get('X-Fixture')) req.authIdentity = { householdId: 'home', actor: { kind: 'account', id: 'a' }, session: { id: 's' } };
+    next();
+  });
+  app.post(path, command);
+  inherited.classify('POST', path, app.router.stack.at(-1), false);
+  inherited.install();
+  const write = () => request(app).post(path).set('X-Fixture', '1').send({ regradedBy: 'teacher' });
+  await request(app).post(path).send({ regradedBy: 'teacher' }).expect(401);
+  current = false;
+  await write().expect(403);
+  current = true;
+  allowed = false;
+  await write().expect(403);
+  allowed = true;
+  await write().expect(204);
+  expect(command).toHaveBeenCalledOnce();
+});

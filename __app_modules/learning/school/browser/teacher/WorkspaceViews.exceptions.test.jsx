@@ -1,5 +1,7 @@
+import { BrowserRouter } from 'react-router-dom';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render as renderView, screen, fireEvent, waitFor, within } from '@testing-library/react';
+const render = ui => renderView(ui, { wrapper: BrowserRouter });
 import { OperationsView, CurriculumView, LearnerOperationsView } from "./WorkspaceViews.jsx";
 
 vi.mock("../schoolApi.js", () => ({

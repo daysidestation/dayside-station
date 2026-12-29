@@ -76,8 +76,8 @@ RUN set -eu; \
     controller=__app_modules/wellness/fitness/services/fitness-controller; \
     shipped="$(printf '%s\n' "$controller/simulation.mjs" "$controller/src/receiverControl.mjs" "$controller/src/receiverSocket.mjs" "$controller/src/recordingSampleProjection.mjs")"; \
     for file in $shipped; do node --check "$file"; done; \
-    bookmark=__app_modules/household/share/chromium/share/bookmarklet.js; \
-    test "$(find __app_modules/household/share/chromium ! -type d)" = "$bookmark" || { echo "Unexpected share extension files"; exit 1; }; \
+    dispatch=__app_modules/household/share/chromium; \
+    test "$(find "$dispatch" ! -type d | sort)" = "$(printf '%s\n' "$dispatch/share/bookmarklet.js" "$dispatch/share/known-sites.js")" || { echo "Unexpected share extension files"; exit 1; }; \
     for owner in __app_modules/*/* __capabilities/*; do \
       if test -e "$owner/services"; then \
         test "$(find "$owner/services" ! -type d | sort)" = "$shipped" || { echo "Unexpected service in $owner"; exit 1; }; \

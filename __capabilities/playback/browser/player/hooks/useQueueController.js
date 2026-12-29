@@ -341,7 +341,8 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
         // A single shared video (a play, or a play-now mounted as a queue): not resolved here. Its intro holds
         // the play request until the fetch has something to play, and SinglePlayer asks /play then (resolving
         // it now would only pick a stream).
-        newQueue = [{ ...sourceObj, ...itemOverrides, guid: guid() }];
+        // It starts where the load says (the page it was shared from had got that far), as on a running Player.
+        newQueue = withLoadStart([{ ...sourceObj, ...itemOverrides, guid: guid() }], 0, loadStartOf(sourceObj));
       } else if ((play && typeof play === 'object') || (queue && typeof queue === 'object')) {
         if (contentRef) {
           // startItem: a hand-off names the item it was on; the list starts there.

@@ -1,7 +1,7 @@
 import { sameContent } from '../domain/itemEnd.mjs';
 import { cancelled, commandFailure, failed, on, sent } from './outcomes.mjs';
 import { BLACK } from '../domain/parseShow.mjs';
-import { waitFor } from './waits.mjs';
+import { mayDispatch, waitFor } from './waits.mjs';
 
 const HOLD_MINUTES = 180;
 const HOLD_LIMIT_MS = 5000;
@@ -44,19 +44,21 @@ export class PianoStageGateway {
 
   /** Leaving the room: the resting card, then the tablet's screen is its own again. */
   async settle(room, show = {}) {
+    if (!await mayDispatch(show.signal) || show.signal?.cancelled) return cancelled();
     try {
       return this.#answer(room, await this.#sendStage(room.device, restParams(show), this.#newId()));
     } finally {
-      this.release(room);
+      if (await mayDispatch(show.signal) && !show.signal?.cancelled) this.release(room);
     }
   }
 
   /** The show is over: the tablet goes back to its own menu. */
-  async leave(room) {
+  async leave(room, { signal } = {}) {
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
     try {
       return this.#answer(room, await this.#sendStage(room.device, { action: 'end' }, this.#newId()));
     } finally {
-      this.release(room);
+      if (await mayDispatch(signal) && !signal?.cancelled) this.release(room);
     }
   }
 
@@ -89,7 +91,8 @@ export class PianoStageGateway {
     return signal?.cancelled ? cancelled() : sent();
   }
 
-  async control(room, action) {
+  async control(room, action, _value, signal) {
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
     if (action !== 'pause' && action !== 'play') return failed('UNSUPPORTED', 'The piano does not have that control.');
     return this.#answer(room, await this.#sessions.transport(room.device, { action, commandId: this.#newId() }));
   }
@@ -115,10 +118,11 @@ export class PianoStageGateway {
   }
 
   async #stage(room, params, signal) {
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
     await this.#holdScreen(room);
     // A tablet that was dark needs a moment. If it is still not heard from, the command goes anyway and its answer decides.
     await waitFor(this.#clock, () => this.#receivers.isFresh(room.device), RECEIVER_MS, signal);
-    if (signal?.cancelled) return cancelled();
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
     return this.#answer(room, await this.#sendStage(room.device, params, this.#newId()));
   }
 

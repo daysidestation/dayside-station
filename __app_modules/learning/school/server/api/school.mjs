@@ -11,6 +11,15 @@ import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mj
 import { mountTeacherReadingRoutes } from "./school.teacherReading.mjs";
 import { mountCardLadderRoutes } from "./school.cardLadder.mjs";
 
+// The native gate checks a selected teacher profile. Keep that metadata
+// distinct from the authenticated account, which only middleware can supply.
+function attribution({ authIdentity }) {
+  if (authIdentity?.session?.id && authIdentity.actor?.kind === 'account' && authIdentity.actor.id) {
+    return { verifiedActorId: authIdentity.actor.id };
+  }
+  return {};
+}
+
 export function createSchoolRouter({
   authorizeKioskAction = null,
   resolveSupervisionLearner = null,
@@ -1332,6 +1341,7 @@ export function createSchoolRouter({
       itemVerdicts: body.itemVerdicts,
       reason: body.reason,
       adjustedBy: body.adjustedBy,
+      ...attribution(req),
       baseSeq: body.baseSeq,
       apply: body.apply === true,
     }));
@@ -1344,6 +1354,7 @@ export function createSchoolRouter({
       adjustmentId: req.params.adjustmentId,
       reason: body.reason,
       retractedBy: body.retractedBy,
+      ...attribution(req),
       baseSeq: body.baseSeq,
       apply: body.apply === true,
     }));
@@ -1356,6 +1367,7 @@ export function createSchoolRouter({
       invalidationId: body.invalidationId,
       reason: body.reason,
       invalidatedBy: body.invalidatedBy,
+      ...attribution(req),
       baseSeq: body.baseSeq,
       apply: body.apply === true,
     }));
@@ -1380,7 +1392,7 @@ export function createSchoolRouter({
   router.post('/attempts/regrade', wrap(async (req, res) => {
     if (!regradeBankAttempts) throw new EntityNotFoundError('regrade', 'not configured');
     const { bankId, fromDay, toDay, reason, regradedBy = null, apply = false } = req.body || {};
-    res.json(await regradeBankAttempts.execute({ bankId, fromDay, toDay, reason, regradedBy, apply: apply === true }));
+    res.json(await regradeBankAttempts.execute({ bankId, fromDay, toDay, reason, regradedBy, ...attribution(req), apply: apply === true }));
   }));
 
   // Superseded freeze versions (admin advocacy #5): the preserved history,

@@ -32,7 +32,9 @@ import { createArtAdminService } from '../../__app_modules/media/art/server/comp
 import { createCanvasImageUseCase } from '../../__app_modules/media/art/server/composition/canvas-runtime.mjs';
 import { createArtScreenPresets } from '../../__app_modules/media/art/server/composition/screen-presets.mjs';
 import { createSchoolLearnerDirectory } from '../../__app_modules/learning/school/server/composition/learner-directory.mjs';
-import { isSchoolLifecycleEnabled } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
+import { restrictedInstructionSession } from '#api/middleware/restrictedInstructionSession.mjs';
+import { wireInstructRouter, designatedInstallation } from './5_composition/instruct.mjs';
+import { isSchoolLifecycleEnabled, isSchoolConfigured } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
 import { createSchoolLearnerWork } from '../../__app_modules/learning/school/server/composition/learner-work.mjs';
 import { getScreenOverrideService } from '#composition/modules/screenOverride.mjs';
 import { configureLifelogArchive } from "../../__app_modules/personal/lifelog/server/composition/archive.mjs";
@@ -477,7 +479,7 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { controlsOn, createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
-import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
+import { createDeviceCommands, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
@@ -629,7 +631,6 @@ import { YamlDayLogDatastore } from '#adapters/persistence/yaml/YamlDayLogDatast
 import { YamlConfigFileStore } from '#adapters/persistence/yaml/YamlConfigFileStore.mjs';
 import { YamlAdminConfigStore } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
-import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
 const __dirname = path.dirname(new URL(import.meta.url).pathname);
@@ -952,10 +953,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       return scope;
     },
   });
-  const stationLogger = rootLogger.child({ module: 'station-hardware' });
-  const stationOptions = { reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
-    hardware: deviceReports ? new StationHardwareService({ reports: deviceReports, logger: stationLogger }) : null,
-    recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: stationLogger };
+  const stationOptions = createStationOptions({ reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
+    recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) });
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
       leaseDays: deviceId => configService.getDeviceConfig?.(deviceId)?.offline_lease_days,
@@ -991,6 +990,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
   });
   app.use('/api/v1', markHttpMiddleware(resolveToken));
+  app.use('/api/v1', markHttpMiddleware(restrictedInstructionSession));
 
   const gateways = defaultGateways();
   const fromHome = req => arrivesFromHome(req, { gateways });
@@ -3283,7 +3283,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
   const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoMedallionLog } = await createPianoModule({
-    pianoStation: pianoStationResolver({ pagesScreen: pairAhead?.pagesScreen, sharedScreen: sharedScreenPolicy }),
+    pianoStation: pianoStationResolver(pairAhead?.pagesScreen, sharedScreenPolicy.sharedScreenAreas),
     practiceAuthority: {
       current: authority => screenGrants.current(authority),
       contactFor: deviceId => screenGrants.contactFor(deviceId),
@@ -3382,7 +3382,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     garagePublisher ??= ActivityPublisher(deviceLivenessService.activityService,{deviceId:garageDevice,slot:'garage-speaker'});
     garagePublisher.replace([],{speaker:{reachable}});
   };
-  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay, saveRecordedWorkout } = await createFitnessApiRuntime({ observeSpeaker, installedLibrary: starterLibrary?.installedLibrary ?? null, onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
+  const { fitnessInstruction, stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay, saveRecordedWorkout } = await createFitnessApiRuntime({ observeSpeaker, installedLibrary: starterLibrary?.installedLibrary ?? null, onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
   // Household market (spending side): bind the ports composed after the
   // economy — state gates, printers, users, the garage fingerprint reader —
   // then start its sweeps and feed polling. Inert while `market.mode` is off.
@@ -3877,6 +3877,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // and the TV. It plays nothing itself: every command goes through the device
   // services above. __docs/reference/household/showrunner.md
   // ==========================================================================
+  let presentation;
   try {
     const { createShowrunner } = await import("../../__app_modules/household/showrunner/server/composition/showrunner.mjs");
     const { DeviceScreenControlService } = await import('#apps/devices/services/DeviceScreenControlService.mjs');
@@ -3885,6 +3886,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     const showrunner = createShowrunner({
       directory: configService.getHouseholdPath('showrunner', householdId),
       householdId, userService, displayName: personDisplayName,
+      resolveTarget: canonicalActivityDevice, deviceScreens, scopedAuth: scopedAuthRuntime,
       deviceKnown: (id) => Boolean(deviceServices.deviceService.get(id)),
       contentCatalog: contentServices.contentCatalog, artService,
       sessions: sessionControlService, tracker: screenContentTracker, wakeAndLoad: wakeAndLoadService, fleet: deviceFleetService,
@@ -3900,6 +3902,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       scheduler: new NodeApplicationScheduler(), publish: (message) => eventBus.broadcast('showrunner', message),
       newId: () => crypto.randomUUID(), logger: showrunnerLogger,
     });
+    presentation = showrunner.presentation;
     v1Routers.showrunner = showrunner.router;
     server?.once?.('close', () => showrunner.stop());
   } catch (err) {
@@ -3963,7 +3966,29 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // one repository and one resolver.
   const books = createBooksModule({ configService, logger: rootLogger });
 
-  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, virtualReceiptPrinter: virtualHardware?.receiptPrinter ?? null, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
+  const { schoolReads, schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, virtualReceiptPrinter: virtualHardware?.receiptPrinter ?? null, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
+  // Like Showrunner above: a failure to wire Instruct is logged and the station
+  // starts without it. School, Piano and Fitness must not wait on it.
+  const instructRouter = wireInstructRouter(() => ({
+    displayName: learnerDisplayName, fitness: fitnessInstruction,
+    ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
+    presentation, screens: () => deviceServices.deviceService.listDevices(),
+    authorizePlayback: input => playbackPolicy().authorizePlayback(input),
+    contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,
+    pianoAttemptStore, sheetMusicAdminService, mediaBasePath,
+    schoolReads, learning, schoolLearningEvidence, schoolService, flashcardStudy, scopedAuth: scopedAuthRuntime,
+    eventBus, sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
+    programPath: configService.getHouseholdPath('instruct/library.json', householdId),
+    runPath: configService.getHouseholdPath('instruct/runs.json', householdId),
+    relationshipPath: configService.getHouseholdPath('instruct/relationships.json', householdId),
+    designatedEnabled: designatedInstallation({ configured: authConfig.iam?.households?.[householdId]?.instructDesignated,
+      rollout, liveEnforced, scopedAuth: scopedAuthRuntime }),
+    householdId, timezone: configService.getTimezone?.() || null, clock: installationClock.epoch,
+    schoolLearnerDirectory: isSchoolConfigured(schoolFullConfig) ? schoolLearnerDirectory : null,
+    completion: schoolLifecycle?.useCases?.getLearnerDayCompletion,
+    logger: rootLogger.child({ module: 'instruct' }),
+  }), rootLogger);
+  if (instructRouter) v1Routers.instruct = instructRouter;
   // A week of each learner's school work (books, lessons, printed pages, card
   // ladder, piano lessons, sentence ladder) for weekly review's TV cards. Null
   // when School is not wired.

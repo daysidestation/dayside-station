@@ -190,14 +190,16 @@ Connects to an Immich photo/video management server.
 
 ### audiobookshelf (source name: `abs`)
 
-Connects to an Audiobookshelf server. A single ABS instance can produce both playable and readable content — audiobooks return `audio` format, ebooks return `readable_flow` format. The adapter detects the media type and produces the appropriate format.
+Connects to an Audiobookshelf server. A single ABS instance can produce both playable and readable content — audiobooks return `audio` format, ebooks (EPUB, PDF, Kindle files) return `readable_flow` format. The adapter detects the media type and produces the appropriate format.
 
 - **Protocol**: Remote HTTP API
-- **Formats produced**: `audio` (audiobooks), `readable_flow` (ebooks/EPUB), `readable_paged` (PDFs)
+- **Formats produced**: `audio` (audiobooks), `readable_flow` (every ebook; `metadata.fileFormat` names the kind of file)
 - **Capabilities**: `playable`, `readable`, `listable`, `queueable`, `searchable`
 - **Multi-instance**: Yes
 - **Config**: host, API key
-- **Resume**: Audiobooks use seconds-based playhead. Ebooks use EPUB CFI (Canonical Fragment Identifiers). 90% = complete.
+- **Resume**: Audiobooks use seconds-based playhead. An ebook's place is a page number in the station's progress store and is never sent to Audiobookshelf. 90% = complete.
+- **Calibre**: a Calibre library is read through Audiobookshelf: add its folder there as a library. There is no Calibre adapter.
+- **Reader**: EPUB and PDF open in the reader. See [Ebooks](content-playback.md#ebooks).
 - **Container aliases**: `libraries`, `authors`, `series`, `narrators`
 - **Search**: matches a local index per library: every item's title, subtitle, author, series and narrator (minified item list fetched in pages of 1000, so the server keeps answering between pages) plus the library's author list. Built at boot (`prepareSearch`, ~14 s for ~31k items, ~28 MB), reused for 1 hour, an older index served while the next builds. Until the first build is done, the server's own `/api/libraries/:id/search` answers (books and authors in one request). An author with no picture borrows the cover of their first book in the index. The library list is cached for 10 minutes. Why: the server's search costs ~0.5 s per library for a new word and serves one request at a time (~0.9-1.3 s per everything search), and the older code downloaded each library's whole author list (~13 MB) per search (6 s, the `abs` budget, under load). Search rows carry no descriptions; the info view reads the full item by id.
 

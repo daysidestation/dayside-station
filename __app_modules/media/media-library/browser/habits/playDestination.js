@@ -17,6 +17,7 @@
 import { deviceKind } from "../cast/castCopy.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { isAppScreen } from "../fleet/appScreens.js";
+import { screenIdFor } from "../house/houseApi.js";
 
 /**
  * Can `device` play a `kind` item? A speaker plays sound only; a screen that
@@ -46,6 +47,17 @@ export function isAudioOnlyDevice(device) {
   if (device.type === 'browser' || String(device.id).startsWith('browser:')) return false;
   const k = deviceKind(device);
   return k === 'speaker' || k === 'phone';
+}
+
+/**
+ * Does `device` show pages? One that says what it takes and does not name reading does not. One that says nothing is
+ * offered, unless it is a browser: most are a tab of this app, which shows no documents, so a browser has to say so.
+ * @param {Map<string, object>|undefined} screens - the household's screen list by id (fleet `registry.byId`)
+ */
+export function readsDocuments(device, screens) {
+  const words = screens?.get?.(screenIdFor(device.id))?.capabilities;
+  if (!words) return !(device.type === 'browser' || String(device.id).startsWith('browser:'));
+  return words.reading?.length > 0;
 }
 
 /**

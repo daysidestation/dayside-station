@@ -49,6 +49,22 @@ export class SchoolRecordsQueryService {
     return [...byAssessment.values()];
   }
 
+  /** Reuse the learner-visible feedback policy, including the exclusion of synthetic holds. */
+  async learnerOversight(learnerId) {
+    const [feedback, history] = await Promise.all([
+      this.learnerReview(learnerId, 20),
+      this.assignmentsStore?.history?.(learnerId),
+    ]);
+    return {
+      learnerId,
+      feedback: feedback.map(({ gradedAt, gradedBy, note, verdict }) => ({ gradedAt, gradedBy, note, verdict })),
+      attestations: this.attestations({ learnerId }).map(({ at, attestedBy, reason }) => ({ at, attestedBy, reason })),
+      assignments: (history ?? []).map(({ recordedAt, assignedBy, courses }) => ({
+        at: recordedAt, by: assignedBy, count: courses?.length ?? 0,
+      })),
+    };
+  }
+
   async audit({ since = null, limit = 500 } = {}) {
     const rows = [];
     const push = (kind, at, payload) => {

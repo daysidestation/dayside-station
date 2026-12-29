@@ -144,16 +144,15 @@ export async function currentSharedScreen(req, operations) {
 }
 
 /** Resolve only verified station evidence. A LAN device header alone also
- * sets req.screen, so it can never establish authority here.
- * `sharedScreen` is the shared-screen policy, handed in by whoever mounts this. */
-export function pianoStationResolver({ pagesScreen = null, sharedScreen } = {}) {
-  if (pagesScreen && !sharedScreen) throw new Error('pianoStationResolver requires the shared-screen policy');
+ * sets req.screen, so it can never establish authority here. */
+export function pianoStationResolver(pagesScreen, sharedScreenAreas) {
+  if (pagesScreen && typeof sharedScreenAreas !== 'function') throw new Error('sharedScreenAreas is required');
   return async req => {
     const operation = req.method + ' /api/v1/piano' + req.route.path;
     const station = pagesScreen ? await pagesScreen(req)
       : await currentSharedScreen(req, [operation]) && req.screen;
     if (!station || station.householdId !== req.householdId ||
-        (pagesScreen && !sharedScreen.sharedScreenAreas(station.grants ?? []).some(area => area.id === 'piano' && area.act)) ||
+        (pagesScreen && !sharedScreenAreas(station.grants ?? []).some(area => area.id === 'piano' && area.act)) ||
         (req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + station.id)) return null;
     return { id: station.id, householdId: station.householdId };
   };

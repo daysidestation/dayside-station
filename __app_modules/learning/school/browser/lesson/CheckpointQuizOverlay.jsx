@@ -220,7 +220,6 @@ export default function CheckpointQuizOverlay({
   const entries = Array.isArray(checkpoint?.items) ? checkpoint.items : [];
   const total = entries.length;
   const item = renderableItem(entries[Math.min(itemIndex, Math.max(total - 1, 0))]);
-  const ItemComponent = item ? ITEM_COMPONENTS[item.type] : null;
   const dpadAnswerable = Boolean(item) && DPAD_ANSWERABLE.has(item.type);
 
   // The presented order. Re-derived per item and per WRONG answer, each time
@@ -507,8 +506,7 @@ export default function CheckpointQuizOverlay({
 
           {item ? (
             <>
-              <ItemComponent key={`${item.id}:${nonce}`} item={presented} onSubmit={submit} verdict={null} pending={submitting}
-                instruction="Select an answer, then select it again to confirm." confirmLabel="selected, confirm again" />
+              <CheckpointItem key={`${item.id}:${nonce}`} item={presented} onSubmit={submit} pending={submitting} />
               {['short_answer', 'cloze'].includes(item.type) && (
                 <p className="checkpoint-quiz__hint">Type your answer if you have a keyboard, or watch that part again.</p>
               )}
@@ -523,4 +521,12 @@ export default function CheckpointQuizOverlay({
       </SchoolActivityFrame>
     </div>
   );
+}
+
+// A live poll shares the pending choice and confirmation controls, without
+// mounting a TV gate or claiming the remote's global action handlers.
+export function CheckpointItem({ item, onSubmit, pending }) {
+  const Item = ITEM_COMPONENTS[item.type];
+  return <Item item={item} onSubmit={onSubmit} verdict={null} pending={pending}
+    instruction="Select an answer, then select it again to confirm." confirmLabel="selected, confirm again" />;
 }

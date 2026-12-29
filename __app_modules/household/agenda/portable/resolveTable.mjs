@@ -19,6 +19,7 @@
  * A rotation over people passes over a standing person who is away on a
  * date: the next person present takes the turn, and the one away misses it.
  */
+import { select } from '../../../../__capabilities/series-planning/portable/planner.mjs';
 import { personPresent, rowState, standingPeople } from './presence.mjs';
 import { DEFAULT_RECENT } from './agendaPolicy.mjs';
 
@@ -32,19 +33,6 @@ function cellFields(cell) {
 
 function hasInput(cell) {
   return Boolean(cell) && cell.input !== undefined;
-}
-
-/** No automatic value: hold the previous one (flagged) or leave the row off. */
-function pickValue({ rule, memory }) {
-  if (rule.when_empty === 'off') {
-    return { off: true };
-  }
-  return { input: memory.last, flags: ['not_picked'] };
-}
-
-function repeatValue({ row, memory }) {
-  const input = memory.carried ?? row.item?.input;
-  return { input, flags: [] };
 }
 
 function personTurn(rule, person) {
@@ -63,59 +51,23 @@ function rotationTurns(rule, people, date) {
   return people.map((person) => ({ input: personTurn(rule, person), here: personPresent(person, date) }));
 }
 
-/**
- * The entry after the one this row last played (the first when it has played
- * none), passing over anyone away that date; they miss the turn. With
- * everyone away the order goes on as usual.
- */
-function rotateValue({ rule, memory, people, date }) {
-  const turns = rotationTurns(rule, people, date);
-  if (!turns.length) {
-    return pickValue({ rule: { when_empty: 'hold' }, memory });
-  }
-  const index = turns.findIndex((turn) => turn.input === memory.last);
-  for (let step = 1; step <= turns.length; step += 1) {
-    const turn = turns[(index + step) % turns.length];
-    if (turn.here) {
-      return { input: turn.input, flags: [] };
-    }
-  }
-  return { input: turns[(index + 1) % turns.length].input, flags: [] };
-}
-
-/**
- * The item after the one this row last played, in the row's ordered sequence.
- * When the sequence runs out (or the last value is not in it), hold the last
- * value and flag the cell so the owner picks what comes next.
- */
-function nextValue({ sequence, memory }) {
-  if (memory.last === undefined) {
-    if (sequence.length) {
-      return { input: sequence[0], flags: [] };
-    }
-    return { input: undefined, flags: ['sequence_finished'] };
-  }
-  const index = sequence.indexOf(memory.last);
-  const hasFollowing = index >= 0 && index + 1 < sequence.length;
-  if (hasFollowing) {
-    return { input: sequence[index + 1], flags: [] };
-  }
-  return { input: memory.last, flags: ['sequence_finished'] };
-}
-
-/** What the row's rule puts in a cell the owner has not planned. Returns { input, flags } or { off: true }. */
-function ruleValue({ row, rowId, date, memory, people, sequences }) {
+// Agenda alone owns person templates, the all-away rotation policy,
+// held/played memory and the names of flags persisted in its journal.
+function ruleValue({ row, rowId, date, memory, people, sequences, cell }) {
   const rule = row.rule || { kind: 'repeat' };
-  if (rule.kind === 'repeat') {
-    return repeatValue({ row, memory });
-  }
-  if (rule.kind === 'rotate') {
-    return rotateValue({ rule, memory, people, date });
-  }
-  if (rule.kind === 'next') {
-    return nextValue({ sequence: sequences[rowId] || [], memory });
-  }
-  return pickValue({ rule, memory });
+  const kind = ['repeat', 'rotate', 'next'].includes(rule.kind) ? rule.kind : 'pick';
+  const turns = !hasInput(cell) && rule.kind === 'rotate' ? rotationTurns(rule, people, date) : [];
+  const inputs = rule.kind === 'rotate' ? turns.map(turn => turn.input)
+    : rule.kind === 'next' ? sequences[rowId] || [] : [row.item?.input];
+  const choice = select({
+    kind,
+    eligible: turns.some(turn => turn.here) ? turns.map(turn => turn.here) : undefined,
+    fallback: kind === 'pick' && rule.when_empty === 'off' ? 'omit' : 'hold',
+  }, inputs, memory, hasInput(cell) ? { input: cell.input, kind: cell.once ? 'once' : cell.carry ? 'carry' : 'planned' } : undefined);
+  if (choice.reason === 'omit') return { off: true };
+  const flags = ['unavailable', 'hold'].includes(choice.reason) ? ['not_picked']
+    : rule.kind === 'next' && ['missing', 'exhausted'].includes(choice.reason) ? ['sequence_finished'] : [];
+  return { input: choice.selection, flags, last: choice.cursor.last };
 }
 
 function buildItem(row, cell, input) {
@@ -141,11 +93,11 @@ function usedRecently({ row, memory, input }) {
 }
 
 /** The row played `input`: a `once` value shows but does not move the rule along. */
-function remember({ memory, input, once }) {
+function remember({ memory, input, last, once }) {
   memory.shown = input;
   memory.recent.unshift(input);
   if (!once) {
-    memory.last = input;
+    memory.last = last;
   }
 }
 
@@ -160,15 +112,8 @@ function resolveRow({ row, rowId, date, memory, people, sequences, unplayable })
     memory.carried = cell.input;
   }
 
-  let value;
-  let source = 'rule';
-  if (hasInput(cell)) {
-    value = { input: cell.input, flags: [] };
-    source = 'planned';
-  } else {
-    value = ruleValue({ row, rowId, date, memory, people, sequences });
-  }
-
+  const source = hasInput(cell) ? 'planned' : 'rule';
+  const value = ruleValue({ row, rowId, date, memory, people, sequences, cell });
   if (value.off) {
     return { rowId, state: 'off', item: { ...row.item }, source, flags: [] };
   }
@@ -187,7 +132,9 @@ function resolveRow({ row, rowId, date, memory, people, sequences, unplayable })
   }
   const item = buildItem(row, cell, value.input);
   if (state === 'on') {
-    remember({ memory, input: value.input, once: cell?.once });
+    // `once` holds the rule still whether or not the cell sets an input: the
+    // planner only knows a `once` override that carries one.
+    remember({ memory, input: value.input, last: value.last, once: cell?.once });
   }
   return { rowId, state, item, source, flags };
 }

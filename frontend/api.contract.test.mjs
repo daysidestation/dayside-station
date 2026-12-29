@@ -72,7 +72,11 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   const report = inspectBuiltBrowserSurfaces(builtManifest(), catalog);
   expect(report.opaque).toEqual([]);
   const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
-  expect(operations).toHaveLength(169);
+  expect(operations).toHaveLength(170);
+  expect(operations.find(row => row.operation === '/instruct')).toMatchObject({
+    operationId: 'browser.instruct', action: 'instruct.enter', access: 'protected', surfaceId: 'instruct',
+    browserEntry: { render: 'SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', proof: ['session'] },
+  });
   expect(operations.find(row => row.operation === '/admin/economy/gems')).toMatchObject({
     operationId: 'browser.admin.economy.gems', action: 'admin.enter', access: 'protected', surfaceId: 'admin',
     browserEntry: { render: 'EconomyGems', resourceType: 'app', scope: 'household', proof: ['session'] },
@@ -84,7 +88,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   expect(operations.map(row => row.operation).sort()).toEqual(report.mounted.map(row => row.operation).sort());
   expect(report.mounted.every(row => row.surfaceId !== 'unattributed-spa')).toBe(true);
   const rows = inventory({ mounted: report.mounted, registrations: catalog.inventory() }).rows;
-  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(169);
+  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(170);
 });
 
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}) {
@@ -129,7 +133,7 @@ it('mounts Showtime and Actions once with their own entry checks and session pro
 it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);
-  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(169);
+  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(170);
   expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
     expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
   ]);
@@ -235,7 +239,7 @@ it.for([
 
 it.for([
   ['substituted import', text => text.replace('../../modules/Auth/PhoneServiceAuth.jsx', '../../modules/Auth/SetupPage.jsx')],
-  ['shadowed binding', text => text.replace('{StationEntry}', '{StationEntry, PhoneServiceAuth}')],
+  ['shadowed binding', text => text.replace('StationEntry}', 'StationEntry, PhoneServiceAuth}')],
 ])('rejects a %s for the PhoneServiceAuth wrapper on /study', ([, edit]) => {
   const { routes, opaque } = suppliedInventory(generated, edit);
   const study = routes.find(route => route.path === '/study');
@@ -244,13 +248,19 @@ it.for([
 
 it.for([
   ['a different loader target', text => text.replace('../../Apps/AdminApp.jsx', '../../modules/Auth/SetupPage.jsx')],
-  ['a shadowed AdminApp', text => text.replace('{StationEntry}', '{StationEntry, AdminApp}')],
+  ['a shadowed AdminApp', text => text.replace('StationEntry}', 'StationEntry, AdminApp}')],
   ['a different lazy loader', text => text.replace(
     'import("../../Apps/AdminApp.jsx")', 'import("../../Apps/AdminApp.jsx").then(m => ({ default: m["Other"] }))')],
 ])('rejects %s for the nested Admin parent', ([, edit]) => {
   const { routes, opaque } = suppliedInventory(generated, edit);
   const parent = routes.find(route => route.path === '/admin/*');
   expect(opaque.length > 0 || parent?.render !== 'SetupCheck>AuthGate:admin:scopedOnly=false:legacy=default:AdminApp').toBe(true);
+});
+
+it('rejects a substituted Instruct loader at the shell registration', () => {
+  const { opaque } = suppliedInventory(shell, text => text.replace(
+    "import('./composition/instruct.jsx'));", "import('./modules/Auth/SetupPage.jsx'));"));
+  expect(opaque.length).toBeGreaterThan(0);
 });
 
 it('rejects actual source changes to scoped-only, legacy fallback and enclosing setup policy', () => {
@@ -294,4 +304,24 @@ it('rejects actual source changes to scoped-only, legacy fallback and enclosing 
       return text.replace(route, '').replace('</SetupCheck>', '</SetupCheck><Routes>' + route + '</Routes>');
     },
   ]) changed(edit, '/setup');
+});
+
+it('restricts Instruct to verified primary household administrators even when admin entry is delegated', async () => {
+  const identity = {
+    householdId: 'home', actor: { kind: 'account', id: 'adult' }, session: { id: 'sid' },
+    evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }],
+    membership: { householdId: 'home', accountId: 'adult', personId: 'person', active: true, ageClass: 'adult' },
+  };
+  const foundation = { policies: { read: () => ({ revision: 1 }) }, accessService: {
+    authorize: async () => ({ effect: 'allow', policyRevision: 1 }),
+  } };
+  const apps = async (roles, householdId = 'home', now = 1) => (await browserAccess({
+    ...identity, membership: { ...identity.membership, roles },
+  }, foundation, { householdId, now })).apps;
+  expect(await apps(['delegated'])).toContain('admin');
+  expect(await apps(['delegated'])).not.toContain('instruct');
+  expect(await apps(['admin'])).toContain('instruct');
+  expect(await apps(['owner'])).toContain('instruct');
+  expect(await apps(['owner'], 'other')).not.toContain('instruct');
+  expect(await apps(['admin'], 'home', 100)).not.toContain('instruct');
 });

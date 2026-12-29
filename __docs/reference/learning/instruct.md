@@ -1,0 +1,180 @@
+# Instruct
+
+Open `/instruct` with a verified adult household administrator or owner account.
+**Courses** opens first. Choose a learner to narrow the list and review work.
+**Needs review** counts the chosen learner's items; the queue it opens lists every
+learner. Each course row has a cover. A course without art shows the empty poster
+slot. People appear by their picture, or the house picture when they have none.
+**People** shows the selected learner’s week, feedback and instructor relationships.
+**Today** includes outstanding work and appointments. **Tools** opens the School
+workspace. Both `/school/teacher` and `/school/teacher-next` open inside the same
+shell, including bookmarked records, study days, return links and fragments.
+
+## Teach a lesson
+
+1. For a one-off exercise, open **Live**, enter instructions and choose **Prepare lesson**.
+   Take control, start, repeat or hold, then resume and finish. A local prompt has
+   no enrollment or calendar. No call is required.
+2. For recurring work, open **Courses → Library**. Create a lesson or an ordered
+   program. Give each activity a stable slot, choose its materials and decide what
+   advances it. Publish and adopt a revision to make it available for enrollment.
+3. In **Courses → Schedule**, choose that revision. Preview weekly meetings, specific
+   dates or on-demand steps. Check the time zone, daily rollover and first date.
+   Preview assumes successful participation and saves no progress. Enroll each learner
+   separately. A skipped date consumes no item. Moving a date keeps its original key.
+4. Open a released assignment in **Live**. First launch freezes the selected plan.
+   A delayed choice is a separate adjustment. Publishing or adopting a later revision
+   leaves existing enrollments pinned.
+5. Review missing results, substitutions or decisions in **Today**. A native result
+   belongs to its original learner, slot and step. A retry or late result can advance
+   that step once. **Finish** closes the session. It cannot establish mastery.
+
+### Edit in the Library
+
+The Library saves a draft against the revision it last saw. When a save reply is
+lost, or the item was saved from another tab, the next save reads the current copy.
+If that copy is this editor's own work, or still its starting point, the editor
+follows the new revision and carries on. Otherwise it says the lesson was changed
+elsewhere. **Keep my edits** saves over the newer copy. **Load the newer version**
+replaces the edits on screen. Leaving an editor with unsaved edits asks first, for a
+link, a tab, Back and closing the page.
+
+The preview compares a draft with the adopted revision: activities added, changed,
+moved and removed. A reordered lesson or activity counts as moved. A cue's Favorite
+mark is not published, so it never counts as a change. An unnamed activity is
+numbered within its own lesson in both the Library and the Schedule grid.
+
+| Activity | What to expect |
+| --- | --- |
+| School | Keep the pending answer while presenting a clip. Return to the same question or reader position. Use School tools for grading, regrades, attestations and frozen records. |
+| Piano | Choose a scale or a pinned MusicXML passage. Switch from demonstration back to practice before checking a learner’s take. Piano evaluates and stores the attempt. |
+| Fitness | Use sets, rest timers and manual counts or confirm a completed full video. A looping demonstration earns no workout credit. Pulse sharing requires consent. |
+| Presentation | Preview a cue privately. Use the overlay for a trimmed or looping clip. External screens accept whole clips at normal speed with original audio. A sent command can remain unconfirmed. Check the screen before continuing. |
+
+### Recover or transfer control
+
+Local takeover ends the previous direction lease immediately. Without renewal the
+lease expires within 30 seconds. To transfer eligible assigned work, hold the lesson,
+offer a handoff and accept it on the learner’s other authorized screen within a minute.
+Resume explicitly. After a disconnect, reopen the unfinished lesson, check the current
+step and take control again. Use **Reconnect** after automatic retries stop.
+
+A command the lesson refuses, because another screen is directing or the step moved
+on, changes nothing. The screen says so, stays connected and shows the latest step,
+and a call in progress continues. An unanswered command still retires the connection
+after 25 seconds. The server ties a call to its lesson connection, so that reconnect
+ends the call, as does a finished session, lost access or leaving the lesson.
+
+When the server closes the lesson on a screen, that screen cannot tell a direction
+taken over elsewhere from ended access. It says both are possible and offers
+**Reconnect**. A screen that is still authorized returns to the lesson.
+
+A designated instructor's **Start**, **Pause** or **Resume** stays on screen until the
+lesson answers. A refused tap says whether someone else is directing or the lesson
+changed first. A tap made while disconnected says nothing was sent. An observer of a
+School lesson sees "Watching only" above the slide controls.
+If **Check receipt** appears, use it to reconcile the native save. Leave unresolved
+work pending and inspect the native result before attempting another submission.
+
+## Configuration and access
+
+The installed household supplies School’s learner directory, provider services,
+catalog permissions, local time zone and scoped IAM sessions. Configure
+`instructionalAppointments` in School with stable participant and instructor IDs,
+day, time and title. An unavailable schedule differs from a configured empty list.
+Calendar names and selected profiles supply no authority.
+
+Keep restricted access disabled pending installation review. The household auth
+setting `iam.households.<householdId>.instructDesignated` defaults to closed.
+Opt-in also requires enforced and available scoped authorization, inherited route
+admission and enforced live access. Verify the [API contracts](../../runbooks/api-contract-playbook.md)
+and both HTTP and private stream isolation in an isolated installation first.
+
+- A designated instructor needs a unique, active adult account with only the
+  `instruct-only` role and no groups, explicit `instruct.enter` and
+  `instruct.assigned.read` grants and an active relationship for that participant,
+  discipline and run. Schedule, progress and live status are separately scoped.
+  A matching denial wins. Mixed-discipline runs are excluded. Grade eligibility
+  exposes no grade editor or submissions.
+- Restricted guidance covers start, pause and resume of assigned manual prompts
+  with separate authorization and local approval. A single-action approval expires
+  after use. The signed participant path needs an unambiguous adult account mapped
+  to the learner, explicit `instruct.participant.read` and, for interaction,
+  `instruct.participant.write`. Use **My assignments** in the corresponding native
+  app. Child accounts, anonymous guests and unbound shared screens cannot consent.
+- Calls require separate media read and write grants on both endpoints, an eligible
+  relationship and acceptance. Listening, watching and presenting have distinct
+  permissions. Camera, microphone and screen sharing each require an explicit action.
+  Canceling screen selection leaves voice and the lesson intact. An authorized guardian
+  can join the lesson or stop access from **People**. No new recording store is provided.
+  If a revoke or stop does not go through, **People** says the access is still active
+  and keeps the confirm step for another try.
+
+### Rollback
+
+Stop active calls, direction and presentation first. Revoke affected relationships
+in **People**, withdraw the corresponding IAM grants and turn off the household
+opt-in. Confirm existing and reconnecting clients lose access. For an authoring error,
+adopt a known good publication for new enrollments and review existing runs individually.
+For an application rollback, preserve the household’s Instruct library, runs, sessions,
+relationships and native stores together. Restore the previous compatible application
+and route registration as a unit. Verify both Teacher links and original native results.
+Never recreate enrollments, replay uncertain writes or reset an unreadable history.
+
+## Reproduce the sample checks
+
+Run from the checkout with test dependencies installed. The journey uses temporary
+household stores, synthetic identities and key presses, the installed Piano evaluator
+and an in-memory attempt store. The Live UI uses the registered private protocol with
+a simulated socket. HTTP checks need a local loopback listener.
+
+```sh
+npx vitest run --config tests/_infrastructure/config/vitest.config.mjs \
+  __app_modules/learning/instruct/browser/InstructAcceptance.test.jsx \
+  __app_modules/learning/instruct/browser/InstructJourney.test.jsx
+npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --maxWorkers=2 \
+  __app_modules/learning/instruct/
+npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --maxWorkers=2 \
+  __app_modules/learning/school/server/composition/instruction.test.mjs \
+  __app_modules/learning/school/server/composition/schoolReads.test.mjs \
+  __app_modules/learning/school/browser/teacher/instructPanels.test.jsx \
+  __app_modules/learning/piano/server/application/PianoInstruction.test.mjs \
+  __app_modules/wellness/fitness/server/application/FitnessInstruction.test.mjs \
+  __app_modules/household/homeline/browser/instructionMedia.test.jsx \
+  __backend/src/5_composition/instructPresentation.test.mjs
+npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --maxWorkers=2 \
+  __app_modules/household/agenda/ __app_modules/household/showrunner/ \
+  __capabilities/series-planning/ __capabilities/presentation/
+npm run audit:layers -- --strict
+npm run audit:owners
+git diff --check
+npm run test:unit
+npm run test:integrated
+```
+
+The focused tests, shared regressions and strict layer and ownership checks passed
+on the sample branch. The generated household integration suite passed separately.
+The repository-wide unit gate has unrelated failures. Keep that gate open until a
+clean rerun. The installed Linux API inventory and deployed checks remain open.
+
+Before release, verify Piano mode validation and cleanup of invalid cues. Review grade
+attribution, participant response fields, activity visibility without session access
+and that a call survives a lesson reconnect, which needs a server change. These cases
+remain open for review.
+
+## Owner acceptance matrix
+
+All rows await owner review. Repeat the checks with synthetic records. Record the
+build, date, device and browser, actual outcome, any discrepancy and owner decision
+for each row. Keep identities, tokens and private captures out of the report.
+
+| Check | Existing sample evidence | Outstanding owner check |
+| --- | --- | --- |
+| Navigation | Both Teacher bases retain repeated query values, nested return, day and fragment. Browser checks covered phone and desktop filters and native panels. | Follow an old bookmark, switch learners, use Back, reload and inspect the same record. Confirm configured appointments and keyboard access. |
+| Planning | The twelve-week preview writes no enrollment. Two learners reach positions two and one. Revision two leaves the first launch unchanged. | Skip a holiday, move a meeting, make a substitution and fill a waiting choice. Confirm each learner’s next assignment and review queue. |
+| School | Sample interruption and handoff restored the pending question. Native regrade checks retained its original day. | Transfer from desktop to phone. Verify a single grade, the reader position and history. |
+| Piano | A demonstration earns no credit. Duplicate checks preserve one attempt. Synthetic keyboards exercised passage practice. | Connect two physical MIDI inputs and check attribution, backing audio, latency and return from a clip. |
+| Displays and Fitness | Shared target and Showrunner tests cover contention. Sample workouts exercised rest, volume ducking, consent and completion. | Use a TV and second screen. Test a busy screen, delayed stop, playback confirmation, speaker levels, exercise equipment and withdrawal of pulse sharing. |
+| Access | Guest HTTP and private observation fail. Sample restricted sessions exercised consent, guardian stop, revocation and reconnect. | In isolation, verify real host routing, signed adult bindings, distinct scopes and denial during an active stream. Keep production opt-in off. |
+| Calls and recovery | Sample calls used simulated devices. A paused local lesson resumed after restart. Native save checks covered missing acknowledgments. | With two physical devices, decline a call, cancel sharing, interrupt connectivity and check track teardown, takeover and exactly one native result. |
+| Release | Sample checks support review only. | Review the full unit gate and installed inventory. Record owner UAT separately from an owner-authorized deployed end-to-end run and final signoff. |

@@ -249,3 +249,5 @@ export function toDisplayList(lookup, fallbacks = []) {
   });
   return out;
 }
+
+export const workoutBuilderPath = '/fitness/module/fitness_instruction';

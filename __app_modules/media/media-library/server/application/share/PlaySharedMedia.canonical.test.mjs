@@ -292,3 +292,15 @@ it('starts where the page it was shared from had got to, over a time in the link
   await flush();
   expect(load.mock.calls[0][1]).toMatchObject({ play: 'example:v1', startSeconds: 130 });
 });
+
+it('Try again starts where the share it retries did', async () => {
+  const source = exampleSource();
+  const { useCase, jobs, load } = build({ source });
+  const { jobId } = useCase.accept({ url: 'https://video.example/watch?v=v1', target: 'tv', startSeconds: 130 });
+  await flush();
+  jobs.fail(jobId, 'x', { code: 'fetch-failed', stage: 'fetch' });
+  const { summary } = await useCase.retry(jobId, {});
+  await flush();
+  expect(summary.jobId).not.toBe(jobId);
+  expect(load.mock.lastCall[1]).toMatchObject({ play: 'example:v1', startSeconds: 130 });
+});

@@ -55,18 +55,6 @@ export const SchoolDeepLinkRedirect = () => {
 };
 
 /**
- * `/school/teacher-next[/*]` was the rollout alias for the teacher-console
- * rebuild; the rebuild landed at `/school/teacher`. Left alone, a teacher-next
- * bookmark fell through to the `/school/*` splat and landed in the KIDS'
- * school app instead of the console — a silent wrong-surface redirect, worse
- * than the 404 it looked like it would be. Sub-path and query preserved.
- */
-export const TeacherNextRedirect = () => {
-  const { pathname, search } = useLocation();
-  return <Navigate to={`${pathname.replace(/^\/school\/teacher-next/, '/school/teacher')}${search}`} replace />;
-};
-
-/**
  * Old `/media` → `/library` (the app's name since 2026-12-28). Keeps the query, which names the page or item a link
  * opens, and the hash.
  */

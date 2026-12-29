@@ -10,8 +10,8 @@ import { ShareRouter } from '../application/ShareRouter.mjs';
 import { ShareGateway } from '../application/ShareGateway.mjs';
 import { createShareQuickInputs, SHARE_BOT } from '../application/shareQuickInputs.mjs';
 import { SortSharedText } from '../application/SortSharedText.mjs';
-import { createShareRouter } from '../api/share.mjs';
 import { sharedExtras } from '../application/sharedDetails.mjs';
+import { createShareRouter } from '../api/share.mjs';
 import { sharePolicy, shareIntakePaths, longTargetIds, shareTargetsView, TARGET_ID_PHONE_MAX } from '../domain/sharePolicy.mjs';
 
 /** The exact intake paths app.mjs keeps its CORS and body parsers off. */
@@ -48,6 +48,6 @@ export function createShare({ configService, householdId = null, dataService, ha
   logger.info('share.ready', { defaultTarget: policy.defaultTarget, targets: policy.targets.map((t) => t.id), handlers: handlers.map((h) => h.kind), destinations: gateway.ids, fallback: policy.fallback });
   // Each target's household device, so a client that speaks devices offers only screens a share reaches.
   const targets = shareTargetsView(policy, (id) => !!configService.getDeviceConfig?.(id, householdId));
-  return { router: createShareRouter({ endpoints, policy, router, targets, logger, sharedExtras,
+  return { router: createShareRouter({ sharedExtras, endpoints, policy, router, targets, logger,
     sorter: new SortSharedText({ decisionGateway, logger }) }), policy };
 }

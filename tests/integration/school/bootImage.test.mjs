@@ -124,11 +124,12 @@ beforeAll(() => {
   symlinkSync(path.join(repoRoot, 'node_modules'), path.join(imageDir, 'node_modules'), 'dir');
 
   writeFileSync(path.join(imageDir, '__boot_probe.mjs'), PROBE_SOURCE);
-});
+  // Copying the whole tree takes well over the default limit on a busy disk.
+}, 180_000);
 
 afterAll(() => {
   if (imageDir) rmSync(imageDir, { recursive: true, force: true });
-});
+}, 180_000);
 
 function runProbe() {
   const result = spawnSync(process.execPath, ['__boot_probe.mjs'], {

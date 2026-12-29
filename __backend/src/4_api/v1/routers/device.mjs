@@ -1576,7 +1576,7 @@ const stationKeeper = req => {
 /** `reports` keeps what paired screens say about themselves (DeviceReportService). */
 /** `pairs` says which of two screens is in charge (ScreenPairService). */
 /** `hardware` answers for the station's equipment and who may see it (StationHardwareService). */
-export function stationRouter(registry, { reports = null, pairs = null, hardware = null, screens, recoveryRoles, logger } = {}) {
+export function stationRouter(registry, { reports = null, pairs = null, screens, recoveryRoles, logger, hardware } = {}) {
   const corrected = new Map();
   /** Whether a screen was last told something else. Answered at once, and once only, so no screen can ask in a loop. */
   const outdated = (id, seen) => {
@@ -1622,7 +1622,8 @@ export function stationRouter(registry, { reports = null, pairs = null, hardware
     const pair = pairs?.answer(station.id);
     return gone ? undefined : res.json({ commands, ...(pair && { lead: pair.lead, displays: pair.displays }) });
   })));
-  if (hardware) {
+  if (reports) {
+    if (typeof hardware?.request !== 'function' || typeof hardware.access !== 'function') throw new Error('hardware.request and hardware.access are required');
     const route = (suffix, action) => checkedHandler('station/hardware' + suffix, asyncHandler(async (req, res) => {
       res.set('Cache-Control', 'private, no-store');
       const post = req.method === 'POST';

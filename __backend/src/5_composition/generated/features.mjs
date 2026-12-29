@@ -5,7 +5,7 @@ export const FEATURES = [
     "id": "school",
     "title": "School",
     "group": "Learning",
-    "description": "Lessons, quizzes, worksheets and the teacher console",
+    "description": "Lessons, quizzes, worksheets and instructor tools",
     "api": [
       "school"
     ],

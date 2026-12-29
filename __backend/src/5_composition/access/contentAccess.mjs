@@ -28,20 +28,25 @@ function filmKey(req, path, films) {
   return named[0].match(/^(?:https?:\/\/[^/]+)?\/library\/metadata\/(\d+)(?:[/?]|$)/)?.[1] ?? null;
 }
 
+// A private lesson socket has no HTTP request. Build the same caller limits
+// from its verified identity each time it resolves a pinned catalog item.
+export function contentAccessFor(caller, policy, catalog) {
+  if (!policy || policy.householdId !== caller.householdId) return refuseAll;
+  const sets = contentRulesFor(policy, rolePermissions(catalog), caller);
+  if (!sets.length) return null;
+  const labels = [...new Set(sets.flatMap(rules => [...rules.labels ?? [], ...rules.blockLabels ?? []]))];
+  return { labels, decide: facts => decideContent(sets, facts) };
+}
+
 /**
  * Sets the caller's content limits for the rest of the request. A permission
  * decides whether the call may run. These limits decide which items it may name
  * and which it returns.
  */
 export function contentAccessMiddleware({ readPolicy, enabledFor, catalog, itemFor, films }) {
-  const permissions = () => rolePermissions(catalog);
   function accessFor(req) {
     const caller = enabledFor(req) ? contentCaller(req) : null;
-    if (!caller) return null;
-    const sets = contentRulesFor(readPolicy(caller.householdId), permissions(), caller);
-    if (!sets.length) return null;
-    const labels = [...new Set(sets.flatMap(rules => [...rules.labels ?? [], ...rules.blockLabels ?? []]))];
-    return { labels, decide: facts => decideContent(sets, facts) };
+    return caller ? contentAccessFor(caller, readPolicy(caller.householdId), catalog) : null;
   }
   return function contentAccess(req, res, next) {
     let access;

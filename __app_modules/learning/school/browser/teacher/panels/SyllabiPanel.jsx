@@ -111,6 +111,10 @@ function SyllabusEditor({
       setCheckingId(true);
       const existing = await schoolApi.syllabus(draft.syllabusId);
       setCheckingId(false);
+      if (!existing.ok && existing.status !== 404) {
+        setLocalError('Could not verify this syllabus id. Try again.');
+        return;
+      }
       if (existing.ok) {
         setLocalError(`"${draft.syllabusId}" is already in use — pick a different id.`);
         return;
@@ -149,6 +153,7 @@ function SyllabusEditor({
     // destroy a course's calendar on the next save.
     const body = {
       ...original,
+      // School alone owns its planner and any additional calendar metadata.
       title: draft.title.trim(),
       courseId: draft.courseId,
       profile: draft.profile.trim() || null,
@@ -252,6 +257,7 @@ function SyllabusSummary({
         <span>{record.profile ? `profile ${record.profile}` : 'no profile'}</span>
         <span>{record.passing != null ? `pass ${record.passing}%` : 'course default pass bar'}</span>
         <span>{record.term ?? 'no term'}</span>
+        {(record.planner || record.schedule || record.timingTemplate) && <span>School calendar</span>}
         {policyBits.length > 0 && <span>{policyBits.join(' · ')}</span>}
       </div>
       {armed ? (

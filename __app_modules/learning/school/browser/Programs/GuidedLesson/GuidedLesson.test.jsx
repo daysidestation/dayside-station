@@ -609,3 +609,16 @@ it('shows the English under the text to write in the book', () => {
   );
   expect(screen.getByText('I read the letter Woojin gave me, and my anger went away.')).toBeInTheDocument();
 });
+
+it('sends directed input through the host and waits for the native sitting', () => {
+  const direct = vi.fn();
+  const dispatch = vi.fn();
+  const view = { ...sitting, target: undefined, sittingId: undefined, allowed: ['answer'] };
+  const { rerender } = render(<GuidedLesson sitting={view} direct={direct} dispatch={dispatch} />);
+  fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '가' } });
+  click('Check');
+  expect(direct).toHaveBeenCalledWith({ type: 'guided', operation: 'answer', value: '가' });
+  expect(dispatch).not.toHaveBeenCalled();
+  rerender(<GuidedLesson sitting={{ ...view, revision: 3, stage: 'done' }} direct={direct} />);
+  expect(screen.getByText('Done')).toBeVisible();
+});

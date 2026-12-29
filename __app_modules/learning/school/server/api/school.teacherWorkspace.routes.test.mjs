@@ -205,3 +205,24 @@ it('refuses recovery when teacher authorization fails before evaluating or mutat
     .send({ recoveredBy: 'child', apply: true }).expect(403);
   expect(closeSessionOutcome.recoverCourseOutcome).not.toHaveBeenCalled();
 });
+
+it('binds authenticated grade changes to the verified actor independently of selected profile metadata', async () => {
+  const adjustSessionGrade = { execute: vi.fn(async () => ({})) };
+  const regradeBankAttempts = { execute: vi.fn(async () => ({})) };
+  const server = express();
+  server.use((req, res, next) => {
+    req.authIdentity = { actor: { kind: 'account', id: 'verified-account' }, session: { id: 'current' } };
+    next();
+  }, app({ adjustSessionGrade, regradeBankAttempts }));
+  const data = { apply: true, reason: 'corrected', verifiedActorId: 'client-forgery' };
+  await request(server).post('/api/v1/school/teacher/sessions/ses_1/grade-adjustments')
+    .send({ ...data, adjustedBy: 'another-profile' }).expect(201);
+  await request(server).post('/api/v1/school/attempts/regrade')
+    .send({ ...data, regradedBy: 'another-profile' }).expect(200);
+  expect(adjustSessionGrade.execute).toHaveBeenCalledWith(expect.objectContaining({
+    verifiedActorId: 'verified-account', adjustedBy: 'another-profile',
+  }));
+  expect(regradeBankAttempts.execute).toHaveBeenCalledWith(expect.objectContaining({
+    verifiedActorId: 'verified-account', regradedBy: 'another-profile',
+  }));
+});

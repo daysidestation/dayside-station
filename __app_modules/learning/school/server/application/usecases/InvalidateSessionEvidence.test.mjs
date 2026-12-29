@@ -55,8 +55,10 @@ describe('InvalidateSessionEvidence', () => {
     const useCase = new InvalidateSessionEvidence({
       ...f, clock: () => new Date('2026-08-31T18:00:00.000Z'),
     });
-    const request = { sessionId: SESSION, reason: 'scripture bubbles landed on math', invalidatedBy: 'parent', apply: true };
+    const request = { sessionId: SESSION, reason: 'scripture bubbles landed on math', invalidatedBy: 'parent', verifiedActorId: 'account', apply: true };
     const result = await useCase.execute(request);
+    expect(f.log.at(-1)).toMatchObject({ verifiedActorId: 'account', invalidatedBy: 'parent' });
+    expect(f.attempts.at(-1).provenance).toMatchObject({ verifiedActorId: 'account', by: 'parent' });
     expect(result).toMatchObject({ applied: true, attemptIds: ['att_1', 'att_2'] });
     expect(f.attempts).toHaveLength(4);
     expect(effectiveAttempts(f.attempts)).toEqual([]);

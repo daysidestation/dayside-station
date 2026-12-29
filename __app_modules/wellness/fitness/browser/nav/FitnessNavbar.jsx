@@ -1,3 +1,4 @@
+import { AssignmentLauncher } from '@/lib/identity/AssignmentLauncher.jsx';
 import { NavRailSkeletonItems } from './NavRailSkeleton.jsx';
 import React, { useMemo, useEffect } from 'react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -84,6 +85,7 @@ const FitnessNavbar = ({
             );
           })
         )}
+        <AssignmentLauncher host="fitness" />
       </nav>
 
       <SidebarFooter onContentSelect={onNavigate} />

@@ -1,24 +1,19 @@
-# Teacher console — code map
+# School panels in Instruct
 
-**Live URL:** `/school/teacher` (prod: `{prod_host}` → `daylightlocal.{env.domain}/school/teacher`)
-
-This file exists so "where does the thing I'm looking at on screen come from?"
-is a lookup, not an investigation. Start here before grepping.
-
----
+Instruct opens at `/instruct`. Both `/school/teacher` and `/school/teacher-next` keep their native paths and open the same scoped Instruct shell. School supplies these panels after access is verified. The selected teacher identifies the actor on School writes and does not grant Instruct access.
 
 ## Screen → file
 
-The dashboard the URL lands on is the **Today tab**. Reading down the page:
+The Tools dashboard uses School’s `TodayTab`. Instruct’s Today tab has its own overview.
 
 | What you see | Component | File |
 |---|---|---|
-| The teacher chip at the top right (who is teaching; tap to switch) and **Sign out**, which forgets the pick. Every write carries the picked teacher's id and the server checks it against `teachers:` in school.yml; a tap made with nobody picked opens the picker and replays once a teacher is chosen | `TeacherProfileProvider`, `useTeacherWrite` | `TeacherProfileContext.jsx` (the pick lives in localStorage), `useTeacherWrite.js` |
-| The three-section nav (Home · Manage · Fix — ids `dashboard` / `curriculum` / `operations`; the backlog badge rides on Home). `queue` and `coins` keep their URLs, off the menu | `TeacherConsole` (`GLOBAL_NAV`, `SECTION_LABEL`) | `TeacherConsole.jsx` |
+| The teacher chip at the top right (who is teaching; tap to switch) and **Clear instructor**, which forgets the pick. Every write carries the picked teacher's id and the server checks it against `teachers:` in school.yml; a tap made with nobody picked opens the picker and replays once a teacher is chosen | `TeacherProfileProvider`, `useTeacherWrite` | `TeacherProfileContext.jsx` (the pick lives in localStorage), `useTeacherWrite.js` |
+| Dashboard, Queue, Manage, Coins, Fix and Log book | SchoolPanels | `TeacherConsole.jsx` |
 | "Needs you" at the top of Home — the backlog strip and the "N subjects need a grown-up" list in one box; "Nothing needs you right now" when empty | `TodayTab` | `tabs/TodayTab.jsx` |
 | The "Today" card, its loading/empty/error frame | `TodayTab` → `PanelFrame` | `tabs/TodayTab.jsx`, `panels/PanelFrame.jsx` |
 | One collapsed row per learner (avatar, name, "n of m lessons done", the week's silver and green days, one chip per lesson — subject mark, short name, result: a percent or done / started / to do / stuck / needs you / to mark — then print · sheet · "See today's plan" / "Open X's day") | `RosterEntry`, `DayDots` | `panels/RosterStrip.jsx` (coins: one `schoolApi.earningsRoster()` read in `tabs/TodayTab.jsx`, passed down as `coinsByLearner`) |
-| The expanded grid of lesson cards under a learner — compact on Home (no poster column, no reserved heights: `.teacher-roster__details .teacher-lesson-card` in `Teacher.scss`) | `LearnerDayGrid` | `panels/RosterStrip.jsx` |
+| The expanded grid of lesson cards under a learner — compact on Home (compact posters: `.teacher-roster__details .teacher-lesson-card` in `Teacher.scss`) | `LearnerDayGrid` | `panels/RosterStrip.jsx` |
 | **One lesson card** — subject header band, breadcrumb, poster, title, footer chip/score/paper icons | `LessonCard` | `panels/RosterStrip.jsx` |
 | A card that says "This program can't start" / "Locked behind work nothing can reach" (red header/foot) | `LessonCard` (`teacher-lesson-card--faulted`) | `panels/RosterStrip.jsx` |
 | The muted excuse sentence / "Open Courses" / "Open repair tools" / "Open the lesson" link in a card's footer | `LessonCard` (words: `GROWN_UP_ACTION`, `MUTED_EXCUSE_FALLBACK`; link: `grownUpHref`) | `panels/RosterStrip.jsx` (copy: `obligationCopy.js`; learner Operations link: `teacherUrl.js`'s `teacherLearnerOpsPath`) |
@@ -26,7 +21,7 @@ The dashboard the URL lands on is the **Today tab**. Reading down the page:
 | The PDF / receipt square buttons | `ArtifactButtons` | `panels/RosterStrip.jsx` |
 | "CIVILIZATION" / "SCRIPTURE & GOSPEL" subject label + icon | `SubjectIdentity` | `CurriculumIdentity.jsx` (labels: `../home/subjects.js`, icons: `../home/icons/svg/*.svg`) |
 | "· N to review / N prints / N quiz requests →" strip | `BacklogStrip` | `tabs/TodayTab.jsx` (counts: `useBacklog.js`) |
-| The backlog count on the rail badge, the phone tab bar and the dashboard strip (one count for all three, polled every 60 s, refreshed when the teacher acts) | `useBacklog` | `useBacklog.js` (called once, in `TeacherConsole.jsx`) |
+| The backlog count on the queue badge and the dashboard strip (one count for both, polled every 60 s, refreshed when the teacher acts) | `useBacklog` | `useBacklog.js` (called once, in `TeacherConsole.jsx`) |
 | The words and link on a "needs a grown-up" row or card (never a raw reason slug) | `GROWN_UP_ACTION`, `MUTED_EXCUSE_FALLBACK` | `obligationCopy.js` (read by `panels/RosterStrip.jsx`, whose links also feed `tabs/TodayTab.jsx`'s `GrownUpStrip`, and by `WorkspaceViews.jsx`) |
 | A teacher's name where a record stores their id ("Assigned by …", "decided by …") | `useActorName` | `useActorName.js` (falls back to the id, then "someone") |
 | "N subjects need a grown-up" strip, above the roster, with one "child · subject — problem →" link per affected subject | `GrownUpStrip` | `tabs/TodayTab.jsx` (tally and links reported up from `panels/RosterStrip.jsx`'s `onNeedsGrownUp`) |
@@ -53,18 +48,16 @@ decided, *not* in the JSX. Status copy: `DAY_STATUS_LABEL` in the same file.
 anchors; `TeacherConsole.jsx`'s `onLinkClick` takes a plain left-click on one
 (`consoleLinkTarget` in `teacherUrl.js` decides which clicks qualify) and
 navigates without a reload. Middle-click and long-press still open a new tab.
-A same-page query change dispatches `popstate` so views that keep query state
-resync.
+React Router owns the location. `useWorkspaceQuery` controls the open learner, reading and repair selection.
 
 **Where Back goes from a session** is in its URL: `teacherSessionPath(…, { from,
 studyDay })` adds `?from=`, and the shell's `ORIGINS` map reads it —
 `today` (a dashboard lesson card → back to the dashboard with `?open=<learnerId>`,
 so that roster card is open again), `day` (with `studyDay` → that day),
 `queue` (the action queue), `operations` (stuck sessions). Anything else falls
-back to History. `?open=` itself is read by `RosterStrip.jsx` and kept in sync
-on popstate.
+back to History. `?open=` itself is read by `RosterStrip.jsx` and kept in sync by React Router.
 
-**All styling:** `Teacher.scss` (single file, ~1500 lines). Card bands are
+**All styling:** `Teacher.scss`. Card bands are
 `.teacher-lesson-card__header / __body / __foot`; grid is
 `.teacher-lesson-grid`; roster row is `.teacher-roster__*`.
 

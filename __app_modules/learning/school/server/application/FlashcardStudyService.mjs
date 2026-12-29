@@ -40,16 +40,17 @@ export class FlashcardStudyService {
     if (typeof now !== 'function' || typeof id !== 'function') throw new Error('FlashcardStudyService requires now and id');
     this.#store = progressStore; this.#decks = decks; this.#assignments = assignments; this.#grader = grader; this.#scheduler = scheduler; this.#policies = policyResolver; this.#teacherGate = teacherGate; this.#timezone = timezone; this.#boundaryHour = boundaryHour; this.#now = now; this.#id = id;
   }
-  async open({ userId, deckId, learning = null } = {}) {
+  async open({ userId, deckId, learning = null } = {}, instruction) {
     const deck = await this.#decks.getFlashcardDeck(deckId); if (!deck) throw new Error(`flashcard deck '${deckId}' was not found`);
     const launch = await this.#policies.resolveLaunch({ userId, deck, learning });
     const cardProfiles = Object.fromEntries(deck.cards.map((card) => [card.cardId, this.#policies.resolveCard({ card, launch })]));
+    if (instruction && !instruction.authorized(deck)) throw Object.assign(Error('Deck changed'), { status: 409 });
     const now = new Date(this.#now()); let view;
     this.#store.update(userId, (state) => {
       state.events ??= [];
       state.decks ??= {};
       migrateDeckRevision(state, deck, now);
-      const existing = Object.values(state.sessions).find((session) => session.deckId === deckId && Date.parse(session.lastActiveAt) + SESSION_TTL_MS > now.getTime());
+      const existing = Object.values(state.sessions).find((session) => session.deckId === deckId && session.instruction === instruction?.key && Date.parse(session.lastActiveAt) + SESSION_TTL_MS > now.getTime());
       // Persistence is keyed by `deckId/cardId` so identically named cards in
       // separate decks cannot collide. The scheduler receives one deck's ids.
       const progress = Object.fromEntries(deck.cards.map(({ cardId }) => [
@@ -60,6 +61,10 @@ export class FlashcardStudyService {
       // Resume the durable session identity, but reconstitute its eligible
       // queue from current due/new state so a card just rated cannot remain a
       // server-authorized review after it leaves the client queue.
+      if (instruction) {
+        session.instruction = instruction.key;
+        session.lastCommand = instruction.commandId;
+      }
       session.cardIds = cards.map((card) => card.cardId); session.cardProfiles = cardProfiles;
       session.cardDirections = Object.fromEntries(deck.cards.map((card) => [card.cardId, enabledDirections(card)]));
       session.deckRevision = deckRevision(deck);
@@ -140,11 +145,21 @@ export class FlashcardStudyService {
     const withSessions = decks.map((deck) => ({ ...deck, sessions: reviewSessions(state, deck.id, faces.get(deck.id)) }));
     return { learnerId, decks: withSessions };
   }
-  review({ userId, sessionId, cardId, rating, mode = 'review', direction = 'front_to_back' } = {}) {
+  // Directed reviews have their own queue but use the same scheduler and
+  // progress log. A general School session cannot change this queue.
+  instructionSession(userId, key) {
+    const now = new Date(this.#now()).getTime();
+    return Object.values(this.#store.read(userId).sessions).find(row =>
+      row.instruction === key && Date.parse(row.lastActiveAt) + SESSION_TTL_MS > now) ?? null;
+  }
+  review({ userId, sessionId, cardId, rating, mode = 'review', direction = 'front_to_back' } = {}, instruction) {
     const now = new Date(this.#now()); let result;
     this.#store.update(userId, (state) => {
       state.events ??= [];
       const session = state.sessions[sessionId]; if (!session || Date.parse(session.lastActiveAt) + SESSION_TTL_MS <= now.getTime()) throw new Error('flashcard session is unavailable');
+      if (session.instruction !== instruction?.key || (instruction && (session.reviews !== instruction.revision ||
+          session.cardIds[session.reviews] !== cardId))) throw Object.assign(Error('Card changed'), { status: 409 });
+      if (instruction) session.lastCommand = instruction.commandId;
       if (!session.cardIds.includes(cardId)) throw new Error('card is not in this session');
       const allowed = session.cardDirections?.[cardId] ?? ['front_to_back', 'back_to_front'];
       if (!allowed.includes(direction)) throw new Error('flashcard direction is not enabled for this card');

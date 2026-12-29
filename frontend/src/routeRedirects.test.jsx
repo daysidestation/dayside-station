@@ -22,13 +22,12 @@ import {
   MediaRedirect,
   TVRedirect,
   SchoolDeepLinkRedirect,
-  TeacherNextRedirect,
 } from './routeRedirects.jsx';
 
 let landed = null;
 function Landing() {
-  const { pathname, search } = useLocation();
-  landed = `${pathname}${search}`;
+  const { pathname, search, hash } = useLocation();
+  landed = `${pathname}${search}${hash}`;
   return null;
 }
 
@@ -68,18 +67,13 @@ describe('routeRedirects — the query string is part of the destination', () =>
   });
 
   it('opens an old /media link in the Library, on the same page', () => {
-    expect(redirect('/media?view=detail&contentId=plex%3A1', '/media', <MediaRedirect />))
-      .toBe('/library?view=detail&contentId=plex%3A1');
+    expect(redirect('/media?view=detail&contentId=plex%3A1#chapter-2', '/media', <MediaRedirect />))
+      .toBe('/library?view=detail&contentId=plex%3A1#chapter-2');
   });
 
   it('carries the autoplay params through /tv', () => {
     expect(redirect('/tv?queue=Cartoons&shuffle=1', '/tv', <TVRedirect />))
       .toBe('/screen/living-room?queue=Cartoons&shuffle=1');
-  });
-
-  it('rewrites the teacher-next alias, keeping sub-path and query', () => {
-    expect(redirect('/school/teacher-next/students/user_4?tab=day', '/school/teacher-next/*', <TeacherNextRedirect />))
-      .toBe('/school/teacher/students/user_4?tab=day');
   });
 
   it('DROPS the query for /office, which reads its config from screens/office.yml', () => {

@@ -134,13 +134,27 @@ final class DeviceActivities {
         return expiry;
     }
 
+    /** The player that only holds a slideshow's pictures or an open document: worked, never listed (isPlayerOfAnother, registry.mjs). */
+    private boolean playerOfAnother(JSONObject row) {
+        if (!"media.playback".equals(row.optString("schema"))) return false;
+        JSONObject shared = context(row,"sharedSession"), p = row.optJSONObject("payload");
+        if (shared != null && "visual".equals(shared.optString("role"))) return true;
+        JSONObject item = p == null ? null : p.optJSONObject("currentItem");
+        String id = item == null ? "" : item.optString("contentId");
+        if (id.isEmpty() || item.optDouble("duration",0) > 0) return false;
+        for (int i = 0; i < activities.length(); i++) {
+            JSONObject other = activities.optJSONObject(i), work = other == null ? null : other.optJSONObject("payload");
+            if (work != null && "reading.session".equals(other.optString("schema"))
+                    && (id.equals(work.optString("workId")) || id.equals(work.optString("contentId")))) return true;
+        }
+        return false;
+    }
+
     String lines(long now) {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < activities.length(); i++) {
             JSONObject row = activities.optJSONObject(i);
-            JSONObject shared = context(row,"sharedSession");
-            // The player that puts up a slideshow's pictures is worked, never listed beside it (isPlayerOfAnother, registry.mjs).
-            if (row == null || shared != null && "visual".equals(shared.optString("role"))) continue;
+            if (row == null || playerOfAnother(row)) continue;
             if (text.length() > 0) text.append("\n\n");
             text.append(render(row,true,now));
         }

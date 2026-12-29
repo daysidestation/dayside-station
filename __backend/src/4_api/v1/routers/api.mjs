@@ -177,6 +177,7 @@ export function createApiRouter(config) {
     '/gaming': 'gaming',
     '/piano-games': 'piano-games',
     '/presentation': 'presentation',
+    '/instruct': 'instruct',
     '/school': 'school',
     '/donow': 'donow',
     '/content-filter': 'content-filter',

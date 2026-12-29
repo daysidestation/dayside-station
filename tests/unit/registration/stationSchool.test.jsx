@@ -3,8 +3,8 @@ import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
-import { registeredStationRoutes } from '../../../frontend/src/composition/generated/Routes.jsx';
-import { SchoolDeepLinkRedirect, TeacherNextRedirect } from '../../../frontend/src/routeRedirects.jsx';
+import { registeredRoutes, registeredStationRoutes } from '../../../frontend/src/composition/generated/Routes.jsx';
+import { SchoolDeepLinkRedirect } from '../../../frontend/src/routeRedirects.jsx';
 import AppContainer from '../../../frontend/src/modules/AppContainer/AppContainer.jsx';
 import School from '../../../__app_modules/learning/school/browser/kiosk.mjs';
 import { StationApp, useStation } from '../../../__capabilities/screen-host/browser/station.mjs';
@@ -30,7 +30,8 @@ vi.mock('../../../__app_modules/learning/school/browser/kiosk/CooldownNotice.jsx
   },
 }));
 
-vi.mock('../../../__capabilities/screen-host/browser/publishers.mjs', () => ({ RouteActivity: () => null }));
+vi.mock('../../../frontend/src/modules/Auth/AuthGate.jsx', () => ({ default: ({ children }) => children }));
+vi.mock('../../../__capabilities/screen-host/browser/publishers.mjs', () => ({ RouteActivity: ({ children }) => children }));
 vi.mock('../../../frontend/src/lib/logging/singleton.js', async original => ({
   ...await original(), getChildLogger: () => ({ info: vi.fn() }),
 }));
@@ -39,15 +40,14 @@ afterEach(cleanup);
 async function renderStationRoute(path) {
   const view = render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
     <Routes>
+      {registeredRoutes({ InstructApp: () => <span data-testid="teacher" />, StationEntry: () => <span data-testid="launcher" /> })}
       {registeredStationRoutes({
-        SchoolDeepLinkRedirect, TeacherNextRedirect,
-        TeacherConsoleRoute: () => <span data-testid="teacher" />,
+        SchoolDeepLinkRedirect,
         ScreenRoute: () => <StationApp config={{ kind: 'screen', input: { type: 'touch' } }}>
           <School surfaceId="synthetic" mode="locked" />
         </StationApp>,
       })}
       <Route path="/app/school/*" element={<AppContainer standalone open="school" clear={vi.fn()} />} />
-      <Route path="/" element={<span data-testid="launcher" />} />
     </Routes>
   </MemoryRouter>);
   const page = await view.findByTestId(path === '/' ? 'launcher' : path === '/school/teacher' ? 'teacher' : 'learner');

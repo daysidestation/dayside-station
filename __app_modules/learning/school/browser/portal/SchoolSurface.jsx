@@ -11,7 +11,7 @@ const log = createAppLogger('school').child('surface');
 const dimension = value => Number.isFinite(value) ? Math.max(0, value) : 0;
 
 /** School visual host; identity is local and never mutates global device state. */
-export function SchoolSurfaceProvider({ surfaceId = 'browser', deviceId = null, density = 'touch', children }) {
+export function SchoolSurfaceProvider({ surfaceId = 'browser', deviceId = null, density = 'touch', embedded = false, children }) {
   const parent = useContext(SchoolSurfaceContext);
   const hostRef = useRef(null);
   const resourceStore = useMemo(createSchoolResourceStore, []);
@@ -47,7 +47,7 @@ export function SchoolSurfaceProvider({ surfaceId = 'browser', deviceId = null, 
     </div>
   </SchoolSurfaceContext.Provider>;
   // A nested host inherits its school pack instead of stacking Mantine/theme roots.
-  return parent ? host : <AppThemeProvider pack="school" forceColorScheme="dark" className="school-surface-theme" style={{ minHeight: 0 }}>{host}</AppThemeProvider>;
+  return parent || embedded ? host : <AppThemeProvider pack="school" forceColorScheme="dark" className="school-surface-theme" style={{ minHeight: 0 }}>{host}</AppThemeProvider>;
 }
 
 export function useSchoolSurface() { return useContext(SchoolSurfaceContext) || fallback; }

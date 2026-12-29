@@ -14,7 +14,7 @@
 >
 > **Not built:** syllabus-authoring UI, module-subset enrollment, per-learner
 > pass bars, per-enrollment report-card rows, writing/composition delivery, and
-> typing tutor, general PDF/EPUB reading.
+> typing tutor, PDF/EPUB reading as school work (the Library reads them).
 >
 > **Requirements (the whole programme):** `ops:docs/superpowers/specs/2026-07-21-portal-homeschool-requirements.md`
 >
@@ -2961,7 +2961,7 @@ links its spec.
 |---|---|---|
 | **Writing assignments** | `2026-07-26-school-composition-delivery-design.md` (ops:docs/superpowers/specs/2026-07-26-school-composition-delivery-design.md) | Keyboard-first composition, curriculum-defined submission, advisory rubric feedback, and parent-controlled print/email/postal outbox |
 | **Typing tutor** | `2026-07-21-school-typing-tutor-design.md` (ops:docs/superpowers/specs/2026-07-21-school-typing-tutor-design.md) | Drill (curriculum) + arcade, modelled on `PianoSpaceInvaders`' pure-engine split. No npm dependency |
-| Reading (PDF / EPUB) | — | Not yet designed. Adapters exist; the two renderers are stubs |
+| Reading (PDF / EPUB) | — | Not yet designed as school work. The [reader](../content/content-playback.md#ebooks) opens both; nothing assigns or credits it |
 
 ### Decisions already made in those specs
 

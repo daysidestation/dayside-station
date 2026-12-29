@@ -69,6 +69,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
 
   // Nothing here plays on a screen: a note takes it, and there is no Screen tab.
   const unplayable = Boolean(link) && sender.state === 'none';
+  // It was looked up in vain. A link that is on no list is simply a note, with nothing to say about screens.
+  const inVain = unplayable && sender.asked !== false;
   const guess = Object.hasOwn(destinations, sorted.answer ?? '') ? sorted.answer : DEFAULT;
   const chosen = unplayable && picked === SCREEN ? null : picked;
   const tab = chosen ?? (link && !unplayable ? SCREEN : guess);
@@ -132,8 +134,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
             }} />
           {problem && <Text role="alert">{problem}</Text>}
           <Group justify="space-between" wrap="nowrap">
-            <Text size="sm" c="dimmed" role={deciding || (unplayable && !linkFree) ? 'status' : undefined}>
-              {deciding ? 'Choosing where this goes…' : unplayable && !linkFree && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
+            <Text size="sm" c="dimmed" role={deciding || (inVain && !linkFree) ? 'status' : undefined}>
+              {deciding ? 'Choosing where this goes…' : inVain && !linkFree && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
                 : 'Enter to save, Shift+Enter for a new line'}</Text>
             <Button style={{ flexShrink: 0 }} loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={save}>Save</Button>
           </Group>

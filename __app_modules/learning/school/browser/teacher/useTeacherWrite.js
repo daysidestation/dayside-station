@@ -14,7 +14,7 @@ const responseMessage = (data, fallback) => (
 );
 
 export function useTeacherWrite({ panel }) {
-  const { currentTeacher, teachers, openPicker, pickerOpen } = useTeacherProfile();
+  const { currentTeacher, teachers, openPicker, pickerOpen, verifyActor } = useTeacherProfile();
   const [busy, setBusy] = useState(null);
   const [errors, setErrors] = useState({});
   const pendingClaimRef = useRef(null);
@@ -29,7 +29,11 @@ export function useTeacherWrite({ panel }) {
     writingRef.current = true;
     setBusy(key); setErrors(value => ({...value,[key]:null}));
     let response;
-    try { response = await call({actorId}); }
+    try {
+      if (verifyActor && !await verifyActor()) return false;
+      if (!liveRef.current || actorRef.current !== actorId) return false;
+      response = await call({actorId});
+    }
     catch {
       if (liveRef.current && actorRef.current === actorId) {
         setErrors(value => ({...value,[key]:'That did not save — try again.'}));
@@ -50,7 +54,7 @@ export function useTeacherWrite({ panel }) {
     setErrors(value=>({...value,[key]:responseMessage(data,status===403?'That teacher isn’t allowed to make this change.':'That didn’t save — try again.')}));
     teacherLog.writeRefused('refused',{panel,key,status,actorId});
     return false;
-  }, [currentTeacher,panel]);
+  }, [currentTeacher, panel, verifyActor]);
 
   // `awaitClaim: true` makes a run blocked on the picker resolve only once
   // its replay has finished (or the stash is dropped, with false), so a

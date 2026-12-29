@@ -1,3 +1,4 @@
+import { knownSite } from '../../../../../household/share/chromium/share/known-sites.js';
 import { formatLength, linkCandidate, linkDestinations, previewCard } from './linkCandidate.js';
 import { recallLink, rememberLink } from './linkMemory.js';
 import { pagePosition, takeOverAt } from './sharedPage.js';
@@ -28,10 +29,10 @@ function offerOf({ url, controllerFor, ...asked }, answer, screens) {
     ...(missed > 0 && { missed }),
     none: 'No screens available.',
     actions: contentId ? [PLAY, ...QUEUE] : [PLAY],
-    hint: action => playlist && action === 'play' ? 'Play now opens the playlist. Queue actions add this video only.'
-      : !playlist && startSeconds > 0 && action !== 'play' ? 'Queued videos start from the beginning.' : null,
-    screens: screens.map(({ target, deviceId, name }) => ({
-      id: target, deviceId, name, label: name,
+    hint: action => playlist ? action === 'play' ? 'Plays the whole playlist.' : 'This video only.'
+      : !playlist && startSeconds > 0 && action !== 'play' ? 'From the beginning.' : null,
+    screens: screens.map(({ target, deviceId, name, isDefault }) => ({
+      id: target, deviceId, name, isDefault,
       async send({ action = 'play', onStatus }) {
         onStatus('Sending…');
         // A list plays as a list, and what waits in a queue starts at its beginning.
@@ -52,6 +53,8 @@ export default {
     const found = url || linkCandidate(text)?.url;
     return found ? { url: found } : null;
   },
+  /** Only a site that is known, or that this household mapped, is looked up. */
+  plays: ({ url, sent }) => Boolean(sent) || knownSite(url),
   /** The last answer about this link: an offer, null when nothing could play it, undefined when it is not known. */
   recall(asked) {
     const known = recallLink(asked.url, asked.sent);
@@ -70,7 +73,7 @@ export default {
     // The cover alone may take a while. The screens are offered now, and it is asked for once more.
     const cover = answer.more && !signal.aborted ? pause(LATE_COVER_MS).then(() => signal.aborted ? null : ask())
       .then(again => previewCard(again)?.thumbnail ?? null) : null;
-    const screens = linkDestinations(await fetchShareTargets({ signal }), devices, nameOf).map(({ target, deviceId, name }) => ({ target, deviceId, name }));
+    const screens = linkDestinations(await fetchShareTargets({ signal }), devices, nameOf);
     const keep = thumbnail => rememberLink(url, sent, { answer: { ...answer, ...(thumbnail && { thumbnail }) }, screens });
     // Until the late cover is here, the one it had last time stays.
     const before = cover && previewCard(recallLink(url, sent)?.answer)?.thumbnail;

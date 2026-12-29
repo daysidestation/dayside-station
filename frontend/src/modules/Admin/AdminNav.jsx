@@ -88,7 +88,7 @@ export const navSections = [
   {
     label: 'SCHOOL',
     items: [
-      { label: 'Teacher Console', icon: IconChecklist, to: '/school/teacher' },
+      { label: 'Instruct', icon: IconChecklist, to: '/instruct' },
       { label: 'Review Queue', icon: IconChecklist, to: '/admin/school/review' },
       { label: 'Work Sessions', icon: IconHistory, to: '/admin/school/sessions' },
       { label: 'Planning', icon: IconBooks, to: '/admin/school/planning' },
