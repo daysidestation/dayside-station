@@ -254,6 +254,7 @@ School hands over a flat list of WorkItems for the window; `curateSchoolWork` pl
 - **Priority order.** Groups claim days in this order: finished book, completed course, printed activity, started book, worked course (kept in the table; sessions no longer produce it), program; then higher weight, then the latest `at`.
 - **Fallback day.** A group goes on its heaviest day. If a higher-ranked group already holds that child's slot there, it takes its next-best day with a free slot, and is left out of the reel only when none is free. It is still listed in that day's Down panel.
 - Items missing `studyDay`, `at`, `learnerId` or `groupKey` are dropped instead of failing the week.
+- **Listed fields only.** Curation copies the twelve WorkItem fields and leaves out anything else, so a score added to a School row cannot reach `day.school`, `day.schoolAll` or a showcase.
 
 `day.school` is the curated reel; `day.schoolAll` is every in-window item for the panel.
 

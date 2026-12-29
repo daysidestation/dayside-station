@@ -235,3 +235,34 @@ it('preserves a joint result for a self projection and hides inaccessible winner
   expect((await self('a')).contests).toMatchObject([{ status: 'won', holderIds: ['a'], tied: true }]);
   expect((await self('gone')).contests).toMatchObject([{ status: 'unknown', holderIds: [], leaderIds: [] }]);
 });
+
+it('J15-C: one kept board answers two learners and a permitted group, each with only its own part', async () => {
+  const service = projection();
+  const self = id => service.view({ learnerId: id, scope: { subjects: [id], peers: [id], contexts: ['earnings'],
+    fields: ['identity', 'silver', 'rewards'], actions: ['earnings.history'] } });
+  const group = () => service.view({ scope: { ...household, fields: ['identity', 'silver', 'rewards'] } });
+  const [a, b, both, again] = [await self('a'), await self('b'), await group(), await self('a')];
+  expect(service.stats()).toMatchObject({ computed: 1, kept: 3 });
+
+  // A zero balance is a value. A wallet that could not be read is unknown.
+  expect(a.learners).toEqual([{ learnerId: 'a', name: 'a', available: 0 }]);
+  expect(a.wallet).toEqual({ available: 0 });
+  expect(b.learners).toEqual([{ learnerId: 'b', name: 'b', available: null }]);
+  expect(b.wallet).toEqual({ available: null });
+  expect(both.learners.map(row => row.learnerId)).toEqual(['a', 'b']);
+  expect(both.goals).toEqual([]);
+
+  // Everyone learns the result was shared. Only the group learns with whom.
+  for (const [view, holders] of [[a, ['a']], [b, ['b']], [both, ['a', 'b']]]) {
+    for (const contest of view.contests) expect(contest).toMatchObject({ status: 'won', tied: true, holderIds: holders });
+  }
+  // The wider answer in between changed nothing in the kept board.
+  expect(again).toEqual(a);
+});
+
+it('J15-C: an earlier week keeps its own earnings apart from the wallet as it stands now', async () => {
+  const service = projection();
+  const view = await service.view({ scope: household, learnerId: 'a', week: '2026-12-21' });
+  expect(view).toMatchObject({ week: '2026-12-21', wallet: { available: 0, gold: 4 }, period: { earned: 10, spent: 0 },
+    freshness: { asOf: expect.any(String) } });
+});

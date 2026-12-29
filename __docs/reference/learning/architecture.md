@@ -56,6 +56,33 @@ direction. In particular, Learning has no need to import School, Agenda or Party
    A blocking warning identifies the slide and what to change. Browser audio support
    cannot tell whether a TV is muted.
 
+## Who may read a stored image or recording?
+
+An uploaded image or recording is private: only a publisher, or the assigned student
+through the draft, can read it. The audience screen reads assets without signing in, so
+[asset visibility](../../../__capabilities/learning/server/application/AssetVisibility.mjs)
+serves an asset anonymously only when its ID is on one of two explicit lists. The lists
+are folders of marker files beside the assets, in the household's learning directory:
+
+| Folder | Written by | Meaning |
+| --- | --- | --- |
+| `.released-assets/` | Publishing a lesson | The audience may read this asset |
+| `.legacy-public-assets/` | An operator, by hand | This ID was proven public before release records existed |
+| `.private-assets/` | Every upload, before its bytes are stored | Overrides the legacy list. Publishing overrides it. |
+
+A missing marker means private. An unreadable marker fails the request. The legacy list
+ships empty. Add an ID (a file named after the ID that contains `1`) only after
+finding that ID in a published lesson.
+
+**Restore requirement.** Back up and restore all three folders together with `.images/`
+and `.voice/`. If `.released-assets/` is lost, published lessons keep their text but lose
+their images and narration on the audience screen until each current revision is published
+again, which rewrites its markers. For an older revision, list its asset IDs in
+`.legacy-public-assets/`. If `.private-assets/` is lost, nothing becomes public. Keep that
+folder even so: server versions from before this rule treated an unmarked asset as public,
+so a rollback to one of them depends on it. Before such a rollback, also compare
+`.images/` and `.voice/` with the marker folders and mark every unlisted ID private.
+
 ## A person, a role and a device
 
 Suppose Bailey is scheduled to teach. Agenda provides Bailey's participant ID. Bailey
