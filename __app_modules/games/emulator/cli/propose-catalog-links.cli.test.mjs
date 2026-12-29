@@ -52,7 +52,7 @@ describe('propose-catalog-links', () => {
       expect(out.split('\n').filter(line => line.startsWith(`${system}/${id} `))).toHaveLength(1);
     }
     expect(row('gb/sample-quest')).toMatch(/ gb\/sample-quest-world +same title$/);
-    expect(row('gb/sample-racer')).toMatch(/ gb\/racer-usa +close title$/);
+    expect(row('gb/sample-racer')).toMatch(/ gb\/racer-usa +close title +CHECK: extra words: edition$/);
   });
 
   it('marks a match on another system and a tie for a person to check', async () => {
@@ -64,7 +64,26 @@ describe('propose-catalog-links', () => {
   it('prefers the same system to a copy on another one', async () => {
     await runLists({ games: [{ system: 'gbc', id: 'sample', title: 'Sample' }] },
       { items: [game('gb/sample', 'Sample'), game('gbc/sample-usa', 'Sample')] });
-    expect(row('gbc/sample')).toMatch(/ gbc\/sample-usa +same title$/);
+    expect(row('gbc/sample')).toMatch(/ gbc\/sample-usa +same title +CHECK: same title on another system: gb\/sample$/);
+  });
+
+  it('names the same title it passed over on another system for a close one on its own', async () => {
+    await runLists({ games: [{ system: 'gbc', id: 'sample', title: 'Sample' }] },
+      { items: [game('gb/sample', 'Sample'), game('gbc/sample-2', 'Sample 2')] });
+    expect(row('gbc/sample')).toMatch(/ gbc\/sample-2 +close title +CHECK: extra words: 2; same title on another system: gb\/sample$/);
+  });
+
+  it('leaves bracketed tags out, so the same title beats a sequel', async () => {
+    await runLists({ games: [{ system: 'gb', id: 'sample-quest', title: 'Sample Quest' }] },
+      { items: [game('gb/quest-2', 'Sample Quest 2'), game('gb/quest', 'Sample Quest (USA, Europe) (Rev 1) [!]')] });
+    expect(row('gb/sample-quest')).toMatch(/ gb\/quest +same title$/);
+  });
+
+  it('marks a close title with extra words, and not one that only orders the words another way', async () => {
+    await runLists({ games: [{ system: 'gb', id: 'sample-quest', title: 'Sample Quest' }, { system: 'gb', id: 'racer', title: 'Sample Racer' }] },
+      { items: [game('gb/quest-2', 'Sample Quest 2'), game('gb/racer', 'Racer - Sample')] });
+    expect(row('gb/sample-quest')).toMatch(/ gb\/quest-2 +close title +CHECK: extra words: 2$/);
+    expect(row('gb/racer')).toMatch(/ gb\/racer +close title$/);
   });
 
   it('says so when a game has no candidate', async () => {
@@ -79,7 +98,7 @@ describe('propose-catalog-links', () => {
       'gb:',
       '  # sample-quest',
       '    catalog_id: gb/sample-quest-world',
-      '  # sample-racer',
+      '  # sample-racer (CHECK: extra words: edition)',
       '    catalog_id: gb/racer-usa',
     ].join('\n'));
     expect(paste).toContain('  # sample-pets (CHECK: different system)\n    catalog_id: gb/sample-pets-usa');

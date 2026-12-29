@@ -85,8 +85,9 @@ restart; the catalog sees it within five seconds.
 
 To find the ids, `node tools/cli/propose-catalog-links.cli.mjs --base <address>` compares the two lists by title and
 prints a proposal for each game with the lines to paste. It only reads. `--library <file> --catalog <file>` compares
-saved lists instead. Check each line before pasting it, above all those marked `CHECK`: the title is on another system
-there, or two catalog games fit equally well. The ROM files are not compared.
+saved lists instead. Check each line before pasting it, above all those marked `CHECK`: the only match or
+the exact title is on another system, the catalog title has extra words (a sequel does), or two catalog games fit
+equally well. The ROM files are not compared.
 
 `GET /api/v1/emulator/library` gives each game's `catalogId` (or `null`) and `savesHere`: whether progress can be
 saved from the web player. It is false for `save_mode: none` and for a system whose core has no protected save

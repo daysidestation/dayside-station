@@ -61,8 +61,10 @@ async function readStation(base, fetch) {
   return { games, items };
 }
 
+/** A title's words. Bracketed tags such as `(USA, Europe) (Rev 1)` are not part of it. */
 function wordsOf(title) {
-  const plain = String(title ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+  const plain = String(title ?? '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   return (plain.match(/[\p{L}\p{N}]+/gu) ?? []).filter(word => !SMALL_WORDS.has(word));
 }
 
@@ -87,11 +89,15 @@ export function proposeLinks(games, items) {
       .sort((a, b) => a.otherSystem - b.otherSystem || a.distance - b.distance);
     const [best] = candidates;
     if (!best) return { system, id, catalogId: null, match: null, checks: [] };
+    const extra = best.words.filter(word => !wanted.includes(word));
+    const passedOver = best.otherSystem ? [] : candidates.filter(entry => entry.otherSystem && entry.distance === 0);
     const ties = candidates.slice(1).filter(entry => entry.otherSystem === best.otherSystem && entry.distance === best.distance);
     return {
       system, id, catalogId: best.catalogId, match: best.distance === 0 ? 'same title' : 'close title',
       checks: [
         ...(best.otherSystem ? ['different system'] : []),
+        ...(extra.length ? [`extra words: ${extra.join(' ')}`] : []),
+        ...(passedOver.length ? [`same title on another system: ${passedOver.map(entry => entry.catalogId).join(', ')}`] : []),
         ...(ties.length ? [`ties with ${ties.map(entry => entry.catalogId).join(', ')}`] : []),
       ],
     };
