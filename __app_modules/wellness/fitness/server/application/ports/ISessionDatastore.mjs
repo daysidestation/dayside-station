@@ -22,11 +22,12 @@ export class ISessionDatastore {
    * save of the same session lands between the read and the write.
    * @param {string} sessionId - Session ID
    * @param {string} householdId - Household ID
-   * @param {(record: Object) => Object|null|Promise<Object|null>} mutate - Gets the record as
-   *   `findById` returns it; returns the session to store, or a falsy value to store nothing.
+   * @param {(record: Object|null) => Object|null|Promise<Object|null>} mutate - Gets the record as
+   *   `findById` returns it (null for a new session when `create` is set); returns the session to store, or a falsy value to store nothing.
    *   Must not call `save` or `update` for the same session.
    * @param {Object} [options]
    * @param {boolean} [options.durable] - Flush to disk before returning
+   * @param {boolean} [options.create] - Also call `mutate` when there is no such session
    * @returns {Promise<Object|null>} What `mutate` returned, or null when there is no such session
    */
   async update(sessionId, householdId, mutate, options) {

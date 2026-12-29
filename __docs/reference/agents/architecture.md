@@ -146,7 +146,7 @@ Each agent exposes its capability through one or more wire formats mounted on th
 The native wire serves in-app callers. It exposes:
 
 - **Synchronous run.** A POST endpoint that accepts an input string and a context object, executes the turn, and returns the model output and tool call summary as JSON.
-- **Streaming run.** A POST endpoint that accepts the same payload and returns Server-Sent Events. Each event is a chunk: text delta, tool start, tool end, finish, or done. A done event signals normal termination; an error event signals failure. The connection sets `X-Accel-Buffering: no` so reverse proxies don't buffer the stream, and tears down cleanly when the client disconnects mid-stream.
+- **Streaming run.** A POST endpoint that accepts the same payload and returns Server-Sent Events. Each event is a chunk: text delta, tool start, tool end, finish, or done. A done event signals normal termination; an error event signals failure and carries a fixed code and message (`AGENT_RUN_FAILED`), with the cause only in the log. The connection sets `X-Accel-Buffering: no` so reverse proxies don't buffer the stream, and tears down cleanly when the client disconnects mid-stream.
 - **Background run.** A POST endpoint that queues a turn for asynchronous execution and returns a task id. The caller polls or subscribes to retrieve the result later.
 - **Memory administration.** Endpoints for inspecting, modifying, and clearing an agent's memory for a given user. Used by tooling and operators, not by the model itself.
 - **Agent listing.** A GET endpoint that returns the list of registered agents with their ids and descriptions.

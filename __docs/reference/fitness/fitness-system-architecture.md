@@ -549,13 +549,48 @@ PersistenceManager._persistSession()
      │
      ├──▶ 3. Encode series (run-length encoding for compression)
      │
-     ├──▶ 4. POST /api/fitness/save
+     ├──▶ 4. POST /api/v1/fitness/save_session
      │       │
-     │       └──▶ Backend: SessionDatastore.save()
+     │       └──▶ Backend: SessionService.saveSession() → store.update()
      │               └── Write to household/history/fitness/{YYYY-MM-DD}/{sessionId}.yml
      │
      └──▶ 5. Log save result
 ```
+
+#### Saving a session: one ID, and what the answer means
+
+A save names its session at the root (`sessionId`), in the nested block (`session.id`), or
+both. The kiosk sends both: `fs_20261010021500` at the root and `20261010021500` nested.
+`canonicalSaveId` reduces them to 14 digits once, before anything is read. That one ID is
+used for the prior read, the write, the change notice, the ended event and the response.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 200 | | The session is stored. `sessionId` is its canonical ID. |
+| 400 | `SESSION_ID_MISMATCH` | The two IDs name different sessions. Nothing was read, written or published. |
+| 400 | `INVALID_SESSION_ID` | No ID, or one of them is not 14 digits. |
+| 400 | `INVALID_PARTICIPANT` | A participant is not an object. |
+| 403 | | The client is not on `session_write_whitelist`. |
+| 503 | `SESSION_STORAGE_UNAVAILABLE` | The session was not stored. The cause is in the log (`fitness.sessions.save.error`). |
+
+What happens after the write cannot turn a stored session into a failure. If the ended event
+or the sensor alert could not be delivered, the answer is still 200 and `warnings` lists
+`ended_event_not_delivered` or `transport_alert_not_recorded`.
+
+The answer holds no storage path. `sessionData` is the public projection
+(`PUBLIC_SESSION_FIELDS` in `sessionRecords.mjs`) without the frame manifest. Session detail
+uses the same field list, so an extension field of the stored record is never shown.
+`filename` repeats `sessionId` for old readers and is deprecated.
+
+Local time text in a save is read in the session's `timezone`, or UTC when it has none, the
+same rule the store uses. A save announces the ended event when the session had no stored
+end, when its end moved by at least a second, or when it became final. Saving the same
+ended session again announces nothing.
+
+Every server edit of a stored session (`saveSession`, `endSession`, `addParticipant`,
+`addSnapshot`, `recordStrengthRun`, the merge) reads and writes inside the store's write
+queue for that session, so two of them at once keep both changes. The queue is in memory:
+it orders the writes of one server process, not of two.
 
 #### Session Storage Format
 
@@ -1369,7 +1404,7 @@ All endpoints are under `GET/POST /api/fitness/...` (router: `__app_modules/well
 | `GET` | `/api/fitness/governed-content` | Content catalog with governance labels |
 | `GET` | `/api/fitness/show/:id` | Resolve Plex show by ID |
 | `GET` | `/api/fitness/show/:id/playable` | Playable episodes with watch state and progress classification |
-| `POST` | `/api/fitness/save_session` | Save session data (handles v2/v3 format normalization) |
+| `POST` | `/api/fitness/save_session` | Save a whole session. See [Saving a session](#saving-a-session-one-id-and-what-the-answer-means) |
 | `POST` | `/api/fitness/save_screenshot` | Store base64 session screenshot |
 | `POST` | `/api/fitness/kiosk_screenshot` | Store a whole-screen kiosk capture (garage keypad key 6) under `media/logs/fitness/screenshots/<date>/`; logs `fitness.kiosk_screenshot.saved` |
 | `GET` | `/api/fitness/sessions/dates` | List all dates with saved sessions |
@@ -1381,7 +1416,7 @@ All endpoints are under `GET/POST /api/fitness/...` (router: `__app_modules/well
 | `GET` | `/api/fitness/zone_led/status` | LED controller status |
 | `GET` | `/api/fitness/zone_led/metrics` | LED controller metrics (uptime, request rates, scene histogram) |
 | `POST` | `/api/fitness/zone_led/reset` | Reset LED controller state |
-| `GET` | `/api/fitness/receipt/:sessionId` | Generate fitness receipt |
+| `GET` | `/api/fitness/receipt/:sessionId` | Fitness receipt as PNG, from the stored session. Reads `treasureBox` or the older `totals`. With no recorded tick interval it leaves out active time and minute labels |
 | `GET` | `/api/fitness/receipt/:sessionId/print` | Print fitness receipt |
 | `POST` | `/api/fitness/simulate` | Start fitness session simulation (testing) |
 | `DELETE` | `/api/fitness/simulate` | Stop simulation |

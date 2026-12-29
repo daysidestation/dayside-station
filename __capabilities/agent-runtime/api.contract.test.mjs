@@ -105,7 +105,9 @@ it.each(native)('runs %s only on the caller\'s own data and only with that run\'
   expect(compiled.openApi.paths[stream].post.responses[200].content).toHaveProperty(['text/event-stream']);
   expect(events(streamed).map(line => JSON.parse(line).type)).toEqual(['text-delta', 'tool-start', 'finish', 'done']);
   const broken = await requester.post(stream).send({ ...mine, input: 'fail' }).expect(200);
-  expect(JSON.parse(events(broken).at(-1))).toEqual({ type: 'error', message: 'model unavailable' });
+  expect(JSON.parse(events(broken).at(-1))).toEqual({
+    type: 'error', code: 'AGENT_RUN_FAILED', message: 'The agent run failed',
+  });
   valid('post', stream, await requester.post(stream).send({ context: mine.context }).expect(400));
 
   valid('post', later, await requester.post(later).send(mine).expect(202));

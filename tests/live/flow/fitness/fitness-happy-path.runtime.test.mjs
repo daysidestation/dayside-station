@@ -1016,12 +1016,12 @@ test.describe('Fitness Happy Path', () => {
     const saveResult = await saveResponse.json();
     console.log('save_session response:', JSON.stringify({
       message: saveResult.message,
-      filename: saveResult.filename,
+      sessionId: saveResult.sessionId,
       sessionId: saveResult.sessionData?.sessionId || saveResult.sessionData?.session?.id
     }));
 
     expect(saveResult.message, 'Response should confirm save').toContain('saved');
-    expect(saveResult.filename, 'Response should include filename').toBeTruthy();
+    expect(saveResult.sessionId, 'Response should name the saved session').toBeTruthy();
 
     // Verify the session appears in the sessions list for that date
     const listResponse = await request.get(`${API_URL}/api/v1/fitness/sessions?date=${sessionDate}`);

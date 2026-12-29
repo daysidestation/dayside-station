@@ -460,3 +460,20 @@ describe('permission labels', () => {
     expect(decide(rows.map(row => ({ ...row, label: 'Changed ' + row.id })))).toEqual(decisions);
   });
 });
+
+it('keeps record sessions in an example that says they are data, and still redacts its secrets', () => {
+  const declaration = manifest();
+  const value = { sessionId: '20260101120000', session: { id: 'workout', token: 'canary-token' }, proof: 'canary-proof', note: 'Bearer canary' };
+  for (const row of declaration.operations.filter(({ channel }) => channel === 'http')) {
+    row.http.requestBody.content['application/json'].examples = {
+      record: { 'x-session-is-data': true, value }, ordinary: { value },
+    };
+  }
+  const compiled = compileContracts({ catalog: catalogWithParent(), manifests: [declaration], rows, resolvers });
+  const { examples } = compiled.openApi.paths['/api/v1/device/{deviceId}/nfc/admin'].post.requestBody.content['application/json'];
+  expect(examples.record.value).toEqual({
+    sessionId: '20260101120000', session: { id: 'workout', token: '[redacted]' }, proof: '[redacted]', note: '[redacted]',
+  });
+  expect(examples.ordinary.value).toMatchObject({ sessionId: '[redacted]', session: {} });
+  expect(JSON.stringify(compiled.openApi)).not.toContain('canary');
+});

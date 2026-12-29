@@ -33,6 +33,7 @@ import {
   getStats
 } from '#system/utils/FileIO.mjs';
 import { ISessionDatastore } from "../../application/ports/ISessionDatastore.mjs";
+import { serializeSession } from "../../domain/entities/Session.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ItemId } from "../../../../../../__capabilities/content-catalog/server/domain/value-objects/ItemId.mjs";
 import { selectPrimaryMedia, selectPrimaryMediaSummary, buildSelectionConfig } from "../../domain-services-select-primary-media.mjs";
@@ -77,34 +78,13 @@ function deriveSessionDate(sessionId) {
   return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
 }
 
+/** The record to store: the session's projection with its timeline and v3 span in stored form. */
 export function dehydrateSessionRecord(session) {
   if (typeof session?.getDurationMs !== 'function') return session;
-  const hasV3Session = !!session.session;
-  const hasV3Participants = Object.keys(session.participants).length > 0;
-  const result = { version: session.version, sessionId: session.sessionId.toString() };
-  if (hasV3Session) result.session = storedSpanBlock(session);
-  if (session.timezone) result.timezone = session.timezone;
-  if (hasV3Participants) result.participants = session.participants;
-  if (!hasV3Session) Object.assign(result, { startTime: session.startTime, endTime: session.endTime, durationMs: session.durationMs });
-  if (!hasV3Participants) result.roster = session.roster;
-  result.timeline = dehydrateTimeline(session.timeline);
-  if (session.events.length > 0 && !(session.timeline?.events?.length > 0)) result.events = session.events;
-  if (session.treasureBox) result.treasureBox = session.treasureBox;
-  if (session.summary) result.summary = session.summary;
-  if (session.strava) result.strava = session.strava;
-  if (session.strava_notes) result.strava_notes = session.strava_notes;
-  if (session.finalized) result.finalized = session.finalized;
-  if (session.provisional) result.provisional = session.provisional;
-  if (session.entities.length > 0) result.entities = session.entities;
-  const hasSnapshots = session.snapshots && ((Array.isArray(session.snapshots.captures) && session.snapshots.captures.length > 0) || session.snapshots.updatedAt != null);
-  if (hasSnapshots) result.snapshots = session.snapshots;
-  if (session.metadata && Object.keys(session.metadata).length > 0) result.metadata = session.metadata;
-  if (session.timelapse) result.timelapse = session.timelapse;
-  if (session.strength?.runs?.length > 0) result.strength = session.strength;
-  for (const [key, value] of Object.entries(session.extensions || {})) {
-    if (!(key in result)) result[key] = value;
-  }
-  return result;
+  const record = serializeSession(session);
+  if (record.session) record.session = storedSpanBlock(session);
+  record.timeline = dehydrateTimeline(session.timeline);
+  return record;
 }
 
 /**
@@ -275,17 +255,18 @@ export class YamlSessionDatastore extends ISessionDatastore {
    *
    * @param {string} sessionId
    * @param {string} householdId
-   * @param {(record: Object) => Object|null|Promise<Object|null>} mutate
+   * @param {(record: Object|null) => Object|null|Promise<Object|null>} mutate
    * @param {Object} [options]
    * @param {boolean} [options.durable] Flush to disk before returning
+   * @param {boolean} [options.create] Also call `mutate`, with null, when there is no such session
    * @returns {Promise<Object|null>} What `mutate` returned, or null when there is no such session
    */
-  async update(sessionId, householdId, mutate, { durable = false } = {}) {
+  async update(sessionId, householdId, mutate, { durable = false, create = false } = {}) {
     const paths = this.getStoragePaths(sessionId, householdId);
     if (!paths) return null;
     return this.#enqueue(paths, async () => {
       const record = this.#read(paths);
-      if (!record) return null;
+      if (!record && !create) return null;
       const next = await mutate(record);
       if (!next) return null;
       this.#reconcileAndSave(dehydrateSessionRecord(next), paths, householdId, { durable });

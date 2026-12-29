@@ -1,5 +1,6 @@
 // tests/isolated/domain/fitness/services/SessionService.test.mjs
 import { vi } from 'vitest';
+import { updateThroughStore } from '../../../_lib/fitness/updateThroughStore.mjs';
 import { SessionService } from "../../../../__app_modules/wellness/fitness/server/application/services/SessionService.mjs";
 
 describe('SessionService', () => {
@@ -25,6 +26,7 @@ describe('SessionService', () => {
         screenshotsRelativeBase: 'screenshots'
       })
     };
+    mockStore.update = vi.fn(updateThroughStore(mockStore));
     service = new SessionService({
       sessionStore: mockStore,
       defaultHouseholdId: 'default-hid'

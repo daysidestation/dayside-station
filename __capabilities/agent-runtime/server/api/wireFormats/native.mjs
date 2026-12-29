@@ -2,9 +2,13 @@
 
 /**
  * Native wire format — JSON in, JSON out for /run, raw orchestrator chunks
- * over SSE for /run-stream. Mirrors the legacy agents.mjs + agents-stream.mjs
- * behavior byte-for-byte.
+ * over SSE for /run-stream. An error is the exception: its text goes to the
+ * log, and the client gets a fixed code and message.
  */
+
+// The text of an exception can hold paths, keys or household data, and a
+// stream has already answered 200, so no error handler can clean it up.
+const STREAM_ERROR = Object.freeze({ type: 'error', code: 'AGENT_RUN_FAILED', message: 'The agent run failed' });
 
 const VALID_ROLES = new Set(['user', 'assistant', 'system']);
 const MAX_MESSAGES = 20;
@@ -82,14 +86,17 @@ export async function respondStream(res, asyncIter, { agentId, logger } = {}) {
     logger?.info?.('agents.runStream.start', { agentId });
     for await (const chunk of asyncIter) {
       if (closed) break;
-      send(chunk);
+      if (chunk?.type === 'error') {
+        logger?.error?.('agents.runStream.error', { agentId, error: chunk.message });
+        send({ ...STREAM_ERROR, ...(chunk.toolCallId ? { toolCallId: chunk.toolCallId } : {}) });
+      } else send(chunk);
     }
     if (!closed) send({ type: 'done' });
     res.end();
     logger?.info?.('agents.runStream.complete', { agentId });
   } catch (err) {
     logger?.error?.('agents.runStream.error', { agentId, error: err.message });
-    if (!closed) send({ type: 'error', message: err.message });
+    if (!closed) send(STREAM_ERROR);
     res.end();
   }
 }

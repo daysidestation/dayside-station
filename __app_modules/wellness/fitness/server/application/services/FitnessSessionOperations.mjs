@@ -1,3 +1,5 @@
+import { SessionId } from '../../domain/value-objects/SessionId.mjs';
+import { canonicalSaveId, publicSession } from '../sessionRecords.mjs';
 import { endedPayloadFor } from './sessionEndedPayload.mjs';
 
 /** Cohesive session queries/workflows used by the HTTP surface. */
@@ -31,15 +33,17 @@ export class FitnessSessionOperations {
   /**
    * Tell the bus a workout has ended, so ring payouts need not wait for the
    * hourly reconcile. Never fails the write that already committed.
+   * @returns {Promise<boolean>} false when the event could not be delivered
    */
-  publishEnded(session, fallbackId) {
-    if (!this.publications?.ended) return;
+  async publishEnded(session, fallbackId) {
+    if (!this.publications?.ended) return true;
     try {
       const payload = endedPayloadFor(session, fallbackId);
-      if (!payload) return;
-      this.publications.ended(payload);
+      if (payload) await this.publications.ended(payload);
+      return true;
     } catch (error) {
       this.logger.warn?.('fitness.sessions.ended-publish-failed', { sessionId: fallbackId, error: error?.message });
+      return false;
     }
   }
 
@@ -59,25 +63,26 @@ export class FitnessSessionOperations {
       try { activities = await this.grouping.enrichSession(sessionId, householdId); }
       catch (error) { this.logger.warn?.('fitness.sessions.detail.enrich.error', { sessionId, error: error?.message }); }
     }
-    return { kind: 'found', session, activities };
+    return { kind: 'found', session: publicSession(session), activities };
   }
 
   async delete(sessionId, householdId) {
-    if (!await this.sessions.getSession(sessionId, householdId)) return { kind: 'not_found' };
-    await this.sessions.deleteSession(sessionId, householdId);
-    this.notifySessionsChanged({ operation: 'deleted', sessionId, householdId });
-    this.logger.info?.('fitness.sessions.deleted', { sessionId });
+    const id = SessionId.sanitize(sessionId) ?? sessionId;
+    if (!await this.sessions.getSession(id, householdId)) return { kind: 'not_found' };
+    await this.sessions.deleteSession(id, householdId);
+    this.notifySessionsChanged({ operation: 'deleted', sessionId: id, householdId });
+    this.logger.info?.('fitness.sessions.deleted', { sessionId: id });
     return { kind: 'deleted' };
   }
 
-  async end(sessionId, householdId, endTime) {
+  async end(requestedId, householdId, endTime) {
+    const sessionId = SessionId.sanitize(requestedId) ?? requestedId;
     const session = await this.sessions.endSession(sessionId, householdId, endTime);
     this.notifySessionsChanged({ operation: 'ended', sessionId, householdId });
-    this.publishEnded(session, sessionId);
+    await this.publishEnded(session, sessionId);
     this.logger.info?.('fitness.sessions.finalized', { sessionId, endTime, durationMs: session.durationMs });
-    if (this.timelapse) Promise.resolve(this.timelapse.execute({
-      sessionId: session.sessionId?.toString() || sessionId, householdId,
-    })).then((result) => this.logger.info?.('fitness.timelapse.trigger_done', { sessionId, status: result?.status }))
+    if (this.timelapse) Promise.resolve(this.timelapse.execute({ sessionId, householdId }))
+      .then((result) => this.logger.info?.('fitness.timelapse.trigger_done', { sessionId, status: result?.status }))
       .catch((error) => this.logger.error?.('fitness.timelapse.trigger_failed', { sessionId, error: error?.message }));
     return session;
   }
@@ -89,6 +94,13 @@ export class FitnessSessionOperations {
     return result ? { kind: 'rendered', bytes: result.canvas.toBuffer('image/png') } : { kind: 'not_found' };
   }
 
+  /**
+   * Save a whole session. Once the store has committed, nothing that follows can
+   * turn the answer into a failure: what could not be delivered is named in
+   * `warnings`.
+   * @returns {Promise<{kind: 'forbidden'}|{kind: 'saved', sessionId: string, session: Object, warnings: string[]}>}
+   *   `session` is the public projection, without the frame manifest.
+   */
   async save({ sessionData, householdId, userAgent }) {
     if (this.config && !this.config.mayWriteSession(householdId, userAgent)) {
       this.logger.warn?.('fitness.sessions.save.blocked', {
@@ -96,31 +108,40 @@ export class FitnessSessionOperations {
       });
       return { kind: 'forbidden' };
     }
+    const sessionId = canonicalSaveId(sessionData);
     // What was stored before: a re-save of a session already ended (and as final)
     // is not news and must not re-settle anyone.
     let before = null;
     try {
-      if (sessionData?.sessionId && typeof this.sessions.getSession === 'function') {
-        before = await this.sessions.getSession(String(sessionData.sessionId), householdId, { decodeTimeline: false });
-      }
-    } catch { before = null; }
-    const value = await this.sessions.saveSessionWithReceipt(sessionData, householdId);
-    this.notifySessionsChanged({ operation: 'saved', sessionId: sessionData?.sessionId ?? null, householdId });
-    const after = value?.session;
-    const was = (before && before.endTime) ? { endTime: before.endTime, finalized: before.finalized === true } : null;
-    const news = !was || String(was.endTime) !== String(after?.endTime) || (after?.finalized === true && !was.finalized);
-    if (news) this.publishEnded(after, sessionData?.sessionId);
-    if (after && this.transportIncidents) {
+      before = await this.sessions.getSession(sessionId, householdId, { decodeTimeline: false });
+    } catch (error) {
+      this.logger.warn?.('fitness.sessions.save.prior_unreadable', { sessionId, error: error?.message });
+    }
+    const after = await this.sessions.saveSession({ ...sessionData, sessionId }, householdId);
+
+    const warnings = [];
+    this.notifySessionsChanged({ operation: 'saved', sessionId, householdId });
+    // A stored v3 end is a whole second and the payload's is not, so compare seconds.
+    const news = !before?.endTime || wholeSecond(before.endTime) !== wholeSecond(after?.endTime)
+      || (after?.finalized === true && before.finalized !== true);
+    if (news && !await this.publishEnded(after, sessionId)) warnings.push('ended_event_not_delivered');
+    if (this.transportIncidents) {
       try {
         await this.transportIncidents.recordCommitted(after, this.sessions.resolveHouseholdId?.(householdId) ?? householdId);
       } catch {
         // The workout write has already committed; surface the alert failure
         // without representing it as a failed workout save.
         this.logger.warn?.('fitness.transport.alert_record_failed', { householdId });
+        warnings.push('transport_alert_not_recorded');
       }
     }
-    return { kind: 'saved', ...value };
+    return { kind: 'saved', sessionId, session: publicSession(after, { omit: ['snapshots'] }), warnings };
   }
+}
+
+function wholeSecond(value) {
+  const ms = typeof value === 'number' ? value : Date.parse(value);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
 export default FitnessSessionOperations;

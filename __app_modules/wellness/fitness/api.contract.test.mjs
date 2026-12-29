@@ -453,7 +453,8 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   }
   for (const [path, response] of [
     ['/sessions/{sessionId}', { session: { sessionId: '20260101000000', version: 3, participants: { player: {} } } }],
-    ['/save_session', { message: 'Session data saved successfully', filename: 'fixture.yml',
+    ['/save_session', { message: 'Session data saved successfully', sessionId: '20260101000000',
+      warnings: ['ended_event_not_delivered'],
       sessionData: { sessionId: '20260101000000', version: 3, participants: { player: {} } } }],
   ]) {
     const schema = compiled.openApi.paths[prefix + path][path === '/save_session' ? 'post' : 'get'].responses['200'].content['application/json'].schema;
@@ -462,4 +463,17 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const operation = compiled.openApi.paths[url].post;
   expect(validateApiPayload(operation.requestBody.content['application/json'].schema, { record: run }, compiled.openApi)).toEqual([]);
   expect(validateApiPayload(operation.responses['201'].content['application/json'].schema, created.body, compiled.openApi)).toEqual([]);
+});
+
+it('shows a request example, valid against its own schema, for every Fitness body', () => {
+  const [manifest] = loadContractManifests([owner]);
+  const missing = [];
+  for (const { operation, http } of expandContractManifest(manifest).declaration.operations) {
+    for (const [type, body] of Object.entries(http?.requestBody?.content ?? {})) {
+      const values = [...('example' in body ? [body.example] : []), ...Object.values(body.examples ?? {}).map(({ value }) => value)];
+      if (type === 'application/json' && values.length === 0) missing.push(operation);
+      for (const value of values) if (type === 'application/json') expect(validateApiPayload(body.schema, value, {}), operation).toEqual([]);
+    }
+  }
+  expect(missing).toEqual([]);
 });
