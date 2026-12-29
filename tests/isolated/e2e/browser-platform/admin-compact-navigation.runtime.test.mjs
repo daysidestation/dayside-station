@@ -29,7 +29,7 @@ test('Admin wraps keyboard focus through the compact navigation and its header',
   const focusedBreadcrumbs = page.locator('.admin-breadcrumbs:focus');
   await page.keyboard.press('Tab');
   if (await focusedBreadcrumbs.count()) await page.keyboard.press('Tab');
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Admin', exact: true })).toBeFocused();
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Dayside Admin', exact: true })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   if (await focusedBreadcrumbs.count()) await page.keyboard.press('Shift+Tab');
   await expect(toggle).toBeFocused();

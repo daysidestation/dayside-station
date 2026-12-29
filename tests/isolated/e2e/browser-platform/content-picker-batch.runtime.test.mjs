@@ -127,14 +127,19 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
     await editor.press('ArrowUp');
     await expect(last).toHaveAttribute('data-highlighted', 'true');
     await expect(last).toBeInViewport();
-    const flash = reducedMotion === 'reduce' ? 'none' : 'ccb-wrap-flash';
-    await expect(last).toHaveCSS('animation-name', flash);
+    // The flash is brief, so read the page's own record of it rather than catch it in flight.
+    const flashed = async option => {
+      if (reducedMotion === 'reduce') return expect(option).toHaveCSS('animation-name', 'none');
+      const id = await option.getAttribute('data-testid');
+      return expect.poll(() => page.evaluate(() => window.catalogWrapFlashes)).toContain(id);
+    };
+    await flashed(last);
     const painted = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await painted();
     await editor.press('ArrowDown');
     await expect(first).toHaveAttribute('data-highlighted', 'true');
     await expect(first).toBeInViewport();
-    await expect(first).toHaveCSS('animation-name', flash);
+    await flashed(first);
     await expect(last).toHaveCSS('animation-name', 'none');
     await painted();
     const flashes = await page.evaluate(() => window.catalogWrapFlashes);
