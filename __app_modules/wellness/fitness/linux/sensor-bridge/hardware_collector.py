@@ -1,5 +1,7 @@
 """Observe Linux device state. No opens of device nodes or repair operations."""
+from collections import Counter
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -156,6 +158,10 @@ def usb_devices(errors):
                       model=model or ('USB hub' if hub else 'USB device'), kinds=kinds,
                       kind='controller' if root else 'hub' if hub else 'usb',
                       location=physical, state='present', nodes={}, ports={})
+        for field, source in (('portCount', 'maxchild'), ('speed', 'speed')):
+            value = text(path / source)
+            if hub and value.isdecimal():
+                device[field] = int(value)
         bus, address = text(path / 'busnum'), text(path / 'devnum')
         if bus.isdecimal() and address.isdecimal():
             device['node'] = f'/dev/bus/usb/{int(bus):03d}/{int(address):03d}'
@@ -414,6 +420,42 @@ def receivers(expected, hubs, devices, taken):
     return found
 
 
+def identify(devices):
+    """A name for each device that stays the same in any port. A serial only ever
+    leaves as a short hash. Returns {device id: {key, keyShared}}."""
+    keys = {}
+    for device in devices.values():
+        if device['kind'] == 'hub':
+            keys[device['id']] = 'hub:' + device['id']
+        elif device.get('connector'):
+            keys[device['id']] = 'display:' + device['connector']
+        elif device['kind'] != 'controller' and re.fullmatch('[0-9a-f]{4}:[0-9a-f]{4}', device.get('usbId') or ''):
+            serial = device.get('serial')
+            keys[device['id']] = 'usb:' + device['usbId'] + (
+                ':' + hashlib.sha256(serial.encode()).hexdigest()[:12] if serial else '')
+    seen = Counter(keys.values())
+    return {name: dict(key=key) if seen[key] == 1 else dict(key=key + '@' + name, keyShared=True)
+            for name, key in keys.items()}
+
+
+# Nothing could be learned, which is different from learning nothing is wrong.
+UNSURE = {'service_unknown', 'ownership_unknown', 'node_unknown', 'scanner_status_unknown', 'mode_unknown', 'route_unknown'}
+
+
+def condition(row, good):
+    """What a person needs to know. A camera nobody is using, or an adapter that
+    has not been asked anything, is ok: there is nothing to report."""
+    if row['presence'] == 'unknown':
+        return 'unknown'
+    if row['presence'] == 'unidentified' or row['reason'] in ('usb_identification_failed', 'usb_descriptor_timeout'):
+        return 'unidentified'
+    if row['presence'] == 'missing':
+        return 'missing'
+    if good is False or row['reason'] == 'service_restarting':
+        return 'fault'
+    return 'unknown' if good is None and row['reason'] in UNSURE else 'ok'
+
+
 def signal(value):
     return value if type(value) in (int, float) and -130 <= value < 0 else None
 
@@ -540,25 +582,39 @@ def functional(row, kind, device, observation, history, now):
     return None
 
 
-def topology(devices, hubs):
+def topology(devices, hubs, keys, waiting):
+    """Every device, hub and port. `waiting` is whether an expected device is
+    missing: only then can an old error on an empty port still matter."""
     result = []
     ports = []
     for key, device in devices.items():
-        label = device['model']
+        label = None if device['model'] == 'USB device' else device['model']
+        extra = dict(keys.get(key, {}))
+        number = re.split('[.-]', key)[-1]
+        if PORT.fullmatch(key):
+            extra['port'] = int(number)
+        if device.get('portCount'):
+            extra['ports'] = device['portCount']
+        if device.get('driver'):
+            extra['driver'] = device['driver']
+        # A USB 3 hub appears twice, once per speed. Point the fast half at the other.
+        twin = next((p['peer'].rpartition('-port')[0] for p in device['ports'].values() if p.get('peer')), None)
+        if device.get('speed', 0) >= 5000 and twin in devices:
+            extra['sameHubAs'] = twin
         if device['kind'] == 'hub':
             for h in hubs.values():
                 if key == h['chain'] or (key.endswith('-' + h['chain']) and
                         sum(k.endswith('-' + h['chain']) for k in devices if PORT.fullmatch(k)) == 1):
                     label = h.get('label') or label
-        if device.get('driver'):
-            label += ' · ' + device['driver']
-        result.append(dict(id=key, kind=device['kind'], parent=device['parent'], label=label[:160],
-                           location=device['location'], state=device['state']))
+        result.append(dict(id=key, kind=device['kind'], parent=device['parent'], label=label and label[:160],
+                           location=device['location'], state=device['state'], **extra))
         for child, port in device['ports'].items():
-            state = 'occupied' if child in devices else port['error'] or port['state']
+            error = port['error'] if waiting or port['state'] != 'empty' else None
+            state = 'occupied' if child in devices else error or port['state']
             location = child + (' · peer ' + port['peer'] if port['peer'] else '')
             ports.append(dict(id='port-' + child, parent=key, kind='port',
-                              label='Port ' + re.split('[.-]', child)[-1], state=state, location=location))
+                              label='Port ' + re.split('[.-]', child)[-1], state=state, location=location,
+                              port=int(re.split('[.-]', child)[-1])))
     return (result + ports)[:512]
 
 
@@ -571,6 +627,7 @@ def reconcile(hardware, observation, previous, now):
     history = {(h['slot'], int(datetime.fromisoformat(h['at'].replace('Z', '+00:00')).timestamp() // 60)): h
                for h in previous.get('history', []) if age(h['at'], now) < 86_400_000}
     bindings = bind(hardware, devices)
+    keys = identify(devices)
     for role in hardware.get('roles', []):
         usable = unknown = 0
         kind = role['kind']
@@ -592,6 +649,13 @@ def reconcile(hardware, observation, previous, now):
             if (kind == ANT and not reason and row['reason'] in ('not_open', 'deleted_handle')
                     and 'rescan' in role.get('recovery', {}).get('actions', [])):
                 row['actions'].append('recover')
+            row['condition'] = condition(row, good)
+            # A missing device keeps its own key, never that of a spare that stood in.
+            identity = keys.get(device['id'], {}) if device else {}
+            own = before.get('lastKey') if spare or not device else identity.get('key')
+            row.update(identity if device else dict(key=own) if own else {})
+            if own:
+                row['lastKey'] = own
             usable += good is True
             unknown += good is None
             row['lastGoodAt'] = iso(now) if good and not spare else before.get('lastGoodAt')
@@ -633,7 +697,7 @@ def reconcile(hardware, observation, previous, now):
         event = dict(slot=action['slot'], at=action['at'], reason=action['reason'], outcome=action['state'])
         if event not in events:
             events.append(event)
-    return dict(roles=roles, slots=slots, topology=topology(devices, hubs),
+    return dict(roles=roles, slots=slots, topology=topology(devices, hubs, keys, any(s['presence'] in ('missing', 'unidentified') for s in slots)),
                 history=sorted((h for h in history.values() if h['slot'] in valid), key=lambda h: h['at'])[-8192:],
                 events=sorted((e for e in events if e['slot'] in valid), key=lambda e: e['at'])[-256:])
 

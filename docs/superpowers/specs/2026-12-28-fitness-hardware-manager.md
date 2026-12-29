@@ -122,6 +122,10 @@ Include all detected peripherals in the topology even when no corresponding modu
 
 ## State and freshness
 
+Each slot also carries `condition`, the one field a screen turns into words: `missing` (not plugged in), `unidentified` (the port in `location` has something it cannot identify), `fault` (plugged in but not working), `ok` (working, or nothing to report) and `unknown` (cannot be checked now). An unused camera, TV control, Bluetooth adapter or fingerprint reader is `ok`. Take the words from `condition`, not from a role's `state`, which stays `unknown` for those.
+
+Every connected device and hub has a `key` that is the same in any port. A serial leaves the machine only as a short hash. Hubs carry `ports`, the number of sockets, and each socket is a `port` row. A USB 3 hub is listed twice, and its fast half names the other in `sameHubAs`.
+
 A slot carries independent presence, binding, functional evidence and freshness. Count a radio as usable only after a matching live handle and successful scanner start. An idle transmitter is normal. Keep missing, unknown, faulted and idle distinct. Compute each role against its own minimum. A failed role never blocks unrelated functions.
 
 | Evidence | Summary | Allowed response |

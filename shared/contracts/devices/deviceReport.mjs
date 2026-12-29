@@ -93,6 +93,9 @@ const signal = value => Number.isFinite(value) && value >= -130 && value < 0 ? v
 const uniqueRows = (rows, max) => Array.isArray(rows) && rows.length <= max
   && rows.every(row => hardwareId(row?.id)) && new Set(rows.map(row => row.id)).size === rows.length;
 
+// What a person needs to know about one piece of equipment. `ok` also covers nothing to report.
+export const HARDWARE_CONDITIONS = ['ok', 'missing', 'unidentified', 'fault', 'unknown'];
+
 export function parseHardware(raw) {
   if (raw?.schema !== 'hardware.v1' || !hardwareRevision(raw.revision) || !count(raw.ageMs)) return null;
   const { roles, slots, topology = [], history = [], events = [] } = raw;
@@ -119,9 +122,13 @@ export function parseHardware(raw) {
       lastGoodAt: time(s.lastGoodAt) ?? null, lastChangedAt: time(s.lastChangedAt) ?? null,
       actions: [...new Set(s.actions ?? [])], rssiDbm: signal(s.rssiDbm),
       lastPacketAgeMs: count(s.lastPacketAgeMs) ? s.lastPacketAgeMs : null,
+      ...(title(s.lastLocation) && { lastLocation: s.lastLocation }),
+      ...(HARDWARE_CONDITIONS.includes(s.condition) && { condition: s.condition }),
     })),
     topology: topology.map(t => ({ id: t.id, parent: t.parent ?? null, label: title(t.label),
-      kind: t.kind, state: title(t.state), location: title(t.location) })),
+      kind: t.kind, state: title(t.state), location: title(t.location),
+      ...(count(t.port) && { port: t.port }), ...(count(t.ports) && { ports: t.ports }),
+      ...(title(t.driver) && { driver: t.driver }), ...(hardwareId(t.sameHubAs) && { sameHubAs: t.sameHubAs }) })),
     history: history.map(h => ({ slot: h.slot, at: time(h.at), packets: h.packets ?? null, gaps: h.gaps ?? null,
       invalid: h.invalid ?? null, frozen: h.frozen ?? null, accepted: h.accepted ?? null,
       maxGapMs: h.maxGapMs ?? null, rssiDbm: signal(h.rssiDbm) })),

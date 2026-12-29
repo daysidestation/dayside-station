@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -46,10 +47,13 @@ class Hardware(unittest.TestCase):
             port = Path(root) / '3-9/3-9:1.0/3-9-port2'
             port.mkdir(parents=True)
             (port / 'state').write_text('attached')
+            (Path(root) / '3-9/maxchild').write_text('4')
+            (Path(root) / '3-9/speed').write_text('480')
             (port / 'peer').symlink_to(Path(root) / '2-9-port2')
             observed = hw.usb_devices({'3-9.2': 'usb_descriptor_timeout'})
             self.assertEqual(observed['3-9.1']['node'], A)
             self.assertEqual(observed['3-9']['parent'], 'usb3')
+            self.assertEqual((observed['3-9']['portCount'], observed['3-9']['speed']), (4, 480))
             self.observation['devices'] = observed
             result = self.read()
             self.assertEqual(result['roles'][0]['usable'], 1)
@@ -161,6 +165,87 @@ class Hardware(unittest.TestCase):
         self.devices.pop('3-9.1'), self.devices.pop('3-9.2')
         gone = self.read(spare, NOW + 2)['slots'][1]
         self.assertEqual((gone['label'], gone['location'], gone['lastGoodAt']), ('Garmin receiver', 'TV stand · port 1', hw.iso(NOW)))
+
+    def key(self, product, serial=None):
+        return 'usb:' + product + (':' + hashlib.sha256(serial.encode()).hexdigest()[:12] if serial else '')
+
+    def test_a_device_reports_the_same_key_in_any_port_and_never_its_serial(self):
+        self.swap(a=2, b=1)
+        for port, serial in (('3-9.1', 'SECRET-GARMIN'), ('3-9.2', 'SECRET-COOSPO')):
+            self.devices[port]['serial'] = serial
+        first = self.read()
+        self.assertEqual([r['key'] for r in first['slots']],
+                         [self.key('0fcf:1008', 'SECRET-COOSPO'), self.key('0fcf:1009', 'SECRET-GARMIN')])
+        self.assertNotIn('SECRET', json.dumps(first))
+        self.assertNotIn('keyShared', json.dumps(first))
+        rows = {t['id']: t for t in first['topology']}
+        self.assertEqual(rows['3-9.1']['key'], first['slots'][1]['key'])
+        self.assertEqual(rows['3-9']['key'], 'hub:3-9')
+        self.devices['3-9.4'] = dict(self.devices.pop('3-9.1'), id='3-9.4')
+        self.assertEqual(self.read()['slots'][1]['key'], first['slots'][1]['key'])
+        self.devices.pop('3-9.4')
+        gone = self.read(first, NOW + 1)['slots'][1]
+        self.assertEqual((gone['key'], gone['condition']), (first['slots'][1]['key'], 'missing'))
+        self.assertNotIn('key', self.read()['slots'][1])
+        # A spare reports itself, and leaves the missing stick's key behind when it goes.
+        self.devices['3-9.3'] = dict(device('3-9.3', B), serial='SPARE')
+        spare = self.read(first, NOW + 1)
+        self.assertEqual(spare['slots'][1]['key'], self.key('0fcf:1008', 'SPARE'))
+        self.devices.pop('3-9.3')
+        self.assertEqual(self.read(spare, NOW + 2)['slots'][1]['key'], first['slots'][1]['key'])
+
+    def test_twins_and_displays_have_their_own_keys(self):
+        self.devices['3-9.2'] = dict(device('3-9.2', B), serial='private')
+        display = device('drm-card0-HDMI-A-1', None, {'display-output'})
+        display.update(kind='display-output', parent=None, connector='HDMI-A-1', state='connected', enabled='enabled', usbId=None)
+        self.devices[display['id']] = display
+        result = self.read()
+        base = self.key('0fcf:1008', 'private')
+        self.assertEqual([(r['key'], r['keyShared']) for r in result['slots']], [(base + '@3-9.1', True), (base + '@3-9.2', True)])
+        rows = {t['id']: t for t in result['topology']}
+        self.assertEqual(rows['drm-card0-HDMI-A-1']['key'], 'display:HDMI-A-1')
+        self.devices['3-9.1']['serial'] = self.devices['3-9.2']['serial'] = ''
+        self.assertEqual(self.read()['slots'][0]['key'], 'usb:0fcf:1008@3-9.1')
+
+    def test_hubs_can_be_drawn_with_every_port(self):
+        port = lambda state, peer='', error=None: dict(state=state, peer=peer, error=error)
+        self.devices['3-9'].update(portCount=3, speed=480, driver='hub', model='USB hub', ports={
+            '3-9.1': port('unidentified'), '3-9.2': port('empty', '4-1-port2'), '3-9.3': port('empty', error='usb_identification_failed')})
+        self.devices['4-1'] = dict(device('4-1'), portCount=3, speed=5000, ports={'4-1.2': port('empty', '3-9-port2')})
+        self.devices['3-9.1'].update(model='USB device', driver='uvcvideo')
+        rows = {t['id']: t for t in self.read()['topology']}
+        self.assertEqual(rows['3-9'], dict(id='3-9', kind='hub', parent=None, label='TV stand', location='3-9',
+                                           state='present', key='hub:3-9', port=9, ports=3, driver='hub'))
+        self.assertEqual(rows['4-1']['sameHubAs'], '3-9')
+        self.assertEqual((rows['3-9.1']['port'], rows['3-9.1']['label'], rows['3-9.1']['driver']), (1, None, 'uvcvideo'))
+        self.assertEqual([(rows['port-3-9.' + str(n)]['port'], rows['port-3-9.' + str(n)]['state']) for n in (1, 2, 3)],
+                         [(1, 'occupied'), (2, 'empty'), (3, 'usb_identification_failed')])
+        # Once nothing is missing, an old error on an empty port is only history.
+        self.build['roles'] = [role(hw.ANT, self.slots[0])]
+        rows = {t['id']: t for t in self.read()['topology']}
+        self.assertEqual(rows['port-3-9.3']['state'], 'empty')
+
+    def test_condition_says_what_a_person_needs_to_know(self):
+        def condition():
+            return [r['condition'] for r in self.read()['slots']]
+        self.assertEqual(condition(), ['ok', 'missing'])
+        self.devices['3-9']['ports'] = {'3-9.2': dict(state='empty', peer='', error='usb_identification_failed')}
+        self.assertEqual(condition(), ['ok', 'unidentified'])
+        self.feed['receivers'][0]['scanning'] = False
+        self.assertEqual(condition()[0], 'fault')
+        self.feed['at'] = hw.iso(NOW - 60)
+        self.assertEqual(condition()[0], 'unknown')
+        self.observation['bridge'] = (None, 'service_restarting')
+        self.assertEqual(condition()[0], 'fault')
+        self.observation.update(bridge=(set(), None), ant={})
+        self.devices['3-9.1'].update(kinds={'video-input', 'serial', 'bluetooth', 'fingerprint'},
+                                     nodes={'video-input': ['cam'], 'serial': ['/dev/ttyUSB0']})
+        self.build['roles'] = [role(k, dict(id=k, usbId='0fcf:1008')) for k in ('video-input', 'serial', 'bluetooth', 'fingerprint')]
+        self.assertEqual(condition(), ['ok'] * 4)
+        self.observation['media'] = dict(at=hw.iso(NOW), node='cam', active=False)
+        self.assertEqual(condition()[0], 'ok')
+        self.observation['media'] = dict(at=hw.iso(NOW), node='cam', active=True, lastFrameAt=hw.iso(NOW - 9))
+        self.assertEqual(condition()[0], 'fault')
 
     def test_only_a_newly_idle_stick_wakes_the_watcher(self):
         self.observation['bridge'] = (set(), None)
