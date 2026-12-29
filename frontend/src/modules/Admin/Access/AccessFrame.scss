@@ -245,6 +245,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
   .access-history__day li > a[aria-current='true'] { background: var(--ds-surface-alt); .access-history__words { color: var(--ds-text-high); } }
 }
 .access-history__filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 6px; }
+.access-history__filter .mantine-SegmentedControl-control::before { display: none; }
 .access-history__count { margin-left: auto; font-size: 0.8125rem; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
 .access-history__about { display: inline-flex; align-items: baseline; gap: 10px; font-size: 0.875rem; }
 .access-history__day {
@@ -274,7 +275,14 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-history__restore { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--ds-border); .access__job { margin-top: 8px; max-width: 46ch; } }
 .access-history__back { margin-bottom: 12px; font-size: 0.875rem; }
 @container (max-width: 560px) {
-  .access-history__day li > a { grid-template-columns: 48px minmax(0, 1fr); .access-history__label { display: none; } }
+  // What changed first, then when: the sentence has the width of the page.
+  .access-history__day {
+    h2 { margin-top: 22px; padding-bottom: 6px; border-bottom: 1px solid var(--ds-border); font-size: 0.875rem; }
+    li { border-bottom: 1px solid color-mix(in srgb, var(--ds-border) 55%, transparent); }
+    li > a { grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; margin: 0; padding: 10px 0; border-radius: 0; }
+    .access-history__words { grid-column: 1 / -1; order: -1; color: var(--ds-text-high); font-size: 0.9375rem; }
+    .access-history__label { font-size: 0.8125rem; }
+  }
 }
 
 // What every job shares is one sentence; the names then stand in columns.

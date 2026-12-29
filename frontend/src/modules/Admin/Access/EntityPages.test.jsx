@@ -278,7 +278,7 @@ it.each([
 it('lists under Changes what the history says of this entity, in the server’s words, and falls back for a server that cannot say', () => {
   open(<RolePage />, 'role', 'helper');
   const changes = within(screen.getByRole('region', { name: 'Changes' }));
-  expect(changes.getByText('Gave the role Helper (helper) to adult-three and teen-one.')).toBeTruthy();
+  expect(changes.getByText('Gave the role Helper to adult-three and teen-one.')).toBeTruthy();
   expect(changes.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history?kind=role&id=helper');
   cleanup();
   // A server from before the history could be asked about one entity.
