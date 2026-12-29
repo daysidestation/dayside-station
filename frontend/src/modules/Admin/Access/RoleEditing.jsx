@@ -294,7 +294,9 @@ export function NewRoleEditor({ editing, copy, ready = true, renderRows, onRetur
   const [params] = useSearchParams();
   const [draft, setDraft] = useState(() => { const empty = copy ?? draftOf(blank('', '')); const give = givePath(params.get('give')); return give ? tickPath(empty, give, true) : empty; });
   const { policy, published } = editing;
-  const madeId = published?.candidate?.role?.id ?? null;
+  // A receipt that was there before belongs to the change made before this one.
+  const earlier = useRef(published);
+  const madeId = (published !== earlier.current && published?.candidate?.role?.id) || null;
   const first = useRef(draft);
   const dirty = Boolean((copy || draft !== first.current || draft.patterns.length) && !madeId);
   useTyped(dirty);
