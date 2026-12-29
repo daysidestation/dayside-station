@@ -54,7 +54,7 @@ export const STATUS = {
   NO_CHORE: 404, NOT_TODAY: 409, CHORES_OFF: 409, ALREADY_PAID: 409,
   INSUFFICIENT: 402, UNKNOWN_CURRENCY: 409, ZERO_LINE: 400,
   // Config problems the household can fix: the service is unavailable, not broken.
-  CORRUPT_JOURNAL: 503, NO_RULE: 503, UNKNOWN_SOURCE: 503, BAD_FORMULA: 503, CYCLE: 503,
+  CORRUPT_JOURNAL: 503, NO_RULE: 503, UNKNOWN_SOURCE: 503, BAD_FORMULA: 503, CYCLE: 503, UNMAPPED_CURRENCY: 503,
 };
 
 class HttpRefusal extends Error { constructor(code, message) { super(message); this.code = code; } }
