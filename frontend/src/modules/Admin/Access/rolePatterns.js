@@ -4,6 +4,7 @@
 // (__docs/reference/iam/permission-matrix.md); what is here says it before
 // anybody asks, and the review says it for certain.
 
+import { accessCallerKinds } from '@shared-contracts/access.mjs';
 import { ROLE_EDIT } from './words.js';
 
 const ORDINARY = ['read', 'write', 'execute'];
@@ -38,16 +39,32 @@ export function patternLabel(entry) {
 }
 export const patternKey = entry => { const parsed = parsePattern(entry); return JSON.stringify([parsed.pattern, parsed.effects, parsed.ordinary]); };
 
+const validCallers = kinds => Array.isArray(kinds) && kinds.length > 0 && new Set(kinds).size === kinds.length
+  && [...kinds].every(kind => accessCallerKinds.includes(kind));
+
+/** The catalog names callers directly. The permission tree puts them in conditions. */
+export function callerKindsOf(row) {
+  const { callerKinds, conditions } = row;
+  const tree = conditions?.callerKinds;
+  if (callerKinds === undefined) return validCallers(tree) ? tree : null;
+  if (!validCallers(callerKinds)) return null;
+  if (tree !== undefined && (!validCallers(tree) || tree.length !== callerKinds.length
+    || tree.some(kind => !callerKinds.includes(kind)))) return null;
+  return callerKinds;
+}
+
 /** What any pattern may hand over: what a person of the household can call, and is not the administration of access itself. */
 export function reachable(row) {
-  const administrator = row.authority === 'admin' || row.id.startsWith('admin.');
+  const authority = row.authority ?? row.conditions?.authority;
+  const administrator = authority === 'admin' || row.id.startsWith('admin.');
   return row.scope === 'household' && row.effects?.length > 0 && row.effects.every(effect => ORDINARY.includes(effect))
-    && (row.callerKinds === undefined || row.callerKinds.includes('account'))
+    && callerKindsOf(row)?.includes('account')
     && !row.id.startsWith('harness.') && !row.id.startsWith('admin.') && !ACCESS_ACTIONS.includes(row.id)
-    && row.authority !== 'owner' && !(row.serviceId === 'iam' && administrator);
+    && authority !== 'owner' && !(row.serviceId === 'iam' && administrator);
 }
 /** A selection saved before patterns covers less: reviewed ordinary administrator defaults. */
-const ordinaryDefault = row => reachable(row) && !row.authority && row.sensitive === false && row.defaultRoles?.includes('admin');
+const ordinaryDefault = row => reachable(row) && !row.authority && !row.conditions?.authority
+  && row.sensitive === false && row.defaultRoles?.includes('admin');
 
 /** Whether the pattern covers the permission today. */
 export function patternCovers(entry, row) {

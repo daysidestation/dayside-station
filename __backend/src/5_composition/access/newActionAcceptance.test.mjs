@@ -13,7 +13,7 @@ import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { createAccessGuard } from '#api/middleware/accessGuard.mjs';
 import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
 import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
-import { createAdministration, mountAdministration, rolePermissions } from '../../../../__capabilities/iam/server/public.mjs';
+import { createAdministration, describeRoles, mountAdministration, rolePermissions } from '../../../../__capabilities/iam/server/public.mjs';
 import { createAccessFoundation } from './foundation.mjs';
 import { captureExpressAssembly } from './httpSurfaceCapture.mjs';
 import { inventory } from './operationInventory.mjs';
@@ -43,7 +43,7 @@ let service = 'laundry';
 const explain = (error, _req, res, _next) => res.status(500).json({ error: error.stack });
 
 /** Assemble the server as a restart would: everything comes from saved files. */
-async function boot(version) {
+async function boot(version, extraPermissions = []) {
   const dataService = new DataService({ configService });
   const catalog = new ActionCatalog([
     ...existingActions,
@@ -92,10 +92,10 @@ async function boot(version) {
       http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } })) };
   const rows = inventory(capture).rows.filter(row => row.operation.includes(`/${service}/`));
   expect(compileContracts({ catalog, manifests: [manifest], rows }).issues).toEqual([]);
-  const permissions = () => rolePermissions(catalog);
+  const permissions = () => [...rolePermissions(catalog), ...extraPermissions];
   const administration = createAdministration({ ...runtime, history: () => [], current: () => true, eligibleTargets: async () => [],
     householdWide: entry => entry.resourceType === 'router', permissions, services: () => [],
-    actions: householdId => permissions().map(entry => ({ ...catalog.action(entry.id), serviceId: entry.serviceId, effects: entry.effects,
+    actions: householdId => rolePermissions(catalog).map(entry => ({ ...catalog.action(entry.id), serviceId: entry.serviceId, effects: entry.effects,
       resource: target(householdId), editable: false })) });
   const admin = express().use(express.json(), identify);
   admin.use('/explorer', createApiExplorerRouter({ ...runtime, current: () => true, roleIds: () => [],
@@ -153,6 +153,53 @@ beforeEach(() => {
 });
 afterEach(() => { service = 'laundry'; });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+it('returns caller kinds and the exact built-in contributions to a custom role', async () => {
+  const defaults = { scope: 'household', resourceType: 'router', effects: ['read'], sensitive: false, defaultRoles: ['admin', 'owner'] };
+  const extra = [
+    { ...defaults, id: 'admin.enter', serviceId: 'iam', resourceType: 'app', authority: 'admin', callerKinds: ['account'] },
+    { ...defaults, id: 'school.curriculum.read', serviceId: 'school', callerKinds: ['account', 'device'] },
+    { ...defaults, id: 'school.read', serviceId: 'school', callerKinds: ['account', 'device'], sensitive: true, defaultRoles: [] },
+    { ...defaults, id: 'school.station-activity.write', serviceId: 'school', callerKinds: ['device'], effects: ['write', 'execute'], sensitive: true, defaultRoles: [] },
+    { ...defaults, id: 'archive.sync', serviceId: 'archive', callerKinds: ['service'], defaultRoles: [] },
+    { ...defaults, id: 'library.read', serviceId: 'library', callerKinds: ['account'], defaultRoles: ['member'] },
+  ];
+  const server = await boot('v2', extra);
+  const catalog = await server.roleCatalog('home');
+  const policy = await server.inspect('home');
+  const permissions = server.permissions();
+  expect(catalog.roleCatalogVersion).toBe(policy.roleCatalogVersion);
+  expect(catalog.permissions.map(row => [row.id, row.callerKinds])).toEqual(permissions.map(row => [row.id, row.callerKinds]));
+
+  const parents = ['admin', 'owner', 'member'];
+  const roles = [
+    { id: 'reader', name: 'Reader', direct: ['school.read'], parents: [] },
+    { id: 'child', name: 'Child', direct: ['school.curriculum.read'], parents: [...parents, 'reader'] },
+    { id: 'school', name: 'School', direct: [], parents: [], patterns: ['school.*'] },
+    { id: 'all', name: 'All', direct: ['archive.sync', 'school.station-activity.write'], parents: [], patterns: ['*'] },
+  ];
+  const expanded = describeRoles({ householdId: 'home', roles }, permissions);
+  const summary = id => expanded.find(row => row.id === id);
+  const child = summary('child');
+  for (const id of parents) {
+    const saved = policy.roles.find(row => row.id === id);
+    expect(saved.direct).toEqual(summary(id).direct);
+    expect(saved.asParent).toEqual(child.inherited.filter(row => row.path[1] === id).map(row => row.action));
+    expect(saved.asParent).not.toContain('admin.enter');
+    expect(saved.asParent).not.toContain('school.read');
+  }
+  expect(summary('admin').direct).toContain('admin.enter');
+  expect(summary('owner').direct).toContain('admin.enter');
+  expect(summary('member').direct).toEqual(['library.read']);
+  expect(child.inherited.filter(row => row.action === 'school.curriculum.read')).toHaveLength(2);
+  expect(new Set([...child.direct, ...child.inherited.map(row => row.action)])).toEqual(
+    new Set(['laundry.read', 'laundry.start', 'school.curriculum.read', 'school.read']));
+  expect(summary('school').direct).toEqual(['school.curriculum.read', 'school.read']);
+  expect(summary('all').covered.map(row => row.action)).toEqual(
+    ['laundry.read', 'laundry.start', 'school.curriculum.read', 'school.read', 'library.read']);
+  expect(summary('all').direct).toContain('archive.sync');
+  expect(summary('all').direct).toContain('school.station-activity.write');
+});
 
 it.each(['laundry', 'nfc'])('carries a new %s action from release to use, denial, revocation and restart', async name => {
   service = name;

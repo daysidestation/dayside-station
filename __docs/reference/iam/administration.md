@@ -247,3 +247,9 @@ Contract checks use the same role expansion for effective access diffs. Review c
 ## The permission catalog
 
 Actions reads the owner declarations in every installation. `GET /api/v1/admin/access/catalog` answers once the IAM contract is installed. See [deployment settings](api-contracts.md#deployment-settings) for the switch and the persisted NFC exception, and the [permission matrix](permission-matrix.md) for what each selection grants.
+
+Each catalog permission has a nonempty `callerKinds` array of distinct values from `account`, `device`, `service` and `anonymous`. A role pattern covers only actions that include `account`. A device or service action can still be named individually when the policy permits it. The permission tree supplies the same information in `conditions.callerKinds` for the branch shortcuts.
+
+When the catalog is available, `GET /api/v1/admin/access` includes `roles`. A built-in role's `direct` lists its full membership permissions. Its `asParent` lists the distinct permission IDs that a custom role inherits from that parent. An empty array means the parent contributes no actions. A custom parent supplies its expanded `direct` and `inherited` actions.
+
+The editor checks that both responses have the same `roleCatalogVersion` and that the catalog contains the reported `roleCatalogSize` entries. It counts each action once across names, patterns and parents. If the evidence needed for the draft is missing or inconsistent, the count is unavailable.

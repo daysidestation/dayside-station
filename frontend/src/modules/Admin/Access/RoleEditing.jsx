@@ -13,7 +13,7 @@ import { useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
 import { parentsDisagree } from './roleSelections.js';
-import { blanketAt, draftOf, dropPattern, heldBy, narrowPattern, parsePattern, patternKey, patternLabel, reachable, sameHoldings, tickId, tickPath } from './rolePatterns.js';
+import { blanketAt, callerKindsOf, draftOf, dropPattern, heldBy, narrowPattern, parsePattern, patternKey, patternLabel, reachable, sameHoldings, tickId, tickPath } from './rolePatterns.js';
 import { ACTIONS, COMMON, HEADING, KIND, LOG_NAME, ROLE_EDIT, capital } from './words.js';
 import './Access.scss';
 
@@ -165,12 +165,11 @@ const hasMembership = row => accessActionScopes.includes(row?.scope) && Array.is
   && new Set(row.effects).size === row.effects.length
   && row.effects.every(effect => typeof effect === 'string' && effect.length > 0);
 
-function completeRoleCatalog(declared, catalog, policy, draft) {
-  const rows = catalog.permissions;
+function completeRoleCatalog(declared, catalog, policy, draft, rows) {
   const ids = new Set(rows.map(row => row.id));
   if (ids.size !== rows.length || !rows.every(row => {
     const entry = declared.get(row.id);
-    return entry && hasMembership(row) && isHouseholdPermission(row)
+    return entry && hasMembership(row) && isHouseholdPermission(row) && callerKindsOf(row)
       && entry.scope === row.scope && (entry.effects === undefined || (hasMembership(entry) && same(entry.effects, row.effects)));
   })) return false;
 
@@ -183,7 +182,8 @@ function completeRoleCatalog(declared, catalog, policy, draft) {
   // Equal sizes alone cannot identify the same installation. Require both reads to agree.
   const version = policy.roleCatalogVersion;
   return typeof version === 'string' && version.trim() !== '' && version === catalog.roleCatalogVersion
-    && policy.roleCatalogSize === rows.length && [...declared.values()].every(hasMembership)
+    && policy.roleCatalogSize === rows.length && rows.every(row => row.callerKinds !== undefined)
+    && [...declared.values()].every(hasMembership)
     && Array.isArray(policy.roleActions) && policy.roleActions.every(id => ids.has(id))
     && draft.direct.every(id => ids.has(id))
     && Array.isArray(policy.roles) && policy.roles.every(role =>
@@ -203,31 +203,42 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
   const rows = catalog?.permissions;
   const pick = useMemo(() => {
     if (!Array.isArray(rows) || !draft || !policy) return null;
-    const listed = rows.filter(row => typeof row?.id === 'string' && row.id.trim() && hasMembership(row));
+    const declared = outline?.data?.byPermission;
+    const listed = rows.filter(row => typeof row?.id === 'string' && row.id.trim() && hasMembership(row))
+      .map(row => ({ ...row, conditions: declared?.get(row.id)?.conditions ?? row.conditions }));
+    const current = declared && listed.length === rows.length && completeRoleCatalog(declared, catalog, policy, draft, listed);
     const nameable = new Set(policy.roleActions ?? []);
     const reach = new Set(listed.filter(reachable).map(row => row.id));
     const held = heldBy(draft, listed);
     // What arrives through a parent role is held already, and is changed on that role.
     const from = new Map();
     const paths = new Map();
-    let complete = true;
+    let complete = current;
     for (const parent of draft.parents ?? []) {
       const summary = (policy.roles ?? []).find(role => role.id === parent);
       if (!Array.isArray(summary?.direct) || !Array.isArray(summary?.inherited)) {
         complete = false;
         continue;
       }
-      for (const id of [...summary.direct, ...summary.inherited.map(row => row?.action)]) if (!from.has(id)) from.set(id, summary.name ?? parent);
+      // Membership grants belong to the built-in itself. Only the server's
+      // separate projection can say what that role gives a custom child.
+      const builtIn = ['admin', 'owner', 'member'].includes(parent);
+      const direct = builtIn ? summary.asParent : summary.direct;
+      if (builtIn && (!current || !Array.isArray(direct) || new Set(direct).size !== direct.length
+        || summary.inherited.length || ![...direct].every(id => summary.direct.includes(id) && reach.has(id)))) {
+        complete = false;
+        continue;
+      }
+      for (const id of [...direct, ...summary.inherited.map(row => row?.action)]) if (!from.has(id)) from.set(id, summary.name ?? parent);
       if (outline) {
-        for (const id of summary.direct) addPath(paths, id, [parent]);
+        for (const id of direct) addPath(paths, id, [parent]);
         for (const entry of summary.inherited) {
           const path = inheritedPath(summary, entry);
           addPath(paths, entry?.action, [parent, ...(path ?? [])], !path);
         }
       }
     }
-    const declared = outline?.data?.byPermission;
-    const actions = complete && declared && listed.length === rows.length && completeRoleCatalog(declared, catalog, policy, draft)
+    const actions = complete
       ? [...declared.keys()].filter(id => held.has(id) || from.has(id)).length : null;
     return {
       shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled, actions, paths,

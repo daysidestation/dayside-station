@@ -98,7 +98,7 @@ function roleCountFixture() {
   const builtIns = ['owner', 'admin', 'member'];
   const rows = (group, serviceId, size, scope, roles, how = 'default') =>
     Array.from({ length: size }, (_, index) => ({
-      id: serviceId + '.read.' + index, serviceId, group, scope, effects: ['read'], extra: 0,
+      id: serviceId + '.read.' + index, serviceId, group, scope, effects: ['read'], extra: 0, callerKinds: ['account'],
       roles: roles.map(id => ({ id, how })),
     }));
   const regular = rows('core', 'station', 33, 'household', ['owner', 'admin']);
@@ -894,7 +894,10 @@ it('keeps the draft count unknown when the selected parent has no inherited summ
 
 function scopedCatalog(catalogVersion = 'mounted') {
   const { permissions, groups } = fixture.tree;
-  for (const row of permissions) row.effects = ['read'];
+  for (const row of permissions) {
+    row.effects = ['read'];
+    row.callerKinds = row.conditions.callerKinds;
+  }
   const listed = [...permissions];
   const core = groups.find(group => group.id === 'core');
   for (const id of ['archive.read', 'archive.write']) {
@@ -914,6 +917,136 @@ function scopedCatalog(catalogVersion = 'mounted') {
     : original(path));
   return listed;
 }
+
+function roleDraftFixture({ filter = false } = {}) {
+  const { permissions, groups } = fixture.tree;
+  const add = (id, serviceId, callerKinds, details = {}) => {
+    permissions.push({ id, serviceId, group: 'core', scope: 'household', effects: ['read'], roles: [], extra: 0,
+      sensitive: false, defaultRoles: [], conditions: { callerKinds }, ...details });
+    groups[0].permissions += 1;
+  };
+  const reviewed = 'school.curriculum.read';
+  const device = 'school.station-activity.write';
+  add('admin.enter', 'iam', ['account'], { defaultRoles: ['admin', 'owner'], conditions: { callerKinds: ['account'], authority: 'admin' } });
+  add(reviewed, 'school', ['account', 'device'], { defaultRoles: ['admin', 'owner'] });
+  add('school.read', 'school', ['account', 'device'], { sensitive: true });
+  add(device, 'school', ['device'], { sensitive: true, effects: ['write', 'execute'] });
+  // The picker offers its search above fourteen visible actions.
+  const tasks = filter ? ['sync', 'index', 'copy', 'move', 'scan', 'list', 'check', 'store', 'restore', 'trim'] : ['sync', 'index'];
+  for (const task of tasks) add('archive.' + task, 'archive', ['service']);
+  add('library.read', 'library', ['account'], { defaultRoles: ['member'] });
+  fixture.model.counts.permissions = permissions.length;
+  const rows = permissions.map(row => {
+    row.effects ??= ['read'];
+    const { conditions, ...entry } = row;
+    return { ...entry, callerKinds: conditions.callerKinds, authority: conditions.authority };
+  });
+  for (const role of policy.roles) {
+    role.direct = [];
+    role.inherited = [];
+    if (role.id === 'admin' || role.id === 'owner') {
+      role.direct = ['admin.enter', reviewed, 'school.read', 'library.read', 'nfc.tags.map', 'nfc.tags.read', 'nfc.tags.remove'];
+      role.asParent = [reviewed];
+    }
+    if (role.id === 'member') {
+      role.direct = ['library.read'];
+      role.asParent = [];
+    }
+    if (role.id === 'reader') role.direct = ['school.read'];
+  }
+  policy.roleActions = [reviewed, 'school.read', 'library.read', device, ...tasks.map(task => 'archive.' + task)];
+  policy.roleCatalogSize = rows.length;
+  policy.roleCatalogVersion = 'mounted';
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/catalog'
+    ? { permissions: rows, roleCatalogVersion: 'mounted' }
+    : original(path));
+  return { rows, reviewed, device };
+}
+
+function selectParent(name) {
+  fireEvent.click(screen.getByRole('textbox', { name: 'Parent roles' }));
+  fireEvent.click(within(screen.getByRole('listbox', { hidden: true })).getByRole('option', { name, hidden: true }));
+}
+
+it('counts the full saved built-ins and only the actions their child inherits, including overlapping parents', async () => {
+  const { reviewed, rows } = roleDraftFixture({ filter: true });
+  open('/roles');
+  await screen.findByRole('link', { name: 'Administrator' });
+  expect(roleCells('Administrator')[3]).toBe('7');
+  expect(roleCells('Owner')[3]).toBe('7');
+  expect(roleCells('Member')[3]).toBe('1');
+  fireEvent.click(await screen.findByRole('link', { name: 'New role' }));
+  await screen.findByText(`Gives 0 of ${rows.length} actions`);
+  fireEvent.click(button('Expand all'));
+  selectParent('Member');
+  expect(screen.getByText(`Gives 0 of ${rows.length} actions`)).toBeTruthy();
+  selectParent('Administrator');
+  expect(screen.getByText(`Gives 1 of ${rows.length} actions`)).toBeTruthy();
+  selectParent('Owner');
+  const tick = screen.getByRole('checkbox', { name: reviewed });
+  expect(tick.checked).toBe(true);
+  expect(tick.disabled).toBe(true);
+  expect(tick.closest('li').textContent).toContain('From Administrator. From Owner.');
+  expect(screen.queryByRole('link', { name: 'admin.enter' })).toBeNull();
+  expect(screen.getByRole('checkbox', { name: 'school.read' }).checked).toBe(false);
+  expect(screen.getByRole('checkbox', { name: 'library.read' }).checked).toBe(false);
+  selectParent('Reader');
+  expect(screen.getByText(`Gives 2 of ${rows.length} actions`)).toBeTruthy();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Filter actions' }), { target: { value: 'school.read' } });
+  expect(screen.getByRole('checkbox', { name: 'school.read' }).closest('li').textContent).toContain('From Reader.');
+  expect(screen.getByText(`Gives 2 of ${rows.length} actions`)).toBeTruthy();
+});
+
+it('counts a School blanket once and keeps the device action separately nameable under a filter', async () => {
+  const { reviewed, device, rows } = roleDraftFixture({ filter: true });
+  open('/roles/new');
+  await screen.findByText(`Gives 0 of ${rows.length} actions`);
+  fireEvent.click(button('Expand all'));
+  const branch = screen.getByRole('checkbox', { name: 'Everything in school' });
+  fireEvent.click(branch);
+  expect(screen.getByText(`Gives 2 of ${rows.length} actions`)).toBeTruthy();
+  expect(branch.closest('.access-tree__row').textContent).toContain('2 of 3 actions held');
+  expect(screen.getByRole('checkbox', { name: reviewed }).closest('li').textContent).toContain('school.*');
+  expect(screen.getByRole('checkbox', { name: 'school.read' }).checked).toBe(true);
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Filter actions' }), { target: { value: 'station-activity' } });
+  const tick = screen.getByRole('checkbox', { name: device });
+  expect(tick.checked).toBe(false);
+  expect(tick.disabled).toBe(false);
+  fireEvent.click(tick);
+  expect(tick.closest('li').textContent).toContain('Named directly');
+  expect(screen.getByText(`Gives 3 of ${rows.length} actions`)).toBeTruthy();
+});
+
+it('does not offer a blanket shortcut on a service-only branch', async () => {
+  roleDraftFixture();
+  open('/permissions?at=core/archive');
+  await screen.findByText(/No role can be given this/);
+  expect(screen.queryByRole('link', { name: 'New role with this' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Open in the role editor' })).toBeNull();
+});
+
+it.each([[undefined], [['admin.enter', 'missing.read']], [['school.curriculum.read', 'school.curriculum.read']]])(
+  'does not copy a built-in role when its parent projection is missing or inconsistent (%j)', async asParent => {
+    const { rows } = roleDraftFixture();
+    policy.roles.find(row => row.id === 'admin').asParent = asParent;
+    open('/roles/new');
+    await screen.findByText(`Gives 0 of ${rows.length} actions`);
+    selectParent('Administrator');
+    expect(screen.getByText('Action count unavailable')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'admin.enter' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'school.read' }).checked).toBe(false);
+  });
+
+it.each([[undefined], [['account']], [['device', 'device']], [[]]])(
+  'leaves a patterned count unknown for missing or inconsistent device callers (%j)', async callerKinds => {
+    const { rows, device } = roleDraftFixture();
+    rows.find(row => row.id === device).callerKinds = callerKinds;
+    open('/roles/new?give=school');
+    const tick = await screen.findByRole('checkbox', { name: device });
+    expect(screen.getByText('Action count unavailable')).toBeTruthy();
+    expect(tick.checked).toBe(false);
+  });
 
 it('counts a scoped draft with unmounted declarations against every declared action', async () => {
   scopedCatalog();
@@ -1046,9 +1179,9 @@ it('counts a draft’s inherited and patterned actions once, including overlap w
 async function openFilteredPicker(reads = ['nfc.tags.read', 'nfc.tags.list']) {
   const { permissions, groups } = fixture.tree;
   const shared = groups.find(group => group.id === 'services');
-  permissions.push({ id: 'nfc.tags.list', group: shared.id, serviceId: 'nfc', scope: 'household', roles: [], extra: 0 });
+  permissions.push({ id: 'nfc.tags.list', group: shared.id, serviceId: 'nfc', scope: 'household', roles: [], extra: 0, callerKinds: ['account'] });
   for (const action of ['press', 'release', 'add', 'remove', 'rename', 'save', 'reset', 'pair', 'show', 'hide', 'test']) {
-    permissions.push({ id: 'buttons.' + action, group: shared.id, serviceId: 'buttons', scope: 'household', roles: [], extra: 0 });
+    permissions.push({ id: 'buttons.' + action, group: shared.id, serviceId: 'buttons', scope: 'household', roles: [], extra: 0, callerKinds: ['account'] });
   }
   for (const row of permissions) row.effects = reads.includes(row.id) ? ['read'] : ['write'];
   shared.permissions = 15;

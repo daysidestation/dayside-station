@@ -14,6 +14,7 @@ for (const serviceId of SERVICES) {
     for (const effect of ['read', 'write']) {
       permissions.push({
         id: `${serviceId}.${noun}.${effect}`, serviceId, effects: effect === 'read' ? ['read'] : ['read', 'write'], scope: 'household',
+        callerKinds: ['account'],
         sensitive: serviceId === 'iam' || (serviceId === 'finance' && effect === 'write'),
         defaultRoles: serviceId === 'iam' || (serviceId === 'finance' && effect === 'write') ? [] : effect === 'read' && serviceId !== 'finance' ? ['admin', 'member', 'owner'] : ['admin', 'owner'],
       });
