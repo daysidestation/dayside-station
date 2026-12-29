@@ -127,11 +127,10 @@ export class ScreenPairService {
     if (lead !== 'tv') return;
     Object.assign(pair, { refused: lead, refusedContent: open.currentItem.contentId });
     this.#select(pair, was, moveId);
-    if (open.state === 'paused') return;
-    // No answer is not a no: the TV may still start it, and then it would play twice.
-    // A plain stop: one that names the move is for the screen that was left, which goes home on it.
+    // No answer is not a no: the TV may still start it, and then it would play twice. It may also have opened an empty
+    // player to take it, which would stay up. A plain stop: one that names the move sends the screen that was left home.
     await sessions.transport(to, { action: 'stop', commandId: uuid() }).catch(() => {});
-    await tell('play').catch(() => {});
+    if (open.state !== 'paused') await tell('play').catch(() => {});
   }
 
   #select(pair, lead, moveId) {

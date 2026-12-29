@@ -118,7 +118,9 @@ it('leaves a paused item paused on the monitor when the TV does not take it', as
   sessions.snapshots['den-desk'] = { ...film, state: 'paused' };
   sessions.accept = false;
   await settle('on');
-  expect(sessions.calls).toEqual(['adopt den-tv']);
+  // The TV may have opened an empty player to take it.
+  expect(sessions.calls).toEqual(['adopt den-tv', 'stop den-tv']);
+  expect(sessions.snapshots['den-desk'].state).toBe('paused');
 });
 
 it('stays with the monitor when the TV is off, even if the move there fails', async () => {
