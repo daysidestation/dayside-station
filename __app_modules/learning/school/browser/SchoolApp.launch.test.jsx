@@ -21,6 +21,15 @@ import { DEFAULT_IDLE_TIMEOUT_SECONDS, DEGRADED_SENTENCE, WAITING_SENTENCE } fro
 // separately (`sub_${id}`) and fans out to all, so a list is the accurate
 // model. `h.byTopic[topic]` stays callable and fans out, keeping call sites
 // unchanged; callbacks dedupe by identity because both hooks memoize theirs.
+// The launch tests exercise the verified self projection and the real bank door.
+vi.mock('@/lib/economy/RewardCollection.jsx', async importOriginal => ({
+  ...await importOriginal(),
+  useRewards: ({ learnerId }) => ({ view: {
+    mode: 'live', learnerId, learners: [{ learnerId, name: 'Alpha' }],
+    actions: ['earnings.history'], week: '2026-12-28', freshness: { fresh: true },
+    wallet: {}, period: {}, goals: [], contests: [],
+  } }),
+}));
 const h = vi.hoisted(() => ({ byTopic: {}, subs: {} }));
 vi.mock("../../../../frontend/src/hooks/useWebSocket.js", () => ({
   useWebSocketSubscription: (topic, cb) => {
@@ -216,18 +225,6 @@ vi.mock("./schoolApi.js", () => {const endpoints = {
           silver: 24
         },
         lines: []
-      }
-    })),
-    rewards: vi.fn(async () => ({
-      ok: true,
-      data: {
-        mode: 'live',
-        learners: [{
-          learnerId: 'kid1',
-          name: 'Alpha'
-        }],
-        rewards: { legacy: false, gems: [], personal: { kid1: { silver: 4, gold: 3, pearls: 0,
-          goals: [], trophies: [], gems: [], medallions: { bronze: 0, silver: 0, gold: 0 } } } }
       }
     })),
     boardDay: vi.fn(async () => ({
@@ -763,7 +760,7 @@ describe('SchoolApp — the reading code at the locked panel opens the shelf', (
   });
 });
 
-// The coin bank (economy slice 1, C3): the panel's bank door mints a grant,
+// The identified learner opens the panel's bank door,
 // the target lands in `onPortalLaunch`, and the bank screen mounts over the
 // locked panel with its own Back. Memory only, and it closes on a lapse.
 describe('SchoolApp — the bank door opens one kid\'s bank on the locked panel', () => {
@@ -788,6 +785,7 @@ describe('SchoolApp — the bank door opens one kid\'s bank on the locked panel'
     await act(async () => { fireEvent.click(door); });
     const rewards = await screen.findByRole('dialog', { name: "Alpha's rewards" }, slow);
     expect(bankOpenMock).not.toHaveBeenCalled();
+    expect(economyBankMock).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(within(rewards).getByRole('button', { name: 'Bank log' })); });
     return screen.findByTestId('bank-screen', {}, slow);
   }
@@ -796,6 +794,7 @@ describe('SchoolApp — the bank door opens one kid\'s bank on the locked panel'
     const path = window.location.pathname;
     const bank = await openBankFromDoor();
     expect(bankOpenMock).toHaveBeenCalledWith(expect.objectContaining({ learnerId: 'kid1' }));
+    expect(economyBankMock).toHaveBeenCalledWith('kid1');
     expect(bank).toHaveTextContent('Alpha');
     expect(await screen.findByTestId('bank-balances')).toHaveTextContent('6');
     expect(screen.queryByTestId('selfservice-keypad')).toBeNull();

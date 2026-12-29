@@ -1,7 +1,20 @@
-.school-rewards-door {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 100%; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 10px;
-  background: none; cursor: pointer; pointer-events: auto; touch-action: manipulation;
-  &:focus-visible { outline: 3px solid var(--ds-accent); outline-offset: 3px; }
-  .school-rewards-chest { width: clamp(2.25rem, 7vh, 3.75rem); max-width: 100%; }
+.school-rewards-trigger {
+  width: 100%;
+  pointer-events: auto;
+  .school-rewards-door {
+    width: 100%;
+    flex-direction: column;
+    gap: .2rem;
+    padding: 0;
+    touch-action: manipulation;
+  }
+  .ec-balance {
+    font-size: clamp(.7rem, 1.5vh, .9rem);
+    gap: .15rem;
+    line-height: 1.15;
+    flex-wrap: wrap;
+    justify-content: center;
+    b { font-size: 1.4em; }
+    svg { width: 1.35em; height: 1.35em; }
+  }
 }

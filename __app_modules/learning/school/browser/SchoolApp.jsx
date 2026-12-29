@@ -67,7 +67,6 @@ import { useShutdownLock } from "../../../../frontend/src/hooks/useShutdownLock.
 import { ShutdownScreen } from "./kiosk/CooldownNotice.jsx";
 import HangulTypingProvider from "./ime/HangulTypingProvider.jsx";
 import RewardsModal from './rewards/RewardsModal.jsx';
-import useRewardsCache from './rewards/useRewardsCache.js';
 import { pressDown } from './shared/pressDown.js';
 import { createFrictionSentinel } from "./kiosk/frictionSentinel.js";
 import { onSchoolEvent } from "./schoolEventTap.js";
@@ -617,11 +616,8 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
       openSection('book-shelf', mountRequest);
       return true;
     }
-    // The coin bank screen. NOT `kind: 'bank'`, which is a question bank (the
-    // quiz branch below). No grant: the door is the roster check plus the face
-    // tap, and the bank read is unauthenticated in slice 1. What this checks is
-    // that the target names one learner, the same one that was launched for;
-    // the render below shows it only while that learner is the current one.
+    // The server independently checks economy.history on the bank read.
+    // Keep the launch target bound to the learner who opened the door.
     // `openSection('bank')` pushes no path (`sectionPathFor` has no entry for
     // it), so the bank stays memory-only.
     if (target?.kind === 'program' && target.program === 'economy-bank') {
@@ -748,9 +744,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
       fail('The learner in this link is not on the School roster.');
       return;
     }
-    // The coin bank's own views, for testing and screenshots. Neither needs a
-    // grant (the bank read is unauthenticated, slice 1), so neither goes
-    // through `directLaunch`:
+    // Test routes reuse the checked bank door or the scoped rewards modal.
     //   /go/<learner>/bank[/history|earn|spend] — through the panel's real
     //     bank door (`POST /school/bank/open`, the same roster check a tap on
     //     Bank log gets), then the same `onPortalLaunch` the door lands in.
@@ -826,12 +820,6 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   // Lock mode is a NARROWING of a surface that is already terminal (the Portal
   // mounts School with no `clear`), not a new cage.
   const lock = useSchoolLockMode({ screenId, mode, idleTimeoutSeconds, screenOffTimeoutSeconds });
-  const rewardSnapshots = useRewardsCache(roster, lock.locked && status === 'ready');
-  const rewardSnapshotsRef = useRef(rewardSnapshots);
-  rewardSnapshotsRef.current = rewardSnapshots;
-  // Rewards live behind identical child-specific chest icons. The existing
-  // bank door is available from the individual modal's details button.
-
   // The `school.launch` subscription stays live in lock mode, deliberately.
   // `portal.yml` is the ONLY screen in the house that mounts School, so
   // `PortalSurface.dispatch`'s broadcast has exactly one recipient — this
@@ -881,15 +869,10 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   // Anything that leaves it (a code's card, a runner, a section) closes it.
   const bankDoorView = lock.locked && !active && !section && !queryPreviewLink && selfService.view === 'keypad';
   useEffect(() => { if (!bankDoorView) closeBankDoor(); }, [bankDoorView, closeBankDoor]);
-  // The resting board never exposes reward amounts or sibling gem standings.
-  // Looking at rewards is read-only; opening bank details uses the checked door.
   const [rewardsFor, setRewardsFor] = useState(null);
-  const openRewardsFor = useCallback(learnerId => {
-    const snapshot = rewardSnapshotsRef.current[learnerId];
-    if (snapshot) setRewardsFor({ learnerId, snapshot });
-  }, []);
+  const openRewardsFor = useCallback(learnerId => setRewardsFor(learnerId), []);
   const closeRewards = useCallback(() => setRewardsFor(null), []);
-  const rewardsLearner = rewardsFor ? roster.find(kid => kid.id === rewardsFor.learnerId) : null;
+  const rewardsLearner = rewardsFor ? roster.find(kid => kid.id === rewardsFor) : null;
   const openRewardsBank = useCallback(learnerId => {
     setRewardsFor(null);
     openBankFor(learnerId);
@@ -1032,12 +1015,11 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
 
   // `/go/<learner>/rewards` (testing door): leave the door's section for the
   // board, then open that learner's rewards modal as a tap on their chest
-  // would, once their snapshot is in. A snapshot that never arrives gives up
-  // after 15 s with a warn rather than waiting forever.
+  // would. The modal owns its loading state.
   useEffect(() => {
     if (!directRewards) return undefined;
     if (section) { goHome(); return undefined; }
-    if (bankDoorView && rewardSnapshots[directRewards]) {
+    if (bankDoorView) {
       schoolLog.nav('direct-rewards', { learnerId: directRewards });
       openRewardsFor(directRewards);
       setDirectRewards(null);
@@ -1045,11 +1027,11 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
     }
     const learnerId = directRewards;
     const timer = setTimeout(() => {
-      schoolLog.bank('direct-launch-refused', { program: 'rewards', reason: 'no-snapshot', learnerId, locked: lock.locked });
+      schoolLog.bank('direct-launch-refused', { program: 'rewards', reason: 'board-unavailable', learnerId, locked: lock.locked });
       setDirectRewards(null);
     }, 15000);
     return () => clearTimeout(timer);
-  }, [directRewards, section, goHome, bankDoorView, rewardSnapshots, openRewardsFor, lock.locked]);
+  }, [directRewards, section, goHome, bankDoorView, openRewardsFor, lock.locked]);
 
   // MaterialsSection reports its live nav chain (collection → work → track ids)
   // here so the URL tracks the breadcrumb all the way down to a playing track.
@@ -1399,17 +1381,17 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
                   </div>
                 </BoardHeader>
               }>
-                <AgendaStatusBoard kids={roster} onOpenSegment={openSegmentFromBoard} onOpenRewards={openRewardsFor} rewardsReady={rewardSnapshots} />
+                <AgendaStatusBoard kids={roster} onOpenSegment={openSegmentFromBoard} onOpenRewards={openRewardsFor} coinCeremony={lock.coinCeremony} paused={!!rewardsFor || !!ceremony.current} />
               </SchoolActivityFrame>
               {/* Over the whole panel, keypad included, only while a child holds
-                  it open: a tap anywhere outside, × or 45 s idle closes it. */}
+                  it open: a tap anywhere outside, Close or 45 s idle closes it. */}
               {bankDoorView && rewardsLearner && (
-                <RewardsModal key={rewardsLearner.id} learner={rewardsLearner} snapshot={rewardsFor.snapshot} onClose={closeRewards} onOpenBank={openRewardsBank} />
+                <RewardsModal key={rewardsLearner.id} learner={rewardsLearner} onClose={closeRewards} onOpenBank={openRewardsBank} />
               )}
               {/* A bank refusal ("Whose bank?") is drawn by the panel, not inside
                   the board pane, so it is never clipped by or stacked under
                   the board. */}
-              <BankDoorSheet door={bankDoor} roster={roster} idleTimeoutSeconds={lock.idleTimeoutSeconds} />
+              <BankDoorSheet door={bankDoor} onOpenRewards={openRewardsFor} roster={roster} idleTimeoutSeconds={lock.idleTimeoutSeconds} />
             </div>
           ) : (
             <LaunchCard

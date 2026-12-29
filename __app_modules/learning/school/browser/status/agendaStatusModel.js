@@ -397,54 +397,6 @@ export function ringsByLearner(payload, at = Date.now()) {
   return Object.fromEntries(Object.entries(ringProgressByLearner(payload, at)).map(([id, v]) => [id, v.current]));
 }
 
-/**
- * learnerId -> this week's silver, from the roster earnings preview
- * (`GET /api/v1/earnings/preview`). Each entry carries the school week it
- * prices (`from`..`to`), so a cached figure from last week is never shown as
- * this week's. A learner the preview cannot price — no totals, or every line
- * "can't tell" — is left out rather than shown as a zero.
- */
-export function earningsByLearner(payload) {
-  const out = {};
-  for (const learner of payload?.learners ?? []) {
-    const totals = learner?.totals;
-    if (!learner?.learnerId || !Number.isFinite(totals?.silver)) continue;
-    const lines = learner.lines ?? [];
-    if (lines.length > 0 && lines.every((line) => line?.status === 'indeterminate')) continue;
-    const week = learner.windows?.school ?? payload?.windows?.school ?? {};
-    out[learner.learnerId] = {
-      silver: totals.silver,
-      // A lead is provisional. A shared contest counts once for each holder.
-      gems: (Number.isFinite(totals.gems) ? totals.gems : 0)
-        + (learner.lines ?? []).filter(line => line.status === 'earned' && line.sharedGem).length,
-      from: week.from ?? null,
-      to: week.to ?? null,
-      // What the week has earned so far, line by line, for the bank screen's unpaid-week list.
-      earned: lines
-        .filter((line) => line?.status === 'earned'
-          && ((line.amount?.silver ?? 0) > 0 || (line.amount?.gems ?? 0) > 0))
-        .map((line) => ({
-          ruleId: line.ruleId ?? null,
-          label: line.label ?? line.ruleId ?? 'schoolwork',
-          silver: Number.isFinite(line.amount?.silver) ? line.amount.silver : 0,
-          gems: Number.isFinite(line.amount?.gems) ? line.amount.gems : 0,
-        })),
-    };
-  }
-  return out;
-}
-
-/**
- * A week's figure, or null when it has no silver or prices another week than
- * `studyDay` (a cached figure from last week). The coin cell, its door and
- * the bank screen all ask this one question.
- */
-export function figureInWeek(figure, studyDay) {
-  if (!figure || !Number.isFinite(figure.silver)) return null;
-  if (studyDay && figure.from && figure.to && (studyDay < figure.from || studyDay > figure.to)) return null;
-  return figure;
-}
-
 /** The most rows a triangle may take: a fourth row shrinks the disc below the
  * diameter at which its glyph stays readable across the room. */
 export const MAX_TRIANGLE_ROWS = 3;

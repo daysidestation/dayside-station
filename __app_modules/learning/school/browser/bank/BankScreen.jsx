@@ -2,9 +2,8 @@ import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 /**
  * BankScreen — one kid's coin bank on the Portal (school economy slice 1, C3).
- * Opened from the board's coin cell (SchoolApp's bank door), which checks the
- * roster and puts an identity on the panel. The bank read itself is
- * unauthenticated in slice 1.
+ * School opens the bank from the identified learner's rewards. The server
+ * checks economy.history independently before returning private history.
  *
  * THREE TABS. The screen's primary job is "here is the balance, how did it get
  * here", so History opens first and the other two are a tap away:
