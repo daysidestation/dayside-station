@@ -549,6 +549,23 @@ describe('scenes in several rooms', () => {
     expect(h.gateways.piano.card).toHaveBeenCalledTimes(1);
   });
 
+  it('contains a rejected authorization for a detached room without losing the main room', async () => {
+    const h = both();
+    await h.service.open('winter');
+    const denied = Promise.withResolvers();
+    let primaryReady = false;
+    h.gateways.screen.rest.mockImplementationOnce(async () => { primaryReady = true; return on; });
+    const guard = { current: () => true, authorized: () => primaryReady ? denied.promise : true };
+    expect((await h.scene('welcome', { guard })).ok).toBe(true);
+    denied.reject(new Error('IAM unavailable'));
+    await flush();
+    const { rooms } = await h.service.live();
+    expect(rooms.hall.now.sceneId).toBe('welcome');
+    expect(rooms.piano.now).toBeNull();
+    expect(h.gateways.piano.rest).not.toHaveBeenCalled();
+    expect((await h.scene('concert')).ok).toBe(true);
+  });
+
   it('goes on when the second room does not answer, and says so', async () => {
     const h = both();
     await h.service.open('winter');

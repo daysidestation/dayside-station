@@ -83,6 +83,15 @@ describe('the piano tablet', () => {
     ]);
   });
 
+  it.each(['settle', 'leave'])('does not clear an override after grant loss during %s', async method => {
+    const t = tablet();
+    let allowed = true;
+    t.sendStage.mockImplementationOnce(async () => { allowed = false; return { ok: true }; });
+    await t.gateway[method](piano, { signal: { cancelled: false, authorized: async () => allowed } });
+    expect(t.sendStage).toHaveBeenCalledOnce();
+    expect(t.screen.clearOverride).not.toHaveBeenCalled();
+  });
+
   it('goes back to its own menu when the show is over', async () => {
     const t = tablet();
     await settled(t.gateway.leave(piano));
@@ -276,6 +285,17 @@ describe('a TV', () => {
     expect(options.guardAmbience()).toBe(true);
     t.state.call = true;
     expect(options.guardAmbience()).toBe(false);
+  });
+
+  it('passes current grant checks into the delayed loader', async () => {
+    const t = tv({ power: 'off' });
+    let allowed = true;
+    const signal = { cancelled: false, authorized: async () => allowed };
+    await settled(t.gateway.run(hall, { kind: 'start', content: 'game' }, { signal }));
+    const options = t.wakeAndLoad.execute.mock.calls[0][2];
+    allowed = false;
+    expect(options.isCancelled()).toBe(false);
+    expect(await options.authorizeDispatch()).toBe(false);
   });
 
   it('leaves a TV off that somebody switched off, when the show has moved on', async () => {

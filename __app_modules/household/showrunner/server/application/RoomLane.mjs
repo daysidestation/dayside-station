@@ -50,24 +50,26 @@ export class RoomLane {
     const queue = control ? this.#presentation.queue(handle, true) : this.#display;
     const current = () => guard.current() && (!room || (this.#presentation.owns(handle)
       && this.#presentation.resolve(room.alias) === room.device));
-    const result = await queue.submit({
-      ...options, key, join: !control, replace: control ? (key === 'volume' ? 'volume' : null) : 'display',
-      task: async pending => {
-        const signal = {
-          get cancelled() { return pending.cancelled || !current(); },
-          set cancelled(value) { pending.cancelled = value; },
-          authorized: guard.authorized,
-        };
-        if (!await guard.authorized() || signal.cancelled) return superseded();
-        const result = await task(signal);
-        return signal.cancelled ? superseded() : result;
-      },
-    });
-    if (room && this.#handle === handle && this.owned) {
-      // A refusal on the first tap must not reserve a screen indefinitely.
-      if (!control && (result.ok || result.late)) this.#held = true;
-      if (!this.#held && !this.busy && !this.#presentation.queue(handle, true)?.busy) this.release({ leave: false });
+    try {
+      const result = await queue.submit({
+        ...options, key, join: !control, replace: control ? (key === 'volume' ? 'volume' : null) : 'display',
+        task: async pending => {
+          const signal = {
+            get cancelled() { return pending.cancelled || !current(); },
+            set cancelled(value) { pending.cancelled = value; },
+            authorized: guard.authorized,
+          };
+          if (!await guard.authorized() || signal.cancelled) return superseded();
+          const result = await task(signal);
+          return signal.cancelled ? superseded() : result;
+        },
+      });
+      if (!control && this.#handle === handle && (result.ok || result.late)) this.#held = true;
+      return result;
+    } finally {
+      // A failed or rejected first tap must not reserve the screen.
+      if (room && this.#handle === handle && !this.#held && this.owned && !this.busy
+          && !this.#presentation.queue(handle, true)?.busy) this.release({ leave: false });
     }
-    return result;
   }
 }

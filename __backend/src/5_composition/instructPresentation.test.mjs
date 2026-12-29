@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os';
 import { createTempDir, deleteDir, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { expect, it, vi } from 'vitest';
 import { activityDeviceResolver } from './modules/deviceLiveness.mjs';
@@ -38,8 +39,11 @@ async function household({ onTestFinished }, kind = 'screen') {
   });
   const screen = { setOverride: vi.fn(), clearOverride: vi.fn() };
   const power = vi.fn(async () => ({ state: { power: { displays: { tv: 'on' } } } }));
-  const show = createShowrunner({ directory, householdId, userService: { getProfile: () => ({ roles: ['parent'] }) },
-    displayName: () => 'Alex', deviceKnown: device => ['hall', 'desk'].includes(device), resolveTarget, scopedAuth,
+  const deviceScreens = new DeviceScreens({ list: () => [{ deviceId: 'hall', screens: [
+    { id: 'main', page: 'hall' }, { id: 'side', page: 'hall-panel' },
+  ] }] });
+  const show = createShowrunner({ deviceScreens, directory, householdId, userService: { getProfile: () => ({ roles: ['parent'] }) },
+    displayName: () => 'Alex', deviceKnown: device => ['hall', 'desk', 'hall-panel'].includes(device), resolveTarget, scopedAuth,
     contentCatalog: {}, artService: { getPreset: async () => ({ kind: 'found', value: {} }) },
     sessions: { getSnapshot: () => null, input }, sendCommand, screen,
     tracker: { current: () => ({ scene: state.scene, lastSeen: Date.now() }) },
@@ -151,6 +155,23 @@ it('a show alias moving while the display wakes cannot send to either endpoint',
   state.alias = 'fleet:desk';
   pending.resolve({});
   expect((await started).code).toBe('SUPERSEDED');
+  expect(sendCommand).not.toHaveBeenCalled();
+  expect((await acquire()).generation).toBeDefined();
+});
+
+it('reserves the same main display as the loader for a secondary page alias', async test => {
+  const { scene, acquire, sendCommand } = await household(test);
+  const handle = await acquire({ target: { device: 'hall-panel', kind: 'screen' } });
+  expect(handle.target.device).toBe('hall');
+  expect((await scene('scene')).code).toBe('TARGET_BUSY');
+  expect(sendCommand).not.toHaveBeenCalled();
+});
+
+it('releases a first claim when the queued authorization rejects', async test => {
+  const { show, acquire, sendCommand } = await household(test);
+  const guard = { current: () => true, authorized: vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('IAM unavailable')) };
+  const answer = await show.startScene({ sceneId: 'welcome', tapId: 'first', operatorId: 'one', guard });
+  expect(answer).toMatchObject({ ok: false, code: 'INTERNAL' });
   expect(sendCommand).not.toHaveBeenCalled();
   expect((await acquire()).generation).toBeDefined();
 });

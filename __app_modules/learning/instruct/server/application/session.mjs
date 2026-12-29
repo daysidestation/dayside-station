@@ -185,13 +185,19 @@ export class Sessions {
       return Boolean(session && canDirect(session, ctx.identity) && session.plan.activities[session.cursor.activity].slotId === slot
         && await this.authorize(ctx, session, true) && valid());
     };
-    if (!await authorized() || !valid()) return denied;
-    const lease = this.leases.get(sessionId);
-    if (this.presentation.owns(lease.target)) return { status: 'busy' };
-    const handle = this.presentation.acquire({ owner: sessionId, actor: ctx.identity.actor.id, current: valid, authorized },
-      { device: target.device, kind: target.kind, label: target.kind === 'piano' ? 'Piano' : 'Screen' }, slot, mode);
-    if (handle.generation) lease.target = handle;
-    return handle;
+    if (!valid()) return denied;
+    const surface = { device: target.device, kind: target.kind, label: target.kind === 'piano' ? 'Piano' : 'Screen' };
+    // A provider transition must either release this claim or complete before
+    // its slot is checked. Lease loss and local takeover still bypass the queue.
+    return this.inOrder(sessionId, async () => {
+      if (!await authorized() || !valid()) return denied;
+      const lease = this.leases.get(sessionId);
+      if (this.presentation.owns(lease.target)) return { status: 'busy' };
+      const handle = this.presentation.acquire({ owner: sessionId, actor: ctx.identity.actor.id, current: valid, authorized },
+        surface, slot, mode);
+      if (handle.generation) lease.target = handle;
+      return handle;
+    });
   }
 
   present(handle, cue) { return this.presentation.present(handle, cue); }
@@ -253,7 +259,7 @@ export class Sessions {
     return accepted;
   }
 
-  // Only provider commands wait in line. Lease loss and local takeover never queue.
+  // Provider commands and target acquisition share the session cursor.
   async direct(ctx, input) {
     const command = structuredClone(input);
     const { sessionId } = command;

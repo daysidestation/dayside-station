@@ -3884,7 +3884,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     const showrunner = createShowrunner({
       directory: configService.getHouseholdPath('showrunner', householdId),
       householdId, userService, displayName: personDisplayName,
-      resolveTarget: canonicalActivityDevice, scopedAuth: scopedAuthRuntime,
+      resolveTarget: canonicalActivityDevice, deviceScreens, scopedAuth: scopedAuthRuntime,
       deviceKnown: (id) => Boolean(deviceServices.deviceService.get(id)),
       contentCatalog: contentServices.contentCatalog, artService,
       sessions: sessionControlService, tracker: screenContentTracker, wakeAndLoad: wakeAndLoadService, fleet: deviceFleetService,

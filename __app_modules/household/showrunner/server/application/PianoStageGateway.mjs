@@ -48,7 +48,7 @@ export class PianoStageGateway {
     try {
       return this.#answer(room, await this.#sendStage(room.device, restParams(show), this.#newId()));
     } finally {
-      if (!show.signal?.cancelled) this.release(room);
+      if (await mayDispatch(show.signal) && !show.signal?.cancelled) this.release(room);
     }
   }
 
@@ -58,7 +58,7 @@ export class PianoStageGateway {
     try {
       return this.#answer(room, await this.#sendStage(room.device, { action: 'end' }, this.#newId()));
     } finally {
-      if (!signal?.cancelled) this.release(room);
+      if (await mayDispatch(signal) && !signal?.cancelled) this.release(room);
     }
   }
 

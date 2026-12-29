@@ -243,6 +243,7 @@ export class WakeAndLoadService {
    * @param {Object} [options]
    * @param {string} [options.dispatchId] - Correlator surfaced on every wake-progress event.
    *   If omitted, a UUID is generated and shared across all events for this run.
+   * @param {() => Promise<boolean>} [options.authorizeDispatch] - Fresh permission before each device write.
    * @param {boolean} [options.keepVolume] - Leave the device's volume where it is: no default level is set.
    * @param {Object} [options.adoptSnapshot] - If present, run the wake steps but replace
    *   the final `load` step with an `adopt-snapshot` command dispatched via
@@ -434,8 +435,35 @@ export class WakeAndLoadService {
     // which has nothing to switch on.
     const device = this.#deviceService.get(this.#deviceScreens?.pageOf(this.#deviceScreens.placeOf(deviceId)) ?? deviceId);
 
+    const result = {
+      ok: false,
+      deviceId,
+      dispatchId,
+      steps: {},
+      canProceed: false,
+      allowOverride: false,
+      coldWake: false,
+      cameraAvailable: true
+    };
+    // Wait for the caller's grant first, then check the live generation
+    // synchronously. A failed policy read must never trigger a URL retry.
+    const authorize = options.authorizeDispatch ? async () => {
+      try { return await options.authorizeDispatch() === true; }
+      catch { return false; }
+    } : undefined;
+    const stopIfCancelled = (afterStep, allowed = true) => {
+      if (allowed && !options.isCancelled?.() && (!options.guardAmbience || options.guardAmbience())) return false;
+      result.error = 'Dispatch cancelled';
+      result.cancelled = true;
+      result.failedStep = afterStep;
+      result.totalElapsedMs = this.#clock.now() - startTime;
+      this.#logger.info?.('wake-and-load.cancelled', { deviceId, dispatchId, afterStep });
+      return true;
+    };
+
     if (!device) {
       if (!isAdopt && isBrowserScreen(deviceId) && isDisplayQuery(query) && this.#sessionControlService && this.#screenGateway) {
+        if (authorize && stopIfCancelled('load', await authorize())) return result;
         return this.#loadBrowserScreen(deviceId, query, { dispatchId, startTime, origin: commandOrigin });
       }
       return { ok: false, error: 'Device not found', deviceId, dispatchId };
@@ -457,6 +485,7 @@ export class WakeAndLoadService {
           return live && live.online !== false ? live.snapshot ?? null : null;
         },
       } : null;
+      if (authorize && stopIfCancelled('load', await authorize())) return result;
       return this.#hubSpeakerLoad.load(deviceId, query, {
         device, dispatchId, startTime, adoptSnapshot, watch,
         requirePlaybackConfirmation: options.requirePlaybackConfirmation === true,
@@ -476,26 +505,6 @@ export class WakeAndLoadService {
 
     // The paged document this load opens, or null.
     const documentId = isAdopt ? null : this.#documentOf(query);
-
-    const result = {
-      ok: false,
-      deviceId,
-      dispatchId,
-      steps: {},
-      canProceed: false,
-      allowOverride: false,
-      coldWake: false,
-      cameraAvailable: true
-    };
-    const stopIfCancelled = (afterStep) => {
-      if (!options.isCancelled?.() && (!options.guardAmbience || options.guardAmbience())) return false;
-      result.error = 'Dispatch cancelled';
-      result.cancelled = true;
-      result.failedStep = afterStep;
-      result.totalElapsedMs = this.#clock.now() - startTime;
-      this.#logger.info?.('wake-and-load.cancelled', { deviceId, dispatchId, afterStep });
-      return true;
-    };
 
     // A screen that said what it takes and shows no documents is refused now, before anything is switched on.
     if (documentId) {
@@ -521,7 +530,7 @@ export class WakeAndLoadService {
       dispatchIdSource: clientSuppliedDispatchId ? 'client' : 'server',
     });
 
-    if (stopIfCancelled('power')) return result;
+    if (stopIfCancelled('power', authorize && await authorize())) return result;
     const powerResult = canPowerOn
       ? await device.powerOn()
       : { ok: true, skipped: 'no_device_control' };
@@ -610,6 +619,7 @@ export class WakeAndLoadService {
       this.#emitProgress(deviceId, dispatchId, 'volume', 'running');
       this.#logger.info?.('wake-and-load.volume.start', { deviceId, dispatchId, level: volumeLevel });
 
+      if (authorize && stopIfCancelled('volume', await authorize())) return result;
       try {
         const volumeResult = await this.#scheduler.withDeadline(setLevel(), {
           milliseconds: VOLUME_TIMEOUT_MS,
@@ -676,6 +686,7 @@ export class WakeAndLoadService {
     const skipCameraCheck = !this.#contentRequiresCamera(contentQuery);
     this.#logger.info?.('wake-and-load.prepare.start', { deviceId, dispatchId, skipCameraCheck });
 
+    if (authorize && stopIfCancelled('prepare', await authorize())) return result;
     const prepResult = await device.prepareForContent({ skipCameraCheck });
     result.steps.prepare = prepResult;
     if (stopIfCancelled('prepare')) return result;
@@ -709,7 +720,7 @@ export class WakeAndLoadService {
     // power off during this window because no active content is displayed.
     // Re-check and power on again if needed before loading content.
     if (device.hasCapability('power')) {
-      if (stopIfCancelled('powerRecheck')) return result;
+      if (stopIfCancelled('powerRecheck', authorize && await authorize())) return result;
       const postPreparePower = await device.powerOn();
       if (postPreparePower.ok && postPreparePower.wasPoweredOff) {
         this.#logger.warn?.('wake-and-load.power.re-verified', {
@@ -768,6 +779,7 @@ export class WakeAndLoadService {
         ...(typeof contentQuery.startItem === 'string' && contentQuery.startItem ? { start: contentQuery.startItem } : {}),
         deviceId,
       };
+      if (authorize && stopIfCancelled('prewarm', await authorize())) return result;
       const prewarmWork = Promise.resolve().then(() => this.#prewarmService.prewarm(prewarmRef, prewarmOptions));
       try {
         try {
@@ -894,6 +906,7 @@ export class WakeAndLoadService {
       });
 
       const adoptBaseline = this.#deviceLivenessService?.getLastSnapshot?.(deviceId)?.snapshot ?? null;
+      if (authorize && stopIfCancelled('load', await authorize())) return result;
       const adoptResult = await this.#sessionControlService.sendCommand(envelope);
       if (adoptResult && adoptResult.ok === true) {
         result.steps.load = { ok: true, method: 'adopt-snapshot', commandId: dispatchId };
@@ -1013,7 +1026,7 @@ export class WakeAndLoadService {
             params: displayByCommand ? displayParams(resolvedContentId, contentQuery) : (itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId }),
             origin: commandOrigin,
           });
-          if (stopIfCancelled('load')) return result;
+          if (stopIfCancelled('load', authorize && await authorize())) return result;
           // The capability gate (step 3), for loads too: a receiver that said what it takes and does not take
           // this load is refused here, now, not after a round trip (or a URL load that would do something else).
           const refusal = this.#loadRefusal(deviceId, envelope);
@@ -1099,7 +1112,7 @@ export class WakeAndLoadService {
       // cannot render, and drop `brief`), so a cold or unsubscribed screen
       // gets the base page and then the same envelope as a warm one.
       const briefOnly = isCameraRef || (hasContentQuery && isBriefQuery(contentQuery));
-      if (stopIfCancelled('load')) return result;
+      if (stopIfCancelled('load', authorize && await authorize())) return result;
       const loadResult = briefOnly
         ? { ok: false, error: 'brief-needs-websocket' }
         : await device.loadContent(screenPath, receiverContentQuery, { verifyAsync: true });
@@ -1184,7 +1197,7 @@ export class WakeAndLoadService {
         if (!briefOnly) await this.#scheduler.wait(3000);
 
         // Load the base URL first if it hasn't loaded yet
-        if (stopIfCancelled('load')) return result;
+        if (stopIfCancelled('load', authorize && await authorize())) return result;
         const baseLoadResult = await device.loadContent(screenPath, {});
         if (baseLoadResult.ok) {
           this.#logger.info?.('wake-and-load.load.baseUrlLoaded', { deviceId, dispatchId });
@@ -1247,7 +1260,7 @@ export class WakeAndLoadService {
             params: fbDisplay ? displayParams(fbContentId, contentQuery) : itemActionParams(contentQuery) ?? { ...fbPassThrough, op: fbOp, contentId: fbContentId },
             origin: commandOrigin,
           });
-          if (stopIfCancelled('load')) return result;
+          if (stopIfCancelled('load', authorize && await authorize())) return result;
           const fbRefusal = this.#loadRefusal(deviceId, fbEnvelope);
           if (fbRefusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal: fbRefusal, startTime });
           this.#screenGateway.publishScreenCommand(deviceId, fbEnvelope);

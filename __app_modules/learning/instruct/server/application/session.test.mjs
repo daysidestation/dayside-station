@@ -248,3 +248,31 @@ it.each(['read', 'send'])('logs a release %s failure and reconnects affected obs
   await sessions.observe({ ...ctx, endpointId: 'replacement' }, sessionId, stream);
   expect(stream.mock.lastCall[0].control).toBe('available');
 });
+
+it('an acquisition waiting on authorization cannot leave a previous slot holding the target', async () => {
+  const { sessions, ctx, open, store } = fixture();
+  const { sessionId, generation, command } = await open();
+  const session = await store.read(sessionId);
+  session.plan.activities.push({ ...session.plan.activities[0], slotId: 'second' });
+  session.runs.push({ slotId: 'second' });
+  await store.save(session);
+  await sessions.direct(ctx, command('start'));
+  let held;
+  sessions.presentation = {
+    acquire: (_ctx, _target, slot) => (held = { slot, generation: 'g' }),
+    release: handle => { if (held === handle) held = null; },
+    owns: handle => Boolean(handle && handle === held),
+  };
+  const entered = Promise.withResolvers(), allowed = Promise.withResolvers();
+  sessions.authorize = vi.fn(async () => true).mockImplementationOnce(async () => { entered.resolve(); return allowed.promise; });
+  const claim = slot => sessions.acquireTarget(ctx, { sessionId, generation, slot, target: { device: 'hall', kind: 'screen' } });
+  const old = claim('prompt');
+  await entered.promise;
+  const change = sessions.direct(ctx, command('next', 2));
+  await new Promise(resolve => setImmediate(resolve));
+  allowed.resolve(true);
+  await old;
+  expect((await change).status).toBe('accepted');
+  expect((await sessions.renew(ctx, sessionId, generation)).status).toBe('accepted');
+  expect((await claim('second')).slot).toBe('second');
+});

@@ -426,7 +426,8 @@ export class ShowrunnerService {
       late.signal.cancelled = true;
       this.#late.delete(id);
     }
-    return this.#lane(room).submit(command, room);
+    // This also covers rejected authority reads in detached follow/settle work.
+    return this.#guarded(() => this.#lane(room).submit(command, room))();
   }
 
   /** A trigger's screen has taken it. */

@@ -34,7 +34,7 @@ export function signedInPerson(req, householdId) {
  */
 export function createShowrunner({
   directory, householdId, userService, displayName, deviceKnown, contentCatalog, artService, sessions, sendCommand, screen, tracker,
-  wakeAndLoad, fleet, receivers, hasActiveCall, scheduler, publish, newId, logger, scopedAuth, resolveTarget = id => id,
+  wakeAndLoad, fleet, receivers, hasActiveCall, scheduler, publish, newId, logger, scopedAuth, deviceScreens, resolveTarget = id => id,
 }) {
   const clock = { now: () => Date.now(), wait: (milliseconds) => scheduler.wait(milliseconds) };
   const profileOf = (userId) => {
@@ -53,7 +53,10 @@ export function createShowrunner({
     clock, logger, gateway: new TargetGateway(gateways, logger),
     resolveTarget: alias => {
       const device = resolveTarget(alias);
-      return device && deviceKnown(device) ? device : null;
+      if (!device || !deviceKnown(device)) return null;
+      // External page IDs dispatch to the device's main screen, just as
+      // they do in wake-and-load. Internal screen addresses stay distinct.
+      return deviceScreens && !deviceScreens.isInside(device) ? deviceScreens.deviceOf(device) : device;
     },
   });
   const service = new ShowrunnerService({
