@@ -4,7 +4,7 @@ A distilled knowledge base of the recurring failure modes, breakthroughs, and
 non-obvious traps in the video/audio Player subsystem and the Plex transcode
 pipeline. Mined from ~30 audits, bug reports, and plans (Jan–Jun 2026) plus git
 history. Read this before changing anything in `__capabilities/playback/browser/player/`,
-`__capabilities/playback/browser/player-support/`, or `__backend/src/1_adapters/content/media/plex/` — most
+`__capabilities/playback/browser/player-support/`, or `__capabilities/content-catalog/server/adapters/providers/plex/` — most
 of these were paid for twice.
 
 Each entry: the trap, the root cause, the fix, and the source. Themes are ordered
@@ -103,7 +103,7 @@ A frame-rate / bitrate / resolution cap is a Plex *profile limitation*: it
 disqualifies stream **copy**, forcing a full re-encode. Sending a 30fps cap on a
 60fps h264 source (whose only real mismatch was opus audio) forced libx264 to
 re-encode the whole video at half-realtime → sustained buffer starvation. Fix:
-gate all caps on `allowDirectStream` (video codec is h264/hevc), **not**
+gate all caps on `allowDirectStream` (8-bit h264/hevc, not over DASH), **not**
 `allowDirectPlay`. Copyable video then streams at native framerate/bitrate; only
 audio transcodes and the container remuxes. *(2026-06-16; commit 8ab41199b)*
 
@@ -123,13 +123,13 @@ guard that makes `directStream=1` safe (Plex won't copy a codec the client didn'
 advertise). Don't re-add av1/vp9 without solving the MSE append problem first.
 *(2026-05-18; commit c62839c1b advertised them, later reverted)*
 
-### Forcing re-encode to fix GOP misalignment was tried and reverted
+### Copied video belongs on HLS; DASH always re-encodes
 Irregular-GOP sources direct-streamed (`-codec copy`) produce DASH segments that
 don't align to MPD slot boundaries; dash.js GapController jumps the holes (81 jumps
-/ 7 stalls over a 2h14m film). The fix `force re-encode by default` was **reverted**
-(e54e13a55) because re-encoding everything is the exact CPU trap that causes the
-encode-bound stall. The accepted trade-off is the copy path plus gap recovery, not
-blanket re-encode. *(2026-05-26; commits 9f7cea71f then e54e13a55)*
+/ 7 stalls over a 2h14m film). Forcing a re-encode for everything is no
+answer: it is the CPU trap that causes the encode-bound stall. So the two
+transports differ. HLS, the default, copies 8-bit h264/hevc. DASH, used only when
+asked for, never copies: it is a bounded re-encode. *(2026-05-26)*
 
 ### Idle-reaped session leaves a cache hole on resume
 Pause a transcode → Plex pre-rolls a few segments, goes idle, kills the ffmpeg
@@ -142,15 +142,17 @@ cache-hole failure), or send periodic keepalive pings. *(2026-05-18)*
 While Plex spins up an encoder (especially deep seeks into long videos) it returns
 **HTTP 200 with empty bodies** for 60–90s. The 404-handler doesn't catch these, so
 the buffer "loads" nothing and recovery exhausts (~45s) before the transcoder is
-ready. Detect ≥4–6 consecutive 0-byte fragments → emit `transcode-warming`, keep
-the loading overlay up, back off patiently, and extend the startup deadline.
+ready. Six consecutive 0-byte fragments emit `transcode-warming`, keep the
+loading overlay up, and extend the startup deadline to 60 s (5 s when a seek
+has just started, because that session will never produce the region).
 *(2026-03-11)*
 
 ### Recovery must back off, not cold-start-storm
 On sustained slow transcode, every recovery attempt that spawns a *new* session
 piles CPU on the still-running old ones (4 sessions in 20 min, 17 stalls in one
-minute). Use exponential backoff (4→12→36→108s, maxAttempts 5 → ~160s window) and
-retry the *same* session on `error 27` before cold-starting; only mint fresh on a
+minute). The shared recovery ledger bounds this for every actor: three
+actions per incident, six per ten minutes, four seconds apart (see
+[README](./README.md#the-shared-recovery-ledger)). Also retry the *same* session on `error 27` before cold-starting; only mint fresh on a
 manifest 404. *(2026-03-11, 2026-05-18)*
 
 ### Differentiate permanent vs transient load failures
@@ -199,8 +201,9 @@ the cap. *(2026-03-05)*
 
 ## 4. Seek, resume & position
 
-### DASH needs a client-side seek even when the URL has `?offset=`
-Plex declares the **full timeline** in the MPD regardless of `?offset=N`; segments
+### DASH needs a client-side seek even when the URL names a start
+Our stream route takes `start=N` and sends Plex `offset=N`. Plex declares the
+**full timeline** in the MPD regardless; segments
 before the offset are 0-byte. The client must seek to the offset itself. A past
 optimization that skipped the seek "because Plex already offset it" played the
 wrong content audibly for ~88s and lost the resume position. Always seek; add
@@ -378,8 +381,8 @@ A recovery reload resets `totalVideoFrames` to 0 while `lastFpsCheck` keeps the 
 
 ## Type size is a function of the frame's CSS-pixel width
 
-Nothing in the Player or ContentScroller uses a viewport-relative unit — it is
-`rem` throughout, against a root font-size no stylesheet overrides. So 2rem type
+The Player and ContentScroller size their type in `rem` (subtitles are the
+exception: `clamp(18px, 4.2vh, 64px)`), against a root font-size no stylesheet overrides. So 2rem type
 is 3.33% of a 960px frame and 1.67% of a 1920px one. Any surface that hosts the
 Player has to give it the same CSS-pixel box the kiosk has, or every glyph is
 proportionally wrong. `zoom` on an outer wrapper fixes the *visual* size while
@@ -393,10 +396,11 @@ visual px.
 
 ## `useCenterByWidest` needs shrink-wrapped stanzas
 
-The hook centres a text block on its widest `.stanza`, measured with
+The hook places a text block by its widest `.stanza` (centred, or left of centre
+by its `bias` option, 0.35 for sing-alongs), measured with
 `offsetWidth`. A block-level stanza always reports the full container width, so
-the measurement returns the container and the centring is a no-op — which is what
-left every hymn flush left until `width: fit-content` was added. Use
+the measurement returns the container, the centring does nothing and every
+hymn sits flush left. Use
 `width: fit-content`, not `display: inline-block`: inline-block stanzas flow side
 by side whenever two fit on a row.
 
@@ -408,8 +412,8 @@ left of true centre.
 
 `render_fps`, the surround clock and the recovery ledger's "healthy" can all read fine over a black video whose
 playhead never moves (the Shield at 0:00, 2026-12-19). A screen's state publisher already watches the playhead of
-every playing item (`playback-stall-observed` after 60 s and 3 samples). Beside it, it now logs
+every playing item (`playback-stall-observed` after 60 s and 3 samples). Beside it, it logs
 `playback.playhead-frozen` with what the media element was doing (`readyState`, `networkState`, `paused`,
 `currentTime`, `videoWidth`, `tag`) plus `contentId`, `position` and `stalledForMs`. `readyState: 0` means the
 decoder was given no data, `networkState: 3` no source, `videoWidth: 0` no picture. Search it first on the next
-report; the log is diagnostic only and does not recover anything (`useSessionStatePublisher.js`).
+report; the log is diagnostic only and does not recover anything (`__capabilities/screen-host/browser/publishers/useSessionStatePublisher.js`).

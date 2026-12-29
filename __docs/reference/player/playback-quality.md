@@ -40,8 +40,7 @@ endpoint. The stream request also takes `quality` (`auto`, `audio` or a ladder i
 session to name), and redirects to what the item's source minted, with
 `X-Delivered-Quality` (and `X-Stream-Session` when one was named) on the answer. A
 source with no mint hook answers 404 `{reason: 'unsupported'}`. The stream path
-remains opaque to callers; Plex authentication stays on the server. It replaced
-`/api/v1/proxy/plex/stream/<rating-key>` (2026-12-10).
+remains opaque to callers; Plex authentication stays on the server.
 
 ## Selected items and current playback
 
@@ -103,7 +102,7 @@ Use a ladder that preserves the movie and its timeline:
 
 Step 3 can run automatically (see **Automatic step-down**); step 4 is still a
 person's check. Shared
-accounting now retains an owner/visit budget across short progress and quality
+accounting retains an owner/visit budget across short progress and quality
 adoption: three incident actions, six per rolling ten minutes, four-second
 minimum spacing, one action in flight, and a sixty-second continuous healthy
 reset that preserves rolling history. Explicit Retry also preserves that history.
@@ -328,21 +327,15 @@ the Plex count from `adapters/plex/PlexTranscodeCensus.mjs`, composed in
 
 Recovery exhaustion keeps finite video on the current visit, including Media's
 60-second refused-source timeout. The held overlay exposes focusable Retry,
-Quality and Skip controls. Quality uses the same form and owner adoption as the
-normal controls, preserving queue, current position and deliberate pause. The
-Media bridge opens its existing Quality sheet; direct/screen Players render the
-shared form in place. The inline TV dialog has scoped D-pad navigation: arrows
-move focus, OK enters/leaves native value editing, and Back exits editing then
-closes the dialog. Apply and Close are reachable without a pointer; closing
-restores the held Quality action's focus. The shared form's desktop behavior is
-unchanged. An open direct/screen form rejects a superseded recovery
-target before changing the queue. Retry remains bounded by the rolling action
+Quality and Skip controls. In the Library app, Quality opens the app's own
+Quality sheet (`PlaybackQualityProvider`) and uses the same owner adoption as the
+normal controls, preserving queue, current position and deliberate pause. Retry remains bounded by the rolling action
 cap and displays its remaining delay; it never replays a new Play command.
 Audio, live and continuous terminal behavior is unchanged.
 
-On a direct or screen Player whose host has no Quality sheet (the fitness
-player, for one), the held card offers a single **Lower quality** step instead
-of the form. It keeps the quality fields already in force (a launch bitrate cap,
+A Player whose host gives it no Quality sheet (no `onOpenPlaybackQuality`: a
+screen, the fitness player) offers one **Lower quality** step instead, to 720p
+or then 480p. It keeps the quality fields already in force (a launch bitrate cap,
 a forced transcode) and lowers only the resolution, through the same adoption as
 every other quality change (next section).
 
@@ -395,10 +388,8 @@ Media bridge) subscribe with `subscribeMountedMediaOperations` and are named in
   that differs, or names an observer the start was not proven to, is refused
   with `RENDERER_OPERATION_CONFLICT`.
 
-On 2026-12-01 the held card's Lower quality restarted a fitness video at 0:00
-from 1743 s: the adoption carried the right target, but its operation required
-an observer that no local caller named, so it never started. The rules above
-replaced that default.
+Why so strict: an operation that waits for an observer nobody named never
+starts, and the video then restarts at 0:00.
 
 **Events** (Player `playbackLog`; in the log store they are named
 `playback.<event>` and their fields sit under `data.payload.`):
@@ -491,13 +482,13 @@ and since 2026 most videos have no such muxed stream at all, so:
   DASH rung: the highest at or under 720p (`YOUTUBE_AUTO_DASH_CEILING`, phones and
   screens alike) and under any `maxResolution` cap, H.264 first. The play answer
   says `quality: 'auto'`, `qualitySource: 'auto-dash'`; the stream request says the
-  decided rung in `X-Delivered-Quality`. Both Piped (it no longer needs a muxed
-  stream, only picture and sound streams with ranges) and yt-dlp resolve this
+  decided rung in `X-Delivered-Quality`. Both Piped (which needs only picture and sound
+  streams with ranges, not a muxed stream) and yt-dlp resolve this
   way. A video with neither a muxed stream nor DASH formats resolves no stream
   and falls to the embed.
 - `pickPlayableFormat` (yt-dlp) never answers a picture-only format: its
-  fallback skips any format yt-dlp marks `acodec: none` (it used to fall to the
-  last format, YouTube's silent AV1 2160p), and prefers a format with
+  fallback skips any format yt-dlp marks `acodec: none` (YouTube's last format is
+  an AV1 2160p picture with no sound), and prefers a format with
   unreported codecs over a sound-only one. On YouTube a `fallback` pick is used
   only when there is no DASH ladder.
 - A rung, `audio`, or a `maxResolution` cap is a one-rung DASH manifest.
@@ -521,9 +512,9 @@ and since 2026 most videos have no such muxed stream at all, so:
   `dashSeekTarget`): to the item's `seconds` (a resume mapped from
   `resume_position`, or a hand-off's `startSeconds`, which arrives as `seconds`
   with `resume: false`), else to the URL's `start=`. A Move hand-off therefore
-  lands at its position. `VideoPlayer` no longer treats a DASH item whose id
-  names another source as Plex, so YouTube progress is reported as `files`, as
-  before, never to Plex's progress sync.
+  lands at its position. `VideoPlayer` does not treat a DASH item whose id
+  names another source as Plex, so YouTube progress is reported as `files`,
+  never to Plex's progress sync.
 - The neutral stream route sends a minted document only for a source that
   answers `{ kind: 'found', document: { contentType, body } }`
   (`IPlaybackStreamGateway`); every other source still redirects.
@@ -561,8 +552,8 @@ Hidden intervals, scheduling gaps of 2 seconds or more, and the first sample on
 visibility return provide no progress or failure evidence. A subsequent fresh
 visible interval can establish progress again. Seeking, pause and stop provide
 no playing-progress credit. Consumers must check freshness and viewing intent
-before using these observations for automatic recovery or sustained success;
-the existing recovery ladder is still being migrated to this contract.
+before using these observations for automatic recovery or sustained success, as
+`useMediaResilience` does.
 
 ## HLS timeline and buffer units
 
@@ -783,8 +774,7 @@ given rate is not asked about, so a hand-off's speed holds for the next items.
 Screens do not record choices (`/choice`); only the phone does.
 
 Who a screen plays for: its `X-Dayside-Device: fleet:<name>` header resolves to
-that device's `owner` in `hardware/devices.yml`. A household screen has no owner
-(the office screen `office-tv` has none), so it resolves with no person: the
+that device's `owner` in `hardware/devices.yml`. A household screen has no owner, so it resolves with no person: the
 collection, library and class defaults, never a person's remembered choice.
 
 A remote reads the speed a screen actually plays: the Player's `getPlaybackRate`

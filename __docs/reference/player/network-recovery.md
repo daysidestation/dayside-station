@@ -23,7 +23,7 @@ if connectivity immediately fails again. This handles future DHCP lease loss and
 recoverable NetworkManager/Wi-Fi failures without rebooting the host. It cannot
 repair failed access points, power loss, hardware faults, or an unavailable LAN.
 
-Every command has a timeout; even the escalation path has a 81-second maximum
+Every command has a timeout; even the escalation path has an 81-second maximum
 command budget. The service has a 90-second timeout and kills its entire process
 group. A file lock prevents concurrent recovery. Counters and cooldown persist in
 `/var/lib/playback-hub-network-guard/state.json`, written atomically before any
