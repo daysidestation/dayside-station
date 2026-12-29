@@ -5,11 +5,10 @@
   "description": "Capture and send to your Dayside Station from any page.",
   "permissions": [
     "activeTab",
+    "alarms",
     "contextMenus",
-    "declarativeNetRequestWithHostAccess",
     "scripting",
-    "storage",
-    "webRequest"
+    "storage"
   ],
   "optional_host_permissions": [
     "https://*/*",

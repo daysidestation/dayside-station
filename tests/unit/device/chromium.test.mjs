@@ -56,7 +56,8 @@ it('removes optional files and registration on rebuild and detects a changed wor
   writeFileSync(join(dirname(reduced.path), 'features.js'), '')
   execFileSync('zip', ['-q', reduced.path, 'features.js'], { cwd: dirname(reduced.path) })
   expect(() => adapter.inspectArtifact(reduced.path)).toThrow(/Invalid extension file/)
-})
+  // Two whole builds, screens included.
+}, 120_000)
 
 it('numbers a build by its commits, says when it has changes of its own, and does without Git', ctx => {
   const root = mkdtempSync(join(tmpdir(), 'mv3-'))

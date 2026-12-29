@@ -52,7 +52,8 @@ document.querySelector('form').addEventListener('submit', async event => {
   offerSave();
   if (before && before !== origin) {
     // Everything here talks to one address from its start to its end, so another one starts it afresh.
-    await chrome.storage.session.set({ openSettings: true });
+    // Kept for good until then: Chrome empties the session's storage at a restart.
+    await chrome.storage.local.set({ openSettings: true });
     chrome.runtime.reload();
     return;
   }

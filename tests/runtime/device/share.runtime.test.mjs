@@ -554,3 +554,27 @@ cover: "{cover}"`)
     mine.close()
   }
 })
+
+test('another station address restarts the extension, and Settings comes back', async ({}, info) => {
+  const { folder } = await unpack(['share/share'], info)
+  const { context, base } = await browse(folder)
+  try {
+    down = false; cookie = true
+    const chromePage = await context.newPage()
+    await chromePage.goto('chrome://extensions')
+    await chromePage.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }))
+    const settings = await context.newPage()
+    await settings.goto(base + 'options.html')
+    await settings.evaluate(() => chrome.storage.local.set({ station: 'https://127.0.0.1:9' }))
+    await settings.reload()
+    await settings.getByLabel('Station address').fill(origin)
+    const before = context.pages()
+    const closed = settings.waitForEvent('close')
+    await settings.getByRole('button', { name: 'Save station' }).click()
+    await closed
+    let back
+    await expect.poll(() => Boolean(back = context.pages().find(page => !before.includes(page) && page.url().endsWith('/options.html')))).toBe(true)
+    await expect(back.getByLabel('Station address')).toHaveValue(origin)
+    await expect(back.getByRole('button', { name: 'Pair this browser' })).toBeVisible()
+  } finally { await context.close() }
+})

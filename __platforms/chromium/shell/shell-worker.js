@@ -55,10 +55,14 @@ const start = async () => {
     await app.show();
     await app.deliver();
   });
-  if (!(await chrome.storage.session.get('openSettings')).openSettings) return;
-  await chrome.storage.session.remove('openSettings');
-  await chrome.runtime.openOptionsPage();
 };
+// Settings restarted the extension for another station (options.js), and comes back.
+chrome.storage.local.get('openSettings').then(async ({ openSettings }) => {
+  if (!openSettings) return;
+  await chrome.storage.local.remove('openSettings');
+  await chrome.runtime.openOptionsPage();
+  await begin();
+});
 chrome.runtime.onStartup.addListener(() => begin());
 chrome.runtime.onInstalled.addListener(() => begin());
 chrome.alarms.onAlarm.addListener(alarm => work(app => app.onAlarm(alarm)));
