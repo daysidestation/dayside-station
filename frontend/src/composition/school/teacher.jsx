@@ -5,7 +5,7 @@ import TeacherConsole from '../../../../__app_modules/learning/school/browser/te
 import PianoProgramsPanel from '../../../../__app_modules/learning/piano/browser/teacher-programs.mjs';
 
 /** Instruct supplies the only shell. School owns the panels and the acting teacher. */
-export default function InstalledSchoolWorkspace(props) {
+export default function InstalledSchoolWorkspace({ withoutSignIn = false, ...props }) {
   const session = React.useContext(AccessSessionContext);
   const actor = session && scopedSessionKey(session);
   const verifyActor = React.useCallback(async () => {
@@ -16,6 +16,7 @@ export default function InstalledSchoolWorkspace(props) {
     return false;
   }, [actor, props.onDenied]);
   return React.createElement(TeacherConsole, {
-    ...props, PianoProgramsPanel, actor, verifyActor, key: actor,
+    // Without scoped sign-in there is no account to check again. School's own rules still apply to each write.
+    ...props, PianoProgramsPanel, actor, verifyActor: withoutSignIn ? undefined : verifyActor, key: actor,
   });
 }
