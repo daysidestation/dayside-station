@@ -1,4 +1,5 @@
 import React from 'react';
+import { capabilities } from '../../../../shared/registration/generated/catalog.mjs';
 import {FitnessGameGate} from './components/FitnessGameGate.jsx';
 import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browser/public.mjs";
 
@@ -115,9 +116,17 @@ function gameComponent(mod) {
 const bindings = [
   ...Object.entries(fitnessKeys).map(([key, name]) => {
     const mod = presentations[name];
-    return [key, gameComponent(mod), mod.manifest];
+    const launch = capabilities[key].launch;
+    // Legacy session flags share a name with the layout capability array.
+    const meta = mod.manifest?.requires
+      ? { ...mod.manifest, sessionRequirements: mod.manifest.requires, requires: launch.requires }
+      : launch.requires.length ? { ...mod.manifest, requires: launch.requires } : mod.manifest;
+    return [key, gameComponent(mod), meta];
   }),
-  ...Object.entries(dashboard).map(([key, name]) => [key, presentations[name]]),
+  ...Object.entries(dashboard).map(([key, name]) => {
+    const { requires, optional, inputs } = capabilities[key].widget;
+    return [key, presentations[name], { requires, optional, dataSources: inputs }];
+  }),
 ];
 bindWidgets('fitness', bindings);
 const registry = getWidgetRegistry();

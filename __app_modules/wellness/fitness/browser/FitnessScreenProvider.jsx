@@ -1,5 +1,14 @@
 import React, { createContext, useEffect, useMemo, useState } from 'react';
 
+import { fitnessBindings } from './fitnessRuntime.js';
+import { PanelRenderer } from '../../../../__capabilities/screen-host/browser/public.mjs';
+
+export function FitnessPanels({ sources }) {
+  const { onPlay } = React.useContext(FitnessScreenContext);
+  const host = useMemo(() => ({ sources, bindings: fitnessBindings({ onPlay }) }), [sources, onPlay]);
+  return <PanelRenderer host={host} />;
+}
+
 export const FitnessScreenContext = createContext(null);
 
 /**
