@@ -15,7 +15,7 @@
         "connected": true, "place": "1-4" }
     ] },
     "display": { "state": "read", "items": [
-      { "key": "display:ABC-0001:8f082ff42a86", "basis": "id", "type": "display", "name": "Monitor",
+      { "key": "display:ABC-0001:8bb0cf6eb9b1", "basis": "id", "type": "display", "name": "Monitor",
         "connected": true, "place": "HDMI-A-1", "functions": ["audio-output", "display-output"] },
       { "key": "display:DP-1", "basis": "place", "type": "display",
         "connected": true, "place": "DP-1", "functions": ["display-output"] }

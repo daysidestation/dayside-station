@@ -2,8 +2,9 @@
  * What a piece of hardware is, whichever port it is in. A serial only ever appears as the first 12 hex digits of the
  * SHA-256 of its text. `@<place>` is added when two connected items would otherwise have one key.
  *
- * A monitor's maker and product are the three letters and four lowercase hex digits of its own ID (EDID). Any other
- * display name is the connector it is on. Addresses that systems give when the real one is hidden are refused.
+ * A monitor's maker and product are the three letters and four lowercase hex digits of its own ID (EDID). Its serial is
+ * the number in the EDID, hashed as decimal text; 0, 0xffffffff and 0x01010101 count as no serial. Any other display
+ * name is the connector it is on. Addresses that systems give when the real one is hidden are refused.
  */
 const HASH = '(:[0-9a-f]{12})?';
 const ADDRESS = '((?!(?:00:){5}00|(?:ff:){5}ff|02:(?:00:){4}00)(?:[0-9a-f]{2}:){5}[0-9a-f]{2})';

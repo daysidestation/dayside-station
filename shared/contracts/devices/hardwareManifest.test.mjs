@@ -13,9 +13,9 @@ const hash = serial => createHash('sha256').update(serial).digest('hex').slice(0
 describe('hardware-manifest.v1', () => {
   it('reads the shared example unchanged', () => expect(parseManifest(fixture)).toEqual(fixture));
 
-  it('makes the hashes in the shared example from the serials SERIAL-1 (webcam) and SERIAL-2 (monitor)', () => {
+  it('makes the hashes in the shared example from the webcam serial SERIAL-1 and the monitor serial number 1234567', () => {
     expect(fixture.interfaces.usb.items[0].key).toBe(`usb:1a2b:0001:${hash('SERIAL-1')}`);
-    expect(fixture.interfaces.display.items[0].key).toBe(`display:ABC-0001:${hash('SERIAL-2')}`);
+    expect(fixture.interfaces.display.items[0].key).toBe(`display:ABC-0001:${hash('1234567')}`);
   });
 
   it('says so when an interface was not reported', () => {
@@ -32,8 +32,12 @@ describe('hardware-manifest.v1', () => {
   });
 
   // Date.parse reads "soon 1" as a day in 2001, and a time without a zone in the zone of whoever reads it.
-  it.each(['soon', 'soon 1', '2026', '2026-01-01T10:00:00'])('refuses %s as a time', readAt =>
+  it.each(['soon', 'soon 1', '2026', '2026-01-01T10:00:00', '2026-02-30T10:00:00Z',
+    '2026-02-29T23:00:00-07:00'])('refuses %s as a time', readAt =>
     expect(parseManifest({ ...fixture, readAt })).toBeNull());
+
+  it('takes a leap day', () =>
+    expect(parseManifest({ ...fixture, readAt: '2028-02-29T10:00:00Z' }).readAt).toBe('2028-02-29T10:00:00.000Z'));
 
   it('writes a time from any zone in UTC', () =>
     expect(parseManifest({ ...fixture, readAt: '2026-01-01T03:00:00.000000-07:00' }).readAt).toBe('2026-01-01T10:00:00.000Z'));
@@ -47,6 +51,12 @@ describe('hardware-manifest.v1', () => {
 
   it.each(['bluetooth:00:00:00:00:00:00', 'ethernet:ff:ff:ff:ff:ff:ff', 'wifi:02:00:00:00:00:00'])(
     'refuses %s: a stand-in address is shared by many devices', key => expect(hardwareKey(key)).toBe(false));
+
+  it('reads an interface whose only item has a stand-in address as empty: the reader has to say not_readable', () => {
+    const items = [{ ...stick, key: 'bluetooth:02:00:00:00:00:00' }];
+    expect(parseManifest({ ...fixture, interfaces: { bluetooth: { state: 'read', items } } }).interfaces.bluetooth)
+      .toEqual({ state: 'read', items: [] });
+  });
 
   it.each([undefined, null, 7, {}, '', 'usb', 'constructor:x', '__proto__:x', 'usb:1a2b:3c4d@', 'usb:1a2b:3c4d@1@2',
     'bluetooth:02:00:00:00:00:0A'])('refuses %j as a key', key => {

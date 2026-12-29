@@ -13,10 +13,12 @@ const MAX_ITEMS = 256;
 
 const line = (value, max) => (typeof value === 'string' && value.trim() && value.trim().length <= max
   && !/[\x00-\x1f\x7f]/.test(value) ? value.trim() : undefined);
-// A full time with its zone. Date.parse alone would guess the rest.
+// A full time with its zone, on a day that exists. Date.parse alone would guess the rest and read 30 February as 2 March.
+const TIME = /^(\d{4}-\d\d-\d\d)T.*(?:Z|[+-]\d\d:\d\d)$/;
 const time = value => {
-  const at = typeof value === 'string' && /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(value) ? Date.parse(value) : NaN;
-  return Number.isFinite(at) ? new Date(at).toISOString() : undefined;
+  const day = typeof value === 'string' ? TIME.exec(value)?.[1] : undefined;
+  const at = day ? Date.parse(value) : NaN;
+  return Number.isFinite(at) && new Date(day).toISOString().startsWith(day) ? new Date(at).toISOString() : undefined;
 };
 const compact = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 
