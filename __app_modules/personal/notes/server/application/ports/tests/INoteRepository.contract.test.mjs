@@ -39,6 +39,17 @@ it('an adapter that passes a service\'s own field names through breaks the contr
     .toContain('a saved note comes back whole, in our field names only');
 });
 
+it('an adapter that lists its service\'s IDs unencoded breaks the contract (AUD09)', async () => {
+  class Paths extends InMemoryNoteRepository {
+    async createNote(draft) { const note = await super.createNote(draft); return { ...note, id: `notes/${note.id}` }; }
+    async listNotes() { return (await super.listNotes()).map((note) => ({ ...note, id: `notes/${note.id}` })); }
+    async searchNotes(query) { return (await super.searchNotes(query)).map((note) => ({ ...note, id: `notes/${note.id}` })); }
+    async getNote(id) { return { ...await super.getNote(id.replace('notes/', '')), id }; }
+  }
+  expect(await brokenRules(noteRepositoryContract, () => new Paths({ clock: ticking() })))
+    .toContain('an ID taken from a list opens, changes and trashes that note');
+});
+
 it('an adapter that fills in nothing breaks every rule', async () => {
   const broken = await brokenRules(noteRepositoryContract, () => new INoteRepository());
   expect(broken).toHaveLength(Object.keys(noteRepositoryContract).length);

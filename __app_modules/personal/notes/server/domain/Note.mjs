@@ -1,7 +1,8 @@
 /**
  * A note as Dayside understands it, whichever service keeps it.
  *
- * An ID is an opaque string: a service may use numbers, hashes or words.
+ * An ID is opaque: a service may use numbers, hashes or words, written as 1 to
+ * 128 letters, digits, underscores or hyphens (`isNoteId`).
  * A notebook is optional, because some services file notes by label alone.
  * Times are milliseconds since 1970.
  */
