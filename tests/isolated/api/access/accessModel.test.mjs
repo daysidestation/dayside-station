@@ -108,6 +108,30 @@ describe('who can call an operation', () => {
     expect(behind.operation('media.queue.next').callers.people.map(row => row.id)).toEqual(['adult-a', 'adult-b']);
   });
 
+  it('IF11.3: a person who holds the action but not admin.enter is no caller of what sits behind the Admin door', () => {
+    const view = model({
+      manifests: [{ ...manifests[0], operations: [
+        operation('media.manage', 'POST /api/v1/admin/queue', 'media.queue.write'),
+        operation('media.queue.add', 'POST /api/v1/media/queue', 'media.queue.write'),
+      ] }, manifests[1], { owner: '__capabilities/iam', permissions: [permission('admin.enter', 'iam')], operations: [] }],
+      alsoNeeds: row => row.id === 'media.manage' ? ['admin.enter'] : [],
+      policy: policy([allow('starter.admin.enter', 'admin.enter', { kind: 'role', id: 'admin' }),
+        allow('allow.adult-b', 'media.queue.write', { kind: 'person', id: 'adult-b' })]),
+    });
+    expect(view.permission('media.queue.write').holders.people.map(row => row.id)).toContain('adult-b');
+    expect(view.operation('media.manage').callers.people.map(row => row.id)).toEqual(['adult-a']);
+    expect(view.operation('media.queue.add').callers.people.map(row => row.id)).toEqual(['adult-a', 'adult-b']);
+  });
+
+  it('IF11.3: a call a service makes only sometimes is named as conditional, in both directions', () => {
+    const sometimes = { id: 'sometimes-worker', name: 'Sometimes worker', source: 'services.mjs', live: { sends: [], hears: [] },
+      calls: [{ entry: 'GET /list', operation: 'GET /api/v1/list', conditional: true }] };
+    const view = model({ services: [...services, sometimes] });
+    expect(view.operation('media.list').callers.services).toEqual([{ id: 'sometimes-worker', via: { entry: 'GET /list', conditional: true } }]);
+    expect(view.operation('media.queue.add').callers.services).toEqual([{ id: 'queue-worker', via: { entry: 'POST /media/queue' } }]);
+    expect(view.principal('service', 'sometimes-worker').calls).toEqual([{ entry: 'GET /list', conditional: true, operation: 'media.list' }]);
+  });
+
   it('requires every declared permission for that variant, without changing its siblings', () => {
     const entry = operation('media.queue', 'POST /api/v1/media/queue', 'media.queue.write');
     const forMember = actions => model({

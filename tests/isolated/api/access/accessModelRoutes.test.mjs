@@ -48,7 +48,7 @@ const inputs = {
 };
 
 function fixture(config, { networkRoles = [], modelInputs = inputs } = {}) {
-  const state = { config, sessions: [{ id: 'session-a', username: 'adult-a' }, { id: 'session-b', username: 'adult-b' }], built: 0, asked: 0,
+  const state = { config, profiles, sessions: [{ id: 'session-a', username: 'adult-a' }, { id: 'session-b', username: 'adult-b' }], built: 0, asked: 0,
     // The log store, as this household's server would ask it. Down, unless a test says otherwise.
     logStore: async () => { throw new Error('connect ECONNREFUSED'); } };
   const refusals = createRefusalsReader({ baseUrl: 'http://log-store.test', fetchImpl: (...args) => { state.asked++; return state.logStore(...args); },
@@ -57,7 +57,7 @@ function fixture(config, { networkRoles = [], modelInputs = inputs } = {}) {
   const dataService = {
     system: { readStrictEntry: () => ({ found: !!state.config, value: state.config }), writeAtomic: () => true },
     household: { readStrictEntry: () => ({ found: true, value: { household_id: 'home', head: 'adult-a', users: Object.keys(profiles) } }) },
-    user: { readStrictEntry: (_name, id) => ({ found: true, value: profiles[id] }) },
+    user: { readStrictEntry: (_name, id) => ({ found: true, value: state.profiles[id] }) },
   };
   const policy = createLiveBrowserPolicy({ dataService, configService: { getAllHouseholdIds: () => ['home'] }, sessionStore });
   const jwtConfig = { issuer: 'dayside-station', algorithm: 'HS256' };
@@ -75,18 +75,19 @@ function fixture(config, { networkRoles = [], modelInputs = inputs } = {}) {
       return createAccessModel({ ...modelInputs, mode: state.config?.warn === true ? 'warn' : 'off', liveState: state.config?.warn === true ? 'judged' : 'open' });
     },
     authorize: accessModelAuthority({
-      checkAuthority: createAdminRecheck({ accounts: { getAccount: async id => profiles[id] ?? null }, sessions: sessionStore, roles }),
+      checkAuthority: createAdminRecheck({ accounts: { getAccount: async id => state.profiles[id] ?? null }, sessions: sessionStore, roles }),
       householdId: 'home',
     }),
   }));
   // The older policy routes follow on the same parent and are reached as before.
   admin.get('/access', (req, res) => res.json({ older: true }));
   app.use('/admin', admin);
-  const cookie = (sub, sid, claimed = profiles[sub].roles) => 'dayside_session='
-    + signToken({ sub, hid: 'home', sid, roles: claimed }, 'fixture', { ...jwtConfig, expiresIn: '1h' });
+  const cookie = (sub, sid, claimed = profiles[sub].roles, expiresIn = '1h') => 'dayside_session='
+    + signToken({ sub, hid: 'home', sid, roles: claimed }, 'fixture', { ...jwtConfig, expiresIn });
   return { state, client: request(app), administrator: cookie('adult-a', 'session-a'), member: cookie('adult-b', 'session-b'),
     // A token that still claims a role the stored account no longer has.
-    stale: cookie('adult-b', 'session-b', ['sysadmin']) };
+    stale: cookie('adult-b', 'session-b', ['sysadmin']),
+    expired: cookie('adult-a', 'session-a', undefined, '-1s') };
 }
 
 const routes = ['/model', '/operations', '/operations?query=thing&limit=1', '/operations/thing.list', '/permissions/thing.read', '/roles/admin',
@@ -158,9 +159,33 @@ describe.each([
     await client.get('/admin/access/model').set('Cookie', administrator).expect(401);
     expect(state.built).toBe(0);
   });
+
+  it('IF11.4: refuses an expired token on every route, before the model is read', async () => {
+    const { state, client, expired } = fixture(config);
+    for (const route of routes) expect([route, (await client.get('/admin/access' + route).set('Cookie', expired)).status]).toEqual([route, 401]);
+    expect([state.built, state.asked]).toEqual([0, 0]);
+  });
+
+  it('IF11.4: a role removed while the session is open is refused on the next request', async () => {
+    const { state, client, administrator } = fixture(config);
+    await client.get('/admin/access/model').set('Cookie', administrator).expect(200);
+    state.profiles = { ...profiles, 'adult-a': { ...profiles['adult-a'], roles: ['member'], type: 'family_member' } };
+    await client.get('/admin/access/model').set('Cookie', administrator).expect(403);
+    expect(state.built).toBe(1);
+  });
 });
 
 describe('the access model routes', () => {
+  it('IF11.4: a refusal made before the router is reached is not cached either', async () => {
+    const { state, client, member, expired } = fixture({ enabled: true });
+    for (const [cookie, status] of [[member, 403], [expired, 401], [null, 401]]) {
+      const call = client.get('/admin/access/model');
+      const response = await (cookie ? call.set('Cookie', cookie) : call);
+      expect([response.status, response.headers['cache-control']]).toEqual([status, 'private, no-store']);
+    }
+    expect(state.built).toBe(0);
+  });
+
   const on = { enabled: true, warn: true };
 
   it('returns the lookup condition in both directions and checks it in the published response schemas', async () => {

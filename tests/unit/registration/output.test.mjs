@@ -1,6 +1,6 @@
 import { stringify } from 'yaml';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, statSync, existsSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fixture } from './fixture.mjs';
@@ -77,6 +77,28 @@ it('validates public exports without evaluating owner code or touching earlier o
   await main(root,{check:false});
   await main(root,{check:true});
   expect(JSON.stringify(snapshot())).not.toMatch(/demo|homeline/i);
+});
+
+it('IF13.1: a moved entry stops generation, under its old path and under its new one', async () => {
+  const owner = join(root, '__app_modules/household/homeline');
+  mkdirSync(join(owner, 'browser'), {recursive:true});
+  const app = fixture().experiences[0];
+  const save = file => {
+    app.entry = {file, exported:'default'};
+    writeFileSync(join(owner, 'manifest.yaml'), stringify({...fixture(), experiences:[app]}));
+  };
+  save('./browser/kiosk.mjs');
+  writeFileSync(join(owner, 'browser/kiosk.mjs'), 'export default () => <div/>;');
+  await main(root, {check:false});
+  const loaders = join(root, 'frontend/src/composition/generated/loaders.mjs');
+  const before = readFileSync(loaders, 'utf8');
+  expect(before).toContain('homeline/browser/kiosk.mjs');
+  renameSync(join(owner, 'browser/kiosk.mjs'), join(owner, 'browser/station.mjs'));
+  await expect(main(root, {check:true})).rejects.toThrow(/kiosk\.mjs/);
+  save('./browser/station.mjs');
+  await expect(main(root, {check:true})).rejects.toThrow(/unapproved entry.*station/);
+  await expect(main(root, {check:false})).rejects.toThrow(/unapproved entry.*station/);
+  expect(readFileSync(loaders, 'utf8')).toBe(before);
 });
 
 it('only deletes obsolete inventoried artifacts and never follows inventory traversal', async () => {
