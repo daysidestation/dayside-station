@@ -374,7 +374,7 @@ const detail = () => within(screen.getByRole('article', { name: 'What it changed
 it('shows the saved changes as a timeline: a day, then one line a change in the server’s words, newest first, and no box', () => {
   const { container } = open(<PolicyHistory />, HISTORY_AT, HISTORY_AT);
   expect(lines().map(line => line.querySelector('.access-history__label').textContent)).toEqual(['Revision 4', 'Revision 3', 'Revision 2', 'Revision 1']);
-  expect(lines()[1].querySelector('.access-history__words').textContent).toBe('Gave the role Helper (helper) to adult-three and teen-one.');
+  expect(lines()[1].querySelector('.access-history__words').textContent).toBe('Gave the role Helper to adult-three and teen-one.');
   expect(within(lines()[0]).getByText('current')).toBeTruthy();
   // Three days of changes, each under its own heading.
   expect(container.querySelectorAll('.access-history__day > h2')).toHaveLength(3);

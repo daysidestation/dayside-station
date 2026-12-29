@@ -226,7 +226,7 @@ export const PERSON = {
   unreadRules: 'It could not be read which rules answer for this person today.',
   // The rows of "Gets access through".
   place: 'Place', personal: 'Personal', profileRoles: 'Profile roles',
-  profileUnread: 'the profile could not be read', readByOld: 'from their profile;', editedOnMembers: 'change them on the Members page',
+  profileUnread: 'the profile could not be read', editedOnMembers: 'change on the Members page',
   through: { assignment: 'given to them here', idle: 'given to them here, but this person cannot use it as things stand' },
   throughRole: 'through role', throughARole: 'through a role', throughGroup: 'through the group',
   onlyOn: resource => `only on ${resource.type} ${resource.id}`,
@@ -304,6 +304,8 @@ export const ROLE_EDIT = {
 
 /** The History, and the Changes part of an entity's page. */
 export const HISTORY = {
+  // How the server writes a name with its id.
+  named: (label, id) => `${label} (${id})`,
   title: 'History',
   place: 'Place', revision: number => `Revision ${number}`, current: 'current',
   earlier: count => `${count.toLocaleString()} earlier ${count === 1 ? 'one is' : 'ones are'} in the History.`,
@@ -315,7 +317,7 @@ export const HISTORY = {
   none: 'No revision has been saved yet.', nothingMatches: 'No saved change matches.',
   filterKind: 'Changes to', filterEntity: 'Which one', any: 'Everything', anyOf: kind => `Any ${kind}`,
   today: 'Today', yesterday: 'Yesterday',
-  changed: 'Permissions it changed', changedNone: 'It named no permission.',
+  changed: 'Actions it changed', changedNone: 'It named no permission.',
   about: 'What it changed', whoFor: count => (count ? `Access changed for ${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}.` : 'Nobody’s access changed.'),
   restoreJob: number => `Restoring makes a new revision with the policy as it was at revision ${number}. It is reviewed before it is published.`,
   isCurrent: 'This is the policy in use now.',
