@@ -1,0 +1,68 @@
+import { dirname } from 'node:path';
+import * as FileIO from '#system/utils/FileIO.mjs';
+import { acquireExclusiveFileLock } from '#system/utils/exclusiveFileLock.mjs';
+import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { canonical } from '#system/utils/canonicalJson.mjs';
+import { IRunStore } from '../application/ports/IRunStore.mjs';
+import { expectRevision, invariant, validateRun } from '../domain/Occurrence.mjs';
+
+export class RunStore extends IRunStore {
+  constructor({ path, io = FileIO, lock = acquireExclusiveFileLock }) {
+    super();
+    Object.assign(this, { path, io, lock });
+  }
+
+  async list() {
+    if (!this.path) throw new InfrastructureError('Enrollment storage not configured');
+    let raw;
+    try {
+      raw = this.io.readTextFromPath(this.path);
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw new InfrastructureError('Enrollments unreadable', { cause: error });
+    }
+    try {
+      const runs = JSON.parse(raw);
+      runs.forEach(validateRun);
+      if (new Set(runs.map(run => run.runId)).size !== runs.length) throw new Error('Duplicate enrollment');
+      return runs;
+    } catch (error) {
+      throw new InfrastructureError('Enrollments corrupted', { cause: error });
+    }
+  }
+
+  async read(runId) {
+    return (await this.list()).find(run => run.runId === runId) ?? null;
+  }
+
+  async compareAndSwap(runId, expectedRevision, next) {
+    let held;
+    try {
+      this.io.ensureDir(dirname(this.path));
+      held = await this.lock(this.path + '.lock');
+      const runs = await this.list();
+      const index = runs.findIndex(run => run.runId === runId);
+      const prior = runs[index];
+      expectRevision(prior, expectedRevision);
+      validateRun(next);
+      invariant(next.runId === runId && next.revision === expectedRevision + 1, 'Incorrect enrollment revision');
+      if (prior) {
+        invariant(next.participantId === prior.participantId && canonical(next.program) === canonical(prior.program)
+          && Object.entries(prior.frozen).every(([key, value]) => next.frozen[key] && canonical(value) === canonical(next.frozen[key]))
+          && canonical(prior.adjustments) === canonical(next.adjustments.slice(0, prior.adjustments.length)),
+        'Cannot change enrollment history');
+      } else {
+        invariant(!runs.some(run => run.participantId === next.participantId && run.program.id === next.program.id
+          && canonical(run.term.calendar) === canonical(next.term.calendar) && canonical(run.term.range) === canonical(next.term.range)),
+        'This learner is already enrolled for that term.');
+      }
+      runs[index < 0 ? runs.length : index] = next;
+      this.io.writeFileAtomic(this.path, JSON.stringify(runs), { preserveMode: true });
+    } catch (error) {
+      if (error.code === 'enrollment_conflict' || error instanceof InfrastructureError) throw error;
+      throw new InfrastructureError('Enrollment write failed', { cause: error });
+    } finally {
+      await held?.release();
+    }
+  }
+}

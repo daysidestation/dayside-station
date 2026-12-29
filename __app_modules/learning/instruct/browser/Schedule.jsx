@@ -5,6 +5,7 @@ import { MAX_OCCURRENCES, WEEKDAYS } from '../../../../__capabilities/series-pla
 import { choices, forecast } from '../portable/term.mjs';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
 import { instructLocation } from './teacherLocation.js';
+import { Enrollment } from './Enrollment.jsx';
 import { Status } from './Progress.jsx';
 
 const reasons = {
@@ -25,13 +26,13 @@ export function Schedule({ api }) {
         <h2 tabIndex={-1}>Schedule</h2>
         <Link to={instructLocation(location, { view: 'library' })} state={location.state}>Library</Link>
       </header>
-      {published.length ? <Term {...{ published, materials, api, deny }} /> :
-        <EmptyState title="No published lessons or programs" hint="Publish a revision in Library to preview its schedule." />}
+      {published.length ? <Term {...{ published, materials, programs, api, deny }} /> : <>
+        <EmptyState title="No published lessons or programs" hint="Publish a revision in Library to preview its schedule." /><Enrollment {...{ programs, api, deny }} /></>}
     </ReadingPosition>;
   }}</SchoolRead>;
 }
 
-function Term({ published, materials, api, deny }) {
+function Term({ published, materials, programs, api, deny }) {
   const [index, setIndex] = useState(0);
   const { value } = published[index];
   const [planId, setPlan] = useState('');
@@ -75,8 +76,11 @@ function Term({ published, materials, api, deny }) {
         reset();
         return setError('Dates or choices differ from the server. Reload before continuing.');
       }
-      if (kind === 'weekly' && !from) setFrom(local.today);
-      setPreview({ ...local, plans: result.plans, exceptions });
+      if (kind === 'weekly' && !from) {
+        setFrom(local.today);
+        term.range.from = local.today;
+      }
+      setPreview({ ...local, plans: result.plans, exceptions, term, ref });
       setEditing(null);
     } catch {
       if (!controller.signal.aborted) setError('Schedule unavailable. Check your settings and try again.');
@@ -136,6 +140,7 @@ function Term({ published, materials, api, deny }) {
         edit={preview.exceptions.find(change => change.key === editing.item.key) ?? { key: editing.item.key }}
         close={() => setEditing(null)} apply={next => check([...preview.exceptions.filter(row => row.key !== editing.item.key), next])} />}
     </fieldset>}
+    <Enrollment {...{ api, programs, deny }} preview={busy || error ? null : preview} adopted={published[index].adopted} />
   </div>;
 }
 

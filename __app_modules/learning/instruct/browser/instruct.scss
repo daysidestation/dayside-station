@@ -170,3 +170,12 @@
     td .ds-touch__label { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   }
 }
+
+.instruct-schedule .instruct-opportunity {
+  box-sizing: border-box;
+  width: 100%;
+  border-top: 1px solid var(--ds-border);
+  summary { padding-block: var(--ds-space-md); min-height: 44px; cursor: pointer; }
+  summary:focus-visible { outline: var(--ds-focus-width) solid var(--ds-accent); }
+  :is(nav, p, .ds-field-row) { margin-block: var(--ds-space-sm); }
+}

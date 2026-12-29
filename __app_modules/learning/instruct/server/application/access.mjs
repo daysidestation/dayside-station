@@ -10,7 +10,9 @@ export function authorize(ctx, action, target) {
       proof?.kind === 'session' && proof.ref === session.id && Number.isFinite(proof.expiresAt)
       && proof.expiresAt > target.now);
   return current && ['instruct.courses.read', 'instruct.today.read', 'instruct.people.read',
-    'instruct.library.read', 'instruct.draft.write', 'instruct.publish.write', 'instruct.adopt.write', 'instruct.retire.write'].includes(action) ? 'allow' : 'deny';
+    'instruct.library.read', 'instruct.draft.write', 'instruct.publish.write', 'instruct.adopt.write', 'instruct.retire.write',
+    'instruct.assignments.read', 'instruct.enrollments.read', 'instruct.enroll.write',
+    'instruct.release.write', 'instruct.edit.write', 'instruct.launch.write', 'instruct.adjust.write'].includes(action) ? 'allow' : 'deny';
 }
 
 // The SPA decision and the specific operation must both be current. The handler

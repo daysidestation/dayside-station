@@ -19,7 +19,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
   const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 13,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 22,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -78,7 +78,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 13,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 22,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -195,7 +195,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
   const base = '/api/v1/instruct/library';
   const materials = vi.fn(async () => [{ unitId: 'u1', revision: 'first', title: 'Drawing', answers: 'private' }]);
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 13,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 22,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1,
@@ -276,4 +276,80 @@ it('requires distinct current grants and same-origin writes, pins School materia
   await post('preview', { ref, term }).expect(403);
   state.current = false;
   await post('publish', input).expect(403);
+});
+
+it('gates the installed enrollment commands and projects one released assignment per verified learner', async ({ onTestFinished }) => {
+  const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const dir = await createTempDir(tmpdir() + '/instruct-runs-');
+  onTestFinished(() => deleteDir(dir));
+  const base = '/api/v1/instruct/enrollments';
+  const work = '/api/v1/instruct/assignments';
+  const listLearners = () => [{ id: 'sam', name: 'Sam', note: 'private' }, { id: 'alex', name: 'Alex' }];
+  const { grant, as, valid, revoke } = await routerFixture({
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 22,
+    mount(app) {
+      app.use('/api/v1/instruct', createInstructRouter({
+        scopedAuth, householdId: 'home', clock: () => 1, schoolLearnerDirectory: { listLearners },
+        programPath: dir + '/programs.json', runPath: dir + '/runs.json',
+      }));
+    },
+  });
+  const requestPost = (url, body, actor = 'admin') =>
+    as(actor).post(url).set('Sec-Fetch-Site', 'same-origin').send(body);
+  const post = async (name, input) => valid('post', base + '/' + name, await requestPost(base + '/' + name, input).expect(200));
+  for (const name of ['enroll', 'launch', 'release', 'adjust', 'edit']) {
+    await requestPost(base + '/' + name, {}).expect(403);
+    grant('instruct.' + name + '.write', 'member');
+    await requestPost(base + '/' + name, {}, 'member').expect(403);
+    grant('instruct.' + name + '.write', 'admin');
+  }
+  for (const [action, url] of [['enrollments', base], ['assignments', work + '?participantId=sam']]) {
+    await as('admin').get(url).expect(403);
+    grant('instruct.' + action + '.read', 'member');
+    await as('member').get(url).expect(403);
+    grant('instruct.' + action + '.read', 'admin');
+    await as('admin').head(url).expect(200);
+  }
+  const assignments = async id => valid('get', work, await as('admin').get(work + '?participantId=' + id).expect(200)).assignments;
+  const list = async () => valid('get', base, await as('admin').get(base).expect(200));
+  await as('admin').get(work + '?participantId=other').expect(403);
+  const ref = { id: 'drawing', revision: 1 };
+  const draft = { id: ref.id, title: 'Drawing', activities: [
+    { slotId: 'sketch', provider: 'instruct.prompt', config: { instructions: 'Draw a box' },
+      cues: [{ operation: 'prompt', waitFor: 'instructor', args: { text: 'private' } }] },
+    { slotId: 'color', provider: 'instruct.prompt', config: { instructions: 'Red' }, selection: 'pick' },
+  ] };
+  const input = { participantId: 'sam', ref, term: { calendar: {
+    kind: 'explicit', timezone: 'UTC', rollover: '00:00', dates: ['1970-01-01', '1970-01-02'] }, range: {} } };
+  grant('instruct.publish.write', 'admin');
+  grant('instruct.adopt.write', 'admin');
+  await requestPost('/api/v1/instruct/library/publish', { draft, expectedRevision: 0 }).expect(200);
+  await requestPost(base + '/enroll', input).expect(409);
+  await requestPost('/api/v1/instruct/library/adopt', { ref, expectedRevision: 1 }).expect(200);
+  await as('admin').post(base + '/enroll').set('Sec-Fetch-Site', 'cross-site').send(input).expect(403);
+  await requestPost(base + '/enroll', { ...input, actor: 'sam' }).expect(400);
+  await requestPost(base + '/enroll', { ...input, participantId: 'other' }).expect(403);
+  const { runId } = await post('enroll', input);
+  await requestPost(base + '/enroll', input).expect(409);
+  const result = await list();
+  expect(JSON.stringify(result)).not.toContain('private');
+  const [first, second] = result.runs[0].entries;
+  expect(first.state).toBe('ready');
+  expect(second.reason).toBe('window');
+  expect(await assignments('alex')).toEqual([]);
+  expect(await assignments('sam')).toHaveLength(1);
+  const target = { runId, key: first.key, expectedRevision: 1 };
+  await post('launch', target);
+  await post('launch', target);
+  await post('adjust', { ...target, expectedRevision: 2, slotId: 'color', input: 0 });
+  const edit = { key: second.key, move: '1970-01-03' };
+  await post('edit', { runId, key: second.key, expectedRevision: 3, scope: 'one', edit });
+  await post('release', { runId, key: second.key, expectedRevision: 4 });
+  const released = await assignments('sam');
+  expect(JSON.stringify(released)).not.toContain('private');
+  expect(released).toMatchObject([{ assignmentId: first.key, state: 'launched', rows: [{}, { selection: 0 }] },
+    { assignmentId: second.key, effectiveDate: edit.move, state: 'ready' }]);
+  revoke('instruct.assignments.read', 'admin');
+  await as('admin').get(work + '?participantId=sam').expect(403);
 });

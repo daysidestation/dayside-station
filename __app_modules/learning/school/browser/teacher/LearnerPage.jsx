@@ -67,7 +67,7 @@ function Fold({ fold, open, onToggle, children }) {
 }
 
 export default function LearnerPage({
-  learner, route, kids, studyDay, onChangeStudyDay, onOpenSession, onOpenSessionFrom, onReplaceUrl, PianoProgramsPanel,
+  learner, route, kids, studyDay, onChangeStudyDay, onOpenSession, onOpenSessionFrom, onReplaceUrl, PianoProgramsPanel, renderAssignments,
 }) {
   const { search } = useLocation();
   const query = new URLSearchParams(search);
@@ -116,6 +116,7 @@ export default function LearnerPage({
       <LearnerDayScreen learnerId={learner.id} learnerName={learner.name} studyDay={studyDay}
         onChangeStudyDay={day => onChangeStudyDay(day, { repairOpen: openFolds.has('operations') })}
         onOpenSession={onOpenSession} />
+      {renderAssignments?.(learner.id)}
       <div className="teacher-learner-folds">
         {LEARNER_FOLDS.map((fold) => (
           <Fold key={fold.id} fold={{ ...fold, deepLinked: fold.id === linked }} open={openFolds.has(fold.id)} onToggle={() => toggle(fold.id)}>

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AppChrome, AppThemeProvider, LoadingState } from '@/lib/ui';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
+import { AssignmentList } from './Enrollment.jsx';
 import { Schedule } from './Schedule.jsx';
 import { Library } from './Library.jsx';
 import { Courses } from './Courses.jsx';
@@ -58,7 +59,7 @@ export function InstructApp({ api, SchoolWorkspace }) {
       account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: () => navigate('/settings/sessions') }}>
       <div key={session && scopedSessionKey(session)} className={native ? 'instruct-tools' : 'instruct-overview'}>
         {native ? <SchoolRead key={admissionKey(route, query)} load={api.checkAccess}>{(_, deny) =>
-          <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace onDenied={deny} /></Suspense>}
+          <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace onDenied={deny} renderAssignments={participantId => <AssignmentList key={participantId} {...{ api, participantId, deny }} />} /></Suspense>}
         </SchoolRead> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
           : view === 'today' ? <Roster api={api}>{data => <Today {...data} />}</Roster>

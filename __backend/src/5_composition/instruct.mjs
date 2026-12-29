@@ -16,7 +16,7 @@ export function createInstructRouter({ timezone, clock = Date.now, scopedAuth, .
     }
   }
   return compose({
-    ...deps, clock, studyDay: now => studyDayForInstant(now, { timezone }),
+    newId: () => crypto.randomUUID(), ...deps, clock, studyDay: now => studyDayForInstant(now, { timezone }),
     iam: scopedAuth && {
       accessService: scopedAuth.accessService,
       current: identity => scopedAuth.routes.isCurrent(identity) && Boolean(scopedAuth.sessionStore.resolve({

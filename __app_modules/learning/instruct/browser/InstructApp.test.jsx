@@ -350,8 +350,8 @@ async function mountLibrary(onTestFinished) {
     next();
   });
   app.use('/api/v1/instruct', createInstructRouter({
-    scopedAuth, householdId: 'home', programPath: dir + '/library.json', clock: () => 1,
-    schoolLearnerDirectory: { listLearners: () => [] },
+    scopedAuth, householdId: 'home', programPath: dir + '/library.json', runPath: dir + '/runs.json', clock: () => 1,
+    schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }, { id: 'alex', name: 'Alex' }] },
     schoolReads: { courses: async () => [], materials: async () => [] },
   }));
   const posts = [];
@@ -496,4 +496,35 @@ it('publishes ordered choices and previews the same term in the installed Schedu
     { planId: lesson.id, slotId: lesson.activities[0].slotId, kind: 'once', input: 1 },
   ]);
   expect(previews.at(-1).body.term.calendar.rollover).toBe('03:00');
+}, 20000);
+
+it('enrolls and launches an adopted lesson from Schedule using the installed household store', async ({ onTestFinished }) => {
+  const posts = await mountLibrary(onTestFinished);
+  const click = async (name, role = 'button') => fireEvent.click(await screen.findByRole(role, { name }));
+  const input = async (label, value) => fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+  await click('Library', 'link');
+  await click('New lesson', 'link');
+  await input('Title', 'Architecture');
+  await input('Instructions', 'Sketch a house');
+  await click('Preview');
+  await click('Publish');
+  await screen.findByText(/Published revision 1/);
+  await click('Adopt for new work');
+  await screen.findByText('Revision 1 adopted for new work.');
+  await click('Schedule', 'link');
+  await input('Calendar', 'on-demand');
+  await input('Opportunities', '2');
+  await click('Preview term');
+  await input('Learner', 'sam');
+  await click('Enroll learner');
+  await screen.findByText('Learner enrolled.');
+  const summary = screen.getByText('Ready').closest('summary');
+  fireEvent.click(summary);
+  await click('Launch lesson');
+  await screen.findByText('Lesson launched. Selections are fixed.');
+  expect(screen.getByText('Launched')).toBeTruthy();
+  expect(screen.getByText('Waiting for earlier work')).toBeTruthy();
+  expect(posts.at(-1).body.key).toMatch(/:step:1$/);
+  await input('Learner', 'alex');
+  expect(screen.queryByText('Launched')).toBeNull();
 }, 20000);

@@ -11,8 +11,8 @@ async function read(path, signal, method = 'GET') {
   return method === 'HEAD' ? true : response.json();
 }
 
-async function libraryAction(operation, input, signal) {
-  const response = await fetch('/api/v1/instruct/library/' + operation, {
+async function submit(path, input, signal) {
+  const response = await fetch('/api/v1/instruct/' + path, {
     signal, method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   });
@@ -21,13 +21,16 @@ async function libraryAction(operation, input, signal) {
     const { error } = await response.json();
     return { error: typeof error === 'string' ? error : 'Check your changes.' };
   }
-  if (!response.ok) throw new Error('Library unavailable');
+  if (!response.ok) throw new Error('Instruct unavailable');
   return response.json();
 }
 
 const api = {
   library: signal => read('library', signal),
-  libraryAction,
+  libraryAction: (operation, input, signal) => submit('library/' + operation, input, signal),
+  enrollments: signal => read('enrollments', signal),
+  assignments: (participantId, signal) => read('assignments?' + new URLSearchParams({ participantId }), signal),
+  enrollmentAction: (operation, input, signal) => submit('enrollments/' + operation, input, signal),
   courses: signal => read('courses', signal),
   checkAccess: signal => read('courses', signal, 'HEAD'),
   today: signal => read('today', signal),

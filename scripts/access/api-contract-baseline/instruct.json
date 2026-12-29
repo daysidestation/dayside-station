@@ -1,5 +1,18 @@
 [
   {
+    "id": "instruct.adjust.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/adjust","variant":"","operationId":"instruct.enrollments.adjust.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.adopt.write",
     "resourceType": "router",
     "scope": "household",
@@ -9,6 +22,20 @@
     ],
     "sensitive": true,
     "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.assignments.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/assignments","variant":"","operationId":"instruct.assignments.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/assignments","variant":"","operationId":"instruct.assignments.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
     "serviceId": "instruct",
     "authority": "admin"
   },
@@ -33,6 +60,59 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/draft","variant":"","operationId":"instruct.library.draft.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.edit.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/edit","variant":"","operationId":"instruct.enrollments.edit.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.enroll.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/enroll","variant":"","operationId":"instruct.enrollments.enroll.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.enrollments.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/enrollments","variant":"","operationId":"instruct.enrollments.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/enrollments","variant":"","operationId":"instruct.enrollments.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.launch.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/launch","variant":"","operationId":"instruct.enrollments.launch.post"}
     ],
     "sensitive": true,
     "effects": ["read","write"],
@@ -75,6 +155,19 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/publish","variant":"","operationId":"instruct.library.publish.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.release.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/release","variant":"","operationId":"instruct.enrollments.release.post"}
     ],
     "sensitive": true,
     "effects": ["read","write"],

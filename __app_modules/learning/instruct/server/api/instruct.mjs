@@ -74,7 +74,32 @@ function projectLibrary({ programs, materials }) {
   };
 }
 
-export function instructRouter({ readCourses, readToday, readPerson, programs, logger }) {
+function projectAssignment({ key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, rows, assignmentId }) {
+  return { key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, assignmentId,
+    rows: rows.map(({ slotId, selection, reason, stepKey, config }) => ({
+      slotId, selection, reason, stepKey, config: config && projectConfig(config),
+    })) };
+}
+
+function projectRuns({ learners, runs }) {
+  return {
+    learners: learners.map(({ id, name }) => ({ id, name: name || id })),
+    runs: runs.map(({ runId, revision, participantId, program, term, entries }) => {
+      const { kind, timezone, rollover, dates, meeting_day } = term.calendar;
+      return {
+        runId, revision, participantId, title: program.title, ref: { id: program.id, revision: program.revision },
+        term: { calendar: { kind, timezone, rollover, dates, meeting_day }, planId: term.planId,
+          range: { count: term.range.count, from: term.range.from },
+          exceptions: term.exceptions.map(({ key, move, absent, skipped, cells }) => ({
+            key, move, absent, skipped, cells: cells?.map(({ planId, slotId, kind, input }) => ({ planId, slotId, kind, input })),
+          })) },
+        entries: entries.map(projectAssignment),
+      };
+    }),
+  };
+}
+
+export function instructRouter({ readCourses, readToday, readPerson, programs, enrollment, logger }) {
   const router = express.Router();
   const read = (operation, project) => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -93,28 +118,29 @@ export function instructRouter({ readCourses, readToday, readPerson, programs, l
   router.get('/today', read(readToday, projectToday));
   router.get('/people', read(readPerson, projectPerson));
   router.get('/courses', read(readCourses, projectCourses));
-  const library = (run, allowed = []) => async (req, res) => {
+  const operation = (owner, run, allowed = [], query = []) => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       const post = req.method === 'POST';
       if (!req.authIdentity || (post && (crossSiteRefusal(req) || !(req.get('Origin') || req.get('Sec-Fetch-Site') === 'same-origin')))) {
         return res.status(403).json({ error: 'Access denied' });
       }
-      if (Object.keys(req.query).length || (post && (!req.is('application/json') || !req.body
+      if (Object.keys(req.query).some(key => !query.includes(key)) || (post && (!req.is('application/json') || !req.body
           || Array.isArray(req.body) || typeof req.body !== 'object' || Object.keys(req.body).some(key => !allowed.includes(key))))) {
-        return res.status(400).json({ error: 'Invalid library request' });
+        return res.status(400).json({ error: 'Invalid request' });
       }
-      const service = programs.bind({ identity: req.authIdentity, householdId: req.householdId });
-      return res.json(await run(service, req.body, req.method === 'HEAD'));
+      const service = owner.bind({ identity: req.authIdentity, householdId: req.householdId });
+      return res.json(await run(service, req.body, req.method === 'HEAD', req));
     } catch (error) {
       if (error.code === 'instruct_denied') return res.status(403).json({ error: 'Access denied' });
-      if (error.code === 'invalid_program') return res.status(400).json({ error: error.message });
-      if (['retired', 'stale_revision'].includes(error.code)) return res.status(409).json({ error: error.message });
+      if (['invalid_program', 'invalid_enrollment'].includes(error.code)) return res.status(400).json({ error: error.message });
+      if (['retired', 'stale_revision', 'enrollment_conflict'].includes(error.code)) return res.status(409).json({ error: error.message });
       if (error.code === 'material_unavailable') return res.status(422).json({ error: error.message });
-      logger?.error?.('instruct.library.failed', { code: error.code ?? 'unavailable' });
-      return sendInternalError(res, { error: 'Library unavailable' });
+      logger?.error?.('instruct.operation.failed', { code: error.code ?? 'unavailable' });
+      return sendInternalError(res, { error: 'Instruct unavailable' });
     }
   };
+  const library = (run, allowed) => operation(programs, run, allowed);
   router.get('/library', library(async (service, _, head) => projectLibrary(await service.library(head))));
   router.post('/library/preview', library(async (service, input) => {
     const { plans, term } = await service.preview(input);
@@ -131,5 +157,30 @@ export function instructRouter({ readCourses, readToday, readPerson, programs, l
     receipt(await service.adopt(ref, expectedRevision)), ['ref', 'expectedRevision']));
   router.post('/library/retire', library(async (service, { id, expectedRevision }) =>
     receipt(await service.retire(id, expectedRevision)), ['id', 'expectedRevision']));
+  router.get('/enrollments', operation(enrollment, async (service, _, head) => projectRuns(await service.list(head))));
+  router.get('/assignments', operation(enrollment, async (service, _, head, req) => {
+    const { participantId, assignments } = await service.assignments(req.query.participantId, head);
+    return { participantId, assignments: assignments.map(projectAssignment) };
+  }, [], ['participantId']));
+  const write = (run, allowed = ['runId', 'key', 'expectedRevision']) =>
+    operation(enrollment, async (service, input, _, req) => {
+      if (allowed.some(name => !Object.hasOwn(input, name)) || (allowed.includes('key')
+          && (typeof input.key !== 'string' || input.key.split(':')[0] !== input.runId
+            || !Number.isSafeInteger(input.expectedRevision)))) {
+        throw Object.assign(new Error('Check enrollment fields'), { code: 'invalid_enrollment' });
+      }
+      const { runId, revision } = await run(service, input, req.authIdentity.actor);
+      return { runId, revision };
+    }, allowed);
+  router.post('/enrollments/enroll', write((service, input) => service.enroll(input), ['participantId', 'ref', 'term']));
+  router.post('/enrollments/release', write((service, input) => service.early(input)));
+  router.post('/enrollments/launch', write(async (service, input, actor) => {
+    const { runId, launchRevision } = await service.launch(input.key, actor, input.expectedRevision);
+    return { runId, revision: launchRevision };
+  }));
+  router.post('/enrollments/adjust', write((service, input) => service.adjust(input),
+    ['runId', 'key', 'expectedRevision', 'slotId', 'input']));
+  router.post('/enrollments/edit', write((service, input) => service.edit(input),
+    ['runId', 'key', 'expectedRevision', 'edit', 'scope']));
   return router;
 }

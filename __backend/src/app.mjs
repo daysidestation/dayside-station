@@ -3963,6 +3963,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   v1Routers.instruct = createInstructRouter({
     schoolReads, scopedAuth: scopedAuthRuntime,
     programPath: configService.getHouseholdPath('instruct/library.json', householdId),
+    runPath: configService.getHouseholdPath('instruct/runs.json', householdId),
     householdId, timezone: configService.getTimezone?.() || null, clock: installationClock.epoch,
     schoolLearnerDirectory: isSchoolConfigured(schoolFullConfig) ? schoolLearnerDirectory : null,
     completion: schoolLifecycle?.useCases?.getLearnerDayCompletion,

@@ -113,6 +113,104 @@ permissions:
   proof: [session]
   authority: admin
   relationship: null
+- id: instruct.enrollments.read
+  label: See enrollments and planned lessons
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.assignments.read
+  label: See released work for a learner
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.enroll.write
+  label: Enroll a learner in an adopted program
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.release.write
+  label: Release an assignment early
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.launch.write
+  label: Launch or resume an assignment
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.adjust.write
+  label: Fill a missing lesson choice
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.edit.write
+  label: Change an enrollment schedule
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
 operations:
 - surfaceId: http.instruct
   channel: http
@@ -529,7 +627,7 @@ operations:
             properties:
               mode: {enum: [independent, supervised, instructor-led]}
               draft: *definition
-              term:
+              term: &term
                 type: object
                 additionalProperties: false
                 required: [calendar, range]
@@ -554,7 +652,7 @@ operations:
                   exceptions:
                     type: array
                     maxItems: 52
-                    items:
+                    items: &exception
                       type: object
                       additionalProperties: false
                       required: [key]
@@ -809,3 +907,347 @@ operations:
       '403': {description: Household administrator access and same origin required}
       '409': {description: Retired or stale revision}
       '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/enrollments
+  variant: ""
+  operationId: instruct.enrollments.get
+  action: instruct.enrollments.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.enrollments.read.response}
+  http:
+    description: See enrollments and planned lessons.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Enrollment schedules and choices
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [learners, runs]
+              properties:
+                learners:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, name]
+                    properties:
+                      id: {type: string}
+                      name: {type: string}
+                runs:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [runId, participantId, revision, ref, title, term, entries]
+                    properties:
+                      runId: {type: string}
+                      participantId: {type: string}
+                      revision: {type: integer}
+                      ref: *ref
+                      title: {type: string}
+                      term: *term
+                      entries:
+                        type: array
+                        items: &entry
+                          type: object
+                          additionalProperties: false
+                          required: [key, effectiveDate, originalDate, position, planId, title, state, rows]
+                          properties:
+                            key: {type: string}
+                            assignmentId: {type: string}
+                            runId: {type: string}
+                            revision: {type: integer}
+                            effectiveDate: {type: [string, 'null'], format: date}
+                            originalDate: {type: [string, 'null'], format: date}
+                            position: {type: integer}
+                            planId: {type: [string, 'null']}
+                            title: {type: string}
+                            state: {enum: [waiting, ready, launched, completed]}
+                            reason: {type: string}
+                            rows:
+                              type: array
+                              items:
+                                type: object
+                                additionalProperties: false
+                                required: [slotId, selection, reason, stepKey, config]
+                                properties:
+                                  slotId: {type: string}
+                                  reason: {type: string}
+                                  stepKey: {type: string}
+                                  selection: {type: [integer, 'null']}
+                                  config:
+                                    oneOf: [*activityConfig, {type: 'null'}]
+            examples:
+              sample:
+                value: {learners: [], runs: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/assignments
+  variant: ""
+  operationId: instruct.assignments.get
+  action: instruct.assignments.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
+  http:
+    description: See released work for a learner.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {in: query, name: participantId, required: true, schema: {type: string}}
+    responses:
+      '200':
+        description: Released assignments for this learner
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [participantId, assignments]
+              properties:
+                participantId: {type: string}
+                assignments: {type: array, items: *entry}
+            examples:
+              sample:
+                value: {participantId: sample, assignments: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/enrollments
+  variant: ""
+  operationId: instruct.enrollments.head
+  action: instruct.enrollments.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.enrollments.read.response}
+  http:
+    description: See enrollments and planned lessons.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/assignments
+  variant: ""
+  operationId: instruct.assignments.head
+  action: instruct.assignments.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
+  http:
+    description: See released work for a learner.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {in: query, name: participantId, required: true, schema: {type: string}}
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/enroll
+  variant: ""
+  operationId: instruct.enrollments.enroll.post
+  action: instruct.enroll.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.enroll.write}
+  http:
+    description: Enroll a learner in an adopted program.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [participantId, ref, term]
+            properties:
+              participantId: {type: string}
+              ref: *ref
+              term: *term
+          examples:
+            sample:
+              value: {participantId: sample, ref: {id: drawing, revision: 1}, term: {calendar: {kind: on-demand, timezone: UTC, rollover: '03:00'}, range: {count: 1}}}
+    responses:
+      '200': &runReceipt
+        description: Saved enrollment revision
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runId, revision]
+              properties:
+                runId: {type: string}
+                revision: {type: integer, minimum: 1}
+            examples:
+              sample:
+                value: {runId: run, revision: 1}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/release
+  variant: ""
+  operationId: instruct.enrollments.release.post
+  action: instruct.release.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.release.write}
+  http:
+    description: Release an assignment early.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, expectedRevision]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+          examples:
+            sample:
+              value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1}
+    responses:
+      '200': *runReceipt
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/launch
+  variant: ""
+  operationId: instruct.enrollments.launch.post
+  action: instruct.launch.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.launch.write}
+  http:
+    description: Launch or resume an assignment.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, expectedRevision]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+          examples:
+            sample:
+              value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1}
+    responses:
+      '200': *runReceipt
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/adjust
+  variant: ""
+  operationId: instruct.enrollments.adjust.post
+  action: instruct.adjust.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.adjust.write}
+  http:
+    description: Fill a missing lesson choice.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, expectedRevision, slotId, input]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+              slotId: {type: string}
+              input: {type: integer, minimum: 0, maximum: 200}
+          examples:
+            sample:
+              value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1, slotId: color, input: 0}
+    responses:
+      '200': *runReceipt
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/edit
+  variant: ""
+  operationId: instruct.enrollments.edit.post
+  action: instruct.edit.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.edit.write}
+  http:
+    description: Change an enrollment schedule.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, expectedRevision, scope, edit]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+              scope: {enum: [one, future, makeup]}
+              edit: *exception
+          examples:
+            sample:
+              value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1, scope: one, edit: {key: run:2026-11-01:1, skipped: true}}
+    responses:
+      '200': *runReceipt
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}

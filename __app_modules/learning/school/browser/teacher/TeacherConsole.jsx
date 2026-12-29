@@ -34,7 +34,7 @@ const GLOBAL_NAV = [
   { id: 'operations', label: 'Fix' },
 ];
 
-function SchoolPanels({ PianoProgramsPanel, onDenied }) {
+function SchoolPanels({ PianoProgramsPanel, onDenied, renderAssignments }) {
   const schoolApi = useSchoolApi();
   const {
     status, configured, notSetUp, teachers, currentTeacher, claim, release,
@@ -201,7 +201,7 @@ function SchoolPanels({ PianoProgramsPanel, onDenied }) {
         const search = params.toString();
         navigate(`${path}${search ? `?${search}` : ''}${location.hash}`, true);
       }}
-      PianoProgramsPanel={PianoProgramsPanel} />;
+      PianoProgramsPanel={PianoProgramsPanel} renderAssignments={renderAssignments} />;
   } else {
     const views = {
       dashboard: <DashboardView kids={kids} onSelectLearner={(id) => goLearner(id)} backlog={backlog} onOpenQueue={() => goGlobal('queue')} />,
@@ -269,6 +269,6 @@ function SchoolPanels({ PianoProgramsPanel, onDenied }) {
   );
 }
 
-export default function TeacherConsole({ PianoProgramsPanel, onDenied } = {}) {
-  return <SchoolSurfaceProvider surfaceId="teacher" density="compact" embedded><TeacherProfileProvider><SchoolPanels PianoProgramsPanel={PianoProgramsPanel} onDenied={onDenied} /></TeacherProfileProvider></SchoolSurfaceProvider>;
+export default function TeacherConsole({ PianoProgramsPanel, onDenied, renderAssignments } = {}) {
+  return <SchoolSurfaceProvider surfaceId="teacher" density="compact" embedded><TeacherProfileProvider><SchoolPanels PianoProgramsPanel={PianoProgramsPanel} onDenied={onDenied} renderAssignments={renderAssignments} /></TeacherProfileProvider></SchoolSurfaceProvider>;
 }
