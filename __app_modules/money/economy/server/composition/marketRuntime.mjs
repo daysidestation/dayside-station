@@ -126,7 +126,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   // and the Admin's routes answer 503 ADMIN_UNAVAILABLE.
   let admin;
   try {
-    admin = createAdmin({ configService, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, getMigration: () => migration, timezone, boundaryHour, clock, log });
+    admin = createAdmin({ configService, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, termsFor: week => ports.weekTerms?.forWeek(week), getMigration: () => migration, timezone, boundaryHour, clock, log });
   } catch (error) {
     log.error?.('economy.admin.unavailable', { error: error.message, stage: 'create' });
     admin = { router: createUnavailableAdminRouter(error.message), read: null, settings: null, corrections: null, bind() {} };
@@ -207,7 +207,7 @@ export function closeRateReader({ configService, getConfig, market, logger }) {
   };
 }
 
-function createAdmin({ configService, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, getMigration, timezone, boundaryHour, clock, log }) {
+function createAdmin({ configService, termsFor, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, getMigration, timezone, boundaryHour, clock, log }) {
   const adminLog = log.child ? log.child({ submodule: 'admin' }) : log;
   const late = { earnRules: null, weekOwed: null, settleWeek: null, ledgerStore: () => 'per-user' };
   const filePath = configService.getHouseholdAppConfigPath?.(null, 'economy');
@@ -226,6 +226,7 @@ function createAdmin({ configService, store, baseDir, ledger, market, money, int
   }) : null;
   if (!settings) adminLog.info?.('economy.admin.settings.unavailable', { reason: 'no economy config path' });
   const studyDayFor = (ms) => studyDayForInstant(ms, { timezone, boundaryHour });
+  const legacyRate = closeRateReader({ configService, getConfig, market, logger: adminLog });
   const corrections = new CorrectionsService({
     ledger,
     earnings: {
@@ -240,7 +241,7 @@ function createAdmin({ configService, store, baseDir, ledger, market, money, int
       },
     },
     people: { list: () => (people.list() || []).filter((p) => !people.isParent(p)) },
-    closeRate: closeRateReader({ configService, getConfig, market, logger: adminLog }),
+    closeRate: async week => (await termsFor(week))?.silverToGold ?? legacyRate(),
     ledgerStore: () => late.ledgerStore(),
     logger: adminLog,
   });

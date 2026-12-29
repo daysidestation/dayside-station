@@ -661,7 +661,10 @@ Apply runs under the market store's lock throughout, a payout batch's
 settles and their evidence reads included, so nothing else posts between
 the check and the posting. A crash-resumed payout batch that finds a dry run
 now (catalog or market) posts nothing, not even its clawback.
-The close rate for a clawback is the `silver-to-gold` source, else the economy
+A clawback uses the [approved terms](economy.md#weekly-terms) of each overpaid
+week. It applies available Silver to the oldest overpayment first and converts
+any remainder at that week's rate. Weeks without approved terms use the
+`silver-to-gold` source, else the economy
 `week_close.convert[0].rate`, else 0.1.
 
 Status codes (the market's map, with the Admin's on top): 409 `PRECONDITION`/`NOT_ISSUED`/`STALE_DRAFT`/`NO_DRAFT`/`BATCH_APPLIED`/`NOT_APPLIED`/`STALE_PREVIEW`/`ALREADY_REVERSED`/`NOT_REVERSIBLE`/`BATCH_TXN`,

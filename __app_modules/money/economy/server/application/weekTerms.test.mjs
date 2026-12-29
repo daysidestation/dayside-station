@@ -19,10 +19,10 @@ function fixture() {
     market: { price_sources: { 'silver-to-gold': { kind: 'fixed', value: 0.1 } } },
     week_terms: { approved_rates: [{ from: '2026-12-28', silverToGold: 0.1 }] },
   };
-  const api = () => createEconomyApi({
-    timezone: 'America/Los_Angeles', clock: () => new Date(now), logger: {},
+  const api = (policy = config) => createEconomyApi({
+    timezone: 'America/Los_Angeles', clock: () => new Date(now), logger: { info() {} },
     configService: {
-      getDefaultHouseholdId: () => 'sample', getHouseholdAppConfig: () => config,
+      getDefaultHouseholdId: () => 'sample', getHouseholdAppConfig: () => policy,
       getHouseholdPath: rel => path.join(dir, rel), getUserDir: id => path.join(dir, id),
     },
   });
@@ -94,10 +94,14 @@ it('close and bank use the same approved rate, dry-run has no side effects', asy
 it('two writers converge on a single record and reject foreign or malformed keys', async () => {
   const { api, config } = fixture();
   const a = api().weekTerms;
-  const b = api().weekTerms;
-  const first = a.forWeek('2026-12-28', { persist: true });
-  config.week_terms.approved_rates = [{ from: '2026-12-28', silverToGold: 0.3 }];
-  const [one, two] = await Promise.all([first, b.forWeek('2026-12-28', { persist: true })]);
+  const other = structuredClone(config);
+  other.week_terms.approved_rates[0].silverToGold = 0.3;
+  const b = api(other).weekTerms;
+  const week = '2026-12-28';
+  expect((await a.forWeek(week)).silverToGold).toBe(0.1);
+  expect((await b.forWeek(week)).silverToGold).toBe(0.3);
+  const [one, two] = await Promise.all([a, b].map(service => service.forWeek(week, { persist: true })));
+  expect((await api().weekTerms.forWeek(week))).toEqual(one);
   expect(two).toEqual(one);
   await expect(a.getWeekTerms('other', '2026-12-28')).rejects.toThrow();
   await expect(a.forWeek('2026-12-29')).rejects.toThrow();
@@ -151,4 +155,55 @@ it('never freezes a future Monday, fabricates a historical prize price or accept
   config.week_terms.approved_rates.push({ from: '2026-12-21', silverToGold: 0.2 });
   await expect(weekTerms.forWeek('2026-12-28')).rejects.toThrow();
   expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+it.each(['missing', 'empty', 'duplicate', 'overlap'])('rejects %s Silver conversion before preview or publication', async kind => {
+  const { api, config, dir } = fixture();
+  if (kind === 'missing') delete config.week_close;
+  if (kind === 'empty') config.week_close.convert = [];
+  if (kind === 'duplicate') config.week_close.convert.push(config.week_close.convert[0]);
+  if (kind === 'overlap') config.week_close.convert.unshift({ from: 'gems', to: 'gold', rate: 2 });
+  const { weekTerms, market } = api();
+  await expect(market.bank.forPerson('child')).rejects.toThrow(/conversion/i);
+  await expect(weekTerms.forWeek('2026-12-28', { persist: true })).rejects.toThrow(/conversion/i);
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+it('refuses an existing snapshot without a Silver conversion', async () => {
+  const { api, dir } = fixture();
+  const { weekTerms } = api();
+  const terms = await weekTerms.forWeek('2026-12-28', { persist: true });
+  fs.writeFileSync(path.join(dir, 'economy/week-terms/2026-12-28.json'), JSON.stringify({ ...terms, convert: [] }));
+  await expect(weekTerms.forWeek(terms.week)).rejects.toThrow(/conversion/i);
+});
+
+it('previews corrections using two frozen rates and the legacy rate only for the earlier week', async () => {
+  const { api, config, at } = fixture();
+  at('2027-01-05T12:00:00Z');
+  config.ledger = 'journal';
+  config.market.mode = 'live';
+  config.market.currencies = { silver: { precision: 0 }, gold: { precision: 6 } };
+  config.market.price_sources['silver-to-gold'].value = 0.3;
+  config.week_terms.approved_rates.push({ from: '2027-01-04', silverToGold: 0.2 });
+  const { weekTerms, market } = api();
+  const weeks = ['2027-01-04', '2026-12-28', '2026-12-21'];
+  market.bindAdmin({
+    weekOwed: async () => ({ silver: 0 }),
+    payout: { settle: async () => ({ mode: 'live', wouldMint: [] }) },
+  });
+  const post = async (currency, delta, ref, meta) => market.ledger.post({
+    type: delta > 0 ? 'payout' : 'adjust', ref, meta, authorizedBy: { kind: 'system', job: 'fixture' },
+    lines: [{ account: 'house:mint:' + currency, delta: -delta }, { account: 'acct:child:wallet:' + currency, delta, tranche: 'earned' }],
+  });
+  for (const week of weeks) {
+    await weekTerms.forWeek(week, { persist: true });
+    const ref = 'earn:child:work:' + week + ':on-time';
+    await post('silver', 10, ref, { legacy: { kind: 'earn', delta: 10, ref } });
+  }
+  await post('silver', -25, 'spent');
+  await post('gold', 10, 'fund');
+  config.week_terms.approved_rates[0].silverToGold = 0.7;
+  const plan = await market.corrections.plan({ kind: 'reprice', actor: 'sample', weeks, people: ['child'] });
+  // The oldest week uses 5 Silver and 1.5 Gold, then 1 and 2 Gold for the frozen weeks.
+  expect(plan.people[0].lines.map(l => [l.currency, l.delta])).toEqual([['silver', -5], ['gold', -4.5]]);
 });

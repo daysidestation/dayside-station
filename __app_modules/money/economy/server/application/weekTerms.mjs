@@ -19,10 +19,17 @@ export function createWeekTerms({ household, store, earnRules, config, calendar,
     function checked(record) {
       if (record?.household !== id || record.week !== week || !Number.isInteger(record.revision)
           || record.rules?.revision !== record.revision || !Array.isArray(record.rules.rules)
-          || !Number.isFinite(record.silverToGold) || record.silverToGold <= 0
-          || !Array.isArray(record.convert) || record.convert.some(rule => rule?.from === 'silver'
-            && rule.to === 'gold' && rule.rate !== record.silverToGold)) {
+          || !Number.isFinite(record.silverToGold) || record.silverToGold <= 0) {
         throw new Error('Invalid stored week terms');
+      }
+      // WeekCloseService skips any rule whose currencies were used earlier.
+      // Reject ambiguous Silver or Gold paths regardless of config order.
+      const relevant = Array.isArray(record.convert) ? record.convert.filter(rule =>
+        [rule?.from, rule?.to].some(currency => currency === 'silver' || currency === 'gold')) : [];
+      const [conversion] = relevant;
+      if (relevant.length !== 1 || conversion.from !== 'silver' || conversion.to !== 'gold'
+          || conversion.rate !== record.silverToGold) {
+        throw new Error('Weekly terms require exactly one unambiguous Silver to Gold conversion');
       }
       return record;
     }
@@ -53,6 +60,7 @@ export function createWeekTerms({ household, store, earnRules, config, calendar,
       convert: catalog.week_close.convert.map(rule => rule?.from === 'silver' && rule.to === 'gold'
         ? { ...rule, rate: silverToGold } : rule),
     });
+    checked(terms);
     if (!persist || catalog.mode !== 'live') return terms;
     if (week > currentWeek()) throw new Error('Cannot freeze a future study week');
     return checked(await store.createOnce(terms));
