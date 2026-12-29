@@ -38,3 +38,14 @@ it('maps Up and Down on the playback slider to bounded five-second seeks', () =>
   expect(seek).toHaveBeenNthCalledWith(2, 25);
   expect(seek).toHaveBeenCalledTimes(2);
 });
+
+it('fills the playback bar to the current position as time moves', () => {
+  const sheet = currentTime => <FeedPlayerProvider>
+    <FeedPlayerSheet open item={{ title: 'Track' }} playback={{ currentTime, duration: 100, seek: vi.fn() }} />
+  </FeedPlayerProvider>;
+  const { container, rerender } = render(sheet(30));
+  const fill = () => (container.querySelector('.sheet-scrubber-fill') ?? document.querySelector('.sheet-scrubber-fill')).style.width;
+  expect(fill()).toBe('30%');
+  rerender(sheet(45));
+  expect(fill()).toBe('45%');
+});

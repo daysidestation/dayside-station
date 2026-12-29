@@ -220,9 +220,8 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
         >
           <div className="sheet-scrubber-track">
             <div
-              ref={open && !scrubbing ? playback?.sheetProgressElRef : null}
               className="sheet-scrubber-fill"
-              style={scrubbing && seekMax > 0 ? { width: `${scrubTime / seekMax * 100}%` } : undefined}
+              style={{ width: `${seekMax > 0 ? Math.min(100, (scrubbing ? scrubTime : currentTime || 0) / seekMax * 100) : 0}%` }}
             >
               <div className="sheet-scrubber-thumb" />
             </div>
