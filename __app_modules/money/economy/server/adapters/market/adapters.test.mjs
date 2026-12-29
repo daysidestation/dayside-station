@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { MarketCalendar, localParts } from './MarketCalendar.mjs';
+import { entitlementExpiry } from '../../domain/market/offers.mjs';
+import { studyDayWindowForDate } from '../../../../../learning/school/server/domain-study-day.mjs';
 import { MarketQuoteFeed } from './MarketQuoteFeed.mjs';
 import { MarketPrinter, instrumentPrintJob } from './MarketPrinter.mjs';
 
@@ -18,6 +20,45 @@ describe('MarketCalendar', () => {
     expect(new Date(cal.windowStart('day', wed)).toISOString()).toBe('2026-11-25T08:00:00.000Z');
     expect(new Date(cal.weekCloseMs(wed)).toISOString()).toBe('2026-11-30T07:00:00.000Z');
     expect(cal.windowStart('week', wed)).toBe(cal.weekCloseMs(wed) - 7 * 86400000);
+  });
+});
+
+describe('MarketCalendar across a clock change (SD04.2)', () => {
+  const timezone = 'America/Los_Angeles';
+  const cal = new MarketCalendar({ timezone, getConfig: () => ({ config: { week: { closes: { weekday: 0, hour: 23 } } } }) });
+  const iso = (ms) => new Date(ms).toISOString();
+
+  it.each([
+    ['2026-03-08T08:00:00Z', '2026-03-07', '2026-03-08T11:00:00.000Z'], // midnight PST; 4 am is PDT
+    ['2026-11-01T07:00:00Z', '2026-10-31', '2026-11-01T12:00:00.000Z'], // midnight PDT; 4 am is PST
+    ['2026-03-07T20:00:00Z', '2026-03-07', '2026-03-08T11:00:00.000Z'],
+    ['2026-10-31T19:00:00Z', '2026-10-31', '2026-11-01T12:00:00.000Z'],
+    ['2026-03-08T19:00:00Z', '2026-03-08', '2026-03-09T11:00:00.000Z'],
+    ['2026-07-01T19:00:00Z', '2026-07-01', '2026-07-02T11:00:00.000Z'],
+  ])('bought at %s, a study-day entitlement ends with School\'s day %s', (at, studyDay, ends) => {
+    const now = Date.parse(at);
+    const school = studyDayWindowForDate(studyDay, { timezone, boundaryHour: 4 });
+    expect(iso(cal.studyDayEndMs(now))).toBe(ends);
+    expect(cal.studyDayEndMs(now)).toBe(school.endAtMs);
+    expect(cal.windowStart('study-day', now)).toBe(school.startAtMs);
+    expect(entitlementExpiry({ at: 'study-day-end' }, { nowMs: now, studyDayEndMs: cal.studyDayEndMs(now) })).toBe(ends);
+  });
+
+  it('the week still closes at 23:00 by the clock, and opened at the close before it', () => {
+    const fall = Date.parse('2026-10-28T19:00:00Z');
+    expect(iso(cal.weekCloseMs(fall))).toBe('2026-11-02T07:00:00.000Z'); // Sunday 23:00 PST
+    expect(iso(cal.windowStart('week', fall))).toBe('2026-10-26T06:00:00.000Z'); // the Sunday before, 23:00 PDT
+    const close = cal.weekCloseMs(fall);
+    expect(cal.weekCloseMs(close - 1)).toBe(close);
+    expect(cal.windowStart('week', close)).toBe(close);
+  });
+
+  it('day, month and year windows start at local midnight', () => {
+    const now = Date.parse('2026-11-10T20:00:00Z');
+    expect(iso(cal.windowStart('day', now))).toBe('2026-11-10T08:00:00.000Z');
+    expect(iso(cal.windowStart('month', now))).toBe('2026-11-01T07:00:00.000Z');
+    expect(iso(cal.windowStart('year', now))).toBe('2026-01-01T08:00:00.000Z');
+    expect(cal.windowStart('all', now)).toBe(0);
   });
 });
 

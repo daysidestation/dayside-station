@@ -232,7 +232,7 @@ export class BankReadModel {
   /** This week's statement (since the last week close). */
   statement(person) {
     const now = this.#ledger.now();
-    const since = this.#calendar?.weekCloseMs ? this.#calendar.weekCloseMs(now) - 7 * 86400000 : now - 7 * 86400000;
+    const since = this.#calendar?.windowStart?.('week', now) ?? now - 7 * 86400000;
     return weeklyStatement(this.#ledger.transactions(), person, this.#ledger.config().config.currencies, since);
   }
 

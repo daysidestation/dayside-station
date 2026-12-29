@@ -40,7 +40,13 @@ const MARKET = {
 let dir; let rt; let http; let relay; let printed; let now;
 const PEOPLE = { k1: { name: 'Kid One' }, k2: { name: 'Kid Two' }, mom: { name: 'Mom' } };
 const flush = () => new Promise((r) => setTimeout(r, 40));
-const touch = async (userId) => { const r = relay.fn({ userId, at: now }); await flush(); return r; };
+// A confirmed intent runs after the touch returns: wait for it to finish, however busy the machine is.
+const touch = async (userId) => {
+  const r = relay.fn({ userId, at: now });
+  await flush();
+  await vi.waitFor(() => expect(Object.values(rt.store.readState('intents')).filter((i) => i.state === 'running')).toEqual([]), { timeout: 10_000 });
+  return r;
+};
 
 beforeEach(() => {
   vi.useRealTimers();

@@ -61,7 +61,7 @@ describe('EconomyLedger', () => {
     fireEvent.change(within(drawer).getByLabelText('Why reverse it'), { target: { value: 'bought by mistake' } });
     api.corrections.plan.mockResolvedValue({ ok: false, code: 'NOT_REVERSIBLE', message: 'a purchase holds an entitlement; reverse it from the grant instead' });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Preview reversal' }));
-    await waitFor(() => expect(api.corrections.plan).toHaveBeenCalledWith({ kind: 'reverse', txnId: 't1', reason: 'bought by mistake' }));
+    await waitFor(() => expect(api.corrections.plan).toHaveBeenCalledWith({ kind: 'reverse', txnId: 't1', ref: 'purchase:kid-one:abc', reason: 'bought by mistake' }));
     expect(await within(drawer).findByText('a purchase holds an entitlement; reverse it from the grant instead')).toBeInTheDocument();
   });
 

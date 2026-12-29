@@ -62,12 +62,12 @@ function TransactionDrawer({ txn, names, onClose, onReversed, logger }) {
   const [refusal, setRefusal] = useState(null);
   const [reversing, setReversing] = useState(false);
 
-  useEffect(() => { setReason(''); setBatch(null); setRefusal(null); setReversing(false); }, [txn?.id]);
+  useEffect(() => { setReason(''); setBatch(null); setRefusal(null); setReversing(false); }, [txn?.ref]);
 
   const plan = async () => {
     setBusy(true); setRefusal(null);
     logger.info('economy.admin.ledger.reverse.plan', { txnId: txn.id });
-    const r = await economyAdminApi.corrections.plan({ kind: 'reverse', txnId: txn.id, reason: reason.trim() });
+    const r = await economyAdminApi.corrections.plan({ kind: 'reverse', txnId: txn.id, ref: txn.ref, reason: reason.trim() });
     setBusy(false);
     if (r.ok) { setBatch(r.value); return; }
     logger.warn('economy.admin.ledger.reverse.refused', { txnId: txn.id, code: r.code });
@@ -152,7 +152,7 @@ export default function EconomyLedger() {
             <Table.Thead><Table.Tr><Table.Th>Time</Table.Th><Table.Th>Type</Table.Th><Table.Th>Ref</Table.Th><Table.Th>Amounts</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
               {value.items.map((t) => (
-                <Table.Tr key={t.id} onClick={() => openRow(t)} style={{ cursor: 'pointer' }} data-txn={t.id}>
+                <Table.Tr key={t.ref} onClick={() => openRow(t)} style={{ cursor: 'pointer' }} data-txn={t.id}>
                   <Table.Td>
                     <Anchor component="button" type="button" size="sm" aria-label={`Open ${t.type} ${t.ref}`}
                       onClick={(e) => { e.stopPropagation(); openRow(t); }}>{formatWhen(t.at)}</Anchor>

@@ -11,6 +11,13 @@ A learner can win the weekly chess contest, meet a personal piano goal and certi
 | Medallion | A piano passage certification | Bronze, Silver or Gold tier. These are counts, separate from the coin balances. |
 | Trophy | A recorded milestone, such as a personal best | Distinct achievements. No wallet value. |
 
+## When a payment arrives
+
+- School work pays a few seconds after it is graded.
+- A workout pays when it is final: at once when somebody ends it, otherwise when Fitness's resume window passes. It pays into the week it started in, so a Sunday workout that turns final on Monday still counts for Sunday's week.
+- An hourly check pays anything an event missed, for this week and, until Wednesday, for last week.
+- A lower correction never takes coins back by itself.
+
 ## Where to edit prices
 
 | Admin → Economy | Mounted household file | Setting |

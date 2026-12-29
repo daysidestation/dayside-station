@@ -7,6 +7,10 @@ import { IEconomyEvents } from "../../application/ports/IEconomyEvents.mjs";
  * surface that wants to hear about it (the School Portal's bank strip) has its
  * own context forward it to its own topic. A bus with no `publish` gets
  * nothing, and that is logged once.
+ *
+ * `economy.coins-changed` is `{userId, reason}`: one trimmed person ID, so every
+ * subscriber can compare it with its own roster as is. A fact with no person is
+ * not published.
  */
 export const COINS_CHANGED_TOPIC = 'economy.coins-changed';
 
@@ -27,7 +31,12 @@ export class EventBusEconomyEvents extends IEconomyEvents {
       }
       return undefined;
     }
-    return this.#bus.publish(COINS_CHANGED_TOPIC, { userId, reason });
+    const person = typeof userId === 'string' ? userId.trim() : '';
+    if (!person) {
+      this.#logger.warn?.('economy.coins-changed.no-user', { reason });
+      return undefined;
+    }
+    return this.#bus.publish(COINS_CHANGED_TOPIC, { userId: person, reason });
   }
 }
 

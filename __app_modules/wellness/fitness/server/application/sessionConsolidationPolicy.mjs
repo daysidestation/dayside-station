@@ -15,6 +15,9 @@
 import { SESSION_RESUME_MERGE_WINDOW_MS } from '../../shared/sessionResumePolicy.mjs';
 export { SESSION_RESUME_MERGE_WINDOW_MS };
 
+/** When a session that ended at `endMs`, and that nobody finalizes or resumes, becomes final. */
+export const finalAtMs = (endMs, windowMs = SESSION_RESUME_MERGE_WINDOW_MS) => endMs + windowMs;
+
 /**
  * Has a session settled enough to safely render its recap (and clean up frames)?
  *
@@ -41,7 +44,7 @@ export function evaluateRecapReadiness({ finalized, endTime, now = Date.now(), w
   }
 
   const msSinceEnd = now - endMs;
-  if (msSinceEnd < windowMs) {
+  if (now < finalAtMs(endMs, windowMs)) {
     return { settled: false, reason: 'within-merge-window', msSinceEnd };
   }
   return { settled: true, reason: 'merge-window-elapsed', msSinceEnd };

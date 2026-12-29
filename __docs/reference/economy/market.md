@@ -153,7 +153,11 @@ account, carried in `meta.legacy` so it reads back unchanged. Without it
 
 Moving over is a one-time migration (`LegacyLedgerMigration`): `GET
 …/market/parent/migration` returns the plan and `POST` applies it
-(idempotent, ref `legacy:<user>:<id>`).
+(idempotent, ref `legacy:<user>:<id>`). The entry keeps its own ID, so two people
+can hold journal transactions with the same ID. The ref is the unique key. A read
+or a reversal by ID (`GET ledger/:txnId`, `parent/reverse/:txnId`, a `reverse`
+correction) takes `person` or `ref` to pick one, and refuses `409 AMBIGUOUS_TXN`
+with the candidate `refs` when the ID alone names several.
 
 A zero-value entry (a pass, its use, its refund) has no journal line. It is
 kept as a marker in `state/legacy-markers`, one row per person and ID, keyed
@@ -281,6 +285,12 @@ A purchase creates an **entitlement** whose coins sit in escrow and settle to
 `{at: study-day-end}`, `{after: 2d}`), `refund_unused`,
 `one_open_grant_per_person`. Expired entitlements settle (or refund) in the
 sweep.
+
+`study-day-end` and `week-close` are times on the household clock, so they do not
+move when the clocks change: a study day ends at School's own boundary (04:00
+unless configured), after 23 or 25 hours on those two nights. The day, week,
+month and year that limits count over start the same way (`MarketCalendar`). The
+expiry is worked out once, at purchase, and a stored one is never recalculated.
 
 ## Grants: metered time on a device
 
@@ -678,7 +688,7 @@ bare id), and free grants and family time `authorizedBy`/`openedBy
 | `POST integrity` | run the integrity check now → `{problems, checkedAt}` (the Overview's Check now) |
 | `GET kids/:id` | one child's bank, 200 history rows, + `ledgerStore` |
 | `GET ledger?person&type&from&to&ref&cursor&limit` | journal search, newest first: `person` = any line on `acct:<person>:`, `from`/`to` ISO (inclusive), `ref` substring, `limit` 1 to 500 (default 50) → `{items, nextCursor, total}` |
-| `GET ledger/:txnId` | one transaction (`404 UNKNOWN_TXN`) |
+| `GET ledger/:txnId[?person=&ref=]` | one transaction (`404 UNKNOWN_TXN`, `409 AMBIGUOUS_TXN` when two people hold the ID and neither `person` nor `ref` picks one) |
 | `GET settings`, `POST settings/draft {area, patch, baseRevision}`, `DELETE settings/draft`, `POST settings/save`, `GET settings/history`, `POST settings/rollback/:n` | the `market:` block, edited one area at a time (below) |
 | `GET earn-rules`, `PUT earn-rules {doc}`, `GET earn-rules/history` | the household earn rules (`EarnRulesService`) |
 | `GET earn-rules/what-if?week` | `{ rows, ledgerStore }`: per person, `paid` (the journal) and `owed` (the earnings preview) for the week as maps per currency (`{ silver, gems }`), `YYYY-MM-DD`, default this week; anything else is 400 |

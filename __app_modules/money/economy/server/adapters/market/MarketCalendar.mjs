@@ -1,8 +1,14 @@
+import { studyDayForInstant, studyDayWindowForDate } from '../../../../../learning/school/server/domain-study-day.mjs';
+
 /**
  * Household-time calendar for the market: weekday, minutes since local
  * midnight and day type, plus window starts for limits and the next week close.
  * dayTypeFor(dateStr) may come from the School calendar (holiday tiers);
  * without it, Saturday and Sunday are 'weekend' and other days 'school-day'.
+ *
+ * Every window edge is a wall-clock time on a calendar date, resolved to an
+ * instant by School's study-day window. A day is never taken to be 24 hours,
+ * so the edges hold across a clock change and agree with School's.
  */
 const WEEKDAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
@@ -11,6 +17,8 @@ export function localParts(nowMs, timezone) {
   const p = Object.fromEntries(f.formatToParts(new Date(nowMs)).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, weekday: WEEKDAY[p.weekday], hour: +p.hour, minute: +p.minute, second: +p.second };
 }
+
+const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00.000Z`) + n * 86400000).toISOString().slice(0, 10);
 
 export class MarketCalendar {
   #tz; #dayTypeFor; #getConfig; #boundaryHour;
@@ -31,30 +39,37 @@ export class MarketCalendar {
     return { weekday: p.weekday, minutes: p.hour * 60 + p.minute, dayType: this.dayType(nowMs), date: p.date };
   }
 
-  /** ms since local midnight (approximate across a DST change, which is fine for windows). */
-  #sinceMidnightMs(nowMs) { const p = localParts(nowMs, this.#tz); return ((p.hour * 60 + p.minute) * 60 + p.second) * 1000; }
+  /** The instant the household clock reads `hour` on a date. */
+  #instant(date, hour = 0) { return studyDayWindowForDate(date, { timezone: this.#tz, boundaryHour: hour }).startAtMs; }
+
+  #studyDay(nowMs) {
+    const scope = { timezone: this.#tz, boundaryHour: this.#boundaryHour };
+    return studyDayWindowForDate(studyDayForInstant(nowMs, scope), scope);
+  }
 
   /** Start of a limit window containing nowMs: day | study-day | week | month | year | all. */
   windowStart(per, nowMs) {
-    const midnight = nowMs - this.#sinceMidnightMs(nowMs) - (nowMs % 1000);
-    if (per === 'day') return midnight;
-    if (per === 'study-day') { const b = midnight + this.#boundaryHour * 3600000; return nowMs >= b ? b : b - 86400000; }
-    if (per === 'week') return this.weekCloseMs(nowMs) - 7 * 86400000;
-    if (per === 'month') { const p = localParts(nowMs, this.#tz); return midnight - (Number(p.date.slice(8, 10)) - 1) * 86400000; }
-    if (per === 'year') { const p = localParts(nowMs, this.#tz); const start = Date.UTC(+p.date.slice(0, 4), 0, 1); return start; }
+    if (per === 'study-day') return this.#studyDay(nowMs).startAtMs;
+    if (per === 'week') return this.#weekCloses(nowMs).last;
+    const { date } = localParts(nowMs, this.#tz);
+    if (per === 'day') return this.#instant(date);
+    if (per === 'month') return this.#instant(`${date.slice(0, 7)}-01`);
+    if (per === 'year') return this.#instant(`${date.slice(0, 4)}-01-01`);
     return 0;
   }
 
-  /** The next week close at or after nowMs (config week.closes: { weekday, hour }). */
-  weekCloseMs(nowMs) {
+  /** The week closes on either side of nowMs (config week.closes: { weekday, hour }). */
+  #weekCloses(nowMs) {
     const { weekday = 0, hour = 23 } = this.#getConfig()?.config?.week?.closes || {};
     const p = localParts(nowMs, this.#tz);
-    const midnight = nowMs - this.#sinceMidnightMs(nowMs) - (nowMs % 1000);
-    let days = (weekday - p.weekday + 7) % 7;
-    let at = midnight + days * 86400000 + hour * 3600000;
-    if (at <= nowMs) at += 7 * 86400000;
-    return at;
+    const at = (days) => this.#instant(addDays(p.date, days), hour);
+    const days = (weekday - p.weekday + 7) % 7;
+    const next = at(days) > nowMs ? days : days + 7;
+    return { last: at(next - 7), next: at(next) };
   }
 
-  studyDayEndMs(nowMs) { return this.windowStart('study-day', nowMs) + 86400000; }
+  /** The next week close after nowMs. */
+  weekCloseMs(nowMs) { return this.#weekCloses(nowMs).next; }
+
+  studyDayEndMs(nowMs) { return this.#studyDay(nowMs).endAtMs; }
 }
