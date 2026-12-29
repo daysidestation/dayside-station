@@ -420,8 +420,8 @@
   fixed:
     common: ti86.cli.mjs
   baseline:
-    source: 5172f9f40e9be8db261c0142a467af6e482364444a12a27773dce3f36079f3ec
-    commands: 5711fc35d284454e9151ade772298f7e1a56f74baefa9fe35d6dc2fee5c7d224
+    source: 7ca3a11193147cceaca176bcc27e89efcb9c7f11df3f7b673bdafee303ae88f2
+    commands: ca19bdcc534efeddf0a5ec05c8689b75dbb13879a0a1b5764e358a480dafbffe
     recipe: 81a1692180c1a8760fe8c97193b40aac68feca4cc6a44f4d0acfc5fd04221ab1
     registration:
       calculator: 3036e2a735cfe232d87b475dd1e9a55b1a3f47d4a714288e5ecfd86c0dcec953
@@ -648,8 +648,8 @@
       firmware/test/tilem/tilem_virtual_relay_main.cpp: __app_modules/learning/school/esp32/ticalc/test/tilem/tilem_virtual_relay_main.cpp
       firmware/test/virtual/virtual_relay_main.cpp: __app_modules/learning/school/esp32/ticalc/test/virtual/virtual_relay_main.cpp
   baseline:
-    source: d5231d18a7f60eb2543de3d1b74417969ba3808dd13f76710a9c5d6f9fbe5ce1
-    protocols: d92472752594148dcfd5c6a5b1daef6e7f081924d47b5d269193a936a8aa7ded
+    source: cc0a916e6ecef9f2d4b0eda207ad68775fdbd17f99fa91c888a18318f9cbce89
+    protocols: 69be3ec63c97940965b0ff732c82b45d6e92124e1e619c4763d4ac4c37dc2b3a
     commands: 73bab95cc62c663833e1bed978d0bfd1a012a0d8b8dbaa4d2e4814e0c14c9886
     recipe: 5911531cc457fd6f78ffc057e67e95bd3cba8e88e3f70355451aae5a1fa06054
     registration:
@@ -687,7 +687,7 @@
     moves:
       firmware/src/ContentBarcode.h: __app_modules/media/media-library/esp32/barcode/ContentBarcode.h
   baseline:
-    source: c7f5e1c056861a7951e580f5e0eb0d4d98d5fa9906df4f1b9f25b86609471de0
+    source: 167611903b52d6f01d488e50c11320be9ea0c113a6b8c6bf5fe93ecd50a843a7
     protocols: 6c897beee18d6737f80412c87d2d1ad5b521d26c071c7185d37490eb4d6c7e6d
     commands: f509a12a4ae41792a6d5ad0cd8be40182fc35ba59aab98bddb8838d36b277a08
     recipe: 9337298a654a332cc0f5d55488d5aa753734a98ae4977b8d98e63bf32a20ef87
@@ -914,8 +914,8 @@
     moves:
       firmware/src/SchoolReader.h: __app_modules/learning/school/esp32/omr/SchoolReader.h
   baseline:
-    source: 32a5635881f0ae48df1618c7282adf77a6269940fb4f4dc86b9ccd2526999c39
-    protocols: e4ed22d01aec6e7f041fb6b1df60bb4148f978fdfdb85e9ee17934c7b37f0b92
+    source: c96c03417f8271234c5b471cd41eaadec4325773bf016cedee37b40ce73f898e
+    protocols: 346a49b42d94e0ef2135b1e74e7a23fb04ee4f1c4a29ec8edd49edb1c7ab6e3e
     commands: f8db10d55314f4c6b8b23a3cfd620850eae0a2a46868daa3dc58e945cab2fba4
     recipe: 7be833f0b50ad5dbb1285b272b9fd30b983810602539667e8c6caca1f45ecb8d
     registration:
@@ -972,8 +972,8 @@
       firmware/include/PressureMatDetector.h: __app_modules/wellness/fitness/esp32/pressure-mat/PressureMatDetector.h
       firmware/test/detector.cpp: __app_modules/wellness/fitness/esp32/pressure-mat/test/detector.cpp
   baseline:
-    source: d506c87f6f348aabd2ea91589fcaf2a907c4be9a41c18c740f85b7a545dcc5d2
-    protocols: e9abda4829e3da8ead5f9a9dd7ffc3da203d2df18f44b1802dd2fe228bd2997d
+    source: 1f654e23e869db7350207a0f22ae13fa9d07e5b72357226d59f367a815920887
+    protocols: e7b11c328e4c5300e33cf0a7bf132dca8a89a2dfc812e85465b6f6946ee4cf0b
     commands: 0117fb499f1f8464f906f7a4b324a903522239d5236ad5eac83fd58d5131e077
     recipe: c2eefbff8232c244eee8976de42b799755de3bf5166bf5e89d55e31a6a42520a
     registration:

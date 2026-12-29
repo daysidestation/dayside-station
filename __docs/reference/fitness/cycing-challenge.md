@@ -28,8 +28,8 @@ in the governance engine's display projection and carries:
 | `phaseProgressPct` | Fraction `[0,1]` of the current phase's maintain time elapsed (the "Pct" suffix is historical — the value is a fraction, not 0–100). Drives the lower-hemisphere progress arc. |
 | `dimFactor` | `[0,1]` dim amount during maintain; > 0 means the rider has slipped into the orange "dimming" band. |
 | `cycleHealthPct` | Fraction `[0,1]` of the health pool remaining. Depletes at 1ms/ms while RPM is below loRpm; regenerates at 1.5ms/ms in the green zone (≥ hiRpm). At zero the video pauses (`videoLocked`). Shown as a compact horizontal bar in the lower stack. |
-| `clockPaused` / `initRemainingMs` / `rampRemainingMs` | Still emitted by the engine; the trimmed overlay no longer renders countdown text. |
-| `boostMultiplier` | Drives the `×N.N` multiplier badge (shown only when > 1). `boostingUsers` is still emitted by the engine but no longer rendered. |
+| `clockPaused` / `initRemainingMs` / `rampRemainingMs` | Emitted by the engine; the overlay renders no countdown text. |
+| `boostMultiplier` | Drives the `×N.N` multiplier badge (shown only when > 1). `boostingUsers` is emitted by the engine but not rendered. |
 | `baseReqSatisfiedForRider` / `waitingForBaseReq` | Heart-rate gate status, shown as a dot on the rider avatar. |
 | `swapAllowed` | Whether tapping the rider avatar may request a swap (engine allows it only during `init`, or `ramp` while on phase 0). |
 | `sensorUnavailable` / `sensorGraceRemainingMs` | Equipment recovery status and remaining milliseconds in the 10,000 ms grace window. The widget announces “Cadence sensor unavailable” with a status role. |
@@ -120,8 +120,8 @@ rider's remaining health:
 - The pool resets to full on challenge start and on each `ramp → maintain` phase
   entry, so riders start each phase with a fresh buffer.
 
-The separate danger ring and numeric countdown are removed; the health bar is the
-sole punishment affordance. It is **hidden by default** — it appears only when the
+The health bar is the sole punishment affordance: there is no danger ring and no
+numeric countdown. It is **hidden by default** — it appears only when the
 rider is actually at risk (RPM below `loRpm` during maintain, or a health lock),
 so a rider holding green sees a clean dial.
 

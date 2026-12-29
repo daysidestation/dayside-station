@@ -424,7 +424,7 @@ held). Backend: `fitness.remote-buttons.saved`.
 
 ## Per-remote keys (`bt.remote.key`)
 
-A browser `KeyboardEvent` carries no device identity: Firefox merges every
+A browser `KeyboardEvent` carries no device identity: the browser merges every
 keyboard into one stream, so two remotes of the same model are
 indistinguishable on the page. The garage box reads each Bluetooth remote
 straight from the kernel instead (the fitness controller's remote input,
@@ -518,7 +518,7 @@ diagonal never arrives as one value, so its entry sets
 
 Remote input follows ports and adapters
 ([DDD reference](../core/layers-of-abstraction/ddd-reference.md)), under
-`services/fitness-controller/src/remote-input/`:
+`__app_modules/wellness/fitness/services/fitness-controller/src/remote-input/`:
 
 | Path | Role |
 |------|------|
@@ -657,7 +657,7 @@ logs `fitness.bt.remote-claim` / `-unclaim` at debug.
 
 The desktop must not grab media keys: on garage the XFCE PulseAudio panel
 plugin had `enable-keyboard-shortcuts` and `enable-multimedia-keys` on, which
-took volume and play/next/previous before Firefox saw them. Both are off
+took volume and play/next/previous before the page saw them. Both are off
 (`xfconf-query -c xfce4-panel -p /plugins/plugin-12/...`).
 
 ## Navigation
@@ -739,8 +739,8 @@ sleep.
 - Every one-shot `bluetoothctl` the satellite runs passes `--agent off`, so it
   cannot register an agent and steal the default.
 - The helper's agent exists only while the helper runs, and it unregisters on
-  exit. Bonds live in the host's BlueZ (`/var/lib/bluetooth`, reached over the
-  mounted D-Bus socket), so they survive satellite restarts. No agent is needed
+  exit. Bonds live in the host's BlueZ (`/var/lib/bluetooth`, reached over
+  D-Bus), so they survive satellite restarts. No agent is needed
   between windows, because a bonded, trusted pad reconnects without one.
 - Never use bluetoothctl's `NoInputNoOutput` agent for these pads. It answered
   a PIN request with garbage (`Invalid PIN length (23) from agent`) and left

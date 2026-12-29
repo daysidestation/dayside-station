@@ -1,6 +1,6 @@
 # Adapter Layer Guidelines
 
-> Guidelines for `__backend/src/1_adapters/` - the translation layer in DDD architecture.
+> Guidelines for the translation layer: `server/adapters/` of each owner (`__app_modules/<category>/<app>/`, `__capabilities/<capability>/`), and `__backend/src/1_adapters/` for adapters that several owners share.
 
 ---
 
@@ -8,8 +8,8 @@
 
 **The adapter layer translates between abstract ports and vendor-specific APIs - it's the replaceable bridge that knows vendor contracts but not implementation mechanics.**
 
-Adapters in `1_adapters/` implement the abstractions defined elsewhere:
-- They implement **ports** defined in `3_applications/`
+Adapters implement the abstractions defined elsewhere:
+- They implement **ports** defined in the application layer
 - They use **services** from `0_system/` for I/O mechanics (HTTP client, file I/O)
 - They are **vendor/format-specific** - one adapter per external system or format
 
@@ -46,7 +46,8 @@ Outbound communication with external services.
 |---------|----------|------------|
 | AI providers | `OpenAIAdapter`, `AnthropicAdapter` | `IAIGateway` |
 | Typed decisions | `JevAdapter` (TypeSafe) | `IDecisionGateway` |
-| Messaging | `TelegramMessagingAdapter`, `GmailAdapter` | `IMessagingGateway` |
+| Messaging | `TelegramAdapter` | `IMessagingGateway` |
+| Email | `GmailAdapter` | `IEmailGateway` |
 | Home automation | `HomeAssistantAdapter` | `IHomeAutomationGateway` |
 | Finance | `BuxferAdapter`, `YnabAdapter` | `IFinanceProvider` |
 
@@ -66,24 +67,26 @@ Inbound event parsing and routing.
 | Purpose | Examples | Role |
 |---------|----------|------|
 | Webhook parsers | `TelegramWebhookParser` | Translate vendor payloads to `IInputEvent` |
-| Input routers | `NutribotInputRouter`, `JournalistInputRouter` | Route events to appropriate handlers |
+| Client ingress | `EventBusClientIngressAdapter` | Take messages from the WebSocket bus |
+
+Routing an `IInputEvent` to a use case is application work: `NutribotInputRouter` and `JournalistInputRouter` are in
+`server/application/services/` of their owners.
+
+Renderers are not adapters. They have their own peer layer: see [Rendering Layer Guidelines](./layers-of-abstraction/rendering-layer-guidelines.md).
 
 ---
 
-> **Note:** Rendering was previously listed as an adapter category. Renderers have moved to `1_rendering/` — a peer layer for server-side presentation. See [Rendering Layer Guidelines](./layers-of-abstraction/rendering-layer-guidelines.md).
-
-
 ## Import Rules
 
-### ALLOWED imports in `1_adapters/`
+### ALLOWED imports
 
 | Source | Purpose | Examples |
 |--------|---------|----------|
 | **`0_system/utils/FileIO`** | File read/write operations | `loadYamlSafe`, `saveYaml`, `ensureDir` |
 | **`0_system/http/httpClient`** | HTTP requests to external APIs | `httpClient.post()`, `httpClient.get()` |
 | **`0_system/utils/time`** | Timestamp formatting | `formatLocalTimestamp`, `parseToDate` |
-| `2_domains/` | Entity types for hydration | `NutriLog`, `Session`, `Message` |
-| `3_applications/*/ports/` | Interfaces to implement | `IMessagingGateway`, `IFoodLogDatastore` |
+| The domain | Entity types for hydration | `NutriLog`, `Session`, `ConversationId` |
+| Application `ports/` folders | Interfaces to implement | `IMessagingGateway`, `IFoodLogDatastore` |
 
 ### Config Handling
 
@@ -98,29 +101,32 @@ constructor(config, deps) {
 }
 
 // BAD - imports config service
-import { configService } from '#system/config/ConfigService.mjs';
+import { configService } from '#system/config/index.mjs';
 constructor(deps) {
   this.#apiKey = configService.getSecret('OPENAI_API_KEY');
 }
 ```
 
-### FORBIDDEN imports in `1_adapters/`
+Several YAML datastores receive the config service object itself in the constructor, to find household and user folders.
+That is allowed. Importing it is not (`adapters-no-config-singleton`).
+
+### FORBIDDEN imports
 
 | Forbidden | Why | Instead |
 |-----------|-----|---------|
-| `#system/config/ConfigService` | Adapters receive config, don't fetch it | Pass values via constructor |
+| `#system/config/*` | Adapters receive config, don't fetch it | Pass values via constructor |
 | Raw `axios`, `fetch`, `node-fetch` | HTTP mechanics belong in system | Use `#system/http/httpClient` |
-| Raw `fs`, `path` | File I/O belongs in system | Use `#system/utils/FileIO` |
-| Other adapters | No cross-adapter coupling | Extract shared logic to system |
+| Raw `fs` | File I/O belongs in system | Use `#system/utils/FileIO`. `path` is allowed: joining paths is not I/O |
+| Adapters of another family | No cross-adapter coupling | Extract shared logic to system |
 | `1_rendering/*` | Peer layer, no cross-imports | Rendering is a separate concern |
-| `3_applications/*/usecases/` | Adapters don't orchestrate | Application calls adapter |
+| Anything in the application layer except `ports/` | Adapters don't orchestrate | Application calls adapter |
 
 ### Import Direction
 
 ```
 0_system <── 1_adapters ──> 2_domains
                 │
-                └──> 3_applications/*/ports/
+                └──> application ports
 ```
 
 Adapters import DOWN to system and domains, and SIDEWAYS to application ports only.
@@ -135,42 +141,34 @@ Adapters import DOWN to system and domains, and SIDEWAYS to application ports on
 
 | Category | Pattern | Examples |
 |----------|---------|----------|
-| **Gateway** | `{Vendor}Adapter.mjs` | `OpenAIAdapter.mjs`, `TelegramMessagingAdapter.mjs` |
+| **Gateway** | `{Vendor}Adapter.mjs` | `OpenAIAdapter.mjs`, `TelegramAdapter.mjs` |
 | **Datastore** | `{Format}{Entity}Datastore.mjs` | `YamlFoodLogDatastore.mjs`, `YamlSessionDatastore.mjs` |
 | **Input Parser** | `{Vendor}{Type}Parser.mjs` | `TelegramWebhookParser.mjs` |
-| **Input Router** | `{App}InputRouter.mjs` | `NutribotInputRouter.mjs`, `JournalistInputRouter.mjs` |
-| **Renderer** | _(moved to `1_rendering/`)_ | See [Rendering Layer Guidelines](./layers-of-abstraction/rendering-layer-guidelines.md) |
 
 ### Class Naming
 
 | Type | Pattern | Rationale |
 |------|---------|-----------|
 | `{Vendor}Adapter` | Vendor in name | Makes replaceability obvious - `OpenAIAdapter` vs `AnthropicAdapter` |
-| `{Format}{Entity}Datastore` | Format in name | Makes format explicit - `YamlFoodLogDatastore` vs `JsonFoodLogDatastore` |
-| `I{Port}` prefix | On interfaces only | Interfaces in `3_applications/*/ports/`, not in adapters |
+| `{Format}{Entity}Datastore` | Format in name | Makes format explicit - `YamlFoodLogDatastore` |
+| `I{Port}` prefix | On interfaces only | Interfaces in the application layer's `ports/`, not in adapters |
 
 ### Folder Structure
 
 ```
-1_adapters/
-├── ai/
-│   ├── OpenAIAdapter.mjs
-│   ├── AnthropicAdapter.mjs
-│   ├── JevAdapter.mjs
-│   └── index.mjs
-├── telegram/
-│   ├── TelegramMessagingAdapter.mjs
-│   ├── TelegramWebhookParser.mjs
-│   └── index.mjs
-├── persistence/
-│   └── yaml/
-│       ├── YamlFoodLogDatastore.mjs
-│       ├── YamlSessionDatastore.mjs
-│       └── index.mjs
-└── {app}/                          # App-specific adapters
-    ├── {App}InputRouter.mjs
-    └── index.mjs
+<owner>/server/adapters/            # Adapters of one app or capability
+├── {Vendor}Adapter.mjs
+└── persistence/                    # Datastores
+
+__backend/src/1_adapters/           # Shared adapters, one folder per family
+├── ai/                             # OpenAIAdapter, AnthropicAdapter, JevAdapter
+├── messaging/                      # TelegramAdapter, GmailAdapter, YamlConversationStateDatastore
+├── telegram/                       # TelegramWebhookParser, IInputEvent
+├── scheduling/                     # YamlJobDatastore
+└── ...
 ```
+
+A new adapter goes to its owner. A folder in `1_adapters/` is for an adapter that several owners use.
 
 ---
 
@@ -181,52 +179,45 @@ Adapters import DOWN to system and domains, and SIDEWAYS to application ports on
 Adapters receive config values and system services via constructor:
 
 ```javascript
-export class OpenAIAdapter {
-  #apiKey;
-  #baseUrl;
-  #httpClient;
-  #logger;
-
+export class OpenAIAdapter extends IAIGateway {
   /**
    * @param {Object} config
    * @param {string} config.apiKey - OpenAI API key
-   * @param {string} [config.baseUrl='https://api.openai.com/v1']
    * @param {Object} deps
-   * @param {HttpClient} deps.httpClient - System HTTP client
+   * @param {Object} deps.httpClient - System HTTP client
    * @param {Object} [deps.logger=console]
    */
-  constructor(config, deps) {
-    if (!config.apiKey) throw new Error('apiKey required');
-    if (!deps.httpClient) throw new Error('httpClient required');
-
-    this.#apiKey = config.apiKey;
-    this.#baseUrl = config.baseUrl || 'https://api.openai.com/v1';
-    this.#httpClient = deps.httpClient;
-    this.#logger = deps.logger || console;
+  constructor(config, deps = {}) {
+    super();
+    if (!config?.apiKey) {
+      throw new InfrastructureError('OpenAI API key is required', { code: 'MISSING_CONFIG', field: 'apiKey' });
+    }
+    if (!deps.httpClient) {
+      throw new InfrastructureError('OpenAIAdapter requires httpClient', { code: 'MISSING_DEPENDENCY', dependency: 'httpClient' });
+    }
+    this.apiKey = config.apiKey;
+    this.httpClient = deps.httpClient;
+    this.logger = deps.logger || console;
   }
 }
 ```
 
+`TelegramAdapter` takes one object, `{ token, httpClient, logger }`. Both forms are in use.
+
 ### Port Implementation
 
-Adapters implement port interfaces from `3_applications/*/ports/`:
+Adapters implement port interfaces from the application layer:
 
-> **Missing port interface (Decision D7, 2026-07-06):** enforced for gateway/datastore adapters where the port exists — the flagship adapter MUST `extends` its port. Zero-importer port files are deleted, not kept as aspiration. Internal helpers/parsers are exempt. See the [decision register](./layers-of-abstraction/decision-register.md).
+> **Missing port interface (Decision D7):** enforced for gateway/datastore adapters where the port exists — the flagship adapter MUST `extends` its port. Zero-importer port files are deleted, not kept as aspiration. Internal helpers/parsers are exempt. See the [decision register](./layers-of-abstraction/decision-register.md).
 
 ```javascript
-import { IMessagingGateway } from '#applications/common/ports/IMessagingGateway.mjs';
+// 1_adapters/messaging/TelegramAdapter.mjs (shortened)
+import { IMessagingGateway } from '#apps/common/ports/IMessagingGateway.mjs';
 
-export class TelegramMessagingAdapter extends IMessagingGateway {
-  // Implement all port methods
-  async sendMessage(conversationId, text, options = {}) {
-    // Translate to Telegram-specific format
-    const payload = {
-      chat_id: this.#extractChatId(conversationId),
-      text,
-      parse_mode: options.parseMode || 'HTML'
-    };
-
-    return this.#callApi('sendMessage', payload);
+export class TelegramAdapter extends IMessagingGateway {
+  // Implements every port method
+  async sendMessage(chatId, text, options = {}) {
+    // Translates to the Telegram payload, then calls callApi('sendMessage', params)
   }
 }
 ```
@@ -236,29 +227,17 @@ export class TelegramMessagingAdapter extends IMessagingGateway {
 Datastores translate between storage format and domain entities:
 
 ```javascript
+// __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodLogDatastore.mjs (shortened)
+
+// Domain -> Storage
+function dehydrateNutriLog(log) {
+  return { id: log.id, status: log.status, meal: log.meal, items: log.items.map(dehydrateFoodItem) /* ... */ };
+}
+
 export class YamlFoodLogDatastore extends IFoodLogDatastore {
-
   // Storage -> Domain
-  #hydrate(userId, rawData) {
-    return NutriLog.from({
-      id: rawData.id,
-      userId,
-      meal: rawData.meal,
-      items: rawData.items,
-      status: rawData.status,
-      createdAt: rawData.created_at  // Format translation
-    });
-  }
-
-  // Domain -> Storage
-  #dehydrate(nutriLog) {
-    return {
-      id: nutriLog.id,
-      meal: nutriLog.meal,
-      items: nutriLog.items,
-      status: nutriLog.status,
-      created_at: nutriLog.createdAt  // Format translation
-    };
+  #hydrate(userId, entity) {
+    return NutriLog.from(entity, this.#timezone);
   }
 }
 ```
@@ -378,10 +357,7 @@ export class OpenAIAdapter {
  * @implements {IFoodLogDatastore}
  *
  * @example
- * const datastore = new YamlFoodLogDatastore(
- *   { dataRoot: '/data' },
- *   { fileIO, logger }
- * );
+ * const datastore = new YamlFoodLogDatastore({ configService, logger });
  * const log = await datastore.findById(userId, logId);
  */
 export class YamlFoodLogDatastore {
@@ -423,8 +399,8 @@ async sendMessage(conversationId, text, options = {}) {
 | **Raw HTTP client imports** | `import axios from 'axios'` | Use `#system/http/httpClient` |
 | **Raw file I/O imports** | `import fs from 'fs/promises'` | Use `#system/utils/FileIO` |
 | **Importing ConfigService** | `configService.getSecret('API_KEY')` | Receive config via constructor |
-| **Cross-adapter imports** | `import { TelegramAdapter } from '../telegram/...'` | Extract shared logic to system |
-| **Importing use cases** | `import { LogFood } from '#applications/.../usecases'` | Application calls adapter, not reverse |
+| **Cross-adapter imports** | `import { TelegramAdapter } from '../messaging/...'` in another family | Extract shared logic to system |
+| **Importing use cases** | `import { LogFood } from '#apps/.../usecases/...'` | Application calls adapter, not reverse |
 | **Business logic in adapter** | `if (calories > 500) { flagAsHeavy() }` | Move to domain or application layer |
 | **Vendor errors leaking up** | `throw new Error('Telegram: ' + error.description)` | Translate to generic error with code |
 | **Swallowed errors** | `catch (e) { }` | Log then rethrow or handle explicitly |

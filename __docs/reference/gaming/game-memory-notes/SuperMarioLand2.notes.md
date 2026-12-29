@@ -1,5 +1,8 @@
 # Super Mario Land 2: 6 Golden Coins: RAM research notes
 
+> Research from 2026-11-21. "Draft" means the sidecar draft it produced; the sidecar next to the ROM is what runs.
+> Which regions the console can read (save RAM, HRAM, GBA IWRAM) and in which play mode: [Memory regions](../emulator-game-hooks.md#memory-regions) and [Games mapped](../emulator-game-hooks.md#games-mapped).
+
 ## Revision
 
 | Field | Value |
@@ -28,7 +31,7 @@ on every SRAM address below. All are referenced, e.g. `$A216` 29 loads / 11 stor
 lives `05`, slot A levels completed `02` (BCD), overworld node `$3C` (Moon Course), song `$06` on
 one save. The addresses match Rev 2.
 
-## The blocker: this game lives in cartridge SRAM
+## This game lives in cartridge SRAM
 
 SML2 uses the battery SRAM as its main work RAM:
 - stack pointer is set to `$A8FF` at boot (disassembly home.asm),
@@ -42,22 +45,14 @@ SML2 uses the battery SRAM as its main work RAM:
   pointers).
 - The game mode lives in HRAM (`$FF9B`).
 
-So under today's reader (WRAM + Genesis only, `browser/core/addressMap.js`) **no state is readable**.
-`SuperMarioLand2.draft.yml` therefore has `states: {}`, with the full SRAM and HRAM maps
-commented out, ready to enable.
-
-What would unlock it: the patched core (`__app_modules/games/emulator/tools/emulator-checkpoint`) already exports the
-libretro SYSTEM_RAM pointer as `dayside_memory_data_v1`. Exporting `RETRO_MEMORY_SAVE_RAM`
-the same way would do it. In gambatte that pointer is the live cart-RAM array, which for SML2
-*is* the running game state, not a save snapshot. Then add `$A000-$BFFF -> save_ram[addr-0xA000]`
-in `addressMap.js`. SML2 has one 8 KiB RAM bank, so no bank switching is involved; the recomp
-observed SRAM bank 0 on every frame. HRAM `$FF9B` needs the core's libretro memory map (the
-existing core-rebuild item in `__docs/reference/gaming/emulator-game-hooks.md`).
-I did not change any of this; it is outside this folder.
+So the states read save RAM (`$A000-$BFFF`, the `sram` region), plus the game mode from HRAM. In
+gambatte the save-RAM pointer is the live cart-RAM array, which for SML2 *is* the running game
+state, not a save snapshot. SML2 has one 8 KiB RAM bank, so no bank switching is involved; the
+recomp observed SRAM bank 0 on every frame.
 
 ## Every address found
 
-Region: S = cart SRAM (unreadable: sram), H = HRAM (unreadable: hram). Sources:
+Region: S = cart SRAM, H = HRAM. Sources:
 RA = https://retroachievements.org/codenotes.php?g=540 (fetched via `dorequest.php?r=codenotes2&g=540`),
 DIS = https://github.com/froggestspirit/marioland2/blob/master/ram.asm,
 DC = https://datacrystal.tcrf.net/wiki/Super_Mario_Land_2:_6_Golden_Coins/RAM_map,
@@ -109,7 +104,7 @@ REC = https://github.com/mstan/SuperMarioLand2Recomp/blob/master/sml2_map.h (+ s
 | `$A84D` `$A851` `$A856` `$A859` `$A85F` `$A865` | S | Tree / Pumpkin / Macro / Space / Turtle / Mario Zone boss beaten (bit 7) = golden coins | RA | |
 | `$A8FF` | S | top of stack | DIS | |
 | `$AA00` | S | VRAM write queue | REC | |
-| `$B000-$DFFF` | S + WRAM | decompressed level block map | REC | only `$C000-$DFFF` readable; no state meaning |
+| `$B000-$DFFF` | S + WRAM | decompressed level block map | REC | no state meaning |
 | `$FF80` / `$FF81` | H | keys held / pressed | DIS | |
 | `$FF9B` | H | **Game mode** (20 values, see draft) | RA | playing 04, paused 08, dying 09, overworld 0C, game over 07, boss-coin scene 1F, ending 13 |
 | `$FFC0-$FFCB` | H | Mario Y/X, camera Y/X (16-bit) | REC | |
@@ -124,7 +119,7 @@ REC = https://github.com/mstan/SuperMarioLand2Recomp/blob/master/sml2_map.h (+ s
   course, or one is mislabeled.
 - `$A22C`: DC lists lives without BCD; RA marks BCD. RA is the more specific source.
 
-## Trigger ideas (all need SRAM, the first needs HRAM)
+## Trigger ideas
 1. **Lost a life**: `$A22C` decreases (or `$FF9B` = `09`). Flash red, sad trombone.
 2. **Golden coin won**: any of the six boss bytes gains bit 7 (or `$FF9B` = `1F`). Gold light
    sweep. Six bits = progress bar toward Wario's Castle.

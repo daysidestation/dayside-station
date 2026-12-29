@@ -126,8 +126,8 @@ keyboard/UI coverage is documented in
 [`virtual-relay.md`](../../../../__docs/reference/school/ticalc-relay/virtual-relay.md).
 The local telemetry schema and failure runbooks are in
 [`operations-and-diagnostics.md`](../../../../__docs/reference/school/ticalc-relay/operations-and-diagnostics.md).
-The approved decisions and unresolved design gaps are in
-[`v1-design.md`](../../../../__docs/reference/school/ticalc-relay/v1-design.md).
+The relay's contract and its open questions are in
+[`requirements.md`](../../../../__docs/reference/school/ticalc-relay/requirements.md).
 The plain-language ATOM Lite build and first-test guide is
 [`hardware-build.md`](../../../../__docs/reference/school/ticalc-relay/hardware-build.md).
 The OMR relay's operational conventions are followed here: generated config,

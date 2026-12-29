@@ -1,6 +1,6 @@
 # Trigger Config Schema
 
-How the per-modality YAML files under `data/household/config/triggers/` are structured, parsed, and merged at resolution time. This is the canonical reference — if `events.md` and this disagree, this wins.
+How the YAML files under `data/household/triggers/` are structured, parsed, and merged at resolution time. This is the canonical reference — if `events.md` and this disagree, this wins.
 
 For the runtime contract (HTTP endpoint, status codes, broadcast shape), see [`events.md`](./events.md) and [`../trigger-endpoint.md`](../trigger-endpoint.md).
 
@@ -9,42 +9,48 @@ For the runtime contract (HTTP endpoint, status codes, broadcast shape), see [`e
 ## Directory layout
 
 ```
-data/household/config/triggers/
-  nfc/
-    locations.yml      # NFC reader sources + per-reader defaults
-    tags.yml           # universal tag UID registry
-  state/
-    locations.yml      # state-source locations + state-value action maps
-  # voice and barcode sources live only in sources.yml (see the note below)
+data/household/triggers/
+  sources.yml            # every reader, state source, barcode scanner and voice source
+  bindings/nfc/          # the tag registry, grouped by file
+    books.yml            #   content tags
+    cards.yml            #   learner cards
+    stickers.yml         #   phone stickers
+    unsorted.yml         #   inbox: named but not filed yet
+  phone.yml              # telephone readers and dial codes
+  responses.yml          # named responses
+  endpoints.yml          # named HTTP endpoints for `action: script`
+  nfc.observed.yml       # written by the server: when each unknown tag was first and last seen
 ```
 
-> **Path drift:** the live tree consolidates reader sources into `data/household/triggers/sources.yml` (one entry per source, each with a `modality:` key) and tag registries into `data/household/triggers/bindings/nfc/*.yml`. The per-modality *shapes* below are what the parsers still consume; only the file layout moved.
-
-Each modality is self-contained. A modality may have:
-- A `locations.yml` (always — defines the trigger sources of that modality and their defaults)
-- One or more registry/resolver-data files (`tags.yml`, `intents.yml`, etc.)
-- A code-only resolver (voice keeps its commands inline on the source; see [Voice sources](#voice-sources))
+- The tag registry may instead be one `bindings/nfc.yml`. Having both that file and files in `bindings/nfc/` is an
+  error (`NFC_BINDINGS_AMBIGUOUS`), and so is one UID in two curated files (`DUPLICATE_TAG_ACROSS_FILES`). Either one
+  leaves every tag unregistered. A UID in `unsorted.yml` and a curated file is fine: the curated entry wins and the stub is removed.
+- Voice keeps its commands on the source ([Voice sources](#voice-sources)).
 
 ---
 
-## `triggers/nfc/locations.yml`
+## NFC readers in `sources.yml`
 
-Each top-level key is an NFC reader location ID. The key matches the URL `/api/v1/trigger/<location>/nfc/<value>`.
+Each top-level key is a source ID and each entry carries `modality:` (`nfc`, `state`, `barcode` or `voice`). An entry's
+location is its `location:`, or its key when it has none. The location matches the URL `/api/v1/trigger/<location>/nfc/<value>`.
 
 ```yaml
 livingroom:
+  modality: nfc
   target: livingroom-tv     # device that receives the resolved load command
   action: play-next         # default action for tags scanned at this reader
   shader: default           # default shader (flows into load query)
   volume: 15                # default volume
-  auth_token: null          # optional auth (omit or null = no auth)
+  guards: { authenticate: { secret: <token> } }   # optional; omit for no auth
 ```
 
 **Reserved fields** (consumed as first-class config):
 - `target` (REQUIRED, non-empty string) — the device ID this reader controls
 - `action` (optional) — the default action for tags here; overridable per tag
 - `learner_action` (optional, string or null) — what a **school learner card** means at this reader; see [Learner cards](#learner-cards) below. Null (or absent) means a learner card is not actionable here.
-- `auth_token` (optional, string or null) — required auth token; null = no auth
+- `notify_unknown` (optional) — the notify service for an unknown tag; see [Unknown tag capture](#unknown-tag-capture-lifecycle)
+- `end`, `end_location` (optional) — what happens when the content ends (`tv-off` or `clear`), and where
+- `guards.authenticate.secret` (optional) — the token a request must send as `?token=`. Error messages and code call it `auth_token`.
 
 **Defaults** (everything else, e.g. `shader`, `volume`, `shuffle`, `continuous`) — flow into the load query as the lowest-precedence layer for any tag scanned at this reader.
 
@@ -52,9 +58,9 @@ livingroom:
 
 ---
 
-## `triggers/nfc/tags.yml`
+## Tags in `bindings/nfc/*.yml`
 
-Universal tag registry. Each top-level key is a tag UID (case-insensitive — the parser lowercases). Tags are recognized at any reader in `nfc/locations.yml`.
+Universal tag registry. Each top-level key is a tag UID. Case and separators do not matter: `8d_6d_2a_07` and `8D6D2A07` are one tag. A tag is recognized at every NFC reader in `sources.yml`.
 
 ```yaml
 8d_6d_2a_07:
@@ -75,13 +81,13 @@ A tag's top-level keys are classified by the *value's type*:
 |---|---|---|
 | Scalar (string, number, bool, null) | tag-global field | none |
 | Array | tag-global field | none |
-| Object (plain) | per-reader override block | key MUST match a registered reader ID in `nfc/locations.yml` |
+| Object (plain) | per-reader override block | key MUST match the location of an NFC reader in `sources.yml` |
 
 If a tag has an object-valued key whose name does NOT match a registered reader, the parser throws `ValidationError(code: 'UNKNOWN_READER_OVERRIDE')`. This catches typos like `livingrm: { shader: blackout }`.
 
 ### Reserved tag fields
 
-Inside the tag body (and inside any per-reader override block), these keys are consumed as first-class intent fields rather than passing through as load-query params: `action`, `target`, `content`, `scene`, `service`, `entity`, `data`, `school_learner`. (Same `RESERVED_KEYS` set used by the previous `TriggerIntent.resolveIntent`.)
+Inside the tag body (and inside any per-reader override block), these keys are consumed as first-class intent fields rather than passing through as load-query params: `action`, `target`, `content`, `scene`, `service`, `entity`, `data`, `params`, `end`, `end_location`, `endpoint`, `school_learner` (`RESERVED_KEYS` in `NfcResolver.mjs`).
 
 The **binding keys** `home`, `when`, `variants`, `require` and `phone_response` are the tag's own and never load-query params. Their values are maps and lists, yet they are never read as reader overrides (no `UNKNOWN_READER_OVERRIDE`). See [Phone stickers](#phone-stickers).
 
@@ -135,44 +141,46 @@ Handlers are registered at composition (`__backend/src/app.mjs`), so the trigger
 
 ## Unknown tag capture (lifecycle)
 
-A tag's lifecycle is **derived from its YAML fields**, not stored as a flag. `NfcResolver.resolve` returns `null` for any tag with no actionable field (`content`, `scene`, `service`, `entity`), so the dispatcher routes such scans into the unknown-tag handler:
+An unknown tag is recorded as a sighting, and the config files stay untouched until someone names or files it. `NfcResolver.resolve` returns `null` for a tag with nothing actionable on it, and the dispatcher then takes the unknown-tag path:
 
-| State | YAML shape | Behavior on scan |
+| State | In the registry | Behavior on scan |
 |---|---|---|
-| 0 — never seen | (no entry) | Backend creates placeholder with `scanned_at: "..."`, sends iOS/Android push (if `notify_unknown:` set), broadcasts `registered: false` |
-| 1 — placeholder, no reply yet | `{ scanned_at: "..." }` | Backend re-sends push (if configured); placeholder write is idempotent. Subject to the 30 s debounce window, like every tap. |
-| 2 — reply received, awaiting promotion | `{ scanned_at: "...", note: "..." }` | Silent — broadcast still fires for observer dashboards; no push, no write |
-| 3 — promoted to a real tag | `{ plex: 10002, ... }` (or `scene:`, `service:`, etc.) | Normal dispatch — never enters this flow |
+| Never named | no entry, or an entry with no `note` | Records the sighting in `nfc.observed.yml`, sends the push (if `notify_unknown:` is set), broadcasts `registered: false` |
+| Named, not filed | `{ note: "..." }` | Broadcast only: no push, no record |
+| Filed | `{ plex: 10002, ... }` (or `scene:`, `service:`, etc.) | Normal dispatch; never enters this flow |
+
+Every tap is subject to the 30 s debounce window.
 
 **Fields:**
 
-- `scanned_at` (string, quoted) — set by the backend on the **first** scan that creates the entry, in container-local format `"YYYY-MM-DD HH:MM:SS"` (sv-SE locale). **Never updated** after creation.
-- `note` (string) — set by `PUT /api/v1/trigger/<location>/nfc/<uid>/note` when the user submits an Android/iOS Companion REPLY. Overwrites on each PUT (last reply wins). Ignored by `NfcResolver.resolve`.
+- `note` (string, at most 200 characters): set by `PUT /api/v1/trigger/<location>/nfc/<uid>/note`, for example when a person answers the push with "Add note". The last one wins. For a tag no file holds yet, this creates the entry in `unsorted.yml`. It is never actionable.
+- `scanned_at` (string): bookkeeping that may be left on an entry in `unsorted.yml`. It is ignored.
 
-**Promotion** is "add an intent field" (`plex`, `scene`, `service`, etc.) by editing the YAML directly. The leftover `scanned_at:` and `note:` are harmless and may be hand-cleaned at the user's discretion.
+**Promotion** is "add an intent field" (`plex`, `scene`, `service`, etc.) by editing the YAML directly. A leftover `scanned_at:` or `note:` is harmless.
 
 **No restart needed to promote.** The registry is read at boot, but an NFC miss re-reads the trigger files once (`YamlTriggerConfigRepository.refreshNfcTags`) and resolves again, so the first tap after a tag is filed into `bindings/nfc/books.yml` plays it. The stub left in `unsorted.yml` is swept on that re-read, the same as at boot. Logged as `trigger.registry.refreshed` (`known`, `added`, `updated`) or `trigger.registry.refresh-failed` (warn).
 
 The re-read is additive: it adds new tags and updates existing ones, but **never removes** one, and a read that throws changes nothing. A file Dropbox is mid-sync on can read as missing without an error, and that must not unregister the house. Two consequences: **removing** a tag still needs a restart, and so does **changing** a tag that already resolves, since a tap that resolves never misses and never triggers the re-read.
 
-**`notify_unknown` field on `nfc/locations.yml`:**
+**The reader's `notify_unknown` field:**
 
 ```yaml
 livingroom:
+  modality: nfc
   target: livingroom-tv
   action: play-next
-  notify_unknown: mobile_app_kc_phone   # optional — HA notify service name
+  notify_unknown: mobile_app_example_phone   # optional — HA notify service name
 ```
 
-When set, the backend calls `haGateway.callService('notify', <value>, { title, message, data: { actions: [{ action: "NFC_REPLY|<location>|<uid>", behavior: "textInput", title: "Add note", ... }] } })` on every state-0 or state-1 scan. The action ID encodes location + UID so the HA reply automation is stateless.
+When set, the backend calls `sendNotification(<value>, { title, message, data: { actions: [{ action: "NFC_REPLY|<location>|<uid>", behavior: "textInput", title: "Add note", ... }] } })` on every scan of a tag with no note. A repeat replaces the card without ringing. The action ID encodes location + UID so the HA reply automation is stateless.
 
-When omitted/null: the placeholder is still written and the broadcast still fires; only the push notification is skipped.
+When omitted or null, the sighting is still recorded and the broadcast still fires. Only the push is skipped.
 
-**HA-side wiring** (lives at `/_includes/rest_commands/nfc.yaml` and `/_includes/automations/nfc_unknown_tag_reply.yaml` on the HA host):
+**Home Assistant wiring** (household configuration, outside this repository):
 - `rest_command.nfc_set_note` issues the `PUT …/note` to the backend.
 - `nfc_unknown_tag_reply` automation listens for `mobile_app_notification_action` events whose `action` starts with `NFC_REPLY|`, parses out location + uid, and calls the rest_command with the user's `reply_text`.
 
-**Caveat**: the YAML round-trip via `js-yaml` strips top-of-file comments. The first placeholder write to `tags.yml` removes any header comment block. The schema documented here is the canonical source.
+**Caveat:** a write to a bindings file round-trips it through `js-yaml`, which drops its comments. Keep notes in `note:` fields.
 
 ---
 
@@ -190,7 +198,7 @@ A tap arrives as `POST /api/v1/device/<deviceId>/nfc/taps` (the phone's inbox to
 | `target` | a device id | the target of a sticker that names none |
 | `action` | an action | the default action of a sticker that names none (e.g. `scene`) |
 | `notify_unknown` | an HA notify service | the "New tag tapped" push with its "Add note" reply, for an unknown sticker |
-| `guards.authenticate.secret` | a long random string | **required in practice.** Only the tap ingress holds it (composition reads it from the live registry); without it `GET /api/v1/trigger/phone/nfc/<uid>` would fire any sticker as the phone |
+| `guards.authenticate.secret` | a long random string | **set it.** Only the tap ingress holds it (composition reads it from the live registry); without it `GET /api/v1/trigger/phone/nfc/<uid>` would fire any sticker as the phone |
 
 ### Sticker fields
 
@@ -243,7 +251,7 @@ A tap that does not meet it fires nothing and releases its debounce, so the retr
 |---|---|---|
 | 200 | `triggered` | the sticker's `phone_response`, else its `note` |
 | 200 | `debounced` | "already sent" (a second tap inside the 30 s window) |
-| 200 | `unknown` | "New sticker noted" (the placeholder is written to `unsorted.yml`, `notify_unknown` pushes) |
+| 200 | `unknown` | "New sticker noted" (the sighting is recorded, `notify_unknown` pushes) |
 | 200 | `CONDITION_NOT_MET` | "<label>: not now" |
 | 200 | `UNLOCK_REQUIRED` | nothing; the phone asks to unlock and sends again |
 | 200 | `NOT_SET_UP` | "Stickers are not set up at home" (no `phone` source, or its secret refused) |
@@ -254,9 +262,9 @@ A final answer is kept for two minutes per `tapId`: the phone retries once with 
 
 ### Registering a sticker
 
-1. Tap the new sticker with the phone. Its UID is not in any binding, so home writes a placeholder to `bindings/nfc/unsorted.yml` (`scanned_at:`), the phone shows "New sticker noted", and `notify_unknown` pushes "New tag tapped" with an **Add note** reply.
-2. Name it with the reply (it writes `note:` on the placeholder), or read the UID from `unsorted.yml` or from the `trigger.fired` log line (`location: phone`, `error: trigger-not-registered`, `value`).
-3. Move the entry into `bindings/nfc/stickers.yml` with its fields. The next tap re-reads the files and fires it; the stub in `unsorted.yml` is swept.
+1. Tap the new sticker with the phone. Its UID is not in any binding, so home records the sighting in `nfc.observed.yml`, the phone shows "New sticker noted", and `notify_unknown` pushes "New tag tapped" with an **Add note** reply.
+2. Name it with the reply (it adds the tag to `unsorted.yml` with its `note:`), or read the UID from `nfc.observed.yml` or from the `trigger.fired` log line (`location: phone`, `error: trigger-not-registered`, `value`).
+3. Add the UID to `bindings/nfc/stickers.yml` with its fields. The next tap re-reads the files and fires it, and a stub in `unsorted.yml` is swept.
 4. Write the sticker's two NDEF records (any NFC writer app): a URI record `dayside://tap` and an Android Application Record for the phone's package. Android then opens the app instead of "New tag collected". The UID stays the binding key; the records only route the tap. A blank sticker is read through the NfcA + MIFARE Ultralight tech filter.
 
 ### Admin phone: map a book tag on the spot
@@ -299,14 +307,16 @@ The `admin` answer is never kept per `tapId`: a retry sees the current state.
 | 200 | `UNKNOWN_TAG`, `STICKER_TAG`, `FAILED` | nothing changed |
 | 400 | `BAD_REQUEST` | malformed uid, requestId, op, contentId (a key that is not content, such as `action`, is refused) or lockState |
 
-The proof's context is `nfc:admin` and its subject is `<op>:<uid>:<contentId or "-">:<requestId>`, so a proof covers one change and cannot be replayed as a sticker tap. Log line: `nfc.phone.admin` (device, uid, requestId, op, status; never the proof).
+The proof's context is `nfc:admin` and its subject is `<op>:<uid>:<contentId or "-">:<requestId>`, so a proof covers one change and cannot be replayed as a sticker tap. This is the older, content-only protocol. A request that carries the tag's `revision` may also assign a person (`personId`) or an action (`trigger`), and gets `STALE_REVISION` when someone else changed the tag first; its proof subject starts with `v2`. `NfcTagManager` serves both the phone and the web manager ([NFC tags and readers](../nfc/README.md)). Log line: `nfc.phone.admin` (device, uid, requestId, op, status; never the proof).
 
 ---
 
-## `triggers/state/locations.yml`
+## State sources
 
 ```yaml
-livingroom:
+livingroom-power:
+  modality: state
+  location: livingroom
   target: livingroom-tv
   states:
     off:
@@ -320,7 +330,7 @@ State events are inherently location-bound (every entity_id belongs to one locat
 
 **Schema:**
 - `target` (REQUIRED) — same as NFC.
-- `auth_token` (optional) — same as NFC.
+- `guards.authenticate.secret` (optional) — same as NFC.
 - `states` (optional, object) — keyed by the state value (lowercased on parse). Each entry MUST have an `action`. Other fields flow into params; `target` can be overridden per-state if needed.
 
 ---
@@ -614,10 +624,10 @@ For an NFC scan at reader `R` of tag `T`, the final load query is built by sprea
 
 ```
 final = {}
-      ← reader[R].defaults              (from nfc/locations.yml — shader, volume, etc.)
-      ← tag[T].global                   (from nfc/tags.yml — top-level scalar/array values)
+      ← reader[R].defaults              (from sources.yml — shader, volume, etc.)
+      ← tag[T].global                   (from bindings/nfc — top-level scalar/array values)
       ← tag[T] first matching variant   (a sticker's `variants:`, judged against the tap)
-      ← tag[T].overrides[R]             (from nfc/tags.yml — reader-id-keyed object value)
+      ← tag[T].overrides[R]             (from bindings/nfc — reader-keyed object value)
 ```
 
 A sticker's `when:` is judged before any of this: outside it nothing resolves.
@@ -630,9 +640,9 @@ A sticker's `when:` is judged before any of this: outside it nothing resolves.
 
 ## Adding a new modality
 
-To add a modality (voice, below, is the most recent worked example):
+To add a modality (voice is a worked example):
 
-1. Add the modality's sources to `data/household/triggers/sources.yml` (each with `modality:`) and any binding files under `data/household/triggers/` (see the path-drift note at the top).
+1. Add the modality's sources to `data/household/triggers/sources.yml` (each with `modality:`) and any binding files under `data/household/triggers/`.
 2. Add a parser at `__capabilities/device-dispatch/server/adapters/parsers/<modality>LocationsParser.mjs` (and any registry parsers).
 3. Wire the parser into `buildTriggerRegistry` in `__capabilities/device-dispatch/server/adapters/parsers/buildTriggerRegistry.mjs`.
 4. Add a resolver class at `__capabilities/device-dispatch/server/domain/services/<Modality>Resolver.mjs` (PascalCase, with `static resolve(...)`).
@@ -648,6 +658,7 @@ No changes needed to `TriggerDispatchService`, `responseHandlers`, the WebSocket
 All paths below are under `__capabilities/device-dispatch/server/` unless they start with `__`.
 
 - **Adapter (parsers + I/O):** `adapters/{YamlTriggerConfigRepository,parsers/{buildTriggerRegistry,sourcesParser,nfcLocationsParser,nfcTagsParser,stateLocationsParser,voiceLocationsParser,phoneParser}}.mjs`
+- **Tag manager:** `application/{NfcTagManager,PhoneNfcTagAdmin,NfcUsage}.mjs`, `adapters/YamlNfcUsageStore.mjs`; sightings in `__backend/src/1_adapters/persistence/yaml/YamlObservedStateStore.mjs`
 - **Domain (resolvers):** `domain/services/{NfcResolver,StateResolver,BarcodeResolver,VoiceResolver,PhoneResolver,ResolverRegistry}.mjs`
 - **Phone input:** `__backend/src/1_adapters/hardware/phone-dial/PhoneDialAdapter.mjs` (UDP syslog reader), started by `composition/phoneDial.mjs`
 - **Phone delivery, controls, indicator, book:** `application/{MediaPolicyInterceptor,PhoneFeedbackService,PhoneListeningBook}.mjs`, `composition/phoneControls.mjs` (see [`../media/triggers.md`](../media/triggers.md#files))

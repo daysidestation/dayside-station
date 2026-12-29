@@ -1,27 +1,23 @@
 # Piano bridge: synth and audio guard
 
-The piano tablet's MIDI link, its native synth and its speaker guard used to be a
-separate APK, `net.kckern.pianobridge`, beside Fully Kiosk Browser. Since
-2026-12-08 they are capabilities of the DaysideStation Android app: `synth`
-(sfizz through Oboe, `libpianobridge.so`), `midi-bridge` (the BLE-MIDI link and the
-piano doctor) and `audio-guard` (the A2DP speaker and the route guard). Their
-routes, WebSocket frames and settings are in
-[the Android reference](../android/README.md) under "Capabilities"; the page
-reaches them through `window.dayside.piano` only. The MIDI path end to end is
+The piano tablet's MIDI link, native synth and speaker guard are capabilities of the Dayside
+Station Android app: `synth` (sfizz through Oboe, `libpianobridge.so`), `midi-bridge` (the
+BLE-MIDI link and the piano doctor) and `audio-guard` (the A2DP speaker and the route guard).
+Their routes, WebSocket frames and settings are in
+[the Android reference](../android/README.md) under "Capabilities"; the page reaches them
+through `window.dayside.piano` only. The MIDI path end to end is
 [MIDI architecture](midi-architecture.md), and the field procedures are
 [the piano kiosk MIDI runbook](../../runbooks/piano-kiosk-midi.md).
 
-This page keeps the design of the audio guard, which moved into the app with its
-code.
+This page keeps the design of the audio guard.
 
 ---
 
 ## Audio guard (fail-closed speaker mute)
 
-> First shipped 2026-07-09 in the old piano-bridge APK and verified on the live
-> SM-T590; the measurements below are from that hardware. `AudioGuardPolicy`,
-> `AudioRouteGuard` and `HeadsetGuard` moved into the `audio-guard` capability
-> unchanged (`__platforms/android/tools/port-map.tsv`).
+> Verified on the live SM-T590 on 2026-07-09; the measurements below are from that hardware.
+> The code is `AudioGuardPolicy`, `AudioRouteGuard` and `HeadsetGuard` in the `audio-guard`
+> capability.
 
 ### Invariant
 
@@ -48,7 +44,7 @@ than risk playing out the tablet.
 
 The render gate only silences the **native** synth. It cannot touch the **Chromium
 WebView** audio path — `MusicPlayer.jsx`, game SFX, and the Producer's `gmSynth` all
-play through the browser, which the APK has no handle on. The per-device
+play through the browser, which the synth has no handle on. The per-device
 `STREAM_MUSIC` volume clamp is the ONLY lever that reaches WebView audio. And because
 Oboe's default `usage=media` maps to `STREAM_MUSIC`, zeroing the speaker's
 `STREAM_MUSIC` index silences the native synth too. So the clamp covers both paths;
@@ -122,10 +118,9 @@ From the `Diag` ring (monotonic ms since boot) during `POST /audio-guard/bootstr
   `Devices: bt_a2dp`.
 - Zero `UnsatisfiedLinkError` — both `nativeSetOutputGate` and `nativeIsStreamRunning`
   bind at runtime.
-- **`A2dpConnector.connect()` works against a BONDED device.** Its historical
-  `reconnects: 5153` were all failures against an UNBONDED MAC (`bondState: none`),
-  which the code reported in `lastError` ("speaker not bonded"). `GET /speaker`
-  carries it.
+- **`A2dpConnector.connect()` works only against a BONDED device.** A climbing `reconnects`
+  with `bondState: none` means the configured MAC is not paired; `lastError` in
+  `GET /speaker` says "speaker not bonded".
 
 ### Reboot survival: INFERRED, NOT VERIFIED
 
@@ -138,38 +133,31 @@ check after a reboot:
 adb -s {tablet}:5555 shell settings get system volume_music_speaker   # want 0
 ```
 
-### Config-clobber safety net (observed, reassuring)
+### No speaker configured
 
-During a 2026-07 deploy of the old APK the on-device config was clobbered down to a
-single key, leaving `speakerMac` empty. With no `speakerMac` the guard correctly
-**refused to clamp**: an A2DP output device was present → `speakerIsRoute` was false →
-route gated but no wrongful volume write. The fail-closed policy held under a config
-it never anticipated.
+With no `speakerMac` the guard **refuses to clamp**: an A2DP output being present makes
+`speakerIsRoute` false, so the route is gated and no volume is written.
 
-### A fighting volume writer (2026-10-23)
+### A fighting volume writer
 
-The reconciler's idempotence assumes nothing else writes `STREAM_MUSIC`. Under Fully
-Kiosk Browser, its `volumeLevels` setting re-asserted the music stream to 15 every
-time the guard clamped the built-in speaker to 0: while A2DP was down that became a
-loop of ~25 clamps a second. The guard still performs **every** clamp, but logs at
-most one line a minute (with the count) and reports `clampsPerMin` in
-`GET /speaker`'s `guard` block. A non-zero `clampsPerMin` while A2DP is up, or a
-large one while it is down, means a writer is fighting the guard again.
+The reconciler's idempotence assumes nothing else writes `STREAM_MUSIC`. Another app that
+re-asserts the music volume each time the guard clamps the built-in speaker makes a loop (a
+kiosk browser did this at ~25 clamps a second). The guard performs **every** clamp, but logs at
+most one line a minute (with the count) and reports `clampsPerMin` in `GET /speaker`'s `guard`
+block. A non-zero `clampsPerMin` while A2DP is up, or a large one while it is down, means a
+writer is fighting the guard.
 
-### The other direction: A2DP volume floor (payload p36, 2026-11-13)
+### The other direction: A2DP volume floor
 
-The guard used to stop at "route OK". With Fully's `volumeLevels` emptied (above),
-nothing raised the **A2DP device's own** `STREAM_MUSIC` index, and AudioService
-persists that index across reconnects and reboots. So once anything lowered it, the
-piano sat at **0/15** while `/speaker` said `connected`, the guard said `routeOk`, and
-the kiosk's Media Volume said max (2026-10-28, again 2026-11-13). The writer was never
-identified: `dumpsys audio`'s volume history does not survive a reboot.
+AudioService persists the **A2DP device's own** `STREAM_MUSIC` index across reconnects and
+reboots. Once anything lowers it, the piano stays at 0/15 while `/speaker` says `connected`,
+the guard says `routeOk`, and the kiosk's Media Volume says max. So the guard raises it.
 
-`AudioGuardPolicy` now also decides `raiseA2dpVolume`: A2DP connected **and** present,
+`AudioGuardPolicy` decides `raiseA2dpVolume`: A2DP connected **and** present,
 no wired output, index below max, and A2DP continuously confirmed for
 `A2DP_SETTLE_MS` (3 s). Below that window it returns `recheckInMs` and the guard's host
 posts the follow-up reconcile itself, since a steady route fires no further edges.
-`VOLUME_CHANGED_ACTION` already triggers reconcile, so a volume-down on A2DP is put back.
+`VOLUME_CHANGED_ACTION` also triggers reconcile, so a volume-down on A2DP is put back.
 
 The raise targets **max**: the speaker is an external receiver whose loudness lives on
 its amp, and the kiosk's Media Volume is a software level on the media element above
@@ -178,7 +166,7 @@ again right after. If A2DP vanished across the write, the raise may have landed 
 built-in speaker, so it clamps the active device straight back to 0. The speaker index
 itself is never raised.
 
-`GET /speaker` → `guard` now carries `musicIndex`/`musicMax` (the **active** route's
+`GET /speaker` → `guard` carries `musicIndex`/`musicMax` (the **active** route's
 index: with `routeOk` that is the piano's), `a2dpRaises`, `lastA2dpRaiseFrom`.
 `POST /audio-guard/volume-check` runs the guard synchronously and returns the same plus
 `raised`. The kiosk calls it on mount and on every Media Volume press
@@ -187,11 +175,7 @@ route and the index is still below max afterwards.
 The guard reads the active index back after each attempted raise. A surviving A2DP
 route alone does not prove Android applied the volume write; ignored or capped
 writes keep their observed low index in the response and do not count as a raise.
-
-Under Fully, its `disableVolumeButtons` lock reverted every media volume change it
-did not make, and after an A2DP drop it "reverted" the piano to 0/15, the most likely
-origin of the connected-but-mute state. A `/speaker` `a2dpRaises` count that keeps
-climbing means some writer is fighting the floor again.
+An `a2dpRaises` count that keeps climbing means some writer is fighting the floor.
 
 ### Who reconnects the speaker
 

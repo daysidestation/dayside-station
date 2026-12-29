@@ -251,16 +251,12 @@ than the piece would always slice a staff at its edge, so the score is shown as
   (`PASSAGE_NUMBER_ROOM`, `passageNumberHeadroom`). Each number is placed by
   `passageNumberPlacements`: a fixed lift over its staff, or over the ink in its
   own column when that stands higher (a slur, a stem, a ledger note), so it never
-  sits on the music. **A passage number is whole or not drawn** (2026-11-24): its
+  sits on the music. **A passage number is whole or not drawn**: its
   disc (with a selected one's ring, `PASSAGE_NUMBER_HALO`) is a **head** of the system
   under it (`systemCuts(systems, height, ink, heads)`): no page cut falls below a head,
   and under one the cut goes to the bottom of the free paper above it (a head that
   reaches up into the system above cannot be kept whole without cutting that system, so
-  that gap is cut as if it had none, and the net below hides the disc). Before, a head
-  was plain ink and the cut fell in the widest free strip, which could be under a
-  number standing tight on the stems of the system above: Santa Claus at 1280×800 showed
-  C, D and E cut at their tops on page 2, and the owner saw F cut at the foot of the page
-  above. As a safety net `LearnPassageLayer` draws a disc only when it is whole inside
+  that gap is cut as if it had none, and the net below hides the disc). As a safety net `LearnPassageLayer` draws a disc only when it is whole inside
   the page view (`view`: the page's cut inside the window). A sweep of eight scores at
   1280×800 and 1280×720 (54 page views) found no clipped disc, with or without the net. The passage box and
   outline reach every notehead of the bars (ledger notes too), not only the staff.
@@ -292,9 +288,9 @@ than the piece would always slice a staff at its edge, so the score is shown as
   first beat (`notBeforeEpochMs`), so that beat is clicked too; a seek or a
   rebuild-resume re-derives the grid from the transport, and a tempo change restarts
   it from the anchor; and the run stays open `timingToleranceMs × 5` past its last
-  note (`tailMs`) so the last bar can still be played a little late. Before
-  2026-11-25 the Polish click free-ran from whenever React started it and was never
-  latency-compensated: about 0.3 s behind the grade on the piano tablet's speaker.
+  note (`tailMs`) so the last bar can still be played a little late. A click that
+  free-runs from whenever React starts it lands about 0.3 s behind the grade on the piano
+  tablet's speaker, so both must share the anchor.
 - **A turn is view state only.** It moves and clips the engraving and touches no
   clock: the transport, the count-in, the metronome grid and its click lead, and
   Polish's grading all run exactly as they do without one. The slide of a cursor
@@ -312,10 +308,8 @@ than the piece would always slice a staff at its edge, so the score is shown as
   the page. If the larger engraving wraps or overflows, it returns to the
   default size. A size picked in View takes precedence when returning to Learn.
 - **Many pages.** Past twelve pages the pips give way to one track with a marker.
-- **No "Across" layout.** The one-line layout could only be read by scrolling and
-  cut bars at both edges of the screen, so the layout choice is retired and the
-  score is always engraved down the page. It was a per-visit toggle and was never
-  saved, so no stored choice is lost.
+- **No "Across" layout.** The score is always engraved down the page. A one-line
+  layout can only be read by scrolling and cuts bars at both edges of the screen.
 - **Before the systems are known** (the moment between the first paint and the
   geometry walk) the sheet is not yet paged.
 
@@ -328,9 +322,9 @@ scroll their page images.
 ## Listen
 
 The kiosk performs the active hands at a settable tempo and key; the other
-hands, if any are deselected, sit silent and dimmed rather than disappearing.
+hands, if any are deselected, are not played and are dimmed rather than disappearing.
 
-**One tap to hear it** (2026-11-30; in a week children left Learn for Listen 27 times, tapped the
+**One tap to hear it** (children left Learn for Listen 27 times in one week, tapped the
 score up to 13 times before finding Play, and waited a median 17 s from opening a piece to sound):
 
 - **Choosing Listen in the mode sheet plays at once, from the top** (`onModePick`). A mode restored
@@ -397,7 +391,7 @@ advances in the same instant you satisfy a note, so held state is only ever read
 against the note *after* the one you played, and on a repeated note a key still
 held from before would otherwise be called correct while the gate waits for a
 press that never came. A held pitch that isn't written where you are draws a
-recessed grey ghost — the one thing held state can honestly say.
+recessed grey ghost — the one thing held state can say.
 
 **Regions** carry place, and recede. The cursor band is one neutral slate in
 every mode, because "you are here" means the same thing in all of them and the
@@ -433,9 +427,8 @@ it chooses the step, hands the passage to the drill as sets and reps, records ea
 take with the coach, and hands the drill the ends of its coach rail (the passages and the level
 ladder). It draws no practice screen of its own.
 
-**Two rails** (2026-11-24, owner approved; Fable evaluation). The drill is three bands on both the
-tablet (1280×800) and the office (1280×720), and the score gets at least 75% of the canvas (it had 39%
-under five bands):
+**Two rails.** The drill is three bands on both the
+tablet (1280×800) and the office (1280×720), and the score takes about 70% of the canvas:
 
 | Band | Height | What |
 |------|--------|------|
@@ -452,27 +445,23 @@ The run draws into the rails through `ExerciseRun slots={{ prompt, rail }}` (por
 and its way on into the prompt slot, its step pills, live Right/Wrong count and docked result into the
 rail's middle zone; its own grid is then the score alone (`data-rails="host"`). **No fact twice:** the
 passage letter is only its medallion, the bars only the status line, the level only the ladder's word.
-Gone: `Learn <letter>`, the bars caption under the medallion, the step strip's medallion and
-`<letter> · steps to <level>`, `N of M`, the uncoached lab's `Set n of m · Rep n of m` line (the pills
-say it), and the `SHEET MUSIC` bar while drilling. **Nothing moves between states**: every rail and
+No bar caption, step count or `SHEET MUSIC` bar is repeated while drilling. **Nothing moves between states**: every rail and
 zone keeps its height and width in ready, counting, running, paused, listening and result (checked box
 by box in real Chromium: `LearnDrillScreen.journey.test.jsx` "two rails", and the office flow's "two
-rails on the office canvas"). **The keyboard row is drawn for every learner** (owner, 2026-11-28; it
-had been off without a learner entry since 2026-11-24): dark while the take goes well, and **on a miss
+rails on the office canvas"). **The keyboard row is drawn for every learner** : dark while the take goes well, and **on a miss
 the wrong key shows red and the owed key(s) pulse** (`PianoKeyboard` `pulseTarget`, an opacity pulse;
 `ExerciseRun` sets it under the default `after-wrong` policy while the miss stands). Only
 `keyboardHints: never` removes the row; the pitch-free rhythm step draws none (the office always draws it).
-The score's share is about 72% on the tablet. **Green means pass** (owner, 2026-11-28): on every timed step but
+The score's share is about 72% on the tablet. **Green means pass**: on every timed step but
 Mastery, a take whose every note was hit inside its window, none off-beat and no wrong key, passes its
 timing even under the 0.8 placement bar (`policy.inWindowPasses`, set by `learnPracticeRequirement`;
 decided in `assessmentAttempt.js`). The placement score is still recorded. Mastery (Gold) keeps the bar.
 The coach reads the same verdict: `passedFor` (`shared/music/learnCoach.mjs`) counts placement as met on a
 non-Mastery cued step when the take's `verdict.passed` is true and `verdict.failed_criteria` does not name
-placement, so a green take earns its credit and the coach moves on. (Until 2026-11-29 the coach re-judged
-placement against the bar, refused a pass the run had already taken, and the office kiosk sat on the finished
-take with no card and no way on.) If the two ever disagree again, `LearnCoach` logs
+placement, so a green take earns its credit and the coach moves on. Judging placement again in
+the coach would refuse a pass the run has already shown, and leave the office kiosk on a finished take with no way on. If the two ever disagree again, `LearnCoach` logs
 `piano.learn.coach.verdict-disagrees` and starts the next take of the same step instead of waiting.
-The status line leads with the piece (owner, 2026-12-02): its poster (`score.splashImage`, the same-name sidecar
+The status line leads with the piece: its poster (`score.splashImage`, the same-name sidecar
 scan, else the generated poster; with none, the desk's tinted ♪ stand-in, `PosterArt compact`), then its title
 (`piano-learn-lab__piece`), the bars and the step. The title is the first part to give way (to an ellipsis, then
 wholly, its `·` with it); the step ellipsizes only when too long for the line on its own; the bars never shrink. The score's share there is about 70% of the 1280×720 canvas.
@@ -484,7 +473,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   the coach rail the steps are **dots**: each step's rep pills, ringed while it is
   the one being played; the current step's name is the status line's, every
   step's is its accessible name. A **one-hand step's reps are that hand**
-  instead of a dot (2026-12-03: `right`, `left`, a timed rung for one hand, a
+  instead of a dot (`right`, `left`, a timed rung for one hand, a
   hand warm-up; `display.pill` from `passageDrill`, drawn by DrillProgress's
   `GlyphPill`): grey to do, bright while played and filling gold from the
   bottom with the take's notes, gold once banked. A circle is always both hands. The row has no head of its own (the medallion beside
@@ -512,7 +501,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   Which sets can be tapped depends on the [skipping mode](#skipping-steps); a set
   that cannot be started yet is a disabled button, and outside `strict` its picture
   is dimmed under a small lock (the piano `lock` icon).
-- **The status line** (two rails, 2026-11-24). Fixed regions, so the heading
+- **The status line** (see Two rails). Fixed regions, so the heading
   does not shift between states: the piece's poster and title; after a `·` on the same line, the bars (`Pickup + bars 1–4`, muted:
   `barLabel` in `resolveLearnPlan.js` names a printed bar 0 **Pickup**, so 0..4 reads `Pickup + bars 1–4`,
   1..4 `Bars 1–4`, 0..0 `Pickup`), then after another `·` the step's instruction (`Tap the rhythm`, bold); the **prompt** (`Press a key to start` over `or a pedal` while a
@@ -542,7 +531,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   a take. Listening: **Pause** (↔ **Play**) and **Stop**. Listen always wears the headphones (`listen`),
   never the ▶ of Play and Resume, including as its mark alone beside a result's actions. After a miss the result's actions (below)
   take the slot. **Skip rhythm** is also available during the guide and before the first take.
-- **Speed** (`LearnTempoTrack.jsx`, 2026-11-24). One header button showing the chosen percent (with
+- **Speed** (`LearnTempoTrack.jsx`). One header button showing the chosen percent (with
   the flag at 100%) that opens an opaque **speed sheet**: one button of at least 96px per stop, the
   percent big and, only here, the bpm small beneath; ladder rungs labelled as such, earned rungs filled,
   the stops a pass at the chosen speed would also fill lit, and the sheet says so (`A pass at 85% also
@@ -555,7 +544,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   that step (`coachTempoTrack`, `tempoChoice`), applies to the next take, resets when the step changes,
   and is logged `piano.learn.tempo.choose` (`from`, `to`, `step`). A plain rung outside the coach offers
   its tempo stages on the same track, and a take at or above the stage it was set credits it.
-- **Chosen tempo = test-out** (owner ruling 2026-11-23). A take is recorded at the tempo played, with
+- **Chosen tempo = test-out.** A take is recorded at the tempo played, with
   the step's own beside it (`task.stepTempoPercent`, outside the key). One pass at a tempo chosen above
   the step's makes every Gold-lap step of the unit (same bars, hands the take covered) at or below it
   ready at once, the rhythm step (a warm-up, whatever its own tempo) and the one-hand beat steps included, with
@@ -565,7 +554,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   pass card says `Passed at 75%` / `Everything up to 75% done`. A miss at a chosen tempo changes nothing
   (no step is charged, no smaller step offered); two in a row go back to the step's tempo, and the
   result line says `Back to 50%` (`piano.learn.tempo.snap-back`).
-- **Next rung offer** (Stage 6, the "Auto BPM" idea, as an offer and never an automatic jump). After a passing take of
+- **Next rung offer** (an offer, never an automatic jump). After a passing take of
   a plan Gold step at its own tempo whose cleanliness is at least `AUTO_STEP_CLEAN` (0.9), while that step's next take
   waits, the status line shows one touch button **Try it faster · 60%**: the next stop of the step's own tempo track
   (`nextRungOffer` in `LearnCoach.jsx`, from `coachTempoTrack`, so the plan's rungs, never a list). Tapping it sets the
@@ -638,18 +627,16 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   Stop) the drill is ready to play, but **a key arms the take only after the drill's settle window**
   (`armSettleMs`, 500 ms, the same one a new run waits out) **and once every key has been released since
   the end**: children playing along with the demonstration struck a key 80-100 ms after it ended and
-  armed a count-in they were not ready for (2026-11-25, 11-29). Such a key logs
+  armed a count-in they were not ready for. Such a key logs
   `piano.exercise-input-ignored` `reason: 'listen-settle'` (`sinceListenMs`, `keysReleased`). Pedals are
   unaffected.
-- **Listen during a free take** (2026-11-30). A free step's first note starts the take, so a child who
-  touched a key had lost Listen behind Pause, Start over, Listen. Listen beside Pause (or beside Resume
+- **Listen during a free take.** A free step's first note starts the take, so Listen stays in reach. Listen beside Pause (or beside Resume
   when paused) leaves the take uncredited, as Start over does (`piano.learn.take-abandoned`
   `reason: 'listen'`), and plays from a fresh run. A timed take does not offer it: its count is the take.
   Logs: `piano.learn.control` `listen`/`listen-pause`/`listen-play` (a listen from a take or a pause adds
   `during: 'take' | 'paused'`), `piano.learn.listen.stop` (`reason: stop|end|key`).
-- **Listen first, hands on the keys** (2026-12-02). When the hands join on a passage the child still reads
-  note by note, the coach plays the bars before the child plays them, with no touch: the child's median
-  response was 1.5-2.4 s a note over five days, and he pressed Listen himself four times in a row. The
+- **Listen first, hands on the keys.** When the hands join on a passage the child still reads
+  note by note, the coach plays the bars before the child plays them, with no touch. The
   rule is the shared coach's (`wantsListenFirst(evidence, task, segment)` in `shared/music/learnCoach.mjs`;
   `projectCoach` sets `recommended.listenFirst`): a `together`, `nearly` ("Almost on your own") or
   `silver` step at depth 0, never a Gold step. The evidence is the passage's depth-0 takes of ANY of those
@@ -664,7 +651,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   while still `ready` for its first take: never in a take, never after one, never over the child's own
   Listen, and only once a rep card or ceremony has gone. The office screen plays it only when its piano
   can sound notes. Its end hands the drill back ready ("Play the first note to begin"). **A key played
-  while the coach plays the bars stops them and is the take's first note** (owner, hands on the keys): the
+  while the coach plays the bars stops them and is the take's first note**: the
   run hears it (`ExerciseRun` `demonstration.onKey`, called once, a chord included), logs
   `piano.learn.listen.stop` `reason: 'key'`, and plays the key on as if at "Play the first note to begin"
   with no listen-settle wait: a free take grades it, a cued take counts in from it. The piano plays its own
@@ -676,12 +663,12 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   chose keeps playing under their keys (children play along with it) and keeps the settle rule above. The flag
   is the kiosk's: it is stripped before a selection or a take is sent to the coach. Logs:
   `piano.learn.control` `listen` with `auto: true`, and `piano.learn.listen` `auto: true`.
-- **The piano's echo of a Listen is never the child's key** (2026-12-02). The piano sends every note it is
+- **The piano's echo of a Listen is never the child's key.** The piano sends every note it is
   sent back to MIDI in, +80 to +300 ms after the note is due to sound (recorded: first notes at due+81, +94
   and +130; later notes of a phrase at +169 to +293). The note is handed to the bridge up to ~400 ms before
   it is due (`midi.out.note-at` logs that hand-over and its `inMs`), so the echo must be timed from the due
-  time, not the log line. All three listen-first plays on record were stopped by the echo of their own first
-  note, and the take graded the demonstration's echoed notes. Every note-on a demonstration hands the piano is
+  time, not the log line. Untreated, the echo of a demonstration's own first note stops it, and
+  the take grades the demonstration's echoed notes. Every note-on a demonstration hands the piano is
   kept as `{ pitch, sentAt }`, `sentAt` the epoch time the note is due (`midiEchoLedger.js` `noteSent`, called
   from `useRunDemonstration` when the send is accepted; one ledger per page, so it outlives a take's remount).
   `ExerciseRun` takes the echoes out where it takes its keys (`withoutEchoes`), so every consumer behind it
@@ -700,11 +687,10 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   `rail`, `keyboard`, `score`, `settings`, `other`), `control`, `pointer`, `phase` (ready, countdown,
   running, paused, done, listening), `resultShown`, the coach step (`skill`, `depth`, `reason`) and the run's
   context. A drill is meant to run from the piano; these lines are how to find each junction that still
-  sends a child to the glass. Until 2026-11-29 the result card's buttons logged nothing of their own.
+  sends a child to the glass.
   Each touch also says who made it (`learnTouch.js`): `source` (`finger` for touch, `pen`, `mouse`,
   `synthetic` when the event is not trusted, `bridge-pulse` for a trusted event with no pointer type and a
-  0x0 contact (the piano bridge's TouchPulser keep-awake micro-swipe, at x≈2, y≈3 on the toolbar, ~33 ms
-  after a note-on), else `unknown-device`), `trusted`, `pointerId`, `primary`,
+  0x0 contact (an injected touch, such as a keep-awake swipe; the Android app sends none, so none is expected), else `unknown-device`), `trusted`, `pointerId`, `primary`,
   `width`/`height`/`pressure` (contact size), `x`/`y`, `targetTag`/`targetClass`, and `msSinceNote` (ms since
   the last piano key-down, null if none yet). `piano.learn.touch-summary` (info) is told once per take cycle (the take plus
   its result card), when the next take starts, on abandon, or when the lab closes: `take` (the one that
@@ -727,8 +713,8 @@ the stem: under a stem-up note, above a stem-down one (`verdictAnchor` in
 under the stem tip, and the passage's ink-fitted viewBox cut off the ones under
 low notes. The viewBox keeps two staff spaces of air above and below the ink
 (`passageLayout.js`) so a mark beside the highest or lowest notehead fits.
-A right note carries no mark (2026-11-24): green already says right, and a tick under
-every hit was clutter. Early ◂ / late ▸ (which way) and missed ○ / wrong × (which red)
+A right note carries no mark: green already says right, and a tick under
+every hit is clutter. Early ◂ / late ▸ (which way) and missed ○ / wrong × (which red)
 keep theirs, because colour cannot say those (`VERDICT_MARK` in `ScorePassage.jsx`).
 
 **Timing on the slowed steps.** Any cued step below score tempo (the 50/60/75%
@@ -760,11 +746,10 @@ inside the frame, whatever was measured. Without a measurement the page is used,
 trimmed where every system stops short. This applies to every `ScorePassage`, in
 Exercises too.
 
-**The score is shown only at its final size** (2026-11-24). Every take re-engraves its
+**The score is shown only at its final size.** Every take re-engraves its
 passage, and a passage can be engraved two or three times before it is accepted
-(smaller, then justified); before its layout is fitted the staff stood at the
-engraver's own size and then filled its stage (in the office flow, 40px of staff then
-93px), on every take. `ScorePassage` sets `data-engraving-ready` on
+(smaller, then justified); before its layout is fitted the staff has the
+engraver's own size, not its stage's. `ScorePassage` sets `data-engraving-ready` on
 `.piano-score-passage` once a layout is accepted and fitted to the stage (a layout
 the fitter cannot place, with no staff boxes, counts as ready rather than never), and
 `Exercises.scss` keeps `.musicxml-renderer` at `visibility: hidden` until then (the
@@ -846,7 +831,7 @@ next level, until the top join spans the whole piece. `plan.segments` keeps them
 order (P1 P2 J1–2 P3 P4 J3–4 J1–4 P5 P6 J5–6 J1–6), which is also how keys and saved
 states are written. A one-passage piece has no joins; its Bronze is piece Silver.
 
-**Laps** (2026-11-23 night) decide what is recommended, never what can be played:
+**Laps** decide what is recommended, never what can be played:
 
 1. **Bronze lap**: every passage, in order, until each has its first certificate. No join
    is recommended or offered on the path while a passage is short of Bronze.
@@ -875,8 +860,8 @@ recommends C). A drill in progress continues on whatever unit it belongs to. `pi
 **Test out first.** A passage or join nobody has touched opens on its hints-off check
 (*Play it on your own*); passing it is the metal, with the steps behind it shown done. A
 miss (or any earlier take on it) opens the ladder at the right hand, left hand, together,
-*Almost on your own* (`nearly`, below), then the check. `sheetmusic.learn.certification.testOutFirst: false` restores the old
-order. **Per learner** (Stage 6): `sheetmusic.learners.<id>.testOutFirst: true | false` sets it for one learner, over
+*Almost on your own* (`nearly`, below), then the check. `sheetmusic.learn.certification.testOutFirst: false` puts
+the hand steps before the check. **Per learner**: `sheetmusic.learners.<id>.testOutFirst: true | false` sets it for one learner, over
 the household and the piece (`learnerCertification` in `shared/music/learnCoach.mjs`, fed to `resolveLearnPlan` as its
 `user` layer by `learnUserLayer`; the home desk applies the same entry over the household and the piece
 (`pieces.<scoreId>.certification`, merged deeply), so its next step agrees with the drill. The desk cannot see a
@@ -930,8 +915,7 @@ pace, no metronome, no lit keys and no stuck-ladder note names. It can be attemp
 at any time. Two straight misses on a Silver step or drill offer **Come back to this
 later**, which skips that passage until the next household day, or until the
 learner starts a take on it again: choosing a set-aside passage from the path brings
-it back, smaller steps and all (until 2026-11-20 a passage reopened that way got no
-smaller steps for the rest of the day, only **Try again** on the whole check). If
+it back, smaller steps and all. If
 every remaining passage is set aside, the earliest returns. The check ends as a miss after
 `stallSeconds` with no newly matched note, including when the first note is never found.
 
@@ -945,7 +929,7 @@ permissive, and an allowance keeps anyone from being walled in. The check's bar 
 | `pair` (a non-final join of exactly two passages) | 1.0 | 1 | After 3 *failed* checks in one day, a check at 0.95 or better counts. |
 | `wide` (every other join, and the final join always, even over two passages) | 0.9 | 1 | None. |
 
-**Almost on your own** (`nearly`, 2026-12-02; the allowance moved from 5 failed checks to 3 the same day). Between the
+**Almost on your own** (`nearly`). Between the
 note steps (80% clean) and a check with no wrong key at all sits one free step at 95% clean, notes and lit keys still
 shown (no `assist: 'none'`), all playable parts: `{ skill: 'nearly', label: 'Almost on your own', mode: 'free', track:
 'silver', criteria: { completeness: 1, cleanliness: 0.95 } }`, one pass (`stepPasses`). It is in the generated ladder
@@ -1084,7 +1068,7 @@ it. Authored ladders do not carry over.
 Recovery drills (slower beat, one hand, focus bars) work as before on whichever step
 was chosen.
 
-**Two misses and two of three are judged within one visit** (2026-12-04; `visitOf` in `learnCoach.mjs`). A visit is
+**Two misses and two of three are judged within one visit** (`visitOf` in `learnCoach.mjs`). A visit is
 the unbroken run of takes of the same step, on the same unit and lane (the Silver and Gold resume slots), played this
 household day. Any other step of that unit and lane ends it: a drill, a back-chain, a slower-beat sibling. So the first
 miss after coming back from a drill, or on a new day, keeps the step. Two misses in a visit step down; two passes in the
@@ -1096,7 +1080,7 @@ achievements and counts still accumulate across visits and days.
 misses at score tempo hand back 85%, the step just passed). A saved task of depth 1 or more is still offered; only a
 depth-0 resume on a ready step is dropped.
 
-**The fall budget and the exit** (2026-12-04; `FALL_BUDGET`, `LISTENED_MISSES`, `takeExit` in `learnCoach.mjs`).
+**The fall budget and the exit** (`FALL_BUDGET`, `LISTENED_MISSES`, `takeExit` in `learnCoach.mjs`).
 Saved state, all keyed by unit and scoped to the household day:
 
 | Field | Shape | Meaning |
@@ -1145,7 +1129,7 @@ did not, the win follows, not another take of the exited step.
 retries of the stuck step (`state.listened`) light the keys. Never on a hints-off check, a mastery take or a review, and
 the rhythm step stays dark as always.
 
-**Learner standards** (2026-12-04, young learners). `sheetmusic.learners.<id>.standards.rhythmStep: false` leaves the
+**Learner standards** (young learners). `sheetmusic.learners.<id>.standards.rhythmStep: false` leaves the
 rhythm step out for that learner. It changes which practice steps are offered, never a criterion, a Silver bar, mastery
 or a medallion; task keys and achievements are the same with or without it. Anything but a boolean is ignored and logged
 (`piano.learn.standards.invalid`). `learnerStandards` (`shared/music/learnCoach.mjs`) reads it by the same id matching as
@@ -1177,7 +1161,7 @@ return to the timed drill it came from. At the deepest drill (`MAX_DRILL_DEPTH`)
 *Find the notes* takes that drill's place under its parent, and two passes return to the step above the drill: the
 server refuses a task whose parent chain is longer than `MAX_DRILL_DEPTH + 1`. A resume saved with the longer
 chain (before 2026-12-04) is mended when read. Misses on timing alone never drop to it (they go slower, then to the
-rhythm). Before 2026-11-29 the coach handed back the same deepest drill, and a child missed it 19 times in a
+rhythm). Handing back the same deepest drill instead let a child miss it 19 times in a
 row at the slowest speed, every miss a missing note.
 
 **The kiosk enforces locks; the server records and reports.** The kiosk never offers a
@@ -1235,7 +1219,7 @@ ring, and a line of its own for the bars caption):
   palettes (bronze through its `color` hatch) drawn as a plain face so the letter
   reads at arm's length. Bar numbers appear only as a small caption (`bars 5–8`)
   under the target and next tokens. Opacity never shows state.
-- **Tomatoes on passages not yet started** (owner, 2026-11-24). The tomato sits where a
+- **Tomatoes on passages not yet started.** The tomato sits where a
   partway passage wears its flower (the same shoulder and 17-unit size) on the path and
   the board. Who sees them is `sheetmusic.learn.tomatoes`: `learners` (the default:
   profiles with `schoolLearner: true`, the kids), `everyone` or `nobody`; a grown-up
@@ -1262,7 +1246,7 @@ ring, and a line of its own for the bars caption):
 - **The primary action is on the token.** The coach's next unit (recommended
   passage or join, else the next Gold unit) is drawn larger (68px) and lifted. The
   **target** carries a small round practice mark (the Learn icon, `mode-learn`; never a ▶, which
-  children read as "play the music", 2026-11-30): the selected unit, else the next.
+  children read as "play the music"): the selected unit, else the next.
   Tapping the target or the next token opens it (on the score
   `practiceRailPassage(id)`; on the drill screen `onPassageChange`). Tapping any
   other token selects it: the score turns to the page that holds its bars and boxes
@@ -1339,8 +1323,7 @@ Logs (`piano-score-player`, `piano-learn-coach`, `piano-passage-board`):
 `piano.learn.path.open` (`passageId`, and `target: selected|next|gold|again` on the
 score or `from` on the drill screen) when a token opens a unit,
 `piano.learn.rail.practice` (`passageId`, `target`; the score view, beside
-`path.open`), `piano.learn.board.open`, `piano.learn.board.close` (`by: all|close`),
-`piano.learn.gem-offer`.
+`path.open`), `piano.learn.board.open`, `piano.learn.board.close` (`by: all|close`).
 A page turn logs `score.page.turn` (see [The page](#the-page-whole-systems-in-every-mode)).
 
 ### Piece log and the piece gems
@@ -1510,17 +1493,17 @@ goes on to 85%; one who earned 75% on the 30/50/75 ladder does the same. A rhyth
 earned at the old 50% stays earned. Earned beat (`pulse`) achievements stay in the
 record and gate nothing.
 
-**Adaptive entry to Gold** (2026-12-06, after a child met a 200 bpm chime at 100% on his first timed take and failed four takes in a row).
+**Adaptive entry to Gold.** A first timed take at full score tempo is too fast for a child, so the first Gold step starts slower.
 
 - **Entry speed.** Generated Gold starts at half speed. `goldEntryPercent` raises this toward 40 BPM, rounding the percent up. It caps the result at 85% and at `entryBpm` converted to percent, rounded down with a minimum of 1%. Unknown tempo uses 50%. At 60 BPM the opening speed is 67%. At 30 BPM it is 85%.
 - **Progression.** X and the first pitched step share that opening speed. Faster configured speeds follow, ending with independent mastery at 100%. A legacy resume that skips unfinished slower work gives way to that work. Earned skills and new manual selections remain available.
-- **A take that never found the cue** (the count restarted to its cap, `piano.exercise-cue-restart-capped`) carries `cueCapped: true` on its result. The coach reads it as one timing miss and slows down at once, where an empty take was silently dropped before.
+- **A take that never found the cue** (the count restarted to its cap, `piano.exercise-cue-restart-capped`) carries `cueCapped: true` on its result. The coach reads it as one timing miss and slows down at once; an empty take is never dropped.
 - **The cue is judged with half a beat at least** (`cueWindowMs`); note scoring keeps its own window.
 - **A clean leap.** A timed take with every note, cleanliness at least 0.9 and placement at least 0.9 (`isCleanLeap`, `LEAP_DEFAULTS`) also counts as played on the next rung below score tempo, twice: one clean pass proves its own rung and the next. Score tempo is never leapt into.
-- **Office screen.** A played-through piece's Silver curtain says "Next: Go for Gold" and now carries the child into the Gold lap (`piece.nextPassageId`) instead of the piece list; the tablet still returns to the score.
+- **Office screen.** A played-through piece's Silver curtain says "Next: Go for Gold" and carries the child into the Gold lap (`piece.nextPassageId`) instead of the piece list; the tablet still returns to the score.
 - Logs: `office-sheet-music.back-to-pieces` carries `cause`, `piano.learn.coach.certified` carries `after` / `promised`, `piece-opened` carries `via`.
 
-**The Gold ladder's speeds** (2026-11-23 late night). `sheetmusic.learn.goldTempos`
+**The Gold ladder's speeds.** `sheetmusic.learn.goldTempos`
 (default `[50, 70, 85, 100]`; a piece overrides it under `sheetmusic.learn.pieces.<scoreId>`)
 must be ascending, 1–100, ending at 100, or the default is used (`normalizeGoldLadder`).
 `sheetmusic.learn.minBpm` (default 60) lifts any rung that would play slower than that
@@ -1535,7 +1518,7 @@ with the plan) and everything reads it from there: the ladder, the joins' Gold
 (`timed-<speed>` at each speed), the slower-beat
 recovery (one rung of the plan down at a time; below the first speed the pitch comes
 off, *Tap the rhythm*), the step strip's labels and the desk (`GetPianoDesk` reads
-the same keys and the summary's `baseBpm`). There is no separate beat step any more: the first timed step of a
+the same keys and the summary's `baseBpm`). There is no separate beat step: the first timed step of a
 passage (`leadIn: true`, the right hand at the first speed on a two-hand passage)
 opens on the free-running beat loop until a key arms its count-in. Authored ladders do not carry over this way
 (`carryGold` in `shared/music/learnCoach.mjs`). On the Silver track "together"
@@ -1563,9 +1546,9 @@ sounding hum ramps it down over `HUM_CANCEL_FADE_S` (10 ms).
 the start delay, about `max(80 - latency, 30) - lead` ms (output latency and click
 lead), and under 50 ms it is skipped. At best it is a blip of 50-80 ms.
 
-**The press is beat one (cued Learn passages, 2026-11-24).** A key or pedal press on
+**The press is beat one (cued Learn passages).** A key or pedal press on
 the piano that starts a cued take is **beat one** of the count-in: press, 2, 3, 4,
-play (it was press, 1, 2, 3, 4, play, after a release wait). `startCountIn` takes
+play. `startCountIn` takes
 `downbeatAt` (the note-on's own MIDI time, the stamp on `activeNotes`, not the render
 that saw it; a stamp from the future or more than 1 s old is not trusted and the press
 is then the time the run saw it; a pedal's rising edge): the runtime starts at the press with no pre-roll, the anchored click scheduler
@@ -1630,9 +1613,8 @@ optional rhythm alone (`skill: rhythm`, `rhythm: true`, cued). Two misses of any
 recovery when a slower speed is available. The drill keeps the same bars and
 hands, each speed one level below the step itself (side by side, never nested), so a pass returns to the step it
 cleared and the drill depth is left for the bars, which shrink only at the lowest speed. Two passes at a slower speed clear the rhythm step itself (it is
-a warm-up: `canProve` accepts a rhythm pass at any tempo), so the lap moves on to the timed steps. Until 2026-11-25 a
-missed tap shrank it to one bar at score tempo and a slower pass climbed back up, which kept a child 40 takes on one
-passage. Rhythm takes are judged with Learn's wider full-credit share (0.6, `learnPracticeRequirement(…, { rhythm })`)
+a warm-up: `canProve` accepts a rhythm pass at any tempo), so the lap moves on to the timed steps. Shrinking the bars
+on a missed tap instead kept one child 40 takes on one passage. Rhythm takes are judged with Learn's wider full-credit share (0.6, `learnPracticeRequirement(…, { rhythm })`)
 at every tempo, score tempo included. The learner can skip it immediately. The score is drawn as rhythm only (`toRhythmMusicXml` in
 `Exercises/rhythmOnly.js`, applied by `LearnLab` for any `rhythm` task): every note on its staff's middle line with
 an X notehead, no accidentals, a chord as one note; durations, rests, ties and bars unchanged. Its result copy talks
@@ -1687,8 +1669,8 @@ ask for untappable taps: the rhythm expectation drops grace notes and merges an 
 `sourceIndex` so the score's cursor and marks still land on the real ink; the X-note score hides grace
 notes (`toRhythmExpectation`, `toRhythmMusicXml`).
 
-**The beat loop (the first timed take's lead-in).** The retired *Settle into a beat* step lives on as the
-lead-in of a passage's first timed step (`leadIn: true` on the task; `LearnLab` passes `leadInLoop` to
+**The beat loop (the first timed take's lead-in).** A passage's first timed step has a
+free-running lead-in (`leadIn: true` on the task; `LearnLab` passes `leadInLoop` to
 `ExerciseRun`): while that cued take waits for a key, the click runs and the count band above the score shows
 one pip per beat of the bar with beat 1 accented, the lit pip stepping round the bar. A key arms the count-in
 as for every timed take, and the loop gives way to it. A saved `mode: 'metronome'` task still runs the loop
@@ -1793,10 +1775,10 @@ metronome's beat loop, `data-count-band`) the stage keeps its top strip clear fo
 the whole step and fits the engraving below it, so the band never stands on high
 first notes, and the music does not move when the clicks start.
 
-**A pickup is counted in whole bars, with its entry drawn in its beat** (2026-11-24).
+**A pickup is counted in whole bars, with its entry drawn in its beat.**
 Cutting the count to end on the beat before a pickup ("1, 2, 3", play on the unsaid 4)
-gave a child no target and 1.5 s at ♩=120, and a hand with no pickup counted four, so
-the count changed between the steps of one passage. `exerciseCountInPlan` in
+gives a child no target and 1.5 s at ♩=120, and a hand with no pickup counts four, so
+the count would change between the steps of one passage. `exerciseCountInPlan` in
 `countIn.js` returns `{ clicks, periodMs, leadInMs, pulseBpm, entry, bars,
 readyBar, slots }` when asked for the bar-shaped count (`barShaped: true`, which
 `ExerciseRun` passes for a cued Learn passage only). Every other cued caller (a bank
@@ -1994,8 +1976,7 @@ half-marked in-between state, so the brackets, handles, and loop toggle always
 describe either a complete range or nothing.
 
 The range's two endpoints also live as **draggable handles** directly on the
-score (≥48px touch targets, replacing the older bracket-only markers as the
-range's visual boundary — the range tint band stays). A press that barely
+score (≥48px touch targets, beside the range tint band). A press that barely
 moves is a tap (arms the edge, same as the bar button); a press that moves is
 a drag, tracked sub-measure under the finger and committed to the nearest
 whole measure on release. A drag stays on the page it started on (the score does
@@ -2045,7 +2026,7 @@ roadmap/direct-practice frontier and the Polish tier bests:
 - The record is invalidated wholesale if the score's engraving has changed
   shape since the record was written (a different measure count or file
   size) — a stale per-measure record describing measures that no longer exist
-  is discarded rather than silently misapplied.
+  is discarded, never misapplied.
 
 ## Polish: real-time scoring with tempo tiers
 
@@ -2093,7 +2074,7 @@ At the end of a run, the summary shows this run's score and tier alongside
 the four tier bests **for the current hands bucket**, so a right-hand-only
 run compares itself only against other right-hand-only bests. A best only
 updates on a completed, non-voided, whole-piece run — an aborted or
-mixed-tempo run can't quietly overwrite a real personal best.
+mixed-tempo run can't overwrite a real personal best.
 
 **"Whole piece" means started at the top and played through**, at one tempo on
 one pair of hands. A run that begins from a tap-seek into the middle, or whose
@@ -2119,8 +2100,7 @@ earns nothing (`reason: polish-locked`).
 | Diamond | score tempo (100%), every measure green | `polish-diamond` (milestone `piano-polish-diamond`) |
 
 A diamond a piece already holds stays held (one earned under the old 90% / 95-point rule is
-still a diamond). The old 50%-tempo piece gem is retired: gems are weekly prizes now, so no
-answer or screen mentions one. Old `polish-gem` entries stay in the piece log as history, and
+still a diamond). There is no gem for a piece: gems are weekly prizes. Old `polish-gem` entries stay in the piece log as history, and
 the `piano-polish-gem` milestone still reads them. A run qualifies only when **all** of these hold:
 
 - it is a completed whole-piece run (started at the top, one tempo, one pair of
@@ -2154,7 +2134,7 @@ The server's own checks are that Polish is open (`piece.polishReady`), that each
 once per piece, and the economy's weekly `cap` on the milestone rule. The run
 facts themselves are self-reported by the kiosk: they are trusted because the kiosk
 is a household device, not a hostile client, and nothing on the server replays the
-run to confirm them. The kiosk keeps them honest by voiding a run whose tempo or
+run to confirm them. The kiosk guards them by voiding a run whose tempo or
 hands change, or that did not start from the top, and by clearing the metronome
 fact when the click is toggled while a run is in flight or paused; a resume never
 turns it back on.
@@ -2214,8 +2194,8 @@ with what's sounding — and is unavailable only in Perform (no chrome at all).
 
 ## Load pipeline (paint-first, non-blocking)
 
-The freeze users saw came from doing OSMD load + render + full geometry extraction
-in one main-thread block. The pipeline now decouples paint from extraction:
+OSMD load + render + full geometry extraction in one main-thread block freezes the
+screen, so the pipeline separates paint from extraction:
 
 1. **Prefetch** — `prefetchOsmd()` warms the lazy `opensheetmusicdisplay` chunk
    when the score **grid** mounts, so the engine is loaded before a score opens.
@@ -2298,8 +2278,8 @@ for the player and advances only once every active-staff note of the step is str
 — so there is nothing to be late for. `score.follow.timing.sinceAdvanceMs` is simply
 how long the player took to answer, and `score.follow.stats` reports the median and
 p95 of those intervals. It passes no rush/tight/drag verdict. `classifyFollowHit`
-still exists in `scoreTelemetry.js` for Polish, which IS graded at tempo, but the
-Learn path no longer calls it.
+still exists in `scoreTelemetry.js` for Polish, which IS graded at tempo; the
+Learn path does not call it.
 
 **`score.playback.stall` is debug-level** — on a bad run it fires per tick, so
 the count you want is `stalls` in `score.playback.stats`. Raise the level with
@@ -2314,7 +2294,7 @@ logs the written tempo and `tempoMult` as separate fields.
 the whole run — load phases, every `follow.timing`/`polish.measure` with its ms
 drift, stalls, and the summary — to one ordered, wall-clock-stamped
 `media/logs/piano-sheetmusic/{ts}.jsonl`: the beat-by-beat record of a practice
-attempt. Level is dialable via `config/logging.yml` (`loggers: { piano-sheetmusic }`,
+attempt. Level is dialable via `system/config/logging.yml` (`loggers: { piano-sheetmusic }`,
 gitignored/deployment-managed) or `LOG_LEVEL_*`.
 
 **Full-fidelity input diagnostics are a separate, explicit channel.** The
@@ -2433,7 +2413,7 @@ answers. The full-screen lock panel is shown only when the launcher has nothing 
    pedal arms the take, as on the tablet. The menu's Pieces returns to the list it came from,
    on the same shelf and page.
 
-**The picker's layout** (`office/OfficePiecePicker.jsx`, from a design critique of 2026-11-24): a
+**The picker's layout** (`office/OfficePiecePicker.jsx`): a
 setlist of key rows on the dark case. Up to three on a page stack in one column; more split into two
 columns filled down the left first (`pickerGrid`), so the lower keys sit on the left of the screen
 as they do under the hands. One or two on a page draw larger. Every card is one anatomy in fixed
@@ -2478,8 +2458,8 @@ game) is open. That entry stays until the player leaves it (the menu's Leave). O
 the menu. The screen may still sleep; the work is kept.
 
 **The menu: no playable key is ever a command.** In a piece every key is music: there is no row of
-command keys under the drill (the old C2–G2 key strip was removed on 2026-11-24, because a first note
-in that range could be stolen as a command, or a command graded as a wrong note). Every navigation
+command keys under the drill, because a first note in such a row could be stolen as a command, or a command
+graded as a wrong note. Every navigation
 choice is in one menu (`office/OfficeMenu.jsx`, choices `office/officeMenu.js`), opened by **holding
 the board's lowest and highest keys for 2 s** (`office/useEdgeHold.js`; the edge keys come from the
 office keyboard's range, E1 + G7 on the 76-key board), from anywhere in Sheet Music: the picker, a
@@ -2508,13 +2488,12 @@ piece, a result, the "who is practising" row. A hold ring says the hold is count
   - The gate seeds the edges already held when it is made, and `settle` forgets keys the held map no
     longer has, so a lost note-off cannot wedge it.
 
-  Until 2026-12-02 the edges were claimed always, which left every E1 or G7 in a score unplayable.
+  Claiming the edges always would leave every E1 or G7 in a score unplayable.
 - **Closing it gives every key back to the music.** Resume continues the same take; it never starts
   a new one.
 - **The hold again closes Sheet Music** (the same as Leave), and the ring says so: `HOLD TO CLOSE
-  SHEET MUSIC` (`officeMenu.js` `menuHold`, logged `office-sheet-music.menu-hold-leave`). It used to
-  close only the menu, under a ring reading `HOLD TO CLOSE`, so a player trying to get out landed back
-  in the same drill each time. Close / Resume stays on C4.
+  SHEET MUSIC` (`officeMenu.js` `menuHold`, logged `office-sheet-music.menu-hold-leave`). Closing only
+  the menu would land a player who is trying to get out back in the same drill. Close / Resume stays on C4.
 - **In a piece it carries the passage map**: the coach rail's medallions at full length, the current
   passage ringed, the picker that Previous and Next move along (they name the passage they open:
   `Previous · E`). Learn draws it into the menu's map row (`KeyboardOnlyContext` `menuMapTarget`, a
@@ -2551,7 +2530,7 @@ not controls. The office screen's recorder has **no note
 output**, so Listen is not offered and the click is the browser's WebAudio blip plus the run's visual beat
 marker and count.
 
-**Leaving:** the menu's Leave (B4). The hold itself no longer leaves Sheet Music.
+**Leaving:** the menu's Leave (B4). The hold opens the menu; only a second hold, with the menu open, leaves Sheet Music.
 
 **Wiring:** `KeyboardOnlyContext` (`office/KeyboardOnlyContext.js`) is the one switch. PianoApp never
 provides it, so the tablet is unchanged. `ScorePlayer`, `LearnCoach` and `LearnLab` read it;
@@ -2715,7 +2694,7 @@ fingerings:
   tips of the engraved stems so they stay clear of the beams. A hand-measure
   whose note count differs from its list draws nothing and logs
   `piano.score.fingering-mismatch` `{ measure, hand, notes, fingers }` once.
-- **In the Learn drill** (2026-12-02), where the child actually practises them: the
+- **In the Learn drill**, where the child actually practises them: the
   score's `fingerings` ride on the Learn score (`ScorePlayer` `learnScore`) through
   `LearnCoach` and `LearnLab` to `ExerciseRun`, and `ScorePassage` mounts the same
   `FingeringLayer` over the passage's engraving. The passage's steps are mapped back
@@ -3052,7 +3031,7 @@ Tests: `shared/music/learnCoach.regression.test.mjs`; the browser journey in `Le
 
 **A setting, off by default.** The hold applies only when `sheetmusic.learn.certification.goldHoldOvernight` is `true`
 (it resolves through the same layers as the rest of `certification`: household, category, piece, user; the home desk
-reads household, piece and learner, `GetPianoDesk`). The default is `false` (owner, 2026-12-01): on the evening a piece
+reads household, piece and learner, `GetPianoDesk`). The default is `false`: on the evening a piece
 earns Silver the Gold lap is recommended at once, so a held unit goes clean check, **Gold is open**, then its first
 timed step with the metronome; `goldOpensOn` stays null and nothing says "Gold opens tomorrow". Everything below
 describes the hold when it is on. The warm-up (R4) and `goldOnChoice` apply either way. Rule: `normalizeCertification`
@@ -3111,7 +3090,7 @@ warm-up is `piano.learn.coach.step` / `piano.learn.coach.take` with `reason` / `
 `shared/music/learnCoach.consolidation.test.mjs` (including the day-two journey: piece Silver on day one holds Gold;
 on day two the first stop is the warm-up, then the Gold step) and `LearnCoach.silver.test.jsx`.
 
-**R5, the hands warm-up before rejoining the hands on a later day** (2026-12-02). A passage that learned each hand
+**R5, the hands warm-up before rejoining the hands on a later day.** A passage that learned each hand
 on an earlier household day and comes back to join them plays each hand once first. It applies when the passage's
 next Bronze-lap step (`nextStep`) is a both-hands step (`together`, or a later both-hands step such as `nearly` or the
 check while `together` has no achievement), every hand step (`right`, `left`) has an achievement from an EARLIER household day, and no take of
@@ -3264,13 +3243,13 @@ refresh again that day.
 **Pays nothing.** A review's key is its step's, and a review take never writes an achievement (`applyCoachEventToState`
 skips the write for a `review` task, so a unit certified only by legacy progress earns no step by being reviewed); it cannot
 change a certification, so the piece log (`piano-piece`) and the household economy see nothing. Tests:
-`shared/music/learnCoach.freshness.test.mjs` (Stage 4), `learnCoach.joins.test.mjs`, `PianoLearnCoachService.test.mjs`
+`shared/music/learnCoach.freshness.test.mjs`, `learnCoach.joins.test.mjs`, `PianoLearnCoachService.test.mjs`
 (a review take pays nothing; `review-skip` persists), `learnCoachClient.test.js`, `LearnCoach.test.jsx` (due reviews) and
 the journeys in `LearnCoach.journey.test.jsx` (a passage opened the day after its Silver opens on its review).
 
 ### From memory (optional, after Gold)
 
-The "remove the helpers" rung (Stage 6). A unit with its score-tempo Gold may be played once more with the notation
+The "remove the helpers" rung. A unit with its score-tempo Gold may be played once more with the notation
 hidden and no lit keys, wrong-note ghosts or key labels, whatever the learner's assist settings; the count-in and the
 click still play. It is judged as the mastery step is (its criteria, the placement bar kept: no in-window waiver).
 
@@ -3349,7 +3328,7 @@ Verified in real Chromium by `LearnerAssist.journey.test.jsx`.
 
 ### Wrong-note hint
 
-The rule (owner, 2026-12-01): **once a wrong key reveals the answer, it stays revealed until the
+The rule: **once a wrong key reveals the answer, it stays revealed until the
 answer is played.** Hands moving do not take it away: lifting the wrong key, holding part of a
 chord, putting a hand back, or a wrong chord still held down. Drawing only: scoring, criteria,
 verdicts and saved data are unchanged.
@@ -3448,10 +3427,10 @@ during an active run so the judge and falling highway cannot jump timelines.
 | File | Role |
 |------|------|
 | `SheetMusic.jsx` | routing (grid ↔ viewer), MusicXML fetch + load timing |
-| `Piano/performance/assessmentSession.js` | Public canonical expectation, immutable attempt lifecycle, runtime, criteria, verdict, part, and span API |
-| `Piano/performance/assessmentAttempt.js` | Pure cursor/timed/held implementation used by Learn and Polish |
-| `Piano/performance/assessmentRuntime.js` | MIDI/clock external-store binding; never renders or persists |
-| `Piano/performance/attemptEvidence.js` | Shared evidence builder, attempt client, and persistence telemetry projection used by Learn, Exercises, and Gaming |
+| `__app_modules/learning/piano/browser/performance/assessmentSession.js` | Public canonical expectation, immutable attempt lifecycle, runtime, criteria, verdict, part, and span API |
+| `__app_modules/learning/piano/browser/performance/assessmentAttempt.js` | Pure cursor/timed/held implementation used by Learn and Polish |
+| `__app_modules/learning/piano/browser/performance/assessmentRuntime.js` | MIDI/clock external-store binding; never renders or persists |
+| `__app_modules/learning/piano/browser/performance/attemptEvidence.js` | Shared evidence builder, attempt client, and persistence telemetry projection used by Learn, Exercises, and Gaming |
 | [performance-assessment.md](./performance-assessment.md) | Overview of the shared performance service (grading, matching, spans) |
 | `ScoreGrid.jsx` / `scoreGroups.js` | score browser grid + `sheetmusic.collections` → tab strip |
 | `scoreTitle.js` | filename → title fallback shared by the grid and the player |
@@ -3461,7 +3440,7 @@ during an active run so the judge and falling highway cannot jump timelines.
 | `HandsControl.jsx` | icon-only left/right-hand toggle, one semantic in every mode (grand-staff scores) |
 | `StaffDimLayer.jsx` | fades deselected staves by classing the engraving's own per-staff group |
 | `learnRange.js` | pure auto-range heuristic for the Learn landing (frontier → section → density → fallback) |
-| `passageRail.js` | pure rules for the passage path and board: letters, tokens (folded joins, the one socket), the target and next, the caption, the level ladder (`levelLadder`), `pathLayout`, board cards, the gem offer |
+| `passageRail.js` | pure rules for the passage path and board: letters, tokens (folded joins, the one socket), the target and next, the caption, the level ladder (`levelLadder`), `pathLayout`, board cards |
 | `PassagePath.jsx` / `PassageBoard.jsx` / `PassagePath.scss` | the path under the score and the drill, and the board that slides over it |
 | `PassageMedallion.jsx` / `PassageMedallion.scss` | a passage's mark: tomato, flower, bronze/silver/gold medallion; `LetterMedallion` (the path's lettered medallions and discs); the turn animation |
 | `passageChime.js` | the chime for a passage or a whole piece turning Silver or Gold, played by the drill's ceremony |
@@ -3482,7 +3461,7 @@ during an active run so the judge and falling highway cannot jump timelines.
 | `ViewSheet.jsx` | size/keyboard-visibility sheet (controls only, no metadata) |
 | `systemPaging.js` / `useSystemPaging.js` / `ScorePager.jsx` | the score as pages of whole systems: the cuts, the page that follows the cursor, and the turner |
 | `../../transport/` | shared transport primitives: the button, sheet shell, direct-pick step ladder, and the Key/Tempo/Volume sheets themselves |
-| `../../icons/Icon.jsx` | shared inline-SVG icon set for all chrome buttons |
+| `browser/ui/icons/Icon.jsx` | shared inline-SVG icon set for all chrome buttons |
 | `nearestEvent.js` | tap→note mapping used for cursor seek |
 | `scoreSettings.js` | per-score localStorage persistence |
 | `NoteHighlightLayer.jsx` / `MeasureGradeLayer.jsx` | per-notehead chips / per-measure R/Y/G washes |
@@ -3495,17 +3474,16 @@ during an active run so the judge and falling highway cannot jump timelines.
 | `activeParts.js` / `focusRange.js` | staff-responsibility model / practice-range math, including the next step the active hands actually play |
 | `useLearnAssessmentProjection.js` | Binds Learn MIDI to the canonical runtime and projects classified events into range-aware cursor movement; owns no matcher state |
 | `useScoreEvaluator.js` | Polish timed-attempt lifecycle and canonical measure-span closure |
-| `assessmentProjections.js` | Sheet-only Polish tally and worst-range projections |
 | `useMetronomeClick.js` / `click.js` | click scheduler hook (optional `anchorMs`/`leadMs`) / WebAudio blip |
 | `pedalEdge.js` | Perform pedal rising-edge |
 | `sheetMusicConfig.js` | `sheetmusic:` config resolver (modes, pedals, scoring, hand preference) |
 | `useScoreTransport.js` | Playback engine: a 100 ms timer for the visual plane; Listen's notes play on the app's sequencer, or on a 400 ms lookahead outside the app (midi-architecture §2.2) |
 | `useScoreTelemetry.js` / `scoreTelemetry.js` | logs-only telemetry + session log / math |
 | `playParts.js` | Listen's active-hands performance timeline |
-| `../../MusicNotation/parseMusicXml.js` | parser + `extractSections` (rehearsal marks) |
-| `../../MusicNotation/model/spellMidi.js` | key-aware MIDI → notated-pitch spelling, used by the wet-ink layer |
-| `../../MusicNotation/renderers/osmdRender.js` | OSMD adapter: engrave, sliced extract, per-staff geometry, transpose, measure model |
-| `../../MusicNotation/renderers/MusicXmlRenderer.jsx` | React wrapper: paint-first + progress + transpose |
+| `__capabilities/music-notation/browser/parseMusicXml.js` | parser + `extractSections` (rehearsal marks) |
+| `__capabilities/music-notation/browser/model/spellMidi.js` | key-aware MIDI → notated-pitch spelling, used by the wet-ink layer |
+| `__capabilities/music-notation/browser/renderers/osmdRender.js` | OSMD adapter: engrave, sliced extract, per-staff geometry, transpose, measure model |
+| `__capabilities/music-notation/browser/renderers/MusicXmlRenderer.jsx` | React wrapper: paint-first + progress + transpose |
 
 Design/history: `ops:docs/superpowers/plans/2026-07-03-sheet-music-overhaul.md` (infra),
 `ops:docs/superpowers/specs/2026-07-03-sheet-music-modes-design.md` + `-modes.md` (four modes,

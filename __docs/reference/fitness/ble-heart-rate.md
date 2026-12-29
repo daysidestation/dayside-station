@@ -13,7 +13,7 @@ BLE HR Device (Apple Watch, etc.)
     │  BLE advertisement: HR Service 0x180D
     ▼
 ┌──────────────────────────────────┐
-│  BLEManager (fitness extension)  │
+│  BLEManager (sensor bridge)      │
 │  - Python bleak scan subprocess  │
 │  - Discovers 0x180D advertisers  │
 │  - Connects, subscribes to 0x2A37│
@@ -56,10 +56,11 @@ The garage bridge reports no HR (the packet is dropped, or `ComputedHeartRate` i
 - **BLE:** the strap supports skin-contact sensing (flag bit 1) and reports no contact (flag bit 2 clear). A strap off the chest is not reading a heart.
 - **BLE and ANT+:** the value is outside 50–230 bpm.
 - **ANT+ only — beat gate** (`hrBeatGate.mjs` in the sensor bridge): a strap waking from sleep replays its pre-sleep HR and then sends zeros on a frozen `BeatCount`. After a strap is first seen or has been silent more than 5 s, HR is withheld until `BeatCount` (8-bit, wraps) has advanced twice; while streaming, HR is withheld whenever the count has not advanced for more than 3 s. The bridge logs one `HR beat-gate open after <ms>` line per wake. Exception: a strap back within 60 s (`SHORT_GAP_MS`) whose `BeatCount` moved on during the silence kept counting real beats while packets were missed (a wrist watch does this every minute or so), so the gate stays open and logs `HR beat-gate kept open across a <ms> gap`. A sleeping strap's replay sits on the count it fell asleep with, so it is still withheld.
+- **ANT+ only — spike gate** (`hrSpikeGate.mjs`): a jump too large for a heart is held until the next beat confirms it. A lone spike is dropped.
 
 ## Configuration
 
-### Fitness Config (fitness.yml)
+### Fitness Config (`household/fitness/config.yml`)
 
 BLE HR users need entries in the device mapping with synthetic device IDs:
 
@@ -91,8 +92,8 @@ equipment:
 ```
 
 With none in the app config (or the app unreachable at boot) the controller
-falls back to an optional host-local `config/ble-devices.json` mounted into its
-container. No device is ever named in code.
+falls back to an optional host-local `ble-devices.json`, kept in
+`/etc/dayside/sensor-bridge/`. No device is ever named in code.
 
 ## WebSocket Message Format
 
@@ -122,7 +123,7 @@ The `data.source: 'ble'` field is metadata only — not used for routing.
 |----------|--------|-------------|
 | `/ble/hr/start` | GET | Start BLE HR scanning |
 | `/ble/hr/stop` | GET | Stop BLE HR scanning |
-| `/status` | GET | Includes `hr_scan` section with running state, configured users, matched devices |
+| `/status` | GET | Its `ble.hr_scan` section holds the running state, configured users and matched devices |
 
 ## Files
 
@@ -145,6 +146,7 @@ node __app_modules/wellness/fitness/services/fitness-controller/simulation-heart
 #   --duration=SECONDS  (default: 120)
 #   --user=USER_ID      (default: grannie)
 #   --resting=BPM       (default: 72)
+#   --host, --port      where the station listens
 ```
 
 The simulator sends data directly via WebSocket, bypassing the BLE scan layer. Useful for verifying frontend integration.
@@ -154,7 +156,7 @@ The simulator sends data directly via WebSocket, bypassing the BLE scan layer. U
 1. Ensure `dayside-sensor-bridge` is running on the garage box and Bluetooth is powered on
 2. The BLE HR user must have an active Workout session on their device (Apple Watch only broadcasts HR during workouts)
 3. Check logs: `journalctl -u dayside-sensor-bridge -n 50 -f`
-4. Look for: `Found BLE HR device`, `Matched HR device`, `BLE HR (userId): N bpm`
+4. Look for: `Found BLE HR device`, `BLE HR (userId): N bpm`
 
 ## Limitations
 

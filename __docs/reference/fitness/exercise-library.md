@@ -20,11 +20,11 @@ That shared use is the reason for every structural decision below.
   hevy_videos/  <Name>_<BodyPart>.mp4
   muscles/  muscle_groups/  equipment/
 
-{dataDir}/household/apps/fitness/
+{dataDir}/household/fitness/
   exercise-index.yml       the generated manifest — the ONLY thing read at runtime
   workouts/<id>.yml        saved workouts, household-scoped
 
-cli/exercise-library/curated/   hand-authored taxonomy records (the corpus is not in git)
+__app_modules/wellness/fitness/cli/exercise-library/curated/   hand-authored taxonomy records (the corpus is not in git)
 ```
 
 ### Size, and why the manifest exists
@@ -71,34 +71,34 @@ Every warning uses the same skeleton: `{ kind, subject, referrer, referencedBy, 
 offending identifier is always `subject` — never a per-kind key.
 
 The one warning kind expected in normal operation is `unmatched-video`: 14 Hevy clips have no
-corresponding exercise record. That is genuine partial overlap between two sources, not a defect.
+corresponding exercise record. The two sources only partly overlap; that is not a defect.
 
 ## Architecture
 
 ```
 media corpus ──(CLI, offline)──▶ exercise-index.yml
                                        │
-                        1_adapters/reference/exercise-library/
+                        __capabilities/exercise-catalog/server/adapters/
                           YamlExerciseLibraryRepository        parse once, cache, serve both apps
                                        │
                     ┌──────────────────┴──────────────────┐
-      3_applications/fitness/                  3_applications/school/catalog/
+      fitness/server/application/usecases/     school/server/application/sources/
         BrowseExerciseLibrary                    ExerciseLibraryCatalogSource
         SaveWorkout · PrepareWorkoutRun          (via composite catalog repositories)
         LogStrengthRun                                   │
                     │                            LearningContentReader
-        /api/v1/fitness/…                        (no SchoolApp.jsx change)
+        /api/v1/fitness/…
 ```
 
-**Domains.** `2_domains/exercise/` is the vocabulary both apps share — Exercise, Muscle,
-MuscleGroup, Equipment, and the filter predicate. `2_domains/fitness/workout/` holds Workout,
+**Domains.** `__capabilities/exercise-catalog/server/domain/` is the vocabulary both apps share — Exercise, Muscle,
+MuscleGroup, Equipment, and the filter predicate. `__app_modules/wellness/fitness/server/domain/workout/` holds Workout,
 ExerciseGroup, and `expandWorkout`, which are meaningful only to Fitness.
 
 ### Two things that will bite you
 
 **1. Slug-keyed maps must use `Object.create(null)`.** Corpus slugs are third-party scraped
 strings. Against a plain object literal, a slug named `constructor` makes `map[key]` truthy
-(the inherited constructor) and `.includes` throws; `__proto__` vanishes silently and produces
+(the inherited constructor) and `.includes` throws; `__proto__` vanishes and produces
 a *misleading* warning. **The protection does not survive serialization** — parsing the manifest
 hands back `Object.prototype`-backed objects, so the adapter rebuilds every keyed map on load.
 
@@ -106,7 +106,7 @@ hands back `Object.prototype`-backed objects, so the adapter rebuilds every keye
 matches either; `?group=chest&equipment=barbell` requires both. Express's `qs` parser turns
 repeated keys into arrays, so **forward `req.query` through untouched**. `String(req.query.group)`
 turns `['chest','back']` into `'chest,back'` and matches nothing; treating a non-scalar as "no
-constraint" returns the entire corpus silently. A malformed term matches nothing, never everything.
+constraint" returns the entire corpus. A malformed term matches nothing, never everything.
 
 ## Fitness module
 
@@ -114,7 +114,7 @@ constraint" returns the entire corpus silently. A malformed term matches nothing
 (legacy id `fitness_instruction`). Three states.
 
 > **Registration is not enough to make it reachable.** The Fitness Apps menu is an explicit
-> allowlist in the household `fitness.yml`, not a render of the widget registry — a module can
+> allowlist in the household fitness config, not a render of the widget registry — a module can
 > be registered, imported, and fully tested while being invisible in the UI. It needs an entry:
 >
 > ```yaml
@@ -126,9 +126,8 @@ constraint" returns the entire corpus silently. A malformed term matches nothing
 >         id: fitness_instruction
 > ```
 >
-> That config is cached at startup, so a backend restart is required. This was missed initially
-> and only surfaced when the app was opened in a browser — every unit test passed against a
-> module nothing could navigate to.
+> `app_menus` sits under `content` (or the older `plex` key). The config is cached at startup, so a
+> backend restart is required. Unit tests cannot catch a missing entry; open the menu in a browser.
 
 **Browse.** A no-keyboard, touch-first filter deck sits above the card grid. `Body area`,
 `Muscle`, and `Equipment` are large category tabs; only the active category's choices occupy
@@ -151,7 +150,7 @@ sets, 2 = superset, 3+ = circuit — shown, never chosen from a dropdown.
 The sets/rounds composition is resolved by *which control is shown*, so the user is never asked:
 a single exercise gets a per-exercise **Sets** knob with `rounds: 1`; two or more get a
 group-level **Rounds** knob with every `sets` pinned to 1. Merging two 3-set singles yields
-`rounds: 3` (max, so no work is silently lost); splitting hands the sets back.
+`rounds: 3` (max, so no work is lost); splitting hands the sets back.
 
 Reorder is **up/down targets, not drag** — a drag needs an uninterrupted tracked contact across
 distance, which is the gesture a damp finger drops halfway and which fights the page's own
@@ -166,7 +165,7 @@ tab cannot stretch a 90-second rest.
 > **Audio.** The garage's Dayside terminal allows audible autoplay, but an ordinary browser blocks it
 > until a user gesture. Cues route through `installCueAudioUnlock` in
 > `__app_modules/wellness/fitness/browser/player/hooks/audioCuePlayer.js`. **Never construct a fresh
-> `Audio`** — a new element has not been unlocked and stays silent. Browse and Build both begin
+> `Audio`** — a new element has not been unlocked and plays nothing. Browse and Build both begin
 > with taps, so a gesture always precedes Run; preserve that ordering.
 
 ### Expansion happens server-side
@@ -209,8 +208,7 @@ exercises" is otherwise indistinguishable from a broken one.
 
 ## Session logging
 
-Wired end to end as of 2026-08-11 and covered by
-`tests/live/flow/fitness/exercise-library.runtime.test.mjs` (test 6), which walks the real
+Covered by `tests/live/flow/fitness/exercise-library.runtime.test.mjs`, which walks the real
 journey in a browser and asserts the finished run reaches a session record.
 
 A completed run appends to `strength.runs[]` on the fitness session record, so it
@@ -249,7 +247,7 @@ browser cannot create the record even if it tried:
 
 Those gates are correct; they keep sensor flap out of history. They just mean the client can only
 *ask*. `openSession` is opt-in for exactly that reason: posting an id you believe exists and
-having it silently created would hide a bug, so the flag distinguishes a **claim** from a
+having it created anyway would hide a bug, so the flag distinguishes a **claim** from a
 **request**. A session opened this way starts at the run's `startedAt`, ends at `completedAt`,
 and carries no participants — nobody was identified, and guessing would be worse.
 
@@ -286,9 +284,8 @@ matters:
 | Prose lives in | nowhere — no unit type, no prose field | `module.document.blocks[]` |
 | `lecture_notes` is | not a thing here | a **module** type |
 
-An early design tried to serve muscle essays as `lecture_notes` *units* from a materials source.
-That is impossible — those units route into the shared Player with a non-Plex content id and
-fail to resolve. Prose goes through the learning catalog, which is what `LearningContentReader`
+Do not serve muscle essays as `lecture_notes` *units* from a materials source: those units route
+into the shared Player with a non-Plex content id and fail to resolve. Prose goes through the learning catalog, which is what `LearningContentReader`
 was built for.
 
 `ExerciseLibraryCatalogSource` projects muscle groups → courses, muscles → lessons carrying
@@ -297,16 +294,14 @@ was built for.
 `CompositeLearningContentRepository`, so every consumer still sees a single repository.
 **Authored YAML wins** — the shelf is correctable with a file, not a code change.
 
-`SchoolApp.jsx` is not modified. It already dispatches `lecture_notes` at line 259.
+`SchoolApp.jsx` opens `lecture_notes` and `examples` modules in `LearningContentReader`.
 
-**Known gap:** lesson images are omitted. `LearningContentReader` ignores `asset` blocks, and
-`assetId` is a `REFERENCE_ID` that cannot express corpus media paths. Emitting them would render
-blank, so exercises ship as prompt + instruction steps. Displaying them needs a reader change
+**Known gap:** lesson images are omitted. `LearningContentReader` prints only the alternative text
+of an `asset` block, and `assetId` is a `REFERENCE_ID` that cannot express corpus media paths. So exercises ship as prompt + instruction steps. Displaying them needs a reader change
 plus an asset-id scheme.
 
-**Access.** `catalog.access` in the household `school.yml` grants the `anatomy` catalog to each
-learner by name and to guests, leaving `unassigned: hidden` intact — a global flip would also
-expose every future authored course.
+**Access.** Grant the `anatomy` catalog under `catalog.access` in the household `school.yml`, by
+learner. Changing `unassigned: hidden` instead would also expose every future authored course.
 
 ## Corpus curation
 
@@ -323,7 +318,8 @@ The corpus was self-documenting about the second one: the *muscle-group records 
 listed the missing muscles (`back` claims `lower-traps`, `neck` claims both SCM entries), so each
 one's correct group was readable from whichever group claimed it.
 
-Those records are hand-authored and preserved in `cli/exercise-library/curated/` with a restore
+Those records are hand-authored and preserved in
+`__app_modules/wellness/fitness/cli/exercise-library/curated/` with a restore
 procedure, because the corpus is not version controlled. **Their anatomy essays were written for
 this project and have not been reviewed by anyone qualified** — School renders them as reader
 content, so read them before they back graded schoolwork. The same caveat applies to the scraped

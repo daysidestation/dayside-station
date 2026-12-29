@@ -235,4 +235,5 @@ The protocol is reference/product documentation, not a sixth application
 layer. Learning and evidence meanings remain in `__app_modules/learning/school/server/domain`;
 use cases and export ports remain in `__app_modules/learning/school/server/application`;
 persistence/de-identification implementations remain adapters; HTTP remains a
-thin projection; TI and relay instrumentation remain in their extensions.
+thin projection; TI instrumentation remains in `__app_modules/learning/school/services/ti86-app`
+and relay instrumentation in `__platforms/esp32/targets/ticalc-relay`.

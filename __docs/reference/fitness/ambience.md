@@ -7,7 +7,8 @@ Halloween tab.
 
 ## Config
 
-`nav_items` entry in the household fitness config (`plex.nav_items`):
+`nav_items` entry in the household fitness config, under `content` (or the
+older `plex` key when there is no `content`):
 
 ```yaml
 - type: ambience
@@ -62,10 +63,10 @@ hidden goes back to `/fitness`.
 - The bar's immersive button (rightmost) hides the bar and ✕, leaving only a
   Next button at 25% opacity. A tap on the video returns to the normal view.
 - **Soundboard.** When `effects` is set, a wand button opens one big button
-  per effect. A press does four things for `duration`: plays the sound with
-  the music ducked to 35%, draws the overlay (a Lottie sprite on its motion
-  path, a white flash, or CSS confetti), and posts
-  `POST /api/v1/fitness/ambience/:id/effect/:effectId`. The server runs
+  per effect. For `duration`, a press plays the sound with every playing
+  channel ducked to 35% and draws the overlay (a Lottie sprite on its motion
+  path, a white flash, or CSS confetti). An effect with `lights` also posts
+  `POST /api/v1/fitness/ambience/:id/effect/:effectId`, and the server runs
   `ha_effect_script` with `{ effect: <lights> }`.
 - The panel is meant for the operator, not the audience: a dim column on the
   right edge with small text. "Now" fires on tap. The delayed option

@@ -1,10 +1,13 @@
 # Pokémon Yellow: RAM research notes
 
+> Research from 2026-11-21. "Draft" means the sidecar draft it produced; the sidecar next to the ROM is what runs.
+> Which regions the console can read (save RAM, HRAM, GBA IWRAM) and in which play mode: [Memory regions](../emulator-game-hooks.md#memory-regions) and [Games mapped](../emulator-game-hooks.md#games-mapped).
+
 ROM: SHA-1 `cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1`, "Pokemon - Yellow Version - Special Pikachu Edition
 (USA, Europe) (CGB+SGB Enhanced)". 1 MiB. Header: title `POKEMON YELLOW`, CGB flag 0x80, cartridge type 0x1B
 (MBC5+RAM+battery), version byte 0x00. There is only one US/EU revision; this is it, and it is exactly what
 pret/pokeyellow builds as `pokeyellow.gbc` (`roms.sha1`). The copy at `media/emulation/gbc/roms/PokemonYellow.gbc`
-hashes to it. No sidecar exists for it yet.
+hashes to it.
 
 ## Sources
 
@@ -81,8 +84,8 @@ exported 32 KiB, i.e. WRAM bank 1. pokeyellow.sym has no symbols in WRAMX banks 
 | wStatusFlags4 | D72D | 1 | | no |
 | wElite4Flags | D733 | 1 | bit 1 started | `elite_four_started` |
 | wEventFlags | D746.. | | | no |
-| hJoyHeld | FFB4 | 1 | | unreadable: hram |
-| hDexRatingNumMonsOwned | FFDC | 1 | owned count, only during the dex rating | unreadable: hram |
+| hJoyHeld | FFB4 | 1 | | HRAM |
+| hDexRatingNumMonsOwned | FFDC | 1 | owned count, only during the dex rating | HRAM |
 
 ## Yellow-specific differences
 

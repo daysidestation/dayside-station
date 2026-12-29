@@ -1,8 +1,9 @@
 # Enharmonic Spelling
 
 **Module:** `__capabilities/music-notation/browser/model/spelling.js`
-**Consumers:** the live grand staff, the chord-name plaque, the flashcard engine
-**Status:** implemented, unit-tested, reviewed and revised, not yet verified on the kiosk
+**Consumers:** the live grand staff (`__capabilities/music-notation/browser/renderers/chordStaff.js`),
+the chord-name plaque (`__app_modules/learning/piano/browser/theory/chordNaming.js`), the
+flashcard engine (`__app_modules/learning/piano/browser/PianoFlashcards/flashcardEngine.js`)
 
 How the app decides whether a black key is called **B♭** or **A♯**.
 
@@ -10,23 +11,22 @@ How the app decides whether a black key is called **B♭** or **A♯**.
 
 ## 1. Problem
 
-`chordNaming.js` held a single hardcoded table:
+One fixed table cannot name the black keys:
 
 ```js
-const PITCH_CLASS_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']
 ```
 
-Sharp-only, no key input, used for both chord roots and slash basses. Pitch class 10
-was therefore *always* "A#".
-
-Two defects followed:
+It is sharp-only and has no key input, so pitch class 10 is *always* "A#". Two defects
+follow:
 
 - **Wrong by convention.** B♭ major needs 2 flats. A♯ major needs 10 sharps and a
-  double-sharp third (A♯–C𝄪–E♯), and is essentially never written. The panel was
-  printing the rare spelling for one of the most common roots in music.
-- **Self-contradiction.** The staff spelled key-aware (`midiToVexKey` used flats in flat
-  keys) while the plaque did not. Playing a B♭ triad in F major drew **B♭ D F** on the
-  staff and printed **"A# major"** on the plaque, in the same component, inches apart.
+  double-sharp third (A♯–C𝄪–E♯), and is essentially never written. The table picks the
+  rare spelling for one of the most common roots in music.
+- **Self-contradiction.** A staff that spells by key next to a plaque that reads the table
+  draws **B♭ D F** and prints **"A# major"** for the same triad.
+
+So one key-aware module spells everything, and nothing else holds a spelling table.
 
 ## 2. Background: what spelling actually encodes
 
@@ -65,8 +65,7 @@ implies the simpler key signature. That one rule reproduces the standard answers
 | 8 | **A♭** (4♭) over G♯ (8♯) | **G♯m** (5♯) over A♭m (7♭) |
 | 10 | **B♭** (2♭) over A♯ (10♯) | **B♭m** (5♭) over A♯m (7♯) |
 
-Row 10 is the most lopsided in the table, which is why the original defect was so
-visible.
+Row 10 is the most lopsided in the table.
 
 **2.4 Quality flips the answer.** Rows 1 and 8 above: the same black key is **A♭ major**
 but **G♯ minor**, **D♭ major** but **C♯ minor**. A table indexed by pitch class alone
@@ -83,7 +82,7 @@ rock.
 |---|---|---|
 | Detected key | **Yes** | `useDetectedKey` — rolling 30-note / 10s buffer, already fed to the circle and staff |
 | Chord quality | **Yes** | `identifyChord` returns it |
-| Recent history | **Yes** | the note flow retains the last 8 columns |
+| Recent history | **Yes** | the note flow retains the last 16 columns |
 | Following note | **No** | a live display doesn't know what comes next |
 
 Voice leading (2.5) needs the note *after* the one being spelled, so it is out of scope.
@@ -109,7 +108,7 @@ the staff uses it in preference to the per-note tiers.
 This is why a chord tone can out-vote the key: the seventh of a C7 is spelled B♭ even in
 B major, because C–E–G–A♯ is an augmented sixth, not a dominant seventh.
 
-**Double accidentals are dropped, deliberately.** The honest spelling of a diminished
+**Double accidentals are dropped, deliberately.** The exact spelling of a diminished
 7th is a ♭♭7 (C dim7 = C–E♭–G♭–B𝄫). Correct, and unreadable on a kiosk a child uses, so
 tones needing a double accidental fall back to the per-note tiers and print the familiar
 enharmonic (A instead of B𝄫). This display mirrors a keyboard; it is not an engraving
@@ -122,7 +121,7 @@ The seven spellings are **derived from the key name**, not read from a table: a 
 scale is fully determined by its tonic — seven consecutive letters, each used once, with
 whatever alteration makes each pitch right. That is what produces E♯ for F♯ major and C♭
 for G♭ major, spellings no 12-entry pitch-class table can hold. It also means tier 1 does
-not depend on `KEY_SIGNATURES.scale`, which had G♭ major's scale byte-identical to D♭'s.
+not depend on `KEY_SIGNATURES.scale`.
 
 ```
 F major  → pc 10 is the 4th degree      → B♭
@@ -195,8 +194,7 @@ Chord templates in `chordNaming.js` carry a `degrees` array parallel to `interva
 the speller knows a ♯11 from a ♭5.
 
 `pc` is reduced mod 12, so any integer is safe. An unknown or missing key falls back to
-C. Display names use real ♯/♭ glyphs, matching the chord labels that already did
-(`'minor 7 ♭5'`).
+C. Display names use real ♯/♭ glyphs, like the chord labels (`'minor 7 ♭5'`).
 
 ## 6. Integration
 
@@ -212,31 +210,27 @@ circle, the staff, and the plaque, so they cannot drift apart.
 **`midiToVexKey` octave correction.** The octave comes from the pitch, but a spelling can
 cross an octave boundary: pitch class 11 spelled C♭ belongs to the octave *above* its B,
 and pitch class 0 spelled B♯ to the octave *below*. This is reachable — G♭ major spells
-pitch class 11 as C♭ — so the adjustment is live behaviour, not defensive code. (It was
-dead until tier 1 learned to derive exotic spellings.)
+pitch class 11 as C♭ — so the adjustment is live behaviour, not defensive code.
 
 **Flashcard config parsing is deliberately separate.** `flashcardEngine.js` keeps its own
 ASCII name→pitch-class table so `piano.yml` levels can write `roots: [Bb, Eb]` or
 `[A#, D#]` and mean the same keys. That table reads YAML; it never spells display text.
-The two concerns were previously fused in `PITCH_CLASS_NAMES`, which is why deleting that
-export broke the flashcard engine.
+Keep the two concerns apart: one table for both would tie YAML input to display spelling.
 
 ## 7. Invariants and test coverage
 
-`model/spelling.test.js` (18 tests) covers each tier, the cross-key degree cases, the
+`model/spelling.test.js` covers each tier, the cross-key degree cases, the
 quality split, and mod-12 / unknown-key handling.
 
-`theory/chordNaming.test.js` adds wiring tests plus the invariant that motivated the
-work:
+`theory/chordNaming.test.js` adds wiring tests plus the main invariant:
 
 > **The plaque and the staff never disagree.** For 5 chord shapes (major, minor,
 > diminished, dominant 7, minor 7) × 12 roots × 13 key signatures, the root name printed
 > on the plaque equals the note the staff draws for that pitch.
 
-The shapes matter. A first version of this test swept **major triads only** — the one
-subset where the quality-sensitive tier-3 rules can never fire — so it passed while the
-plaque read "G♯ minor" over a staff drawing A♭–B–E♭. A test that cannot fail on the class
-of bug it was written for is worse than no test, because it stops people looking.
+The shapes matter. Major triads alone are the one subset where the quality-sensitive tier-3
+rules can never fire, so a sweep of only those would pass while the plaque read "G♯ minor"
+over a staff drawing A♭–B–E♭. Keep minor and diminished shapes in it.
 
 A companion test asserts chords spell as a stack of thirds: G♯ minor → G–B–D letters,
 D♭ major → D–F–A. Two specific regressions are pinned:
@@ -252,25 +246,25 @@ D♭ major → D–F–A. Two specific regressions are pinned:
 | Fixed per-pitch-class table, either polarity | Cannot satisfy pc 3 = E♭ in C and D♯ in A simultaneously. Degree-relative is the minimum that works. |
 | Spell from the chord's own intervals | Works for isolated chords, but gives no answer for a single note and ignores the key the player is actually in. |
 | Full voice-leading resolution | Needs the following note; a live display doesn't have it. See §9. |
-| Leave the plaque sharp, fix only the staff | Preserves the visible self-contradiction, which was half the complaint. |
-| Spell each note independently, key-aware | What shipped first. Cannot honour §2.1: G♯ minor came out A♭–B–E♭. The chord has to be spelled as a unit. |
+| Leave the plaque sharp, fix only the staff | Preserves the visible self-contradiction. |
+| Spell each note independently, key-aware | Cannot honour §2.1: G♯ minor comes out A♭–B–E♭. The chord has to be spelled as a unit. |
 | Pass chord quality down to the staff per note | Fixes the ROOT only; the third and fifth still come from per-note rules, so the letters still fail to alternate. |
 
 ## 9. Known limitations
 
 - **No voice-leading.** A chromatic note resolving against its usual direction gets the
   conventional spelling rather than the locally correct one — a descending ♭2 shows as
-  ♯1. Fixing this needs the note *after* it. The note flow retains the last 8 columns,
+  ♯1. Fixing this needs the note *after* it. The note flow retains the last 16 columns,
   so the history exists if it becomes worth using.
 - **Key detection lags.** `useDetectedKey` needs a few notes before it settles, so the
   first chord of a phrase in a new key may be spelled against the previous one.
 - **Ties are resolved by convention, not context.** pc 6 major (F♯/G♭) and pc 3 minor
-  (E♭m/D♯m) are genuine 6-vs-6 ties; tier 2 picks one.
+  (E♭m/D♯m) are true 6-vs-6 ties; tier 2 picks one.
 - **No double accidentals.** Deliberate, not an oversight — see Tier 0. A diminished 7th
   prints its ♭♭7 as the enharmonic natural.
 - **A trap for future edits:** parse accidentals from a spelling *positionally*. The
   letter `b` is itself a `'b'`, so `spelling.includes('b')` marks every B natural as a B
-  flat — a bug that shipped briefly and drew spurious ♭ glyphs on the staff.
+  flat and draws spurious ♭ glyphs on the staff.
 
 ## 10. Related
 

@@ -285,7 +285,7 @@ npm run test -- tests/integration/fitness/memory-leak.test.mjs
 
 - [frontend-logging-debugging.md](frontend-logging-debugging.md) - General frontend logging
 - [__docs/reference/fitness/fitness-system-architecture.md](../reference/fitness/fitness-system-architecture.md) - Fitness architecture
-- [__docs/reference/core/4-codebase.md](../reference/core/4-codebase.md) - Logging infrastructure
+- [Session logging](../reference/core/session-logging.md) - Logging infrastructure
 
 ## Related Audits
 

@@ -1,244 +1,63 @@
 # Content Configuration
 
-All content-related configuration is declarative. Source instances, aliases, collections, and list definitions are defined in YAML files. The code operates generically against these declarations.
+Where content is configured, and what each file does. The sources themselves are described in
+[Content sources](content-sources.md).
+
+| What | Where |
+|---|---|
+| Which outside services the household uses | `data/household/integrations.yml` |
+| A service's address, for each host | `data/system/config/services.yml` |
+| Service keys | `data/household/auth/<service>.yml` |
+| Short names for collections, and where their progress is kept | `data/household/media/content-prefixes.yml` |
+| Songbooks and read-along collections | `data/content/singalong/`, `data/content/readalong/` |
+| Menus, watchlists, programs, saved queries | `data/content/lists/` |
+| Media app settings (library kinds, Read along rows, companion views) | `data/household/media/config.yml` |
+
+A source is registered at startup when what it needs is there: Plex and Immich need an address and a key, the file sources
+need their folders. There is no `sources:` block, and each source has one instance. The one exception is a further Immich
+server ([Additional Immich servers](content-slideshows.md#additional-immich-servers)).
 
 ---
 
-## Source Instance Configuration
-
-Source instances are configured in a unified sources configuration file. Each entry defines a named instance that uses a **driver** (protocol-level adapter). See content-sources.md for driver details.
-
-**Current config split**: Today, external service configuration is split across two files:
-- `data/system/config/adapters.yml` — connection details (host, port, protocol)
-- `data/household/config/integrations.yml` — capability declarations (which providers the household uses)
-
-```yaml
-# Current: data/household/config/integrations.yml
-media:
-  - provider: plex
-    protocol: dash
-    platform: Chrome
-gallery:
-  - provider: immich
-audiobooks:
-  - provider: audiobookshelf
-ebooks:
-  - provider: audiobookshelf
-  - provider: komga
-```
-
-The to-be format unifies these into a single `sources:` block with named instances:
-
-```yaml
-sources:
-  # Remote API sources
-  plex-main:
-    driver: plex
-    host: 192.0.2.10
-    port: 32400
-    token: xxxxxxxxxxxx
-    default: true
-    libraries:
-      - Movies
-      - TV Shows
-      - Music
-
-  plex-kids:
-    driver: plex
-    host: 192.0.2.11
-    port: 32400
-    token: yyyyyyyyyyyy
-
-  family-photos:
-    driver: immich
-    host: photos.local
-    api_key: zzzzzzzzzz
-    default: true
-
-  audiobooks:
-    driver: audiobookshelf
-    host: abs.local
-    api_key: aaaaaaaaa
-
-  # Filesystem sources — generic (single path, media IS the content)
-  home-videos:
-    driver: filesystem
-    path: /media/video/clips
-    extensions: [mp4, mkv, avi, mov]
-    default: true
-
-  family-music:
-    driver: filesystem
-    path: /media/audio/music
-    extensions: [mp3, flac, ogg, m4a]
-
-  # Singalong collections (split data_path / media_path)
-  hymn-library:
-    driver: filesystem
-    content_format: singalong
-    data_path: /data/content/singalong/hymn
-    media_path: /media/audio/singalong/hymn
-    default_for: singalong
-
-  primary-songs:
-    driver: filesystem
-    content_format: singalong
-    data_path: /data/content/singalong/primary
-    media_path: /media/audio/singalong/primary
-
-  # Readalong collections (split data_path / media_path)
-  scriptures:
-    driver: filesystem
-    content_format: readalong
-    data_path: /data/content/readalong/scripture
-    media_path: /media/audio/readalong/scripture
-    default_for: readalong
-
-  conference-talks:
-    driver: filesystem
-    content_format: readalong
-    data_path: /data/content/readalong/talks
-    media_path: /media/video/readalong/talks
-
-  poetry:
-    driver: filesystem
-    content_format: readalong
-    data_path: /data/content/readalong/poetry
-    media_path: /media/audio/readalong/poetry
-
-  # Image folder (any directory of images becomes displayable)
-  my-art-collection:
-    driver: filesystem
-    path: /media/img/art/classic
-    extensions: [jpg, jpeg, png, webp]
-
-  # Generic local media (clips, sound effects)
-  local-media:
-    driver: filesystem
-    path: /media/video/clips
-    default_for: files
-
-  # YAML config instances
-  fhe-menu:
-    driver: yaml-config
-    path: data/household/config/lists
-```
-
-### Required Fields
-
-| Field | Description |
-|-------|-------------|
-| `driver` | Driver name (must match a registered driver: plex, immich, audiobookshelf, filesystem, yaml-config, app-registry) |
-
-### Optional Fields
-
-| Field | Description | Default |
-|-------|-------------|---------|
-| `default` | Whether this is the default instance for its driver | `false` (first instance becomes default if none specified) |
-| `default_for` | Make this the default instance when resolving by content format name | — |
-| `content_format` | Content format hint for the driver (e.g., `singalong`, `readalong`) | Driver inspects content structure |
-| `host` | Remote API host (for remote drivers) | — |
-| `path` | Filesystem path — for generic filesystem instances where media IS the content | — |
-| `data_path` | Path to YAML metadata files — for singalong/readalong collections | — |
-| `media_path` | Path to audio/video media files — for singalong/readalong collections | — |
-| `token` / `api_key` | Authentication (for remote drivers) | — |
-
-Additional fields are driver-specific and passed through to the adapter.
-
-**Path field rules**: Generic filesystem instances (no `content_format`) use `path`. Singalong/readalong instances use `data_path` + `media_path` because YAML metadata and media files live on separate directory trees. If `data_path` is set but `media_path` is not, the driver looks for media alongside the YAML files (single-directory fallback).
-
----
-
-## Alias Configuration
-
-Aliases provide shorthand names that resolve through the content ID resolution chain (see content-model.md).
-
-### System Aliases
-
-Defined at the application level. These ship with the system and provide conventional shortcuts.
-
-**To-be format** (unified aliases config):
+## Short names (`content-prefixes.yml`)
 
 ```yaml
 aliases:
-  # Driver shortcuts (resolve to default instance for that driver)
-  plex: plex-main
-  immich: family-photos
-  abs: audiobooks
-
-  # Collection shortcuts (map friendly names to source instances)
-  hymn: hymn-library
-  primary: primary-songs
-  scripture: scriptures
-  talk: conference-talks
-  poem: poetry
-  canvas: my-art-collection
-  media: local-media
-  files: local-media
-
-  # Legacy adapter name aliases (backward compat)
-  singing: singalong
-  narrated: readalong
-```
-
-**Current format** (`data/household/config/content-prefixes.yml`):
-
-```yaml
-# Maps legacy content prefixes to canonical singalong/readalong format
-legacy:
-  hymn: singalong:hymn
+  hymn: singalong:hymn              # hymn:166 -> singalong:hymn/166
   primary: singalong:primary
   scripture: readalong:scripture
-  # talk: handled by LocalContentAdapter directly (has selection logic)
   poem: readalong:poetry
+storagePaths:
+  scripture: scriptures             # progress file name, when it differs from the collection's
 ```
 
-The current prefix map rewrites legacy collection names to canonical `singalong:`/`readalong:` prefixes with sub-paths. The to-be alias system maps collection names to named source instances instead.
+The aliases are read at startup. `talk:` is not one of them: the local-content source answers it itself, because it picks a
+talk from a conference. The order in which an id is matched is in [ContentIdResolver](content-id-resolver.md).
 
-### Household Aliases
-
-Defined per household. Users can create their own shortcuts.
-
-```yaml
-household_aliases:
-  karaoke: my-karaoke
-  bedtime-songs: primary-songs
-  fhe-playlist: fhe-watchlist
-  workout-music: family-music
-```
-
-### Resolution Priority
-
-1. Exact instance name match
-2. Driver/format type match (try instances with default priority)
-3. System alias
-4. Prefix expansion
-5. Household alias
-
-See content-model.md for the full 5-layer resolution chain.
+`GET /api/v1/config/content-prefixes` answers the file, so browsers map the same names.
 
 ---
 
-## Collection Setup
+## Collections
 
-A "collection" is simply a source instance using the filesystem driver with a `content_format` (singalong, readalong) backed by files on disk. There is no special "collection" concept in the code — collections are config, not code.
+A collection is a folder inside a songbook or read-along source. The code names no songbook: a new folder is a new
+collection.
 
-### Adding a Singalong Collection
+### Adding a songbook
 
-1. Create directories for YAML metadata and audio files (matched by filename stem):
+1. Put the words and the recordings in folders of the same name. File names start with the
+   song's number, which is how the words and the recording are matched:
 
 ```
-/data/content/singalong/karaoke/          # YAML metadata
-├── journey-dont-stop.yml
-├── queen-bohemian.yml
-└── manifest.yml                          # optional: collection metadata
+data/content/singalong/karaoke/           # words
+├── 0001-first-song.yml
+└── manifest.yml                          # optional
 
-/media/audio/singalong/karaoke/           # Audio files
-├── journey-dont-stop.mp3
-└── queen-bohemian.mp3
+media/audio/singalong/karaoke/            # recordings
+└── 0001-first-song.mp3
 ```
 
-2. Each item YAML contains verses as arrays of lines (duration is read from the audio file at runtime via `music-metadata`):
+2. Each song's file holds its verses as lists of lines. The length is read from the recording.
 
 ```yaml
 title: The Morning Breaks
@@ -250,40 +69,16 @@ verses:
     - "Before the rays of truth divine;"
 ```
 
-3. Add a source instance:
+3. The songs answer as `singalong:karaoke/1`. For a shorter id, add `karaoke: singalong:karaoke` under `aliases:`.
 
-```yaml
-sources:
-  my-karaoke:
-    driver: filesystem
-    content_format: singalong
-    data_path: /data/content/singalong/karaoke
-    media_path: /media/audio/singalong/karaoke
-```
+### Adding a read-along collection
 
-4. Optionally add an alias:
-
-```yaml
-aliases:
-  karaoke: my-karaoke    # karaoke:journey-dont-stop → my-karaoke:journey-dont-stop
-```
-
-No code changes. The filesystem driver with `content_format: singalong` handles the new instance identically to any other singalong source.
-
-### Adding a Readalong Collection
-
-Same pattern: create a directory with YAML text files, add a source instance, optionally add an alias.
-
-```
-/data/content/readalong/poetry/
-├── frost-road-not-taken.yml
-├── frost-stopping-by-woods.yml
-└── manifest.yml
-```
+The same, under `data/content/readalong/<collection>/`, with recordings under `media/audio/readalong/<collection>/`. The
+items answer as `readalong:<collection>/<path>`.
 
 ### Collection Manifest
 
-Each collection directory may include a `manifest.yml` to configure resolver, renderer, and playback behavior. See content-sources.md for the full field reference and plugin interface documentation.
+Each collection directory may include a `manifest.yml` to configure resolver, renderer, and playback behavior. The fields are listed in [Content sources](content-sources.md#collection-manifest).
 
 ```yaml
 # Simple manifest — poetry collection (no custom resolver or renderer)
@@ -335,7 +130,7 @@ volumeTitles:
 
 The `contentType` field determines how the frontend parses content by default: `verses` produces numbered verse arrays, `paragraphs` produces prose blocks. A collection with a custom `renderer` can override this entirely.
 
-The `resolver` and `renderer` fields are generic plugin interfaces. Scripture is the first implementation, but any readalong collection with complex ID resolution or specialized formatting can declare its own (e.g., a Shakespeare collection with act/scene reference parsing and dialogue formatting). See `features/scripture-resolver.md` for the full scripture resolver documentation including flexible content ID format, audio aliasing, and available editions/recordings.
+The `resolver` and `renderer` fields name plugins. Scripture is the only one of each. See [Scripture resolver](features/scripture-resolver.md) for its id format, audio aliasing and editions.
 
 ### Read along (phone text stage, library and search)
 
@@ -463,249 +258,100 @@ reading each file.
 
 ### File Extension Support
 
-Content files use both `.yml` and `.yaml` extensions. Talks use `.yaml`; hymns and scriptures use `.yml`. The filesystem driver supports both.
+Content files use both `.yml` and `.yaml` extensions. Talks use `.yaml`; hymns and scriptures use `.yml`. The song and read-along sources read both.
 
 ---
 
-## Config Lists
+## Lists
 
-Config lists are YAML files that define curated content structures. Items in config lists reference content from any source by content ID.
+Lists are YAML files in `data/content/lists/`, one folder per kind. Their items name content from any source by its id.
+They are edited in Admin, under Content.
 
-### File Locations
+| Kind | Folder | Id | What it does |
+|---|---|---|---|
+| Menu | `menus/` | `menu:<name>` | People browse it and choose |
+| Watchlist | `watchlists/` | `watchlist:<name>` | Picks what is next, by progress and dates. See [Watchlists](content-watchlists.md) |
+| Program | `programs/` | `program:<name>` | Plays its slots in order |
+| Saved query | `queries/` | `query:<name>` | Works out its items each time it is opened |
 
-```
-data/household/config/lists/
-├── menus/
-│   ├── tvapp.yml           # main TV app menu
-│   ├── fhe.yml             # Family Home Evening
-│   ├── ambient.yml         # ambient content menu
-│   ├── bible.yml           # comprehensive Bible menu
-│   ├── education.yml       # educational content
-│   ├── music.yml           # music menu
-│   └── ...
-├── watchlists/
-│   ├── cfmscripture.yml    # Come Follow Me scripture
-│   ├── comefollowme2025.yml # full year CFM lessons
-│   ├── talks.yml           # conference talks
-│   └── ...
-├── programs/
-│   ├── morning-program.yml  # morning routine
-│   ├── evening-program.yml  # evening routine
-│   ├── cartoons.yml        # cartoon programs
-│   └── ...
-└── queries/
-    └── dailynews.yml       # daily news query
-```
-
-### Menu Lists
-
-Static navigation hierarchies. Users browse and select manually.
-
-**To-be format** (action-as-key):
+### Menus and programs
 
 ```yaml
-title: FHE Night
-items:
-  - title: Opening Hymn
-    play:
-      contentId: hymn:198
-    fixed_order: true
-  - title: Scripture
-    play:
-      contentId: scripture:john-3-16
-  - title: Lesson Video
-    play:
-      contentId: plex:12345
-  - title: Family Activity
-    open: family-selector
-  - title: Closing Song
-    play:
-      contentId: primary:42
-  - title: Treat Selection
-    open: gratitude
-```
-
-**Current format** (input/label with separate action field):
-
-```yaml
-title: Fhe
+title: Family Night
 items:
   - label: Opening Hymn
     input: singalong:hymn/166
     fixed_order: true
-    image: https://...
-    uid: e7302007-...
   - label: Spotlight
-    input: app:family-selector/user_4
+    input: app:family-selector
     action: Open
-  - label: User_2
-    input: plex:457385
-    action: Play
-    active: true
-  - label: Gratitude and Hope
-    input: 'app: gratitude'          # space after colon — YAML quirk
-    action: Open
+  - label: Art
+    input: canvas:religious/example.jpg
+    action: Display
   - label: Closing Hymn
     input: singalong:hymn/108
 ```
 
-The yaml-config driver normalizes both formats. See gap-analysis.md §12 for migration details.
-
-### Watchlists
-
-Ordered playlists with watch state awareness. The ItemSelectionService filters and sorts items based on progress.
-
-**To-be format**:
-
-```yaml
-title: Family Movies
-strategy: unwatched-first
-items:
-  - contentId: plex:11111
-    priority: 1
-  - contentId: plex:22222
-  - contentId: plex:33333
-    hold: true              # temporarily excluded from selection
-    holdReason: "Too scary for youngest"
-  - contentId: plex:44444
-    waitUntil: "2026-03-01"  # not eligible until date
-```
-
-**Current format**:
-
-```yaml
-# data/household/config/lists/watchlists/cfmscripture.yml
-- title: D&C 1
-  src: scriptures
-  media_key: dc/rex/37707
-  program: Rex Pinnegar
-  priority: High
-  uid: 250bd26f-...
-  wait_until: '2025-01-12'
-  skip_after: '2025-01-26'
-  watched: true
-  progress: 100
-```
-
-**Key fields**: `src` (source adapter name), `media_key` (content path within source), `program` (grouping label), `priority`, `wait_until`/`skip_after` (scheduling window), `watched`/`progress` (watch state).
+- `action` is `Play` (the default), `Queue`, `List`, `Open`, `Display` or `Launch`. An `input` starting with `android:`
+  opens an Android app ([Android app launch](android-app-launch.md)).
+- The action may be a key instead: `play: { contentId: 'hymn:198' }`, `open: family-selector`. The file reader takes both.
+  Admin saves `input` and `action`. An item with a bare `contentId:` and no action is not read.
+- `label` is the name an administrator gave the item. It is shown before `title`, the item's own name.
+- A space after the colon (`'app: gratitude'`) is allowed.
+- A list may be a bare array of items, an object with `items`, or an object with `sections`.
 
 ### Programs
 
-Sequenced content from diverse sources, with automatic selection.
-
-**To-be format**:
+A program has one slot per item:
 
 ```yaml
-title: Scripture Study
-strategy: sequential
-schedule:
-  frequency: daily
-  time: "07:00"
-items:
-  - contentId: scripture:genesis-1
-  - contentId: scripture:genesis-2
-  - contentId: scripture:genesis-3
-```
-
-**Current format**:
-
-```yaml
-# data/household/config/lists/programs/morning-program.yml
 - label: Intro
   input: 'media: sfx/intro'
-- label: 10 Min News
+- label: News
   input: 'query: dailynews'
-- label: Come Follow Me Supplement
-  input: 'watchlist: comefollowme2025'
-- label: Crash Course Kids
-  input: 'plex: 375839'
-- label: Ted Ed
-  input: 'freshvideo: teded'
-- label: General Conference
+- label: Weekly study
+  input: 'watchlist: study'
+- label: Conference talk
   input: 'talk: ldsgc'
+  days: Weekdays
 - label: Wrap Up
   input: 'app: wrapup'
   action: Open
 ```
 
-Programs reference diverse source types: `media:` (filesystem clips/sfx), `query:` (dynamic queries), `watchlist:` (watchlist selection), `plex:` (Plex content), `freshvideo:` (ingestion pipeline), `talk:` (conference talks), `app:` (interactive apps).
+A slot plays one item: the one in progress, else the first not yet watched, else the first. The options that change this
+are in [Content navigation](content-navigation.md#programs).
 
-### Queries (Smart Playlists)
+### Saved queries
 
-Dynamic content containers whose children are computed at request time from saved filter definitions. Unlike static watchlists, query results automatically reflect new content as it appears in upstream sources.
+A query's items are worked out when it is opened. Each entry has one of these types; any other type gives nothing.
 
-```yaml
-# data/household/config/lists/queries/family-photos-2025.yml
-title: Family Photos 2025
-source: immich
-filters:
-  time: "2025-01-01..2025-12-31"
-  person: [User_2, Sarah]
-sort: date
-take: 100
-```
-
-```yaml
-# data/household/config/lists/queries/recent-fitness.yml
-title: Recent Fitness Videos
-source: plex
-filters:
-  tags: [fitness, exercise]
-  time: "30d.."
-sort: date
-take: 50
-```
+| `type` | Gives |
+|---|---|
+| `freshvideo` | The newest unwatched video of the folders in `sources:` |
+| `immich` | Photos and clips by date, people or tags |
+| `plex` | One named item, playlist or show (`contentId: plex:<id>`) |
+| `surround-segments` | Timed pieces of recordings, shuffled |
+| `reviewed-rotation` | Approved videos, in an order that turns with the day |
+| `titlecard` | One slide of text |
 
 ```yaml
-# Cross-source query (no source specified — searches all searchable sources)
-# data/household/config/lists/queries/christmas-content.yml
-title: Christmas Content
-filters:
-  tags: [christmas, holiday]
-  time: "12-01..12-31"
-sort: random
-take: 20
+# data/content/lists/queries/dailynews.yml
+title: Daily News
+type: freshvideo
+sources:
+  - news/example_channel
+  - news/another_channel
 ```
 
-#### Query Filter Reference
-
-| Filter | Type | Description | Sources |
-|--------|------|-------------|---------|
-| `text` | string | Free text / CLIP semantic search | All searchable |
-| `person` | string or string[] | Person/face name | Immich, talks (speaker) |
-| `time` | string | Date range (`YYYY-MM-DD..YYYY-MM-DD`) or relative (`30d..`) | All |
-| `tags` | string[] | Content tags/labels | Immich, Plex |
-| `location` | string | City/state/country | Immich |
-| `mediaType` | string | `image`, `video`, `audio` | All |
-| `favorites` | boolean | Favorited items only | Immich, Plex |
-| `sort` | string | `date`, `title`, `random` | All |
-| `take` | number | Max results | All |
-
-Queries are referenced in other config lists via `query:{name}`:
-
-```yaml
-# In a menu
-- title: Family Photos
-  list:
-    contentId: query:family-photos-2025
-```
-
-See content-sources.md for the full query driver specification.
+A query may also hold `items:`, a list of such entries, of `query: <name>` references and of title cards. An entry's
+`days:` keeps it to those days. The photo options, title cards and background music are in
+[Content slideshows](content-slideshows.md). A person may keep queries of their own in `data/users/<name>/config/queries/`;
+the household's query wins when both have the name.
 
 ---
 
-## Household Overrides
-
-Household-level configuration can override system defaults:
-
-| Override | Location | Purpose |
-|----------|----------|---------|
-| Additional source instances | household integrations config | Add household-specific sources |
-| Household aliases | household content config | Shorthand names for this household |
-| Watch state classifiers | household content config | Custom watched/unwatched thresholds |
-| Default shader | household display config | Visual preferences |
-
-### Companion views
+## Companion views
 
 When [two screens share a room](../core/screen-framework.md#two-screens-in-one-room), the household's media app config says for
 what the second one shows something, by the library of what is playing on the first. Without this block it is off.
@@ -732,7 +378,7 @@ The notes played drift away from the keyboard on a log scale, so older playing d
 screen. `piano.history_minutes` is how far back it goes: 5 when absent, 60 at most. Pausing keeps the notes.
 The view pans and zooms to the part of the keyboard in use, and after ten seconds without a note shows all of them again.
 
-### Reusable list values and projections
+## Reusable list values and projections
 
 The content catalog exposes `server/list-codec.mjs` for the existing list normalization, serialization, cascade and action extraction rules. It preserves the legacy persistence format; runtime action decorations are projection values and are not list settings. `server/list-menu-projector.mjs` projects a canonical list into an internal `{id, title, image, items}` envelope containing content `Item` entities. Its `sourceId` identifies the caller's list; authored order follows sections and items. An optional `artworkForUid(uid)` callback supplies artwork for items without explicit images, and an optional `resourcePresenter(resource)` presents resolved thumbnail resources. The optional action decorator receives isolated `{item, resolved}` values and returns an item with runtime actions, or returns nothing to retain the original projection.
 

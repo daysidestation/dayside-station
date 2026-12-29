@@ -49,10 +49,10 @@ only with the first confirmed playing observation.
 Sessions are announced on both `arcade-session:<deviceId>` and the house-wide
 `arcade-game-sessions` topic as `arcade.session.started`, `arcade.session.progress` and
 `arcade.session.ended` — one definition, `ARCADE_SESSION_EVENTS` in
-`shared/contracts/media/topics.mjs`. Both clocks still accept the pre-rename
+`shared/contracts/media/topics.mjs`. Both clocks also accept the older
 `play.session.*` names, and each logs an `unknown-event` warning for anything
-else on its topic: the 2026-09-19 rename left both clocks filtering on the old
-names, and for a week no timer rendered anywhere. Both topics replay the current open session(s) when a
+else on its topic, because a clock that filters on a wrong name shows no timer
+and gives no other sign. Both topics replay the current open session(s) when a
 client subscribes, so a page mounting during a pause does not wait for another
 heartbeat to learn what is open.
 
@@ -389,3 +389,4 @@ clock and the player's name always survive.
 
 `GET /api/v1/arcade-game-sessions/placement` returns the whole table, `?system=` one of
 them, so what the surface was told can be checked without reading the
+configuration file.

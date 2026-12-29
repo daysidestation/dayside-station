@@ -4,10 +4,10 @@ Three abstraction layers that convert raw BlazePose keypoints into meaningful bo
 
 ## Related code:
 
-- frontend/src/modules/Fitness/lib/pose/poseSemantics.js
-- frontend/src/modules/Fitness/lib/pose/poseActions.js
-- frontend/src/modules/Fitness/lib/pose/exercisePatterns.js
-- frontend/src/modules/Fitness/domain/pose/SemanticMoveDetector.js
+- __app_modules/wellness/fitness/browser/lib/pose/poseSemantics.js
+- __app_modules/wellness/fitness/browser/lib/pose/poseActions.js
+- __app_modules/wellness/fitness/browser/lib/pose/exercisePatterns.js
+- __app_modules/wellness/fitness/browser/domain/pose/SemanticMoveDetector.js
 - __app_modules/wellness/fitness/browser/domain/pose/PoseDetectorService.js (upstream; backend, threads and model switching are in `pose-detector-runtime.md`)
 - __app_modules/wellness/fitness/browser/context/PoseContext.jsx (upstream)
 
@@ -45,11 +45,11 @@ Raw Keypoints (33 x [x, y, z, score])   <- PoseDetectorService (BlazePose)
 +------------------------------+
 |  SemanticMoveDetector        |  SemanticMoveDetector.js
 |  Bridge to MoveDetectorBase  |  Emits rep_counted / state_change events
-|  Registered via PoseContext  |  into existing move detector dispatch
+|  Can register in PoseContext |  into existing move detector dispatch
 +-------------+----------------+
               |
               v
-        Consumers (GovernanceEngine, UI overlay)
+        PoseContext move events (no app screen registers a detector yet)
 ```
 
 ---
@@ -62,7 +62,7 @@ Transforms 33 BlazePose keypoints into 12 discrete body-relative states. All pos
 
 Keypoints with confidence score < 0.3 produce `null` for affected properties.
 
-### Joint Classifiers (12 total)
+### Joint Classifiers (10 total)
 
 | Property | Classification Method | LOW | MID | HIGH |
 |----------|----------------------|-----|-----|------|
@@ -79,15 +79,6 @@ Keypoints with confidence score < 0.3 produce `null` for affected properties.
 | `torso` | Angle from vertical (shoulder midpoint vs hip midpoint) | `UPRIGHT` (<30), `LEANING` (30-60), `PRONE` (>60) |
 | `stance` | Ankle spread / hip width ratio | `NARROW` (<0.8), `HIP` (0.8-1.3), `WIDE` (>1.3) |
 
-### Removed Properties
-
-The following properties from the previous version are no longer in Layer 1:
-
-- `leftFoot` / `rightFoot` -- replaced by hip and stance classifiers
-- `handsUp` -- replaced by `armsOverhead` in Layer 1.5
-- `bodyUpright` / `bodyProne` -- replaced by `torso` tri-state + `upright`/`prone` combos in Layer 1.5
-- `squatPosition` / `lungePosition` -- replaced by `squatting`/`lunging` in Layer 1.5 with richer conditions
-- `armsExtended` -- moved to Layer 1.5 combo (derived from both elbows)
 
 ---
 
@@ -310,6 +301,8 @@ poseContext.registerMoveDetector(detector);
 
 ## Exercise Definitions
 
+**File:** `__app_modules/wellness/fitness/browser/lib/pose/exercisePatterns.js`
+
 All patterns are expressed in terms of SemanticPosition properties -- the shared vocabulary from Layers 1 and 1.5.
 
 ### Jumping Jack (cyclic)
@@ -357,7 +350,7 @@ const LUNGE = {
 ### Push-up (cyclic)
 
 ```js
-const PUSHUP = {
+const PUSH_UP = {
   id: 'push-up',
   name: 'Push-up',
   phases: [
@@ -385,9 +378,10 @@ const PLANK = {
 const BURPEE = {
   id: 'burpee',
   name: 'Burpee',
+  maxHistory: 90,
   detect: (position, history, timestamp) => {
-    // Multi-phase sequence: standing -> squat -> prone -> squat -> standing
-    // Requires custom logic due to non-repeating phase order
+    // Sequence: upright -> squat -> prone -> squat -> jump with arms overhead
+    // Starts over after 8 s without finishing
   },
 };
 ```
@@ -406,23 +400,6 @@ All match criteria use Layer 1 joint states (tri-state strings) and Layer 1.5 co
 
 ---
 
-## GovernanceEngine Integration
+## Not Connected to Governance
 
-The semantic pipeline integrates with GovernanceEngine as a challenge type alongside heart rate zones and vibration challenges. The interface is simple — GovernanceEngine asks "are you doing this exercise?" and the detector answers yes/no with duration and reps.
-
-### Challenge Types
-
-| Challenge | Completion Criteria | Example |
-|-----------|-------------------|---------|
-| Rep-based | `result.repCount >= target` | "Do 15 jumping jacks" |
-| Time-based | `result.activityDurationMs >= targetMs` | "60 seconds of jumping jacks" |
-| Hold-based | `result.holdDurationMs >= targetMs` | "Hold plank for 30 seconds" |
-
-### Lifecycle
-
-1. Challenge activates → register a `SemanticMoveDetector` for the target exercise
-2. Each frame → detector returns `{ active, repCount, activityDurationMs }` (cyclic) or `{ holding, holdDurationMs }` (sustain)
-3. GovernanceEngine evaluates completion criteria
-4. Challenge ends → unregister the detector
-
-See `governance-engine.md` for the existing challenge system.
+`GovernanceEngine` has no pose challenge, and nothing in the app registers a `SemanticMoveDetector`. The detectors already return what such a challenge would need: `repCount` ("15 jumping jacks"), `activityDurationMs` ("60 seconds of jumping jacks") and `holdDurationMs` ("hold a plank for 30 seconds"). See [Governance Engine](./governance-engine.md) for the challenges that exist.

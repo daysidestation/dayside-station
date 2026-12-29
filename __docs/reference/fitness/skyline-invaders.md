@@ -10,7 +10,7 @@ Code: engine and rules in `__app_modules/wellness/fitness/browser/lib/skylineInv
 - A round passes when the defender has at least `pass.kills` kills and at least `pass.base_hp_min` percent of the skyline left at the end. Every World 1 level asks for kills only (`base_hp_min: 0`); the skyline decides the stars. Passing a level opens the next one in world order.
 - Stars: 1 = pass, 2 = skyline at 75% or more, 3 = no damage. A pass pays 10 / 20 / 30 rings.
 - Phases: `loading → lobby → ready → countdown → playing ↔ paused → result`. The setup (choose your controls, then the test sweep) covers the lobby or a paused round without changing the phase, as the Sound sheet does. The touch Pause key, gamepad Start, gamepad B and Escape pause the clock. A paused Fitness session or a hidden tab pauses it too. Escape or B during the 3-2-1 goes back to the wave list.
-- **No gamepad play** (since 2026-11-20: children were playing rounds on the gamepad instead of exercising). In a round the game reads a gamepad only to stop: Start and B pause, Select leaves. Nothing on it fires, bombs or aims, and there is no Gamepad method. The game keys (Space/F fuel, B bomb, the arrows aim) play only in a dev build (`gameKeysAllowed()` in `SkylineInvaders.jsx`, `import.meta.env.DEV`), never in the kiosk, because the garage's Bluetooth remotes and keyboards send keys too. Each ignored press logs `skyline_invaders.input.ignored` (sampled). Menus keep the gamepad and the keys: they only navigate, and nothing in a menu advances a round. See "Inputs a round ignores".
+- **No gamepad play.** A round played on the gamepad is a round without exercise. In a round the game reads a gamepad only to stop: Start and B pause, Select leaves. Nothing on it fires, bombs or aims, and there is no Gamepad method. The game keys (Space/F fuel, B bomb, the arrows aim) play only in a dev build (`gameKeysAllowed()` in `SkylineInvaders.jsx`, `import.meta.env.DEV`), never in the kiosk, because the garage's Bluetooth remotes and keyboards send keys too. Each ignored press logs `skyline_invaders.input.ignored` (sampled). Menus keep the gamepad and the keys: they only navigate, and nothing in a menu advances a round. See "Inputs a round ignores".
 - The result screen shows each number alone with what the level asked for under it ("Shot down 25, needed 12"), green when met and red when short. A new round is not offered until the record is saved.
 - The HUD shows skyline, kills against the target (`7 / 12`, then `25 ✓` once the target is reached), time left, score, the kill streak, the weapon ladder with its power meter and fuel gauge, the controls in use, and the boost meter.
 
@@ -65,13 +65,13 @@ Sign conventions, for anyone reading traces:
 
 ### Setup: choose your controls, then test them
 
-**Why.** On 2026-11-13 a defender played a round that ignored his gestures. The old controls intro walked a card per gesture and took a mat **step** as Next and a **stomp** as "Use these". Standing on the mat, his weight shifts turned five cards in under twenty seconds, and a stomp 0.48 s into the sixth card chose **Slide** (`drag`), which he never tried. He then steered like a wheel: under Slide, hands in front are inside the dead zone, so the cannon sat in the right edge lane for half a minute, and the pause screen had no way to change the gesture. The setup replaces that intro.
+**Why.** A method nobody tested can leave a defender in a round that ignores their gestures. So each method must pass a test before the first round, the mat chooses nothing during the setup, and the method can be changed from the pause screen.
 
 **When.** Start on the wave list goes through the setup until the defender's method has **passed its test in this visit** (`verified`, per defender, kept while the game is mounted). After that Start is the Ready screen. The setup also opens from the **Controls** key on the wave list (position 5; up on the keys), from **Controls** on the pause screen (position 4; up), and from the aim help key in a round. With the camera denied or failed there is nothing to choose: Start goes straight to the countdown on auto aim, and Controls is not drawn.
 
 **The mat does nothing in the setup** except as the sweep's fire step. The defender is standing on it, and a weight shift must never choose for them.
 
-**1. Choose your controls** (the `method` screen of `InvadersMenus.jsx`). Eight tiles: the eight gestures, each with its stick-figure demo (`GestureDemo.jsx`) and name. There is no Gamepad tile (removed 2026-11-20). The defender's own method is ringed and says "Yours". Tap a tile to choose it. The keys and the gamepad move a cursor (left/right) and choose it (accept); the cursor is drawn only once a key or the gamepad is driving, since under touch a lit tile reads as already chosen, and when the screen was opened by touch the first accept only shows the cursor (the foot pad is an accept key: it must not choose a tile nobody saw). Back returns to the wave list, or to the pause screen when it was opened from a round. With the camera off every tile is disabled and the window says so ("The camera is off."); while the camera is starting it says that.
+**1. Choose your controls** (the `method` screen of `InvadersMenus.jsx`). Eight tiles: the eight gestures, each with its stick-figure demo (`GestureDemo.jsx`) and name. There is no Gamepad tile. The defender's own method is ringed and says "Yours". Tap a tile to choose it. The keys and the gamepad move a cursor (left/right) and choose it (accept); the cursor is drawn only once a key or the gamepad is driving, since under touch a lit tile reads as already chosen, and when the screen was opened by touch the first accept only shows the cursor (the foot pad is an accept key: it must not choose a tile nobody saw). Back returns to the wave list, or to the pause screen when it was opened from a round. With the camera off every tile is disabled and the window says so ("The camera is off."); while the camera is starting it says that.
 
 **2. The test sweep** (the `sweep` screen; `lib/skylineInvaders/setupTest.js`, driven by `widgets/SkylineInvaders/useInvadersSetup.js`). The window sits at the top of the screen with the method's demo and its one line of how; under it the real cannon follows the defender with that method, starting from the middle, and two targets mark the left and right edge lanes. Three steps, in order, each ticked only when it is **detected**:
 
@@ -110,7 +110,7 @@ The cannon's lane is lit from the street to the top of the sky, and the threat t
 
 ### Inputs a round ignores
 
-The round is played with the body: the pose aims, the mat fuels and bombs, a partner's cadence boosts. Since 2026-11-20 nothing else plays, because children were playing rounds on a gamepad instead of exercising.
+The round is played with the body: the pose aims, the mat fuels and bombs, a partner's cadence boosts. Nothing else plays.
 
 | Input | In a round | In a dev build | Where |
 |---|---|---|---|
@@ -172,15 +172,15 @@ Start is the Start key or a stomp on the defender's mat (`pressure-mat:stomp`; a
 
 **Type.** The whole game, Glider's shared menu windows included, is set in **Press Start 2P** (SIL OFL, `frontend/public/fonts/arcade/`, licence beside it; declared in `SkylineMenus.scss`), the 8-bit face. Nothing is smaller than 22 px on the garage display; titles are a size down from Glider's, since every glyph is a full em wide.
 
-**Fitting the window.** The menus are sized in shares of the screen width: the skyline kit's `sgvw(n)` (`SkylineGlider/_skyline-kit.scss`) is `n × var(--sg-vw, 1vw)`, and Invaders sets `--sg-vw: min(1vw, 16vh / 9)` on its root. The garage display is 16:9, so there it is plain `vw`. A wider, shorter window, such as a laptop browser at 1920 × 934, sizes everything to the 16:9 screen that fits its height. Before this, the wave list's frame and its Controls and Exit keys ran off the top and bottom of such a window. Glider leaves `--sg-vw` unset and is unchanged. Write any new menu length as `sgvw(n)`, not `vw`. Check a change with the shell render script at `1381x777` (the garage) and at a short window, `VIEWPORTS=1381x777,1920x934,1440x760`.
+**Fitting the window.** The menus are sized in shares of the screen width: the skyline kit's `sgvw(n)` (`SkylineGlider/_skyline-kit.scss`) is `n × var(--sg-vw, 1vw)`, and Invaders sets `--sg-vw: min(1vw, 16vh / 9)` on its root. The garage display is 16:9, so there it is plain `vw`. A wider, shorter window, such as a laptop browser at 1920 × 934, sizes everything to the 16:9 screen that fits its height. Glider leaves `--sg-vw` unset and is unchanged. Write any new menu length as `sgvw(n)`, not `vw`. Check a change with the shell render script at `1381x777` (the garage) and at a short window, `VIEWPORTS=1381x777,1920x934,1440x760`.
 
-**A fresh Exit ignores a tap.** For 450 ms (`FRESH_EXIT_MS`) after the touch keys change screen, a tap on the Exit key does nothing and logs `skyline_invaders.control.ignored` (`position`, `screen`, `sinceMs`, `reason: fresh-exit`). On 2026-11-13 one tap on Start was followed 6 ms later by Exit on the controls screen that Start opened, and the game closed. A child's double-tap on the garage screen does the same. Escape, gamepad and the round's own Exit key are not delayed.
+**A fresh Exit ignores a tap.** For 450 ms (`FRESH_EXIT_MS`) after the touch keys change screen, a tap on the Exit key does nothing and logs `skyline_invaders.control.ignored` (`position`, `screen`, `sinceMs`, `reason: fresh-exit`). Without the delay, one tap on Start can also land on Exit of the screen that Start opens, and a child's double-tap does the same. Escape, gamepad and the round's own Exit key are not delayed.
 
 ### Sound
 
-Invaders plays at its **own** volume (`useGameVolume('skyline-invaders')`, the track `fitness-game-skyline-invaders/global/game` in the fitness volume store), never the video level and never full gain. The stored value is the output gain itself (curve applied once); an unset track plays at level 60 (0.158). Every voice -- cue files, the music loop, synth tones -- ends on the one output gain of the shared Skyline audio engine, 0 when muted. See `nav/gameVolumeModel.js`.
+Invaders plays at the level of the **Games** channel in the screen's [audio mix](../audio-mix.md), times the game's own trim (`game:skyline-invaders`), through `useGameVolume('skyline-invaders')` (`nav/useGameVolume.js`). The channel is shared by every game on the screen, and it is never the video level. Before the mix has loaded the level reads 60. Every voice -- cue files, the music loop, synth tones -- ends on the one output gain of the shared Skyline audio engine, 0 when muted.
 
-The **Sound sheet** (the `sound` screen of `InvadersMenus.jsx`, its body the shared `SkylineGlider/GameSoundSheet.jsx`) shows the level, the house touch volume strip (11 keys, 0 = off, no slider), Mute and a Back key. It opens from:
+The **Sound sheet** (the `sound` screen of `InvadersMenus.jsx`, its body the shared `SkylineGlider/GameSoundSheet.jsx`) shows the level, the house touch volume strip (11 keys, 0 = off, no slider), Mute, a Mixer button and a Back key. It opens from:
 
 - **Touch:** the "more" button (three dots, a solid 64 × 56 px key) in the bottom-right corner of the Who, Pick the defender, wave list, lock, pause and result screens, on the street and clear of every window and the round HUD; in a round, Pause first, then Sound.
 - **Keys, foot pad, gamepad:** Sound on the pause screen; left and right step the level. In the sheet Back has the focus, so a stray foot-pad press only closes it; Escape or B goes back.
@@ -242,7 +242,7 @@ waves:
 
 The level is played on each of `reachabilitySeeds` (1, 2, 3) and held to the worst of them: it may ask for `reachabilityHitRate` (0.6) of the bot's kills, and for no more skyline than the bot kept, less `reachabilityBaseHpMargin` (15). A level that fails is rejected in the browser, logged as `skyline_invaders.level.invalid` with the reason, and left out of the lobby. The server catalog checks structure only.
 
-The first release's bot never missed, which is how level 1 shipped asking for 18 kills and 40% skyline on full-speed meteors in every lane: about 87% of everything intercepted. `levels.test.js` keeps that level as a case the validator must reject.
+The bot must miss sometimes: a perfect bot passes levels a child cannot. `levels.test.js` keeps one such level (18 kills and 40% skyline, about 87% of everything intercepted) as a case the validator must reject.
 
 `seedLevels.test.js` also plays each seed level on twelve seeds, keeps `pass.kills` at or under 80% of what is reachable and at or under half of what spawns, and requires `base_hp_min: 0` across World 1.
 
@@ -281,7 +281,7 @@ Level files and `world.yml` are read on every request, so an edit shows on the n
 
 Sound slots: `laser`, `missile` (bomb ready), `hit`, `target`, `explosion`, `crash` (the bomb's rumble), `hurt`, `deny`, `boost`, `finish`, `music` (the loop). A missing, empty or undecodable file falls back to the synthesized tone, so the folder ships with empty placeholders. Audio is the Skyline Glider audio engine, at the game's own volume (see Sound).
 
-A run record carries `run` (`id`, `level_id`, `started_at`, `ended_at`, `status`, `duration_s`, `score`, `kills`, `stars`, `base_hp`, `shots_fired`, `hits`, `best_combo`, `bombs`, `boosts_used`, `steps`, `firing_s`, `weapon_peak`, `reward_rings`, optional `fitness_session_id`, `mat_equipment_id`, `partner_id`, `gesture`), `rider.user_id`, and an embedded `gaming-result/v1` block, where a failed round is a completed session with a `loss` outcome. Records saved before this release have `nukes` and no `bombs`, `steps`, `firing_s`, `weapon_peak` or `gesture`.
+A run record carries `run` (`id`, `level_id`, `started_at`, `ended_at`, `status`, `duration_s`, `score`, `kills`, `stars`, `base_hp`, `shots_fired`, `hits`, `best_combo`, `bombs`, `boosts_used`, `steps`, `firing_s`, `weapon_peak`, `reward_rings`, optional `fitness_session_id`, `mat_equipment_id`, `partner_id`, `gesture`), `rider.user_id`, and an embedded `gaming-result/v1` block, where a failed round is a completed session with a `loss` outcome. Older records have `nukes` and no `bombs`, `steps`, `firing_s`, `weapon_peak` or `gesture`.
 
 ## API
 
@@ -628,14 +628,14 @@ Threats, the cannon and buildings are original 11 × 8 pixel grids in `lib/skyli
 
 **Gestures are ignored in a round.** Look for `skyline_invaders.setup.step` with `result: timeout` (the method did not work in the sweep) and `skyline_invaders.round.aim_help` (`stuck`: in view, cannon not moving; `lost`: out of view). `level.start` names the `gesture` and `aimMode`; `aimMode: manual` with a gesture method means the camera never saw the defender.
 
-**The volume did not stay.** The level lives in the kiosk browser's `localStorage` (the fitness volume store, key `volume:fitness:fitness-game-skyline-invaders:global:game`), so it is per screen, not per person, and a cleared Firefox profile starts again at 60. `skyline_invaders.audio.volume` on mount says what was read (`isDefault: false` = a stored level). Checked 2026-11-13 on the garage display: set to 70 at 23:10 UTC, read 70 after four later page loads; set to 20 at 06:42, read 20 on the next mount.
+**The volume did not stay.** The level is the Games channel of the screen's audio mix, so it is per screen, not per person, and every game on that screen moves it. `skyline_invaders.audio.volume` on mount says what was read (`isDefault: false` = the mix has a level). See [Audio mix](../audio-mix.md).
 
 **The boost meter is missing.** No partner: no connected bike with a rider other than the defender (`skyline_invaders.boost.partner` logs when one is found).
 
 **A round did not save.** The result screen holds on "Retry save" and logs `round.save_error`. A 409 means a different record already has that run id.
 
-## Not verified live
+## What the tests do not cover
 
-The game is covered by unit and widget tests and by backend-free screenshots of the shell (`tests/manual-harnesses/shoot-skyline-invaders*.mjs`, which stub the audio and mute the browser). Nothing in this release has been played on the garage display. The first live check after a deploy: the wave list shows the four waves, Start opens Choose your controls, the test sweep ticks left, right and a stomp only when each is done (and says Not detected for a method that does not follow), Ready passes when they stand in view, the round's Exit key leaves, Controls on the pause screen changes the method, a step starts the stream, a stomp drops a ready bomb, Exit returns to the Fitness menu, `pose.trace` and `shot.trace` batches arrive in the log store, and a finished round appears under `fitness/log/skyline-invaders/`.
+The game is covered by unit and widget tests and by backend-free screenshots of the shell (`tests/manual-harnesses/shoot-skyline-invaders*.mjs`, which stub the audio and mute the browser). Only a round on the garage display checks the camera, the mat and the log store together. After a change to the setup or the traces, check there that the sweep ticks left, right and a stomp only when each is done, that a step starts the stream, that a stomp drops a ready bomb, that `pose.trace` and `shot.trace` batches arrive in the log store, and that a finished round appears under `fitness/log/skyline-invaders/`.
 
 Open questions that only the garage can answer: the sign of `twist`, whether `keypoints3D` wrist depth is steady enough for `sprinkler`, whether the mat classifies a deliberate stomp reliably enough to be the "pick" and "bomb" input, and whether a 60 KB trace event every 20 s is within what the log store accepts per line.

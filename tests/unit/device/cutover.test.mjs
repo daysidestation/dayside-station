@@ -29,13 +29,13 @@ it('rejects live references to retired roots and source aliases', () => {
     '*.mjs', '*.js', '*.jsx', '*.ts', '*.tsx', '*.py', '*.sh', '*.gradle', '*.kt', '*.java', '*.cpp', '*.h',
     '*.json', '*.yml', '*.yaml', '*.md', '.gitignore', '*Dockerfile*',
     ':(exclude)__docs/superpowers/**', ':(exclude)__docs/reference/core/device-targets.yml',
-    ':(exclude)__docs/reference/integrations/barcode-scanner.md', ':(exclude)tests/unit/device/inventory.test.mjs',
+    ':(exclude)tests/unit/device/inventory.test.mjs',
     ':(exclude)tests/unit/tooling/auditPublicTree.test.mjs', ':(exclude)scripts/access/api-contract-baseline',
   ], { encoding: 'utf8' })
-  // Two historical references describe the retired USB scanner.
+  // One historical reference describes the retired USB scanner.
   expect([0, 1]).toContain(result.status)
   expect(result.stdout.split('\n').filter(Boolean).filter(line =>
-    !/^(__docs\/reference\/barcode-scanning\/README.md|__platforms\/esp32\/targets\/content-barcode-relay\/DEV-STATUS.md):\d+:.*_extensions\/barcode-scanner\b/.test(line)
+    !/^__platforms\/esp32\/targets\/content-barcode-relay\/DEV-STATUS.md:\d+:.*_extensions\/barcode-scanner\b/.test(line)
   )).toEqual([])
 
   const stage = execFileSync('git', ['ls-files', '--stage', '-z'], { encoding: 'utf8', maxBuffer: 16e6 })

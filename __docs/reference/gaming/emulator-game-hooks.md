@@ -136,10 +136,8 @@ only entered ids, with `enteredAt` and the game). After a restart the service's
 `max_seconds` (one already past it exits at once; an id no longer in the
 registry is forgotten, `emulator.effects.resume_unknown`). The exit that follows
 then restores the snapshot taken before the restart, and an enter that follows
-reads `unchanged` instead of snapshotting the effect's own colours as "the room".
-Before this, state lived only in memory: an exit lost to a deploy left the strips
-red, and the next enter captured red as the restore scene, so every later exit
-"restored" red.
+reads `unchanged` instead of snapshotting the effect's own colours as "the room"
+(otherwise every later exit would "restore" the effect).
 
 The browser side (`effectClient`) sends a request the server could not take
 (network error or 5xx) again at 2, 5, 10, 20 and 30 s, as long as it is still
@@ -158,12 +156,13 @@ States are read from the emulator's WASM heap at a WRAM base found once per
 boot:
 
 - **Every game with states boots the patched core** (`emulation/_engine/cores/
-  <core>-<variant>.protected-v1.data`, built by `__app_modules/games/emulator/tools/emulator-checkpoint`).
+  <core>-<variant>.protected-<v1|v2>.data`, built by `__app_modules/games/emulator/tools/emulator-checkpoint`).
   It exports the libretro system RAM pointer (`dayside_memory_data_v1`); no
   writes, no frames, all systems (`emulator.calibration.native`, `source`).
-  - A saved game boots it with checkpoint provenance and save protection on.
+  - A saved game boots the v1 bundle with checkpoint provenance and save protection on.
   - Anonymous "just play" boots it with protection off (`memoryCore` in
-    `loadEmulatorJS`): it plays, resets, and save-states like the stock core.
+    `loadEmulatorJS`; the v2 bundle for `gambatte` and `mgba`, v1 for the
+    Genesis core): it plays, resets, and save-states like the stock core.
     EJS asset databases are off for that boot so a cached stock core of the
     same name cannot stand in. Verified headless on 2026-11-21 for Super Mario
     Land, Pokémon Crystal (title `wMusicID` `0x01`, menu `0x54`) and Sonic
@@ -191,10 +190,10 @@ boot:
   retries every 5 s, six times (`emulator.calibration.retry-scheduled`), instead
   of reporting a failure.
 
-Only Game Boy WRAM (`$C000-$DFFF`) and Genesis 68k RAM are mapped
-(`browser/core/addressMap.js`). HRAM (`$FF80-$FFFE`) is not readable: it is a
-separate array in the core. Reading it needs the protected cores to export
-libretro's memory map (gambatte publishes HRAM there) — a core rebuild.
+Which regions can be read depends on the core that booted. Game Boy HRAM
+(`$FF80-$FFFE`) and GBA IWRAM are separate arrays in the core, found through the
+memory map that only the v2 bundles export (`gambatte` and `mgba`, anonymous play).
+The stock core with the cheat ping gives Game Boy WRAM only.
 
 ## Logs
 
@@ -225,4 +224,4 @@ Per-game research (sources, every address, trigger ideas, gaps) is in `game-memo
 | Wario Land | `gb/roms/WarioLand.yml`: 25 states in save RAM | music, game mode, lives |
 | Mario Kart Super Circuit | `gba/roms/MarioKartSuperCircuit.yml`: 32 states in IWRAM | scene, race phase, coins, retries |
 
-Saved games keep the v1 protected core, which has no memory-map exports, so HRAM and GBA IWRAM states read only in anonymous play (v2 core) until saves are migrated; save-RAM states work on both.
+Saved games boot the v1 protected core, which has no memory-map exports, so HRAM and GBA IWRAM states read only in anonymous play (v2 core); save-RAM states work on both.

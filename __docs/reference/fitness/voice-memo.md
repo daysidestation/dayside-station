@@ -109,14 +109,14 @@ Voice memos are transcribed server-side and stored with the fitness session, all
 ### Component Hierarchy
 
 ```
-FitnessContext (state management)
-├── VoiceMemoPanel (sidebar trigger)
+FitnessContext (memos and overlay state)
+├── FitnessSidebar
 │   └── FitnessVoiceMemo
 │       ├── Record button (●) → opens capture overlay
 │       └── Counter badge (N) → opens list overlay
 │
-└── VoiceMemoOverlayModule (portal to body)
-    └── VoiceMemoOverlay
+└── FitnessApp
+    └── VoiceMemoOverlay (portal to body)
         ├── useVoiceMemoRecorder (hook)
         └── Modes: list | review | redo
 ```
@@ -262,9 +262,7 @@ After recording completes, review mode shows an 8-second countdown. The memo is 
 
 Review offers Keep, Redo and Delete. It has **no Retry Transcription**: a memo
 in review already has its transcript, and re-sending its recording only mints a
-second memo from the same bytes. (Until 2026-12-02 a Retry button sat beside
-Redo with a near-identical arrow; pressed twice for "record again", it turned
-one recording into three memos, two of them Whisper hallucinations.) Retry lives
+second memo from the same bytes. Retry lives
 in redo mode's error row, where transcription actually failed. The recorder also
 drops its stashed copy of the audio once an upload returns a memo, so nothing
 can send a transcribed capture again.
@@ -285,7 +283,7 @@ under its original ref. Logged as `fitness.voice_memo.duplicate_ignored`
 ### Whisper prompt echo
 
 Whisper reads its bias prompt as the transcript that came before the audio and
-sometimes reads it out ("<participant>. Additional terms. YUVI. I think I
+sometimes reads it out ("<participant>. Additional terms. <term>. I think I
 did…"). The fitness profile's `stripPromptEcho` removes a leading run of the
 prompt's own phrases from the raw transcript before cleanup, but only when that
 run contains one of the prompt's scaffold labels ("Additional terms",
@@ -306,7 +304,7 @@ Cancellation belongs to one capture. A fresh `startRecording()` clears the
 previous cancellation, including cancellation after a failed upload whose
 recorder has already stopped. Queued data/stop events from an older recorder
 are ignored after a replacement capture starts. Otherwise closing a failed
-upload silently cancels the next recording when its stop event arrives.
+upload would cancel the next recording when its stop event arrives.
 
 ### Durable capture
 
@@ -396,7 +394,7 @@ Lifecycle events, all keyed by the opaque ref:
 | `fitness.voice_memo.worker.tick` | Per-sweep counters |
 
 `fitness.voice_memo.artifact.capture_failed` is the one event that means a
-recording is genuinely at risk: the store could not write, so the request falls
+recording is at risk: the store could not write, so the request falls
 back to transcribing from memory and nothing survives a provider failure.
 
 ### Portal Rendering
@@ -475,12 +473,19 @@ retry budget. This is the recovery path for the classes the worker will not
 schedule on its own — a replaced API key, restored credit. `404` for an unknown
 ref, `409` while an attempt already holds the lease, `502` if it fails again.
 
+### POST /api/v1/fitness/voice_memo/review
+
+Records a review decision. Body: `sessionId`, `ref`, `action` (`keep`, `replace`
+or `delete`), and `nextRef`, the replacing recording, only with `replace`. `400`
+for a malformed body, `404` when a recording is unknown or belongs to another
+session, `409` when there is no transcript to keep.
+
 ## Keyboard Shortcuts
 
 | Key | Context | Action |
 |-----|---------|--------|
 | `Escape` | Any mode | Close overlay, discard if recording |
-| `Space` | Recording | Stop recording |
+| `Space` or `Enter` | Recording | Stop recording |
 
 ## Related Documentation
 

@@ -3,7 +3,7 @@
 
 #define WIFI_SSID                "YOUR_SSID"
 #define WIFI_PASSWORD            "YOUR_WIFI_PASSWORD"
-#define WS_HOST                  "daylightlocal.kckern.net"
+#define WS_HOST                  "dayside.example.net"
 #define WS_PORT                  3111
 #define WS_PATH                  "/ws"
 

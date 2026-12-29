@@ -129,11 +129,10 @@ redemption token. The parent checks it before paying cash. See
 
 ## Shipped settings and previews
 
-The revision 18 reference configuration has 13 contests, 10 goals, a one-week
+The built-in defaults have 13 contests, 10 goals, a one-week
 cooldown, unlimited wins and no second-competitor requirement. Nine active
 contests, a cap of two, a Pearl for five certifications and freezing terms on
-Monday are optional proposals. Each requires explicit approval. Existing
-cash prices, printer settings and Silver rates stay in force until changed.
+Monday are optional and off until the household sets them.
 
 Admin can inspect `GET /api/v1/admin/economy/weekly-draw?week=2026-12-28`
 and `GET /api/v1/admin/economy/settlement/preview?week=2026-12-28`. The draw

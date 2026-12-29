@@ -4,17 +4,15 @@
 > foreground framing, CRC rules, result queue, acknowledgements, and write-last
 > commit behavior remain infrastructure for SchoolCalc Adaptive Study v1. The
 > canonical product contract is
-> [`../../ti86-app/docs/schoolcalc-v1-requirements.md`](../ti86-app/schoolcalc-v1-requirements.md).
-> Its `DSENTRY`/`SCE1`, `DSSTUDY`/`SCSP`, `DSSTDNEW`, and compact adaptive-result
-> additions supersede the learner-facing `DSCODE`/Catalog/profile route here.
-> Existing record tables describe the implemented v0 transport baseline until
-> the adaptive codecs are added; they must not be read as the default v1
-> installation manifest.
+> [`schoolcalc-v1-requirements.md`](../ti86-app/schoolcalc-v1-requirements.md).
+> Its `DSENTRY`/`SCE1`, `DSSTUDY`/`SCSP` and `DSSTDNEW` records are implemented
+> in the backend codec, the relay firmware and the TI-86 client. They replace the
+> learner-facing `DSCODE`/Catalog/profile route here, which stays in source but
+> is not in the default v1 installation.
 
 Status: backend, Silent Link transaction, calculator commit, awareness model,
 foreground codec/adapters, TI-86 client, and calculator-initiated listener
 implemented; exact-Z80 and physical cable transaction still require proof.
-Updated 2026-08-02.
 
 This document is the concrete boundary shared by the SchoolCalc application,
 calculator-family codec, ESP relay, and TI-86 shell. The relay transports
@@ -70,7 +68,7 @@ foreground timing. The relay must transport the record byte-for-byte and must
 not substitute its own uptime, NTP clock, or HTTP time. The backend assigns a
 separate `receivedAt` to every import observation. Exact device-local order is
 the 24-bit result sequence. See
-[`../../ti86-app/docs/time-model.md`](../ti86-app/time-model.md).
+[`time-model.md`](../ti86-app/time-model.md).
 
 ## Calculator variables
 
@@ -91,6 +89,9 @@ content is data, never executable assembly.
 | `DSTREQ` | `SCTQ` | calculator → server | one durable learner-scoped interaction request retained for exact retry |
 | `DSTURN` | `SCTR` | client-private | last validated interaction response/current tutor turn |
 | `DSTNEW` | `SCTR` | server → calculator | staged interaction response awaiting exact request-bound promotion |
+| `DSENTRY` | `SCE1` | calculator → server | six-digit study code waiting to be resolved, at most 64 bytes |
+| `DSSTUDY` | `SCSP` | client-private | committed device-bound study prescription |
+| `DSSTDNEW` | `SCSP` | server → calculator | staged study prescription, at most 512 bytes |
 | `DPxxxxxx` | `SCP1` | server → calculator | immutable compiled lesson artifact |
 | `DSQ` | `SCQ1` | calculator → server | exact ordered `SCR1` result/progress records |
 | `DSLOCAL0` | `SCL1` | client-private | alternating continuation-state slot 0 |
@@ -101,7 +102,7 @@ content is data, never executable assembly.
 | `DSINST0/1` | `SCM1` | shell-private | alternating committed install snapshots |
 | `DSCATNEW` | `SCC1` | relay → calculator | staged Catalog replacement |
 | `DSACKNEW` | `SCA1` | relay → calculator | staged acknowledgements |
-| `DSSYNC` | `SCM1` | relay → calculator | final commit manifest and transaction marker |
+| `DSSYNC` | `SCM1` or `SCSA` | relay → calculator | final commit manifest and transaction marker; `SCSA` commits a resolved study |
 
 For an artifact ID `sc:ti86:KKKKKKKKKK`, its v0 variable name is exactly
 `DPKKKKKK`. The ten key characters and the six locator characters use uppercase
@@ -205,7 +206,7 @@ The foreground listener distinguishes `safety_disabled`, `disabled`,
 connection evidence separately exposes `unknown_idle`, `line_activity_only`,
 `negotiating`, or `verified_session`. It never infers `connected` from line
 levels. The normative state/safety contract is
-[`../../ti86-app/docs/transport-awareness.md`](../ti86-app/transport-awareness.md).
+[`transport-awareness.md`](../ti86-app/transport-awareness.md).
 
 ## Identity and a shared relay
 
@@ -353,7 +354,7 @@ The implemented attached transaction is:
 1. Read and envelope-check required `DSID`.
 2. Resolve it through `/devices/identify`.
 3. Read and envelope-check required `DSINFO`.
-4. Read optional `DSINST`, `DSQ`, `DSREQ`, and `DSTREQ`; reject malformed or oversized
+4. Read optional `DSINST`, `DSQ`, `DSREQ`, `DSTREQ`, and `DSENTRY`; reject malformed or oversized
    records before networking.
 5. POST one combined sync request.
 6. Validate returned `SCA1`, `SCM1`, and any request-correlated `SCTR` record.
@@ -367,6 +368,11 @@ The implemented attached transaction is:
 12. Write `DSSYNC` **last**.
 13. Return `awaiting_calculator_commit`; the next observation proves the
     calculator's installed set.
+
+When the backend resolves a `DSENTRY`, that study is its own transaction and
+replaces steps 7–12: write its `DPxxxxxx` artifact if one is included, then
+`DSSTDNEW`, then `DSSYNC` (`SCSA`, at most 256 bytes) last. The shell clears
+`DSENTRY` only after it validates the same device, request and code.
 
 Silent-link variable writes replace duplicate names. Transaction safety
 therefore cannot depend on “write the new value and hope.” The server requires
@@ -443,7 +449,7 @@ correlation namespace. The full schema and diagnostic procedures are in
 
 ## Current bounded relay resources
 
-At boot the firmware reserves one 45,088-byte workspace and reuses it for all
+At boot the firmware reserves one 45,920-byte workspace and reuses it for all
 syncs: 512-byte identity; 4 KiB device info; 6 KiB installed state; 6 KiB result
 queue; 2 KiB delivery request; 512-byte interaction request; 512-byte learner
 roster; 4 KiB progress projection; 2 KiB interaction response; 544-byte

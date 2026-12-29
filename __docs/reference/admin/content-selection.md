@@ -22,7 +22,7 @@ Duplicating a list item gives the copy a distinct “(copy)” label while prese
 
 The item editor's **Section** choice saves the selected destination. When a move succeeds but its field update fails, retrying resolves the item by its stable UID in the refreshed list. Cross-section edits without a stable UID are blocked to prevent writes to the wrong positional row.
 
-The list editor checks whether the selected item supports its row’s action. Rows looking up the same item share pending capability and alternate reads. A confirmed mismatch can suggest another ID for the same content. A failed capability read leaves the row quiet, and a failed alternate read leaves the confirmed mismatch without a suggestion. Changing the row’s item or action retires an obsolete suggestion.
+The list editor checks whether the selected item supports its row’s action. Rows looking up the same item share pending capability and alternate reads. A confirmed mismatch can suggest another ID for the same content. A failed capability read shows nothing on the row, and a failed alternate read leaves the confirmed mismatch without a suggestion. Changing the row’s item or action retires an obsolete suggestion.
 
 ## Content ID Format
 
@@ -36,49 +36,20 @@ All content references follow `source:localId`:
 | `youtube` | `youtube:dQw4w9WgXcQ` | YouTube video by ID |
 | `query` | `query:dailynews` | Reference to saved query (see Mode 4) |
 
-### Resolution Cascade
+### How an id resolves
 
-The system resolves IDs through a fallback cascade. Multiple formats can resolve to the same item:
+`ContentIdResolver` (`__capabilities/content-catalog/server/application/ContentIdResolver.mjs`) tries these in order and takes the first that answers:
 
-```
-Input ID
-    │
-    ├── Contains ".query:" ? ──────────► Query Path (ContentQueryService)
-    │
-    └── Explicit/Heuristic ───► Parse source:localId
-                                        │
-                                        ├── Known source? ──► Adapter lookup
-                                        │
-                                        ├── Known alias? ───► Expand, retry
-                                        │
-                                        └── No colon? ──────► Heuristic detection
-                                                              (digits→plex, path→filesystem)
-```
+1. The prefix is a registered source: `plex:12345`.
+2. A source registered the prefix: the adapter's own prefixes, some with a path added.
+3. The prefix is a system alias: `hymn:166` becomes `singalong:hymn/166`.
+4. No colon: the name of a menu, program or watchlist (any letter case), else a `media` path.
+5. The prefix is a household alias: `music:` becomes the id it names.
+6. Nothing after the colon: the prefix is read as a bare list name (`fhe:`).
 
-**Example:** These all resolve to the same Plex item:
-- `plex:12345` — Explicit source
-- `media:12345` — Alias expands to plex
-- `12345` — Heuristic: digits → plex
+Aliases are household configuration, in `household/media/content-prefixes.yml`.
 
-**Alias mappings:**
-
-| Alias | Resolves To |
-|-------|-------------|
-| `media:` | `filesystem` (or `plex` for numeric IDs) |
-| `file:` | `filesystem` |
-| `local:` | `folder` |
-| `gallery:` | `immich` |
-| `hymn:` | `singing:hymn/` |
-| `scripture:` | `narrated:scripture/` |
-
-**Heuristic detection:**
-
-| Pattern | Resolved Source |
-|---------|-----------------|
-| Digits only (`12345`) | `plex` |
-| Path-like (`audio/song.mp3`) | `filesystem` |
-
-The resolver is `__capabilities/content-catalog/server/application/ContentQueryService.mjs`.
+The search box reads typed text differently. Text such as `plex:12345` is looked up directly. Other text is also tested against the id patterns each source declares: digits read as a Plex rating key, and a UUID as an Immich asset. A bare number is a Plex id only there; as an item's `input`, write `plex:12345`.
 
 ## Four Modes of Content Selection
 
@@ -130,13 +101,13 @@ Keyword lookup to locate a specific item.
 
 **Cardinality:** 1:1 - Keywords locate one item to select.
 
-**API:** `GET /api/v1/content/query/search?text={keywords}&take=20`
+**API:** `GET /api/v1/content/query/search/stream` sends each source's results as they arrive. `GET /api/v1/content/query/search` is the fallback and answers once.
 
 ---
 
-### Mode 4: Query (Aspirational)
+### Mode 4: Saved query
 
-Define criteria that resolve to multiple items dynamically at runtime.
+Define criteria that resolve to multiple items each time the list loads. Queries work today and are written by hand in YAML. There is no query builder in Admin.
 
 **When to use:**
 - Content should refresh automatically (daily news, recent photos)
@@ -145,7 +116,7 @@ Define criteria that resolve to multiple items dynamically at runtime.
 
 **Cardinality:** 1:n - One query definition yields multiple items.
 
-**Query storage:** `data/household/config/lists/queries/*.yml`
+**Query storage:** `content/lists/queries/{name}.yml` in the data directory for the household, and `users/{username}/config/queries/` for one person
 
 **Example query definition (`dailynews.yml`):**
 ```yaml
@@ -156,8 +127,6 @@ sources:
 ```
 
 **Reference in list item:** `query:dailynews`
-
-**Potential inline syntax:** `immich:beach dad 2025` - semantic search resolved at runtime.
 
 **Distinction from Search:**
 - Search: keyword → find → select one specific ID
@@ -176,20 +145,19 @@ sources:
 
 Mode 1 bypasses the combobox entirely (direct text input).
 
-Mode 4 requires future work - query builder UI or saved query selector.
+Mode 4 has no picker: type the `query:` id.
 
 ---
 
 ## Content Types
 
-The system recognizes these content types for icon display and container detection:
+The system recognizes these content types for container detection:
 
-| Type | Icon | Container? |
-|------|------|------------|
-| `show`, `movie`, `episode`, `video` | Video | show=yes |
-| `track`, `album`, `artist`, `audio` | Music | album/artist=yes |
-| `photo`, `image` | Photo | no |
-| `folder`, `series`, `conference` | Folder | yes |
-| `playlist`, `channel` | List | yes |
+| Type | Container? |
+|------|------------|
+| `show`, `season`, `artist`, `album`, `collection`, `playlist`, `watchlist`, `container`, `series`, `channel`, `conference`, `query`, `menu`, `program`, `console` | yes |
+| `movie`, `episode`, `video`, `track`, `audio`, `photo`, `image`, `book`, `talk` | no |
+
+The list and the icons are in `__capabilities/content-catalog/browser/admin/contentDisplaysUtils.jsx`. An item that says it is a container is one, whatever its type.
 
 Containers can be browsed into; leaf items are selectable.

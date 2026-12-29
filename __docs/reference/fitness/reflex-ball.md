@@ -8,25 +8,25 @@ Code: the round/streak engine, anti-cheat and record codec in `__app_modules/wel
 
 - **Who.** The start screen shows the people in the workout, **Guest** and **Someone else** (everyone). The who and roster screens say up front that a signed-up player touches the fingerprint reader, and an unrecognised touch shows "Didn't recognise that finger" for 3.5 s. A recognised fingerprint on any start screen (who, roster, ready) selects that player. **The fingerprint selects only: it never starts a run.** While a start screen shows, the widget holds a **scan window** open on the server (`POST /scan-window`, refreshed every 45 s, closed when a run starts, while the grown-up unlock prompt is up, or when the game closes; it lapses after 90 s). During a window:
   - a recognised non-admin scan is expected: it is **not** counted as a failed scan toward the emergency-lockdown abuse threshold. An unrecognised finger still counts.
-  - a recognised **admin** is a **pick** too, on one touch: the relay (`identityRelay` `onPickWindow`) sends `{ matched, userId, pick: true, authz: { admin: false } }`, with no two-touch confirm, no emergency ceremony and no admin session. Before 2026-12-18 an admin could not pick themselves at all: their confirmed pair was taken as the emergency gesture.
+  - a recognised **admin** is a **pick** too, on one touch: the relay (`identityRelay` `onPickWindow`) sends `{ matched, userId, pick: true, authz: { admin: false } }`, with no two-touch confirm, no emergency ceremony and no admin session.
   - the grown-up unlock prompt closes the window *before* it arms the reader, so that touch is a real admin scan (two touches, admin authority).
 
   Outside a window an admin's scan is ignored here (it is the app's emergency gesture), as is a scan that needs confirmation and any scan while an identity prompt is open. The game never holds an identity lock.
 - **School-day gate.** As the Skyline games: capability `fitness.reflex-ball` on the `school.day-complete` gate, fail-closed. A player whose school day is not done sees **Locked** (the reason) on Ready and Run over; punches do nothing. A **guest** has no identity, so is locked the same way. A grown-up's fingerprint (**Admin unlock**) unlocks for that player (or guest) until the player changes. If the gate closes mid-run the run ends as `stopped` (detail `locked`). Off-kiosk dev hosts (`localhost`) skip the gate.
 - **Start.** On Ready, the first hit starts a round. Punches on the picker do nothing.
-- **Hits are the ball's count.** Every frame the ball sends is a hit (`force_floor` is `0`: the ball's own threshold decides). When its 8-bit counter steps by more than one, the radio lost frames (around a link drop, 2026-12-18: up to 4 at a time); those hits count toward the round. A counter reset (the ball restarted) counts that one hit.
+- **Hits are the ball's count.** Every frame the ball sends is a hit (`force_floor` is `0`: the ball's own threshold decides). When its 8-bit counter steps by more than one, the radio lost frames (up to 4 at a time around a link drop); those hits count toward the round. A counter reset (the ball restarted) counts that one hit.
 - **Streak.** A streak goes on while each hit lands within `streak_window_ms` of the last, judged per hit: gap ÷ (lost + 1). A longer gap breaks it (`fumble`); that hit starts the next streak, the streak number flashes red "Missed!" for 0.9 s, and nothing else changes. There is no countdown on screen. Hits lost across a break count toward the round but not toward either streak.
 - **Link drops end nothing.** The ball drops its Bluetooth link every 7-38 s even mid-combo. Once it drops, the round clock waits `link_wait_ms` longer until the next hit (the first frame after a reconnect comes about 0.5 s later).
-- **Link-down time does not break a streak.** A hit made while the link is down reaches the bridge only once the link is back (the frame came 1.2-2.1 s after the drop, 2026-12-18), so the first frame after a reconnect is late. For that frame the allowed gap is `streak_window_ms` × (lost + 1) plus the outage: drop to reconnect, counting only a drop after the streak's last hit and within `streak_window_ms` of it (a streak the silence before the drop already broke stays broken), and at most `LINK_GRACE_MAX_MS` (3 s, in `shared/reflexBall.mjs`). The outage is the only time the player could not be heard, so a pause around it still breaks (a drop just after a hit, 1 s down, the next punch 3.5 s on: allowed 3 s, broken). With two outages before the next hit, the later one counts (the link was up in between). The counter still decides how many hits there were; only the timing changes. The two times come on the frame itself (`punch.disconnectedAt` and `punch.reconnectedAt`, from bridges since 2026-12-18) or, from an older bridge, on the `disconnected` and `connected` link events (`data.at`); all are the bridge's clock, as the frame's `receivedAt` is. With no reconnect time known, no grace is given. Before this, a 22-hit rally (counter 88-109, 18:38; down 1.1 s, frame 2.25 s after the previous hit) scored 19 and 3.
+- **Link-down time does not break a streak.** A hit made while the link is down reaches the bridge only once the link is back (measured 1.2-2.1 s after the drop), so the first frame after a reconnect is late. For that frame the allowed gap is `streak_window_ms` × (lost + 1) plus the outage: drop to reconnect, counting only a drop after the streak's last hit and within `streak_window_ms` of it (a streak the silence before the drop already broke stays broken), and at most `LINK_GRACE_MAX_MS` (3 s, in `shared/reflexBall.mjs`). The outage is the only time the player could not be heard, so a pause around it still breaks (a drop just after a hit, 1 s down, the next punch 3.5 s on: allowed 3 s, broken). With two outages before the next hit, the later one counts (the link was up in between). The counter still decides how many hits there were; only the timing changes. The two times come on the frame itself (`punch.disconnectedAt` and `punch.reconnectedAt`) or, from an older bridge that omits them, on the `disconnected` and `connected` link events (`data.at`); all are the bridge's clock, as the frame's `receivedAt` is. With no reconnect time known, no grace is given.
 - **End of round.** After `round_idle_ms` with no hit (plus `link_wait_ms` if the link dropped since the last hit, plus `tick_grace_ms`), or when the player presses End run, leaves, or the Fitness session ends (`stopped`).
 - **What is saved.** One record per round: its **best streak** as the run (the punches, stats and anti-cheat verdict of that streak, the heart rate in its span), plus `round: { hits, streaks, started_at, ended_at, duration_ms }`. Boards rank best streak; the index row carries `hits`.
-- **Threshold evidence (2026-12-18, one adult, 108 hits in 111 s).** Rhythm gaps 0.3-1.7 s (median 0.72 s); **none in 1.75-2.0 s**; breaks 2.0-3.8 s; stops past 4.8 s. A 2 s window splits that round into streaks of 3-17 (best 17); 6 s idle keeps it one round. Before this, a 1 s window and runs that ended on every break or link drop scored the same play as a best of 3.
+- **Threshold evidence (2026-12-18, one adult, 108 hits in 111 s).** Rhythm gaps 0.3-1.7 s (median 0.72 s); **none in 1.75-2.0 s**; breaks 2.0-3.8 s; stops past 4.8 s. A 2 s window splits that round into streaks of 3-17 (best 17); 6 s idle keeps it one round. A 1 s window scores the same play as a best of 3.
 - **Round over.** The card shows best streak, hits, best this week and best ever, a line ("108 hits in 111 s, 14 streaks"), and the save state, for `summary_ms` ("Punch to go again."); then Ready. A punch in the first second after a round ends is ignored (it is the end of the last swing); after that a punch starts the next round straight away.
 - **Guest.** Guest runs show on screen and keep a guest best for as long as the game is open. They are never saved, never on the board, never in history.
 
 ## Screen
 
-A carnival midway at night (its own look since 2026-12-18; it no longer borrows the Skyline games' 8-bit kit): tent stripes, a marquee of gold bulbs around the stage, numbers painted like sideshow signs, Roboto Condensed only. Styles in `ReflexBall.scss`, one size unit `--u` (1% of a 16:9 height; the garage kiosk is 1376x774).
+A carnival midway at night (its own look, not the Skyline games' 8-bit kit): tent stripes, a marquee of gold bulbs around the stage, numbers painted like sideshow signs, Roboto Condensed only. Styles in `ReflexBall.scss`, one size unit `--u` (1% of a 16:9 height; the garage kiosk is 1376x774).
 
 - **Who's playing?** The household's faces, large, in bulb rings: the workout's people first, then the `primary` and `admin` user groups (`householdPeople` in `reflexBallPanel.js`). **Play as a guest** and **Someone else** (everyone, smaller faces) are quiet text links under them, with the fingerprint line.
 - **Ready.** "Keep the ball going.", then the goal in large type ("Beat 12 in a row", or "How many in a row?" with nothing to beat), whose streak that is, "Punch the ball to start" and the ball's link line.
@@ -44,8 +44,8 @@ Under the `reflex_ball` key of the Fitness config. Every key is optional; a miss
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `equipment_id` | `null` | The equipment id of the ball. When null, the first `punching_ball` equipment entry is used. |
-| `streak_window_ms` | `2000` | The longest gap per hit that keeps a streak (was `1000` before 2026-12-18; see the threshold evidence). |
-| `force_floor` | `0` | Raw force under which a frame is not a hit. `0`: every hit the ball counts counts (was `280`). |
+| `streak_window_ms` | `2000` | The longest gap per hit that keeps a streak (see the threshold evidence). |
+| `force_floor` | `0` | Raw force under which a frame is not a hit. `0`: every hit the ball counts counts. |
 | `round_idle_ms` | `6000` | No hit for this long and the round is over. |
 | `link_wait_ms` | `6000` | Extra wait once the ball's link dropped since the last hit. |
 | `tick_grace_ms` | `250` | Slack for relay delay before the screen's clock ends a round. |
@@ -77,7 +77,7 @@ An unverified run is hidden from every board, history and session view. It is ke
 
 One YAML file per run, under the household: `fitness/log/reflex-ball/<YYYY-MM-DD>/<run-id>.yml`, schema `reflex-ball-run/v1`:
 
-- `run`: id, start and end times, streak, end reason and detail, Fitness session id, equipment id, the config the run was played under, stats (received, inferred, peak and average force, average gap, duration, interval CV, force trend and residual CV), the punch table (`at, gap_ms, force, counter, missed, seq, link_grace_ms, link_down_ms`; `link_grace_ms` is the link outage the engine forgave that hit, 0 for most, and `link_down_ms` is how long after the previous hit the link dropped, null when no grace; records saved before 2026-12-18 lack these columns and read them as 0 and null) and the heart-rate table (`at, bpm`, or null).
+- `run`: id, start and end times, streak, end reason and detail, Fitness session id, equipment id, the config the run was played under, stats (received, inferred, peak and average force, average gap, duration, interval CV, force trend and residual CV), the punch table (`at, gap_ms, force, counter, missed, seq, link_grace_ms, link_down_ms`; `link_grace_ms` is the link outage the engine forgave that hit, 0 for most, and `link_down_ms` is how long after the previous hit the link dropped, null when no grace; older records lack these columns and read them as 0 and null) and the heart-rate table (`at, bpm`, or null).
 - `rider`: `user_id`, `selected_by` (`picker` or `fingerprint`).
 - `verification`: the verdict as above.
 
@@ -113,17 +113,18 @@ Browser events go through the app logger (component `reflex-ball`); server event
 | `no_ball` | browser | no punching-ball equipment configured |
 | `player.selected` | browser | playerId (null for a guest), by (`picker`, `fingerprint`, `guest`), previous |
 | `fingerprint.ignored` | browser | reason (`admin`, `unrecognized`, `confirm-required`, `prompt-open`, `already-selected`) |
-| `run.started` | browser (sampled) | runId, playerId, guest, force |
+| `round.started` | browser (sampled) | runId, playerId, guest, force |
+| `streak.broken` | browser (sampled) | runId, streak, hits |
+| `round.ended` | browser | runId, playerId, guest, hits, streaks, streak, reason, detail, peak force, avg gap, newBest, previousBest, verdict, interval CV, force trend/residual CV |
 | `best.beaten` | browser | runId, playerId, streak, previous |
 | `goal.beaten` | browser | runId, playerId, guest, goal, streak |
-| `run.ended` | browser | runId, playerId, streak, reason, detail, peak/avg force, avg gap, newBest, previousBest, verdict, interval CV, force trend/residual CV |
 | `run.save_acked`, `run.save_error` | browser | runId, playerId, streak, status / error |
 | `runs.window` | browser (every 60 s with runs) | windowMs, runs, guestRuns, bestStreak, punches, reasons |
 | `punch.light`, `punch.ignored` | browser (sampled) | force under the floor; punch with no player, or `reason: locked` |
 | `seq.reset` | browser (sampled) | bootId, from, to: the ball's sequence went backwards under the same boot (taken as the new key) |
 | `scan_window.error` | browser (sampled) | open, error |
 | `access.verdict` | browser | the school-day gate's decision (from the shared access hook, scope `reflex_ball`) |
-| `access.override_requested`, `_denied`, `_granted`, `access.revoked` | browser | playerId, guest, adminUserId / reason / runId, state |
+| `access.override_requested`, `access.override_denied`, `access.override_granted`, `access.revoked` | browser | playerId, guest, adminUserId / reason / runId, state |
 | `run.saved` | server | runId, userId, streak, endReason, status, suspect, flags, mode, intervalCv, forceResidualCv, hrRise |
 | `run.verdict_differs` | server | runId, claimed, status: the browser's verdict disagreed with the server's |
 | `run.verified` | server | runId, userId, streak, verifiedBy, flags |
@@ -204,4 +205,4 @@ A pass proves that the deployed page build, the server's relay of `fitness` mess
 
 ## State Gates policy
 
-The installed policy (revision 14) carries `fitness.reflex-ball`. A household that authors its own State Gates policy (`state-gates` household config, which overrides the installed one) needs the entry added: `tools/scripts/migrate-fitness-reflex-ball-policy.mjs INPUT.yml NEW_OUTPUT.yml CURRENT_STATE.json` writes a validated candidate with only that entry added and the revision bumped; the source is left unchanged and the candidate needs activating.
+The installed policy (`__backend/src/5_composition/modules/installedStateGatesPolicy.mjs`) carries `fitness.reflex-ball`. A household that authors its own State Gates policy (`state-gates` household config, which overrides the installed one) needs the entry added: `tools/scripts/migrate-fitness-reflex-ball-policy.mjs INPUT.yml NEW_OUTPUT.yml CURRENT_STATE.json` writes a validated candidate with only that entry added and the revision bumped; the source is left unchanged and the candidate needs activating.

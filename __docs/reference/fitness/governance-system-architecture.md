@@ -1,6 +1,6 @@
 # Governance System Architecture
 
-A detailed event-driven architecture reference for the fitness governance system. Covers data flow sequences, SSoT boundaries, stabilization mechanisms, and known violation patterns.
+A detailed event-driven architecture reference for the fitness governance system. Covers data flow sequences, SSoT boundaries, stabilization mechanisms, and the bug patterns to avoid.
 
 For API reference and configuration, see `governance-engine.md`.
 
@@ -131,13 +131,13 @@ useEffect([currentItem])
     │       │
     │       ├──▶ GovernanceEngine.setMedia(media)
     │       │       Stores: this.media = { id, labels, type }
-    │       │       ⚠ Does NOT call evaluate()
+    │       │       Governed media: _triggerPulse() → evaluate() at once
     │       │
     │       └──▶ forceUpdate()
     │               Triggers: React re-render
     │
     └──▶ [player reads governance state — sole lock authority]
-            Reads: effectiveGovernanceState.videoLocked (engine SSoT, bypass-aware)
+            Reads: governanceState.videoLocked (engine state with the bypass applied)
             Sets: pause decision from that lock flag only
                 │
                 ▼
@@ -147,9 +147,9 @@ useEffect([currentItem])
             Video paused + muted (if locked)
 ```
 
-**Critical gap:** `setMedia()` does not trigger `evaluate()`. The GovernanceEngine re-evaluates on the next trigger: WebSocket snapshot update, zone change notification, or pulse timer. This creates a brief window (~0-2 seconds) after a new item loads where the engine state (requirements, zone labels for the lock screen) may lag the new media.
-
-The player no longer keeps a local label-matching fast path: `videoLocked` from the engine state is the sole lock authority (the local check was removed during SSoT consolidation). During the lag window the engine reports its prior decision until the next evaluation catches up.
+The player has no label check of its own: `videoLocked` is the only lock authority.
+`setMedia()` re-evaluates governed media at once, so the lock does not wait for the
+next heart-rate packet.
 
 ---
 
@@ -185,7 +185,7 @@ The GovernanceEngine is a four-phase state machine:
     │              ├──── requirements re-satisfied ────────────────┐    │
     │              │                                               │    │
     │              │ grace period expires                          │    │
-    │              │ OR challenge fails                            │    │
+    │              │                                               │    │
     │              │                                               │    │
     │         ┌────▼─────┐                                        │    │
     │         │ LOCKED   │                                        │    │
@@ -205,9 +205,9 @@ The GovernanceEngine is a four-phase state machine:
 |------|----|-----------|
 | pending → unlocked | All requirements met (on the same evaluation; no hold timer) |
 | unlocked → warning | Requirements break AND `satisfiedOnce = true` |
-| unlocked → locked | Challenge failure (absolute — base requirements irrelevant) |
+| unlocked → locked | Challenge failure while the base requirements are met |
 | warning → unlocked | Requirements re-satisfied |
-| warning → locked | Grace period expires OR challenge fails |
+| warning → locked | Grace period expires |
 | locked → unlocked | Requirements met AND no active failed challenge |
 | any → pending | No media, no participants, or engine reset |
 
@@ -278,29 +278,16 @@ When governance locks playback, the overlay shows each participant's current zon
 ```
 FitnessPlayerOverlay renders
     │
-    ├──▶ For each participant in lockRows:
-    │       │
-    │       ├──▶ resolveParticipantVitals(name, participant)
-    │       │       Reads: getUserVitals(name) from FitnessContext
-    │       │       Returns: { heartRate, zoneId, profileId, ... }
-    │       │
-    │       ├──▶ getParticipantZone(participant, vitals)
-    │       │       1. Try ZoneProfileStore (SSOT — stabilized)    ← Added 2026-02-13
-    │       │       2. Fallback: raw vitals zoneId
-    │       │       3. Fallback: zone label lookup
-    │       │       Returns: { id, name, color, min }
-    │       │
-    │       ├──▶ buildTargetInfo(requirement)
-    │       │       Reads: requirement.zone from GovernanceEngine
-    │       │       Looks up: zoneMetadata.map[normalizedZoneId]
-    │       │       Returns: { label, color, targetHeartRate }
-    │       │
-    │       └──▶ computeProgressData()
-    │               Reads: zone progress snapshot OR raw HR
-    │               Calculates: % progress toward target zone
-    │               Returns: { progress: 0.0-1.0 }
+    ├──▶ useGovernanceDisplay(governanceState, participantDisplayMap, zoneMetadata)
+    │       │   (pure part: resolveGovernanceDisplay)
+    │       ├── picks the obligations: unmet floors first, else a locking challenge
+    │       └── one row per missing rider: display record, target zone and its
+    │           personal threshold, progress toward it, hold and pedal state
     │
-    └──▶ Renders lock row:
+    ├──▶ resolveLockScreen({ activeChallenge, governanceDisplay })
+    │       Decides which lock UI shows (governance or cycle) and its audio
+    │
+    └──▶ GovernanceStateOverlay renders the rows:
             [Avatar] [Name] [Current: Cool ●] ━━━━━━━▶ [Target: Active ●]
 ```
 
@@ -309,18 +296,17 @@ Current lock overlay behavior:
 - The lock panel uses a wide, horizontal layout (16:9 target envelope) to prioritize per-participant row density.
 - Each participant renders in a single row: avatar/name, current pill, progress track, target pill.
 - The header includes challenge completion blocks (dark when incomplete, bright when complete) plus summary text (`actual/target` and participant pool size when available).
-- The `current` pill is frozen when lock/pending starts and remains static until the lock snapshot changes, preventing distracting mid-lock zone label jumps.
+- The `current` pill follows the rider's committed zone (see [Foreground display contract](./governance-engine.md#foreground-display-contract)).
 - When the participant pool is empty, the overlay switches to an explicit waiting state (no `0 of 0` challenge summary and no "Meet these conditions" copy), with actionable guidance to connect/start participants.
 
 ### Bypass-Aware Effective State
 
-The lock overlay reflects an **effective** governance state, not the raw engine state. The player derives an effective state that collapses to fully-unlocked whenever a bypass is in effect: a sticky session-wide `nogovern` flag, a runtime fingerprint unlock granted for the current item, or a per-item `nogovern` tag. When bypassed, the effective state sets `videoLocked: false`, `isGoverned: false`, and nulls the lock side-channels (`audioDuck`, `challenge`, `deadline`) so nothing downstream keeps acting on the released lock.
+Every consumer reads an **effective** governance state, not the raw engine state. The player decides whether a bypass applies and publishes it; `FitnessContext` applies it once (`applyGovernanceBypass`) and exposes the result as `governanceState`. That state collapses to fully-unlocked whenever a bypass is in effect: a sticky session-wide `nogovern` flag, a runtime fingerprint unlock granted for the current item, or a per-item `nogovern` tag. When bypassed, the effective state sets `videoLocked: false`, `isGoverned: false`, and nulls the lock side-channels (`audioDuck`, `challenge`, `deadline`) so nothing downstream keeps acting on the released lock.
 
-The overlay host accepts this effective state as an override and prefers it over the raw context state when present. Because the overlay's display derivation returns nothing when `isGoverned` is false, a bypass cleanly suppresses the lock panel. This corrects an earlier defect where the lock panel persisted on screen after a fingerprint unlock because the overlay read the raw engine state directly.
+Because the overlay's display derivation returns nothing when `isGoverned` is false, a bypass suppresses the lock panel. The sidebar panel and the playback-budget meter read the same state.
 
-The bypass is a **downstream override, not engine SSoT**: the GovernanceEngine itself has no knowledge of these bypasses and continues to evaluate normally. A runtime fingerprint bypass is scoped to the currently-playing item and is cleared when the item changes, so a single unlock cannot disable governance for the rest of the session.
+The GovernanceEngine itself does not know about bypasses and continues to evaluate normally, so never hand its raw state to anything that can hold the video. A runtime fingerprint bypass is scoped to the currently-playing item and is cleared when the item changes, so a single unlock cannot disable governance for the rest of the session.
 
-**Residual sidebar seam:** the sidebar's governance panel still reads `isGoverned` from the raw context state, not the player's effective state. A bypass that suppresses the lock overlay therefore does not suppress the sidebar governance panel. Folding the bypass into a shared source (or into the engine) remains a deferred follow-up.
 
 ---
 
@@ -342,7 +328,7 @@ Each piece of data has exactly one authoritative source. All other components mu
 | Zone config | fitnessConfiguration (from API) | ZoneProfileStore, GovernanceEngine |
 | Challenge state | **GovernanceEngine.challengeState** | FitnessContext → overlay |
 | Audio cue / duck descriptor | **GovernanceEngine** (composed state) | Audio duck hook (plays the SFX, ducks/restores video volume) |
-| Effective (bypass-aware) state | **FitnessPlayer** (derived from raw state + bypass) | PlayerOverlay (lock screen), player autoplay/pause gating |
+| Effective (bypass-aware) state | **FitnessContext** `governanceState` (engine state + the bypass the player publishes) | Player, overlays, sidebar, playback-budget meter |
 
 ### Enforcement invariant: play means play
 
@@ -358,18 +344,15 @@ boolean captured during a lock keeps pausing after the unlock. After unmount the
 enforcer does nothing, so a listener on a dead element cannot call
 `setVideoPlayerPaused` and freeze the engine's timers. Every pause it makes emits
 `fitness.governance.pause-enforced`; a controller pause without that event while
-governance is unlocked is a regression. Incident:
-`ops:docs/_wip/bugs/2026-09-22-fitness-play-repaused-by-stale-governance-closure.md`.
+governance is unlocked is a regression.
 
 ### Dual-Write Antipattern
 
-The system historically suffered from data being written to multiple stores independently, leading to contradictions. The primary vectors:
-
-**Zone data** is the most common violation. A user's zone exists in:
-1. `DeviceManager.device.zone` — raw, from device firmware
-2. `UserManager.user.currentData.zone` — raw, copied from device
-3. `ZoneProfileStore.profile.currentZoneId` — stabilized via hysteresis
-4. `getUserVitals().zoneId` — merged from UserManager + participant roster
+Data written to several stores by different paths ends up contradicting itself. **Zone data** is the usual case. A user's zone exists in:
+1. The device record in `DeviceManager`: raw, from the sensor
+2. The user's `currentData.zone` in `UserManager`: raw, from the heart rate
+3. The profile's `currentZoneId` in `ZoneProfileStore`: stabilized via hysteresis
+4. `getUserVitals().zoneId`: read from ZoneProfileStore
 
 The **authoritative** source is #3 (ZoneProfileStore). All UI components and governance evaluation must read from it.
 
@@ -380,8 +363,9 @@ The **authoritative** source is #3 (ZoneProfileStore). All UI components and gov
 ### At a glance: every anti-flap mechanism
 
 A rider whose HR sits on a zone boundary passes through these in order. Each
-one answers a different question; none is redundant with another (see
-`governance-history.md`, Eras 9–12, for the ones that were tried and removed).
+one answers a different question; none is redundant with another. Do not add a
+hidden delay to the engine: an unlock hold and a relock grace were both tried and
+removed, because nobody can see them and the visible grace period does the job.
 
 | # | Mechanism | Where | Value | Source | What it stops |
 |---|-----------|-------|-------|--------|---------------|
@@ -409,13 +393,10 @@ Things to know when reading the table:
   Active and Active → Cool all need HR 5 BPM under the floor being left. A drop
   past that line still goes through the cooldown/stability rules (1c/1d).
   Entering a zone has no margin: the floor itself counts, after 1a. Fire must
-  be **reached**, not touched (owner, 2026-11-17: a rider sat at exactly 160 on
-  a 160 floor for ~3s and got the full ceremony; his real Fire that day went
-  161, 162, 162...). It commits after 2s at or above the floor with a reading
+  be **reached**, not touched. It commits after 2s at or above the floor with a reading
   above it (~3s to red with the LED debounce), or after 5s at or above it
-  regardless (someone parked on the line). A pure hold could not separate the
-  two stints without ~6s to red, which the owner ruled too long; the peak can.
-  The transition log carries `rawPeakHr`. The replay is pinned in
+  regardless (someone parked on the line). A hold alone could not tell the two
+  apart without a wait that is too long; the peak can. The transition log carries `rawPeakHr`. The replay is pinned in
   `ZoneProfileStore.fireHold.test.js`. A rider resuming after a strap dropout
   lands on the current reading's zone at once, except Fire when the evidence
   was below it: they start from the evidence zone and Fire earns its hold
@@ -427,7 +408,7 @@ Things to know when reading the table:
   `governance.warning_suppressed` (once per cooldown episode),
   `governance.challenge.already_met_at_start`.
 - The **live values** above are from the household fitness config
-  (`household/fitness/config.yml`, `governance:` block) as of 2026-11-13; that
+  (`household/fitness/config.yml`, `governance:` block), read 2026-11-13; that
   file is the authority, not this table.
 
 Challenge holds (3a–3c) are documented in full in `governance-engine.md`,
@@ -443,16 +424,14 @@ sort/grouping, and the zone colour and progress on governance overlay chips.
 - **The zone is the committed zone** (Layer 1), whenever the rider has one on
   the ladder. A rider hovering on a line does not flip colour on every packet,
   and the ring turns red with the same commit that turns the garage red (the
-  LEDs add a ~1s debounce) (owner, 2026-11-17: "a little bit of stickiness").
+  LEDs add a ~1s debounce).
 - **The bar is live**: the BPM the surface prints (rounded, as printed) on the
   rider's **validated ladder** (`ZoneProfileStore.getDisplayLadder`), measured on
   the committed zone's band. A reading past the band pins it: full while a climb
   waits for its confirmation, empty while a drop is held by the exit margin.
-  Never another zone's band under this zone's colour — the bug of 2026-11-13,
-  when colour came from the committed zone and the bar from `UserManager`'s raw
-  snapshot.
+  Never another zone's band under this zone's colour.
 - **Nothing committed yet** (or a committed zone not on the ladder): the zone of
-  the printed BPM, as before.
+  the printed BPM.
 
 | Field | Meaning |
 |-------|---------|
@@ -465,8 +444,7 @@ sort/grouping, and the zone colour and progress on governance overlay chips.
 
 `CircularUserAvatar` draws the record as a ring: the bottom half always in the
 zone colour, the top half the meter (9 o'clock empty → 3 o'clock full), a white
-dot at its tip. A zone change is a **lap, never a reversal** (owner,
-2026-11-17): up a zone the dot carries on clockwise from 3 o'clock down through
+dot at its tip. A zone change is a **lap, never a reversal**: up a zone the dot carries on clockwise from 3 o'clock down through
 6 to 9, repainting the bottom in the new colour behind it, then climbs to the
 new progress; down a zone it runs counter-clockwise through 9, 6 and 3 in the
 lower colour. A reading mid-lap moves where the lap lands, not its pace; a
@@ -481,7 +459,7 @@ Where it is built: `FitnessContext` (`userVitalsMap[*].display`, rebuilt in
 name, heartRate })` for any surface printing its own BPM),
 `participantDisplayMap` (`display`, for overlay chips), and `FitnessUsers`
 (`getCardDisplay`, from the card's own BPM). `Participant.displayZoneId` carries
-it to `sortByZoneRank`. `userCurrentZones` now carries display zones (display
+it to `sortByZoneRank`. `userCurrentZones` carries display zones (display
 surfaces only).
 
 What does **not** read it: the GovernanceEngine, challenge evaluation,
@@ -532,8 +510,7 @@ For each HR update:
   sample at least 1s after the first. A "sample" is a distinct reading
   (`zoneReadingAt`, the user's last real HR time): every rider is re-synced on
   every rider's packet, and a re-sync of the same reading is not a second
-  sample. This is what stopped single corrupt 204 BPM packets committing Fire
-  (2026-10-23). A drop still commits on its first sample.
+  sample. This stops a single corrupt packet committing Fire. A drop commits on its first sample.
 - Slew gate (`hrPlausibility.createHrSlewGate`, in DeviceManager): a ≥25 BPM
   jump inside 2s is held for the next sample. After a short *silent* gap
   (no packets, baseline under `HR_SLEW_MEMORY_MS` = 30s old) a jump is
@@ -578,8 +555,7 @@ For each HR update:
     zone syncs (at most every 5 s, skipped when unchanged) and on `pagehide`,
     and seeds it at construction. This works when the reload starts a fresh
     session, e.g. onto a menu with nothing playing, where the backend
-    resume never runs (2026-11-10: a rider mid-workout at Warm sat at NO ZONE
-    for 68 min). Simulated readings are never stored. Storage is passed in by
+    resume never runs. Simulated readings are never stored. Storage is passed in by
     `FitnessContext` (`browserZoneTrustStorage()`); the default is none, so
     tests and other hosts are unaffected. Logged as `fitness.zone_trust.restored`
     / `not_restored` with `via: 'local'` (`evidence-too-old`,
@@ -602,14 +578,12 @@ For each HR update:
   too. The "?" opens `ZoneTrustDialog` (an `AppModal`) for that rider: the
   reading, that rings and Fire don't count yet, how it clears (the personal
   Active threshold, or a steady reading from the strap), and **Admin unlock**.
-  The dialog closes itself once the reading is accepted. (Until 2026-11-23 a
-  fixed warning covered every view; that day it covered the screen for ~16s
-  as each kid joined at rest.) **Admin unlock** uses `IdentityProvider.registerAdmin` and approves the
+  The dialog closes itself once the reading is accepted. **Admin unlock** uses `IdentityProvider.registerAdmin` and approves the
   selected rider, including kids, without requiring Cool. The approval is bound
   to session, wearer revision and strap: cancellation, handover, reset or a
   delayed fingerprint from an old session cannot approve a replacement wearer.
   Approval establishes a baseline rather than fabricating a Fire crossing;
-  subsequent genuine crossings use the normal ceremony checks. Logs record
+  later real crossings use the normal ceremony checks. Logs record
   `fitness.zone_trust.admin_approved` with the admin, rider and strap.
 - **Recorded chart totals.** Ring chart segments use saved cumulative totals,
   including legitimate flat spans. Zone colours never manufacture awards or
@@ -619,7 +593,7 @@ For each HR update:
   only. Every card shows its display record (see "The display record"), which
   reads the printed BPM whether or not the rider is trusted; with no ladder at
   all it falls back to the store's `displayZoneId` or the roster's `rawZoneId`.
-  A card never reads "No Zone" beside a heart rate (2026-11-10). Governance,
+  A card never reads "No Zone" beside a heart rate. Governance,
   TreasureBox and the roster's `zoneMap` still read `committedZoneId`.
 - **Reload restore without evidence (v1 snapshot).** `restoreTrust` re-admits
   the rider with no evidence and no smoothing state, so their first reading
@@ -696,8 +670,7 @@ never is. Three stages, each able only to say no:
    (1s) with at least `FIRE_CEREMONY_MIN_SAMPLES` (2) distinct readings when
    the rider **climbed** in from the zone just below Fire (`path: 'climb'`) —
    so the ceremony lands with the garage lights going red, which wait the same
-   1s (zone-LED debounce) after the same commit (owner ruling 2026-11-13; it
-   was 5s and read as late). The commit itself now needs Fire reached (1a: 2s
+   1s (zone-LED debounce) after the same commit. The commit itself needs Fire reached (1a: 2s
    with a reading above the line, or 5s on it), so a touch of the line lights
    neither the room nor the ceremony. A crossing that **jumped** in from further down
    keeps `FIRE_CEREMONY_JUMP_SUSTAIN_MS` (5s) and `_JUMP_MIN_SAMPLES` (3)
@@ -730,9 +703,7 @@ session id (end, reset, new session) clears both
 
 ### Layer 2: GovernanceEngine (no unlock hold)
 
-The engine does **not** debounce unlocking. An earlier 500ms sustained-
-satisfaction hold (`_hysteresisMs` / `satisfiedSince`) was removed; the engine
-unlocks on the same evaluation in which every requirement is satisfied. Jitter
+The engine does **not** debounce unlocking. It unlocks on the same evaluation in which every requirement is satisfied. Jitter
 is absorbed upstream by Layer 1, which feeds the engine already-stabilized
 zones. Damping remains only on the way down.
 
@@ -740,7 +711,7 @@ zones. Damping remains only on the way down.
 
 ```
 For each evaluate():
-  If challengeForcesRed (active challenge with status 'failed'):
+  If allSatisfied and challengeForcesRed (active challenge with status 'failed'):
     phase = 'locked'   (recovery only via challenge satisfaction check)
   Else if allSatisfied:
     satisfiedOnce = true
@@ -773,9 +744,9 @@ For each evaluate():
 
 ---
 
-## Historical Bug Patterns
+## Bug Patterns to Avoid
 
-The following patterns have caused repeated failures. Understanding them prevents regression.
+These have caused repeated failures. Knowing them prevents a repeat.
 
 ### Pattern 1: React Dependency Array Stale Closures
 
@@ -813,15 +784,21 @@ configure(config, policies, options) {
 
 **Lesson:** Static configuration should be available synchronously at initialization, not deferred to async effects.
 
-### Pattern 3: setMedia() Without evaluate()
+### Pattern 3: Reading State That Is Not Current
 
-**Symptom:** Governance doesn't lock when media loads from URL route.
-
-**Root cause:** `GovernanceEngine.setMedia(media)` stores the media object but does not trigger `evaluate()`. The engine waits for the next external trigger (WebSocket snapshot, zone change, or pulse timer).
-
-The player relies on the engine's `videoLocked` flag as the sole lock authority (the earlier local label-matching fast path was removed during SSoT consolidation). Until the next evaluation, the engine reports its prior decision, so lock screen details (requirements, target zone labels, participant progress) can be stale for up to 2 seconds after a new item loads.
-
-**Current status:** Lock/unlock follows the engine state directly; only the lock screen detail rendering lags during the brief catch-up window.
+- During `evaluate()`, use the values of that evaluation (`evalContext`), not
+  `_latestInputs`: it is only filled at the end, so a log or decision made from it
+  describes the previous tick.
+- Every path into `evaluate()` (a pulse or a React snapshot) must fill itself from
+  the roster and ZoneProfileStore. A caller that passes an empty map makes the phase
+  flip back and forth. `evaluatePath` in `governance.phase_change` names the path.
+- Key maps by user ID, never by display name.
+- Effects that depend on something the engine rebuilds each tick (the `audioDuck`
+  descriptor) must key on its stable `token`, not on the object.
+- Seeking wins over every other pause reason (`pauseArbiter.js`). Pausing during a
+  seek stops the buffer filling and the video never recovers.
+- To let a full-screen game run its own rules, call `setSuspended()`; do not fake
+  satisfied requirements.
 
 ### Pattern 4: Info API Missing Labels at Top Level
 
@@ -829,7 +806,7 @@ The player relies on the engine's `videoLocked` flag as the sole lock authority 
 
 **Root cause:** The info API's `transformToInfoResponse()` nests labels inside `metadata.labels`, but `handlePlayFromUrl()` reads `response.labels` (top level). Falls back to empty array.
 
-**Fix applied 2026-02-13:**
+**Fix:**
 ```javascript
 labels: response.labels || response.metadata?.labels || []
 ```
@@ -867,31 +844,18 @@ which froze the engine.
 
 **Fix:** listeners are removed on cleanup, `<Player>` callbacks are read through
 refs, and governance enforcement goes through `useGovernanceProgressEnforcer`
-(see "Enforcement invariant: play means play"). Detail:
-`ops:docs/_wip/bugs/2026-09-22-fitness-play-repaused-by-stale-governance-closure.md`.
+(see "Enforcement invariant: play means play").
 
 **Lesson:** a callback handed to a media element must read live state. Anything
 it captures can outlive the render that made it.
 
 ---
 
-## Resolved SSoT Violations
-
-All previously documented SSoT violations have been addressed:
-
-| # | Violation | Resolution |
-|---|-----------|-----------|
-| 1 | `getUserVitals().zoneId` raw zone | Reads the trusted ZoneProfileStore zone; initial state remains untrusted |
-| 2 | FitnessPlayer dual governance check | Removed local label check from `pauseDecision` and `playObject.autoplay`; `governanceState.videoLocked` is sole lock authority |
-| 3 | Heart rate triple-storage | Documented propagation chain in `ingestData()`; removed stale snapshot fallback in ZoneProfileStore |
-| 4 | Progress bar data source split | Fallback path now prefers `progressEntry.currentHR` over raw `heartRate` |
-| 5 | Heart rate structure inconsistency | Removed dead `hr.value` checks; standardized on flat `heartRate` (the only shape the roster produces) |
-
-### Design Decisions
+## Design Decisions
 
 - **Triple HR storage retained:** DeviceManager, UserManager, and ZoneProfileStore each serve different roles. The three stores update synchronously in `ingestData()`. If any path becomes async, this must be collapsed to a single authoritative store.
 - **Raw zone fields retained in vitals:** Raw vitals remain measurement data. Earned zone consumers use ZoneProfileStore and preserve its untrusted/null result during startup.
-- **`computeProgressData` two paths retained:** Zone-based and HR-based are fundamentally different algorithms for different scenarios. The fix ensures both use the same HR source (snapshot preferred over raw).
+
 
 ---
 
@@ -905,9 +869,9 @@ All previously documented SSoT violations have been addressed:
 | Governance phase | **No** | Resets to `pending` |
 | `satisfiedOnce` flag | Yes (in payload) | Not used to restore phase |
 | Active challenge | **No** | Clears |
-| Zone profiles | **No** | Rebuilt from fresh sensor data |
+| Zone profiles | **No** | Rebuilt from fresh sensor data; zone trust comes back from recent evidence (see "Resume after a kiosk reload") |
 | Challenge history | Yes (in payload) | Not used to restore |
-| Media queue | **No** | Must re-navigate to content |
+| Media queue | Yes, in `sessionStorage` | `FitnessApp` resumes the queue after a reload |
 
 **Design decision:** Governance state is intentionally **not** recovered. After a page refresh, participants must re-earn their unlocked status. This prevents stale governance decisions from persisting after environmental changes (different participants, different content).
 
@@ -915,8 +879,7 @@ All previously documented SSoT violations have been addressed:
 
 FitnessSession triggers persistence:
 - On session end (explicit)
-- On autosave interval (configurable, typically 60s)
-- On page unload (best-effort `beforeunload`)
+- On the autosave interval (15s)
 
 Payload is validated before API call (minimum 60s duration, valid roster, series length checks).
 
@@ -933,12 +896,12 @@ Payload is validated before API call (minimum 60s duration, valid roster, series
 | `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceManager.js` | Raw device tracking | Device readings |
 | `__app_modules/wellness/fitness/browser/hooks/fitness/UserManager.js` | Device → user mapping | User-device associations |
 | `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx` | React context, WebSocket → session bridge | Governed labels config |
-| `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx` | Video control, bypass-aware effective state | Playback state, effective governance state |
+| `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx` | Video control; decides the bypass and publishes it | Playback state |
 | `__app_modules/wellness/fitness/browser/player/governanceProgressEnforcer.js` | Live-read governance enforcement on progress ticks (`useGovernanceProgressEnforcer`) | Governance pause on progress ticks |
 | `__app_modules/wellness/fitness/browser/player/FitnessPlayerOverlay.jsx` | Overlay host; honors `governanceStateOverride` | Overlay dispatch |
 | `__app_modules/wellness/fitness/browser/player/overlays/GovernanceStateOverlay.jsx` | Lock / warning screen UI, zone display | Display rendering |
 | `__app_modules/wellness/fitness/browser/player/hooks/useGovernanceAudioDuck.js` | Cue SFX + duck/restore lifecycle | Audio duck session |
-| `__app_modules/wellness/fitness/browser/player/FitnessSidebar.jsx` | Sidebar governance panel (reads raw context state) | Sidebar display |
+| `__app_modules/wellness/fitness/browser/player/FitnessSidebar.jsx` | Sidebar governance panel | Sidebar display |
 | `__app_modules/wellness/fitness/browser/FitnessApp.jsx` | URL routing, config loading, queue management | Content source |
 | `__capabilities/content-catalog/server/api/info.mjs` | Content metadata API | Media metadata |
 
@@ -947,8 +910,7 @@ Payload is validated before API call (minimum 60s duration, valid roster, series
 ## See Also
 
 - `governance-engine.md` — API reference, configuration, testing patterns
-- `ops:docs/_wip/bugs/2026-02-03-governance-test-flakiness.md` — Test flakiness investigation
-- `ops:docs/_wip/bugs/2026-09-22-fitness-play-repaused-by-stale-governance-closure.md` — Play presses re-paused after unlock by a stale closure
+
 
 ## Saved playback explanations
 

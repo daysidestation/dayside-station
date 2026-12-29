@@ -83,7 +83,7 @@ Live updates have no port of their own. They use `/ws` on whichever port the pag
 | 3111 | Vite, the page you open |
 | 3112 | The development server behind it |
 
-They come from `app.ports` in `system.yml`, per environment. The old webhook port, 3119, is no longer used.
+They come from `app.ports` in `system.yml`, per environment.
 
 ## Ports on devices
 

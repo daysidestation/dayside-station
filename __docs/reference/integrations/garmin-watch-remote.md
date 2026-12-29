@@ -1,6 +1,5 @@
 # Garmin watch remote
 
-**Last Updated:** 2026-11-27
 **Status:** Spike. Builds; not yet run on a watch. Nothing below marked "unverified" has been tested.
 **Related:** [Screen framework](../core/screen-framework.md) (remote input) | [Android phone](../android/phone.md) (the phone's D-pad, same route)
 **Code:** `__capabilities/screen-host/integrations/garmin-remote/`
@@ -112,8 +111,10 @@ no rotary or bezel input for any model I checked; a click wheel is not available
 3. **Link choice.** With a phone paired, requests may be routed through it. Test
    with the phone's Bluetooth off.
 4. **Press time.** Radio wake-up and request time per press.
-5. **Auth.** The route reads an optional `origin` and nothing else; it was not
-   checked whether prod enforces more in front of it.
+5. **Auth.** The watch sends no credential. Where access rules are enforced, the
+   route's contract asks for a device credential scoped to that screen and refuses an
+   `origin` the caller asserts, so the watch would be refused there. See
+   [workloads](../iam/workloads.md).
 
 ## Fallback: BLE relay
 
@@ -141,4 +142,4 @@ Copy `bin/remote.prg` to the watch's `GARMIN/APPS` folder over USB.
 - `escape` on a key (long-press Enter is the candidate).
 - A screen picker; the target is fixed in `Config.mc`.
 - Reading the screen's state back to the watch.
-- Token auth, if the route needs it.
+- A device credential, which the route needs where access rules are enforced.

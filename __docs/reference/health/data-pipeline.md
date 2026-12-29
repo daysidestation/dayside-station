@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The data pipeline turns the raw, multi-source stream of health events that flow into the household — a meal typed into a chat, a number from the smart scale, the end of a fitness session, an integration's nightly sync — into a single, trustworthy timeline per user. A user opens the health hub, asks the coach a question, or receives a morning brief and reads the *same numbers* regardless of the surface, because every surface reads from the pipeline's output rather than from a raw source. The pipeline is the layer that makes "what did I eat yesterday?" a question with one answer.
+The data pipeline turns the raw, multi-source stream of health events that flow into the household — a meal typed into a chat, a number from the smart scale, the end of a fitness session, an integration's nightly sync — into a single, trustworthy timeline per user. A user asks the coach a question or receives a morning brief and reads the *same numbers*, because both read from the pipeline's output rather than from a raw source. The Today screen reads the food log and budget directly, so an edit shows without waiting for an aggregation. The pipeline is the layer that makes "what did I eat yesterday?" a question with one answer.
 
 For shared concepts referenced throughout this document — identity model, time scales, daily summary, longitudinal aggregate, household, reconciliation, food catalog — see `health-system-architecture.md`. This document describes the mechanics of how those concepts are produced and what they contain.
 
@@ -14,8 +14,8 @@ The pipeline accepts events from the sources catalogued in [`health-system-archi
 
 | Input | What the pipeline does first | Idempotency key |
 |---|---|---|
-| Food log via Telegram | Queues the parsed items at parse-confirm; folds them into the day's food log on accept. | Log entry UUID |
-| Food log via web | Stores the structured items as they are submitted from the hub's inline entry. | Log entry UUID |
+| Food log via Telegram | Writes the parsed items to the day's food log at once; the receipt offers Undo and Revise. | Log entry UUID |
+| Food log via web | Writes the parsed or chosen items to the day's food log as they are submitted. | Operation ID, log entry UUID |
 | Quick-add from food catalog | Clones the catalog entry's nutrient values into a new food log entry without an LLM parse; bumps the catalog use count. | New log entry UUID |
 | Manual annotations | Applies the edit, deletion, color change, or note in place against the existing log entry; triggers re-aggregation of the affected day. | Target log entry UUID |
 | Smart scale reading | Stores as a measurement event tagged with reading time and body composition fields. | (user, timestamp) |
@@ -35,7 +35,7 @@ The pipeline runs as five conceptual stages. Each stage operates per user; cross
    sources         ingest        normalize       daily aggregate       longitudinal aggregate       expose
    -------         ------        ---------       ---------------       ----------------------       ------
   food log    -->                                                                              
-  scale       -->  per-source    one record      one record per         daily series + weekly       hub, coach,
+  scale       -->  per-source    one record      one record per         daily series + weekly       coach, API,
   sessions    --> adapters  -->  shape per   --> user per date    -->   and monthly rollups   -->   bot, weekly
   trackers    -->                event type      with all sources                                   digest
   manual      -->                                folded in                                          
@@ -84,11 +84,11 @@ Each record carries `bmr_source: dexa | derived` and `resting_burn` (RMR × 1.1 
 
 ### Longitudinal aggregate
 
-The longitudinal aggregate reads the user's daily summaries and produces time-bucketed series — daily, weekly, monthly — with statistical rollups attached to each bucket. The longitudinal layer is what the hub charts, what the coach quotes for long-view context, and what the weekly digest compares against. Like the daily aggregate, it is recomputed whenever the underlying daily summaries change, so the chart and the morning brief always see the same numbers. The tiered history view — recent days at daily grain, the surrounding months at weekly grain, the prior years at monthly grain — is a single read built from the same series.
+The longitudinal aggregate reads the user's daily summaries and produces time-bucketed series — daily, weekly, monthly — with statistical rollups attached to each bucket. The longitudinal layer is what the coach quotes for long-view context and what the weekly digest compares against. Like the daily aggregate, it is recomputed whenever the underlying daily summaries change, so every reader sees the same numbers. The tiered history view — recent days at daily grain, the surrounding months at weekly grain, the prior years at monthly grain — is a single read built from the same series.
 
 ### Expose
 
-Aggregates are exposed through a small, stable read interface: a daily summary by date, a daily summary range, a longitudinal series, a tiered history view, the food catalog, source freshness. The exposure layer reads from the persisted aggregates; it does not recompute on demand and it does not reach back to raw sources. Every read is per-user. Reads return the persisted state. The hub triggers a fresh aggregation pass on first load by passing an explicit refresh flag; without the flag, reads do not recompute. There is no in-memory-only computed view that survives only as long as the request.
+Aggregates are exposed through a small, stable read interface: a daily summary by date, a daily summary range, a longitudinal series, a tiered history view, the food catalog, source freshness. The exposure layer reads from the persisted aggregates; it does not recompute on demand and it does not reach back to raw sources. Every read is per-user. `GET /daily` and `GET /dashboard` run an aggregation pass over the days they return before answering.
 
 ---
 
@@ -103,8 +103,10 @@ A daily summary is the canonical answer to "what did this user eat, weigh, and d
 - **Step and passive activity totals.** Step count, basal metabolic rate estimate, active duration, calories burned from steps, max and average heart rate where supported.
 - **Workout entries.** One entry per completed activity that day, normalized across sources. Each entry carries title, type, duration, calories, average and max heart rate, distance, start and end times. Entries seen in more than one source (a session captured by both the fitness system and a third-party tracker) are merged into a single entry tagged with both sources.
 - **Workout summary.** A roll-up of the day's workouts: total calories burned, total active duration, count of completed activities.
-- **Goal progress.** The day's standing against the user's active goals — calorie band remaining, protein floor met or missed, session count toward the weekly target. Computed against the user's current goal values from the life plan.
+
 - **Coaching messages.** Any coaching messages delivered or recorded that day, attached to the day for context. Drawn from the coaching history, not duplicated.
+
+Standing against the day's calorie and macro goals is not stored here. `BudgetService` computes it on request from the food log and `goals.yml`; see [the budget equation](README.md#the-budget-equation--one-server-side-home).
 
 A daily summary is deterministic and revisable as defined in [the architecture doc](health-system-architecture.md#daily).
 
@@ -130,9 +132,9 @@ The kinds of questions the longitudinal layer answers:
 - "What's my calorie balance running average over the last fortnight?"
 - "How does this month's weight compare to a year ago?"
 
-The longitudinal layer is computed from the same daily summaries the hub renders, so a number on a chart and a number on the hub always agree.
+The longitudinal layer is computed from the same daily summaries, so a weekly average and the days under it always agree. The charts on Today use their own timelines of weight, budget and workouts; see [Health history layout](history-design.md).
 
-Range queries — "give me everything between these two dates" — are supported as a thin variant of the same read: the layer slices the daily series to the requested window and returns it in order. The coach uses range queries to anchor commentary; the hub uses them when the user picks a custom date range; the weekly digest uses them to compare the current week to the previous one.
+Range queries — "give me everything between these two dates" — are supported as a thin variant of the same read: the layer slices the daily series to the requested window and returns it in order. The coach uses range queries to anchor commentary; the weekly digest uses them to compare the current week to the previous one.
 
 ---
 
@@ -144,8 +146,8 @@ What an entry contains: a name, a normalized version of the name (lowercased and
 
 What the catalog is consumed for:
 
-- **Quick-add** — a user taps an entry on the hub or in the chat to log "the same as before" without restating the item or paying the cost of an LLM parse. The entry's nutrients become the new food log entry, and the catalog records another use.
-- **Frequent-item recognition** — the chat and the hub surface the user's most-used and most-recent items as chips, so common foods are one tap away.
+- **Quick-add** — a user taps an entry to log "the same as before" without restating the item or paying the cost of an LLM parse. The entry's nutrients become the new food log entry, and the catalog records another use.
+- **Frequent-item recognition** — each meal's add row offers the user's most-used and most-recent items for that meal, so common foods are one tap away.
 - **Search** — typing a partial name returns matching entries, ordered by frequency and recency.
 - **Backfill** — when a user is newly enabled or a new device starts using the catalog, an initial pass over the user's existing food log seeds the catalog with one entry per distinct item, so the catalog reflects historical usage from day one.
 
@@ -155,7 +157,7 @@ The catalog is per-user. There is no cross-user pooling; one household member's 
 
 ## Guarantees
 
-The pipeline makes the following guarantees. Downstream consumers — the hub, the coach, the bot, the weekly digest — depend on these.
+The pipeline makes the following guarantees. Downstream consumers — the coach, the bot, the weekly digest — depend on these.
 
 - **Idempotency.** Re-running ingest, aggregation, or longitudinal computation on the same source state produces the same output. An event seen twice from the same source becomes one entry. An aggregation pass over a day with no source changes leaves the day's summary unchanged.
 
@@ -165,7 +167,7 @@ The pipeline makes the following guarantees. Downstream consumers — the hub, t
 
 - **Deterministic given inputs.** A daily summary or longitudinal series is a pure function of the source events and the goal configuration in effect. No randomness, no time-of-day dependence beyond the date the events fall on.
 
-- **Immutable history.** Source events are kept in their original form alongside every adjusted view. A reconciled or adjusted value never overwrites the underlying logged value — it is stored as an additional layer, so a historical reading can always be reconstructed from the raw events.
+- **Adjustments never overwrite.** A reconciled or adjusted value is stored beside the logged value, never over it. Food rows themselves are edited in place by the person who logged them; group edits, moves and repairs keep a journal so they can be undone.
 
 ---
 
@@ -181,7 +183,7 @@ The pipeline handles a small set of recurring awkward situations the same way ev
 
 - **Missing days.** A day with no events from any source is represented as a record with null fields rather than absent. Charts skip the gap; the coach treats null as "no data" rather than "zero." The trend value carries through gaps for dimensions where smoothing is meaningful (weight).
 
-- **Partial data.** A day with weight but no food log, or food log but no weight, produces a partial daily summary. Goal progress reports against whatever dimensions have data; dimensions without data are reported as such rather than as zero.
+- **Partial data.** A day with weight but no food log, or food log but no weight, produces a partial daily summary. Dimensions without data are reported as such rather than as zero.
 
 - **Timezone handling.** Every date is the user's local date. Events from sources that report in UTC are converted to the user's timezone at ingest. A weigh-in at 06:00 local time and a meal at 22:00 local time on the same day land in the same daily summary regardless of the underlying timestamp's UTC offset.
 
@@ -193,21 +195,21 @@ The pipeline handles a small set of recurring awkward situations the same way ev
 
 ## Consumers
 
-The pipeline's outputs are read by every health-aware surface in the system. None of them re-derive aggregates from raw events; all of them read from the pipeline.
+These read the pipeline's output instead of deriving their own aggregates from raw events.
 
-- **Health app frontend.** The hub renders today's daily summary as summary cards (weight, nutrition, sessions, goals, recency). Detail views consume longitudinal series for charts and history. Inline interactions on the hub — logging food, accepting an AI parse, quick-adding from catalog, editing goals — write back through the pipeline's input layer, which immediately recomputes the affected day's summary. See `health-app-frontend.md`.
+- **Health app.** The Today screen reads the food log, budget, weight and workouts through their own routes, and takes the coach's line for the day from `/health/dashboard`. Food it logs feeds the next summary of that day. See [Health](README.md).
 
 - **Coaching system.** The coach reads recent daily summaries and longitudinal aggregates to detect patterns, build the deterministic status block of a coaching message, and provide the LLM with a snapshot of facts to comment on. The morning brief, post-report summary, weekly digest, and exercise reaction are all anchored on pipeline output, never on raw sources. See `coaching-system.md`.
 
-- **Daily Telegram report.** The morning brief and post-report messages delivered through the messaging surface are coaching messages composed from daily summaries and longitudinal aggregates. The same content also renders on the dashboard.
+- **Daily Telegram report.** The morning brief and post-report messages delivered through the messaging surface are coaching messages composed from daily summaries and longitudinal aggregates.
 
 - **Fitness coach panel.** A daily reaction following a completed fitness session frames how the session affects the day's calorie budget and the week's session count. The framing reads directly from the daily summary (today's calorie standing) and the longitudinal aggregate (the week's session count).
 
 - **Weekly digest.** The end-of-week message comparing this week to long-term averages reads weekly and monthly rollups; it composes entirely from longitudinal output.
 
-- **Source freshness card.** The hub's recency card reads "days since last event" per source, computed from the most recent ingest timestamp the pipeline tracks for each source per user.
+- **Source freshness.** `/health/dashboard` answers "days since last event" per source (`recency`), taken from the entropy report.
 
-- **Food entry surfaces.** The hub's inline food entry and the messaging-surface chat both read the food catalog for chip suggestions and write accepted items back to the food log, which the pipeline folds into the day's summary.
+- **Food entry surfaces.** The Health app reads the food catalog for suggestions. The app and the messaging chat both write to the food log, which the pipeline folds into the day's summary.
 
 ## Workout and measurement sources
 
@@ -229,7 +231,7 @@ Two older store methods, `loadActivityData` and `loadFitnessData`, still return 
 
 - Body mass is stored and computed in pounds. Nothing in a stored file or in the budget math changes with the household's choice of unit.
 - A household chooses the unit it reads and types with `units.mass` in its `config/health.yml`: `lb` (the default) or `kg`. The Health context route (`/api/v1/health/context`) reports it as `units.mass`.
-- The screens convert at the edge with `portable/contracts/health/mass.mjs`: stored pounds to the display unit for reading, and a typed value back to pounds before it is saved. The Today weight chip, the trend chart, the Progress screen (weight, trend, goals) and the weight panel widget all follow it.
+- The screens convert at the edge with `portable/contracts/health/mass.mjs`: stored pounds to the display unit for reading, and a typed value back to pounds before it is saved. The weight charts, the goals form and the weight panel widget all follow it.
 - The coaching messages (morning brief, weekly digest), the coach's goal field in Admin and the Health card in the feed follow the same setting. The coach's tools still return pounds; for a kilogram household its user model states weights in kilograms and tells it to convert before it writes.
 - Still pounds whatever the setting: the field names of stored files, of the goals API (`targetWeightLbs`, `weeklyRateLbs`) and of the coach's tool results.
 - The Health domain holds no literal timezone. A food log carries its own; where none is given the shared `DEFAULT_TIMEZONE` applies.
@@ -248,7 +250,7 @@ Two older store methods, `loadActivityData` and `loadFitnessData`, still return 
 
 ### Persistence
 
-- `data/users/{username}/health/` — per-user health timeline files: aggregated daily summaries, weight, fitness, nutrition, reconciliation, adjusted nutrition.
+- `data/users/{username}/lifelog/` — per-user timeline files: daily summaries (`health.yml`), weight (`weight.yml`), workouts (`strava.yml`, `fitness.yml`) and reconciliation (`reconciliation.yml`). Adjusted nutrition is `nutrition/nutriday_adjusted.yml`.
 - `data/users/{username}/health_coaching.yml` — per-user coaching history folded into daily summaries.
 - `data/users/{username}/lifelog/nutrition/` — per-user food log entries by date.
   `YamlFoodLogDatastore` is the only reader and writer of the food log (`nutrilog.yml` and its monthly archives).
@@ -257,11 +259,10 @@ Two older store methods, `loadActivityData` and `loadFitnessData`, still return 
   read (an ID that is neither ten base62 characters nor a UUID) is warned of
   (`YamlFoodLogDatastore.hydrate.failed`), left out of the answer, and stays in the file as it was. A save that
   cannot be written fails.
-- `data/users/{username}/food_catalog.yml` — per-user food catalog.
-- `data/users/{username}/lifeplan.yml` — per-user goals consumed for daily-summary goal progress.
+- `data/users/{username}/lifelog/nutrition/food_catalog.yml` — per-user food catalog.
+- `data/users/{username}/apps/health/goals.yml` — the goals behind the budget.
 
 ### API
 
 - `/api/v1/health/*` — daily summary by range or date, longitudinal series, weight, workouts, fitness, nutrition, coaching, status, food catalog, food log CRUD.
-- `/api/v1/health-dashboard/*` — pre-composed dashboard documents for read-only display.
-- `/api/v1/nutrition/*` — nutrition logs, daily and weekly summaries, range queries.
+- `/api/v1/health-dashboard/*` — the coach's stored dashboard documents, by date.

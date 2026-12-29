@@ -26,7 +26,7 @@ A budget only meters while a governed child is on the roster. A governed child i
 
 Allowance resets at household-local midnight. `reset_on: [local_day]` makes it a plain daily allowance; adding `supervisor_join` (the default when `reset_on` is omitted) also refills it on an absent-to-present supervisor transition. Supervised time is free. The provider observes roster changes even with no Player mounted. HOT and challenges never replenish the allowance.
 
-The browser meters observed native playing time with a monotonic clock. Pause, buffering, seeking, exercise holds, supervised and unmatched playback do not consume time. Playback rate and seeking distance do not multiply wall time. The server reserves grants of at most five seconds durably before playback. Clean stops refund unused grant time; losing the browser can conservatively spend its outstanding reservation. No new grant is available during a storage or network outage; the browser stops when its acknowledged grant ends. Grants expire after 15 seconds or at midnight. The browser renews two seconds before a grant runs out without pausing: playback keeps spending the current grant while the renewal is in flight, and the time played after the settlement snapshot is charged to the new grant. It only pauses when the old grant ends before the new one arrives. (Renewing by pausing first stuttered a child's video for ~2s of every 5s, 2026-10-18..20.) With nothing to meter, the browser observes once a minute; roster, content and supervision changes still observe immediately.
+The browser meters observed native playing time with a monotonic clock. Pause, buffering, seeking, exercise holds, supervised and unmatched playback do not consume time. Playback rate and seeking distance do not multiply wall time. The server reserves grants of at most five seconds durably before playback. Clean stops refund unused grant time; losing the browser can conservatively spend its outstanding reservation. No new grant is available during a storage or network outage; the browser stops when its acknowledged grant ends. Grants expire after 15 seconds or at midnight. The browser renews two seconds before a grant runs out without pausing: playback keeps spending the current grant while the renewal is in flight, and the time played after the settlement snapshot is charged to the new grant. It only pauses when the old grant ends before the new one arrives. (Pausing to renew makes the video stutter every few seconds.) With nothing to meter, the browser observes once a minute; roster, content and supervision changes still observe immediately.
 
 The separate `playback_budget` gate composes with exercise governance and survives manual/remote play, seek and queue advance. Queue and workout remain intact; saved playback state records reason `playback_budget`.
 
@@ -44,16 +44,11 @@ The separate `playback_budget` gate composes with exercise governance and surviv
 | `exhausted` | yes | today's allowance is spent (shown even while another hold is up) |
 | `overridden` | no | an admin unlocked this item (below) |
 
-**Why `held` exists (2026-11-10).** On the garage kiosk a Forza video under an
-unattended governance lock (`videoLocked`, waiting for warm-up) sat behind
-"Checking playback allowance… Waiting for playback allowance" for good: with
-`canPlay` false the meter asks for no grant, so `checking` never ended, and its
-cover hid the governance lock screen and its unlock. The supervisor joining
-(`fitness.playback_budget.reset {reason: supervisor_join}`) and the presence
-gate (`state: on`) were both fine; neither could reach a request that was never
-made.
+**Why `held` exists.** While governance locks the video, `canPlay` is false and the meter
+asks for no grant. Reporting `checking` then would never end, and its cover would hide the
+governance lock screen and its unlock.
 
-**The meter reads the bypassed governance state (2026-11-20).** `held` waits on
+**The meter reads the bypassed governance state.** `held` waits on
 `videoLocked`, so the meter must see the same lock the player does. A
 `governance_bypass` fingerprint, a show-level unlock (item tagged `nogovern`)
 or `?nogovern` is decided in `FitnessPlayer` and published with
@@ -63,11 +58,8 @@ or `?nogovern` is decided in `FitnessPlayer` and published with
 `usePlaybackBudget`. The engine is not told, so its own snapshot still says
 `videoLocked: true`; nothing that can hold the video may read it. A bypassed
 item is not governed (`isGoverned: false`), so the meter does not match it
-and does not meter it, like an admin override. Before this, the player applied
-the bypass to a private copy: on the garage a child's unlocked Danny Go showed
-no lock screen while the meter, still reading the engine, kept `held` and
-re-paused the video 2–5 ms after each of 14 play presses (`playback.resumed`
-then `playback.paused {source: dom-event}`), with no cover and no unlock.
+and does not meter it, like an admin override. If the meter read the engine instead, it
+would re-pause an unlocked video with no cover and no unlock to explain why.
 
 The cover (`overlays/PlaybackBudgetNotice.jsx`, `data-testid="playback-budget-overlay"`,
 `data-status`, class `playback-budget-card--<status>`) is a blurred backdrop
@@ -107,6 +99,6 @@ and `fitness.playback_budget.unavailable` (warn) on a failed or timed-out read.
 
 GET `/api/v1/fitness/playback-budgets?deviceId=...` reads status. POST `/api/v1/fitness/playback-budgets/observe` submits roster IDs, guest IDs, canonical content ID, stream/sequence and grant settlements. Responses are uncached. Limits and labels come from server configuration; effective parent labels come from the content catalog. Durable daily records live under household `fitness/playback-budgets/YYYY-MM-DD.yml`, schema `fitness.playback-budgets/v1`. Invalid records are errors, never fresh balances. Writes use atomic replacement with file/directory fsync. Request receipts make retries idempotent, and reset generations fence old grants.
 
-Deploy backend and frontend together, then reload the kiosk. A spent-today rollout must seed the existing device/policy balance before that first refresh; editing YAML alone does not activate enforcement.
+A change to the policies needs a backend restart and a kiosk reload.
 
 Validation covers domain boundaries, real YAML persistence and corruption, native media event accounting, outages, player gates and a meter/API/store flow spanning two episodes and 15 minutes, reload, supervisor reset and local midnight.

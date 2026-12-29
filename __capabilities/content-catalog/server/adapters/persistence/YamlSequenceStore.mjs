@@ -1,4 +1,3 @@
-// __backend/src/1_adapters/content/sequence/YamlSequenceStore.mjs
 import path from 'path';
 import { getStats, listDirs, listYamlFiles, loadYamlFromPath } from '#system/utils/FileIO.mjs';
 import { ISequenceStore } from '../../application/ports/ISequenceStore.mjs';

@@ -35,11 +35,11 @@ service in `data/household/harvester-health.yml` (`status`, `failures`,
 | `stale` | A harvest succeeds but the newest entry is older than the service's limit, counted in household-local days. Withings: 7 days | `⚠️ No new <Name> data`, naming the day of the newest entry |
 | `recovered` | A success after `failing` or `stale` | `✅ <Name> syncing again` (low importance, alert once) |
 
-- Pushes go through Home Assistant `notify` to the head of household's
-  `identities.homeassistant.notify_service`, on the **Household alerts** channel,
-  tagged `harvester-health-<serviceId>` so each new state replaces the last card.
-  With no Home Assistant adapter or no notify service, the push is skipped and
-  `harvester.health.no_push_target` is logged.
+- Pushes go through the notification service to the head of household: the
+  Station Android app when it is connected, otherwise Home Assistant `notify`.
+  They use the **Household alerts** channel and the tag
+  `harvester-health-<serviceId>`, so each new state replaces the last card.
+  A push that throws is logged as `harvester.health.push_failed`.
 - The monitor records and pushes only in the copy that owns the data: the
   container, or a process with `DAYSIDE_TOKEN_WRITER=true`. Elsewhere it logs
   `harvester.health.disabled_non_production` once, and `GET /api/v1/harvest` still reads the state.
@@ -61,7 +61,7 @@ push copy. The phone location watch below reports this way.
 ## Phone location watch
 
 A phone that stops sending positions looks the same as a phone sitting at home,
-so nothing noticed when the household's tracking app stopped for four days. The
+so a stopped tracking app can go unnoticed for days. The
 location capability (`__capabilities/location/server`, use case
 `LocationSourceWatch`) checks every 15 minutes, in the same copy that owns the
 data, and reports to this monitor with one entry per person: `location-<user>`.
@@ -96,7 +96,7 @@ token is not saved breaks the other. So:
 - Anywhere else (a dev checkout, a CLI on a laptop) these harvests return
   `skipped` with `reason: 'token_refresh_disabled'`.
 - The fitness app's Strava activity-access gateway saves the rotated token too,
-  so on-demand activity fetches no longer strand the stored one.
+  so an on-demand activity fetch does not strand the stored one.
 - Live harvester tests for these providers are skipped outside the container
   (`__docs/ai-context/testing.md`).
 
@@ -141,9 +141,9 @@ Setup:
 
 - `harvester.health.pushed` (info), `harvester.health.push_failed`,
   `harvester.health.store_failed`, `harvester.health.record_failed`,
-  `harvester.health.no_push_target` (warn), `harvester.health.disabled_non_production` (info)
+  (all warn), `harvester.health.disabled_non_production` (info)
 - `location.watch.started`, `location.watch.disabled`, `location.watch.gap`,
-  `location.watch.store_unavailable` (info), `location.watch.check_failed`,
+  `location.watch.store_unavailable` (info), `location.watch.users_failed`, `location.watch.check_failed`,
   `location.store.auth_failed` (warn)
 - `harvest.failed` (warn): an API-triggered harvest answered 502
 - `oauth.withings.connected` (info), `oauth.withings.exchange_failed`,

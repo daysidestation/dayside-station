@@ -79,11 +79,9 @@ subject, current grant and proof. Context can only narrow this scope.
 
 ## Verification at merge
 
-The Architecture workflow runs `api-contracts` on every push to `main` and every pull request. The [first CI run](https://github.com/daysidestation/dayside-station/actions/runs/51887703499) on December 25, 2026 captured 3,594 operations under scoped sign-in. Its 12 diagnostics all concerned four membership operations that only mount before scoped sign-in. CI now captures that router separately and checks both sets together.
+The Architecture workflow runs `api-contracts` on every push and every pull request. The four operations that change a household's membership mount only before scoped sign-in, so CI captures that router separately and checks both sets together. An undeclared route fails the job with `missing-declaration`.
 
-A [temporary branch](https://github.com/daysidestation/dayside-station/actions/runs/51889294399/job/160426688693) added one undeclared route. The checker reported `missing-declaration` and failed with 3,599 mounted operations and 3,598 declarations.
-
-The [first passing job](https://github.com/daysidestation/dayside-station/actions/runs/51891878233/job/160436667862) at `f41d2d65f6` produced the following counts. Both commands exited 0. The contract report contained no diagnostics and the [702-request comparison](warning-mode.md#what-warnings-cannot-tell-you) found no unlisted differences.
+The [first passing job](https://github.com/daysidestation/dayside-station/actions/runs/51891878233/job/160436667862), at `f41d2d65f6` in December 2026, produced the following counts. They are a dated measurement. For current ones, open the latest run's `api-contract-coverage` artifact. Both commands exited 0. The contract report contained no diagnostics and the [702-request comparison](warning-mode.md#what-warnings-cannot-tell-you) found no unlisted differences.
 
 | Measure | Count |
 | --- | ---: |
@@ -108,7 +106,7 @@ The [first passing job](https://github.com/daysidestation/dayside-station/action
 | Opaque | 0 | 0 |
 | Unmounted | 0 | 0 |
 
-The 120 files in [the reviewed baseline](../../../scripts/access/api-contract-baseline/) contain no gap allowances. The `api-contract-coverage` artifact contains the contract report and the [differential report](warning-mode.md#what-warnings-cannot-tell-you). A clean comparison still requires separate [installed scenario evidence](enforcement.md) before household rollout.
+The files in [the reviewed baseline](../../../scripts/access/api-contract-baseline/) contain no gap allowances. The `api-contract-coverage` artifact contains the contract report and the [differential report](warning-mode.md#what-warnings-cannot-tell-you). A clean comparison still requires separate [installed scenario evidence](enforcement.md) before household rollout.
 
 ## Adding or changing an operation
 

@@ -15,7 +15,7 @@ Every mounted operation is declared and no enforcement binding is pending ([API 
 
 ## What CI measures
 
-The Architecture workflow runs `api-contracts` on every push to `main`. It checks [contract coverage](api-contracts.md#verification-at-merge) and [compares warnings with enforcement](warning-mode.md#what-warnings-cannot-tell-you). The Access view leaves `unchecked.undeclared` at `null` because only the CI inventory compares mounted operations with the declarations.
+The Architecture workflow runs `api-contracts` on every push to `main`. It checks [contract coverage](api-contracts.md#verification-at-merge) and [compares warnings with enforcement](warning-mode.md#what-warnings-cannot-tell-you). The Access view compares the running server's own HTTP routes with the declarations and shows the result as [`unchecked.undeclared`](access-model.md#summary). CI also covers static source changes and the other channels.
 
 ## Not measured
 

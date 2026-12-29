@@ -1,13 +1,12 @@
 # Health — log-first food logging, budget, medical
 
-A daily food log in the LoseIt mold: four tabs (Today, Progress, Medical, Coach), one
-calorie equation computed exactly once on the server, and a set of capture funnels — type,
+A daily food log in the LoseIt mold: a dashboard whose tabs each person can arrange (Today
+and Medical by default), one calorie equation computed exactly once on the server, and a set of capture funnels — type,
 speak, photograph, or scan a barcode — that all converge on the same day log. Existing
 NutriLog/NutriList machinery (built for the Telegram nutrition bot) is reused, not
 rebuilt; the web app is a second transport onto the same pipeline.
 
-**Status: shipped and live at `/health`.** `__app_modules/wellness/health/browser/HealthApp.jsx` is the entry
-point.
+The app is at `/health`. `__app_modules/wellness/health/browser/HealthApp.jsx` is its entry point.
 
 ---
 
@@ -78,15 +77,16 @@ point.
   submits that recording to its original target. Closing the app discards unsent
   local drafts. Date and viewport are in the URL.
 - **Freshness:** mutations revalidate mounted health resources together. Visible
-  Today also refreshes on focus/visibility and every 30 seconds for external writes.
+  Today also refreshes on focus/visibility and every 15 seconds for external writes. A read
+  refused with 401 is not repeated until the person signs in or taps Retry.
   Different date keys never expose the previous day's rows as actionable.
 - **Reuse:** saved-food definitions support rename, explicit gram/nutrient basis,
   favorites and removal. Templates support component/role/portion editing.
   These edits affect future logging, never past snapshots. Capture resolves catalog
   identity and explicit icon pins before writing. Entry favorite reads/writes use
   stable `foodId`, so a catalog rename cannot redirect an old snapshot's action.
-- **Coach:** the tab and overlay share one runtime, persistent conversation
-  provider, and resolved Health user ID. The provider must stay mounted in the
+- **Coach:** the coach dialog has one persistent conversation provider and uses
+  the resolved Health user ID. The provider must stay mounted in the
   shell: sharing a hook while remounting providers recreates the internal thread.
   It receives selected day/entry context and reads the authoritative ledger.
   Recent visible messages (last 80) survive remount/reload in this browser session;
@@ -235,8 +235,7 @@ limits are documented in [Health coaching](coaching-system.md).
 
 ### The Today budget card — one job at a time
 
-Design: `ops:docs/superpowers/plans/2026-09-25-health-budget-card-jobs.md`. The card is read
-in four situations, and its headline answers whichever one applies
+The card is read in four situations, and its headline answers whichever one applies
 (`today/budgetStory.js`, pinned by `budgetStory.test.js`):
 
 | Job | When it leads | Headline / sub-line |
@@ -282,7 +281,7 @@ workout's *room* (`ceiling − top`) is what the wording uses, not the raw
 exercise. `priceLadder`'s region (`free`/`workout`/`over`/`gain`) agrees with
 `zoneFor` — a 1-kcal sweep test pins it, including the capped cases. The zone
 contract itself is unchanged: `reportCaption` (nutribot), `CoachingMessageBuilder`,
-the week strip, the month block and the health-coach tool still read `zone`,
+and the health-coach tool still read `zone`,
 `remaining` and `headlineFor`.
 
 The ranged path of `EquationStrip.jsx` reads `range`, `zone`, `food`, `exercise`,
@@ -296,21 +295,16 @@ net and the deficit are tiers on the ruler now.
   floor, every drawn plan boundary and break even, with 12% headroom rounded up
   to a 500 kcal step. A portion preview holds the baseline axis steady. A
   preview beyond its right edge shows an overflow pointer and exact text value.
-- Solid consumed spans keep fixed boundaries: green through the usable base
-  limit (blue while the log is incomplete), green/blue through workout room,
-  amber after the adjusted plan end, and red only past known break even. Adding
-  food does not move or recolour earlier boundaries. Live available base and
-  workout room are pale green and blue. A finished day removes those
-  available-looking fills.
-- The eaten cursor stays at the true food value. The floor is a small logging
-  marker, the distinct base limit is dashed, plan end is solid, and break even
-  has an end mark. A labelled bracket and green band show the complete goal
-  range from logging floor through the adjusted plan end. The exercise-earned
-  extension from base target to plan end uses diagonal hatching above both its
-  spent and available portions, so the bonus remains legible after it is eaten.
-  The bar has no internal number pill or arbitrary numeric ticks. A wrapping key
-  names every marker and exact value; markers within six rendered pixels form a
-  visual cluster but keep their separate values in the key.
+- One fill runs from zero to the food eaten and takes its colour from where it
+  ends: blue under the floor on an open day, green within the goal range, amber
+  past the plan end but under break even, red past break even. Exact break even
+  and a finished day under the floor are neutral. Uneaten room has no fill.
+- The eaten cursor stays at the true food value. Marks show the floor ("Goal
+  start"), the base limit when exercise extends it, the plan end ("Goal end") and
+  break even. A labelled bracket shows the goal range from floor to plan end.
+  Diagonal hatching covers only the part of the exercise extension that has been
+  eaten. The bar has no internal number pill or numeric ticks. A wrapping key
+  names every mark and its exact value.
 - The configured pre-workout target can exceed the usable capped limit. In that
   case the key shows the usable plan limit and a detail line names the configured
   target. The detail line also explains a partially capped exercise boost, a log
@@ -329,7 +323,7 @@ no term is ever printed as a negative. `maintenance` comes from
 all carry; a response without it draws only the goal mark. Protein, carbs and fat sit beside
 the bar (under it below ~1050px of column): grams, with a thin bar against
 `goals.macroGoals` when one is set; the partial "+" marker survives. `MacroBarRow`
-on Today now renders only the watch-micros. During portion editing, `portionPreview.js` overlays the
+on Today renders only the watch-micros. During portion editing, `portionPreview.js` overlays the
 shared counting contract's calorie delta on this server snapshot and re-runs
 `zoneFor` on it, so the row, meal, zone and remaining allowance move exactly as the
 reloaded day will. It does not recalculate goals, burn or the range. The overlay retires when the read model contains the saved versions.
@@ -366,7 +360,8 @@ reloaded day will. It does not recalculate goals, burn or the range. The overlay
    calories from the participant's average heart rate (Keytel, via
    `CalorieReconciliationService.estimateCaloriesFromHR`, using the day's weight and the
    goals' `birthYear`/`sex`). When Strava catches up and links the activity, the ledger
-   row replaces the estimate. Merge rules: `3_applications/health/homeWorkouts.mjs`.
+   row replaces the estimate. Merge rules:
+   `__app_modules/wellness/health/server/application/health/homeWorkouts.mjs`.
    If the session store cannot be read, the day keeps its ledger exercise and carries
    `exerciseIncomplete: true`. Its burn is then unknown and the day gets no verdict.
    A day with no home sessions has no such field.
@@ -797,8 +792,7 @@ that revalidation runs. Measured on the LAN: a
 warm reopen went from 4.2 s to 0.2 s until the day's rows appeared.
 
 **The day on screen goes first.** On opening, the coach line's `/dashboard`
-(Health's slowest call, about 2.8 s), the sidebar's 30-day range and the
-neighbouring-day prefetch all wait until the viewed day has come back from the
+(Health's slowest call, about 2.8 s) and the neighbouring-day prefetch wait until the viewed day has come back from the
 server and the browser has had an idle moment (`useAfterFirstPaint`). A snapshot
 already cached still shows in the meantime. After that, each date flip starts its
 prefetch pass only once the new day has loaded. A slow request therefore never holds the page, and never takes one of the
@@ -808,8 +802,7 @@ browser's six connections while the day is still waiting for one.
 `useHealthDayPrefetch` warms a ±7-day buffer of the per-day resources (`/day`,
 `/nutrition/pending`, `/nutrition/observations`), nearest first and, at equal
 distance, in the direction the user is moving. The same queue also warms every meal's
-add-row shortlist, the sidebar's 30-day range and the neighbouring weeks. It pre-decodes
-the icons of prefetched rows too. Each flip replaces the queue with the new
+add-row shortlist and pre-decodes the icons of prefetched rows. Each flip replaces the queue with the new
 neighbourhood (`prefetchApiResources` in `useApiResource.js`: two requests at a time,
 fresh entries skipped, a newer reader response never overwritten; mutations mark cached
 health paths stale so the next pass refreshes them). A cached day paints in the SAME
@@ -867,10 +860,10 @@ ride along with the list.
 
 ## Viz and layout
 
-Every bar on the Today and Progress tabs is plain CSS or inline SVG. There is no
-chart library outside the Progress weight chart, and nothing animates the CSS
-`filter` property — it is a known paint-cost trap in this codebase (low frame
-rates with zero long tasks).
+The budget ruler, the week strip and the macro bars are plain CSS or inline SVG. The
+weight, exercise and deficit charts use Highcharts (`history/DiaryCharts.jsx`). Nothing
+animates the CSS `filter` property — it is a known paint-cost trap in this codebase (low
+frame rates with zero long tasks).
 
 The Today tab is deliberately ledger-dense: its type is one step below the app
 default, meal and row whitespace is compact, and the 44 px capture controls keep
@@ -928,23 +921,19 @@ ring). Future navigation stops at today.
 in a single request. Every multi-day surface reads it through one client hook,
 `today/useBudgetRange.js`:
 
-| Surface | Window |
+| Reader | Window |
 |---|---|
-| Week strip (`today/WeekStrip.jsx`) | the visible viewport's final day and the six days before it |
-| Month block (`today/MonthBlock.jsx`), desktop sidebar | last 30 days |
-| Intake vs burn (`progress/IntakeBurnChart.jsx`), desktop sidebar | the same 30 days |
-| Adherence bars, Progress tab | last 14 days |
-| Intake vs burn, Progress tab | last 30 days |
+| The shared recent range (`history/useHistory.js`): deficit chart, compact exercise chart, week strip | 59 days ending today, or six weeks ending with an older week on screen |
+| Week strip (`today/WeekStrip.jsx`), only when the recent range does not cover its week | the seven visible days |
+| Date picker (`today/DiaryCalendar.jsx`) | the month on screen |
 
-The endpoint exists because each of those surfaces previously fired one request
-per day — seven from the week strip and fourteen from Progress, in parallel, on
-mount. The service loads goals once, the weight history once, the range's
-nutrilist rows in a single `findByDateRange` folded into per-day buckets, and
-the workout ledger once through `getWorkoutsForRange`. That last one is separate
-from the per-date `getWorkoutsForDate` because the per-date call re-reads both
-whole lifelog files every time: a 62-day range through it would be 124
-whole-file reads on one request. Range length changes the size of the response,
-never the number of times storage is touched.
+One request for the range replaces one request per day. The service loads goals once, the
+weight history once, the range's nutrilist rows in a single `findByDateRange` folded into
+per-day buckets, and the workout ledger once through `getWorkoutsForRange`. That last one
+is separate from the per-date `getWorkoutsForDate` because the per-date call re-reads both
+whole lifelog files every time: a 62-day range through it would be 124 whole-file reads on
+one request. Range length changes the size of the response, never the number of times
+storage is touched.
 
 The range is capped at 62 days and the dates must be real calendar dates;
 anything else is `400 { code: 'RANGE_INVALID' }`. Unset goals are a property of
@@ -954,9 +943,8 @@ the account rather than of a day, so they fail the whole range with
 A surface shown more than once on a page does **not** fetch more than once. Two
 readers that mount together on one path share one in-flight request (and a
 prefetch in flight is joined, not repeated); an explicit `reload()` never
-joins. A range several widgets need is still fetched once high in the tree and
-handed down as `days`. The desktop sidebar's month block and its
-intake-vs-burn chart share one 30-day request this way.
+joins. A range several widgets need is fetched once high in the tree and handed down as
+`recent`.
 
 ### One rule for which day a row belongs to
 
@@ -967,111 +955,50 @@ archiver uses to decide where a row is stored, and it has to be — a row filed
 into an archive by one rule and looked up by a narrower one is a row nobody can
 find.
 
-This was a live defect, not a hypothetical. `findByDate` used to read only the
-hot file and match `item.date` exactly, so once a day passed the 30-day
-retention window the week strip drew a real bar for it while the equation and
-the meal list both reported that nothing had been eaten — the day view being the
-wrong half. A row carrying only `createdAt` diverged the same way without any
-archive involved. Both reads now go through one private window helper, so the
-fix is in the store rather than in each of its five callers.
+Both reads go through one private window helper, so the day view, the range and the
+equation cannot disagree about a past day.
 
-Two consequences worth knowing. Archived rows are **readable but not editable**:
-the write path is hot-file only, so editing a row older than the retention
-window fails with `NOT_FOUND` rather than silently succeeding. And a lookup for
-a date inside the retention window still touches no archive at all, so the
-common case costs exactly what it always did.
+Archived rows are editable like any others: `mutateEntries` validates one change across the
+hot file and the monthly archives. A lookup for a date inside the 30-day retention window
+touches no archive, so the common case stays cheap.
 
 ### A hole is not a zero
 
-Every bar surface distinguishes three states, not two:
-
-- **a computed day** — a real track with a fill sized from the data;
-- **a computed day where nothing was logged** — the same real track, with a
-  zero-height fill and a real `0` in the readout;
-- **a gap** — a day the server could not compute (no usable weight at or before
-  it, returned as `{ date, error: 'NO_WEIGHT_DATA' }`) — drawn hollow: a dashed
-  outline with no track and no fill, `—` instead of a number, and "no data" in
-  the accessible name.
-
-Rendering a gap as a zero-height bar would say "you ate nothing" about a day
-nobody has any information about. It is the same class of statement as a
-confident `0 / 30 g` fibre bar, which the [micro coverage](#micro-coverage--why-a-stored-0-is-not-a-zero)
-rules exist to prevent. Counts of gaps are stated in each block's caption rather
-than left to be read as good days, and gaps are excluded from every average.
+A day the server could not compute (no usable weight at or before it, returned as
+`{ date, error: 'NO_WEIGHT_DATA' }`) is a **gap**. It never becomes a zero: the week strip
+shows `—` with a short reason such as "No wt" or "N/A", and gaps are left out of every
+total and average. A computed day where nothing was logged is a different thing and keeps
+its own state. Drawing a gap as zero would say "you ate nothing" about a day nobody has any
+information about. It is the same class of statement as a confident `0 / 30 g` fibre bar,
+which the [micro coverage](#micro-coverage--why-a-stored-0-is-not-a-zero) rules exist to
+prevent.
 
 ### Encodings
 
-**Week strip and month block.** Bar height is the day's **net** calories
-(`food − exercise`) as a fraction of that day's goal (`budget`) — the same
-quantity the server's status judges, so height and hue can never disagree. (The
-Today ruler plots food instead, with exercise raising its ceiling; the zones are
-the same.) The box is `cap` goals tall
-(`dayBars.js` `barScale`): at least 1.25×, raised for the whole strip so its
-highest break-even (`maintenance / budget`) fits under the top, at most 2×. A
-solid line marks the goal at `1/cap` of the box; a dashed line marks break even.
-Both positions are set inline and shared by every cell, so they sit level.
+**Week strip.** Each day is a button with its weekday and date, the day's signed balance in
+kcal (`↓` deficit, `↑` surplus) and a short caption: Deficit, Surplus, Even, Today, Partial,
+Low, No wt or N/A. The balance and its state come from `dailyBalance` in `dailyBalance.js`,
+the same rule the charts use, and the accessible name states the date, status and outcome in
+words. Under the days sit two rows of small bars, protein and exercise minutes, scaled to the
+week's own peak. The tile's `details` option chooses them. The last line gives the week's
+total, its average and how many days were usable.
 
-Hue is the server's zone (`day.zone`, the shared budgetZone rule): info for an
-under-logged (`incomplete`) day, success in range or declared, warning over the
-top, danger past break-even. A shaded **goal band** runs from `floor − exercise`
-(`barModel.floorPct`) up to the goal line, so each cell shows where "logged
-enough" starts. The month block's caption counts days over plan, past break-even
-and under-logged separately; an under-logged day is not a deficit. A day from an
-older payload without a zone keeps the legacy hue: success up to the goal,
-warning past the goal but under break even (still losing, just slower), danger
-past break even — or past the goal when no break even is known. A day you ate 114% of goal and trained off is drawn
-at its net, under the line, green: the old food-height encoding needed an extra
-"offset by exercise" cue to explain that, and it is gone. The accessible name
-still states every term as one claim ("ate 2040, burned 530, 1510 net of 1791
-kcal goal, 84%, break even 2291, 281 kcal left"), saying "no exercise logged"
-rather than dropping the term.
+Balance is never shown by colour alone: the arrow and caption carry it too.
 
-The accessible name announces the *true*
-percentage — 140%, not the clamped paint — because a spoken clamped number is a
-false statement. There are deliberately **no macro segments** in these bars:
-four pixels of colour in a 34px cell is not a composition readout, and macros
-have an honest home in the tapped day. The arithmetic lives in
-`today/dayBars.js`, as a function rather than inline, because jsdom cannot
-measure a rendered bar — what a test can assert is the number the component
-computes and sets.
+### Layout
 
-**Weight chip** (`today/WeightChip.jsx`). The latest adjusted average, a 7-day
-delta, and a 30-day sparkline of two inline-SVG polylines — the raw daily
-readings and the smoothed `lbs_adjusted_average` the budget is computed from —
-on one shared vertical scale, so they cross where they really cross. The delta
-compares adjusted average to adjusted average; raw-to-raw would report a day of
-salt as progress. A history too short to have a 7-day delta says so rather than
-printing `±0.0`, and a single reading draws no line rather than a flat segment
-implying a month of stability. Direction carries an arrow as well as a hue —
-never colour alone.
+The rows and tiles of Today come from the dashboard layout. The bundled one puts deficit,
+week and budget in the first row, weight and exercise in the second, then the day input,
+the meal log in two columns, and body composition folded at the end. Content sits in one
+centered column of at most 1360px. Sizes, breakpoints, the weight and exercise charts and the
+dashboard editor are described in [Health history layout](history-design.md).
 
-**Intake vs burn** (`progress/IntakeBurnChart.jsx`). Food hangs down from a
-baseline, exercise stands up from it, on ONE shared kcal scale: the two halves
-of the box are sized in proportion to their maxima, so a kcal is worth the same
-number of pixels above the line as below. Separate scales would draw a 300 kcal
-walk as tall as a 2,400 kcal day and make burn look like it cancels intake. A
-quiet exercise month therefore shows a thin strip of up-bars, which is the truth
-about it.
+Group expansion survives refresh, with the final child's tree connector ending at its own
+row. Browser tests (`health-portion.runtime.test.mjs`) hold the page to no horizontal
+overflow, 44px row targets on a coarse pointer or phone-width column, and compact 28px rows
+on a fine pointer.
 
-### Column and sidebar
-
-At 1200px the existing AppChrome left rail expands to 320px on Today only and
-holds week, dated weight and thirty-day context. The main log is capped at
-1440px with two populated meal columns in chronological order. Other apps keep
-their existing 200px rail. Below 1200px the log uses one column and week/weight
-history is collapsed below it; month charts mount only on wide screens.
-Empty meals use an add strip, and exceptional uncounted captures have a closed
-disclosure below the log. Group expansion survives refresh, with the final
-child's tree connector ending at its own row. Six-viewport browser tests
-(`health-portion.runtime.test.mjs`, touch emulated at 390, 768 and 1024 wide)
-enforce no horizontal overflow; 44px row targets on a coarse pointer or a
-phone-width column and the compact 28px rows on a fine pointer; the two meal
-columns with Breakfast and Dinner level at the top; and position bounds of the
-first meal (≤210px wide, ≤280px at 390×844) and first food (≤360px at 1366×768
-and wider, ≤430px at 390×844). The first food sits below the always-shown
-Breakfast strip, so those bounds are looser than the first meal's.
-
-**Exercise** closes the late column, under Snacks, at meal width. Each workout
+**Exercise** has its own tile beside weight; on a phone it comes after the day input. Each workout
 is one food-shaped row on the shared meal tracks (`ExerciseSection.jsx`): a
 program poster, the title, and one truncated line holding the first voice memo
 (the episode description only when there is no memo); minutes sit in the
@@ -1112,8 +1039,8 @@ without leaving a retry action that could submit the previous photo.
 
 The add row's mic adds by default ("Speak foods to Lunch"). While foods in that meal are
 selected ("Select foods"), the same mic carries the selection and edits those foods
-("Speak changes to 2 selected to Lunch") — the route the header mic used to own.
-The footer below the log carries the macro summary and coach line, never capture controls.
+("Speak changes to 2 selected to Lunch").
+The coach line sits below the log. No capture controls go there.
 
 ### Quick add — suggestions before the first keystroke (`AddCombobox`)
 
@@ -1126,14 +1053,14 @@ request-id guard, so a slow response can never overwrite a newer one.
 
 The opening list is capped at **16** (`SHORTLIST_LIMIT`, `healthResources.js`). It was 8
 while it was the only fetch with no user intent behind it and every row fired a cold icon
-request; the shortlist is now prefetched with the day and its icons pre-decoded then, so
-opening a row no longer pays that burst. The typed list keeps the server default of 12;
+request; the shortlist is prefetched with the day and its icons pre-decoded then, so
+opening a row does not pay that burst. The typed list keeps the server default of 12;
 there the person is steering.
 
 **Icons for foods that have none.** A catalog entry with no offered icon (`null`,
 `'default'`, or a slug the manifest no longer offers — typically a UPC product) gets the
 closest OFFERED slug by name at suggest time (`guessIconForName`,
-`2_domains/nutrition/services/icons.mjs`): a reviewed `foodNames` alias or an exact-only
+`__app_modules/wellness/health/server/domain/nutrition/services/icons.mjs`): a reviewed `foodNames` alias or an exact-only
 name decides outright; otherwise the longest run of whole words that is a slug wins, head
 noun first ("Organic Fuji Apple" → `apple`). No substring matches (`shake` never finds
 `salt-and-pepper-shakers`), no lone modifier words, never an alias to retired flat art.
@@ -1364,8 +1291,8 @@ web, Telegram, and the coach's `log_food` alike.
 - **A failed transcription offers 🔄 Retry** (callback `vr`). Telegram voice files stay fetchable by id, so the retry re-runs the same recording.
 - **Transient failures retry automatically first.** HTTP 429/5xx and network cuts are retried with backoff inside `retryTransient`, including raw axios errors, which carry the status on `error.response`.
 - **Retry state never replaces the conversation's root flow.** A photo retry (`ir`) and a voice retry (`vr`) are each stored in a *session keyed to their own failure message* (`conversationStateStore.set(id, state, messageId)`). A failure during an open revision leaves that revision open.
-- **An open text flow expires after 30 minutes.** A revision or a scale "describe it" owns the next thing said, spoken or typed, only while it is fresh: each flow stamps `flowState.openedAt` when it opens, and `NutribotInputRouter` closes a flow older than `OPEN_FLOW_TTL_MS` (or one with no stamp) before routing, logging `nutribot.flow.expired`. After that, the next message logs a new meal. Without the bound, a revision whose own reply failed stayed open indefinitely: on 2026-09-25 a dinner voice note, 31 hours after Revise was tapped on the previous day's lunch, replaced that lunch.
-- **Voice follows the open flow.** A voice note sent while a revision or a scale "describe it" is open is transcribed and routed exactly like typed text, so it revises the pending log rather than logging a new meal. Before 2026-09-24 voice bypassed the flow: a spoken revision would have been logged as a new meal.
+- **An open text flow expires after 30 minutes.** A revision or a scale "describe it" owns the next thing said, spoken or typed, only while it is fresh: each flow stamps `flowState.openedAt` when it opens, and `NutribotInputRouter` closes a flow older than `OPEN_FLOW_TTL_MS` (or one with no stamp) before routing, logging `nutribot.flow.expired`. After that, the next message logs a new meal. Without the bound, a revision whose own reply failed would stay open, and a voice note about dinner the next day could replace the earlier lunch.
+- **Voice follows the open flow.** A voice note sent while a revision or a scale "describe it" is open is transcribed and routed exactly like typed text, so it revises the pending log rather than logging a new meal.
 
 Two flows are deliberately exempt from the accept half of the seam:
 
@@ -1430,8 +1357,7 @@ renders like any other row: tapping it opens `EntryEditor` to edit or delete, an
 ### Row actions — the ⋮ menu
 
 Every Today row, dish parts included, has one control: a vertical **⋮** that opens
-**Details · Verify · Revise · Remove** (`EntryRow.jsx`). The old per-row icons (✓
-confirm, ✕ delete, − take out of dish) are gone (2026-10-01).
+**Details · Verify · Revise · Remove** (`EntryRow.jsx`).
 
 - **A tap anywhere on the row opens Details** (the edit sheet), the same as the menu's
   Details. A control that owns its own click keeps it: portion and kcal scrubbers,
@@ -1628,11 +1554,10 @@ join. `..`, encoded traversal and absolute paths are simply not slugs.
 
 Containment is checked on the **real** path, not the lexical one: `path.resolve` collapses
 `..` but knows nothing about symlinks, so a link planted inside the media root pointing
-outside it used to pass and content from outside the root was served (found in review,
-through both a symlinked file and a symlinked directory). Both ends are realpath'd before
+outside it would pass a lexical check and be served. Both ends are realpath'd before
 comparison, which also subsumes the existence check — a dangling link reads as a miss. A
 symlink that stays inside the root is still served; the rule is containment, not a ban on
-links. **The honest limit:** that hole required write access to the media mount, which no
+links. **The limit:** that hole required write access to the media mount, which no
 request can obtain. These checks defend against a hostile manifest entry and a hostile
 slug; nothing here defends against someone who can already write into the media tree.
 
@@ -1817,8 +1742,7 @@ persists `settled: true, settledBy: auto` after that deadline, including after
 downtime; totals do not change and no message is sent. Legacy rows without a
 `review` record retain their older read-time date-only behavior. See
 [Nutrition cleanup](nutrition-cleanup.md) for the current capture, reconciliation,
-notification and recovery contracts; older prompt-flow descriptions above describe
-the legacy implementation.
+notification and recovery contracts.
 
 A person confirms a provisional row with its optional one-tap Confirm button.
 That sends an explicit `{ settled: true }` versioned command. A group confirms
@@ -1906,7 +1830,7 @@ button states the kcal the current selection adds up to.
 
 ### Mining — proposals, never auto-created templates
 
-`TemplateMiner` (pure, `2_domains/nutrition/services/`, takes `today` as an argument
+`TemplateMiner` (pure, `__app_modules/wellness/health/server/domain/nutrition/services/`, takes `today` as an argument
 because the domain layer forbids an ambient clock) reads a rolling window of day-log rows
 and returns proposals. `TemplateCurationJob` runs it weekly (Sundays 04:10) and files the
 results with `status: 'proposed'`.
@@ -2022,10 +1946,10 @@ A goals document (`apps/health/goals.yml`, `GET`/`PUT /api/v1/health/goals`) hol
 | `heightIn` | BMR |
 | `birthYear` | `ageYears` (computed at request time from the current year, not stored) |
 | `activityBaseline` | TDEE multiplier (ignored while `maintenanceKcal` is set) |
-| `maintenanceKcal` | optional fixed break-even — replaces `BMR × activityBaseline` outright, for when the formula disagrees with what the scale does. Absent = formula. Edited as "Break even" on the Progress goals sheet |
+| `maintenanceKcal` | optional fixed break-even — replaces `BMR × activityBaseline` outright, for when the formula disagrees with what the scale does. Absent = formula. Edited as "Break even" in the goals form |
 | `weeklyRateLbs` | the deficit subtracted from TDEE |
 | `budgetFloor` | the hard minimum |
-| `targetWeightLbs` | the Progress weight chart's goal line; also zeroes the deficit once reached, and with `targetDate` solves the deficit (`solveDailyDeficit`) |
+| `targetWeightLbs` | the weight charts' goal line; also zeroes the deficit once reached, and with `targetDate` solves the deficit (`solveDailyDeficit`) |
 | `macroGoals` | **display only** — `{ proteinG, carbsG, fatG }`, grams, each a number or `null`. `null` is a *cleared* target, not a zero one: a macro with no target draws no bar. Optional; a document without the key is valid and is never backfilled |
 | `watchMicros` | **display only** — a list of `{ key, limit, direction }`, where `key` is one of `fiber`/`sugar`/`sodium`/`cholesterol`, `limit` is a positive number in that micro's stored unit (g for fiber and sugar, mg for sodium and cholesterol), and `direction` is `'ceiling'` (stay under) or `'floor'` (reach). One entry per key. Optional, on the same absent-stays-absent terms |
 
@@ -2113,14 +2037,28 @@ All under `/api/v1/health/`, from `__app_modules/wellness/health/server/api/rout
 | Endpoint | Purpose |
 |---|---|
 | `GET /context` | resolved Health user identity |
+| `PUT /dashboard-layout` | save the person's tab and tile layout ([dashboard layout](history-design.md)) |
+| `GET /daily`, `GET /date/:date`, `GET /range`, `GET /longitudinal`, `GET /status` | daily health summaries (see [Health data pipeline](data-pipeline.md)) |
+| `GET /weight`, `GET /workouts`, `GET /fitness`, `GET /nutrition` | source histories; `view=timeline` on weight and workouts serves the charts |
+| `GET /coaching`, `GET /coaching/schema`, `POST /coaching/:date` | stored coaching for a day |
+| `GET /ai-usage` | what Health's AI calls cost |
+| `/nutrition/cleanup*`, `GET /nutrition/artwork-queue`, `POST /nutrition/artwork-failures` | auditor settings, runs, questions and artwork repair (see [Nutrition cleanup](nutrition-cleanup.md) and [Nutrition auditor](nutrition-auditor.md)) |
+| `POST /nutrition/day-status`, `POST /nutrition/meal-fast` | close a day as done or fasted; mark one meal skipped |
+| `POST`/`DELETE /nutrition/reconstruction` | add or remove a reconstructed estimate for an unlogged day |
 | `GET /day?date=` | coherent ledger snapshot and budget, with revision |
 | `POST /nutrition/copy`, `POST /nutrition/restore` | lossless copy and deletion Undo |
-| `PUT /nutrition/catalog/:id` | update a future food definition, not history |
+| `GET`/`PUT`/`DELETE /nutrition/catalog/:id` | read, change or remove a future food definition, not history |
+| `GET /nutrition/catalog/audit`, `POST …/audit/approve`, `POST …/audit/dismiss` | proposed corrections to saved foods |
+| `GET /nutrition/barcode-lookup` | look up a product code without logging it |
 | `PUT /nutrition/templates/:id` | edit a future meal definition |
 | `GET /budget?date=` | the equation, the day's macro/micro sums, and micro coverage (see above) |
 | `GET /budget/range?from=&to=` | the same equation per day over an inclusive range, in one request — `{ days: [...] }`, a day that cannot be computed appearing as `{ date, error }` rather than failing the range. 62-day cap; a bad range is `400 { code: 'RANGE_INVALID' }` (see [Viz and layout](#viz-and-layout)) |
 | `GET /goals`, `PUT /goals` | goals document; a malformed `macroGoals`/`watchMicros` shape is `400 { code: 'GOALS_INVALID' }` |
-| `GET /nutrilist/:date`, `POST /nutrilist`, `PUT /nutrilist/:uuid`, `DELETE /nutrilist/:uuid` | day-log rows (legacy-parity NutriList CRUD) |
+| `GET /nutrilist/:date`, `POST /nutrilist`, `PUT /nutrilist/:uuid`, `DELETE /nutrilist/:uuid` | day-log rows |
+| `POST /nutrilist/:uuid/revise`, `POST /nutrilist/:uuid/revise-dish` | correct one row or a whole dish in words |
+| `POST /nutrition/meal-suggestions` | read-only suggestions for a meal |
+| `POST /nutrition/capture-recovery` | what became of a capture whose answer was lost |
+| `POST /nutrition/receipts/reconcile` | re-render chosen chat receipts (see [below](#optional-messaging-surface-synchronization)) |
 | `GET /nutrition/catalog?q=`, `GET /nutrition/catalog/recent` | plain catalog search/recents |
 | `GET /nutrition/catalog/suggest?q=&bucket=&limit=` | ranked combobox suggestions; `bucket` makes the ranking per-meal (400 on a bucket outside the four) |
 | `POST /nutrition/catalog/quickadd` | deterministic log from a catalog entry; body `{ catalogEntryId, mealTime? }`, 400 on a `mealTime` outside the four |
@@ -2164,7 +2102,7 @@ does not wait for report rendering or delivery.
 transport code. It calls the same `NutritionReceiptPublisher` used by captures,
 confirmations, portion choices, Undo and revision interactions. The publisher
 loads the current authoritative ledger inside a serialized per-user queue and
-passes a domain read model to `1_rendering/nutribot/NutritionReceiptRenderer`.
+passes a domain read model to `__app_modules/wellness/health/server/rendering/NutritionReceiptRenderer.mjs`.
 Accepted receipts never use the old parser's items. Group headings organize
 children without adding consumption. Compact colored food lines use actual
 stored grams; unknown mass stays a serving/volume, never fabricated grams.
@@ -2216,13 +2154,13 @@ is remembered by stable dish ID for the browser session. All artwork uses a fixe
 24px slot with a neutral circle until decoded, or when missing/failed. Optional
 reviewed name-to-slug overrides live in the icon manifest's `foodNames` map.
 
-For the evidence-backed September 4 taco repair, use
-`tools/cli/health-group-repair.cli.mjs` to generate a dry-run manifest, then review it
-before an offline apply with a new backup directory. The repair never changes
-nutrition or portions. Historical shake nutrition still needs label verification.
+To repair grouped captures, use `__app_modules/wellness/health/cli/health-group-repair.cli.mjs`
+to generate a dry-run manifest, then review it before an offline apply with a new backup
+directory. The repair never changes nutrition or portions.
 
 ## Related
 
+- [Health archive config](./health-archive-config.md)
 - [`__docs/reference/nutrition/README.md`](../nutrition/README.md) — the fridge-scale/barcode
   scan pipeline that feeds the same NutriList log from the kitchen, independent of this app.
 - [`__docs/reference/frontend/design-system.md`](../frontend/design-system.md) — the `@/lib/ui`
@@ -2230,7 +2168,7 @@ nutrition or portions. Historical shake nutrition still needs label verification
 
 ## Nutrition cleanup
 
-Health Settings now includes an optional nutrition auditor, preview mode, shared
+Health Settings includes an optional nutrition auditor, preview mode, shared
 Health/Telegram questions, and conflict-safe repair history/Undo. See
 [Nutrition cleanup](nutrition-cleanup.md) and the
 [rollout runbook](../../runbooks/nutrition-cleanup-rollout.md). Automatic cleanup is

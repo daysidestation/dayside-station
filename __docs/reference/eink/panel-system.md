@@ -5,8 +5,8 @@ of DaysideStation**. A panel is a low-power, battery-capable ESP32-S3 device wit
 its radio off most of the time: it wakes on a timer or a button, asks the backend
 "what should I show, and has it changed?", and either draws a freshly rendered image
 or goes straight back to sleep. All layout, data, and scheduling live on the server,
-so the firmware stays tiny and every behavioural change is a config edit and
-redeploy — never a reflash.
+so the firmware stays tiny and a change of layout, data or schedule is a config edit,
+never a reflash.
 
 This is a **hardware screen class**, distinct from the browser-based dashboard
 screens (office, living-room). Those render in a browser; an e-ink panel is served a
@@ -74,8 +74,10 @@ image, which is what makes a frequent refresh interval affordable on battery.
 
 ## Endpoints
 
-The panel id is a path segment (matching the rest of the v1 API). The device is on
-the trusted LAN, so no token is required.
+The panel id is a path segment (matching the rest of the v1 API). Every route needs a
+signed-in caller with the `eink.read` action. A panel sends the `eink-panels` service
+key, which is built into its firmware
+(see [background services](../iam/background-services.md)).
 
 | Route | Returns | Purpose |
 |-------|---------|---------|
@@ -85,14 +87,16 @@ the trusted LAN, so no token is required.
 | `GET …/<id>/status` | JSON | Latest device telemetry, for the always-on server / a dashboard. The panel itself never reads this — it is asleep. |
 
 `/config` carries these fields: `id`, `rotation`, `btn_green`, `btn_right`,
-`btn_left`, `next_wake`, `image`, `image_hash`.
+`btn_left`, `next_wake`, `image`, `image_hash`. `update_window` is added only when the
+panel's config sets an update window above zero.
 
 ---
 
 ## The content blueprint
 
-A panel's config is the single source of truth for everything but its Wi-Fi
-credentials and host/port (which are the only values burned into the firmware). It
+A panel's config is the single source of truth for everything but the values burned
+into the firmware: its Wi-Fi credentials, the server's host and port, its panel id and
+its service key. It
 declares the hardware (size, colour mode, rotation), a button-to-action map, a
 refresh schedule, and a `content` block holding one or more **views**. Each view has
 a layout tree, optional per-view data sources and theme, and an id.
@@ -171,10 +175,12 @@ and an upstairs display would always show the same photo.
 
 `/config` computes `image_hash` as a hash of every input that can affect the
 rendered pixels: the local date, the current view id and index, the canvas
-size, the theme, the layout tree, the fully resolved data, the colour-vs-grayscale
+size, the theme, the layout tree, the visible data, the colour-vs-grayscale
 mode, a manual-refresh counter, and a **renderer version** constant. Inputs are
 serialized deterministically (object keys sorted at every depth) so a feed
-reordering its JSON keys can never spuriously bust the hash.
+reordering its JSON keys can never spuriously bust the hash. "Visible" means what the
+widgets draw: the weather fetch time, past forecast hours and decimals that are rounded
+away are left out, so they never cause a refresh.
 
 Folding the renderer version into the hash means a change to the rendering code that
 would alter pixels for identical inputs invalidates every panel's cached hash and
@@ -208,7 +214,7 @@ panel never sleeps **past** the end of its current window: late in a daytime win
 it wakes exactly at the boundary and picks up the next window's (e.g. overnight)
 cadence on that wake, rather than overshooting. Durations accept human forms
 (`15min`, `4h`, `30s`, or a bare number meaning minutes), and every result is clamped
-to a sane band so a malformed config can never brick a panel into a hot loop or a
+to between 60 seconds and 24 hours so a malformed config can never brick a panel into a hot loop or a
 half-year sleep.
 
 ---

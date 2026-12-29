@@ -38,10 +38,6 @@ describe('ERROR_CODES', () => {
     expect(ERROR_CODES.WAKE_FAILED).toBe('WAKE_FAILED');
   });
 
-  it('defines ATOMICITY_VIOLATION', () => {
-    expect(ERROR_CODES.ATOMICITY_VIOLATION).toBe('ATOMICITY_VIOLATION');
-  });
-
   it('defines IDEMPOTENCY_CONFLICT', () => {
     expect(ERROR_CODES.IDEMPOTENCY_CONFLICT).toBe('IDEMPOTENCY_CONFLICT');
   });

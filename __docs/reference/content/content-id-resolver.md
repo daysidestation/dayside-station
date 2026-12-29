@@ -1,96 +1,78 @@
 # ContentIdResolver
 
-The `ContentIdResolver` is a 5-layer resolution chain that converts any content ID format into a resolved `{ source, localId, adapter }` triple. It replaces the scattered alias handling that was previously split across `actionRouteParser.mjs`, frontend `queryParamResolver.js`, and adapter-level `canResolve()` methods.
+`ContentIdResolver` turns a content id into `{ source, localId }`, or `null` when nothing matches.
 
 **Source:** `__capabilities/content-catalog/server/application/ContentIdResolver.mjs`
+**Built in:** `createContentQueryContext` (`__capabilities/content-catalog/server/composition/api-context.mjs`)
 **Tests:** `tests/isolated/assembly/content/ContentIdResolver.test.mjs`
 
 ---
 
-## Resolution Layers
+## Order of checks
 
-Given an input like `hymn:166`, the resolver tries each layer in order, stopping at the first match:
+First match wins. The prefix is compared in lower case.
 
-| Layer | Check | Example Input | Result |
-|-------|-------|---------------|--------|
-| 1. Exact source | Registry has adapter named `{prefix}` | `plex:457385` | `{ source: 'plex', localId: '457385' }` |
-| 2. Registry prefix | `registry.resolveFromPrefix(prefix, rest)` | `media:sfx/intro` | `{ source: 'filesystem', localId: 'sfx/intro' }` |
-| 3. System alias | Alias table maps prefix to `{source}:{pathPrefix}` | `hymn:166` | `{ source: 'singalong', localId: 'hymn/166' }` |
-| 4. No-colon default | Input has no colon → default to `media` adapter | `sfx/intro` | `{ source: 'media', localId: 'sfx/intro' }` |
-| 5. Household alias | Household-level shortcut to a specific item | `music:` | `{ source: 'plex', localId: '12345' }` |
+| Check | Example | Result |
+|---|---|---|
+| 1. A source has that name | `plex:457385` | `{ source: 'plex', localId: '457385' }` |
+| 2. A source answers that prefix, or `content-prefixes.yml` has an alias for it | `media:sfx/intro` | `{ source: 'files', localId: 'sfx/intro' }` |
+| | `hymn:166` | `{ source: 'singalong', localId: 'hymn/166' }` |
+| | `menu:fhe` | `{ source: 'list', localId: 'menu:fhe' }` |
+| 3. A system alias | `singing:hymn/166` | `{ source: 'singalong', localId: 'hymn/166' }` |
+| 4. The prefix is a list's name with nothing after it | `fhe:` | as `menu:fhe` |
 
-If no layer matches, `resolve()` returns `null`.
+An id with no colon is looked up among the list names (`fhe` → `menu:fhe`). When a menu, a program and a watchlist share a
+name, the menu wins, then the program. The names are read once at startup, so a new list needs a restart before its bare name
+works; `menu:<name>` works at once. Any other id with no colon resolves to `null`.
+
+The resolver also accepts `householdAliases`, but the installed composition passes none.
 
 ---
 
-## System Aliases
+## Aliases
 
-System aliases are defined in bootstrap config. Each maps a friendly prefix to `{realSource}:{pathPrefix}`:
+**From `data/household/media/content-prefixes.yml`** (`aliases:`), registered as prefixes at startup. A usual file has:
 
 | Alias | Target | Effect |
-|-------|--------|--------|
+|---|---|---|
 | `hymn` | `singalong:hymn` | `hymn:166` → `singalong:hymn/166` |
 | `primary` | `singalong:primary` | `primary:42` → `singalong:primary/42` |
 | `scripture` | `readalong:scripture` | `scripture:alma-32` → `readalong:scripture/alma-32` |
 | `poem` | `readalong:poetry` | `poem:remedy/01` → `readalong:poetry/remedy/01` |
-| `local` | `watchlist:` | `local:TVApp` → `watchlist:TVApp` (simple rename) |
-| `singing` | `singalong:` | `singing:hymn/166` → `singalong:hymn/166` (simple rename) |
-| `narrated` | `readalong:` | `narrated:scripture/x` → `readalong:scripture/x` (simple rename) |
-| `list` | `menu:` | `list:fhe` → `menu:fhe` (simple rename) |
 
-`talk:` is not an alias: it is the local-content adapter's own prefix (it selects a talk from a series or conference). The legacy `readalong:talks/<id>` answers that same `talk:<id>` item (ReadalongAdapter delegates; spec B7), so a talk has one id and one stream. A talk id from before talks moved under a series folder (`talk:ldsgc202510/26`) answers the talk under its long id (`talk:ldsgc/ldsgc202510/26`); progress saved under the old keys is moved once with `node tools/cli/talk-progress-ids.cli.mjs --file <data>/household/media/memory/talk.yml` (dry run by default, `--apply` keeps a backup in `_backups/` first). Series-less keys (`talk:ldsgc/15`) are left as they are.
+An alias whose target source is not registered is dropped with a console warning.
 
-Aliases with a non-empty path prefix (like `hymn → singalong:hymn`) prepend that path to the rest: `hymn:166` becomes `singalong:hymn/166`.
+**In code** (`LEGACY_CONTENT_ALIASES` in `application/ContentRuntimePolicy.mjs`): `singing` → `singalong` and `narrated` →
+`readalong`.
 
-Aliases with an empty path prefix (like `local → watchlist:`) act as simple source renames: `local:TVApp` becomes `watchlist:TVApp`.
+`talk:` is not an alias: it is the local-content adapter's own prefix (it selects a talk from a series or conference).
+`readalong:talks/<id>` answers that same `talk:<id>` item, so a talk has one id and one stream. A talk id with no series
+folder (`talk:ldsgc202510/26`) answers the talk under its long id (`talk:ldsgc/ldsgc202510/26`). Progress saved under the
+short keys is moved once with `node tools/cli/talk-progress-ids.cli.mjs --file <data>/household/media/memory/talk.yml`
+(dry run by default, `--apply` keeps a backup in `_backups/` first). Series-less keys (`talk:ldsgc/15`) are left as
+they are.
 
----
-
-## Household Aliases
-
-Household aliases are user-configured shortcuts that resolve to a specific content ID:
-
-```yaml
-# Example household alias config
-music: plex:12345
-```
-
-`music:` resolves to `{ source: 'plex', localId: '12345' }`.
+Search has aliases of its own (`music:`, `photos:`). They choose where to search and never name an item.
+See `ContentQueryAliasResolver.mjs` in `application/services/`.
 
 ---
 
-## YAML Whitespace Quirk
+## A space after the colon
 
-YAML values like `input: plex: 457385` parse as `"plex: 457385"` (space after colon). The resolver normalizes this by trimming after the first colon split:
-
-```javascript
-// "plex: 457385" → source="plex", localId="457385"
-const normalized = compoundId.replace(/^(\w+):\s+/, '$1:').trim();
-```
+A list value such as `input: 'plex: 457385'` has a space after the colon. The resolver removes it, so both spellings name
+the same item.
 
 ---
 
-## Integration Points
+## Bare values in a route
 
-The resolver is wired in `bootstrap.mjs` and injected into API routers:
+`actionRouteParser.mjs` (`__backend/src/4_api/v1/utils/`) reads the route before the resolver runs. It accepts
+`/plex/12345` and `/plex:12345`, and guesses a source for a single bare value:
 
-```javascript
-const contentIdResolver = new ContentIdResolver(registry, { systemAliases, householdAliases });
-// Passed to: createInfoRouter, createPlayRouter, createDisplayRouter, createListRouter
-```
+| Value | Source |
+|---|---|
+| All digits | `plex` |
+| A UUID | `immich` |
+| Ends in a file extension | `files` |
 
-All action route routers use it via `actionRouteParser.mjs` → `contentIdResolver.resolve(compoundId)`.
-
----
-
-## Heuristic Detection (actionRouteParser)
-
-Before the resolver runs, `actionRouteParser.mjs` handles heuristic ID detection for bare values without a source prefix:
-
-| Pattern | Detected Source | Example |
-|---------|----------------|---------|
-| All digits | `plex` | `/play/12345` → `plex:12345` |
-| UUID format | `immich` | `/play/a1b2-...` → `immich:a1b2-...` |
-| Path-like | `media` | `/play/sfx/intro` → `media:sfx/intro` |
-
-This happens at the HTTP layer before the resolver is called.
+Anything else is taken as a source name.
