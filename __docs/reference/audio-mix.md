@@ -163,6 +163,8 @@ What each existing level becomes:
 
 `legacyCurves.mjs` (`legacyMasterLevel`) is the conversion the importer and the browser's first-boot import share. An audible legacy level never imports as silent: it floors at the quietest step, 5.
 
+The import only reads the old settings. The browser's `screen-volume-<screen>` keys and the `volume:` config stay as they were, and they have to stay until every supported client reads the mix: a screen that has not imported yet has no other record of its level. `ScreenVolumeProvider.legacyStorage.test.jsx` covers muted, fixed, zero, capped and very low old values across two starts, with and without a server.
+
 ### Scoped station rollout
 
 Browser mixer calls use `DaysideAPI`. The Android kiosk provisioning path (`StationSession`) supplies the WebView with an HttpOnly, Secure, SameSite=Strict station cookie. A same-origin `PUT /api/v1/device/:deviceId/mix/content-trim` can now use that cookie on the pinned HTTPS station origin in the primary installation household. The current station credential must match the screen in the URL and any supplied device identity header. It needs explicit resource grants in both its credential and household IAM policy for `device.control.write` on its own `device` ID and `device.content-trim.write` on `content-trims` with the household ID. The dispatcher revalidates the station credential and both permissions before the write. The existing mix validation and persistence remain responsible for the effect.
