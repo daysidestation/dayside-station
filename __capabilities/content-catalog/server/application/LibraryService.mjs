@@ -230,13 +230,15 @@ export class LibraryService {
 
   /**
    * The Library page.
-   * @param {{surface?: string}} [opts] - the asking surface (`phone`); every surface gets the same shelves today
+   * @param {{surface?: string}} [opts] - the asking surface. `phone` gets no shelf of pages only: it cannot open one
    * @returns {Promise<{groups: Array<{title: string, shelves: Object[]}>}>}
    */
   async overview({ surface = null } = {}) {
     const { library, libraryKinds } = this.#config();
     const others = otherShelves(await this.#discover(), library, libraryKinds);
-    const groups = [...library.groups, ...(others.length ? [{ title: OTHER_GROUP_TITLE, shelves: others }] : [])];
+    const opensHere = (shelf) => surface !== 'phone' || !shelf.from.every((id) => id.startsWith('komga:'));
+    const groups = [...library.groups, ...(others.length ? [{ title: OTHER_GROUP_TITLE, shelves: others }] : [])]
+      .map((group) => ({ ...group, shelves: group.shelves.filter(opensHere) })).filter((group) => group.shelves.length);
     const answered = await Promise.all(groups.map(async (group) => ({
       title: group.title,
       shelves: await Promise.all(group.shelves.map((shelf) => this.#tile(shelf))),

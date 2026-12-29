@@ -124,7 +124,8 @@ For `readalong:poetry` the cover lookup also identifies a sole book. Several
 books open the `text:poem` directory. Loose files and mixed sources keep
 their own shelf page.
 
-`surface` names the asking surface; every surface gets the same shelves today.
+`surface` names the asking surface. `phone` leaves out a shelf whose sources are all Komga's: the phone app opens no
+pages. Every other surface gets every shelf.
 
 ```json
 {
