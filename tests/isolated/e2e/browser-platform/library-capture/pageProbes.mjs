@@ -200,7 +200,8 @@ export function watchConditions() {
     firstUseCard: '.media-first-use',
     lostTouch: '[data-testid="fleet-connection-warning"]',
     playingIndicator: '[data-testid="house-indicator"]',
-    playingRow: '[data-testid="home-row-now-on"], .fleet-now:not(.fleet-now--first)',
+    // A screen can lead Devices because it is in use for something else: only one that plays offers Pause.
+    playingRow: '[data-testid="home-row-now-on"], .fleet-now:not(.fleet-now--first) [data-testid^="fleet-pause-"]',
   };
   const seen = {};
   window.__libraryCaptureSeen = seen;

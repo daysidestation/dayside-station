@@ -3,7 +3,7 @@
 // runs this first and does not measure if it fails.
 import { expect, test } from '@playwright/test';
 import { judgeCollection } from './judgements.mjs';
-import { collectArt, countPictures, forceTopBarOverflow, measureTopBar, recordBrokenPictures } from './pageProbes.mjs';
+import { collectArt, countPictures, forceTopBarOverflow, measureTopBar, observeConditions, recordBrokenPictures, watchConditions } from './pageProbes.mjs';
 import { judgeOverflow } from './judgements.mjs';
 
 const svg = (width, height) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#345"/></svg>`)}`;
@@ -81,4 +81,15 @@ test('probe · a bar child pushed past the bar is measured as past it', async ({
   expect(await failing()).toEqual([]);
   expect(await browserPage.evaluate(forceTopBarOverflow)).toBe('last');
   expect(await failing()).toContain('last');
+});
+
+test('probe · a screen in use for something that does not play is not taken for one that plays', async ({ page }) => {
+  await page.addInitScript(watchConditions);
+  const open = async (card) => {
+    await page.route('**/probe-page', (route) => route.fulfill({ contentType: 'text/html', body: `<body><ul class="fleet-now"><li>${card}</li></ul></body>` }));
+    await page.goto('/probe-page');
+    return (await page.evaluate(observeConditions)).playing;
+  };
+  expect(await open('Fractions')).toBe(false);
+  expect(await open('The Paper Kite <button data-testid="fleet-pause-den-tv">Pause</button>')).toBe(true);
 });
