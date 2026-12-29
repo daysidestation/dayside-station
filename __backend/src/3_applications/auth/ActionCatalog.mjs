@@ -29,6 +29,7 @@ export class ActionCatalog {
   #contracts = null;
   #contractParents = new Map();
   #permissions = Object.freeze([]);
+  #rolePermissions = new Map();
   #openApi = null;
   #resolvers = new Map();
   #legacyKeys = null;
@@ -130,6 +131,19 @@ export class ActionCatalog {
 
   legacySurface(selector) { return this.#surfaces.get(this.#key(selector)) ?? null; }
   permissions() { return this.#permissions; }
+
+  // Some operations enforce IAM in the handler even without compiled dispatch.
+  // Include their reviewed metadata in role expansion without publishing an
+  // unmounted operation or replacing any compiled permission.
+  registerRolePermission(permission) {
+    if (!this.action(permission.id)) throw new ValidationError('Unknown role permission', { code: 'invalid_binding' });
+    this.#rolePermissions.set(permission.id, Object.freeze(permission));
+  }
+
+  rolePermissions() {
+    const extra = [...this.#rolePermissions.values()].filter(p => !this.#permissions.some(row => row.id === p.id));
+    return extra.length ? [...this.#permissions, ...extra] : this.#permissions;
+  }
   openApi() { return this.#openApi; }
   contractOperation(selector) { return this.#contracts?.get(this.#key(selector)) ?? null; }
   contractVariants(selector) {

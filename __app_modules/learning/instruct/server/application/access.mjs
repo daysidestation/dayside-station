@@ -11,3 +11,16 @@ export function authorize(ctx, action, target) {
       && proof.expiresAt > target.now);
   return current && ['instruct.today.read', 'instruct.people.read'].includes(action) ? 'allow' : 'deny';
 }
+
+// The SPA decision and the specific read must both be current. The handler
+// also runs when inherited HTTP authorization is only observing requests.
+export async function mayRead(iam, identity, action, target) {
+  if (!iam || authorize(identity, action, target) !== 'allow') return false;
+  const { householdId } = target;
+  const ctx = { ...identity, surface: 'browser' };
+  const entry = await iam.accessService.authorize(ctx, 'admin.enter', { type: 'app', id: 'admin', householdId });
+  if (entry.effect !== 'allow') return false;
+  const read = await iam.accessService.authorize(ctx, action, { type: 'router', id: 'instruct', householdId });
+  return read.effect === 'allow' && Number.isSafeInteger(entry.policyRevision)
+    && entry.policyRevision === read.policyRevision && await iam.current(identity) === true;
+}

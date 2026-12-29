@@ -1,14 +1,15 @@
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
-import { authorize } from '../access.mjs';
+import { mayRead } from '../access.mjs';
 
 export class ReadToday {
-  constructor({ school, householdId, clock }) {
-    Object.assign(this, { school, householdId, clock });
+  constructor({ school, householdId, clock, iam }) {
+    Object.assign(this, { school, householdId, clock, iam });
   }
 
   async execute({ identity, householdId }) {
     const target = { householdId, now: this.clock() };
-    if (householdId !== this.householdId || authorize(identity, 'instruct.today.read', target) !== 'allow') {
+    const action = 'instruct.today.read';
+    if (householdId !== this.householdId || !await mayRead(this.iam, identity, action, target)) {
       throw new ApplicationError('Access denied', { code: 'instruct_denied' });
     }
     return this.school.today(target);

@@ -58,3 +58,16 @@ it('adapts live School holds, pending counts and obligations for the requested r
       subjects: ['Math'], reviewCount: 2, stuck: [{ title: 'Reading', sessionId: 's' }] }],
   });
 });
+
+it('refuses a policy revision change between application entry and the Today read', async () => {
+  const today = vi.fn();
+  const iam = {
+    accessService: { authorize: vi.fn()
+      .mockResolvedValueOnce({ effect: 'allow', policyRevision: 1 })
+      .mockResolvedValueOnce({ effect: 'allow', policyRevision: 2 }) },
+    current: () => true,
+  };
+  const read = new ReadToday({ householdId: 'home', clock: () => 1, school: { today }, iam });
+  await expect(read.execute({ identity, householdId: 'home' })).rejects.toMatchObject({ code: 'instruct_denied' });
+  expect(today).not.toHaveBeenCalled();
+});

@@ -10,10 +10,20 @@ import request from 'supertest';
 
 import { InstructApp } from './InstructApp.jsx';
 import { createInstructRouter } from '#composition/instruct.mjs';
+import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+
+const scopedAuth = {
+  catalog: createFoundationActionCatalog(),
+  accessService: { authorize: async () => ({ effect: 'allow', policyRevision: 1 }) },
+  routes: { isCurrent: () => true }, sessionStore: { resolve: () => true },
+};
 
 const path = '/api/v1/instruct/today';
 const suffix = '?section=math&return=%2Fschool%3Fx%3D1&studyDay=2026-12-28#work';
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.removeItem('ds_token');
+});
 
 function Destination() {
   const { pathname, search, hash } = useLocation();
@@ -25,7 +35,7 @@ function mount(apps, today) {
     if (url === '/api/v1/auth/me') return Response.json({
       householdId: 'home', accountId: 'adult', personId: 'person', sessionId: 'sid', apps,
     });
-    if (url === window.location.origin + path) return today();
+    if (url.startsWith('/api/v1/instruct/')) return today(url);
     throw new Error('Unexpected request');
   });
   vi.stubGlobal('fetch', fetch);
@@ -59,7 +69,7 @@ it('rejects profile-only access', async () => {
     req.user = { sub: 'teacher', roles: ['admin'] };
     next();
   });
-  app.use('/api/v1/instruct', createInstructRouter({ householdId: 'home', clock: () => Date.parse('2026-12-28T12:00Z'), schoolLearnerDirectory: { listLearners } }));
+  app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => Date.parse('2026-12-28T12:00Z'), schoolLearnerDirectory: { listLearners } }));
   const guest = request(app);
   const denied = await guest.get(path + '?teacherId=teacher');
   expect(denied.status).toBe(403);
@@ -71,18 +81,27 @@ it('rejects profile-only access', async () => {
     evidence: [{ kind: 'session', ref: 'sid', expiresAt: Date.parse('2026-12-29T12:00Z') }],
     membership: { householdId: 'home', accountId: 'adult', ageClass: 'adult', active: true, roles: ['admin'] },
   };
-  mount(['admin', 'instruct'], async () => {
-    const response = await request(app).get(path);
+  localStorage.setItem('ds_token', 'conflicting-legacy-bearer');
+  mount(['admin', 'instruct'], async url => {
+    const response = await request(app).get(url);
     return Response.json(response.body, { status: response.status });
   });
   expect(await screen.findByText('Sam')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
 
   expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('link', { name: 'People' }));
+  expect(await screen.findByText('School instructors')).toBeTruthy();
+  const calls = fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/instruct/'));
+  expect(calls.some(([url]) => url.startsWith('/api/v1/instruct/people?'))).toBe(true);
+  for (const [, init] of calls) {
+    expect(init.credentials).toBe('same-origin');
+    expect(new Headers(init.headers).has('authorization')).toBe(false);
+  }
   const today = screen.getByRole('link', { name: 'Today' });
   expect(today.getAttribute('href')).toBe('/instruct' + suffix);
   fireEvent.click(today);
-  fireEvent.click(screen.getByRole('link', { name: 'Open Teacher' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Open Teacher' }));
   expect(await screen.findByText('/school/teacher' + suffix)).toBeTruthy();
 });
 

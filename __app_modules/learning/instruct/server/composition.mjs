@@ -5,8 +5,8 @@ import { instructRouter } from './api/instruct.mjs';
 
 export { authorize } from './application/access.mjs';
 
-export function createInstructRouter({ householdId, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, logger }) {
+export function createInstructRouter({ householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, logger }) {
   const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
-  const deps = { school, householdId, clock };
+  const deps = { school, householdId, clock, iam };
   return instructRouter({ readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
 }

@@ -1,6 +1,18 @@
+import express from 'express';
+import request from 'supertest';
+import { AccessService } from '#apps/auth/AccessService.mjs';
+import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
+import { watchRoutes } from '#composition/access/accessWarningMode.mjs';
+import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { expect, it, vi } from 'vitest';
 import { createInstructRouter } from '#composition/instruct.mjs';
-import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
+import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+
+const scopedAuth = {
+  catalog: createFoundationActionCatalog(),
+  accessService: { authorize: async () => ({ effect: 'allow', policyRevision: 1 }) },
+  routes: { isCurrent: () => true }, sessionStore: { resolve: () => true },
+};
 
 const path = '/api/v1/instruct/today';
 it('registers GET and HEAD, enforces current administrator access and projects only School day fields', async () => {
@@ -9,7 +21,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const { grant, revoke, as, valid, state } = await routerFixture({
     owner: '__app_modules/learning/instruct', owned: () => true, count: 4,
     mount(app) {
-      app.use('/api/v1/instruct', createInstructRouter({ householdId: 'home', schoolLearnerDirectory: { listLearners },
+      app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
     },
   });
@@ -34,9 +46,6 @@ it('registers GET and HEAD, enforces current administrator access and projects o
 });
 
 it('denies an API bypass under warn with a forged teacher profile and no roster or counts', async () => {
-  const { watchRoutes } = await import('#composition/access/accessWarningMode.mjs');
-  const { default: express } = await import('express');
-  const { default: request } = await import('supertest');
   const listLearners = vi.fn();
   const router = createInstructRouter({ householdId: 'home', schoolLearnerDirectory: { listLearners } });
   const skipped = vi.fn();
@@ -71,7 +80,7 @@ it('requires a separate People grant, validates the target and returns only that
   const { grant, revoke, as, valid } = await routerFixture({
     owner: '__app_modules/learning/instruct', owned: () => true, count: 4,
     mount(app) {
-      app.use('/api/v1/instruct', createInstructRouter({
+      app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
         schoolReads: {
           getTeachers: { execute: async () => ({ teachers: [{ id: 'adult', name: 'Jordan' }] }) },
@@ -104,4 +113,70 @@ it('requires a separate People grant, validates the target and returns only that
   expect((await as('admin').head(url)).status).toBe(200);
   revoke('instruct.people.read', 'admin');
   expect((await as('admin').head(url)).status).toBe(403);
+});
+
+it.each(['warn', 'off'])('checks live grants, stronger proof and session revocation before GET and HEAD in %s', async mode => {
+  const membership = { householdId: 'home', accountId: 'adult', personId: 'sam', ageClass: 'adult', roles: ['admin'], active: true };
+  const identity = { householdId: 'home', actor: { kind: 'account', id: 'adult' }, membership, session: { id: 'sid' },
+    evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }] };
+  const catalog = createFoundationActionCatalog();
+  let strong = false, current = true, denied;
+  const runtime = {
+    catalog, routes: { isCurrent: () => true }, sessionStore: { resolve: () => current },
+    accessService: new AccessService({
+      catalog, clock: () => 1, audit: () => true, memberships: { forAccount: () => membership },
+      strongSignIn: async () => strong ? null : 'strong_sign_in_required',
+      policies: { read: () => ({ householdId: 'home', revision: 1, grants: [
+        ...foundationGrants(),
+        ...(denied ? [{ id: 'restriction', action: denied, effect: 'deny', scope: 'household',
+          grantee: { kind: 'account', id: 'adult' } }] : []),
+      ] }) },
+    }),
+  };
+  const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam' }]);
+  const app = express();
+  app.use((req, res, next) => {
+    req.householdId = 'home';
+    req.authIdentity = identity;
+    next();
+  });
+  const deps = { householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1 };
+  const router = createInstructRouter({ ...deps, scopedAuth: runtime });
+  const stop = mode === 'warn' && watchRoutes({
+    routes: new Map(router.stack.map(layer => [layer, ['GET', 'HEAD'].map(method => ({
+      operation: method + ' /api/v1/instruct' + layer.route.path, surfaceId: 'http.instruct',
+    }))])),
+    warnings: { record: vi.fn(), skipped: vi.fn() }, judge: async () => ({ effect: 'allow' }),
+  });
+  app.use('/api/v1/instruct', router);
+  app.use('/unwired', createInstructRouter(deps));
+  try {
+    for (const route of ['today', 'people']) {
+      const target = '/' + route + '?participantId=sample&studyDay=2026-12-28';
+      const url = '/api/v1/instruct' + target;
+      for (const method of ['get', 'head']) {
+        listLearners.mockClear();
+        strong = true;
+        current = true;
+        denied = null;
+        await request(app)[method]('/unwired' + target).expect(403);
+        strong = false;
+        await request(app)[method](url).expect(403);
+        strong = true;
+        denied = 'admin.enter';
+        await request(app)[method](url).expect(403);
+        denied = null;
+        expect(listLearners).not.toHaveBeenCalled();
+        await request(app)[method](url).expect(200);
+        denied = 'instruct.' + route + '.read';
+        await request(app)[method](url).expect(403);
+        denied = null;
+        current = false;
+        await request(app)[method](url).expect(403);
+        expect(listLearners).toHaveBeenCalledOnce();
+      }
+    }
+  } finally {
+    if (stop) stop();
+  }
 });

@@ -7,6 +7,7 @@ import request from 'supertest';
 import { expect, it } from 'vitest';
 import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
 import { createOperatorRouter } from '#api/v1/routers/operator.mjs';
+import { createInstructRouter } from '#composition/instruct.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { createDefaultAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
 import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
@@ -78,6 +79,10 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
       deviceProofs, deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? { owner, pairing: null } : null),
       authService: { login: async () => ({ username: 'old', householdId: 'legacy', roles: ['admin'] }) },
     }));
+    app.use('/api/v1/instruct', createInstructRouter({
+      householdId: 'home', scopedAuth, clock: () => now,
+      schoolLearnerDirectory: { listLearners: () => [{ id: 'child', name: 'Casey' }] },
+    }));
     app.get('/api/v1/admin/private', (req, res) => res.json({ person: req.user.sub }));
     return { app, scopedAuth };
   }
@@ -97,9 +102,12 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   await get('identity', legacy).expect(200, { person: null, roles: [] });
   await get('identity', '').set('unmapped', '1').expect(404);
   await get('identity', legacy, 'other.example').expect(200).expect(({ body }) => expect(body.person).toBeNull());
+  const instruct = ['instruct/today', 'instruct/people?participantId=child&studyDay=2026-12-28'];
   const weak = cookie(await post('session', credentials).expect(204));
   await get('admin/private', weak).expect(403, { code: 'strong_sign_in_required' });
   expect((await get('auth/me', weak).expect(200)).body.stepUpApps).toEqual(['admin', 'instruct', 'auto']);
+
+  for (const url of instruct) await get(url, weak).expect(403, { error: 'Access denied' });
 
   // Sam's own phone signs its pages in as Sam. That is no second factor.
   const phone = (cookie = '', { device = 'phone', token = 'phone-token', proto = 'https' } = {}) => post('device-session', {}, cookie)
@@ -157,6 +165,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   const strong = await enrollAndStepUp(claim, weak);
   expect((await get('auth/me', strong).expect(200)).body.apps).toEqual(['admin', 'settings', 'instruct', 'auto']);
   await get('admin/private', strong).expect(200, { person: 'sam' });
+  for (const url of instruct) await get(url, strong).expect(200);
   // The phone's next start keeps the stronger session it holds.
   await phone(strong).expect(200, { user: 'sam', renewed: false });
   await get('admin/private', weak).expect(401);
@@ -184,6 +193,8 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   const recovery = await request(operator).post('/recover-factor').set('X-Dayside-Operator-Key', 'private').set('X-Dayside-Recovery-Key', 'offline')
     .send(target).expect(200);
   await get('admin/private', strong).expect(401);
+
+  for (const url of instruct) await get(url, strong).expect(403, { error: 'Access denied' });
 
   // Rebuild both the session reader and factor runtime from the same stores.
   ({ app, scopedAuth } = mount());

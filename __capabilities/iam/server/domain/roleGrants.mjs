@@ -95,7 +95,7 @@ export function futureRolePermissions(source, permissions) {
 // Keep the existing permission DTO; internal callers enrich it using the
 // authoritative action descriptor when validating and expanding household roles.
 export function rolePermissions(catalog) {
-  return (catalog.permissions?.() ?? []).map(p => {
+  return (catalog.rolePermissions?.() ?? catalog.permissions?.() ?? []).map(p => {
     const action = catalog.action(p.id);
     return { ...p, authority: action?.authority === undefined ? p.authority : action.authority,
       ...(action?.callerKinds && p.callerKinds === undefined ? { callerKinds: action.callerKinds } : {}) };
