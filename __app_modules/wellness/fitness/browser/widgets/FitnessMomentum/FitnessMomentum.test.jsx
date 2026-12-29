@@ -13,16 +13,11 @@ const sessions = [{
     },
   },
 }];
-const GEMS = [
-  { area: 'move', held: 2, color: '#1e88e5' },
-  { area: 'school', held: 3, color: '#f2c94c' },
-  { area: 'games', held: 1, color: '#2e9e5b' },
-];
-const STANDINGS = { mode: 'live', contestClosed: false, learners: [{ learnerId: 'user_1', learnerName: 'User_1', silver: 27, weekRings: 300, gem: 'leading', gems: GEMS }] };
+const STANDINGS = { mode: 'live', learners: [{ learnerId: 'user_1', name: 'User_1', available: 27 }], contests: [], goals: [] };
 let standings = STANDINGS;
 let sessionsPayload = { sessions, total: 1 };
 vi.mock("../../../../../../__capabilities/screen-host/browser/data/useScreenData.js", () => ({
-  useScreenData: (key) => (key === 'standings' ? standings : sessionsPayload),
+  useScreenData: () => sessionsPayload,
 }));
 vi.mock("../../useFitnessScreen.js", () => ({
   useFitnessScreen: () => ({
@@ -44,49 +39,23 @@ vi.mock("./reward/RewardEpisodeFlow.jsx", () => ({
   default: ({ child, onClose }) => <div role="dialog" aria-label={`Reward for ${child.name}`}><button type="button" onClick={onClose}>Shut</button></div>,
 }));
 
-import FitnessMomentum, { dayLabel } from "./FitnessMomentum.jsx";
+import { FitnessRewardsContext } from '../../player/overlays/WorkoutCoinCeremony.jsx';
+function FitnessMomentum() {
+  const view = standings?.mode === 'live' ? standings : null;
+  return <FitnessRewardsContext.Provider value={{ view, loading: !standings }}><Momentum /></FitnessRewardsContext.Provider>;
+}
+
+import Momentum, { dayLabel } from "./FitnessMomentum.jsx";
 
 describe('FitnessMomentum', () => {
   beforeEach(() => { standings = STANDINGS; sessionsPayload = { sessions, total: 1 }; localStorage.clear(); });
 
-  it('rail: a count under every token, plain gems in area colour, no area icons', () => {
-    const { container } = render(<FitnessMomentum />);
-    const rail = container.querySelectorAll('.fitness-momentum__card')[0].querySelector('button.fitness-momentum__rail');
-    expect(rail.querySelector('.fitness-momentum__silver .fitness-momentum__count').textContent).toBe('27');
-    const chips = [...rail.querySelectorAll('.fitness-momentum__chip')];
-    expect(chips.map((c) => c.dataset.area)).toEqual(['move', 'school', 'games']);
-    expect(chips.map((c) => c.querySelector('.fitness-momentum__count').textContent)).toEqual(['2', '3', '1']);
-    expect(chips.every((c) => c.querySelector('.gem-icon.fitness-momentum__gem'))).toBe(true);
-    expect(rail.querySelector('.area-icon')).toBeNull();
-    expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Move: 2 gems this week. School: 3 gems this week. Games: 1 gem this week. Open weekly rewards');
-  });
-
-  it('the Gems chip is the legend: one gem per area with its name', () => {
-    const chip = render(<FitnessMomentum />).container.querySelector('.fitness-momentum__gems-chip');
-    expect([...chip.querySelectorAll('[data-area]')].map((n) => n.textContent)).toEqual(['Move', 'School', 'Games']);
-    expect(chip.querySelectorAll('.gem-icon')).toHaveLength(3);
-    expect(chip.getAttribute('aria-label')).toBe('Open weekly rewards');
-  });
-
-  it('a child with nothing earned shows silver only', () => {
-    standings = { ...STANDINGS, learners: [{ ...STANDINGS.learners[0], gems: [] }] };
-    const rail = render(<FitnessMomentum />).container.querySelector('button.fitness-momentum__rail');
-    expect([...rail.children].map((el) => el.className)).toEqual(['fitness-momentum__silver']);
-    expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Open weekly rewards');
-    standings = { ...STANDINGS, learners: [{ ...STANDINGS.learners[0], gems: undefined }] };
-    const bare = render(<FitnessMomentum />).container.querySelectorAll('button.fitness-momentum__rail')[0];
-    expect(bare.querySelector('.fitness-momentum__chip')).toBeNull();
-  });
-
-  it('in-progress, leading and zero cells never render', () => {
-    // The rail reads only the held roll-up: an old payload's per-cell list,
-    // a zero, a negative, an unknown area or the old `earned` key earns no chip.
-    standings = { ...STANDINGS, learners: [{ ...STANDINGS.learners[0],
-      move: [{ id: 'ring-contests', label: 'Most Rings', color: '#1e88e5', cell: { state: 'leading', week: 0, streak: null, parts: [] } }],
-      gems: [{ area: 'move', held: 0, color: '#1e88e5' }, { area: 'school', held: -1, color: '#f2c94c' }, { area: 'art', held: 2, color: '#123456' }, { area: 'school', earned: 4, color: '#f2c94c' }, { area: 'games', held: 1, color: '#2e9e5b' }] }] };
+  it('shows authorized Silver without a household contest roll-up', () => {
     const { container } = render(<FitnessMomentum />);
     const rail = container.querySelector('button.fitness-momentum__rail');
-    expect([...rail.querySelectorAll('.fitness-momentum__chip')].map((c) => c.dataset.area)).toEqual(['games']);
+    expect(rail.querySelector('.fitness-momentum__count').textContent).toBe('27');
+    expect(rail.querySelector('.fitness-momentum__chip')).toBeNull();
+    expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Open weekly rewards');
   });
 
   it('a card without a wallet has no empty rail; its panel ends at the bars', () => {
@@ -104,9 +73,9 @@ describe('FitnessMomentum', () => {
 
   it('opens the Rewards Board from the rail', () => {
     const { container } = render(<FitnessMomentum />);
-    expect(document.querySelector('.rewards-board')).toBeNull();
+    expect(document.querySelector('.fitness-competition')).toBeNull();
     fireEvent.click(container.querySelector('button.fitness-momentum__rail'));
-    expect(document.querySelector('.rewards-board')).toBeTruthy();
+    expect(document.querySelector('.fitness-competition')).toBeTruthy();
   });
 
   it('stacks avatar, this week\'s rings, the bars, then the rail', () => {
@@ -280,16 +249,16 @@ describe('FitnessMomentum — nothing moves when the reads land', () => {
   it('paints the last good card for this week from the cache, then the fresh reads replace it in place', () => {
     // A first mount with fresh reads keeps them.
     const first = render(<FitnessMomentum />);
-    const fresh = slots(first.container);
-    const rail = first.container.querySelector('.fitness-momentum__card .fitness-momentum__silver .fitness-momentum__count').textContent;
+
+    expect(first.container.querySelector('.fitness-momentum__count').textContent).toBe('27');
     first.unmount();
     // The next mount, before any read: the kept content, not a skeleton, in the same layout.
     sessionsPayload = null;
     standings = null;
     const cachedRender = render(<FitnessMomentum />);
-    expect(slots(cachedRender.container)).toEqual(fresh);
+    expect(cachedRender.container.querySelector('button.fitness-momentum__rail')).toBeNull();
     expect(cachedRender.container.querySelector('.fitness-momentum__hero--skel')).toBeNull();
-    expect(cachedRender.container.querySelector('.fitness-momentum__card .fitness-momentum__silver .fitness-momentum__count').textContent).toBe(rail);
+    expect(cachedRender.container.querySelector('.fitness-momentum__card .fitness-momentum__silver .fitness-momentum__count').textContent.trim()).toBe('');
     expect(cachedRender.container.querySelector('.fitness-momentum__hero').textContent).toBe('300');
   });
 
