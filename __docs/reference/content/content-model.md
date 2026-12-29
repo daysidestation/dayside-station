@@ -30,7 +30,7 @@ A driver is a protocol-level adapter — it knows how to talk to a specific kind
 |--------|----------|-------------------|
 | `plex` | Plex API (remote) | video, dash_video, audio, image |
 | `immich` | Immich API (remote) | image, video |
-| `audiobookshelf` | ABS API (remote) | audio, readable_flow (ebooks), readable_paged (PDFs) |
+| `audiobookshelf` | ABS API (remote) | audio, readable_flow (ebooks: EPUB, PDF) |
 | `komga` | Komga API (remote) | readable_paged (comics, manga, magazine PDFs) |
 | `filesystem` | Local disk read | video, audio, image, singalong, readalong |
 | `yaml-config` | YAML file parse | (references only — items point to other sources) |
@@ -146,8 +146,8 @@ A content format describes **what the content is** and determines **how the fron
 | `audio` | Single audio stream | AudioPlayer |
 | `singalong` | Scrolling text + audio sync (untimed — scroll rate derived from duration/verseCount) | SingalongScroller |
 | `readalong` | Scrollable text + optional audio/video | ReadalongScroller |
-| `readable_paged` | Fixed-page content (comics, manga, PDFs) with page navigation | PagedReader |
-| `readable_flow` | Reflowable text (EPUB ebooks), placed by page, where a page is a fixed length of text | FlowReader |
+| `readable_paged` | Fixed-page content with a page manifest (comics, manga, magazines) with page navigation | PagedReader |
+| `readable_flow` | An ebook file: an EPUB as flowing text, where a page is a fixed length of text, or a PDF as its own pages | FlowReader |
 | `image` | Static visual | ImageCarousel / Displayer |
 | `app` | Interactive UI with lifecycle | PlayableAppShell |
 
@@ -195,7 +195,7 @@ The response always includes a `format` field plus format-specific data. Note: t
 // singalong: audioUrl, verses (array of verse arrays, each verse an array of line strings), verseCount, duration (from audio file via music-metadata)
 // readalong: audioUrl, text/verses, ambientAudioUrl, videoUrl (optional)
 // readable_paged: contentUrl, manifestUrl, totalPages, readingDirection (ltr/rtl/ttb), format (cbz/pdf/etc)
-// readable_flow: contentUrl, metadata.fileFormat (epub), resume_position (a page)
+// readable_flow: contentUrl, metadata.fileFormat (epub, pdf, mobi, azw3), resume_position (a page)
 // app: appId, appParam, appConfig
 // image: imageUrl, dimensions
 ```

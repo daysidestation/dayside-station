@@ -12,7 +12,7 @@ resolution:
 input:
   type: keyboard
 
-# Other devices may play something here: the Media app, a scanned label, a sticker.
+# Other devices may play something here: the Library, a scanned label, a sticker.
 websocket:
   commands: true
   publishState: true

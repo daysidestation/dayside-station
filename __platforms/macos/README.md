@@ -23,7 +23,7 @@ node tools/device/macosApp.mjs companion --profiles __platforms/macos/examples -
 
 Keep `OUT` in a private folder outside Git. The command prints the finished `StationMenu.app` and its features.
 
-To make your own app, copy an example to a private folder as `<id>.yml`. The filename must match its `id`. List the features you want: `links`, `journal-capture`, `meal-capture`, `food-reminders`, `tracker-status`, `reader`, `remote` (the Media app’s search with its filters, saved lists, recent searches and pasted links; browse into shows, albums and collections; start or queue any of it on a screen; control what plays in the house with its queue, volume and arrow keys, and the device list), `home-line` (call a screen, and show this Mac’s screen on one; macOS asks for the camera, the microphone and screen recording at first use) `piano-recorder` (records the piano; see below) and `this-mac` (monitors, Bluetooth and sound; macOS asks for Bluetooth access when you choose **Show Devices…**). Optional `serverURL` and `username` prefill setup. The bundle ID is `dev.daysidestation.desktop.<id>`, so apps with different IDs run side by side. Never put a password or token in a profile.
+To make your own app, copy an example to a private folder as `<id>.yml`. The filename must match its `id`. List the features you want: `links`, `journal-capture`, `meal-capture`, `food-reminders`, `tracker-status`, `reader`, `remote` (the Library’s search with its filters, saved lists, recent searches and pasted links; browse into shows, albums and collections; start or queue any of it on a screen; control what plays in the house with its queue, volume and arrow keys, and the device list), `home-line` (call a screen, and show this Mac’s screen on one; macOS asks for the camera, the microphone and screen recording at first use) `piano-recorder` (records the piano; see below) and `this-mac` (monitors, Bluetooth and sound; macOS asks for Bluetooth access when you choose **Show Devices…**). Optional `serverURL` and `username` prefill setup. The bundle ID is `dev.daysidestation.desktop.<id>`, so apps with different IDs run side by side. Never put a password or token in a profile.
 
 Builds are ad hoc signed. macOS can ask for Keychain and microphone access again after a rebuild. To keep those grants, sign the app with your own persistent code-signing identity before you install it. This tool does not install.
 
@@ -79,7 +79,7 @@ The seven-day strip above Today shows logged intake by household date. Select a 
 
 ## Read documents on this Mac
 
-A build with `reader` makes the Mac one of the household's screens. While the app runs and you are signed in, the Mac appears in the screen list under its computer name. Rename it in the Media app like any other screen. The reader needs a profile that signs in, so list it beside `meal-capture`.
+A build with `reader` makes the Mac one of the household's screens. While the app runs and you are signed in, the Mac appears in the screen list under its computer name. Rename it in the Library like any other screen. The reader needs a profile that signs in, so list it beside `meal-capture`.
 
 Send a document to the Mac from the phone or the web. It opens at the page it was sent with, full screen on the reading monitor. The reader has its own Space there, so it is a separate entry in Mission Control and you can swipe between it and your other apps. The keyboard and trackpad work in it at once. Escape closes the grid of pages when that is open. Escape on a page, or Command-W at any time, closes the document, removes the Space and returns focus to the app you were in. Take it out of full screen with the green button and it stays an ordinary window until the next document.
 
@@ -125,7 +125,7 @@ Until it is paired, the Mac is a browser screen (`browser:<token>`). It can be s
 
 The private key is made in the Mac's Secure Enclave and cannot leave it. What the app needs to use it is in the Keychain, where only this app reads it. Versions before December 2026 kept that among the app's settings; the first start after an update moves it. An older version put back afterwards has to be paired again. The app signs in with it for five minutes at a time and renews every two minutes while a document is open. The reader page then runs as the screen, with nobody signed in, so it opens only what the Media area opens. The menu, the row on Home and the app's own connection keep your sign-in.
 
-Remove the pairing in Admin and the Mac is a browser screen again, under its old ID. The app checks once a minute whether the station accepts the pairing again, and offers **Pair This Mac Again**. Merge the old entry into the new one in the Media app's screen list only when you mean to keep the pairing.
+Remove the pairing in Admin and the Mac is a browser screen again, under its old ID. The app checks once a minute whether the station accepts the pairing again, and offers **Pair This Mac Again**. Merge the old entry into the new one in the Library's screen list only when you mean to keep the pairing.
 
 ### Sign in with no form
 
