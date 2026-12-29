@@ -17,14 +17,14 @@ test.beforeEach(async ({ page }) => {
 
 test('Feed leaves an active dialog alone, types a slash in search and adds one history entry', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   const subscriptions = page.getByRole('button', { name: 'Open subscriptions' });
   await subscriptions.click();
   const dialog = page.getByRole('dialog', { name: 'Subscriptions' });
   await expect(dialog).toBeFocused();
   await page.keyboard.press('/');
   await expect(dialog).toBeFocused();
-  await expect(page).toHaveURL(/\/feed\/reader$/);
+  await expect(page).toHaveURL(/\/feed\/reader\?view=all$/);
   await page.keyboard.press('Escape');
   await expect(subscriptions).toBeFocused();
 
@@ -37,7 +37,7 @@ test('Feed leaves an active dialog alone, types a slash in search and adds one h
   await page.getByRole('main', { name: 'Feed' }).focus();
   await page.keyboard.press('/');
   await page.goBack();
-  await expect(page).toHaveURL(/\/feed\/reader$/);
+  await expect(page).toHaveURL(/\/feed\/reader\?view=all$/);
 });
 
 for (const width of [390, 1440]) {

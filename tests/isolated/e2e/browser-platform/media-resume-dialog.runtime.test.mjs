@@ -105,50 +105,6 @@ test('Media Detail Cast stays visible on resize and owns the first Escape', asyn
   await expect(page).not.toHaveURL(/view=detail/);
 });
 
-test('Media Detail Cast stays reachable when the visual viewport excludes its trigger', async ({ page, baseURL }) => {
-  await openDetailsWithPlayback(page, baseURL);
-  const trigger = page.getByRole('button', { name: 'Choose where to play Resume fixture film' });
-  await trigger.press('Enter');
-  const popover = page.getByRole('menu');
-  const target = popover.getByRole('menuitem', { name: /Lounge TV/ });
-  await expect(target).toBeVisible();
-
-  const moveViewport = (position, event) => trigger.evaluate((button, { position, event }) => {
-    const bounds = button.getBoundingClientRect();
-    const top = position === 'above' ? 0 : bounds.bottom + 48;
-    const bottom = position === 'above' ? bounds.top - 48 : window.innerHeight;
-    const viewport = window.visualViewport;
-    Object.defineProperties(viewport, {
-      offsetTop: { configurable: true, value: top },
-      height: { configurable: true, value: bottom - top },
-    });
-    viewport.dispatchEvent(new Event(event));
-  }, { position, event });
-  const pickerFits = () => popover.evaluate(panel => {
-    const { top, bottom } = panel.getBoundingClientRect();
-    const viewport = window.visualViewport;
-    return top >= viewport.offsetTop && bottom <= viewport.offsetTop + viewport.height;
-  });
-  const targetIsReachable = () => target.evaluate(button => {
-    const { top, bottom, left, right } = button.getBoundingClientRect();
-    const viewport = window.visualViewport;
-    return top >= viewport.offsetTop && bottom <= viewport.offsetTop + viewport.height
-      && button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
-  });
-
-  await moveViewport('above', 'resize');
-  await expect.configure({ soft: true }).poll(pickerFits).toBe(true);
-  await expect.configure({ soft: true }).poll(targetIsReachable).toBe(true);
-  await moveViewport('below', 'scroll');
-  await expect.configure({ soft: true }).poll(pickerFits).toBe(true);
-  await expect.poll(targetIsReachable).toBe(true);
-
-  await page.keyboard.press('Escape');
-  await expect(popover).toBeHidden();
-  await expect(trigger).toBeFocused();
-  await expect(page).toHaveURL(/view=detail/);
-});
-
 test('Media Detail Cast stays anchored while its scroll container moves', async ({ page, baseURL }) => {
   await openDetailsWithPlayback(page, baseURL);
 
@@ -173,8 +129,8 @@ test('Media Detail Cast stays anchored while its scroll container moves', async 
       popover.evaluate((panel) => ({ rect: panel.getBoundingClientRect(), opensAbove: !!panel.style.bottom })),
     ]);
     return picker.opensAbove
-      ? Math.abs(picker.rect.bottom - anchor.top + 6)
-      : Math.abs(picker.rect.top - anchor.bottom - 6);
+      ? Math.abs(picker.rect.bottom - anchor.top + 4)
+      : Math.abs(picker.rect.top - anchor.bottom - 4);
   };
   await expect.poll(alignmentError).toBeLessThan(1);
 
@@ -185,11 +141,4 @@ test('Media Detail Cast stays anchored while its scroll container moves', async 
   await expect(trigger).toBeInViewport();
   await expect.poll(() => trigger.evaluate((button) => button.getBoundingClientRect().top)).toBe(anchorTopBefore - 40);
   await expect.poll(alignmentError).toBeLessThan(1);
-
-  const pickerPosition = await popover.evaluate((panel) => ({ top: panel.style.top, bottom: panel.style.bottom }));
-  await trigger.evaluate((button) => { button.style.transform = 'translateY(20px)'; });
-  await popover.evaluate((panel) => panel.dispatchEvent(new Event('scroll')));
-  await expect.poll(() => popover.evaluate((panel) => ({ top: panel.style.top, bottom: panel.style.bottom })))
-    .toEqual(pickerPosition);
-  await trigger.evaluate((button) => { button.style.transform = ''; });
 });

@@ -115,20 +115,23 @@ test('Media can dismiss the slideshow stop guard before keeping the music on Fle
   const music = page.getByTestId('music-behind-layer');
   const audio = music.locator('audio[src$="household-song.wav"]');
   await expect.poll(() => audio.evaluate(node => node.currentTime)).toBeGreaterThan(0);
+  const more = page.getByTestId('np-more');
   const stop = page.getByTestId('np-stop');
   const guard = page.getByRole('dialog', { name: 'Stop the slideshow' });
   const originalAudio = await audio.elementHandle();
   const playingPosition = () => originalAudio.evaluate(node => node.isConnected && !node.paused ? node.currentTime : -1);
   const beforeCancel = await playingPosition();
+  await more.click();
   await stop.click();
   await expect(guard).toBeVisible();
   await guard.getByRole('button', { name: 'Cancel', exact: true }).focus();
   await page.keyboard.press('Escape');
   await expect(guard).toBeHidden();
   await expect(page).toHaveURL(/view=nowPlaying/);
-  await expect(stop).toBeFocused();
+  await expect(more).toBeFocused();
   await expect.poll(playingPosition).toBeGreaterThan(beforeCancel);
 
+  await more.click();
   await stop.click();
   await page.getByTestId('pf-stop-keep-music').click();
   await page.getByTestId('app-nav-fleet').click();
@@ -183,12 +186,12 @@ test('Media Fleet admits one Put it back command at a time and lets the user ret
 
   await page.goto('/media?view=fleet');
   await expect.poll(() => Boolean(socket && subscribed)).toBe(true);
-  publish();
   const button = page.getByTestId('house-put-back-speaker-white-note-1');
-  await expect(button).toBeVisible();
+  // The page may still be subscribing to this screen; publish until it hears one.
+  await expect(async () => { publish(); await expect(button).toBeVisible({ timeout: 500 }); }).toPass({ timeout: 10_000 });
   await button.click();
   await expect.poll(() => pendingCommands.length).toBe(1);
-  await expect(button).toBeDisabled();
+  await expect(button).toBeHidden(); // asked: nothing to press until the screen answers
   expect(pendingCommands).toHaveLength(1);
 
   const [refused] = pendingCommands;
@@ -203,7 +206,7 @@ test('Media Fleet admits one Put it back command at a time and lets the user ret
   await accepted.route.fulfill({ json: { ok: true } });
   socket.send(JSON.stringify({ topic: 'device-ack:speaker-white', deviceId: 'speaker-white',
     commandId: accepted.commandId, ok: true }));
-  await expect(button).toBeEnabled();
+  await expect(button).toBeHidden();
   expect(pendingCommands.map(({ commandId }) => commandId)).toHaveLength(2);
   expect(new Set(pendingCommands.map(({ commandId }) => commandId)).size).toBe(2);
 });
@@ -227,8 +230,8 @@ test('Media Home and the open cast picker share screen names and rooms', async (
     if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/device/config')) {
       return route.fulfill({ json: { devices: {
-        lounge: { name: 'Configured lounge', fleet: true },
-        projector: { name: 'Configured projector', fleet: true },
+        lounge: { name: 'Configured lounge', fleet: true, content_control: { provider: 'fixture' } },
+        projector: { name: 'Configured projector', fleet: true, content_control: { provider: 'fixture' } },
       } } });
     }
     if (pathname === '/api/v1/media/suggestions') {
@@ -247,7 +250,7 @@ test('Media Home and the open cast picker share screen names and rooms', async (
   await expect(tile).toContainText('12 m on Den TV');
   await page.getByTestId('home-tile-carry-on-plex:123-more').click();
   await page.getByRole('menuitem', { name: 'Play on…', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: 'Play on…', exact: true });
+  const picker = page.getByRole('dialog', { name: /^Play .+ on…$/ });
   await picker.getByTestId('picker-multi-toggle').click();
   const lounge = picker.getByTestId('picker-device-lounge');
   const projector = picker.getByTestId('picker-device-projector');
@@ -302,14 +305,14 @@ test('Media screen settings show a saved name when saving its room fails', async
   await page.getByTestId('screen-admin-rename-save').click();
   await expect(page.getByTestId('screen-admin-rename-error')).toContainText('Room unavailable');
   await expect(row).toContainText('Lounge TV');
-  await expect(row).toContainText('· Den');
+  await expect(row).toContainText('Den');
   expect(writes).toEqual([{ name: 'Lounge TV' }, { room: 'Lounge' }]);
   expect(registryReads).toBe(2);
 
   roomUnavailable = false;
   await page.getByTestId('screen-admin-rename-save').click();
   await expect(page.getByTestId('screen-admin-rename-dialog')).toBeHidden();
-  await expect(row).toContainText('· Lounge');
+  await expect(row).toContainText('Lounge TVLounge');
   expect(writes).toEqual([{ name: 'Lounge TV' }, { room: 'Lounge' }, { room: 'Lounge' }]);
 });
 
@@ -376,7 +379,7 @@ test('Media screen settings preserve a concurrent rename during a room-only edit
   await expect(row).toContainText('Family TV');
   await page.getByTestId('screen-admin-rename-save').click();
   await expect(page.getByTestId('screen-admin-rename-dialog')).toBeHidden();
-  await expect(row).toContainText('Family TV· Lounge');
+  await expect(row).toContainText('Family TVLounge');
   expect(writes).toEqual([{ room: 'Lounge' }]);
 });
 
@@ -500,6 +503,7 @@ test('Media favourites revalidate once with Home and desktop search mounted', as
   const tileId = 'home-tile-picks-plex:123';
   const openMenu = () => page.getByTestId(`${tileId}-more`).click();
   await openMenu();
+  await page.getByRole('menuitem', { name: /^More \(/ }).click();
   await page.getByRole('menuitem', { name: 'Add to favourites' }).click();
   await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2);
   expect(writes).toEqual([{ method: 'POST', body: { id: item.contentId, kind: 'item', title: item.title, type: item.type } }]);
@@ -507,6 +511,7 @@ test('Media favourites revalidate once with Home and desktop search mounted', as
   await expect.poll(() => canceled.includes(reads[0].request())).toBe(true);
   await reads[1].fulfill({ json: { items: [{ id: item.contentId }] } });
   await openMenu();
+  await page.getByRole('menuitem', { name: /^More \(/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Remove from favourites' })).toBeVisible();
   expect(reads).toHaveLength(2);
 });
@@ -543,7 +548,7 @@ test('Media detail waits for the authoritative resume spots and closes their cho
   await expect(page.getByRole('heading', { name: first.title })).toBeVisible();
   await expect.poll(() => reads.size).toBe(2);
 
-  const playNow = page.getByRole('button', { name: 'Play Now', exact: true });
+  const playNow = page.getByTestId('detail-play-now');
   const recent = reads.get(recentPath);
   const recentResponse = page.waitForResponse(response => response.request() === recent.request());
   await recent.fulfill({ json: { items: [{ contentId: first.contentId, playhead: 120, duration: 7200 }] } });

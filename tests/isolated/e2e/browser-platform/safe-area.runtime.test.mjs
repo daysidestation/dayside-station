@@ -103,7 +103,7 @@ test('Feed landscape appearance keeps its data controls reachable inside the saf
 test('Feed Reader keeps the compact subscriptions drawer inside the safe area', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CSS environment override uses Chromium DevTools');
   await emulateInsets(page);
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   const opener = page.getByRole('button', { name: 'Open subscriptions' });
   await opener.click();
   const drawer = page.getByRole('dialog', { name: 'Subscriptions' });
@@ -117,10 +117,10 @@ test('Media phone search and the shared Auto fuel sheet fit the viewport edges i
   test.skip(browserName !== 'chromium', 'CSS environment override uses Chromium DevTools');
   await emulateInsets(page);
   await page.goto('/media');
-  await page.getByRole('button', { name: /Playing on .*Change where things play/ }).click();
-  await expectInsideInsets(page.getByRole('dialog'));
+  await page.getByRole('button', { name: /Change where things play/ }).click();
+  await expectInsideInsets(page.getByRole('menu'));
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByTestId('app-tab-search').click();
   const search = page.getByRole('dialog', { name: 'Search media' });
   await expectInsideInsets(search.getByRole('button', { name: 'Close search' }));
@@ -153,7 +153,8 @@ test('Browser viewport policy follows same-document navigation and restores the 
     await expect(viewport).toHaveAttribute('data-viewport-fixture', 'original');
     await expect(viewport).toHaveAttribute('content', content);
     const html = page.locator('html');
-    if (content === browserViewport) await expect(html).toHaveAttribute('data-browser-app-viewport', '');
+    // Calls keep the browser frame's safe areas and add their own zoom lock.
+    if (content !== shellViewport) await expect(html).toHaveAttribute('data-browser-app-viewport', '');
     else await expect(html).not.toHaveAttribute('data-browser-app-viewport');
   };
   await navigate('/call', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
