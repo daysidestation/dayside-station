@@ -127,9 +127,17 @@ export const pictureOf = e => e?.payload?.currentItem?.thumbnail || e?.payload?.
 /** A screen always says that its own page is open. That is where it rests, and nothing a person has put on. */
 export const isScreenItself = e => e?.schema === 'app.running' && e.payload?.appId === 'screen';
 
-/** The player that puts up another activity's pictures, such as a slideshow's. It is worked, never listed beside it. */
-export const isPlayerOfAnother = e => e?.schema === 'media.playback'
-  && !!e.contexts?.some(c => c.schema === 'sharedSession' && c.payload.role === 'visual' && c.payload.activityId !== e.id);
+/**
+ * The player that only holds what another of these activities shows: a slideshow's pictures, or an open document, which
+ * has no length to play. It is worked, never listed beside it. The sound of a read-along is something of its own.
+ */
+export function isPlayerOfAnother(e,all) {
+  if (e?.schema !== 'media.playback') return false;
+  const {contentId,duration} = e.payload?.currentItem ?? {};
+  return !!e.contexts?.some(c => c.schema === 'sharedSession' && c.payload.role === 'visual' && c.payload.activityId !== e.id)
+    || (!!contentId && !(duration > 0)
+      && all.some(row => row.schema === 'reading.session' && [row.payload?.workId,row.payload?.contentId].includes(contentId)));
+}
 
 function priority(e) {
   if (e.schema === 'app.running') return e.foreground || e.focused ? 1 : 0;

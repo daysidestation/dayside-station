@@ -166,7 +166,7 @@ Play media from your server, show an album, queue a video, or launch a game. Jel
   <img src="__docs/assets/integrations/open-library.png" width="105" height="99" alt="Open Library">
 </p>
 
-Open a comic from Komga, resume an audiobook, or read your feeds. Open Library and Google Books look up titles when a reader scans an ISBN. [Reading shelf](__docs/reference/school/reading-log.md)
+Read magazines and comics from Komga and ebooks from Audiobookshelf, resume an audiobook, or read your feeds. Open Library and Google Books look up titles when a reader scans an ISBN. [Reading shelf](__docs/reference/school/reading-log.md)
 
 ### Food, fitness, and practice
 
@@ -262,7 +262,7 @@ Set up the libraries and accounts your routines will use, then connect them in D
 | --- | --- |
 | Follow a fitness program | Source the workout videos, organize them in your media library, and configure what Fitness should offer on the workout screen. [Fitness starting point](__docs/guides/wellness.md) |
 | Program a TV evening | Build and organize your media library in Plex and choose a photo album in Immich. In Dayside Station, choose the show, the album, and the cards that go between episodes. [Media starting point](__docs/guides/media.md) |
-| Read comics or listen to audiobooks | Add and organize your own collections in Komga or Audiobookshelf, then connect those libraries to Dayside Station. [Media integrations](__docs/reference/media/integration.md) |
+| Read ebooks, magazines and comics, or listen to audiobooks | Add and organize your own collections in Komga or Audiobookshelf, then connect those libraries to Dayside Station. [Media integrations](__docs/reference/media/integration.md) |
 | Launch console games | Set up RetroArch on the playback device with the cores and game files you can use. Configure the game library and where titles launch in Dayside Station. [RetroArch integration](__docs/reference/integrations/retroarch.md) |
 | Show the porch camera on the TV | Connect the Reolink camera to Dayside Station and set up the doorbell trigger in Home Assistant. Configure the routine to show the camera on the TV and return to the program afterward. [Doorbell setup](__docs/runbooks/media-show-briefly-doorbell.md) |
 | Review your spending or route | Maintain your transactions and categories in Buxfer or set up location capture with a phone tracker and GeoPulse. Connect those sources to populate the budget or daily map. [Finance](__docs/guides/money.md) · [Day review](__docs/guides/personal.md) |

@@ -6,6 +6,9 @@ to be sufficient to rebuild the app from scratch. Normative capability
 requirements live in [`media-app-requirements.md`](./media-app-requirements.md);
 wire-level contracts live in [`media-app-technical.md`](./media-app-technical.md).
 
+Magazines, comics and ebooks are read here too, on this device or on a screen. They are never played, queued
+or shuffled: see [Reading](./library.md#reading).
+
 ---
 
 ## Item actions and minimum Undo
