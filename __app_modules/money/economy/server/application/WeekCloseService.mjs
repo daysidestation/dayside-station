@@ -145,8 +145,10 @@ export class WeekCloseService {
     if (weekId != null && !DAY.test(weekId)) throw new ValidationError(`weekId must be YYYY-MM-DD, got ${weekId}`);
     const today = this.#payout.currentStudyDay();
     const week = weekId == null ? closingWeekFor(today) : weekWindowFor(weekId).from;
-    // `>`: on its own Sunday a week is closable (the cron runs then).
-    if (addDays(week, 6) > today) {
+    // Legacy schedules permit Sunday closes. For an approved week check
+    // the local cutoff with a read-only lookup before publishing anything.
+    if (addDays(week, 6) > today ||
+        (week > this.#weekTerms?.dueWeek?.() && await this.#weekTerms.forWeek(week))) {
       this.#logger.warn?.('economy.week-close.refused', { weekId: week, today, reason: 'week-not-ended' });
       throw new ValidationError(`week ${week} has not ended (today is ${today})`, { code: 'WEEK_NOT_ENDED' });
     }

@@ -2,7 +2,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { onTestFinished as cleanup, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { YamlEconomyDatastore } from "../adapters/persistence/YamlEconomyDatastore.mjs";
 import { EconomyConfigProjection } from '../adapters/config/EconomyConfigProjection.mjs';
 import { EconomyService } from "./EconomyService.mjs";
@@ -10,6 +10,8 @@ import { WeekCloseService, closingWeekFor } from "./WeekCloseService.mjs";
 import { createTransaction } from "../domain/index.mjs";
 import { makeMarket, BASE_CONFIG } from '../testing/marketTestkit.mjs';
 import { JournalEconomyDatastore } from '../adapters/persistence/JournalEconomyDatastore.mjs';
+import { createWeekTerms } from './weekTerms.mjs';
+import { MarketCalendar } from '../adapters/market/MarketCalendar.mjs';
 import { MarketJobs } from './market/MarketJobs.mjs';
 import { PayoutService } from './PayoutService.mjs';
 import { startWeekClose } from '../composition/earnings.mjs';
@@ -421,7 +423,10 @@ function journalClose(onTestFinished) {
   const log = recorder();
   const economy = new EconomyService({ datastore, configProjection: new EconomyConfigProjection({ configService }),
     clock: () => new Date(m.clock.now), logger: log.logger });
-  const jobs = new MarketJobs({ ledger: m.ledger, calendar: { weekCloseMs: () => Date.parse('2026-09-27T23:30Z') } });
+  const calendar = new MarketCalendar({ timezone: 'UTC', getConfig: () => m.ledger.config() });
+  const weekTerms = { ...createWeekTerms({ calendar: { timezone: 'UTC' }, clock: () => new Date(m.clock.now) }),
+    forWeek: async () => terms };
+  const jobs = new MarketJobs({ ledger: m.ledger, calendar, weekTerms });
   const config = { catalog: () => ({ mode: 'live', week_close: { cron: '30 23 * * 0', convert: SILVER_TO_GOLD } }) };
   const lines = [];
   const preview = { preview: async () => ({}), currentStudyDay: () => '2026-09-28', roster: async () => ({
@@ -429,10 +434,10 @@ function journalClose(onTestFinished) {
   }) };
   const payout = new PayoutService({ economy, config, preview, logger: log.logger });
   const service = new WeekCloseService({ payout, economy, config, logger: log.logger,
-    weekTerms: { forWeek: async () => terms, dueWeek: () => WEEK },
+    weekTerms,
     settleAwards: () => jobs.settleAwards() });
   m.clock.now = Date.parse('2026-09-27T22:00Z');
-  return { ...m, jobs, config, service, economy, lines, datastore };
+  return { ...m, jobs, config, service, economy, lines, datastore, weekTerms, preview };
 }
 
 it("Conserve every micro-Gold across retries", async ({ onTestFinished }) => {
@@ -517,7 +522,6 @@ it('settles a joint result in sorted order and unwinds a reversed solo award onc
 });
 
 it('uses Sunday local 23:30 on both daylight-saving changes', async () => {
-  const { createWeekTerms } = await import('./weekTerms.mjs');
   for (const [week, cutoff] of [['2026-03-02', '2026-03-09T06:30Z'], ['2026-10-26', '2026-11-02T07:30Z']]) {
     let now = Date.parse(cutoff) - 1;
     const weeks = createWeekTerms({ calendar: { timezone: 'America/Los_Angeles' }, clock: () => new Date(now) });
@@ -560,4 +564,61 @@ it('rounds the total once across late Silver corrections', async () => {
     await service.close();
   }
   expect(await economy.peekBalance(child)).toMatchObject({ silver: 0, gold: 1 });
+});
+
+it('repairs and converts late earnings before advancing to a higher weekly rate', async ({ onTestFinished }) => {
+  const { service, economy, clock, weekTerms, datastore, preview } = journalClose(onTestFinished);
+  await economy.mint(child, { amount: 10, ref: 'old', meta: { earnedWeek: WEEK } });
+  const append = datastore.appendTransaction.bind(datastore);
+  datastore.appendTransaction = async (id, txn) => {
+    if (txn.currency === 'gold') throw new Error('interrupted');
+    return append(id, txn);
+  };
+  clock.now = Date.parse('2026-09-27T23:30Z');
+  await service.close();
+  expect(await economy.peekBalance(child)).toMatchObject({ silver: 0, gold: 0 });
+  datastore.appendTransaction = append;
+  clock.now = Date.parse('2026-10-04T23:30Z');
+  preview.currentStudyDay = () => '2026-10-04';
+  weekTerms.forWeek = async week => week === WEEK ? terms : {
+    week, silverToGold: 0.2, convert: [{ from: 'silver', to: 'gold', rate: 0.2 }],
+  };
+  await economy.mint(child, { amount: 13, ref: 'old', meta: { earnedWeek: WEEK } });
+  await service.close();
+  await service.close();
+  expect(await economy.peekBalance(child)).toMatchObject({ silver: 0, gold: 1.3 });
+});
+
+it('rejects early approved Sunday close before publishing terms or touching evidence', async ({ onTestFinished }) => {
+  const { clock, service, weekTerms, preview, ledger } = journalClose(onTestFinished);
+  clock.now = Date.parse('2026-09-27T23:29:59Z');
+  preview.currentStudyDay = () => SUNDAY;
+  let writes = 0;
+  weekTerms.forWeek = async (_, opts) => { if (opts?.persist) writes++; return terms; };
+  preview.roster = async () => { writes++; return { learners: [] }; };
+  await expect(service.close()).rejects.toMatchObject({ code: 'WEEK_NOT_ENDED' });
+  expect(writes).toBe(0);
+  expect(ledger.transactions()).toEqual([]);
+  clock.now += 1000;
+  await service.close();
+  expect(writes).toBe(2);
+});
+
+it.each([
+  [WEEK, '2026-09-28T06:30Z'],
+  ['2026-03-02', '2026-03-09T06:30Z'],
+  ['2026-10-26', '2026-11-02T07:30Z'],
+])('independent sweep honors approved local 23:30 for %s', async (week, cutoff) => {
+  const { ledger, clock } = journalClose(cleanup);
+  const timezone = 'America/Los_Angeles';
+  const calendar = new MarketCalendar({ timezone, getConfig: () => ledger.config() });
+  const weeks = createWeekTerms({ calendar: { timezone }, clock: () => new Date(clock.now) });
+  const jobs = new MarketJobs({ ledger, calendar, weekTerms: { ...weeks, forWeek: async () => ({ ...terms, week }) } });
+  jobs.useContestResults({ weeks: async () => [week], week: async () => ({
+    game: { contest: 'chess', winners: ['a', 'b'], prize: { name: 'Amber', gold: 1 } },
+  }) });
+  clock.now = Date.parse(cutoff) - 1;
+  expect(await jobs.settleAwards()).toBe(0);
+  clock.now++;
+  expect(await jobs.settleAwards()).toBe(1);
 });

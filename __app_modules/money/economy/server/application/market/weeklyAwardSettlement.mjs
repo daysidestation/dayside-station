@@ -5,10 +5,22 @@ import { stones, validGold } from '../../../portable/gemPrizes.mjs';
 
 // Awards earned late still belong to the original week. A single journal
 // posting includes every holder so retrying cannot pay part of a tie twice.
-export async function settleWeeklyAwards({ ledger, calendar, results, config }) {
+export async function settleWeeklyAwards({ ledger, calendar, results, config, weekTerms }) {
   if (!calendar?.weekCloseMs || config.mode !== 'live' || config.currencies.gold?.precision !== 6) return 0;
-  const closed = week => /^\d{4}-\d{2}-\d{2}$/.test(week)
-    && calendar.weekCloseMs(Date.parse(week) + 3 * 86400000) <= ledger.now();
+  // Look up approval only when it changes the outcome. Historical
+  // unapproved awards retain their configured market schedule.
+  const now = ledger.now();
+  const decisions = new Map();
+  async function closed(week) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return false;
+    if (!decisions.has(week)) {
+      const legacy = calendar.weekCloseMs(Date.parse(week) + 3 * 86400000) <= now;
+      const cutoff = weekTerms?.closeMs?.(week);
+      const due = cutoff <= now;
+      decisions.set(week, cutoff != null && due !== legacy && await weekTerms.forWeek(week) ? due : legacy);
+    }
+    return decisions.get(week);
+  }
   const validStone = award => validGold(award.gold) && stones.some(s => s.name === award.name);
   let count = 0;
   async function post(ref, links, lines, type) {
@@ -25,7 +37,7 @@ export async function settleWeeklyAwards({ ledger, calendar, results, config }) 
     }
     const entry = t.meta?.legacy;
     const award = entry?.meta?.weeklyAward;
-    if (!award || !['payout', 'prize'].includes(t.type) || reversed.has(t.id) || !closed(award.week)) continue;
+    if (!award || !['payout', 'prize'].includes(t.type) || reversed.has(t.id) || !(await closed(award.week))) continue;
     const currency = entry.currency;
     const pearl = currency === 'pearls';
     if (pearl ? award.name !== 'Pearl' || !validGold(award.gold) : currency !== 'gems' || !validStone(award)) continue;
@@ -47,7 +59,7 @@ export async function settleWeeklyAwards({ ledger, calendar, results, config }) 
   // Joint wins never mint individual Gems. Their source is the immutable
   // contest result, so there is no personal Gem debit.
   for (const week of await results?.weeks?.() ?? []) {
-    if (!closed(week)) continue;
+    if (!(await closed(week))) continue;
     const records = await results.week(week);
     for (const [ruleId, record] of Object.entries(records)) {
       const { prize, contest } = record;

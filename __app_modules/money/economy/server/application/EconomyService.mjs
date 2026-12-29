@@ -420,7 +420,7 @@ export class EconomyService {
     }
     if (!isRate(rate)) throw new ValidationError(`convert rate must be a positive number, got ${rate}`);
     if (typeof ref !== 'string' || !ref.trim()) throw new ValidationError('convert ref is required');
-    return this.#tellAfter(userId, this.#ds.withUserLock(userId, async () => {
+    const postPair = async (ref) => {
       const txns = this.#ds.readAllTransactions(userId, { strict: true });
       // Same lock as a purchase, including the choice of the next correction ref.
       const pending = weekly && weeklySilver(txns, weekly.terms, weekly.cutoff, ref);
@@ -480,6 +480,16 @@ export class EconomyService {
       await this.#appendThenSnapshot(userId, back, ref);
       this.#logger.debug?.('economy.convert', { userId, ref, from, to, rate, spent, got });
       return result('converted', spent, got, { txnIds: [out.id, back.id] });
+    };
+    return this.#tellAfter(userId, this.#ds.withUserLock(userId, async () => {
+      const first = await postPair(ref);
+      if (!weekly || first.status !== 'repaired') return first;
+      // A late payout may have arrived between the original debit and its
+      // repair. Re-read under the same lock before a later week can claim it.
+      const late = await postPair(ref);
+      return late.status === 'converted'
+        ? { ...late, txnIds: [...first.txnIds, ...late.txnIds] }
+        : first;
     }), (out) => (out.status === 'converted' || out.status === 'repaired' ? 'convert' : null));
   }
 
