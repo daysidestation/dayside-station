@@ -6,6 +6,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
 import React from 'react';
+import { Presentation } from '../../../../__capabilities/screen-host/browser/runtime.mjs';
+import { createScope } from '../../../../__capabilities/screen-host/portable/runtime/scope.mjs';
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
 const uploaderCalls = vi.hoisted(() => ({ weeks: [] }));
@@ -42,7 +44,13 @@ vi.mock("./hooks/chunkDb.js", () => ({
   deleteSession: async () => {}, listSessions: async () => [], getChunksForSession: async () => [],
 }));
 
-const WeeklyReview = (await import("./WeeklyReview.jsx")).default;
+const WeeklyReview = (await import("./widget.mjs")).default;
+
+function renderReview(onExit = vi.fn()) {
+  const scope = createScope(onExit);
+  return render(<Presentation mode="standalone" scope={scope}
+    needs={{requires:[], optional:[]}} bindings={{}}><WeeklyReview /></Presentation>);
+}
 
 // Eight days starting at `start`, each carrying one morning photo (so nothing
 // renders as an empty window by accident) and one evening piece of school work,
@@ -112,7 +120,7 @@ describe('WeeklyReview — multi-week paging', () => {
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   const mount = async () => {
-    const utils = render(<WeeklyReview clear={() => {}} />);
+    const utils = renderReview();
     await expectWindow('Aug 8 – Aug 15');
     // WAIT FOR THE GRID TO SETTLE, not just for the header to name a window.
     // Arrow presses are ignored while a window is loading, and the edge hint is
@@ -123,6 +131,23 @@ describe('WeeklyReview — multi-week paging', () => {
     await waitFor(() => expect(document.querySelector('.weekly-review-grid--loading')).toBeNull());
     return utils;
   };
+
+  it('shows progress and exits once after the scoped save', async () => {
+    const final = Promise.withResolvers();
+    const exit = vi.fn();
+    renderReview(exit);
+    await expectWindow('Aug 8 – Aug 15');
+    api.call.mockImplementation(async url => url.endsWith('/recording/finalize') ? final.promise : {ok:true});
+    press('Escape');
+    press('Escape');
+    expect(await screen.findByText('Saving your recording…')).toBeTruthy();
+    expect(exit).not.toHaveBeenCalled();
+    await act(async () => final.resolve({ok:true}));
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(api.call.mock.calls.filter(([url]) => url.endsWith('/recording/finalize'))).toEqual([
+      [expect.any(String), {sessionId: expect.any(String), week: NEWEST, duration: 12}, 'POST'],
+    ]);
+  });
 
   it('opens on the newest window and shows no "back" tag', async () => {
     const { container } = await mount();
@@ -335,7 +360,7 @@ describe('when the review cannot load', () => {
     [new Error('HTTP 500 {"error":"boom"}'), 'The weekly review could not be loaded. Check the connection and open it again.'],
   ])('says so in plain words', async (error, message) => {
     api.call.mockImplementation(async () => { throw error; });
-    render(<WeeklyReview />);
+    renderReview();
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.queryByText(/HTTP/)).toBeNull();
   });

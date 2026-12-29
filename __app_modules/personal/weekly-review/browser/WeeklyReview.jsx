@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import getLogger, { configure } from '@/lib/logging/Logger.js';
 import { DaysideAPI } from '@/lib/api.mjs';
-import MenuNavigationContext from "../../../../__capabilities/screen-host/browser/menu-context.mjs";
 import DayColumn from "./components/DayColumn.jsx";
 import DayReel from "./components/DayReel.jsx";
 import DayContextPanel from "./components/DayContextPanel.jsx";
@@ -12,6 +11,7 @@ import ConfirmOverlay from "./components/ConfirmOverlay.jsx";
 import { useAudioRecorder } from "./hooks/useAudioRecorder.js";
 import { useChunkUploader } from "./hooks/useChunkUploader.js";
 import { deleteSession as deleteLocalSession, listSessions as listLocalSessions, getChunksForSession } from "./hooks/chunkDb.js";
+import { useRecordingExit } from "./recordingExit.js";
 import { withTimeout, TIMEOUT } from "./hooks/withTimeout.js";
 import { modalReducer, initialModalState } from "./state/modalReducer.js";
 import { viewReducer, initialViewState } from "./state/viewReducer.js";
@@ -34,7 +34,7 @@ const fmtShortDate = (d) => new Date(`${d}T12:00:00Z`)
   .toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const windowRangeLabel = (start) => (start ? `${fmtShortDate(start)} – ${fmtShortDate(windowEnd(start))}` : '');
 
-export default function WeeklyReview({ dispatch, dismiss, clear }) {
+export default function WeeklyReview() {
   // Persist this review's logs to media/logs/weekly-review/*.jsonl. The session-file
   // transport only writes events whose context carries app + sessionLog. Set them on
   // global config SYNCHRONOUSLY on first render (not in an effect) so the lazy hook
@@ -160,7 +160,6 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
   // to getUserMedia and records silence. bridgeReady gates both start paths.
   const [bridgeReady, setBridgeReady] = useState(false);
   const bridgeHealRef = useRef(false);
-  const menuNav = React.useContext(MenuNavigationContext);
 
   // Durable recording pipeline: stable sessionId per mount+week.
   const sessionIdRef = useRef(null);
@@ -198,47 +197,19 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
   const preflightStatusRef = useRef(preflightStatus);
   preflightStatusRef.current = preflightStatus;
 
-  // Task 9 callbacks — declared after useAudioRecorder so stopRecording is in scope.
-  // Some are stubs; Tasks 10–12 will wire them up fully.
-  const onExitWidget = useCallback(() => {
-    // Three callers depending on launch context:
-    //   - screen-framework widget: dispatch('escape')
-    //   - widget dismiss helper: dismiss()
-    //   - standalone /app/weekly-review (AppContainer): clear()
-    if (typeof dispatch === 'function') dispatch('escape');
-    else if (typeof dismiss === 'function') dismiss();
-    else if (typeof clear === 'function') clear();
-  }, [dispatch, dismiss, clear]);
-
-  const onSaveAndExit = useCallback(async () => {
-    // Save & close: stop recorder, flush any pending chunks, finalize on
-    // server, then exit. Show the disconnect/finalizing modal as progress
-    // feedback (reused — same shape). Always exit at the end, even on
-    // finalize error, so the user is never trapped inside the widget.
-    stopRecording();
-    dispatchModal({ type: 'OPEN', modal: 'disconnect', payload: { phase: 'finalizing' } });
-    try {
-      uploaderFlushNow();
-      if (sessionIdRef.current && recordingWeek) {
-        const res = await withTimeout(DaysideAPI('/api/v1/weekly-review/recording/finalize', {
-          sessionId: sessionIdRef.current, week: recordingWeek, duration: recordingDuration,
-        }, 'POST'), 8000);
-        // Only drop the local draft if the server actually confirmed. On timeout
-        // keep it so mount-time recovery can finalize later.
-        if (res !== TIMEOUT) await deleteLocalSession(sessionIdRef.current).catch(() => {});
-        else logger.warn('save-and-exit.finalize-timeout');
-      }
-    } catch (err) {
-      logger.error('save-and-exit.finalize-failed', { error: err.message });
-    } finally {
-      dispatchModal({ type: 'CLOSE' });
-      onExitWidget();
-    }
-  }, [stopRecording, uploaderFlushNow, recordingWeek, recordingDuration, logger, onExitWidget]);
-
-  // Ref so the pop-guard (registered once) always calls the current onSaveAndExit.
-  const onSaveAndExitRef = useRef(onSaveAndExit);
-  onSaveAndExitRef.current = onSaveAndExit;
+  const sessionId = sessionIdRef.current;
+  const requestExit = useRecordingExit({
+    stop() {
+      dispatchModal({ type: 'OPEN', modal: 'disconnect', payload: { phase: 'finalizing' } });
+      return stopRecording();
+    },
+    flush: uploaderFlushNow,
+    finalize: () => recordingWeek && DaysideAPI('/api/v1/weekly-review/recording/finalize', {
+      sessionId, week: recordingWeek, duration: recordingDuration,
+    }, 'POST'),
+    removeDraft: () => deleteLocalSession(sessionId),
+    onFailure: error => logger.warn('save-and-exit.draft-retained', { error }),
+  });
 
   const onPreflightRetry = useCallback(() => {
     dispatchModal({ type: 'CLOSE' });
@@ -478,14 +449,6 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     startRecording();
   }, [data, startRecording, bridgeReady, logger]);
 
-  // Ref so the audio-recovery and pop-guard effects can read modal.type without
-  // taking modal as a dep (which would tear down/restart inner timers on every
-  // modal change). Render-body assignment (rather than useEffect) is intentional
-  // for the same reason as preflightStatusRef: a useEffect-based mirror runs
-  // post-paint, widening the staleness window.
-  const modalTypeRef = useRef(modal.type);
-  modalTypeRef.current = modal.type;
-
   useEffect(() => {
     if (firstAudibleFrameSeen) {
       // Audio is working — clear any "record separately" notice.
@@ -536,23 +499,10 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
         return;
       }
       logger.warn('disconnect.reconnect-failed-finalizing');
-      dispatchModal({ type: 'OPEN', modal: 'disconnect', payload: { phase: 'finalizing' } });
-      try {
-        uploaderFlushNow();
-        const res = await withTimeout(DaysideAPI('/api/v1/weekly-review/recording/finalize', {
-          sessionId: sessionIdRef.current, week: recordingWeek, duration: recordingDuration,
-        }, 'POST'), 8000);
-        if (res !== TIMEOUT) await deleteLocalSession(sessionIdRef.current).catch(() => {});
-        else logger.warn('disconnect.finalize-timeout');
-        dispatchModal({ type: 'CLOSE' });
-        onExitWidget();
-      } catch (err) {
-        logger.error('disconnect.finalize-failed', { error: err.message });
-        dispatchModal({ type: 'CLOSE' });
-        dispatchModal({ type: 'OPEN', modal: 'finalizeError', payload: err.message });
-      }
+      if (requestExit) await requestExit();
+      else dispatchModal({ type: 'CLOSE' });
     })();
-  }, [disconnected, reconnect, uploaderFlushNow, recordingWeek, recordingDuration, onExitWidget, logger]);
+  }, [disconnected, reconnect, requestExit, logger]);
 
   // Mount-time draft recovery: check server and local IndexedDB for unfinalized sessions.
   useEffect(() => {
@@ -634,9 +584,10 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
         // Server drafts: estimate from totalBytes and typical opus bitrate ~24kbps (3000 bytes/sec)
         estimatedDuration = Math.round((draft.totalBytes || 0) / 3000);
       }
-      await DaysideAPI('/api/v1/weekly-review/recording/finalize', {
+      const confirmed = await DaysideAPI('/api/v1/weekly-review/recording/finalize', {
         sessionId: draft.sessionId, week: recordingWeek, duration: estimatedDuration,
       }, 'POST');
+      if (confirmed?.ok !== true) throw Error('Draft finalization unconfirmed');
       await deleteLocalSession(draft.sessionId);
       // Refresh the recording status, but only paint it if the user is still on
       // the window it belongs to — otherwise this would yank them back out of
@@ -674,6 +625,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (!data?.days) return;
       if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) return;
+      if (!requestExit && e.key === 'Escape' && !modal.type && view.level === 'grid') return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -710,8 +662,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
       result.view.forEach(a => dispatchView(a));
       result.modal.forEach(a => dispatchModal(a));
       for (const intent of result.intents) {
-        if (intent === 'saveAndExit') onSaveAndExit();
-        else if (intent === 'exitWidget' || intent === 'exitNoSave') onExitWidget();
+        if (['saveAndExit', 'exitWidget', 'exitNoSave'].includes(intent)) requestExit?.();
         else if (intent === 'retryMic') onPreflightRetry();
         else if (intent === 'finalizeDraft') finalizePriorDraft();
         else if (intent === 'pageBack') onPageBack();
@@ -723,34 +674,8 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [data, view, modal, mediaCtx, hasNewer, windowLoading, windowStart,
-      finalizePriorDraft, onExitWidget, onSaveAndExit, onPreflightRetry,
+      finalizePriorDraft, requestExit, onPreflightRetry,
       onPageBack, onPageForward, onJumpOldest]);
-
-  // Pop guard: prevent MenuNavigationContext from popping the app while recording or uploading.
-  // Handles remote Back button (Shield popstate) and any other pop() caller.
-  // modalTypeRef is declared above near the preflight effect — reuse it here.
-  const isRecordingRef = useRef(isRecording);
-  isRecordingRef.current = isRecording;
-  const viewLevelRef = useRef(view.level);
-  viewLevelRef.current = view.level;
-
-  useEffect(() => {
-    if (!menuNav?.setPopGuard) return;
-    if (!isRecording) {
-      menuNav.clearPopGuard();
-      return;
-    }
-
-    menuNav.setPopGuard(() => {
-      logger.info('nav.pop-guard', { isRecording: isRecordingRef.current, viewLevel: viewLevelRef.current, modalType: modalTypeRef.current });
-      if (modalTypeRef.current === 'exitGate') { onSaveAndExitRef.current(); return false; }
-      if (viewLevelRef.current === 'reel') { dispatchView({ type: 'CLIMB' }); return false; }
-      dispatchModal({ type: 'OPEN', modal: 'exitGate', focusIndex: 1 });
-      return false;
-    });
-
-    return () => menuNav.clearPopGuard();
-  }, [isRecording, logger, menuNav]);
 
   // The recording bar names the session, which is pinned — it must not move as
   // the user pages around.
@@ -851,7 +776,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
           </div>
           <div className="confirm-actions">
             <button className={`confirm-btn confirm-btn--save${modal.focusIndex === 0 ? ' focused' : ''}`} onClick={() => dispatchModal({ type: 'CLOSE' })}>Dismiss</button>
-            <button className={`confirm-btn confirm-btn--continue${modal.focusIndex === 1 ? ' focused' : ''}`} onClick={onExitWidget}>Exit (save later)</button>
+            <button className={`confirm-btn confirm-btn--continue${modal.focusIndex === 1 ? ' focused' : ''}`} onClick={requestExit}>Exit (save later)</button>
           </div>
         </ConfirmOverlay>
       )}
@@ -862,7 +787,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
           <div className="confirm-message" id="wr-exit-label">Done with your weekly review?</div>
           <div className="confirm-actions">
             <button className={`confirm-btn confirm-btn--continue${modal.focusIndex === 0 ? ' focused' : ''}`} onClick={() => dispatchModal({ type: 'CLOSE' })}>Keep going</button>
-            <button className={`confirm-btn confirm-btn--save${modal.focusIndex === 1 ? ' focused' : ''}`} onClick={onSaveAndExit}>✓ Save &amp; Close</button>
+            <button className={`confirm-btn confirm-btn--save${modal.focusIndex === 1 ? ' focused' : ''}`} onClick={requestExit}>✓ Save &amp; Close</button>
           </div>
           <div className="confirm-hint">Press <strong>OK</strong> to save &amp; close · <strong>Back</strong> again also saves &amp; closes</div>
         </ConfirmOverlay>
@@ -873,7 +798,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
         <ConfirmOverlay labelId="wr-disc-label" ariaLive="polite">
           <div className="confirm-message" id="wr-disc-label">
             {modal.payload?.phase === 'reconnecting' && (<>Microphone dropped — reconnecting…<br/><small>Please hold tight.</small></>)}
-            {modal.payload?.phase === 'finalizing' && (<>Microphone disconnected.<br/><small>Saving your recording…</small></>)}
+            {modal.payload?.phase === 'finalizing' && (<small>Saving your recording…</small>)}
           </div>
         </ConfirmOverlay>
       )}

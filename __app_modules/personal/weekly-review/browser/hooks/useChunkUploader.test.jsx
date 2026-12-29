@@ -71,3 +71,25 @@ it('never resends a confirmed chunk when its local acknowledgement fails', async
   await act(async () => { result.current.flushNow(); });
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it('holds a flush until the in-flight chunk and its queued tail are acknowledged', async () => {
+  const first = Promise.withResolvers();
+  const last = Promise.withResolvers();
+  const fetch = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise);
+  vi.stubGlobal('fetch', fetch);
+  const { result } = renderHook(() => useChunkUploader({ sessionId: 'fixture', week: '2026-W44' }));
+  await act(async () => {
+    await result.current.enqueue({seq:0, blob:new Blob(['first'])});
+    await result.current.enqueue({seq:1, blob:new Blob(['last'])});
+  });
+  const finished = vi.fn();
+  const flush = Promise.resolve(result.current.flushNow()).then(finished);
+  await act(async () => first.resolve(Response.json({ok:true})));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(finished).not.toHaveBeenCalled();
+  await act(async () => {
+    last.resolve(Response.json({ok:true}));
+    await flush;
+  });
+  expect(result.current.pendingCount).toBe(0);
+});
