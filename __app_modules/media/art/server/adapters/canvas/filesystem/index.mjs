@@ -1,2 +1,2 @@
 export { FilesystemCanvasAdapter } from "./FilesystemCanvasAdapter.mjs";
-export default FilesystemCanvasAdapter;
+export { FilesystemCanvasAdapter as default } from "./FilesystemCanvasAdapter.mjs";

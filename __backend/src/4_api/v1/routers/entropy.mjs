@@ -116,7 +116,7 @@ export function createEntropyRouter(config) {
     asyncHandler(async (req, res) => {
       res.json({
         message: 'Entropy router is operational',
-        timestamp: nowTs(),
+        timestamp: new Date().toISOString(),
         endpoints: [
           'GET / - Get entropy report for all sources',
           'GET /:source - Get entropy for specific source',
