@@ -1,0 +1,32 @@
+// What one capture run measures. The runner counts on these to know how many
+// results a whole run leaves behind.
+import { PAGES } from './worstCaseHousehold.fixture.mjs';
+
+export const VIEWPORTS = Object.freeze([
+  { width: 1440, height: 900 },
+  { width: 900, height: 800 },
+  { width: 390, height: 844 },
+]);
+
+/** Screenshots at these times after the page starts to load. */
+export const SCREENSHOT_MARKS_MS = Object.freeze([150, 500, 1000, 2000, 4000, 8000, 16000]);
+
+/** The top bar is measured at every width from `from` down to `to`. */
+export const SWEEP = Object.freeze({ from: 1500, to: 340, step: 10 });
+
+/**
+ * The conditions a page is loaded under. The first two are the ones the done
+ * rule names. `as-audited` repeats how the 2026-12-29 audit happened to be
+ * taken; `screen-playing` has one screen playing a film.
+ */
+export const CONDITION_SETS = Object.freeze([
+  { id: 'signed-out', signedIn: false, firstUseCard: false, playing: false, sweep: true },
+  { id: 'signed-in', signedIn: true, firstUseCard: false, playing: false, sweep: true },
+  { id: 'as-audited', signedIn: false, firstUseCard: true, playing: false, sweep: false },
+  { id: 'screen-playing', signedIn: true, firstUseCard: false, playing: true, sweep: false },
+]);
+
+export const EXPECTED = Object.freeze({
+  rows: CONDITION_SETS.length * PAGES.length * VIEWPORTS.length,
+  sweeps: CONDITION_SETS.filter((set) => set.sweep).length,
+});

@@ -1,0 +1,227 @@
+// A sample household built from the cases the Library has to survive, served
+// to the page in place of a station. Nothing here is real: every name, title
+// and picture is made up, and every answer is given by the test itself.
+//
+// What it holds on purpose:
+// - a Carry on of mixed art shapes (poster, wide, square);
+// - an item with no art, an item with no title, a 90-character title;
+// - a screen whose name equals its room ("Kitchen" in "Kitchen");
+// - a section with one item (Favourites) and one with none (today's picks).
+import { shellAnswer } from '../appShell.fixture.mjs';
+
+export const LONG_TITLE = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shore';
+
+const SHAPES = { poster: [400, 600], wide: [640, 360], square: [500, 500] };
+const TINTS = ['#3b5b7a', '#7a4b3b', '#4b7a55', '#6a4b7a', '#7a6f3b', '#3b6f7a'];
+
+/** A made-up cover of a known natural size, so the page reports real dimensions. */
+export function artBody(name) {
+  const [shape, index = '0'] = name.replace(/\.svg$/, '').split('-');
+  const [width, height] = SHAPES[shape] ?? SHAPES.square;
+  const tint = TINTS[Number(index) % TINTS.length];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`
+    + `<rect width="100%" height="100%" fill="${tint}"/>`
+    + `<rect x="8" y="8" width="${width - 16}" height="${height - 16}" fill="none" stroke="#fff" stroke-width="8"/>`
+    + `<circle cx="${width / 2}" cy="${height / 2}" r="${Math.min(width, height) / 4}" fill="#fff" opacity="0.7"/></svg>`;
+}
+const art = (shape, index) => `/fixture-art/${shape}-${index}.svg`;
+
+const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+
+// One entry per case. `title: null` is the item with no title.
+const FILM = { contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', thumbnail: art('poster', 0), duration: 5400 };
+const EPISODE = { contentId: 'plex:102', title: 'Low Tide', type: 'episode', thumbnail: art('wide', 1), duration: 1500, grandparentTitle: 'Harbour Lights', parentIndex: 1, itemIndex: 3 };
+const ALBUM = { contentId: 'plex:103', title: 'Songs for a Slow Morning', type: 'album', thumbnail: art('square', 2) };
+const NO_ART = { contentId: 'plex:104', title: 'A Film With No Poster', type: 'movie', thumbnail: null, duration: 4800 };
+const NO_TITLE = { contentId: 'plex:105', title: null, type: 'movie', thumbnail: art('poster', 3), duration: 4200 };
+const LONG = { contentId: 'plex:106', title: LONG_TITLE, type: 'movie', thumbnail: art('poster', 4), duration: 7200 };
+const CASES = [FILM, EPISODE, ALBUM, NO_ART, NO_TITLE, LONG];
+
+const suggestion = (entry) => ({ ...entry, id: entry.contentId, kind: 'item' });
+const carried = (entry, index) => ({
+  ...entry, playhead: 600, percent: 20 + index * 10, finished: false, lastPlayed: hoursAgo(2 + index * 20), deviceId: 'fleet:den-tv',
+});
+const row = (entry, extra = {}) => ({
+  id: entry.contentId, title: entry.title, type: entry.type, itemType: 'leaf', duration: entry.duration ?? null,
+  thumbnail: entry.thumbnail, ...extra,
+});
+
+const LIBRARY_PATH = 'plex/library/sections/6/all';
+const library = (n, title, type) => ({ id: `plex:library/sections/${n}/all`, title, type, itemType: 'container', sourceType: 'librarySection' });
+const LIBRARIES = [library(6, 'Movies', 'movie'), library(8, 'TV Shows', 'show'), library(9, 'Music', 'artist')];
+// A library of mostly posters with one wide picture among them, and each awkward case.
+const LIBRARY_ROWS = [
+  row(FILM, { art: { shape: 'tall' }, year: 1962 }),
+  row({ ...EPISODE, type: 'movie', title: 'A Wide Picture Among Posters' }, { art: { shape: 'landscape' } }),
+  row(NO_ART),
+  row(NO_TITLE, { art: { shape: 'tall' } }),
+  row(LONG, { art: { shape: 'tall' } }),
+  ...Array.from({ length: 7 }, (_, index) => row(
+    { contentId: `plex:${120 + index}`, title: `Sample Film ${index + 1}`, type: 'movie', thumbnail: art('poster', index), duration: 5400 },
+    { art: { shape: 'tall' } },
+  )),
+];
+
+const sitting = (id, screen, label, startedAt, items, kind = 'media') => ({
+  id: `fleet:${screen}|${startedAt}`, deviceId: `fleet:${screen}`, screenId: screen, kind, surface: 'media', launchedFrom: null, origin: null,
+  startedAt, lastStartedAt: items.at(-1)?.startedAt ?? startedAt, count: items.length, label, audience: [], items,
+});
+const played = (entry, startedAt) => ({ contentId: entry.contentId, title: entry.title, thumbnail: entry.thumbnail, type: entry.type, startedAt });
+
+// A house with a screen or speaker in most rooms: a short list hides how far a late line pushes the rest.
+const SCREENS = [
+  { id: 'den-tv', name: 'Den TV', room: 'Den', type: 'shield-tv' },
+  // The screen whose name equals its room.
+  { id: 'kitchen', name: 'Kitchen', room: 'Kitchen', type: 'android-tablet' },
+  { id: 'study-speaker', name: 'Study speaker', room: 'Study', type: 'speaker' },
+  { id: 'playroom-tv', name: 'Playroom TV', room: 'Playroom', type: 'shield-tv' },
+  { id: 'office-screen', name: 'Office screen', room: 'Office', type: 'linux-pc' },
+  { id: 'hall-tablet', name: 'Hall tablet', room: 'Upstairs hall', type: 'android-tablet' },
+  { id: 'garage-screen', name: 'Garage screen', room: 'Garage', type: 'linux-pc' },
+  { id: 'porch-speaker', name: 'Porch speaker', room: 'Porch', type: 'speaker' },
+];
+
+const STATE_ITEM = { queueItemId: 'q1', contentId: FILM.contentId, title: FILM.title, format: 'video', duration: FILM.duration, thumbnail: FILM.thumbnail };
+
+/** The frame a playing screen publishes about itself. */
+export function playingFrame(deviceId = 'den-tv') {
+  const ts = new Date().toISOString();
+  return {
+    topic: `device-state:${deviceId}`, deviceId, ts,
+    snapshot: {
+      sessionId: deviceId, state: 'playing', position: 620, currentItem: STATE_ITEM,
+      queue: { items: [STATE_ITEM], currentIndex: 0, upNextCount: 0 },
+      config: { shuffle: false, repeat: 'off', volume: 50, playbackRate: 1 },
+      meta: { ownerId: deviceId, updatedAt: ts, playbackOwner: {
+        ownerInstanceId: deviceId, playbackRevision: 1, queueRevision: 1, sessionId: deviceId,
+        contentId: STATE_ITEM.contentId, queueItemId: STATE_ITEM.queueItemId,
+      } },
+    },
+  };
+}
+
+/**
+ * How long each answer takes. A station does not answer at once, and a page
+ * that only holds still when it does has not been measured. The order is
+ * fixed so two runs meet the same sequence.
+ */
+export const LATENCY_MS = Object.freeze({
+  shell: 40, config: 120, screens: 180, devices: 220, carryOn: 300, list: 300, info: 260,
+  suggestions: 360, history: 400, picks: 450, occasions: 500, recent: 650, other: 150, 'known-empty': 150, art: 600,
+  socket: 300, screenReport: 400,
+});
+
+function answerFor(pathname, search, { signedIn, playing }) {
+  const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
+  if (path === 'auth/context') {
+    return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
+  }
+  if (path === 'supervision/bootstrap') return ['shell', shellAnswer(pathname)];
+  if (path === 'media/config') return ['config', { searchScopes: [
+    { key: 'all', label: 'All' },
+    { key: 'films', label: 'Films', icon: 'movie', params: 'source=plex&plex.libraryId=6' },
+    { key: 'series', label: 'Series', icon: 'tv', params: 'source=plex&plex.libraryId=8' },
+    { key: 'music', label: 'Music', icon: 'music', params: 'source=plex&plex.libraryId=9' },
+  ] }];
+  if (path === 'media/screens') return ['screens', { screens: SCREENS.map(({ id, name, room }) => ({ id: `fleet:${id}`, name, room })) }];
+  if (path === 'device/config') return ['devices', { devices: Object.fromEntries(SCREENS.map(({ id, name, type }) => [id, { name, type, fleet: true }])) }];
+  if (path === 'device/activities') return ['devices', { devices: [] }];
+  if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, rows: [
+    { id: 'carry-on', title: 'Carry on', items: CASES.map(suggestion) },
+    // The section with one item.
+    { id: 'favourites', title: 'Favourites', items: [suggestion(ALBUM)] },
+  ] }];
+  if (path === 'media/household/carry-on') return ['carryOn', {
+    degraded: false, items: CASES.map(carried),
+    nowOn: playing ? [{ ...FILM, deviceId: 'fleet:den-tv', playhead: 620 }] : [],
+  }];
+  if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, type: ALBUM.type }] }];
+  // The section with none.
+  if (path === 'media/picks') return ['picks', { date: '2026-01-01', items: [] }];
+  if (path === 'media/occasions') return ['occasions', { occasions: [] }];
+  if (path === 'media/started-by') return ['other', { screens: [] }];
+  if (path === 'media/household/history') {
+    const first = hoursAgo(3);
+    const second = hoursAgo(27);
+    return ['history', { tz: 'UTC', degraded: false, sittings: [
+      sitting('a', 'den-tv', 'Evening in the den', first, [played(FILM, first), played(EPISODE, hoursAgo(2.5)), played(ALBUM, hoursAgo(2))]),
+      sitting('b', 'kitchen', LONG_TITLE, second, [played(LONG, second), played(NO_ART, hoursAgo(26)), played(NO_TITLE, hoursAgo(25))]),
+      sitting('c', 'study-speaker', 'Songs for a Slow Morning', hoursAgo(50), [played(ALBUM, hoursAgo(50))], 'ambient'),
+    ] }];
+  }
+  if (path === 'list/' || path === 'list') return ['list', { items: [
+    { id: 'plex:', title: 'plex', itemType: 'container' },
+    { id: 'singalong:', title: 'singalong', itemType: 'container' },
+    // A source with nothing in it.
+    { id: 'files:', title: 'files', itemType: 'container' },
+  ], total: 3 }];
+  if (path === 'list/plex') return ['list', { items: LIBRARIES, total: LIBRARIES.length }];
+  if (path === 'list/singalong') return ['list', { items: [{ id: 'singalong:hymn', title: 'Hymns', itemType: 'container' }], total: 1 }];
+  if (path === 'list/files') return ['list', { items: [], total: 0 }];
+  if (path === `list/${LIBRARY_PATH}/expand` || path === `list/${LIBRARY_PATH}`) {
+    const take = Number(new URLSearchParams(search).get('take')) || LIBRARY_ROWS.length;
+    return ['list', { items: LIBRARY_ROWS.slice(0, take), total: LIBRARY_ROWS.length }];
+  }
+  if (path === 'list/plex/library/sections/6/recentlyAdded') return ['recent', { items: LIBRARY_ROWS.slice(5, 9), total: 4 }];
+  if (/^list\/plex\/library\/sections\/\d+\//.test(path)) return ['list', { items: [], total: 0 }];
+  if (path === `info/${LIBRARY_PATH}`) return ['info', { id: `plex:library/sections/6/all`, title: 'Movies', type: 'movie', itemType: 'container', capabilities: ['listable'] }];
+  const item = /^info\/plex\/(\d+)$/.exec(path);
+  if (item) {
+    const entry = CASES.find((candidate) => candidate.contentId === `plex:${item[1]}`) ?? { contentId: `plex:${item[1]}`, title: `Sample Film ${item[1]}`, type: 'movie', thumbnail: art('poster', 1), duration: 5400 };
+    return ['info', {
+      id: entry.contentId, contentId: entry.contentId, title: entry.title, type: entry.type, itemType: 'leaf', thumbnail: entry.thumbnail,
+      duration: entry.duration ?? null, capabilities: ['playable', 'displayable'], format: 'video',
+      metadata: { type: entry.type, year: 1962, summary: 'A made-up film about a kite, a long afternoon and a lighthouse. It exists to fill a page with a paragraph of ordinary length.' },
+    }];
+  }
+  if (path === 'media/household/recent') return ['other', { items: CASES.slice(0, 3).map((entry, index) => ({ ...entry, lastPlayed: hoursAgo(3 + index) })) }];
+  if (path === 'media/screens/den-tv/played-earlier') return ['other', { deviceId: 'fleet:den-tv', items: [{ ...FILM, startedAt: hoursAgo(3) }] }];
+  // Read per screen; this household has nothing to say in any of them.
+  if (/^media\/screens\/[^/]+\/played-earlier$/.test(path)) return ['other', { items: [] }];
+  if (/^device\/[^/]+\/(activities|start-status)$/.test(path)) return ['known-empty', {}];
+  return ['other', {}];
+}
+
+/**
+ * Answer every request the Library makes from this household, and nothing
+ * from anywhere else. `unanswered` collects the reads it had no case for.
+ * @param {import('@playwright/test').Page} page
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean}} conditions
+ */
+export async function serveHousehold(page, origin, conditions) {
+  const unanswered = new Set();
+  await page.context().route('**/*', (route) => (
+    new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
+  ));
+  if (!conditions.firstUseCard) await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
+  // The live link opens a moment after the page first draws, as it does over
+  // a network: a page is drawn before its socket has finished connecting.
+  await page.routeWebSocket('**/*', async (socket) => {
+    await page.waitForSelector('[data-testid$="-view"]', { state: 'attached', timeout: 30_000 }).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, LATENCY_MS.socket));
+    if (conditions.playing) setTimeout(() => { try { socket.send(JSON.stringify(playingFrame())); } catch { /* the page has gone */ } }, LATENCY_MS.screenReport);
+  });
+  await page.route('**/fixture-art/*.svg', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, LATENCY_MS.art));
+    return route.fulfill({ contentType: 'image/svg+xml', body: artBody(new URL(route.request().url()).pathname.split('/').pop()) });
+  });
+  await page.route('**/api/**', async (route) => {
+    const request = route.request();
+    const { pathname, search } = new URL(request.url());
+    if (request.method() !== 'GET') return route.fulfill({ json: {} });
+    const [pace, json] = answerFor(pathname, search, conditions);
+    if (pace === 'other' && Object.keys(json).length === 0) unanswered.add(decodeURIComponent(pathname));
+    await new Promise((resolve) => setTimeout(resolve, LATENCY_MS[pace]));
+    return route.fulfill({ json }).catch(() => { /* the page moved on before the answer */ });
+  });
+  return { unanswered };
+}
+
+export const PAGES = Object.freeze([
+  { id: 'devices', name: 'Devices', url: '/media?view=fleet', ready: 'fleet-view' },
+  { id: 'home', name: 'Home', url: '/media', ready: 'home-view' },
+  { id: 'browse-root', name: 'Browse root', url: '/media?view=browse', ready: 'browse-view' },
+  { id: 'browse-library', name: 'Browse > a library', url: `/media?view=browse&path=${encodeURIComponent(LIBRARY_PATH)}`, ready: 'browse-view' },
+  { id: 'item', name: 'Item page', url: `/media?view=detail&contentId=${encodeURIComponent(FILM.contentId)}`, ready: 'detail-view' },
+  { id: 'history', name: 'History', url: '/media?view=history', ready: 'history-view' },
+]);

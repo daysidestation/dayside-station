@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// One command for the Library capture: build the frontend at this commit, load
+// every page of the sample household, then judge and write the results.
+//
+//   npm run capture:library              build, measure, judge
+//   npm run capture:library -- --no-build   measure the build already in frontend/dist
+//
+// Exit 0: measured, everything inside its limit.
+// Exit 1: measured, something over its limit (the table says what).
+// Exit 2: the harness could not measure. Nothing in the table can be trusted.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { EXPECTED } from './plan.mjs';
+import { EXIT, renderMarkdown, summarise } from './report.mjs';
+
+const root = fileURLToPath(new URL('../../../../../', import.meta.url));
+const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim();
+const broke = (message) => { console.error(`\nLibrary capture: the harness broke. ${message}`); process.exit(EXIT.harnessBroke); };
+
+const commit = git('rev-parse', '--short=10', 'HEAD');
+if (!commit) broke('This is not a git checkout, so the results cannot name their commit.');
+const dirty = git('status', '--porcelain', '--untracked-files=no') !== '';
+const out = path.join(root, 'test-results', 'library-capture', `${commit}${dirty ? '-uncommitted' : ''}`);
+
+if (!process.argv.includes('--no-build')) {
+  console.log(`Library capture: building the frontend at ${commit}…`);
+  const build = spawnSync('npm', ['run', 'build', '--prefix', 'frontend'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  if (build.status !== 0) broke('The frontend build failed.');
+} else if (!existsSync(path.join(root, 'frontend/dist/index.html'))) {
+  broke('There is no build in frontend/dist. Run without --no-build.');
+} else {
+  console.log('Library capture: measuring the build already in frontend/dist. It may not be this commit.');
+}
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+const run = spawnSync('npx', ['playwright', 'test', '--config', 'tests/_infrastructure/config/playwright.library-capture.config.mjs'], {
+  cwd: root, stdio: 'inherit',
+  env: { ...process.env, LIBRARY_CAPTURE_OUT: out, LIBRARY_CAPTURE_COMMIT: commit, LIBRARY_CAPTURE_DIRTY: dirty ? '1' : '0' },
+});
+
+const read = (folder) => {
+  const from = path.join(out, folder);
+  if (!existsSync(from)) return [];
+  return readdirSync(from).filter((name) => name.endsWith('.json')).sort().map((name) => JSON.parse(readFileSync(path.join(from, name), 'utf8')));
+};
+const order = ['signed-out', 'signed-in', 'as-audited', 'screen-playing'];
+const pages = ['devices', 'home', 'browse-root', 'browse-library', 'item', 'history'];
+const rows = read('rows').sort((a, b) => order.indexOf(a.set) - order.indexOf(b.set) || pages.indexOf(a.page) - pages.indexOf(b.page) || b.width - a.width);
+const sweeps = read('sweeps').sort((a, b) => order.indexOf(a.set) - order.indexOf(b.set));
+const summary = summarise({ rows, sweeps, expected: EXPECTED, runnerFailed: run.status !== 0 });
+const results = { commit, dirty, takenAt: new Date().toISOString(), summary, rows, sweeps };
+
+writeFileSync(path.join(out, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
+writeFileSync(path.join(out, 'results.md'), renderMarkdown(results));
+
+const shown = path.relative(root, out);
+console.log(`\nLibrary capture, commit ${commit}${dirty ? ' (with uncommitted changes)' : ''}`);
+console.log(`  Results:     ${shown}/results.md (and results.json)`);
+console.log(`  Screenshots: ${shown}/screenshots/`);
+if (summary.harness === 'broke') {
+  console.log(`  HARNESS BROKE: ${summary.problems.join(' ')}`);
+} else {
+  console.log(`  Layout shift under ${summary.layoutShift.limit}: ${summary.layoutShift.ok ? 'pass' : `FAIL, ${summary.layoutShift.over.length} of ${rows.length} loads over`}`);
+  for (const over of summary.layoutShift.over) console.log(`    ${over.score.toFixed(3)}  ${over.page} at ${over.width} px, ${over.set}`);
+  console.log(`  Done rule (Devices, Home, Browse; signed in and out): ${summary.doneRule.layoutShift ? 'pass' : 'FAIL'}`);
+  console.log(`  Ragged art: ${summary.raggedArt.ok ? 'pass' : `FAIL, ${summary.raggedArt.failures} failures on ${summary.raggedArt.rows.length} loads`}`);
+  console.log(`  Top bar ${EXPECTED.sweeps} sweeps: ${summary.topBar.ok ? 'pass' : `FAIL at ${summary.topBar.widths.length} widths`}`);
+  console.log(summary.exitCode === EXIT.pass ? '  MEASURED: everything inside its limit.' : '  MEASURED: over a limit (exit 1). The harness itself ran.');
+}
+process.exit(summary.exitCode);
