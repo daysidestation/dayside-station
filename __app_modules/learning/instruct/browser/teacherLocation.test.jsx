@@ -129,3 +129,28 @@ it('restores focus to the enrollment link on Back', async () => {
   fireEvent.click(screen.getByText('Back'));
   expect(await screen.findByRole('link', { name: /Blair/ })).toBe(document.activeElement);
 });
+
+it.each(['teacher', 'teacher-next'].flatMap(base => [
+  [base, ''], [base, '?participantId=a&studyDay=2026-12-19&day=2026-12-18&return=%2Fschool#work'],
+]))('carries the dated learner selection through Tools to People from %s with query %s', async (base, suffix) => {
+  const api = {
+    checkAccess: async () => true,
+    today: async () => ({ roster, studyDay }),
+    person: vi.fn(async (id, day) => ({ ...detail(id, 'Selected learner'), studyDay: day })),
+  };
+  const initial = '/school/' + base + '/students/b/day/2026-12-20' + suffix;
+  render(<MemoryRouter initialEntries={[initial]}><InstructApp api={api} SchoolWorkspace={() => null} /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('link', { name: 'Tools' }));
+  const people = screen.getByRole('link', { name: 'People' });
+  const url = new URL(people.href);
+  expect(url.searchParams.getAll('participantId')).toEqual(['b']);
+  expect(url.searchParams.getAll('studyDay')).toEqual(['2026-12-20']);
+  if (suffix) {
+    expect(url.searchParams.get('day')).toBe('2026-12-18');
+    expect(url.searchParams.get('return')).toBe('/school');
+    expect(url.hash).toBe('#work');
+  }
+  fireEvent.click(people);
+  await screen.findByText('Selected learner');
+  expect(api.person.mock.calls[0].slice(0, 2)).toEqual(['b', '2026-12-20']);
+});

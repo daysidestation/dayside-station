@@ -53,18 +53,30 @@ function SchoolPanels({ PianoProgramsPanel }) {
   // selected repair, open fold) are intentionally reset by fresh navigation.
   const navigate = useCallback((path, replace = false) => {
     if (!replace && !path.includes('#')) {
-      const current = new URLSearchParams(path.split('?')[1] ?? '');
-      const retained = location.search.slice(1).split('&').filter(part => {
+      const [pathname, search] = path.split('?');
+      const current = new URLSearchParams(search);
+      const retained = [];
+      // The path wins over stale selectors when leaving a learner's record.
+      // Keep day independent because it can identify repair evidence.
+      if (route.kind === 'learner' && teacherLocation({ pathname }).route.kind === 'section') {
+        for (const [key, value] of [['participantId', route.learnerId], ['studyDay', route.studyDay]]) {
+          if (value && !current.has(key)) {
+            retained.push(key + '=' + encodeURIComponent(value));
+            current.set(key, value);
+          }
+        }
+      }
+      for (const part of location.search.slice(1).split('&')) {
         const key = new URLSearchParams(part).keys().next().value;
-        return ['return', 'section', 'participantId', 'studyDay', 'day'].includes(key)
-          && !(route.kind === 'session' && key === 'studyDay') && !current.has(key);
-      });
+        if (['return', 'section', 'participantId', 'studyDay', 'day'].includes(key)
+          && !(route.kind === 'session' && key === 'studyDay') && !current.has(key)) retained.push(part);
+      }
       if (retained.length) path += (path.includes('?') ? '&' : '?') + retained.join('&');
       path += location.hash;
     }
     if (location.pathname + location.search + location.hash === path) return;
     changeLocation(path, { replace, state: location.state });
-  }, [changeLocation, location, route.kind]);
+  }, [changeLocation, location, route.kind, route.learnerId, route.studyDay]);
 
   useLayoutEffect(() => {
     const root = mainRef.current;

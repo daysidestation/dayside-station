@@ -266,10 +266,13 @@ function CourseContext({ courseId, learnerName, lessonId = null, learnerId = nul
   const context = usePanelFetch(() => authorizedRead(async () => {
     if (!learnerId) return lessonId ? teacherWorkspaceApi.lesson(courseId, lessonId) : teacherWorkspaceApi.course(courseId);
     const progress = await teacherWorkspaceApi.learnerCourse(learnerId, courseId);
-    if (progress?.courseTitle || progress?.course || progress?.title || progress?.units?.[0]?.courseTitle) return progress;
-    // Older summaries lack course metadata. Keep progress if the cover read fails.
+    if (!progress.ok || !progress.data) return progress;
+    const { course, title, courseTitle, units } = progress.data;
+    if (course?.title || course?.courseTitle || title || courseTitle || units?.[0]?.courseTitle) return progress;
+    // Older summaries lack course metadata. Keep progress if the catalog read fails.
     const catalog = await teacherWorkspaceApi.course(courseId).catch(() => null);
-    return { ...progress, course: catalog?.course };
+    if (!catalog?.ok || !catalog.data?.course) return progress;
+    return { ...progress, data: { ...progress.data, course: { ...course, ...catalog.data.course } } };
   }), {
     deps: [courseId, lessonId, learnerId], panel: 'course-context', notFoundAs: 'unavailable',
   });

@@ -29,11 +29,15 @@ export function InstructApp({ api, SchoolWorkspace }) {
   const view = native ? panelTab : ['people', 'today'].includes(query.get('view')) ? query.get('view') : 'courses';
   const day = route?.studyDay || query.get('studyDay') || query.get('day');
   const participantId = route?.learnerId || query.get('participantId');
+  // Global paths have no learner or date segment. Carry those selections
+  // explicitly while leaving any independent repair date in day.
+  const selected = instructLocation(location, {
+    ...(route?.learnerId && { participantId }), ...(route?.studyDay && { studyDay: day }),
+  });
   const tabs = destinations.map(([id, label, Icon]) => ({
     id, label, state: location.state, icon: <Icon aria-hidden="true" size={20} />,
-    href: id === 'tools' ? teacherLink(location, { section: 'dashboard' })
-      : instructLocation(location, { view: id === 'courses' ? null : id,
-        ...(route?.learnerId && { participantId }), ...(route?.studyDay && { studyDay: day }) }),
+    href: id === 'tools' ? teacherLink(selected, { section: 'dashboard' })
+      : instructLocation(selected, { view: id === 'courses' ? null : id }),
   }));
   useDocumentTitle('Instruct · ' + tabs.find(tab => tab.id === view).label);
   return <AppThemeProvider pack="health" className="instruct">

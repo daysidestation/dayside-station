@@ -42,6 +42,8 @@ vi.mock("../schoolApi.js", () => {
   } }; return { ...endpoints, createSchoolApi: () => ({ ...endpoints.schoolApi }) };
 });
 vi.mock("./teacherWorkspaceApi.js", () => { const endpoints = { teacherWorkspaceApi: {
+  learnerCourse: vi.fn(),
+  course: vi.fn(),
   timeline: vi.fn(async () => ({ ok: true, status: 200, data: { items: [] } })),
   session: vi.fn(async () => ({ ok: false, status: 404, data: null })),
   curriculumExceptions: vi.fn(async () => ({ ok: true, status: 200, data: { active: [] } })),
@@ -752,6 +754,51 @@ describe('TeacherConsole workspace', () => {
     expect(screen.queryByRole('button', { name: /print .* agenda/i })).toBeNull();
     expect(teacherWorkspaceApi.agendaDispatchPreview).not.toHaveBeenCalled();
     expect(teacherWorkspaceApi.agendaDispatch).not.toHaveBeenCalled();
+  });
+
+  it.each(['teacher', 'teacher-next'])('keeps the selected learner and study day across global panels from %s', async base => {
+    window.history.pushState({}, '', '/school/' + base + '/students/user_2/day/2026-12-20?participantId=user_4&studyDay=2026-12-19&day=2026-12-18#work');
+    await ready();
+    for (const name of ['Dashboard', 'Manage']) {
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Workspace' })).getByRole('button', { name }));
+      const query = new URLSearchParams(window.location.search);
+      expect(query.getAll('participantId')).toEqual(['user_2']);
+      expect(query.getAll('studyDay')).toEqual(['2026-12-20']);
+      expect(query.get('day')).toBe('2026-12-18');
+      expect(window.location.hash).toBe('#work');
+    }
+  });
+
+  it.each([true, false])('loads catalog metadata only for missing progress titles (has title %s)', async hasTitle => {
+    teacherWorkspaceApi.course.mockClear().mockResolvedValue({ ok: true, status: 200, data: { course: { title: 'Catalog title' } } });
+    teacherWorkspaceApi.learnerCourse.mockResolvedValueOnce({ ok: true, status: 200, data: {
+      total: 1, completed: 1, units: [{ unitId: 'u', title: 'Lines', courseTitle: hasTitle ? 'Progress title' : undefined }],
+    } });
+    window.history.pushState({}, '', '/school/teacher/students/user_2/courses/art');
+    await ready();
+    await screen.findByRole('heading', { name: 'User_2 · ' + (hasTitle ? 'Progress title' : 'Catalog title') });
+    expect(screen.getByText('1 of 1')).toBeTruthy();
+    expect(teacherWorkspaceApi.course).toHaveBeenCalledTimes(hasTitle ? 0 : 1);
+  });
+
+  it('retains progress if the title lookup is unavailable', async () => {
+    teacherWorkspaceApi.course.mockResolvedValueOnce({ ok: false, status: 503, data: null });
+    teacherWorkspaceApi.learnerCourse.mockResolvedValueOnce({ ok: true, status: 200, data: {
+      total: 1, completed: 1, units: [{ unitId: 'u', title: 'Lines' }],
+    } });
+    window.history.pushState({}, '', '/school/teacher/students/user_2/courses/art');
+    await ready();
+    await screen.findByRole('heading', { name: 'User_2 · Course' });
+    expect(screen.getByText('1 of 1')).toBeTruthy();
+  });
+
+  it('keeps failed progress unavailable without requesting the catalog', async () => {
+    teacherWorkspaceApi.course.mockClear();
+    teacherWorkspaceApi.learnerCourse.mockResolvedValueOnce({ ok: false, status: 404, data: null });
+    window.history.pushState({}, '', '/school/teacher/students/user_2/courses/art');
+    await ready();
+    await screen.findByText('This course context is unavailable.');
+    expect(teacherWorkspaceApi.course).not.toHaveBeenCalled();
   });
 
   it('lands a learner on their day record and keeps the URL in step with the day', async () => {
