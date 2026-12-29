@@ -73,6 +73,21 @@ def port_status(node, number):
     return int.from_bytes(data.raw, 'little')
 
 
+def peer_clear(directory, inventory):
+    # A USB 3 socket may share power between two logical hub ports.
+    peer = directory / 'peer'
+    try:
+        peer.lstat()
+    except FileNotFoundError:
+        return True
+    target = peer.resolve(strict=True)
+    hub, _, number = target.name.rpartition('-port')
+    if not number.isdecimal() or not (PORT.fullmatch(hub) or re.fullmatch(r'usb[0-9]+', hub)):
+        return False
+    child = hub[3:] + '-' + number if hub.startswith('usb') else hub + '.' + number
+    return child not in inventory and (target / 'state').read_text().strip() == 'not attached'
+
+
 def candidate(port, identity, inventory):
     parent, _, index = port.rpartition('.')
     if not parent or port in inventory or parent not in inventory:
@@ -82,13 +97,14 @@ def candidate(port, identity, inventory):
     if hub_id != identity or (hub / 'bDeviceClass').read_text().strip() != '09':
         return None
     flag = hub / (parent + ':1.0') / (parent + '-port' + index) / 'disable'
-    if flag.read_text().strip() != '0':
+    if flag.read_text().strip() != '0' or not peer_clear(flag.parent, inventory):
         return None
-    # USB 2.0 connected and powered, possibly low/high speed. Reject enabled,
-    # resetting, suspended, overcurrent, pending changes and unknown states.
-    if port_status(node, int(index)) not in (0x101, 0x301, 0x501):
+    # Powered USB 2.0, disconnected or connected without enumeration.
+    # Reject enabled, reset, suspend, overcurrent and pending changes.
+    status = port_status(node, int(index))
+    if status not in (0x100, 0x101, 0x301, 0x501):
         return None
-    return [node, hub.stat().st_ino, str(flag)]
+    return [node, hub.stat().st_ino, status, str(flag)]
 
 
 def set_disabled(flag, disabled):
@@ -131,8 +147,13 @@ def evaluate(state, sample, now):
     state['degraded'] = any(receivers.get(port) not in live for port in known)
     holds = {}
     attempts = state.get('attempts', {}).copy()
+    # Never cycle a vacant socket repeatedly, even after a bridge restart.
+    tried_empty = set(state.get('tried_empty', [])) - receivers.keys()
     retry = None
     for port, key in missing.items():
+        disconnected = key[2] == 0x100
+        if disconnected and port in tried_empty:
+            continue
         hold = state.get('holds', {}).get(port)
         if not hold or hold['key'] != [pid, key]:
             hold = {'key': [pid, key], 'since': now}
@@ -140,9 +161,11 @@ def evaluate(state, sample, now):
                 and now - attempts.get(port, -COOLDOWN) >= COOLDOWN):
             retry = Path(key[-1])
             attempts[port] = now
+            if disconnected:
+                tried_empty.add(port)
         else:
             holds[port] = hold
-    state.update(holds=holds, attempts=attempts)
+    state.update(holds=holds, attempts=attempts, tried_empty=sorted(tried_empty))
     return state, restart, retry
 
 
@@ -164,7 +187,7 @@ def load():
     if not isinstance(known, dict) or any(not PORT.fullmatch(port) for port in known):
         raise ValueError
     if state.get('boot') != boot:
-        return {'boot': boot, 'known': known}
+        return {'boot': boot, 'known': known, 'tried_empty': state.get('tried_empty', [])}
     return state
 
 
@@ -184,7 +207,7 @@ def tick(state):
         result = subprocess.run(['systemctl', 'try-restart', SERVICE], timeout=30)
         print('ANT try-restart exit', result.returncode)
     elif flag:
-        print('ANT port connected without enumeration for 30s, retrying port')
+        print('ANT port powered without enumeration for 30s, retrying port')
         try:
             set_disabled(flag, True)
             time.sleep(0.2)

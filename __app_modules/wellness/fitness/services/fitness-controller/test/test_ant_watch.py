@@ -154,25 +154,82 @@ class Watch(unittest.TestCase):
             self.tick(40, 80)
             self.assertEqual(write.call_args_list, [call(self.flag, True), call(self.flag, False)])
 
-    def test_safeguards(self):
+    def test_unpowered_or_ambiguous(self):
         self.lose_peer()
         with patch.object(watch, 'set_disabled') as write:
-            for status in (0, 0x103, None, 0x111):
+            for start, status in enumerate((0, 1, 0x103, None, 0x111, 0x10100), 1):
                 self.status.return_value = status
-                self.tick(40, 80)
-            self.status.return_value = 0x101
-            self.device(vendor='dead')
-            self.tick(90, 120)
-            (self.usb/'3-2.2').rename(self.usb/'away')
-            self.tick(130)
-            (self.usb/'3-2/devnum').write_text('3')
-            self.tick(160)
-            (self.usb/'3-2/idProduct').write_text('ffff')
-            self.tick(190, 220)
-            (self.usb/'3-2').rename(self.usb/'removed')
-            self.tick(250, 280)
+                self.tick(start * 100, start * 100 + 30)
             write.assert_not_called()
+
+    def test_changed_hub_address_needs_new_hold(self):
+        self.lose_peer()
+        (self.usb/'3-2/devnum').write_text('3')
+        with patch.object(watch, 'set_disabled') as write:
+            self.tick(40, 69)
+            write.assert_not_called()
+            self.tick(70)
+            self.assertEqual(write.call_args_list, [call(self.flag, True), call(self.flag, False)])
+
+    def test_wrong_hub(self):
+        self.lose_peer()
+        (self.usb/'3-2/idProduct').write_text('ffff')
+        with patch.object(watch, 'set_disabled') as write:
+            self.tick(40, 70)
+            write.assert_not_called()
+
+    def test_absent_hub(self):
+        self.lose_peer()
+        (self.usb/'3-2').rename(self.usb/'removed')
+        with patch.object(watch, 'set_disabled') as write:
+            self.tick(40, 70)
+            write.assert_not_called()
+
+    def test_empty_once_until_ant_returns(self):
+        self.status.return_value = 0x100
+        self.lose_peer()
+        with patch.object(watch, 'set_disabled') as write:
+            self.tick(39)
+            write.assert_not_called()
+            self.tick(40, 50, 80, 340, 640)
+            self.assertEqual(write.call_args_list, [call(self.flag, True), call(self.flag, False)])
+            (self.usb/'gone').rename(self.usb/'3-2.2')
+            (self.fd/'2').symlink_to(NODE)
+            self.tick(650)
+            (self.usb/'3-2.2').rename(self.usb/'gone')
+            self.tick(660, 690)
+            self.assertEqual(write.call_count, 4)
         self.assertFalse(self.restarts())
+
+    def test_status_change_resets_hold_and_preserves_cooldown(self):
+        self.lose_peer()
+        self.status.return_value = 0x100
+        with patch.object(watch, 'set_disabled') as write:
+            self.tick(40, 69)
+            write.assert_not_called()
+            self.tick(70)
+            self.status.return_value = 0x101
+            self.tick(80, 110, 369)
+            self.assertEqual(write.call_count, 2)
+            self.tick(370)
+            self.assertEqual(write.call_count, 4)
+
+    def test_usb3_peer_occupied_or_unreadable(self):
+        self.lose_peer()
+        peer = self.usb/'4-3:1.0/4-3-port5'
+        (self.flag.parent/'peer').symlink_to(peer)
+        with patch.object(watch, 'set_disabled') as write:
+            self.tick(40, 70)
+            peer.mkdir(parents=True)
+            (peer/'state').write_text('configured')
+            self.tick(80, 110)
+            (peer/'state').write_text('not attached')
+            self.device('4-3.5', vendor='abcd', number=45)
+            self.tick(120, 150)
+            write.assert_not_called()
+            (self.usb/'4-3.5').rename(self.usb/'old')
+            self.tick(160, 190)
+            self.assertEqual(write.call_args_list, [call(self.flag, True), call(self.flag, False)])
 
     def test_recheck_before_retry(self):
         self.lose_peer()
