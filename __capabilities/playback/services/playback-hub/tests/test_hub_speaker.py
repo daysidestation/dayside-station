@@ -572,7 +572,7 @@ class ComingAndGoing(Case):
         self.arms.update(1, lambda arm: {**arm, 'light_on_since': self.home.changed})
         self.speaker.came()
         self.speaker.left()
-        self.assertEqual([self.speaker], self.dropped)
+        self.assertEqual([self.arms.cast_id(self.arms.read(1))], self.dropped)
         self.assertTrue(self.arms.is_armed(1))
         self.assertEqual([], self.home.did)
 
@@ -584,9 +584,37 @@ class ComingAndGoing(Case):
         self.arms.update(1, lambda arm: {**arm, 'light_on_since': self.home.changed})
         self.speaker.came()
         self.speaker.left()
+        self.settle()
         self.assertEqual([], self.dropped)
         self.assertFalse(self.arms.is_armed(1))
         self.assertEqual(['off'], self.home.did)
+
+    def replace_on_disconnect(self):
+        self.shared()
+        self.home.now = 'on'
+        self.speaker.deliver(self.speaker.cast('200'))
+        self.speaker.came()
+        self.bluetooth.connected = False
+        log = self.speaker._log
+
+        def replace(event, **details):
+            log(event, **details)
+            if event == 'bt.disconnect':
+                self.speaker.deliver(self.speaker.cast('300'))
+
+        self.speaker._log = replace
+        self.speaker.left()
+        self.assertEqual([], self.dropped)
+        self.assertIsNotNone(self.arms.read(1))
+        self.assertEqual('300', self.arms.read(1)['queue'])
+        self.assertFalse(self.player.pid)
+
+    def test_disconnect_does_not_recover_a_replacement(self):
+        self.replace_on_disconnect()
+
+    def test_disconnect_before_first_audio_does_not_end_a_replacement(self):
+        self.sound.output = None
+        self.replace_on_disconnect()
 
     def test_a_speaker_that_never_came_cannot_leave(self):
         self.arms.arm(1, '200')
@@ -692,11 +720,11 @@ class Lights(Case):
 
     def test_a_light_that_was_off_is_claimed_before_it_comes_on(self):
         seen = []
-        self.home.before_set = lambda on: seen.append((self.claimed(), self.light.is_pending()))
+        self.home.before_set = lambda on: seen.append((self.claimed(), self.arms.read(1).get('light_pending')))
         self.assertEqual('on', self.light.turn_on(LAMP, self.cast, False))
         self.assertEqual([(True, True)], seen)
         self.assertTrue(self.claimed())
-        self.assertFalse(self.light.is_pending())
+        self.assertNotIn('light_pending', self.arms.read(1))
 
     def test_a_light_that_was_on_belongs_to_someone_else(self):
         self.home.now = 'on'

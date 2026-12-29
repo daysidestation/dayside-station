@@ -9,8 +9,6 @@ import time
 
 from .station import Unavailable
 
-PENDING_SECONDS = 90
-
 
 class Switches:
     """Home Assistant's switches, through the station. `settings()` gives the hub's settings."""
@@ -106,12 +104,6 @@ class Light:
             if result != 'off':
                 return result
         return 'off'
-
-    def is_pending(self):
-        """A play is waiting for the light to come on, so the speaker cannot connect yet."""
-        arm = self._arms.read(self._slot) or {}
-        since = arm.get('light_pending_at')
-        return bool(arm.get('light_pending')) and isinstance(since, (int, float)) and self._clock() - since <= PENDING_SECONDS
 
     def turn_on(self, entity, cast, connected, asking=lambda: None):
         """Power the speaker for a play. 'on', 'failed', or 'ended' when that play is over.

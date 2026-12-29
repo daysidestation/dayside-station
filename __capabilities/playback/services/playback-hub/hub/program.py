@@ -93,8 +93,8 @@ class Hub:
         self.speakers, self.rescues = {}, {}
         for slot, _ in _who(self.settings()):
             light = Light(slot, self.switches, self.arms, log)
-            speaker = self.speakers[slot] = Speaker(slot, shared, light, dropped=lambda who: self.rescues[who.slot].dropped())
-            self.rescues[slot] = Rescue(speaker, light, self.switches, self.arms, self.bluetooth, log, alert)
+            speaker = self.speakers[slot] = Speaker(slot, shared, light, dropped=lambda cast, slot=slot: self.rescues[slot].dropped(cast))
+            self.rescues[slot] = Rescue(speaker, self.switches, self.arms, self.bluetooth, log, alert)
         self._by_address = {speaker.address.upper(): speaker for speaker in self.speakers.values()}
         self.watch = Watch(self.bluetooth, list(self._by_address), lambda a: self._by_address[a].came(),
                            lambda a: self._by_address[a].left(), log)

@@ -29,8 +29,8 @@ def _whole(value, usual):
 class Rescue:
     """One speaker's. `alert(severity, event, message)` tells a person."""
 
-    def __init__(self, speaker, light, switches, arms, bluetooth, log, alert, clock=time.time, wait=time.sleep):
-        self._speaker, self._light, self._switches, self._arms = speaker, light, switches, arms
+    def __init__(self, speaker, switches, arms, bluetooth, log, alert, clock=time.time, wait=time.sleep):
+        self._speaker, self._switches, self._arms = speaker, switches, arms
         self._bluetooth, self._log_event, self._alert, self._clock, self._wait = bluetooth, log, alert, clock, wait
         self._busy, self._cast = threading.Lock(), None
         self._unpaired = speaker.folder / '.cast_unbonded'          # a pairing was removed and none has replaced it
@@ -56,19 +56,16 @@ class Rescue:
         if connected is not False or not speaker.is_shared or not arm \
                 or self._clock() < (arm.get('wake_until') or 0):
             return
-        self._begin(self._hold if arm.get('played') is True else self._reach, arm)
+        self._begin(self._hold if arm.get('played') is True else self._reach, self._arms.cast_id(arm))
 
-    def dropped(self):
+    def dropped(self, cast: str) -> None:
         """The speaker went away in the middle of a play."""
-        self._begin(self._hold, self._arms.read(self._speaker.slot))
+        self._begin(self._hold, cast)
 
     def is_busy(self):
         return self._busy.locked()
 
-    def _begin(self, work, arm):
-        if not arm:
-            return
-        cast = self._arms.cast_id(arm)
+    def _begin(self, work, cast):
         if not self._speaker.light_pending(cast) and self._busy.acquire(blocking=False):
             threading.Thread(target=self._run, args=(work, cast), daemon=True, name=f'rescue-{self._speaker.slot}').start()
 
@@ -216,6 +213,9 @@ class Rescue:
             for cycle in range(cycles):
                 if cycle:
                     self._wait(on)
+                # Finish replacing the removed bond without cycling a new play's light.
+                if self._arms.is_armed(self._speaker.slot):
+                    break
                 self._switches.set(self._entity, False)
                 self._wait(off)
                 self._switches.set(self._entity, True)
@@ -246,6 +246,9 @@ class Rescue:
         if not adapter:
             _, record = self._bluetooth.find(speaker.address)
             adapter = record['adapter'] if record else speaker.device.get('adapter') or self._last_adapter()
+        # Reading power and looking up the adapter can both block while a play arrives.
+        if self._arms.is_armed(speaker.slot):
+            return None, 'cast_owns'
         return (adapter, None) if adapter else (None, 'no_adapter')
 
     def _last_adapter(self):

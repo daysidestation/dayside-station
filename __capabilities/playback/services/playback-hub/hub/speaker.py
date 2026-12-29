@@ -64,9 +64,9 @@ def _name(start):
 
 
 class Speaker:
-    """`dropped(speaker)` is told when a shared speaker drops during a play that is kept for it."""
+    """`dropped(cast)` is told when a shared speaker drops during a play that is kept for it."""
 
-    def __init__(self, slot, services, light, *, dropped=lambda _speaker: None, clock=time.time):
+    def __init__(self, slot, services, light, *, dropped=lambda _cast: None, clock=time.time):
         self.slot, self.who, self._hub, self._light = slot, str(slot), services, light
         self._dropped, self._clock = dropped, clock
         self.folder = Path(services.base) / 'slots' / str(slot)
@@ -518,19 +518,26 @@ class Speaker:
         self.start()
 
     def left(self, reason='', at_once=True):
-        if not self._linked and not self.player.pid:
-            return
-        self._linked = False
-        arm = self._hub.arms.read(self.slot)
-        keep = self.is_shared and arm and arm.get('played') is True
-        self.halt(at_once)
+        arms = self._hub.arms
+        with self._gate:
+            if not self._linked and not self.player.pid:
+                return
+            self._linked = False
+            arm = arms.read(self.slot)
+            cast = arms.cast_id(arm) if arm else None
+            keep = self.is_shared and arm and arm.get('played') is True
+            self.halt(at_once)
         self._log('bt.disconnect', mac=self.address, **({'reason': reason} if reason else {}))
-        if self.device.get('wind_down'):
-            self._policy('drop')
-        if keep:
-            self._dropped(self)
-            return
-        self.end(at_once)
+        with self._gate:
+            if not arms.is_current(self.slot, cast):
+                return
+            if self.device.get('wind_down'):
+                self._policy('drop')
+            if keep:
+                self._dropped(cast)
+                return
+            # Keep the identity check atomic, but restore power outside the gate.
+            self.end(at_once, only=cast, wait=not self.device.get('ha_entity_id'))
         if not self.is_shared and selection.active_schedule(self.device, self._hub.now()):
             self._hub.bluetooth.call_back(self.address)
 

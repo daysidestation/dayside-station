@@ -120,7 +120,7 @@ class Case(unittest.TestCase):
         self.arms = Arms(base, world.clock)
         light = Light(5, world, self.arms, self.log, world.clock, world.wait)
         self.speaker = Speaker(base, self.arms, light, self.device)
-        self.rescue = Rescue(self.speaker, light, world, self.arms, world, self.log,
+        self.rescue = Rescue(self.speaker, world, self.arms, world, self.log,
                              lambda *words: self.alerts.append(words), world.clock, world.wait)
 
     def log(self, who, event, **details):
@@ -351,7 +351,7 @@ class When(Case):
         self.rescue.check()
         while self.world.looks < 2:
             time.sleep(0.01)
-        self.rescue.dropped()
+        self.rescue.dropped(self.arms.cast_id(self.arms.read(5)))
         self.rescue.repair()
         self.assertEqual(1, sum(job.name == 'rescue-5' for job in threading.enumerate()))
         gate.set()
@@ -398,6 +398,22 @@ class Repair(Case):
         self.rescue.repair('hci2')
         self.assertEqual('not_enabled', self.why())
         self.went()
+
+    def test_cast_arrives_during_idle_power_check(self):
+        def state(entity):
+            self.play()
+            return 'on'
+
+        self.world.state = state
+        self.rescue.repair('hci2')
+        self.went()
+        self.assertEqual('cast_owns', self.why())
+
+    def test_cast_arrives_while_removing_pairing(self):
+        self.world.when['forget',] = self.play
+        self.rescue.repair('hci2')
+        self.went('forget hci2', 'pair hci2')
+        self.assertTrue(self.arms.is_armed(5))
 
     def test_delayed_outage_cannot_repair_an_ended_cast(self):
         self.play(lit=False)
