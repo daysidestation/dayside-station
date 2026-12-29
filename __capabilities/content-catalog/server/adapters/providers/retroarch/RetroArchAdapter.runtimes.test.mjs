@@ -18,8 +18,8 @@ const links = {
 };
 const native = { runtimes: ['native'] };
 const EXPECTED = [
-  ['gb/sample-usa', { runtimes: ['native', 'library'], library: { system: 'gb', saves: true } }],
-  ['gb/racer-usa', { runtimes: ['native', 'library'], library: { system: 'snes', saves: false } }],
+  ['gb/sample-usa', { runtimes: ['native', 'library'], library: { system: 'gb', gameId: 'sample', saves: true } }],
+  ['gb/racer-usa', { runtimes: ['native', 'library'], library: { system: 'snes', gameId: 'racer', saves: false } }],
   ['gb/plain-usa', native],
 ];
 

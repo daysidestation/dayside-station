@@ -735,6 +735,8 @@ describe('LocalSessionController — capabilities', () => {
       c.store.dispatch({ type: 'LOAD_ITEM', item: { contentId: `x:${format}`, format, duration: 100 } });
       expect(c.capabilities.speed).toEqual({ available: false, reason: "Playback speed can't change for this item" });
     }
+    c.store.dispatch({ type: 'LOAD_ITEM', item: { contentId: 'retroarch:gb/sample-usa', format: null } });
+    expect(c.capabilities.speed.available).toBe(false);
     for (const format of ['video', 'hls_video', 'dash_video', 'audio']) {
       c.store.dispatch({ type: 'LOAD_ITEM', item: { contentId: `x:${format}`, format, duration: 100 } });
       expect(c.capabilities.speed).toEqual({ available: true, reason: null });

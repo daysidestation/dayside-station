@@ -22,6 +22,7 @@
  */
 import getLogger from '../../../lib/logging/Logger.js';
 import { reportActivity } from '../../../lib/kioskBridge.js';
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { sourceMediaKind } from '../../../../../__capabilities/content-catalog/browser/source-media.mjs';
 
 let _logger;
@@ -102,7 +103,7 @@ export function isMoveCommand(payload, ownDeviceId = null) {
 /** video, audio or game (the card's glyph when there is no picture). */
 export function kindOf(payload = {}) {
   const item = payload.item && typeof payload.item === 'object' ? payload.item : {};
-  if ([item.format, payload.format, item.type].includes('game')) return 'game';
+  if (formatOf({ ...item, contentId: item.contentId ?? payload.contentId, format: item.format ?? payload.format }) === 'game') return 'game';
   const declared = [item.mediaType, item.format, payload.mediaType, payload.format].find(nonEmpty);
   if (declared) return /audio|music|track|podcast|book/i.test(declared) ? 'audio' : 'video';
   const source = String(payload.contentId ?? '').split(':')[0];

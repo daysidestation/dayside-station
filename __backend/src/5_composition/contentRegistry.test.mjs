@@ -24,10 +24,10 @@ describe('content registry', () => {
       games: {
         config: { consoles: { gb: { label: 'Handheld' } } },
         catalogReader: () => ({ games: { gb: [{ id: 'sample-usa', title: 'Sample' }] } }),
-        libraryLink: (id) => (id === 'gb/sample-usa' ? { system: 'gb', savesHere: true } : null),
+        libraryLink: (id) => (id === 'gb/sample-usa' ? { system: 'gb', gameId: 'sample', savesHere: true } : null),
       },
     }, { httpClient, logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } } });
     const [game] = await registry.get('retroarch').getList('retroarch:gb');
-    expect(game.metadata).toMatchObject({ runtimes: ['native', 'library'], library: { system: 'gb', saves: true } });
+    expect(game.metadata).toMatchObject({ runtimes: ['native', 'library'], library: { system: 'gb', gameId: 'sample', saves: true } });
   });
 });

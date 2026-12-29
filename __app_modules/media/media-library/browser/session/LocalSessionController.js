@@ -22,6 +22,7 @@ import { withInitiation, withCurrentInitiation } from "../../../../../__capabili
 import { createItemActionOwner } from "../actions/itemActionOwner.js";
 import { createLocalSessionControls } from "./localSessionControls.js";
 import { normalizePlaybackQuality, playbackQualityChange } from '@shared-contracts/media/playbackQuality.mjs';
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { presentedMedia, withStartedFrom } from '@shared-contracts/media/itemMedia.mjs';
 
 function defaultUuid() {
@@ -1235,7 +1236,7 @@ export function createLocalSessionController({
         };
       }
       // Same verdict as a screen: only a native video or audio renderer applies a rate.
-      const speed = hasNativePlaybackRenderer(item.format ?? 'video')
+      const speed = hasNativePlaybackRenderer(formatOf(item))
         ? { available: true, reason: null }
         : { available: false, reason: "Playback speed can't change for this item" };
       if (!Number.isFinite(item.duration) || item.duration <= 0) {

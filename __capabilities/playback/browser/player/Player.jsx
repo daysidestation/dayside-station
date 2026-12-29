@@ -163,12 +163,14 @@ async function resolveQueueCommand(contentId, { clearRest, containerAware = fals
   return { info };
 }
 
-/** What a hand-off already says about its item (title, thumbnail), before any fetch. */
+/** What a hand-off already says about its item (title, thumbnail, what it is), before any fetch. */
 function handoffInfo(payload, contentId) {
   const item = payload.item && typeof payload.item === 'object' ? payload.item : {};
   const title = [item.title, payload.title].find(v => typeof v === 'string' && v.trim());
   const thumbnail = [item.thumbnail, item.image, payload.thumbnail].find(v => typeof v === 'string' && v.trim());
-  return { contentId, ...(title ? { title } : {}), ...(thumbnail ? { thumbnail } : {}) };
+  const format = item.format ?? payload.format;
+  const type = item.type ?? item.metadata?.type;
+  return { contentId, ...(title ? { title } : {}), ...(thumbnail ? { thumbnail } : {}), ...(format ? { format } : {}), ...(type ? { type } : {}) };
 }
 
 const entryGuidCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;

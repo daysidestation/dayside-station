@@ -16,7 +16,7 @@ export class RetroArchAdapter {
 
   /**
    * @param {object} deps
-   * @param {(id: string) => null | {system: string, savesHere: boolean}} [deps.libraryLink] the web library's
+   * @param {(id: string) => null | {system: string, gameId: string, savesHere: boolean}} [deps.libraryLink] the web library's
    *   copy of a catalog game (`<console>/<game>`), or null. Without it no game has one.
    */
   constructor({ config, catalog, catalogReader, libraryLink = () => null, logger }) {
@@ -179,7 +179,7 @@ export class RetroArchAdapter {
 
   /**
    * What every answer says of a game: its kind, its console and what can run it. `native` is the console's own
-   * emulator; `library` is the web library, whose `library.system` names it there and `library.saves` says
+   * emulator; `library` is the web library, whose `library.system` and `library.gameId` name it there and `library.saves` says
    * whether progress can be saved from it.
    */
   #gameFacts(consoleId, gameId) {
@@ -187,7 +187,7 @@ export class RetroArchAdapter {
     return {
       type: 'game', mediaKind: 'game', console: consoleId,
       runtimes: link ? ['native', 'library'] : ['native'],
-      ...(link && { library: { system: link.system, saves: link.savesHere } }),
+      ...(link && { library: { system: link.system, gameId: link.gameId, saves: link.savesHere } }),
     };
   }
 

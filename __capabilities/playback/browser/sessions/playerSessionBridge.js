@@ -92,9 +92,10 @@ export function normalizePlayableItem(meta, hint = null) {
 
   const rawFormat = src?.format ?? fallback?.format;
   const mediaType = src?.mediaType ?? fallback?.mediaType;
-  const format = KNOWN_FORMATS.has(rawFormat)
-    ? rawFormat
-    : (MEDIA_TYPE_TO_FORMAT[mediaType] ?? formatOf({ type: src?.type ?? fallback?.type }));
+  const format = formatOf({
+    contentId, type: src?.type ?? fallback?.type,
+    format: KNOWN_FORMATS.has(rawFormat) ? rawFormat : MEDIA_TYPE_TO_FORMAT[mediaType],
+  });
 
   const replacement = fallback?.qualityOverrides ?? src?.qualityOverrides;
   const item = { contentId, format, ...normalizePlaybackQuality(replacement ?? { ...fallback, ...src }),

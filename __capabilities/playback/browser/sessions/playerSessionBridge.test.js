@@ -525,7 +525,7 @@ describe('createPlayerSessionBridge', () => {
   });
 
   it('reports a game as a game, with no length borrowed from what played before', () => {
-    for (const meta of [{ format: 'game' }, { type: 'game' }]) {
+    for (const meta of [{ format: 'game' }, { type: 'game' }, {}]) {
       const bridge = startBridge(() => makeHandle({ meta: { contentId: 'retroarch:gb/sample-usa', title: 'Sample', ...meta }, duration: 298.8 }));
       const item = bridge.queueController.getCurrentItem();
       expect(item).toMatchObject({ format: 'game', title: 'Sample' });

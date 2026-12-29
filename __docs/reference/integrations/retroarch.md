@@ -126,18 +126,19 @@ X-plore:
 
 ## What a game says of itself
 
-A game is of format `game` and kind `game`, never a video: no player draws it, and a screen asked to play one says
+A game is of format `game` and kind `game`, never a video, and is known by its id alone (`isGameId` in
+`shared/contracts/media/itemFormat.mjs`): no player draws it, and a screen asked to play one says
 it cannot show it. It is started through the launch flow below. Its metadata is the same from the item, the
 console's list and search:
 
 | Field | Value |
 |---|---|
 | `runtimes` | `[native]`: RetroArch on a device. `[native, library]`: the web library has it too |
-| `library` | with a web copy only: `{ system, saves }`, its system there and whether progress can be saved from the web player |
+| `library` | with a web copy only: `{ system, gameId, saves }`, its system and game id there and whether progress can be saved from the web player |
 
 ```json
 { "type": "game", "mediaKind": "game", "console": "gb",
-  "runtimes": ["native", "library"], "library": { "system": "gb", "saves": true } }
+  "runtimes": ["native", "library"], "library": { "system": "gb", "gameId": "sample-game", "saves": true } }
 ```
 
 The web copy is found by the `catalog_id` of a game in the web library's manifests: see
