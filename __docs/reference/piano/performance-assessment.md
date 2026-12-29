@@ -2,7 +2,7 @@
 
 Piano performance assessment compares authored musical material with player
 input. The pure compiler and state machine live in
-`frontend/src/modules/Piano/performance/assessmentAttempt.js`; first-party
+`__app_modules/learning/piano/browser/performance/assessmentAttempt.js`; first-party
 consumers import their supported API from `assessmentSession.js`.
 
 The service owns expectation compilation, matching, criteria, span/part
@@ -355,7 +355,7 @@ and Producer chord detection likewise remain outside assessment.
 | `attemptEvidence.js` | Portable evidence builder, browser client, and safe telemetry projection. |
 | `entryShift.js` | Names a whole-beat shifted entry from a raw onset log; never grades. |
 | `input/recognition.js` | Neutral held-set recognition with no assessment evidence. |
-| `shared/music/assessmentRecord.mjs` | Backend/frontend portable record validation and re-projection. |
+| `__app_modules/learning/piano/portable/music/assessmentRecord.mjs` | Backend/frontend portable record validation and re-projection. |
 
 ## Observability
 

@@ -2,7 +2,7 @@
 
 The Feed app (Headlines, Scroll, Reader, Search, Detail, player surfaces) shares one
 dark design system. All values live as CSS custom properties on `.feed-app`
-(`frontend/src/Apps/FeedApp.scss`); surface stylesheets consume tokens and contain no
+(`__app_modules/media/feed/browser/FeedApp.scss`); surface stylesheets consume tokens and contain no
 raw hex colors.
 
 ## Tokens
@@ -21,7 +21,7 @@ raw hex colors.
 ## Controls
 
 Exactly two button treatments, provided as mixins in
-`frontend/src/modules/Feed/feedMixins.scss`:
+`__app_modules/media/feed/browser/feedMixins.scss`:
 
 - **Chip** (`feed-chip` / `feed-chip-active`): bordered pill on `surface-2`; the active
   state is accent-tinted, never solid blue. Used for filters, view switchers, actions.

@@ -286,6 +286,9 @@ status is not part of the recipe. Readers retain compatibility with the brief
 v4 writer bug that hashed an issuance-time `status: live` field without storing
 it, so those immutable artifacts remain readable without rewriting history.
 
+The two artifact kinds keep different things. A worksheet keeps its recipe and no PDF, so opening it renders again. A
+result receipt keeps the exact PNG that was printed, so opening it shows the same bytes. There is no result PDF.
+
 Settlement result receipts use `school.session-artifact/v3`. Before the
 thermal job is sent, the rendered PNG and the complete result-document input
 (including its timestamp, learner context, score, question marks, feedback,
@@ -1264,7 +1267,7 @@ visible.
 
 **The grading hook.** When a Home Assistant gateway is configured for the
 household, `SchoolGradingHookAdapter`
-(`__backend/src/1_adapters/school/SchoolGradingHookAdapter.mjs`) fires one HA
+(`__app_modules/learning/school/server/adapters/SchoolGradingHookAdapter.mjs`) fires one HA
 script on each of the four terminal scan outcomes below — a signal in the
 room, not just on a screen or in the log store. It does **not** fire on a
 card the store has never seen, a card whose records are all retired, or a
@@ -1775,13 +1778,13 @@ Known, accepted limits (each was reviewed, not overlooked):
 
 | Layer | Path |
 |---|---|
-| Document schemas + validation (pure) | `__backend/src/2_domains/school/documents/` — source/v2 envelopes, blocks, shuffles, fit, allocation planning, OMR form geometry |
-| Publish / render / scan / record (use cases) | `__backend/src/3_applications/school/documents/` |
-| Issue + grade + review (session use cases) | `__backend/src/3_applications/school/usecases/` |
-| Stores | `__backend/src/1_adapters/school/documents/` — document repository (two roots: `sourceDirectory` = the catalog shelf; `directory` = the artifact root holding `published/` + `derived-banks/`), allocation store (`allocations/`) |
-| PDF rendering | `__backend/src/1_rendering/school/documents/` — workbook theme, measure/place, draw, furniture |
-| API | `__backend/src/4_api/v1/routers/school.mjs` → `GET /api/v1/school/print/*` (proof renders + card lookup) and `POST /api/v1/school/print/render` (card-minting renders) |
-| Scan wiring | `__backend/src/5_composition/modules/schoolPrintScanConsumer.mjs` |
+| Document schemas + validation (pure) | `__app_modules/learning/school/server/domain/documents/` — source/v2 envelopes, blocks, shuffles, fit, allocation planning, OMR form geometry |
+| Publish / render / scan / record (use cases) | `__app_modules/learning/school/server/application/documents/` |
+| Issue + grade + review (session use cases) | `__app_modules/learning/school/server/application/usecases/` |
+| Stores | `__app_modules/learning/school/server/adapters/documents/` — document repository (two roots: `sourceDirectory` = the catalog shelf; `directory` = the artifact root holding `published/` + `derived-banks/`), allocation store (`allocations/`) |
+| PDF rendering | `__app_modules/learning/school/server/rendering/documents/` — workbook theme, measure/place, draw, furniture |
+| API | `__app_modules/learning/school/server/api/school.mjs` → `GET /api/v1/school/print/*` (proof renders + card lookup) and `POST /api/v1/school/print/render` (card-minting renders) |
+| Scan wiring | `__app_modules/learning/school/server/composition/schoolPrintScanConsumer.mjs` |
 | CLI | `tools/cli/school.mjs docs` |
 | Content (sources) | `data/content/school/catalog/documents/` — hand-authored, by taxonomy path (CLI: `--source-root`) |
 | Content (artifacts) | `data/content/school/print-documents/` — `published/`, `derived-banks/`, `allocations/` only (CLI: `--content-root`) |

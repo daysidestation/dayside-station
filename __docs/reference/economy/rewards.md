@@ -118,7 +118,7 @@ The ATM uses the selected fixed, scheduled or formula price source. At $0.10
 per Gold, 35 eligible Gold buys a $3.50 certificate. Issuance records the
 exchange rate and USD amount. The thermal note carries a one-time internal
 redemption token. The parent checks it before paying cash. See
-[printer calibration](../school/hardware-troubleshooting.md#2-thermal-receipt-printers).
+[printer calibration](../../runbooks/school/hardware-troubleshooting.md#2-thermal-receipt-printers).
 
 ## Shipped settings and previews
 

@@ -15,8 +15,8 @@ Header version byte 0x00, CGB flag 0x00. This is exactly what pret/pokered build
 | pret code | home/overworld.asm, home/audio.asm, engine/battle/core.asm, engine/battle/end_of_battle.asm, engine/events/black_out.asm | when values are set and cleared |
 | Data Crystal RAM map | https://datacrystal.tcrf.net/wiki/Pok%C3%A9mon_Red_and_Blue/RAM_map | corroboration only |
 
-Raw downloads are in `raw/`. `tools/gen_pokemon_gen1.py` regenerates both drafts from them, so every enum
-table comes from the constants files with no hand-typing. `tools/validate.mjs` loads the drafts through the
+Raw downloads are in `raw/`. `gen_pokemon_gen1.py` regenerates both drafts from them, so every enum
+table comes from the constants files with no hand-typing. `validate.mjs` loads the drafts through the
 repo's own `normalizeSidecar` (0 warnings, 36/36 states kept) and checks big-endian HP, BCD money and the
 2-byte map-music word against `readValue` on a synthetic heap.
 

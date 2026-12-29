@@ -1409,7 +1409,7 @@ number is rejected. The keymap, verdict lifecycle and bleep level are under Revi
 
 ## QA and current limitations
 
-The resolver and player behavior have unit tests. `cli/player-review` scrubs cue-by-cue to
+The resolver and player behavior have unit tests. The `player-review` tool scrubs cue-by-cue to
 verify arm/fire timing; use the preview surround to check a title by eye.
 
 The remaining work is primarily default profile/SFX assets, letterbox-precise blur

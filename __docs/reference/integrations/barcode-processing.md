@@ -116,7 +116,7 @@ export const InputEventType = Object.freeze({
 
 ## UPC Lookup
 
-**File:** `__backend/src/1_adapters/nutribot/UPCGateway.mjs`
+**File:** `__app_modules/wellness/health/server/adapters/nutrition/UPCGateway.mjs`
 
 ### Normalization
 
@@ -168,7 +168,7 @@ UPCs are cleaned and zero-padded to 12 digits before lookup:
 
 ## Calorie Color Classification
 
-**File:** `__backend/src/2_domains/nutrition/services/CalorieColorService.mjs`
+**File:** `__app_modules/wellness/health/server/domain/nutrition/services/CalorieColorService.mjs`
 
 Classifies foods by calorie density (calories per gram):
 
@@ -186,7 +186,7 @@ Category override: foods tagged as vegetables, fruits, salads, or leafy are alwa
 
 ### LogFoodFromUPC
 
-**File:** `__backend/src/3_applications/nutribot/usecases/LogFoodFromUPC.mjs`
+**File:** `__app_modules/wellness/nutribot/server/application/usecases/LogFoodFromUPC.mjs`
 
 1. Generate barcode image as status indicator (via `BarcodeImageAdapter` / `bwip-js`)
 2. Look up product via `UPCGateway`
@@ -197,7 +197,7 @@ Category override: foods tagged as vegetables, fruits, salads, or leafy are alwa
 
 ### Portion Selection
 
-**File:** `__backend/src/3_applications/nutribot/usecases/SelectUPCPortion.mjs`
+**File:** `__app_modules/wellness/nutribot/server/application/usecases/SelectUPCPortion.mjs`
 
 When the user taps a portion button (1/4, 1/2, 1x, 2x, etc.):
 
@@ -235,7 +235,7 @@ data/users/{userId}/nutrition/nutrilist/
 
 ## Dependency Wiring
 
-**File:** `__backend/src/3_applications/nutribot/NutribotContainer.mjs`
+**File:** `__app_modules/wellness/nutribot/server/application/NutribotContainer.mjs`
 
 The container lazy-loads use cases with injected dependencies:
 
@@ -261,18 +261,18 @@ getGenerateDailyReport() // Compile daily nutrition summary
 |------|-------|---------|
 | `__backend/src/2_domains/messaging/value-objects/InputEventType.mjs` | Domain | `UPC` event type definition |
 | `__backend/src/1_adapters/telegram/TelegramWebhookParser.mjs` | Adapter | Detects UPC format in Telegram text |
-| `__backend/src/1_adapters/nutribot/NutribotInputRouter.mjs` | Adapter | Routes `UPC` events to `LogFoodFromUPC` |
-| `__backend/src/1_adapters/nutribot/UPCGateway.mjs` | Adapter | Product lookup (OFF + Nutritionix) |
-| `__backend/src/1_adapters/nutribot/BarcodeImageAdapter.mjs` | Adapter | Generates barcode PNG via bwip-js |
-| `__backend/src/2_domains/nutrition/services/CalorieColorService.mjs` | Domain | Green/yellow/orange classification |
-| `__backend/src/3_applications/nutribot/usecases/LogFoodFromUPC.mjs` | Application | UPC scan → lookup → pending log |
-| `__backend/src/3_applications/nutribot/usecases/SelectUPCPortion.mjs` | Application | Portion selection → accept log |
-| `__backend/src/3_applications/nutribot/NutribotContainer.mjs` | Application | DI container for all use cases |
-| `__backend/src/4_api/v1/handlers/nutribot/directInput.mjs` | API | `POST /api/v1/nutribot/upc` handler |
-| `__backend/src/4_api/v1/routers/nutribot.mjs` | API | Express router wiring |
+| `__app_modules/wellness/nutribot/server/application/services/NutribotInputRouter.mjs` | Application | Routes `UPC` events to `LogFoodFromUPC` |
+| `__app_modules/wellness/health/server/adapters/nutrition/UPCGateway.mjs` | Adapter | Product lookup (OFF + Nutritionix) |
+| `__app_modules/wellness/nutribot/server/adapters/BarcodeImageAdapter.mjs` | Adapter | Generates barcode PNG via bwip-js |
+| `__app_modules/wellness/health/server/domain/nutrition/services/CalorieColorService.mjs` | Domain | Green/yellow/orange classification |
+| `__app_modules/wellness/nutribot/server/application/usecases/LogFoodFromUPC.mjs` | Application | UPC scan → lookup → pending log |
+| `__app_modules/wellness/nutribot/server/application/usecases/SelectUPCPortion.mjs` | Application | Portion selection → accept log |
+| `__app_modules/wellness/nutribot/server/application/NutribotContainer.mjs` | Application | DI container for all use cases |
+| `__app_modules/wellness/nutribot/server/api/handlers/directInput.mjs` | API | `POST /api/v1/nutribot/upc` handler |
+| `__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs` | API | Express router wiring |
 | `__backend/src/5_composition/bootstrap.mjs` | System | Service creation and wiring |
-| `__backend/src/1_adapters/persistence/yaml/YamlFoodLogDatastore.mjs` | Adapter | NutriLog YAML persistence |
-| `__backend/src/1_adapters/persistence/yaml/YamlNutriListDatastore.mjs` | Adapter | Daily nutrilist YAML persistence |
+| `__app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodLogDatastore.mjs` | Adapter | NutriLog YAML persistence |
+| `__app_modules/wellness/health/server/adapters/persistence/yaml/YamlNutriListDatastore.mjs` | Adapter | Daily nutrilist YAML persistence |
 
 ---
 
@@ -294,10 +294,9 @@ The barcode scanner publishes to `dayside/scanner/barcode`. The backend subscrib
 |-----------|------|---------|
 | `MQTTBarcodeAdapter` | `__backend/src/1_adapters/hardware/mqtt-barcode/MQTTBarcodeAdapter.mjs` | MQTT subscription, message validation, barcode parsing |
 | `BarcodePayload` | `__backend/src/2_domains/barcode/BarcodePayload.mjs` | Value object — parses barcode string into contentId, action, screen |
-| `BarcodeGatekeeper` | `__backend/src/2_domains/barcode/BarcodeGatekeeper.mjs` | Strategy-based approve/deny evaluation |
-| `AutoApproveStrategy` | `__backend/src/2_domains/barcode/strategies/AutoApproveStrategy.mjs` | Default strategy — approve everything |
-| `BarcodeScanService` | `__backend/src/3_applications/barcode/BarcodeScanService.mjs` | Orchestrator — resolves context, runs gatekeeper, broadcasts |
-| `useScreenCommands` | `frontend/src/screen-framework/commands/useScreenCommands.js` | Maps barcode WS messages to ActionBus events |
+| Gatekeeper strategies | `__capabilities/device-dispatch/server/application/guards/gatekeeperStrategies.mjs` | Approve or deny a scan; the default approves |
+| `TriggerDispatchService` | `__capabilities/device-dispatch/server/application/TriggerDispatchService.mjs` | Orchestrator: resolves context, runs the guards, dispatches |
+| `useScreenCommands` | `__capabilities/screen-host/browser/commands/useScreenCommands.js` | Maps barcode WS messages to ActionBus events |
 
 ### Command Barcodes
 

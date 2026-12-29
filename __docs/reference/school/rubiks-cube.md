@@ -6,11 +6,11 @@
 
 | Concern | Authority |
 |---|---|
-| Curriculum | `__backend/src/3_applications/school/rubiksCube/course.yml` |
+| Curriculum | `__app_modules/learning/school/server/application/rubiksCube/courseSource.mjs` |
 | Course state and packet persistence | `RubiksCubeCourseService.mjs` |
 | Legal six-face physical-cube import | `physicalCube.mjs` |
-| Shared turn/goal/diagram logic | `shared/gaming/rulesets/rubiks-cube/` |
-| Bounded full-cube recovery adapter | `__backend/src/1_adapters/school/rubiksCube/` |
+| Shared turn/goal/diagram logic | `__capabilities/gaming/portable/rulesets/rubiks-cube/` |
+| Bounded full-cube recovery adapter | `__app_modules/learning/school/server/adapters/rubiksCube/` |
 | Learner API and program UI | `rubiksCube.mjs` router and `frontend/.../RubiksCubeProgram.jsx` |
 
 The catalogue YAML is the reviewed source for unit order, learner-facing copy, demonstrations, staged goals, and strategy checks. `courseCatalog.mjs` only validates and hydrates it, derives deterministic fixed-practice states, and removes answers/recovery moves from learner responses.

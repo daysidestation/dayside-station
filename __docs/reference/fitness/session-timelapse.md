@@ -240,11 +240,11 @@ start.
 
 ## Source map
 
-- Frontend capture: `frontend/src/modules/Fitness/player/`, `frontend/src/hooks/fitness/`
-- Render use cases & policy: `__backend/src/3_applications/fitness/usecases/`,
-  `__backend/src/3_applications/fitness/`
+- Frontend capture: `__app_modules/wellness/fitness/browser/player/`, `__app_modules/wellness/fitness/browser/hooks/fitness/`
+- Render use cases & policy: `__app_modules/wellness/fitness/server/application/usecases/`,
+  `__app_modules/wellness/fitness/server/application/`
 - Snapshot store & encoder: `__backend/src/1_adapters/persistence/yaml/`,
   `__backend/src/1_adapters/video/`
-- API & scheduler wiring: `__backend/src/4_api/v1/routers/fitness.mjs`,
+- API & scheduler wiring: `__app_modules/wellness/fitness/server/api/fitness.mjs`,
   `__backend/src/0_system/`
 - Operational procedures: `__docs/runbooks/fitness-session-timelapse.md`

@@ -17,7 +17,9 @@ slides have different rules for what comes next.
 | School | Verify enrollment, adopt a mapping, record evidence and decide mastery | [Assignment](../../../__app_modules/learning/school/server/application/LessonAssignment.mjs), [evidence](../../../__app_modules/learning/school/server/application/RoomEvidence.mjs) |
 
 The [installed composition](../../../__backend/src/5_composition/learning.mjs) supplies
-content providers, storage location and household authority. [Room orchestration](../../../__capabilities/learning/server/application/RunRoom.mjs)
+content providers, storage location and household authority. A provider whose
+integration is not configured returns no references, the same answer as a search with no match, so an empty result does
+not show that the source was searched. A provider that fails throws, and that is reported apart from both. [Room orchestration](../../../__capabilities/learning/server/application/RunRoom.mjs)
 coordinates storage and result delivery. Domain rules operate on values. The
 [DDD reference](../core/layers-of-abstraction/ddd-reference.md) describes the dependency
 direction. In particular, Learning has no need to import School, Agenda or Party Games.

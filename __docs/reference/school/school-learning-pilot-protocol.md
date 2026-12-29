@@ -232,7 +232,7 @@ is absent; it is never inferred from missing events.
 ## DDD ownership
 
 The protocol is reference/product documentation, not a sixth application
-layer. Learning and evidence meanings remain in `__backend/src/2_domains/school`;
-use cases and export ports remain in `__backend/src/3_applications/school`;
+layer. Learning and evidence meanings remain in `__app_modules/learning/school/server/domain`;
+use cases and export ports remain in `__app_modules/learning/school/server/application`;
 persistence/de-identification implementations remain adapters; HTTP remains a
 thin projection; TI and relay instrumentation remain in their extensions.

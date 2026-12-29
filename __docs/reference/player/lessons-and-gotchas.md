@@ -3,8 +3,8 @@
 A distilled knowledge base of the recurring failure modes, breakthroughs, and
 non-obvious traps in the video/audio Player subsystem and the Plex transcode
 pipeline. Mined from ~30 audits, bug reports, and plans (Jan–Jun 2026) plus git
-history. Read this before changing anything in `frontend/src/modules/Player/`,
-`frontend/src/lib/Player/`, or `__backend/src/1_adapters/content/media/plex/` — most
+history. Read this before changing anything in `__capabilities/playback/browser/player/`,
+`__capabilities/playback/browser/player-support/`, or `__backend/src/1_adapters/content/media/plex/` — most
 of these were paid for twice.
 
 Each entry: the trap, the root cause, the fix, and the source. Themes are ordered

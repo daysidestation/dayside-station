@@ -36,7 +36,7 @@ differently between two passes. It cannot catch a worksheet that was wrong
 from the very first scan — a learner filling in the answer rows shifted by
 one or two positions against the printed number range, so every mark lands
 on the neighboring question. `omrKeyAlignmentSuspect` (in
-`__backend/src/2_domains/school/omrKeyAlignment.mjs`) covers that case instead:
+`__app_modules/learning/school/server/domain/omrKeyAlignment.mjs`) covers that case instead:
 it compares a worksheet's own marks against its own answer key, not against
 an earlier scan.
 
@@ -56,7 +56,7 @@ the grade; a human decides whether the shift is real. Because the entry
 doesn't correspond to a real answer-key item, every scoring and rendering
 path that walks review-queue entries filters it out via the shared
 `isSyntheticReviewItem` predicate in
-`__backend/src/3_applications/school/ports/IReviewQueue.mjs` — see
+`__app_modules/learning/school/server/application/ports/IReviewQueue.mjs` — see
 [Teacher flows](teacher.md) and [Print documents](print-documents.md) for
 the review-queue and denominator-exclusion details.
 

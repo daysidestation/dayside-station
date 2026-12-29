@@ -68,10 +68,10 @@ Plus a default-windows rule (pick a default period; don't ask) and a don't-ask-b
 
 ## Where these live in code
 
-- Domain adapter interface: `__backend/src/3_applications/agents/health-coach/services/EventAdapter.mjs`
-- Concrete adapters: `__backend/src/3_applications/agents/health-coach/services/adapters/`
-- User model composition: `__backend/src/3_applications/agents/health-coach/services/UserModelService.mjs`
-- Personal baselines: `__backend/src/3_applications/agents/health-coach/services/PersonalBaselineService.mjs`
-- Reasoning rails: `__backend/src/3_applications/agents/health-coach/prompts/chat.mjs`
+- Domain adapter interface: `__app_modules/wellness/health/server/application/agents/health-coach/services/EventAdapter.mjs`
+- Concrete adapters: `__app_modules/wellness/health/server/application/agents/health-coach/services/adapters/`
+- User model composition: `__app_modules/wellness/health/server/application/agents/health-coach/services/UserModelService.mjs`
+- Personal baselines: `__app_modules/wellness/health/server/application/agents/health-coach/services/PersonalBaselineService.mjs`
+- Reasoning rails: `__app_modules/wellness/health/server/application/agents/health-coach/prompts/chat.mjs`
 
 The health-coach is the reference implementation for all four patterns.

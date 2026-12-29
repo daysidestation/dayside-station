@@ -332,7 +332,7 @@ Two fields worth calling out:
 #### What the other identity fields are FOR
 
 `nationality`, `birthplace` and `born` are not decoration — the carousel derives
-its captions from them (`frontend/src/modules/Surround/placeCaption.js`), because
+its captions from them (`__capabilities/playback/browser/surround/placeCaption.js`), because
 a caption that restates its own plate is the one line of a slide a viewer reads
 first, spent saying nothing:
 
@@ -829,7 +829,7 @@ curl -s https://logs.{env.domain}/select/logsql/query \
 ## Modules
 
 The `concert-hall` definition's regions resolve to named modules from
-`SURROUND_BUILTIN_MODULES` (`frontend/src/modules/Surround/builtins.js`):
+`SURROUND_BUILTIN_MODULES` (`__app_modules/media/media-library/browser/surround/builtins.js`):
 
 | Module | Region | Draws |
 |---|---|---|

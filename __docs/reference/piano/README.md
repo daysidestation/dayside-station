@@ -462,18 +462,18 @@ logging, so a backend outage degrades gracefully rather than breaking the surfac
 
 | Concern | Path |
 |---------|------|
-| App root + routing | `frontend/src/Apps/PianoApp.jsx` |
-| Home menu, chrome, tiles | `frontend/src/modules/Piano/PianoKiosk/Piano{Menu,Chrome,Tile}.jsx` |
-| Configuration | `frontend/src/modules/Piano/PianoKiosk/PianoConfig.jsx` · `data/household/piano/config.yml` (path from `shared/contracts/householdConfig.mjs`) |
-| MIDI pipeline | `frontend/src/modules/Piano/PianoKiosk/{useWebMidiBLE,PianoMidiContext,usePianoBridgeNotes,midiDecode}.js[x]` · `noteHistory.js` |
+| App root + routing | `__app_modules/learning/piano/browser/PianoApp.jsx` |
+| Home menu, chrome, tiles | `__app_modules/learning/piano/browser/PianoKiosk/Piano{Menu,Chrome,Tile}.jsx` |
+| Configuration | `__app_modules/learning/piano/browser/PianoKiosk/PianoConfig.jsx` · `data/household/piano/config.yml` (path from `shared/contracts/householdConfig.mjs`) |
+| MIDI pipeline | `__app_modules/learning/piano/browser/PianoKiosk/{useWebMidiBLE,PianoMidiContext,usePianoBridgeNotes,midiDecode}.js[x]` · `noteHistory.js` |
 | MIDI architecture, compromises & risks | [midi-architecture.md](./midi-architecture.md) |
-| Sound + device profiles | `frontend/src/modules/Piano/PianoKiosk/{PianoSoundContext,usePianoVoiceBridge,instrumentSpec}.js[x]` · `devices/` |
-| Modes | `frontend/src/modules/Piano/PianoKiosk/modes/{Videos,Music,SheetMusic,Studio,Producer,Games,Exercises,Composers}/` |
-| Games | `frontend/src/modules/Piano/gameRegistry.js` · `frontend/src/modules/Piano/Piano*Game*/` |
-| Shared components | `frontend/src/modules/Piano/components/` · `PianoKiosk/icons/` |
-| Transport primitives | `frontend/src/modules/Piano/PianoKiosk/transport/` |
+| Sound + device profiles | `__app_modules/learning/piano/browser/PianoKiosk/{PianoSoundContext,usePianoVoiceBridge,instrumentSpec}.js[x]` · `devices/` |
+| Modes | `__app_modules/learning/piano/browser/PianoKiosk/modes/{Videos,Music,SheetMusic,Studio,Producer,Games,Exercises,Composers}/` |
+| Games | `__app_modules/learning/piano/browser/gameRegistry.js` · `__app_modules/learning/piano/browser/Piano*Game*/` |
+| Shared components | `__app_modules/learning/piano/browser/components/` · `PianoKiosk/icons/` |
+| Transport primitives | `__app_modules/learning/piano/browser/PianoKiosk/transport/` |
 | Kiosk runtime | `frontend/src/lib/kioskBridge.js` · `PianoKiosk/{useInactivityReturn,usePianoScreensaver,useReloadGuard,useRenderWatchdog,useVanishingControls}.js[x]` |
-| Backend | `__backend/src/4_api/v1/routers/piano.mjs` · `__backend/src/4_api/v1/routers/admin/apps.mjs` |
+| Backend | `__app_modules/learning/piano/server/api/piano.mjs` · `__backend/src/4_api/v1/routers/admin/apps.mjs` |
 | Hardware + setup | `ops:docs/reference/piano/kiosk-setup.md` |
 | Game engines | [piano-games.md](./piano-games.md) |
 | Game time budget + match gate | [games-budget-gate.md](./games-budget-gate.md) |
@@ -483,5 +483,5 @@ logging, so a backend outage degrades gracefully rather than breaking the surfac
 | Sheet music player | [sheet-music-player.md](./sheet-music-player.md) |
 | Composer (notation editor — spec, not yet built) | [composer.md](./composer.md) |
 | Performance + jank | [performance.md](./performance.md) |
-| Performance assessment and evidence | `frontend/src/modules/Piano/performance/{assessmentSession,attemptEvidence}.js` · [performance-assessment.md](./performance-assessment.md) |
+| Performance assessment and evidence | `__app_modules/learning/piano/browser/performance/{assessmentSession,attemptEvidence}.js` · [performance-assessment.md](./performance-assessment.md) |
 | Exercise bank (performable items, seeds and instances) | [exercise-bank.md](./exercise-bank.md) |

@@ -165,7 +165,7 @@ conflate them:
   (the current session can't produce the seeked region), so it escalates to a
   URL-refresh recovery in ~5s (fresh transcode at the seek offset). Discriminated
   by "have we ever played" + "did a seek just start" — see
-  `frontend/src/modules/Player/lib/decideWarmupRecovery.js`.
+  `__capabilities/playback/browser/player/lib/decideWarmupRecovery.js`.
 - **Source audio gap** — DASH stalls at one exact timestamp because the source has
   a gap and Plex remuxes with `-copyts`; not an encoding decision at all.
 - **Codec mismatch** — VP9/AV1 fMP4 rejected by the SourceBuffer; prevented
@@ -179,10 +179,10 @@ See the resilience runbook for diagnosing each.
 
 | Concern | File |
 |---------|------|
-| Decision request + transcode-URL builder + gate wiring | `__backend/src/1_adapters/content/media/plex/PlexAdapter.mjs` |
-| Caps, codec advertisement, direct-play / direct-stream gates | `__backend/src/1_adapters/content/media/plex/transcodeProfile.mjs` |
+| Decision request + transcode-URL builder + gate wiring | `__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.mjs` |
+| Caps, codec advertisement, direct-play / direct-stream gates | `__capabilities/content-catalog/server/adapters/providers/plex/transcodeProfile.mjs` |
 | Regression tests for the caps-gating contract | `tests/isolated/adapter/content/media/plex/PlexAdapter.loadMediaUrl.test.mjs` |
-| Client-side renderer + dash diagnostics | `frontend/src/modules/Player/renderers/VideoPlayer.jsx` |
+| Client-side renderer + dash diagnostics | `__capabilities/playback/browser/player/renderers/VideoPlayer.jsx` |
 
 ## Related docs
 

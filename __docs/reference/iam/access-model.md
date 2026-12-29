@@ -39,6 +39,14 @@ another.
 | Shared screen | The [areas](shared-screens.md) chosen when it was paired | `{ area, kind }`, where `kind` is `view` or `act`, and `area` is `any` for what every paired screen opens |
 | Background service | Its [call list](background-services.md), which is in code | `{ entry }`, the entry as written in the list; `conditional: true` when the entry also checks what is asked for |
 
+Three questions stay separate when you read a row:
+
+- **Who is asking?** The effective caller: the person, screen or service whose access decides this request. A person
+  signed in on a paired screen is asked about as that person, not as the screen.
+- **Who holds the permission?** Everybody the policy grants it to, whether or not they ever ask.
+- **Who may change it?** An administrator. Holding a permission gives no right to grant it, and administering access
+  does not by itself give the permission.
+
 This caller list shows screen areas and service calls. A scoped role on a device
 or service has a separate assignment and still needs a credential for that
 action and target. The service page names the file that holds its call list.

@@ -1,0 +1,40 @@
+# Business events
+
+Facts one owner announces to others on the server's event bus. This page is the contract between them: who publishes,
+what the fact names, who acts on it, and what recovers a fact that nobody heard.
+
+The table in [Live updates](../iam/live-updates.md) covers something else: which screens may hear which topic over the
+WebSocket connection. A topic can appear in both.
+
+## Rules
+
+- Publish the fact after the record is saved. The record is the truth; the event says to read it again.
+- The bus lives in memory. It has no replay: a subscriber that is not running misses the fact.
+- Publishing succeeds when nobody listens. Each subscriber therefore names its own recovery below.
+- A subscriber must accept the same fact twice.
+- Subscribers in the server run before the message goes to any screen, so a screen that reads again on the event finds
+  the new answer.
+- When you add a topic or a subscriber, add it here in the same change.
+
+## Topics
+
+| Topic | Publisher | Names | Acts on it | If it is missed |
+|---|---|---|---|---|
+| `fitness.session.ended` | Fitness | session, learners, start and end in epoch ms, whether final | Economy settles the week the workout started in and refreshes the Rewards Board | Hourly payout check |
+| `fitness.school-attempt.accepted` | Fitness | learner and attempt | School rereads the day; Economy refreshes the Rewards Board | The next read of the day |
+| `fitness.school-attempt.assessed` | Fitness | learner and attempt | The same | The next read of the day |
+| `school.session.outcome-recorded` | School | learner, session, study day | Economy settles that week; School rereads the day | Hourly payout check |
+| `school.completion.state-observed` | School | learner | Economy settles the week | Hourly payout check |
+| `school.assignments.changed` | School | learner | School rereads the day; Rewards Board refreshes | The next read of the day |
+| `school.language.day-complete` | School | learner and day | School rereads the day; Rewards Board refreshes | The next read of the day |
+| `school.card-ladder.day-complete` | School | learner and day | The same | The next read of the day |
+| `school` (`story-read`, `program-day-bypass-changed`) | School | learner | Economy settles the week | Hourly payout check |
+| `piano.lesson.completed` | Piano | learner and study day | Economy settles the week; School rereads the day | Hourly payout check |
+| `piano.school-challenge.completed` | Piano | learner | School rereads the day; Rewards Board refreshes | The next read of the day |
+| `economy.coins-changed` | Economy | person and reason | School and Fitness update the balance they show | The next read of the balance |
+| `state-gates` | State Gates | gate, subject and revision | School, Economy and Home Assistant react to the new state | Read the current state; see [State Gates events](../state-gates/api-and-events.md) |
+| `location` | Location | person and batch, never coordinates | Screens refresh the timeline | The next read of the timeline |
+| `donow` | DoNow | the dispatched job | School follows a job it asked for | The job's own record |
+
+The hourly payout check settles the current week for every learner, and last week's until Wednesday. The Rewards Board
+also drops its kept answer after 60 seconds.

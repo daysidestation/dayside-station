@@ -4,7 +4,7 @@ This document covers the guest assignment feature, which allows temporary user r
 
 **Key files:**
 - `__app_modules/wellness/fitness/browser/player/panels/GuestPicker.jsx` (shown by `FitnessSidebarMenu.jsx` in guest mode) - UI component
-- `frontend/src/hooks/fitness/GuestAssignmentService.js` - Assignment logic and validation
+- `__app_modules/wellness/fitness/browser/hooks/fitness/GuestAssignmentService.js` - Assignment logic and validation
 
 ---
 
@@ -62,7 +62,7 @@ When in guest mode, displays:
 4. **Guest grid** - Filtered candidates with avatars
 5. **"⛔ Ignore This Strap" button** (formerly "Remove User") - Suppresses device until next reading
 
-The option-list construction (exclusion sets, tab filtering, generic options) lives in the pure, unit-tested builder `frontend/src/modules/Fitness/lib/guestOptionsBuilder.js`.
+The option-list construction (exclusion sets, tab filtering, generic options) lives in the pure, unit-tested builder `__app_modules/wellness/fitness/browser/lib/guestOptionsBuilder.js`.
 
 ### Guest Option Structure
 
@@ -393,12 +393,12 @@ required or blamed. See unknown-hr-monitors.md § Things to Know.
 | File | Purpose |
 |------|---------|
 | `__app_modules/wellness/fitness/browser/player/panels/GuestPicker.jsx` (shown by `FitnessSidebarMenu.jsx` in guest mode) | UI component |
-| `frontend/src/modules/Fitness/lib/guestOptionsBuilder.js` | Pure option-list builder (exclusions, generics, `nextGenericGuestName`, `zonesMapToArray`) |
-| `frontend/src/hooks/fitness/GuestAssignmentService.js` | Assignment logic, validation |
-| `frontend/src/hooks/fitness/DeviceAssignmentLedger.js` | Assignment state storage |
-| `frontend/src/context/FitnessContext.jsx` | State management |
-| `frontend/src/hooks/fitness/UserManager.js` | User-device mapping |
-| `frontend/src/modules/Fitness/player/FitnessSidebar.scss` | Styles |
+| `__app_modules/wellness/fitness/browser/lib/guestOptionsBuilder.js` | Pure option-list builder (exclusions, generics, `nextGenericGuestName`, `zonesMapToArray`) |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/GuestAssignmentService.js` | Assignment logic, validation |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceAssignmentLedger.js` | Assignment state storage |
+| `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx` | State management |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/UserManager.js` | User-device mapping |
+| `__app_modules/wellness/fitness/browser/player/FitnessSidebar.scss` | Styles |
 
 ---
 

@@ -28,9 +28,9 @@ routes use their route ID and omit those tabs. Unsupported `#config` and `#dashb
 ## Where it lives
 
 - Agent framework: `__backend/src/3_applications/agents/framework/`
-- Concrete agents: `__backend/src/3_applications/agents/<agent-name>/` (and `__backend/src/3_applications/concierge/` until concierge migration completes)
-- Mastra runtime adapter: `__backend/src/1_adapters/agents/`
-- HTTP mount: `__backend/src/4_api/v1/agents/`
-- Frontend chat surface: `frontend/src/modules/Agent/`
+- Concrete agents: `__backend/src/3_applications/agents/<agent-name>/`; the concierge is in `__app_modules/household/concierge/server/application/`
+- Mastra runtime adapter: `__capabilities/agent-runtime/server/adapters/`
+- HTTP mount: `__capabilities/agent-runtime/server/api/`
+- Frontend chat surface: `__capabilities/agent-runtime/browser/chat/`
 - Per-agent frontend wrappers: `frontend/src/modules/<Domain>/CoachChat/` and `frontend/src/Apps/`
 - Transcripts: `<media-dir>/logs/agents/<agentId>/<YYYY-MM-DD>/<userId-or-satelliteId>/`

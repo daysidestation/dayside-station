@@ -51,6 +51,7 @@ jobs:
           npm run audit:layers
           npm run audit:fs
           npm run audit:links
+          npm run audit:docs
       - name: Public-tree audit (no private data)
         run: npm run audit:public
       # Vitest files (moved off node:test and renamed from .case.mjs); static

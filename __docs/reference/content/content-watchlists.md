@@ -211,7 +211,7 @@ unwatched item, because the cascade only relaxes a filter that has emptied the l
 
 ### Adapter: ListAdapter
 
-`ListAdapter` (`__backend/src/1_adapters/content/list/ListAdapter.mjs`) handles the `watchlist:` content ID prefix.
+`ListAdapter` (`__capabilities/content-catalog/server/adapters/providers/list/ListAdapter.mjs`) handles the `watchlist:` content ID prefix.
 
 **Resolution flow for `watchlist:comefollowme2025`:**
 
@@ -227,7 +227,7 @@ unwatched item, because the cascade only relaxes a filter that has emptied the l
 
 ### Config Normalizer: listConfigNormalizer.mjs
 
-`__backend/src/1_adapters/content/list/listConfigNormalizer.mjs`
+`__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs`
 
 | Function | Purpose |
 |----------|---------|
@@ -240,7 +240,7 @@ unwatched item, because the cascade only relaxes a filter that has emptied the l
 
 ### Domain: QueueService
 
-`QueueService` (`__backend/src/2_domains/content/services/QueueService.mjs`) provides the low-level filter and sort primitives:
+`QueueService` (`__capabilities/content-catalog/server/domain/services/QueueService.mjs`) provides the low-level filter and sort primitives:
 
 | Method | What It Does |
 |--------|-------------|
@@ -254,7 +254,7 @@ unwatched item, because the cascade only relaxes a filter that has emptied the l
 
 ### Application: ListManagementService
 
-`ListManagementService` (`__backend/src/3_applications/content/services/ListManagementService.mjs`) provides CRUD operations for the admin UI:
+`ListManagementService` (`__capabilities/content-catalog/server/application/services/ListManagementService.mjs`) provides CRUD operations for the admin UI:
 
 | Method | Purpose |
 |--------|---------|
@@ -269,7 +269,7 @@ unwatched item, because the cascade only relaxes a filter that has emptied the l
 | `addSection`, `splitSection`, `reorderSections`, `deleteSection` | Section management |
 | `updateSettings(type, name, settings, hid)` | Update list-level metadata (title, description, image) |
 
-Persistence is handled by `YamlListDatastore` (`__backend/src/1_adapters/persistence/yaml/YamlListDatastore.mjs`), implementing the `IListStore` port.
+Persistence is handled by `YamlListDatastore` (`__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs`), implementing the `IListStore` port.
 
 ---
 
@@ -309,7 +309,7 @@ The list router enriches items with watch state via `ContentQueryService.enrichW
 
 ### Admin UI
 
-`ListsFolder` (`frontend/src/modules/Admin/ContentLists/ListsFolder.jsx`) provides the admin editing interface:
+`ListsFolder` (`__capabilities/content-catalog/browser/admin/ListsFolder.jsx`) provides the admin editing interface:
 
 - Drag-and-drop reordering via `@dnd-kit`
 - Section collapsing, splitting, adding, deleting, reordering
@@ -369,15 +369,15 @@ Watchlist items reference content via compound IDs that pass through the full re
 
 | File | Layer | Purpose |
 |------|-------|---------|
-| `__backend/src/1_adapters/content/list/ListAdapter.mjs` | Adapter | Content resolution, watch-state enrichment |
-| `__backend/src/1_adapters/content/list/listConfigNormalizer.mjs` | Adapter | YAML format normalization, cascade inheritance |
-| `__backend/src/1_adapters/persistence/yaml/YamlListDatastore.mjs` | Adapter | YAML file read/write persistence |
-| `__backend/src/2_domains/content/services/ItemSelectionService.mjs` | Domain | Strategy-based item selection pipeline |
-| `__backend/src/2_domains/content/services/QueueService.mjs` | Domain | Filter/sort primitives (priority, watched, dates) |
-| `__backend/src/3_applications/content/services/ListManagementService.mjs` | Application | Admin CRUD orchestration |
-| `__backend/src/4_api/v1/routers/list.mjs` | API | List/watchlist HTTP endpoints |
-| `__backend/src/4_api/v1/routers/admin/content.mjs` | API | Admin CRUD HTTP endpoints |
-| `frontend/src/modules/Admin/ContentLists/ListsFolder.jsx` | Frontend | Admin watchlist editor |
+| `__capabilities/content-catalog/server/adapters/providers/list/ListAdapter.mjs` | Adapter | Content resolution, watch-state enrichment |
+| `__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs` | Adapter | YAML format normalization, cascade inheritance |
+| `__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs` | Adapter | YAML file read/write persistence |
+| `__capabilities/content-catalog/server/domain/services/ItemSelectionService.mjs` | Domain | Strategy-based item selection pipeline |
+| `__capabilities/content-catalog/server/domain/services/QueueService.mjs` | Domain | Filter/sort primitives (priority, watched, dates) |
+| `__capabilities/content-catalog/server/application/services/ListManagementService.mjs` | Application | Admin CRUD orchestration |
+| `__capabilities/content-catalog/server/api/list.mjs` | API | List/watchlist HTTP endpoints |
+| `__capabilities/content-catalog/server/api/admin/content.mjs` | API | Admin CRUD HTTP endpoints |
+| `__capabilities/content-catalog/browser/admin/ListsFolder.jsx` | Frontend | Admin watchlist editor |
 | `frontend/src/hooks/admin/useAdminLists.js` | Frontend | Admin CRUD hook |
 
 

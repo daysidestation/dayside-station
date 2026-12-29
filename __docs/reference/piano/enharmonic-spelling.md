@@ -1,6 +1,6 @@
 # Enharmonic Spelling
 
-**Module:** `frontend/src/modules/MusicNotation/model/spelling.js`
+**Module:** `__capabilities/music-notation/browser/model/spelling.js`
 **Consumers:** the live grand staff, the chord-name plaque, the flashcard engine
 **Status:** implemented, unit-tested, reviewed and revised, not yet verified on the kiosk
 

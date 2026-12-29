@@ -87,7 +87,7 @@ Two field names overlap deliberately:
 
 ## Screen Integration Recipe
 
-Any screen YAML in `data/household/screens/<id>.yml` can subscribe. The handler lives at `frontend/src/screen-framework/subscriptions/useScreenSubscriptions.js`; each entry maps `topic → response → dismiss`.
+Any screen YAML in `data/household/screens/<id>.yml` can subscribe. The handler lives at `__capabilities/screen-host/browser/subscriptions/useScreenSubscriptions.js`; each entry maps `topic → response → dismiss`.
 
 ```yaml
 subscriptions:
@@ -217,7 +217,7 @@ Skips the action handler, but **still broadcasts** with `dryRun: true`. Useful f
 
 ## What the Handler Actually Does Per Action
 
-These are the side effects of the **direct dispatch** path (independent of any subscription). All defined in `__backend/src/3_applications/trigger/actionHandlers.mjs`.
+These are the side effects of the **direct dispatch** path (independent of any subscription). `mapIntentToResponse.mjs` and `TriggerDispatchService.mjs` in `__capabilities/device-dispatch/server/application/` decide which one runs.
 
 | Action | Handler call | Effect on `target` |
 |--------|--------------|-------------------|
@@ -255,12 +255,12 @@ If a whole file is unusable (unreadable YAML, or a root that isn't a map), the r
 
 ## Files
 
-- **Adapter (parsers + I/O):** `__backend/src/1_adapters/trigger/{YamlTriggerConfigRepository,parsers/*}.mjs`
-- **Domain (resolvers):** `__backend/src/2_domains/trigger/services/{NfcResolver,StateResolver,ResolverRegistry}.mjs`
-- **Application (dispatcher + actions):** `__backend/src/3_applications/trigger/{TriggerDispatchService,actionHandlers}.mjs`
-- **API:** `__backend/src/4_api/v1/routers/trigger.mjs`
+- **Adapter (parsers + I/O):** `__capabilities/device-dispatch/server/adapters/{YamlTriggerConfigRepository,parsers/*}.mjs`
+- **Domain (resolvers):** `__capabilities/device-dispatch/server/domain/services/{NfcResolver,StateResolver,ResolverRegistry}.mjs`
+- **Application (dispatcher + actions):** `__capabilities/device-dispatch/server/application/{TriggerDispatchService,actionHandlers}.mjs`
+- **API:** `__capabilities/device-dispatch/server/api/trigger.mjs`
 - **Bootstrap:** `createTriggerApiRouter` in `__backend/src/5_composition/bootstrap.mjs`
-- **Screen consumer:** `frontend/src/screen-framework/subscriptions/useScreenSubscriptions.js`
+- **Screen consumer:** `__capabilities/screen-host/browser/subscriptions/useScreenSubscriptions.js`
 - **Tests:** `tests/isolated/{adapter,domain,application}/trigger/`
 - **Schema reference:** [`schema.md`](./schema.md)
 

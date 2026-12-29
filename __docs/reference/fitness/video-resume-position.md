@@ -2,7 +2,7 @@
 
 How the fitness media player preserves and restores video playback position during stalls, and the fixes applied after a critical position-loss incident on 2026-03-07.
 
-**Key file:** `frontend/src/modules/Player/hooks/useCommonMediaController.js`
+**Key file:** `__capabilities/playback/browser/player/hooks/useCommonMediaController.js`
 
 ---
 

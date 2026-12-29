@@ -411,7 +411,7 @@ zone determine the reward; the physical count itself is never multiplied.
 
 Live HR rows and `PersonCard` use `shared/HeartIcon.jsx`: an 18-pixel Tabler SVG
 inside a non-shrinking, centered 22-pixel wrapper. Strap colors come from
-`shared/contracts/fitness/strapColors.mjs`, shared with backend recaps; exertion
+`__app_modules/wellness/fitness/portable/contracts/strapColors.mjs`, shared with backend recaps; exertion
 zone colors remain separate. Decorative hearts are hidden from screen readers;
 an optional label gives the component image semantics. The live HR stats row
 centers the icon independently of text baselines and disables legacy emoji pulse.

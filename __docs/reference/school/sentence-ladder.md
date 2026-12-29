@@ -608,7 +608,7 @@ untypeable.
 
 **Only what a keyboard can produce is ever asked for.** Corpus sentences carry
 Glossika's ♂/♀ speaker markers (`♂형과 (♀오빠와)`), emoji and typographic
-punctuation. `typeableText` (`shared/contracts/language/`) maps typographic
+punctuation. `typeableText` (`__app_modules/learning/school/portable/contracts/language/`) maps typographic
 punctuation to what the keyboard types (’ → ', — → -, full-width ？ → ?) and drops
 the rest. The typing rungs, the Review diff and the backend's accuracy all use
 it, so the strip's columns line up with what is typed and a perfect copy scores

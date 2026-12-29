@@ -273,7 +273,7 @@ Top to bottom:
   → Off · Sep 25, 10:42 AM"), ten until Show all.
 - **Cleanup runs** and **Repair history**.
 
-The **Health AI usage card** (`__app_modules/Health/ai-usage/AiUsageCard.jsx`,
+The **Health AI usage card** (`__app_modules/wellness/health/browser/ai-usage/AiUsageCard.jsx`,
 `GET /api/v1/health/ai-usage?days=30`, `HealthAiUsageService`) shows today /
 7 days / month, a 30-day daily strip, and calls, average and cost per feature
 (voice, photo, text, barcode and scale logging, corrections, meal suggestions,
@@ -354,11 +354,11 @@ Backend: `nutrition.cleanup.completed` (with `changed` and the triage verdict),
 
 ## Tests
 
-- Backend: `__backend/src/3_applications/nutrition/NutritionCleanup.test.mjs`,
+- Backend: `__app_modules/wellness/health/server/application/nutrition/NutritionCleanup.test.mjs`,
   `2_domains/nutrition/services/{auditorPolicy,auditTrigger}.test.mjs`,
   `JsonlAuditJournalStore.test.mjs`, `agentUsageRecorder{,.wiring}.test.mjs`,
   `4_api/v1/routers/health.{auditorJournal,aiUsage}.test.mjs`.
-- Frontend: `frontend/src/modules/Health/auditor/*.test.jsx`,
+- Frontend: `__app_modules/wellness/health/browser/auditor/*.test.jsx`,
   `ai-usage/AiUsageCard.test.jsx`.
 - Playwright: `tests/live/flow/health/health-auditor.runtime.test.mjs`, against
   a mocked API (it writes nothing).

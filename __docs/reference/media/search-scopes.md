@@ -123,8 +123,8 @@ older session, is ignored.
 
 ## Code Pointers
 
-- Scope loading & state: `frontend/src/modules/Media/search/SearchProvider.jsx`
-- Scope selector UI: `frontend/src/modules/Media/search/ScopeChips.jsx`, mounted
-  from `frontend/src/modules/Media/search/MediaContentSearch.jsx`
+- Scope loading & state: `__app_modules/media/media-library/browser/search/SearchProvider.jsx`
+- Scope selector UI: `__app_modules/media/media-library/browser/search/ScopeChips.jsx`, mounted
+  from `__app_modules/media/media-library/browser/search/MediaContentSearch.jsx`
 - Search endpoint: `GET /api/v1/content/query/search/stream` (see
   [`media-app-technical.md` §2.2](./media-app-technical.md))

@@ -116,11 +116,11 @@ Hardcoded in `useNativeAudioBridge.js`:
 |------|---------|
 | `frontend/src/modules/Input/hooks/useNativeAudioBridge.js` | Hook + inline AudioWorklet. Main-thread AEC via Speex WASM, echo suppression gate, worklet is a simple PCM output device. |
 | `frontend/src/modules/Input/hooks/useWebcamStream.js` | Camera acquisition with resolution tier cascade, FPS monitoring, and resolution mismatch detection. |
-| `frontend/src/modules/Input/VideoCall.jsx` | TV-side call component. Volume ducking, AEC reference signal tap, config gating. |
+| `__app_modules/household/homeline/browser/VideoCall.jsx` | TV-side call component. Volume ducking, AEC reference signal tap, config gating. |
 | `frontend/src/lib/audio/speex_aec.js` | Speex DSP compiled to WASM via Emscripten (~90KB). Base64-embedded binary (`SINGLE_FILE=1`). |
 | `frontend/src/lib/audio/SpeexAEC.js` | Standalone JS wrapper for Speex WASM (available for other contexts). |
 | `frontend/src/lib/audio/build-speex-aec.sh` | Emscripten build script. Requires `~/emsdk`. |
-| `frontend/src/lib/audio/vendor/speexdsp/` | Speex DSP C sources (gitignored). Cloned from upstream for builds. |
+| `vendor/speexdsp/` beside the build script | Speex DSP C sources (gitignored). Cloned from upstream for builds. |
 
 ---
 
