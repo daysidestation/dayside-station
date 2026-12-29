@@ -96,12 +96,18 @@ test('device trust adds one closed component, the prompt, and exports nothing', 
   assert.deepEqual(capabilities.biometric.permissions, ['android.permission.USE_BIOMETRIC']);
 });
 
-test('stickers export the tap activity only, for Android\'s tag dispatch', () => {
-  assert.deepEqual(capabilities['nfc-tap'].exported, ['dev.daysidestation.dayside.cap.nfctap.shell.TapActivity']);
+test('stickers and cards export only what Android\'s tag dispatch starts', () => {
+  assert.deepEqual(capabilities['nfc-tap'].exported, ['dev.daysidestation.dayside.cap.nfctap.shell.TapActivity', 'dev.daysidestation.dayside.cap.nfctap.shell.CardTap']);
   const own = Object.entries(EXPECTED_COMPONENTS).filter(([key]) => key.includes('.cap.nfctap.'));
   assert.deepEqual(own.map(([key, row]) => `${key} exported=${row.exported} permission=${row.permission}`), [
     'activity dev.daysidestation.dayside.cap.nfctap.shell.TapActivity exported=true permission=null',
     'activity dev.daysidestation.dayside.cap.nfctap.shell.AdminActivity exported=false permission=null',
+    'activity dev.daysidestation.dayside.cap.nfctap.shell.AssignmentActivity exported=false permission=null',
+    'activity dev.daysidestation.dayside.cap.nfctap.shell.CardRegistrationActivity exported=false permission=null',
+    'activity dev.daysidestation.dayside.cap.nfctap.shell.CardMenuActivity exported=false permission=null',
+    'activity dev.daysidestation.dayside.cap.nfctap.shell.TagManagerActivity exported=false permission=null',
+    'activity dev.daysidestation.dayside.cap.nfctap.shell.OtpActivity exported=false permission=null',
+    'activity-alias dev.daysidestation.dayside.cap.nfctap.shell.CardTap exported=true permission=android.permission.DISPATCH_NFC_MESSAGE',
   ]);
   assert.deepEqual(capabilities['nfc-tap'].permissions, ['android.permission.NFC']);
   assert.deepEqual(capabilities['nfc-tap'].specialPermissions.map((p) => p.check), ['nfcOn']);
@@ -126,12 +132,13 @@ test('a photo is taken by the meal camera or the system camera app, so the phone
     'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.ACCESS_NETWORK_STATE']);
 });
 
-test('another app can reach exactly these fourteen components of the phone build', () => {
+test('another app can reach exactly these fifteen components of the phone build', () => {
   const exported = ['dev.daysidestation.dayside.shell.BootReceiver', ...phone.capabilities.flatMap((name) => capabilities[name]?.exported || [])];
   assert.deepEqual(exported.sort(), [
     'androidx.media3.session.MediaButtonReceiver',
     'dev.daysidestation.dayside.cap.caractions.shell.CarHostGateService',
     'dev.daysidestation.dayside.cap.mediaservice.shell.DaysideMediaService',
+    'dev.daysidestation.dayside.cap.nfctap.shell.CardTap',
     'dev.daysidestation.dayside.cap.nfctap.shell.TapActivity',
     'dev.daysidestation.dayside.cap.notifications.shell.LinkActivity',
     'dev.daysidestation.dayside.cap.onetap.shell.ActionTileService$Tile1',

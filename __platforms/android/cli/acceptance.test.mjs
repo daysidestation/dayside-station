@@ -126,6 +126,7 @@ async function fakeDevice({ fixture, id = 'portal', capabilities, faults = {}, s
       case 'POST /device/reboot':
         if (faults.noReboot) return json(res, 501, { ok: false, error: 'unsupported', reason: 'device owner required' });
         json(res, 200, { ok: true, rebooting: true }); goAway(60, true); return undefined;
+      case 'GET /recorder': return json(res, 200, { ok: true, recording: false, waiting: 0 });
       case 'GET /volume': return json(res, 200, { ok: true, stream: 3, ...s.volume });
       case 'POST /volume': return json(res, 200, { ok: true, stream: 3, ...s.volume });
       case 'POST /launch':
