@@ -1,7 +1,7 @@
 import { isPublicDisplay } from '../Station/isPublicDisplay.js';
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { Button } from '@mantine/core';
-import { Fragment, useCallback, useContext, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useState } from 'react';
 import { getUser } from '../../lib/auth.js';
 import { LoadingWordmark } from '../../lib/ui/chrome/WordmarkHost.jsx';
 import { ErrorState, LoadingState, StateMessage } from '../../lib/ui/states.jsx';
@@ -78,9 +78,14 @@ export default function AuthGate(props) {
   return isPublicDisplay() ? <BootSurface /> : <BrowserAuthGate {...props} />;
 }
 
+/** Pages the browser composition supplies for an app that needs scoped sign-in, on a station without it,
+ * by app id. Such a page must hold no protected data of that app: nothing here has checked an account. */
+export const WithoutScopedSignIn = createContext({});
+
 function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
   const context = useContext(PublicAuthContext);
   const admitted = useContext(AccessSessionContext);
+  const Substitute = useContext(WithoutScopedSignIn)[app];
   const legacyApp = app === 'auto' ? 'admin' : app;
   const held = useHeldView(context ?? undefined, app, !scopedOnly && ['admin', 'finance'].includes(legacyApp) && legacyApp);
   const waiting = !context?.data || (context.pending && !held);
@@ -101,6 +106,7 @@ function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, Leg
     }
     return <ScopedGate key={householdId} app={app} householdId={householdId} renderOffline={renderOffline} methods={methods} asked={asked}>{children}</ScopedGate>;
   }
+  if (scopedOnly && Substitute) return <Substitute />;
   if (scopedOnly) return <AuthFrame page><DetailedAccessOff detail={app === 'instruct'
     ? 'Instruct requires scoped sign-in. Ask your administrator to enable it.'
     : 'Your own list of sign-ins opens here once scoped sign-in is turned on for the server. Until then, an administrator can see and end sign-ins in Admin, under Sessions.'}>

@@ -84,6 +84,11 @@ catalog permissions, local time zone and scoped IAM sessions. Configure
 day, time and title. An unavailable schedule differs from a configured empty list.
 Calendar names and selected profiles supply no authority.
 
+Instruct opens only with [scoped sign-in](../../runbooks/identity-access-rollout.md). On a
+station without it, `/instruct` and the old Teacher addresses open School's instructor
+tools instead, under School's own teacher rules. Courses, People, Today, Live and the
+Instruct API stay closed, and other apps show no **My assignments** button.
+
 Keep restricted access disabled pending installation review. The household auth
 setting `iam.households.<householdId>.instructDesignated` defaults to closed.
 Opt-in also requires enforced and available scoped authorization, inherited route

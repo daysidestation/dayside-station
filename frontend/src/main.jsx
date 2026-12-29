@@ -2,7 +2,7 @@ import { registeredRoutes, registeredStationRoutes } from './composition/generat
 import { loadForPath } from './composition/generated/loaders.mjs';
 import { RouteActivity } from '../../__capabilities/screen-host/browser/publishers.mjs';
 import { takeShareEntry } from './shareEntry.js';
-import { AssignmentContext } from './lib/identity/AssignmentLauncher.jsx';
+import { InstructAccess } from './composition/instructAccess.jsx';
 import React, { useEffect } from 'react';
 import {SupervisionHost} from '../../__app_modules/household/supervision/browser/index.js';
 import ReactDOM from 'react-dom/client';
@@ -225,7 +225,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
       <React.Suspense fallback={<RouteBootSurface />}>
       <SupervisedRoutes>
       <FeaturePages>
-      <AssignmentContext.Provider value={ParticipantAssignments}>
+      <InstructAccess assignments={ParticipantAssignments}>
       <Routes>
         <Route element={<BrowserAppViewport />}>
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
@@ -263,7 +263,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/filter-poc" element={developmentRoute(<FilterPoc />)} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-      </AssignmentContext.Provider>
+      </InstructAccess>
       </FeaturePages>
       </SupervisedRoutes>
       </React.Suspense>
