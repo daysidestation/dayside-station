@@ -91,7 +91,7 @@ public class DeviceActivitiesTest {
                 JSONObject row = rows.getJSONObject(k), said = says.optJSONObject(row.getString("id"));
                 if ("media.playback".equals(row.getString("schema"))) session = row.getJSONObject("payload");
                 if (said == null) continue;
-                if ("media.slideshow".equals(row.getString("schema"))) {
+                if ("media.slideshow".equals(row.getString("schema")) || name.startsWith("every viewer describes a magazine")) {
                     assertFalse("its player is not listed beside it",DeviceActivities.read(page).lines(0).contains("\n\n"));
                 }
                 assertEquals(name,said.getString("title"),DeviceActivities.title(row,0));
