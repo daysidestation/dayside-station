@@ -15,15 +15,21 @@ async function inbox() {
   return { id: body.notebook.id };
 }
 
+/** The person's notebooks, `[{ id, title, parentId }]`. Null when they cannot be had now. */
+export async function readNotebooks() {
+  const response = await daysideApiResponse('/api/v1/notes/notebooks');
+  return response.ok ? (await response.json()).notebooks ?? [] : null;
+}
+
 const firstLine = text => Array.from(text.split(/[\r\n]+/).map(line => line.trim()).find(Boolean)).slice(0, 120).join('');
 
 /**
- * Files one note in the Inbox: words, with the page they came from, or an article that already has its title.
+ * Files one note, in `notebookId` or else the Inbox: words, with the page they came from, or an article that already has its title.
  * The same `id` is one note, so it can be sent again whenever the answer was not heard. Answers why it was
  * refused, or null. It draws nothing, so it also runs where there is no page.
  */
-export async function deliverNote({ text, source, title = firstLine(text), body = text, sourceUrl = source }, id) {
-  const { id: notebookId, refusal } = await inbox();
+export async function deliverNote({ text, source, title = firstLine(text), body = text, sourceUrl = source, notebookId: chosen }, id) {
+  const { id: notebookId, refusal } = chosen ? { id: chosen } : await inbox();
   if (refusal) return refusal;
   const response = await post('', { id: id.replaceAll('-', '').toLowerCase(), title, body, notebookId, ...(sourceUrl && { sourceUrl }) });
   // 409: it arrived before, and the person has changed it since.

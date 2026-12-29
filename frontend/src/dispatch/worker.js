@@ -21,7 +21,7 @@ export { pairWithInstaller } from './pairing.js';
 
 /** `station`: the address the person saved. Everything here talks to that one address. */
 export function startWorker(browser, station) {
-  configure({ websocketEnabled: false, context: { app: 'dispatch' } });
+  configure({ websocketEnabled: false, consoleEnabled: false, context: { app: 'dispatch' } });
   const signIn = createSignIn(browser.storage.session);
   talkTo({ origin: station, token: signIn.token });
 

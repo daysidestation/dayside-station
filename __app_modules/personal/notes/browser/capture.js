@@ -1,13 +1,13 @@
 import { IconNote } from '@tabler/icons-react';
 import ArticleClip from './ArticleClip.jsx';
 
-/** A note in the signed-in person's Inbox. Its first line is its title (deliver.js, which delivers it). */
+/** A note in the signed-in person's Inbox, or a page in the notebook they choose. Its first line is its title (deliver.js, which delivers it). */
 export default {
   label: 'Note',
   icon: IconNote,
   title: 'Note',
   placeholder: 'What do you want to keep?',
   saved: 'Saved to your notes.',
-  // A page is kept as its article, not as its address.
+  // A page is kept as its article, or as a bookmark.
   Page: ArticleClip,
 };

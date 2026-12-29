@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { readArticle } from './readArticle.js';
+import { readArticle, readBookmark } from './readArticle.js';
 
 const para = n => `<p>Honey bees keep a colony of many thousand workers, and every one of them has a task that changes with her age. Part ${n} says what the <a href="/wiki/Forager">foragers</a> do on a warm day when the lime trees are in flower.</p>`;
 const page = (body, head = '') => `<!doctype html><html><head><title>Bees | Example</title>${head}</head><body><nav><a href="/">Home</a><a href="/shop">Shop</a></nav>
@@ -41,4 +41,27 @@ it('carries nothing that could run, or act on the station', () => {
 it('says there is none on a page with no article', () => {
   expect(readArticle('<html><body><nav><a href="/a">A</a></nav><form><input></form></body></html>', 'https://example.org/')).toBeNull();
   expect(readArticle('', 'https://example.org/')).toBeNull();
+});
+
+it('keeps a link around a whole box on one line, with its picture before it', () => {
+  const box = '<a href="/hive"><div><img src="/hive.jpg" alt="A hive"></div><div><h3>Oak hive</h3><p>Ten frames</p></div></a><a href="/smoker"><div><img src="/smoker.jpg" alt=""></div></a>';
+  const { body, listing } = readArticle(page([1, 2, 3, 4].map(para).join('') + box), 'https://example.org/wiki/Bee');
+  expect(body).toContain('![A hive](https://example.org/hive.jpg)\n\n[Oak hive Ten frames](https://example.org/hive)');
+  expect(body).toContain('![](https://example.org/smoker.jpg)');
+  expect(body).not.toMatch(/(^|[^\]])\[\s*(\n|$)|^\]\(/m);
+  expect(listing).toBe(false);
+});
+
+it('tells a shelf of things and a page of links from something to read', () => {
+  const shelf = Array.from({ length: 30 }, (_, n) => `<div><a href="/i/${n}"><div><img src="/${n}.jpg"></div></a><h2><a href="/i/${n}">Bike sensor ${n}</a></h2><div>4.5 out of 5 stars</div><div>$${n}.99</div><div>Delivery on Friday, in stock</div></div>`).join('');
+  expect(readArticle(page(shelf), 'https://shop.example/s')?.listing ?? true).toBe(true);
+  const front = Array.from({ length: 30 }, (_, n) => `<p><a href="/n/${n}">A long headline about something that happened today in the town of number ${n}, and what came of it later</a></p>`).join('');
+  expect(readArticle(page(front), 'https://news.example/')?.listing ?? true).toBe(true);
+});
+
+it('reads what a page says of itself', () => {
+  expect(readBookmark(page('', '<meta property="og:title" content="All about bees"><meta name="description" content="A short guide."><meta property="og:image" content="/cover.jpg">'), 'https://example.org/wiki/Bee'))
+    .toEqual({ title: 'All about bees', text: 'A short guide.', image: 'https://example.org/cover.jpg' });
+  expect(readBookmark('<p>Hi</p>', 'https://example.org/')).toEqual({ title: '', text: '', image: '' });
+  expect(readBookmark('<meta property="og:image" content="javascript:alert(1)">', 'https://example.org/').image).toBe('');
 });
