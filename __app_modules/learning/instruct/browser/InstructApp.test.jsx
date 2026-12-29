@@ -528,3 +528,37 @@ it('enrolls and launches an adopted lesson from Schedule using the installed hou
   await input('Learner', 'alex');
   expect(screen.queryByText('Launched')).toBeNull();
 }, 20000);
+
+it('reviews unscheduled requirements and offers only missing choices on a scheduled make-up', async () => {
+  const first = { id: 'circle', title: 'Circles', activities: [
+    { slotId: 'shape', config: { instructions: 'Draw a circle' }, alternatives: [{ instructions: 'Draw a sphere' }] },
+    { slotId: 'ink', config: { instructions: 'Use red' }, selection: 'pick' },
+  ] };
+  const second = { id: 'paint', title: 'Painting', activities: [
+    { slotId: 'wash', config: { instructions: 'Mix a wash' }, progression: 'mastery' },
+  ] };
+  const version = { id: 'art', title: 'Art', revision: 1, plans: [first, second] };
+  const api = {
+    library: async () => ({ programs: [{ id: 'art', versions: [version] }], materials: [] }),
+    enrollments: async () => ({
+      learners: [{ id: 'sam', name: 'Sam' }],
+      runs: [{ runId: 'run', participantId: 'sam', title: 'Art', revision: 3, ref: { id: 'art', revision: 1 },
+        term: { exceptions: [] }, unallocated: [{ planId: 'paint', title: 'Painting' }],
+        entries: [{ key: 'run:2026-12-25:1', planId: 'circle', title: 'Circles', makeup: true,
+          effectiveDate: '2026-12-27', originalDate: '2026-12-25', state: 'ready', rows: [
+            { slotId: 'shape', selection: 0, reason: 'next', config: first.activities[0].config },
+            { slotId: 'ink', selection: null, reason: 'request', config: null },
+          ] }],
+      }],
+    }),
+  };
+  render(<MemoryRouter initialEntries={['/instruct?view=schedule']}><InstructApp api={api} /></MemoryRouter>);
+  fireEvent.click((await screen.findByText('Ready')).closest('summary'));
+  expect(screen.getByText('Make-up')).toBeTruthy();
+  expect(screen.getAllByLabelText('Published choice')).toHaveLength(1);
+  expect(screen.queryByText('Draw a sphere')).toBeNull();
+  expect(screen.queryByText('Mark missed')).toBeNull();
+  fireEvent.click(screen.getByText('Review unscheduled lessons (1)'));
+  expect(screen.getByRole('heading', { name: 'Painting' })).toBeTruthy();
+  expect(screen.getByText('Mix a wash · Advance on mastery')).toBeTruthy();
+});

@@ -104,6 +104,19 @@ function Manage({ api, programs, preview, adopted, deny, initial }) {
         <p>Selections use confirmed progress. Unfinished work stays open after the last date.</p>
         {active.entries.map(item => <Opportunity key={item.key + '/' + active.revision} {...{ item, definition, submit, active }}
           linked={item.key === query.get('assignmentId')} />)}
+        {active.unallocated?.length > 0 && <details className="instruct-opportunity">
+          <summary>Review unscheduled lessons ({active.unallocated.length})</summary>
+          <p>These lessons have no date or step. Restore a skipped opportunity or plan a follow-up term.</p>
+          {active.unallocated.map(({ planId, title }) => {
+            const plan = (definition.plans ?? [definition]).find(value => value.id === planId);
+            return <div key={planId}>
+              <h4>{title}</h4>
+              {plan?.activities.map(activity => <p key={activity.slotId}>
+                {activity.section || describe(activity.config)} · Advance on {activity.progression ?? 'completion'}
+              </p>)}
+            </div>;
+          })}
+        </details>}
       </> : <p>{active ? 'Reload to see this revision.' : 'No enrollments yet. Preview an adopted revision to enroll.'}</p>}
     </fieldset> : <p>No School learners available.</p>}
   </section>;
@@ -118,10 +131,12 @@ function Opportunity({ item, active, definition, submit, linked }) {
   const plan = (definition.plans ?? [definition]).find(value => value.id === item.planId);
   const original = term.exceptions.find(value => value.key === key) ?? { key };
   const fixed = ['launched', 'completed'].includes(state) || reason === 'unavailable';
+  const canReschedule = !fixed && !item.makeup;
   const edit = (change, scope = 'one') => submit('edit', { ...target, scope, edit: change });
   return <details className="instruct-opportunity" open={linked || undefined}>
     <summary ref={anchor}>{when(item)} · {item.title || 'Opportunity'} <Status
       state={state === 'completed' ? 'complete' : state !== 'waiting' ? 'incomplete' : ''}>{labels[reason || state]}</Status></summary>
+    {item.makeup && <p>Make-up</p>}
     {item.originalDate !== item.effectiveDate && <p>Originally {item.originalDate}</p>}
     {rows.map(row => {
       const activity = plan?.activities.find(value => value.slotId === row.slotId);
@@ -129,7 +144,7 @@ function Opportunity({ item, active, definition, submit, linked }) {
         <p>{activity?.section || 'Activity'} · {row.config ? describe(row.config) :
           ({ omit: 'Omitted', exhausted: 'End of sequence', elapsed: 'Elapsed' })[row.reason] ?? 'Choice needed'}
           {row.reason === 'adjusted' && ' · Logged adjustment'}</p>
-        {activity && ((state === 'launched' && !row.config && ['request', 'hold'].includes(row.reason)) || !fixed) && <Choice {...{ row, activity }} apply={input => {
+        {activity && ((state !== 'completed' && !row.config && ['request', 'hold'].includes(row.reason)) || canReschedule) && <Choice {...{ row, activity }} apply={input => {
           if (fixed) return submit('adjust', { ...target, slotId: row.slotId, input });
           const cells = (original.cells ?? []).filter(cell => cell.slotId !== row.slotId);
           cells.push({ slotId: row.slotId, planId: item.planId, kind: 'once', input });
@@ -140,13 +155,13 @@ function Opportunity({ item, active, definition, submit, linked }) {
     <nav>
       {state === 'ready' && <Button density="compact" onClick={() => submit('launch', target)}>Launch lesson</Button>}
       {reason === 'window' && <Button density="compact" onClick={() => submit('release', target)}>Release early</Button>}
-      {!fixed && <Button density="compact" variant="secondary" onClick={() => edit({ ...original,
+      {canReschedule && <Button density="compact" variant="secondary" onClick={() => edit({ ...original,
         ...(reason === 'absent' ? { absent: false } : { skipped: reason !== 'skipped' }),
       })}>{['skipped', 'absent'].includes(reason) ? 'Restore' : 'Skip'}</Button>}
-      {state === 'ready' && item.originalDate && <Button density="compact" variant="secondary"
+      {canReschedule && state === 'ready' && item.originalDate && <Button density="compact" variant="secondary"
         onClick={() => edit({ ...original, absent: true })}>Mark missed</Button>}
     </nav>
-    {!fixed && item.originalDate && reason !== 'skipped' &&
+    {canReschedule && item.originalDate && reason !== 'skipped' &&
       <Move {...{ active, item, original, definition, edit }} />}
   </details>;
 }

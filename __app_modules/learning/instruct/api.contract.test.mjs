@@ -334,7 +334,9 @@ it('gates the installed enrollment commands and projects one released assignment
   await requestPost(base + '/enroll', input).expect(409);
   const result = await list();
   expect(JSON.stringify(result)).not.toContain('private');
+  expect(result.runs[0].unallocated).toEqual([]);
   const [first, second] = result.runs[0].entries;
+  expect(first.makeup).toBe(false);
   expect(first.state).toBe('ready');
   expect(second.reason).toBe('window');
   expect(await assignments('alex')).toEqual([]);

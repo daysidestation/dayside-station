@@ -135,3 +135,40 @@ it('retains a missed choice from preview and clears an early window when the les
   await service.edit({ runId, key: next, scope: 'one', expectedRevision: 4, edit: { key: next, move: '2026-11-09' } });
   expect((await service.release(runId, next, now)).reason).toBe('window');
 });
+
+it('locks the original make-up selections and accepts only unresolved choices', async () => {
+  const { service, runId, key, store } = await fixture();
+  await service.edit({ runId, key, scope: 'one', expectedRevision: 1, edit: { key, absent: true } });
+  const move = '2026-11-01';
+  await service.edit({ runId, key, scope: 'makeup', expectedRevision: 2, edit: { key, move } });
+  const change = (slotId, input, expectedRevision = 3) => service.edit({ runId, key, scope: 'one', expectedRevision,
+    edit: { key, move, cells: [{ planId: 'drawing', slotId, input, kind: 'once' }] } });
+  const before = await service.release(runId, key, now);
+  await expect(change('shape', 1)).rejects.toThrow(/unresolved/);
+  expect(store.compareAndSwap).toHaveBeenCalledTimes(3);
+  await change('color', 0);
+  const restored = await service.release(runId, key, now);
+  expect(restored.makeup).toBe(true);
+  expect(restored.rows[0]).toEqual(before.rows[0]);
+  expect(restored.rows[0].config.instructions).toBe('Circle');
+  expect(restored.rows[1].config.instructions).toBe('Red');
+  await expect(change('shape', 1, 4)).rejects.toThrow(/unresolved/);
+});
+
+it.each(['short', 'skipped'])('shows unallocated requirements for a %s term without releasing them', async kind => {
+  const { service, enroll } = await fixture({ ...ref, title: 'Art', plans: [
+    program(), { ...program(), id: 'paint', title: 'Painting' },
+  ] });
+  const { runId } = await enroll('alex', { ...term, range: { ...term.range, count: kind === 'short' ? 1 : 2 } });
+  const key = runId + ':2026-11-08:1';
+  if (kind === 'skipped') {
+    await service.edit({ runId, key, expectedRevision: 1, scope: 'one', edit: { key, skipped: true } });
+  }
+  const run = async () => (await service.list()).runs.find(row => row.runId === runId);
+  expect((await run()).unallocated).toEqual([{ planId: 'paint', title: 'Painting' }]);
+  expect((await service.assignments('alex')).assignments.map(item => item.planId)).toEqual(['drawing']);
+  if (kind === 'skipped') {
+    await service.edit({ runId, key, expectedRevision: 2, scope: 'one', edit: { key, skipped: false } });
+    expect((await run()).unallocated).toEqual([]);
+  }
+});

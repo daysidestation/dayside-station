@@ -1,7 +1,7 @@
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { mayAccess } from './access.mjs';
 import { checkId, fields, pinned, plansOf } from '../domain/Program.mjs';
-import { adjust, createRun, editRun, entryFor, expectRevision, freeze, invariant, releaseEarly, schedule } from '../domain/Occurrence.mjs';
+import { adjust, createRun, editRun, entryFor, expectRevision, freeze, invariant, releaseEarly, schedule, unallocatedLessons } from '../domain/Occurrence.mjs';
 import { choices } from '../../portable/term.mjs';
 
 export class Enrollment {
@@ -94,7 +94,7 @@ export class Enrollment {
         for (const run of runs) {
           const entries = [];
           for (const entry of schedule(run, now)) entries.push(await available(run, entry, context));
-          result.push({ ...run, entries });
+          result.push({ ...run, entries, unallocated: unallocatedLessons(run, entries) });
         }
         await access();
         return { learners: roster, runs: result };

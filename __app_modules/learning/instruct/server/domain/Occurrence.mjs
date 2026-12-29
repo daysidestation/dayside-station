@@ -49,10 +49,20 @@ function prerequisites(run, plan) {
   return (plan.prerequisites ?? []).every(id => run.completedPlans.includes(id));
 }
 
+function stepFor(cursorKey, activity, key, revision) {
+  const separate = ['calendar', 'attendance'].includes(activity.progression);
+  return cursorKey + ':' + (separate ? key : revision);
+}
+
+function unresolved(row, activity) {
+  return row?.selection === null && activity?.selection === 'pick' && ['request', 'hold'].includes(row.reason)
+    && row.reason === (activity.fallback ?? 'request');
+}
+
 function resolveRows(run, item, plan) {
   const exception = run.term.exceptions.find(value => value.key === item.key);
   return plan.activities.map(activity => {
-    const { slotId, progression = 'completion' } = activity;
+    const { slotId } = activity;
     const cursorKey = plan.id + ':' + slotId;
     const cursor = run.cursors[cursorKey] ?? { revision: 0 };
     const cell = exception?.cells?.find(value => value.slotId === slotId);
@@ -61,8 +71,7 @@ function resolveRows(run, item, plan) {
     // indices or proposed cursor values when resolving a real assignment.
     const selected = elapsed ? { reason: 'elapsed' } : candidate(activity, cursor, cell);
     const selection = selected.selection ?? null;
-    const separate = ['calendar', 'attendance'].includes(progression);
-    const stepKey = cursorKey + ':' + (separate ? item.key : cursor.revision);
+    const stepKey = stepFor(cursorKey, activity, item.key, cursor.revision);
     return { slotId, selection, reason: selected.reason, cursorKey, stepKey, cursorRevision: cursor.revision,
       config: selection === null ? null : structuredClone(choices(activity)[selection]) };
   });
@@ -71,7 +80,8 @@ function resolveRows(run, item, plan) {
 function project(run, item, today, previous) {
   const { key, position, originalDate, effectiveDate, planId } = item;
   const plan = plansOf(run.program).find(row => row.id === planId);
-  const base = { key, position, originalDate, effectiveDate, planId, title: plan?.title ?? '', rows: [] };
+  const base = { key, position, originalDate, effectiveDate, planId, title: plan?.title ?? '', rows: [],
+    makeup: Boolean(run.missed[key] && !item.absent) };
   const waiting = reason => ({ ...base, state: 'waiting', reason });
   const frozen = run.frozen[key];
   if (frozen) {
@@ -101,6 +111,15 @@ export function schedule(run, now) {
     if (!item.skipped && !run.completedKeys.includes(item.key)) previous = true;
     return entry;
   });
+}
+
+// These lessons have no opportunity. Keep them out of the release pipeline
+// and native work lists until a date or step is available.
+export function unallocatedLessons(run, entries) {
+  const allocated = new Set([...run.completedPlans, ...entries.map(item => item.planId)]);
+  return plansOf(run.program)
+    .filter(plan => (!run.term.planId || run.term.planId === plan.id) && !allocated.has(plan.id))
+    .map(({ id, title }) => ({ planId: id, title }));
 }
 
 export function entryFor(run, key, now) {
@@ -139,9 +158,9 @@ export function adjust(run, { key, slotId, input }, actorId, now) {
   const entry = entryFor(run, key, now);
   const plan = plansOf(run.program).find(value => value.id === entry.planId);
   const row = entry.rows.find(value => value.slotId === slotId);
-  invariant(entry.state === 'launched' && prerequisites(run, plan) && row?.selection === null
-    && ['request', 'hold'].includes(row.reason), 'Only an unresolved choice can be filled.');
-  const activity = plan.activities.find(value => value.slotId === slotId);
+  const activity = plan?.activities.find(value => value.slotId === slotId);
+  invariant(entry.state === 'launched' && prerequisites(run, plan) && unresolved(row, activity),
+    'Only an unresolved choice can be filled.');
   check(Number.isInteger(input) && choices(activity)[input], 'Choose a published item');
   const config = structuredClone(choices(activity)[input]);
   return { ...run, adjustments: [...run.adjustments, { key, slotId, input, config, actorId, at: now }] };
@@ -174,11 +193,14 @@ export function editRun(run, { key, scope, edit }, now) {
       exceptions.set(target.key, { ...exceptions.get(target.key), key: target.key, move: addDays(target.effectiveDate, delta) });
     }
   } else {
-    if (run.missed[key] && !item.absent) {
-      // Preparing an unresolved make-up may supply a missing choice, but
-      // never replace the original requirement with the current cursor.
+    if (run.missed[key]) {
       invariant(edit.move === original.move && !edit.absent && !edit.skipped, 'Keep the original make-up date.');
-    } else if (!edit.absent) delete next.missed[key];
+      if (item.absent) {
+        // Restore is a distinct operation. It cannot also change a choice.
+        invariant(JSON.stringify(edit.cells ?? []) === JSON.stringify(original.cells ?? []), 'Restore the missed lesson first.');
+        delete next.missed[key];
+      }
+    }
     exceptions.set(key, edit);
   }
   next.term.exceptions = [...exceptions.values()];
@@ -198,8 +220,11 @@ export function editRun(run, { key, scope, edit }, now) {
     const plan = plansOf(run.program).find(value => value.id === item.planId);
     for (const row of next.missed[key].rows) {
       const choice = edit.cells?.find(value => value.slotId === row.slotId);
-      if (choice?.kind !== 'once') continue;
+      const prior = original.cells?.find(value => value.slotId === row.slotId);
+      if (choice?.kind === prior?.kind && choice?.input === prior?.input) continue;
       const activity = plan.activities.find(value => value.slotId === row.slotId);
+      invariant(choice?.kind === 'once' && unresolved(row, activity) && prerequisites(run, plan),
+        'Only an unresolved make-up choice can be filled.');
       row.selection = choice.input;
       row.config = structuredClone(choices(activity)[choice.input]);
       row.reason = 'once';
@@ -240,7 +265,9 @@ export function validateRun(run) {
     rows.forEach((row, index) => {
       const activity = plan.activities[index];
       check(row.slotId === activity.slotId && row.cursorKey === planId + ':' + activity.slotId
-        && typeof row.stepKey === 'string' && Number.isSafeInteger(row.cursorRevision)
+        && Number.isSafeInteger(row.cursorRevision) && row.cursorRevision >= 0
+        && row.cursorRevision <= (run.cursors[row.cursorKey]?.revision ?? 0)
+        && row.stepKey === stepFor(row.cursorKey, activity, key, row.cursorRevision)
         && (row.selection === null ? row.config === null : Number.isInteger(row.selection)
           && !!row.config && JSON.stringify(row.config) === JSON.stringify(choices(activity)[row.selection])));
     });
@@ -264,7 +291,8 @@ export function validateRun(run) {
     const snapshot = run.frozen[key];
     const row = snapshot?.rows.find(value => value.slotId === slotId);
     const activity = plans.get(snapshot?.planId)?.activities.find(value => value.slotId === slotId);
-    check(row?.selection === null && !adjusted.has(key + ':' + slotId) && actorId && Number.isFinite(at)
+    check(unresolved(row, activity) && !snapshot.exception?.cells?.some(cell => cell.slotId === slotId && cell.kind === 'omit')
+      && !adjusted.has(key + ':' + slotId) && actorId && Number.isFinite(at) && at >= snapshot.launchedAt
       && Number.isInteger(input) && config && JSON.stringify(config) === JSON.stringify(choices(activity)[input]));
     adjusted.add(key + ':' + slotId);
   }

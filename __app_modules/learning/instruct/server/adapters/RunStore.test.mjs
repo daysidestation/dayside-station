@@ -57,3 +57,24 @@ it('validates a later frozen lesson against prerequisites in its full program', 
   await store.compareAndSwap('alpha', 1, next);
   expect((await store.read('alpha')).frozen['alpha:step:2'].plan.prerequisites).toEqual(['art']);
 });
+
+it.each(['wrong step', 'negative revision', 'future revision', 'wrong attendance key', 'omitted adjustment'])(
+  'rejects %s on strict read and writes nothing', async invalid => {
+    const run = initial();
+    const key = 'alpha:step:1';
+    if (invalid === 'wrong attendance key') run.program.activities[0].progression = 'attendance';
+    run.program.activities.push({ slotId: 'paint', provider: 'instruct.prompt', config: { instructions: 'Paint' },
+      selection: 'pick', fallback: 'omit' });
+    const saved = { ...freeze(run, key, 'adult', 1), revision: 2 };
+    const row = saved.frozen[key].rows[0];
+    if (invalid === 'wrong step') row.stepKey = 'art:other:0';
+    if (invalid === 'negative revision') Object.assign(row, { stepKey: 'art:warmup:-1', cursorRevision: -1 });
+    if (invalid === 'future revision') Object.assign(row, { stepKey: 'art:warmup:1', cursorRevision: 1 });
+    if (invalid === 'wrong attendance key') row.stepKey = 'art:warmup:alpha:step:2';
+    if (invalid === 'omitted adjustment') saved.adjustments.push({ key, slotId: 'paint', input: 0,
+      config: run.program.activities[1].config, actorId: 'adult', at: 2 });
+    const { store, io } = fixture(JSON.stringify([saved]));
+    await expect(store.read('alpha')).rejects.toMatchObject({ name: 'InfrastructureError' });
+    await expect(store.compareAndSwap('alpha', 2, { ...saved, revision: 3 })).rejects.toMatchObject({ name: 'InfrastructureError' });
+    expect(io.writeFileAtomic).not.toHaveBeenCalled();
+  });

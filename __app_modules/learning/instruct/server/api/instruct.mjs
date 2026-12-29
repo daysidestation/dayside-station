@@ -74,8 +74,8 @@ function projectLibrary({ programs, materials }) {
   };
 }
 
-function projectAssignment({ key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, rows, assignmentId }) {
-  return { key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, assignmentId,
+function projectAssignment({ key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, rows, assignmentId, makeup }) {
+  return { key, runId, revision, effectiveDate, originalDate, position, planId, title, state, reason, assignmentId, makeup,
     rows: rows.map(({ slotId, selection, reason, stepKey, config }) => ({
       slotId, selection, reason, stepKey, config: config && projectConfig(config),
     })) };
@@ -84,7 +84,7 @@ function projectAssignment({ key, runId, revision, effectiveDate, originalDate, 
 function projectRuns({ learners, runs }) {
   return {
     learners: learners.map(({ id, name }) => ({ id, name: name || id })),
-    runs: runs.map(({ runId, revision, participantId, program, term, entries }) => {
+    runs: runs.map(({ runId, revision, participantId, program, term, entries, unallocated }) => {
       const { kind, timezone, rollover, dates, meeting_day } = term.calendar;
       return {
         runId, revision, participantId, title: program.title, ref: { id: program.id, revision: program.revision },
@@ -94,6 +94,7 @@ function projectRuns({ learners, runs }) {
             key, move, absent, skipped, cells: cells?.map(({ planId, slotId, kind, input }) => ({ planId, slotId, kind, input })),
           })) },
         entries: entries.map(projectAssignment),
+        unallocated: unallocated.map(({ planId, title }) => ({ planId, title })),
       };
     }),
   };

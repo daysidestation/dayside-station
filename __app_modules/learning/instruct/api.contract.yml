@@ -942,7 +942,7 @@ operations:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [runId, participantId, revision, ref, title, term, entries]
+                    required: [runId, participantId, revision, ref, title, term, entries, unallocated]
                     properties:
                       runId: {type: string}
                       participantId: {type: string}
@@ -950,6 +950,15 @@ operations:
                       ref: *ref
                       title: {type: string}
                       term: *term
+                      unallocated:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [planId, title]
+                          properties:
+                            planId: {type: string}
+                            title: {type: string}
                       entries:
                         type: array
                         items: &entry
@@ -959,6 +968,7 @@ operations:
                           properties:
                             key: {type: string}
                             assignmentId: {type: string}
+                            makeup: {type: boolean}
                             runId: {type: string}
                             revision: {type: integer}
                             effectiveDate: {type: [string, 'null'], format: date}
