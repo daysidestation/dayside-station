@@ -1,6 +1,8 @@
 [Unit]
 Description=Check ANT receiver ownership for the running Dayside sensor bridge
 After=dayside-sensor-bridge.service
+# The collector also starts this when a stick is plugged in. A limit would stop the timer.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

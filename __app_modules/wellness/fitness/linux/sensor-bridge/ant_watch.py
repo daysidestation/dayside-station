@@ -283,8 +283,9 @@ def coordinate(state, sample, hardware):
     state['attach_at'] = attempts
     state.pop('attach_since', None)
     # A bridge that has just started is still opening its own receivers.
-    settled = state.get('bridge') == pid
-    state['bridge'] = pid
+    if state.get('bridge', [None])[0] != pid:
+        state['bridge'] = [pid, now]
+    settled = now - state['bridge'][1] >= 10
     # A failed enumeration is not a candidate for a bridge restart. Report
     # the hub's actual power capability separately from the USB error.
     shared = []

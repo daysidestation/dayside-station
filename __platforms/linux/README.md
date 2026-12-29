@@ -144,9 +144,11 @@ reports topology only. A release without a collector omits the capability.
 
 Use `required` for the expected count and `minimumUsable` for the threshold
 below which that role is unavailable. Label physical hub chains and ports before
-commissioning. An ANT+ receiver works in any port and needs no rebuild after it
-is moved: `hub` and `port` are optional for it, and only decide which row a stick
-fills when two would fit. Rebuild after moving any other device that has a `port`. For automatic ANT+ attachment
+commissioning. A device with a `usbId` or `serial` works in any port and needs no
+rebuild after it is moved. `hub` and `port` are optional for it. They are needed
+only to tell two identical devices apart, or for a slot that names nothing else.
+For ANT+ any supported stick fills a row. Give a stick its `usbId` and a `label`,
+and the label stays with that stick: a spare shows as “ANT+ receiver”. For automatic ANT+ attachment
 declare `actions: [attach]` and `cooldownSeconds` of 300 or longer. Adding
 `rescan` also allows a request through the paired station, subject to a separate
 backend role grant. Leave public stations with Check again only. It

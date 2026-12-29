@@ -439,7 +439,16 @@ class Packaged(unittest.TestCase):
     def test_a_bridge_that_just_started_opens_its_own_sticks(self):
         self.tick(1000)
         self.assertFalse(self.tick(1010, ('3-9.3', '0fcf:1009', NODE), pid=11))
+        self.assertFalse(self.tick(1012, ('3-9.3', '0fcf:1009', NODE), pid=11)) # woken early
         self.assertTrue(self.tick(1020, ('3-9.3', '0fcf:1009', NODE), pid=11))
+
+    def test_a_new_stick_is_attached_on_the_first_look(self):
+        for now in (1000, 1010, 1020):
+            self.tick(now)
+        self.assertTrue(self.tick(1021, ('3-9.3', '0fcf:1009', NODE)))
+
+    def test_early_wakes_never_stop_the_timer(self):
+        self.assertIn('StartLimitIntervalSec=0', (MODULE/'dayside-ant-watch.service').read_text())
 
     def test_check_again_retries_a_failed_attach(self):
         stick = ('3-9.3', '0fcf:1009', NODE)

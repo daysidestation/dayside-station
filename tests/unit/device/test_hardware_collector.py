@@ -103,7 +103,8 @@ class Hardware(unittest.TestCase):
         self.build['roles'][0]['kind'] = 'serial'
         self.devices['3-9.1'].update(kinds={'serial'}, nodes={'serial': []})
         self.slots[1]['serial'] = 'private'
-        self.assertIn('now 3-9.1', self.read()['slots'][1]['location'])
+        moved = self.read()['slots'][1]
+        self.assertEqual((moved['location'], moved['presence']), ('TV stand · port 1', 'present'))
         self.devices['3-9.2'] = device('3-9.2', B, {'serial'})
         self.assertEqual(self.read()['slots'][1]['presence'], 'present')
         self.devices['1-9'] = device('1-9')
@@ -121,6 +122,56 @@ class Hardware(unittest.TestCase):
             self.devices[stick['id']] = stick
         self.observation['bridge'] = ({A, B}, None)
         self.feed['receivers'] = [dict(node=n, scanning=True) for n in (A, B)]
+
+    def test_a_known_device_works_in_any_port(self):
+        adapter = dict(id='tv-control', hub='hub', port=4, usbId='067b:23a3')
+        self.build['roles'] = [role('serial', adapter), role('video-input', dict(id='cam', hub='hub', port=3))]
+        self.devices['3-9.3'] = dict(device('3-9.3', B, {'serial'}), usbId='067b:23a3')
+        self.feed['lastReplyAt'], self.feed['serialDevice'] = hw.iso(NOW), '/dev/ttyUSB0'
+        self.devices['3-9.3']['nodes'] = {'serial': ['/dev/ttyUSB0']}
+        good = self.read()
+        row = good['slots'][0]
+        self.assertEqual((row['location'], row['presence'], row['reason']), ('TV stand · port 3', 'present', None))
+        self.assertEqual(good['slots'][1]['reason'], 'unexpected_occupant') # a slot that names only a port keeps it
+        self.devices.pop('3-9.3')
+        row = self.read(good, NOW + 1)['slots'][0]
+        self.assertEqual((row['location'], row['reason']), ('TV stand · port 3', 'disconnected'))
+
+    def test_twins_without_a_serial_still_need_their_ports(self):
+        self.build['roles'] = [role('serial', *[dict(id=k, hub='hub', port=i, usbId='067b:23a3') for i, k in ((1, 'a'), (2, 'b'))])]
+        self.devices.pop('3-9.1')
+        self.devices['3-9.2'] = dict(device('3-9.2', B, {'serial'}), usbId='067b:23a3')
+        self.assertEqual([r['presence'] for r in self.read()['slots']], ['missing', 'present'])
+        self.devices['3-9.3'] = dict(self.devices.pop('3-9.2'), id='3-9.3')
+        self.assertEqual([r['presence'] for r in self.read()['slots']], ['missing', 'missing'])
+
+    def test_a_name_stays_with_its_own_stick(self):
+        slots = [dict(id='ant-usb2', label='CooSpo receiver', usbId='0fcf:1008'),
+                 dict(id='ant-usbm', label='Garmin receiver', usbId='0fcf:1009')]
+        self.swap(a=2, b=1)
+        self.build['roles'] = [role(hw.ANT, *slots)]
+        good = self.read()
+        self.assertEqual([(r['label'], r['location'], r['reason']) for r in good['slots']],
+                         [('CooSpo receiver', 'TV stand · port 2', None), ('Garmin receiver', 'TV stand · port 1', None)])
+        # The Garmin leaves and a spare CooSpo takes its place.
+        self.devices['3-9.1']['usbId'] = '0fcf:1008'
+        spare = self.read(good, NOW + 1)
+        self.assertEqual(spare['roles'][0]['state'], 'ready')
+        self.assertEqual(sorted(r['label'] for r in spare['slots']), ['ANT+ receiver', 'CooSpo receiver'])
+        self.devices.pop('3-9.1'), self.devices.pop('3-9.2')
+        gone = self.read(spare, NOW + 2)['slots'][1]
+        self.assertEqual((gone['label'], gone['location'], gone['lastGoodAt']), ('Garmin receiver', 'TV stand · port 1', hw.iso(NOW)))
+
+    def test_only_a_newly_idle_stick_wakes_the_watcher(self):
+        self.observation['bridge'] = (set(), None)
+        self.assertEqual(hw.idle_sticks(self.observation), {A})
+        self.observation['bridge'] = ({A}, None)
+        self.assertEqual(hw.idle_sticks(self.observation), set())
+        self.observation['bridge'] = (None, 'service_inactive')
+        self.assertEqual(hw.idle_sticks(self.observation), set())
+        with patch.object(hw, 'command') as run:
+            hw.wake_watcher()
+        self.assertEqual(run.call_args[0][0][1:], ['start', '--no-block', 'dayside-ant-watch.service'])
 
     def test_receivers_work_in_any_port(self):
         for ports in (dict(a=1, b=2), dict(a=2, b=1), dict(a=3, b=4), dict(a=4, b=1)):
@@ -172,10 +223,11 @@ class Hardware(unittest.TestCase):
         self.assertEqual(hw.port_errors(lines + '\nusb 3-9.2.3: New USB device found\nusb 3-4: USB disconnect'), {})
 
     def test_check_is_passed_to_the_watcher(self):
-        with TemporaryDirectory() as root, patch.object(hw, 'RUN', Path(root)):
+        with TemporaryDirectory() as root, patch.object(hw, 'RUN', Path(root)), patch.object(hw, 'wake_watcher') as wake:
             self.assertEqual(hw.handoff(dict(check=True), self.build, {}, self.observation, NOW)['state'], 'pending')
             self.assertEqual(hw.load(Path(root) / 'check.json'), dict(at=NOW))
             self.assertEqual(hw.handoff(dict(check=True, node=A), self.build, {}, self.observation, NOW)['state'], 'deferred')
+            wake.assert_called_once_with()
 
     def test_attach_result_and_cooldown_follow_the_stick(self):
         self.swap(a=2, b=1)
