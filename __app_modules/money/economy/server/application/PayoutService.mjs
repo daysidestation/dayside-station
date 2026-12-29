@@ -238,7 +238,7 @@ export class PayoutService {
     const key = `${learnerId}|${line.ref}`;
     try {
       if (!this.#contestResults) throw new Error('no contest results store');
-      const stored = await this.#contestResults.decide({ week, ruleId: line.ruleId, contest: line.contest ?? null, winners: line.winners });
+      const stored = await this.#contestResults.decide({ week, ruleId: line.ruleId, contest: line.contest ?? null, winners: line.winners, ...(line.gemLimit ? { gemLimit: line.gemLimit } : {}) });
       if (stored.ruleId !== line.ruleId) {
         this.#logUnderAnotherRule(learnerId, line, week, stored.ruleId);
         return false;

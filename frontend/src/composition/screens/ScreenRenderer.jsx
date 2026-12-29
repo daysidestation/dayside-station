@@ -615,7 +615,7 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
                   (touch / remote / numpad; undeclared = no input), and whether
                   its Player levels loudness (`audio.leveling`, default off). */}
               <ScreenPlayback input={input} config={config}>
-              <ScreenOverlayProvider inputType={input?.type}>
+              <ScreenOverlayProvider widgetHost={widgetHost} inputType={input?.type}>
                 <SessionSourceProvider source={sessionSource}>
                 <PipManager config={config.pip}>
                   <ScreenAutoplay routes={config.routes} layout={config.layout} />

@@ -440,23 +440,61 @@ are reusable by any surface; writes live with each surface's own gate (the two
 PUTs above pass the School teacher gate on `actorId`). The teacher console
 edits rules in the **Coins** tab (`CoinsPanel`) and section (`CoinsRosterPanel`).
 
+### Gem competitions
+
+Open **Admin → Economy → Gems** (`/admin/economy/gems`) to select the next
+week’s competitions. **Use defaults** enables the registered sources. Save
+to write the numbered household revision in `data/household/economy/earn-rules.yml`.
+The editor ends the prior rule on Sunday and starts its replacement on Monday.
+Turning a Gem off retains its Silver prize. Check scheduled conflicts and
+per-learner overrides in **Settings → Earning**.
+
+The optional **Weekly Gem limit per learner** applies independently to each
+learner. It starts unlimited. A positive whole number schedules a cap for
+the Monday shown. Removing it schedules `null`. The `gemLimits` list preserves
+past dates and their `maxPerUser` settings. Recorded wins count first, then
+contests ready to settle in rule order. Each joint holder uses one slot.
+A lead alone uses none. The next eligible positive score can win, including
+a tie. With no eligible score the Gem stays unclaimed. The results store
+checks the limit again before recording a new winner.
+
+The version-controlled list is `__app_modules/money/economy/portable/gemRegistry.mjs`.
+Fitness supplies rings, improvement, cycle racing, Skyline Glider, Skyline
+Invaders and Reflex Ball. Piano supplies Chess, Checkers, Connect Four, 2048
+and the three medallion counts. To add a source, first connect its saved weekly
+scores to the activity provider and register its activity in the earnings
+ruleset. Then add its default rule and the measure shown in Admin.
+The one-time migration helper `cli/awards-cutover.mjs` builds the initial
+dated rules from a legacy ruleset and refuses to overwrite existing award weeks.
+
 ### Gem Board
 
-One view of every learner against every gem, for one week: one table, rows
-under section headings, a column per learner. Design:
-`ops:docs/superpowers/specs/2026-11-04-achievement-gems-design.md`.
+The Rewards board uses a shared weekly read. Fitness shows the competition winners
+together on one card, with a learner selector for personal progress. School opens
+a prepared snapshot of the selected child without standings or sibling names.
+See [School rewards](../school/agenda-and-completion.md#the-status-board-card).
 
-School preloads this response into page memory for its individual rewards modal, filtering to
-the selected learner's cells and own progress. Its resting board shows identical
-icon-only treasure chests, with no family Gem Board door, sibling standings, or
-automatic reward-total announcements. The shared board on other surfaces is
-unchanged. See [School rewards](../school/agenda-and-completion.md#the-status-board-card).
+| Reward | Source and counting rule |
+|---|---|
+| Silver | Earned in the selected week, before spending |
+| Gold | Current bank balance, including fractions, even when viewing a past week |
+| Gems | One whole gem per decided contest. A joint win appears for each winner under one contest ID. A lead is provisional. |
+| Pearls | Individual weekly standards, including fractional amounts. Progress is separate from the amount earned. |
+| Medallions | Bronze, silver and gold sheet music certifications dated within the study week |
+| Trophies | Dated milestone evidence with a distinct activity and achievement key, subject to the rule's cap |
+
+Medallions and trophies are records of achievement. They have no ledger delta or
+spending value. A milestone rule that pays a pearl counts toward that personal
+goal instead of a second trophy. In weeks before `awardsFrom`, the board marks
+legacy pricing and shows the number of goals met without issuing pearls.
+The board never rewrites a historical payout.
 
 **Response** (`GET /api/v1/earnings/gems`):
 
 | Field | Holds |
 |---|---|
 | `mode` | the catalog mode; `off` → an empty board |
+| `rewards` | The active board's `gems` contest list, `personal` summaries by learner ID, and `legacy` pricing flag. Older clients can still read the category grid. |
 | `week` | the school week's Monday |
 | `windows` | the week's windows, as the preview gives them (`windows.school.{from, to}`) |
 | `today` | the current study day |

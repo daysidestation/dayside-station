@@ -6,9 +6,18 @@
  * board pane, never the keypad) instead of the whole screen.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import GemIcon from '@/lib/icons/GemIcon.jsx';
+import RewardIcon from '../RewardIcon.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 import './GemCeremony.scss';
+
+function caption(award) {
+  if (award.goalOnly) return 'Goal complete!';
+  if (award.type === 'medallions') return 'Medallion earned!';
+  if (award.type === 'trophies') return 'New trophy!';
+  if (award.type === 'pearls') return award.count === 1 ? 'Pearl earned!' : `+${award.count} pearls`;
+  if (award.holders?.length > 1) return 'Shared win!';
+  return KIND_TEXT[award.kind] ?? '';
+}
 
 const MAX_CARDS = 4;
 
@@ -62,17 +71,17 @@ export default function GemCeremony({ awards = [], surface, contained = false, o
       <div className="gem-ceremony__cards">
         {shown.map((a) => (
           <div key={`${a.learnerId}:${a.categoryId}:${a.ruleId ?? ''}`} className={`gem-ceremony__card is-${a.kind}`}>
-            <Face id={a.learnerId} name={a.name} />
-            <GemIcon className="gem-ceremony__gem" color={a.color} size="5.5rem" label={`${a.label} gem`} />
+            <div>{a.holders?.length > 1 ? a.holders.map(id => <Face key={id} id={id} name={id} />) : <Face id={a.learnerId} name={a.name} />}</div>
+            <RewardIcon type={a.type ?? 'gems'} metal={a.metal} className="gem-ceremony__gem" color={a.color} size="5.5rem" label={`${a.label} ${a.type?.slice(0,-1) ?? "gem"}`} />
             <span className="gem-ceremony__name">{a.name}</span>
             <span className="gem-ceremony__label">{a.label}</span>
             <span className="gem-ceremony__kind">
-              {KIND_TEXT[a.kind] ?? ''}{a.count > 1 ? ` ×${a.count}` : ''}
+              {caption(a)}{a.count > 1 ? ` ×${a.count}` : ''}
             </span>
           </div>
         ))}
       </div>
-      {awards.length > MAX_CARDS && <div className="gem-ceremony__more">+{awards.length - MAX_CARDS} more on the gem board</div>}
+      {awards.length > MAX_CARDS && <div className="gem-ceremony__more">+{awards.length - MAX_CARDS} more on the rewards board</div>}
     </div>
   );
 }

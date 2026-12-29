@@ -21,6 +21,15 @@ describe('YamlContestResultsStore', () => {
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+  it('checks the weekly cap under the write lock and permits idempotent retries', async () => {
+    const first = { week: WEEK, ruleId: 'a', contest: 'race', winners: ['a', 'b'], gemLimit: 1 };
+    const second = { ...first, ruleId: 'b', contest: 'chess', winners: ['b'] };
+    const results = await Promise.allSettled([store.decide(first), store.decide(second)]);
+    expect(results.map(r => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(await store.decide(first)).toEqual(results[0].value);
+    expect((await store.decide({ ...second, winners: ['c'] })).winners).toEqual(['c']);
+  });
+
   it('a week with no file reads as an empty map, and reading writes nothing', async () => {
     expect(await store.week(WEEK)).toEqual({});
     expect(fs.readdirSync(root)).toEqual([]);

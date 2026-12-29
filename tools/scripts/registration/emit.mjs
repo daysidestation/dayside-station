@@ -35,23 +35,19 @@ function namedImport(imports, entry, prefix = 'Icon') {
 
 function directory(webApps, stations) {
   const imports = [];
-  const rows = webApps.map(({id, label, home, description, order, icon}) =>
+  const rows = apps => apps.map(({id, label, home, description, order, icon}) =>
     '  { ...' + JSON.stringify({id, label, href: home, description, order}) +
       ', icon: ' + namedImport(imports, icon) + ' },');
-  // Station directory order is independent of the installed router's order.
-  const stationRows = stations
-    .sort((a, b) => (a.stationOrder ?? Infinity) - (b.stationOrder ?? Infinity))
-    .map(({id, label, home, description, icon}) =>
-      '  { ...' + JSON.stringify({id, label, href: home, description}) +
-        ', icon: ' + namedImport(imports, icon) + ' },');
+  const webRows = rows(webApps);
+  const stationRows = rows(stations.map(({order, ...app}) => app));
   const metadata = webApps.map(({entry, icon, ...app}) => ({
     ...app, icon: browserEntry(icon), entry: browserEntry(entry),
   }));
   return [data({webApps: metadata}), "import { matchRoutes } from 'react-router-dom';", ...imports,
-    'const destinations = [', ...rows, '];',
+    'const destinations = [', ...webRows, '];',
+    'export const stationRows = [', ...stationRows, '];',
     "export const station = destinations.find(app => app.href === '/');",
     'export const launcherRows = destinations.filter(app => app !== station);',
-    'export const stationRows = [', ...stationRows, '];',
     'const routes = webApps.flatMap(app => app.routes.map(({path}) => ({path, app})));',
     'export const matchWebApp = path => matchRoutes(routes, path)?.[0].route.app;', ''].join('\n');
 }
@@ -74,13 +70,12 @@ function loaders(experiences) {
 function launchEntries(launches) {
   const imports = [], rows = [];
   const order = app => app.launch.browserOrder ?? app.launch.order;
-  for (const {label, kind, icon, launch} of [...launches].sort((a, b) => order(a) - order(b))) {
+  for (const {kind, label, icon, launch} of [...launches].sort((a, b) => order(a) - order(b))) {
     const participant = launch.participant && namedImport(imports, launch.participant, 'Participant');
     const contract = participant ? ', participantLaunch: { consumer: ' + participant +
       '.consumer, outputSchema: ' + participant + '.outputSchema }' : '';
-    // Station icons identify browser destinations, not embedded AppContainer entries.
-    const launchIcon = kind === 'station' ? null : icon;
-    const value = '{ label: ' + JSON.stringify(label) + ', icon: ' + namedImport(imports, launchIcon) +
+    // The station icon belongs to the standalone directory, not the embedded launch.
+    const value = '{ label: ' + JSON.stringify(label) + ', icon: ' + namedImport(imports, kind === 'station' ? null : icon) +
       ', param: ' + JSON.stringify(launch.param) + ', component: ' + loader(launch.entry) + contract + ' }';
     for (const key of [launch.key, ...(launch.aliases ?? [])])
       rows.push('  ' + JSON.stringify(key) + ': ' + value + ',');
@@ -155,15 +150,15 @@ export function emit({experiences, features}, operations) {
     };
   }
 
-  const stationPreviews = Object.fromEntries(launches.filter(app => app.launch.stationPreview)
-    .map(({launch}) => [launch.key, launch.stationPreview]));
+  const stations = experiences.filter(app => app.kind === 'station' && app.home)
+    .sort((a, b) => (a.stationOrder ?? Infinity) - (b.stationOrder ?? Infinity));
   const files = new Map([
     [browser + '/loaders.mjs', loaders(experiences)],
     [browser + '/widgetGroups.mjs', widgetGroups],
     [browser + '/widgets.mjs', widgetEntries(experiences)],
     [browser + '/launches.mjs', launchEntries(launches)],
-    [portable + '/catalog.mjs', data({launchDefinitions, stationTypes, stationPreviews, capabilities})],
-    [browser + '/directory.mjs', directory(webApps, experiences.filter(app => app.kind === 'station'))],
+    [portable + '/catalog.mjs', data({launchDefinitions, stationTypes, capabilities})],
+    [browser + '/directory.mjs', directory(webApps, stations)],
     [backend + '/features.mjs', data({FEATURES: features})],
   ]);
   const fitness = fitnessEntries(experiences);

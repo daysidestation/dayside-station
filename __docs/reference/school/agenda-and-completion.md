@@ -317,15 +317,11 @@ owned by the surface, not browser-persisted reward balances.
 and locks a personal snapshot: background refreshes can update memory without
 changing its numbers, categories or size. A later opening sees newer memory.
 The header features the selected child's existing profile avatar, reusing the
-same portrait URL as the day board. Empty gem slots and labels are omitted:
-only earned/held stones and visible partial-progress rings are included.
-The overview uses the shared Gem Board's `GemGlyph`: large whole stones,
-circumferential day segments and compact category labels. Silver, gold and
-weekly fitness rings sit above the fitted glyph grid; all visible gems, close
-and **Bank log** fit in one view without scrolling. It displays only the
-selected child's rewards, with no standings or sibling navigation. The ring
-count comes from the active `fitness.weekly-rings` gate; its threshold of one
-is not shown as a quota.
+same portrait URL as the day board. The six totals are silver earned, current gold, contest wins,
+personal pearls, sheet music medallions and milestone trophies. The goals show
+progress and the medallions are grouped by metal. The view scrolls on small panels.
+School keeps only the selected learner's results. It omits other winners' names,
+standings and sibling navigation. Fitness rings appear separately as activity.
 
 Close, Escape, backdrop, 45 seconds idle or leaving the resting view dismisses
 the panel and returns focus to its chest. Escape is consumed before app/screen

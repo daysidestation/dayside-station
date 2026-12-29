@@ -16,6 +16,7 @@
  * Reusable by any surface — teacher console, fitness, admin — through
  * `preview` (one learner) and `roster` (everyone, one standings read).
  */
+import { weeklyMedallions } from '../domain/earnings/rewards.mjs';
 import { evaluateEarnings, isAwardWeek, withSubjectDone } from "../domain/earnings/index.mjs";
 import { quantize } from "../domain/coins.mjs";
 import { weekWindowFor } from "../../../../learning/school/server/study-calendar.mjs";
@@ -314,7 +315,7 @@ export class EarningsPreviewService {
         rings: Array.isArray(ctx.standings) ? 'ok' : 'unavailable',
       },
       // The week's work, as School reported it — the view draws it beside the prices.
-      work: { days: school.days, sectionDays: school.sectionDays, week: school.week, units: school.units, debriefs: school.debriefs, rings },
+      work: { days: school.days, sectionDays: school.sectionDays, week: school.week, units: school.units, debriefs: school.debriefs, rings, medallions: weeklyMedallions(ctx.achievements?.contests, learner.id) },
     };
   }
 }

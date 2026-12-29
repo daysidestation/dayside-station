@@ -309,9 +309,9 @@ vi.mock('../../../../shared/registration/generated/catalog.mjs', async importOri
   const catalog = await importOriginal();
   const capabilities = { ...catalog.capabilities };
   for (const key of ['aware', 'ordinary', 'probe', 'child', 'old', 'next', 'third']) {
-    capabilities[key] = { launch: { key, modes: ['standalone', 'agenda', 'remote'], requires: [], optional: [] } };
+    capabilities[key] = { launch: { key, modes: ['standalone', 'agenda', 'remote'], requires: [], optional: key === 'child' ? ['input'] : [] } };
   }
-  capabilities.parent = { launch: { key: 'parent', modes: ['agenda'], requires: ['navigation','demo'], optional: [] } };
+  capabilities.parent = { launch: { key: 'parent', modes: ['agenda'], requires: ['navigation','demo'], optional: ['input'] } };
   return { ...catalog, capabilities };
 });
 
@@ -320,4 +320,141 @@ it('does not load an entry without a generated declaration', async () => {
   const run = await renderEntry({open:'undeclared', onDecision});
   expect(onDecision).toHaveBeenCalledWith('invalid');
   expect(run.load).not.toHaveBeenCalled();
+});
+
+it('gives active input and the nested result only to the authorized caller', async () => {
+  const {getActionBus}=await import('../../../../__capabilities/screen-host/browser/input.mjs');
+  const bus=getActionBus();
+  const parent=vi.fn(()=>true), child=vi.fn(()=>false), result=vi.fn();
+  function Frame({params}) {
+    const {input,navigation,lifecycle}=usePresentation();
+    const nested=!!params?.nested;
+    React.useEffect(()=>input.capture(['select'],nested?child:parent),[input,nested]);
+    return nested ? <button onClick={()=>lifecycle.close(42)}>done</button>
+      : <button onClick={()=>navigation.launch({id:'child',mode:'agenda',params:{nested:true}},result)}>start</button>;
+  }
+  const entry={component:async()=>({default:Frame})};
+  vi.spyOn(registry,'getApp').mockReturnValue(entry);
+  const view=render(<AppContainer open="parent" bindings={{demo:{}}}/>);
+  fireEvent.click(await screen.findByText('start'));
+  const done=await screen.findByText('done');
+  expect(bus.emit('select',{},vi.fn())).toBe(false);
+  expect(parent).not.toHaveBeenCalled();
+  expect(child).toHaveBeenCalledOnce();
+  fireEvent.click(done);
+  await vi.waitFor(()=>expect(result).toHaveBeenCalledExactlyOnceWith(42));
+  bus.emit('select');
+  expect(parent).toHaveBeenCalledOnce();
+  expect(child).toHaveBeenCalledOnce();
+  view.unmount();
+  expect(bus.captureCount('select')).toBe(0);
+});
+
+it('holds a real browser traversal on the standalone page through veto and retry',async()=>{
+  const {StandaloneApp}=await import('./AppContainer.jsx');
+  const save=Promise.withResolvers();
+  const guard=vi.fn().mockReturnValueOnce(save.promise).mockResolvedValue({allow:true});
+  function Recording(){
+    const {lifecycle}=usePresentation();
+    React.useEffect(()=>lifecycle.guard(guard),[lifecycle]);
+    return <span>recording</span>;
+  }
+  vi.spyOn(registry,'getApp').mockReturnValue({component:async()=>({default:Recording})});
+  history.pushState({idx:1},'', '/before');
+  history.pushState({idx:2},'', '/app/probe');
+  const navigate=vi.fn(delta=>history.go(delta));
+  render(<React.StrictMode><StandaloneApp open="probe" navigate={navigate}/></React.StrictMode>);
+  await screen.findByText('recording');
+  history.back();
+  await vi.waitFor(()=>expect(guard).toHaveBeenCalledOnce());
+  expect(location.pathname).toBe('/app/probe');
+  expect(screen.getByText('recording')).toBeTruthy();
+  await act(async()=>save.resolve({allow:false}));
+  expect(navigate).not.toHaveBeenCalled();
+  history.back();
+  await vi.waitFor(()=>expect(location.pathname).toBe('/before'));
+  expect(navigate).toHaveBeenCalledOnce();
+});
+
+it('suspends the supplied station input stream and drops results after caller revocation',async()=>{
+  const received=vi.fn(), result=vi.fn(), exit=vi.fn();
+  const listeners=new Set();
+  const input={subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
+  const bindings={input,demo:{}};
+  function Caller(){
+    const {navigation,input:scoped}=usePresentation();
+    React.useEffect(()=>scoped.subscribe(received),[scoped]);
+    return <button onClick={()=>navigation.launch({id:'child',mode:'agenda',params:{}},result)}>open child</button>;
+  }
+  function Child(){
+    const {lifecycle}=usePresentation();
+    return <button onClick={()=>lifecycle.close('done')}>finish child</button>;
+  }
+  let granted=true;
+  vi.spyOn(rooms,'useRoomApp').mockImplementation(id=>id!=='parent' || granted);
+  const entries={parent:{component:async()=>({default:Caller})},child:{component:async()=>({default:Child})}};
+  vi.spyOn(registry,'getApp').mockImplementation(id=>entries[id]);
+  const tree=()=> <AppContainer open="parent" bindings={bindings} clear={exit}/>;
+  const view=render(tree());
+  const caller=await screen.findByText('open child');
+  listeners.forEach(send=>send('before'));
+  fireEvent.click(caller);
+  const finish=await screen.findByText('finish child');
+  listeners.forEach(send=>send('hidden'));
+  expect(received).toHaveBeenCalledExactlyOnceWith('before');
+  granted=false;
+  await act(async()=>view.rerender(tree()));
+  expect(listeners.size).toBe(0);
+  await act(async()=>fireEvent.click(finish));
+  expect(result).not.toHaveBeenCalled();
+  expect(exit).toHaveBeenCalledOnce();
+});
+
+it('offers standalone remote Back to nested UI before guarding one dismissal',async()=>{
+  const {StandaloneApp}=await import('./AppContainer.jsx');
+  const {deliverPress,ActionBus}=await import('../../../../__capabilities/screen-host/browser/input.mjs');
+  const bus=new ActionBus();
+  const save=Promise.withResolvers(), guard=vi.fn(()=>save.promise), navigate=vi.fn();
+  const nested=vi.fn(event=>event.preventDefault());
+  function Recording(){
+    const {lifecycle}=usePresentation();
+    React.useEffect(()=>lifecycle.guard(guard),[lifecycle]);
+    React.useEffect(()=>{
+      document.addEventListener('keydown',nested,{once:true});
+      return ()=>document.removeEventListener('keydown',nested);
+    },[]);
+    return <span>waiting for Back</span>;
+  }
+  vi.spyOn(registry,'getApp').mockReturnValue({component:async()=>({default:Recording})});
+  history.pushState({},'', '/app/probe');
+  render(<StandaloneApp open="probe" navigate={navigate}/>);
+  await screen.findByText('waiting for Back');
+  const press=()=>act(async()=>{deliverPress(bus,{action:'escape'},{__remoteSynthetic:true});});
+  await press();
+  expect(nested).toHaveBeenCalledOnce();
+  expect(guard).not.toHaveBeenCalled();
+  await press();
+  await press();
+  expect(guard).toHaveBeenCalledOnce();
+  expect(navigate).not.toHaveBeenCalled();
+  await act(async()=>save.resolve({allow:true}));
+  expect(navigate).toHaveBeenCalledOnce();
+});
+
+it('remembers a direct link home destination across a reload of the Back entry',async()=>{
+  const {StandaloneApp}=await import('./AppContainer.jsx');
+  const navigate=vi.fn();
+  const entry={component:async()=>({default:({clear})=><button onClick={()=>clear()}>leave app</button>})};
+  vi.spyOn(registry,'getApp').mockReturnValue(entry);
+  history.replaceState({idx:0},'', '/app/probe');
+  const length=vi.spyOn(history,'length','get').mockReturnValue(1);
+  const page=()=>render(<StandaloneApp open="probe" navigate={navigate}/>);
+  const first=page();
+  await screen.findByText('leave app');
+  first.unmount();
+  length.mockReturnValue(2);
+  page();
+  const button=await screen.findByText('leave app');
+  await act(async()=>fireEvent.click(button));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('/');
 });

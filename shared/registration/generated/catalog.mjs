@@ -145,11 +145,6 @@ export const stationTypes = {
   }
 };
 
-export const stationPreviews = {
-  "weekly-review": "Reflect on the past week.",
-  "school": "Start a school session."
-};
-
 export const capabilities = {
   "clock": {
     "feature": null,

@@ -79,7 +79,7 @@ export function MenuStack(props) {
 }
 
 function MenuContents({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0, reloadPendingRoot, hostError = null, pendingListRetryMs = PENDING_LIST_RETRY_MS }) {
-  const { stack, currentContent, depth, push, pop, reset, replace, getSelection, setSelectionAtDepth, registerMenuBackHandler, unregisterMenuBackHandler, notifyNavigationIntent, subscribeNavigationIntent } = useMenuNavigationContext();
+  const { stack, currentContent, registerAppHost, appOwner, depth, push, pop, reset, replace, getSelection, setSelectionAtDepth, registerMenuBackHandler, unregisterMenuBackHandler, notifyNavigationIntent, subscribeNavigationIntent } = useMenuNavigationContext();
   const currentContentRef = React.useRef(currentContent);
   currentContentRef.current = currentContent;
   const [navigationError, setNavigationError] = React.useState(null);
@@ -152,6 +152,7 @@ function MenuContents({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, 
     if (!registerEscapeInterceptor) return;
 
     const interceptor = () => {
+      if (appOwner?.current) { appOwner.current.back(); return true; }
       if (navigationError) { closeNavigationError(); return true; }
       if (pendingNavigation.current) {pendingNavigation.current=false;navigationGeneration.current++;sourceController?.cancel();return true;}
       if (depth > 0) {
@@ -174,7 +175,7 @@ function MenuContents({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, 
 
     registerEscapeInterceptor(interceptor);
     return () => unregisterEscapeInterceptor?.();
-  }, [MENU_TIMEOUT, depth, pop, registerEscapeInterceptor, unregisterEscapeInterceptor, rootMenu, currentContent, returnPolicy, sourceController, navigationError, closeNavigationError]);
+  }, [appOwner, MENU_TIMEOUT, depth, pop, registerEscapeInterceptor, unregisterEscapeInterceptor, rootMenu, currentContent, returnPolicy, sourceController, navigationError, closeNavigationError]);
 
   const pushOrdinaryList = useCallback(selection => {
     const id=selection.list?.contentId || selection.list?.plex;
@@ -313,6 +314,7 @@ function MenuContents({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, 
   React.useLayoutEffect(() => {
     if ((!navigationError && !resolveMenuSource && returnPolicy !== 'return-to-selected') || !registerMenuBackHandler) return;
     const handler = () => {
+      if (appOwner?.current) { appOwner.current.back(); return true; }
       if (navigationError) { closeNavigationError(); return true; }
       if (pendingNavigation.current) {pendingNavigation.current=false;navigationGeneration.current++;sourceController?.cancel();return true;}
       if (returnPolicy !== 'return-to-selected') return false;
@@ -323,7 +325,7 @@ function MenuContents({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, 
     };
     registerMenuBackHandler(handler);
     return () => unregisterMenuBackHandler?.(handler);
-  }, [rootMenu, currentContent, onHostErrorBack, registerMenuBackHandler, unregisterMenuBackHandler, returnPolicy, resolveMenuSource, sourceController, navigationError, closeNavigationError]);
+  }, [appOwner, rootMenu, currentContent, onHostErrorBack, registerMenuBackHandler, unregisterMenuBackHandler, returnPolicy, resolveMenuSource, sourceController, navigationError, closeNavigationError]);
 
   // A fullscreen menu owns dismissal for its Player. An embedded menu pops
   // its own activity, even when a different fullscreen overlay is open.
@@ -505,7 +507,7 @@ function MenuContents({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, 
     case 'app':
       return (
         <Suspense fallback={<LoadingFallback />}>
-          <AppContainer open={props.open} clear={clear} />
+          <AppContainer registerHost={registerAppHost} open={props.open} clear={clear} />
         </Suspense>
       );
 

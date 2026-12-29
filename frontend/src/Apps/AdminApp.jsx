@@ -71,7 +71,7 @@ import SchoolVirtualConsole from "../../../__app_modules/learning/school/browser
 import SchoolReviewQueue from "../../../__app_modules/learning/school/browser/admin-review.mjs";
 import SchoolSessionHistory from "../../../__app_modules/learning/school/browser/admin-history.mjs";
 import SchoolCurriculumPlanner from "../../../__app_modules/learning/school/browser/admin-curriculum.mjs";
-import { EconomyOverview, EconomyKids, EconomyWaiting, EconomyLedger, EconomySettings, EconomyCorrections, EconomyWhy, EconomyRollout } from "../../../__app_modules/money/economy/browser/admin.mjs";
+import { EconomyGems, EconomyOverview, EconomyKids, EconomyWaiting, EconomyLedger, EconomySettings, EconomyCorrections, EconomyWhy, EconomyRollout } from "../../../__app_modules/money/economy/browser/admin.mjs";
 import ComboboxTestPage from '../modules/Admin/TestHarness/ComboboxTestPage.jsx';
 import { Notifications } from '@mantine/notifications';
 import './AdminApp.scss';
@@ -207,6 +207,7 @@ function AdminApp() {
               <Route path="economy/kids/:id" element={<EconomyKids />} />
               <Route path="economy/waiting" element={<EconomyWaiting />} />
               <Route path="economy/ledger" element={<EconomyLedger />} />
+              <Route path="economy/gems" element={<EconomyGems />} />
               <Route path="economy/settings" element={<EconomySettings />} />
               <Route path="economy/settings/:area" element={<EconomySettings />} />
               <Route path="economy/corrections" element={<EconomyCorrections />} />

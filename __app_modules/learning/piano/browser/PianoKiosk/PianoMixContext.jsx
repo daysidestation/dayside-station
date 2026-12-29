@@ -1,5 +1,4 @@
 import { createContext, useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { useAudioChannel } from '../../../../../__capabilities/audio-mix/browser/public.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoMidi } from './PianoMidiContext.jsx';
 import { usePianoKioskConfigOptional } from './PianoConfig.jsx';
@@ -43,8 +42,7 @@ const FALLBACK = {
 };
 const Ctx = createContext(FALLBACK);
 
-export function PianoMixProvider({ children }) {
-  const { gain: effectiveMaster } = useAudioChannel('master');
+export function PianoMixProvider({ children, masterGain: effectiveMaster = 1 }) {
   const { outputConnected, sendControlChange } = usePianoMidi();
   const pianoId = usePianoKioskConfigOptional()?.pianoId || 'default';
   const logger = useMemo(() => getLogger().child({ component: 'piano-mix' }), []);

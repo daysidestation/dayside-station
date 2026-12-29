@@ -7,3 +7,4 @@ export { default as EconomySettings } from './admin/pages/EconomySettings.jsx';
 export { default as EconomyCorrections } from './admin/pages/EconomyCorrections.jsx';
 export { default as EconomyWhy } from './admin/pages/EconomyWhy.jsx';
 export { default as EconomyRollout } from './admin/pages/EconomyRollout.jsx';
+export { default as EconomyGems } from './admin/pages/EconomyGems.jsx';

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { usePresentation } from '../../../../__capabilities/screen-host/browser/runtime.mjs';
+import { usePresentation, useDismissGuard } from '../../../../__capabilities/screen-host/browser/runtime.mjs';
 import { withTimeout } from './hooks/withTimeout.js';
 
 export function recordingGuard({ stop, flush, finalize, removeDraft, signal, onFailure }) {
@@ -35,6 +35,8 @@ export function recordingGuard({ stop, flush, finalize, removeDraft, signal, onF
 
 export function useRecordingExit(recording) {
   const { lifecycle } = usePresentation();
+  const placementGuard = useDismissGuard();
+  const guardExit = lifecycle.guard ?? placementGuard;
   const latest = useRef(recording);
   useLayoutEffect(() => { latest.current = recording; });
 
@@ -47,14 +49,14 @@ export function useRecordingExit(recording) {
       return guard();
     };
   }, [lifecycle.signal]);
-  useLayoutEffect(() => lifecycle.guard?.(check), [lifecycle, check]);
+  useLayoutEffect(() => guardExit?.(check), [guardExit, check]);
 
   return useMemo(() => {
     if (!lifecycle.close) return undefined;
-    if (lifecycle.guard) return () => lifecycle.close();
+    if (guardExit) return () => lifecycle.close();
     // A dismissible placement exposes only close, so save before dismissal.
     let pending;
     return () => pending ??= check().then(() =>
       lifecycle.signal.aborted ? 'stale' : lifecycle.close());
-  }, [lifecycle, check]);
+  }, [guardExit, lifecycle, check]);
 }

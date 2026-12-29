@@ -22,6 +22,8 @@ import { useFitnessScreen } from "../../useFitnessScreen.js";
 import { resolveUserDisplayName } from "../../hooks/fitness/DisplayNameResolver.js";
 import RingIcon from '@/lib/icons/RingIcon.jsx';
 import CoinIcon from '@/lib/icons/CoinIcon.jsx';
+import PearlIcon from '@/lib/icons/PearlIcon.jsx';
+import { rewardNumber } from '@/lib/economy/rewardModel.js';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
 import { AREAS, AREA_COLORS, AREA_WORDS } from '@/lib/economy/GemBoard/AreaIcon.jsx';
 import getLogger from '@/lib/logging/Logger.js';
@@ -148,17 +150,23 @@ export function heldChips(purse) {
  */
 function Rail({ purse, name, onOpen }) {
   const chips = heldChips(purse);
+  const pearls = (purse.pearls ?? []).reduce((total, p) => total + (Number.isFinite(p.held) ? p.held : 0), 0);
   const words = [
     `${name}: ${purse.silver} silver`,
     ...chips.map((g) => `${AREA_WORDS[g.area]}: ${g.held} ${g.held === 1 ? 'gem' : 'gems'} this week`),
+    ...(pearls > 0 ? [`${rewardNumber(pearls)} pearls this week`] : []),
   ].join('. ');
   return (
     // data-pad-default: with no reward badge on screen, the first pad press lands on a rail.
-    <button type="button" className="fitness-momentum__rail" aria-label={`${words}. Open the gem board`} data-pad-default="2" onClick={onOpen}>
+    <button type="button" className="fitness-momentum__rail" aria-label={`${words}. Open weekly rewards`} data-pad-default="2" onClick={onOpen}>
       <span className="fitness-momentum__silver">
         <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" />
         <span className="fitness-momentum__count">{purse.silver}</span>
       </span>
+      {pearls > 0 && <span className="fitness-momentum__chip">
+        <PearlIcon className="fitness-momentum__gem" />
+        <span className="fitness-momentum__count">{rewardNumber(pearls)}</span>
+      </span>}
       {chips.map((g) => (
         <span key={g.area} className="fitness-momentum__chip" data-area={g.area}>
           <GemIcon className="fitness-momentum__gem" color={g.color} solid size="1em" />
@@ -295,7 +303,7 @@ export default function FitnessMomentum() {
           )}
         {economyOn && (
           // The area legend, and the way into the Gem Board.
-          <button type="button" className="fitness-momentum__gems-chip" onClick={() => setBoard({ focus: null })} aria-label="Open the gem board">
+          <button type="button" className="fitness-momentum__gems-chip" onClick={() => setBoard({ focus: null })} aria-label="Open weekly rewards">
             {AREAS.map((a) => (
               <span key={a} className="fitness-momentum__legend" data-area={a}>
                 <GemIcon size="1em" color={AREA_COLORS[a]} solid />{AREA_WORDS[a]}

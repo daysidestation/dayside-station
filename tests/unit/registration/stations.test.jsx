@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import inventory from '../../../shared/registration/generated/inventory.json';
+import { screenLinks } from '../../../frontend/src/Apps/station/screenLinks.js';
 import { stationRows } from '../../../frontend/src/composition/generated/directory.mjs';
 import { expect, it } from 'vitest';
 import { getApp } from '../../../frontend/src/lib/appRegistry.js';
@@ -26,4 +27,9 @@ it('lists only standalone station destinations with browser metadata', () => {
     expect(description).toBeTruthy();
     expect(icon).toBeTruthy();
   }
+});
+
+it('respects both page and screen exclusions in directory order', () => {
+  expect(screenLinks([{pages:['/screen'], screenApps:['school']}]).map(link => link.id))
+    .toEqual(['fitness', 'piano']);
 });

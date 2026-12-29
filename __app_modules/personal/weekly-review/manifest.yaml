@@ -19,7 +19,6 @@ experiences:
         - remote
       requires: []
       optional: []
-      stationPreview: Reflect on the past week.
     widget:
       key: weekly-review
       entry:

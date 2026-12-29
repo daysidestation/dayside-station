@@ -2088,7 +2088,7 @@ const GlobalOverlays = ({ moduleLive = false }) => {
     const id = p?.profileId || p?.id;
     if (id) gemRoster.current.ids.add(String(id));
   }
-  const acceptGem = useCallback((a) => FITNESS_GEM_CATEGORIES.has(a.categoryId) && gemRoster.current.ids.has(String(a.learnerId)), []);
+  const acceptGem = useCallback((a) => FITNESS_GEM_CATEGORIES.has(a.categoryId) && (a.holders ?? [a.learnerId]).some(id => gemRoster.current.ids.has(String(id))), []);
   const gems = useGemCeremony({ surface: 'fitness', events: GEM_EVENTS, learnOnMount: true, accept: acceptGem });
   if (!fitnessCtx) return null;
 

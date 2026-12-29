@@ -44,6 +44,14 @@ export function MenuNavigationProvider({ children, onBackAtRoot, captureBack = t
     return () => intentListeners.current.delete(listener);
   }, []);
 
+  // The app releases ownership only after the root frame exits. A pending
+  // or vetoed close must leave its renderer and the entire stack intact.
+  const appOwner = useRef(null);
+  const registerAppHost = useCallback(host => {
+    appOwner.current = host;
+    return () => { if (appOwner.current === host) appOwner.current = null; };
+  }, []);
+
   // Pop guard: when set, pop() calls this instead of popping.
   // Guard returns true to allow pop, false to block it.
   const popGuardRef = useRef(null);
@@ -79,6 +87,7 @@ export function MenuNavigationProvider({ children, onBackAtRoot, captureBack = t
    * @param {StackItem} content - Content to push
    */
   const push = useCallback((content) => {
+    if (appOwner.current) return false;
     notifyNavigationIntent();
     navLogger().info('nav.push', { type: content.type });
     setStack(prev => [...prev, content]);
@@ -94,6 +103,7 @@ export function MenuNavigationProvider({ children, onBackAtRoot, captureBack = t
    * @returns {boolean} Whether pop was successful (false if at root)
    */
   const pop = useCallback(() => {
+    if (appOwner.current) { appOwner.current.back(); return false; }
     notifyNavigationIntent();
     // If a pop guard is set, let it handle the back action
     if (popGuardRef.current) {
@@ -144,6 +154,15 @@ export function MenuNavigationProvider({ children, onBackAtRoot, captureBack = t
    * Clear entire stack (reset to root)
    */
   const reset = useCallback(() => {
+    if (appOwner.current) {
+      return appOwner.current.leave().then(outcome => {
+        if (outcome === 'closed' && !appOwner.current) {
+          setStack([]);
+          setSelections({ 0: { index: 0, key: null } });
+        }
+        return outcome;
+      });
+    }
     setStack([]);
     setSelections({ 0: { index: 0, key: null } });
   }, []);
@@ -153,6 +172,7 @@ export function MenuNavigationProvider({ children, onBackAtRoot, captureBack = t
    * @param {StackItem} content - New content for current level
    */
   const replace = useCallback((content) => {
+    if (appOwner.current) return false;
     notifyNavigationIntent();
     setStack(prev => {
       if (prev.length === 0) return prev;
@@ -209,6 +229,7 @@ export function MenuNavigationProvider({ children, onBackAtRoot, captureBack = t
     replace,
     setPopGuard,
     clearPopGuard,
+    registerAppHost, appOwner,
     registerBackConsumer,
     unregisterBackConsumer,
     registerMenuBackHandler,

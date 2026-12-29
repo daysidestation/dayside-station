@@ -10,7 +10,7 @@ import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import { isUnder } from '../Features/FeatureOff.jsx';
 import { agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 import {
-  IconMenu2, IconPlayerRecord, IconCalendarEvent,
+  IconDiamond, IconMenu2, IconPlayerRecord, IconCalendarEvent,
   IconRun, IconCoin, IconHeart, IconShoppingCart,
   IconUsers, IconDevices, IconDeviceTv,
   IconPlugConnected, IconClock, IconFileCode,
@@ -66,6 +66,7 @@ export const navSections = [
       { label: 'Kids', icon: IconMoodKid, to: '/admin/economy/kids' },
       { label: 'Waiting', icon: IconHourglass, to: '/admin/economy/waiting' },
       { label: 'Ledger', icon: IconListDetails, to: '/admin/economy/ledger' },
+      { label: 'Gems', icon: IconDiamond, to: '/admin/economy/gems' },
       { label: 'Settings', icon: IconAdjustmentsHorizontal, to: '/admin/economy/settings' },
       { label: 'Corrections', icon: IconArrowBackUp, to: '/admin/economy/corrections' },
       { label: 'Why', icon: IconHelpCircle, to: '/admin/economy/why' },

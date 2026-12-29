@@ -139,37 +139,17 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     return () => { invalidate(); off.forEach(unsubscribe => unsubscribe()); };
   }, []);
   const itemActions = useMemo(() => getScreenItemActions(sessionSource), [sessionSource]);
-  const { showOverlay: show, dismissOverlay: dismiss, hasOverlay, escapeInterceptorRef, fullscreenIdentity, showBackdrop, clearBackdrop, backdrop } = useScreenOverlay();
+  const { showOverlay, dismissOverlay, hasOverlay, escapeInterceptorRef, fullscreenIdentity, showBackdrop, clearBackdrop, backdrop } = useScreenOverlay();
   const fullscreenRef = useRef(fullscreenIdentity);
   fullscreenRef.current = fullscreenIdentity;
   const appHost = useMemo(createAppHost, []);
-  // A player, menu or remote picture can also replace a fullscreen app.
-  // Preserve its guard even for high-priority overlays and stale callbacks.
-  const dismissOverlay = useCallback(mode => {
-    if ((!mode || mode === 'fullscreen') && fullscreenRef.current?.props?.appHost) {
-      return appHost.close();
-    }
-    return dismiss(mode);
-  }, [appHost, dismiss]);
-  const showOverlay = useCallback((Component, props, options) => {
-    const current = fullscreenRef.current;
-    if (!current?.props?.appHost || (options?.mode && options.mode !== 'fullscreen')) {
-      return show(Component, props, options);
-    }
-    return appHost.leave().then(outcome => {
-      if (outcome === 'closed' && (!fullscreenRef.current || fullscreenRef.current === current)) {
-        show(Component, props, options);
-        return 'ready';
-      }
-      return outcome === 'closed' ? 'stale' : outcome;
-    });
-  }, [appHost, show]);
   const openApp = useCallback((open, mode) => {
     if (fullscreenRef.current?.props?.appHost === appHost) return appHost.replace(open, mode);
     return new Promise(onDecision => {
-      show(AppContainer, {open, mode, appHost, onDecision, clear: () => dismiss()}, {priority:'high'});
+      const transition = showOverlay(AppContainer, {open, mode, appHost, onDecision}, {priority:'high'});
+      transition?.then(outcome => { if (outcome !== 'ready') onDecision(outcome); });
     });
-  }, [appHost, show, dismiss]);
+  }, [appHost, showOverlay]);
   const backdropRef = useRef(backdrop); backdropRef.current = backdrop;
 
   const pip = usePip();
@@ -982,8 +962,20 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
   }, [backdrop, removeBackdrop]);
 
   // --- Escape ---
+  const pipRef = useRef(pip);
+  pipRef.current = pip;
+  const offerOverlayBack = useCallback(() => {
+    if (pipRef.current?.hasPip) return false;
+    const entry = fullscreenRef.current;
+    const owner = entry?.props?.appHost ?? (!escapeInterceptorRef?.current && entry?.placement);
+    if (!owner) return false;
+    owner.back();
+    return true;
+  }, [escapeInterceptorRef]);
+
   const handleEscape = useCallback((payload) => {
     if(pendingMenuLookupRef.current){pendingMenuLookupRef.current=false;menuRequestRef.current++;currentMenuRef.current=null;return;}
+    if (offerOverlayBack()) return true;
     // First priority: let any registered interceptor handle escape
     // (e.g., MenuStack pops its navigation stack before the framework acts)
     if (escapeInterceptorRef?.current) {
@@ -1001,10 +993,6 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       return;
     }
 
-    if (fullscreenRef.current?.props?.appHost) {
-      void fullscreenRef.current.props.appHost.close();
-      return true;
-    }
     const shaderActive = shaderRef.current && parseFloat(shaderRef.current.style.opacity) > 0;
 
     // Only the show's own picture is up. Back at the TV or Home takes it down; a phone's game pad,
@@ -1058,15 +1046,26 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     logger().debug('escape.default', { hadShader: false, dismissed: hasOverlay });
     currentMenuRef.current = null;
     dismissOverlay();
-  }, [escapeInterceptorRef, pip, actions.escape, hasOverlay, dismissOverlay, removeBackdrop]);
+  }, [offerOverlayBack, escapeInterceptorRef, pip, actions.escape, hasOverlay, dismissOverlay, removeBackdrop]);
+
+  // A handled Back must not also become deliverPress's fallback keydown
+  // on window. Register before child captures and read the current owner.
+  const escapeHandler = useRef(handleEscape);
+  escapeHandler.current = handleEscape;
+  const ownsBack = Boolean(fullscreenIdentity?.props?.appHost || fullscreenIdentity?.widget || nav?.currentContent?.type === 'app');
+  useLayoutEffect(() => {
+    if (!ownsBack) return;
+    return getActionBus().capture(['escape'], (_, payload) => {
+      escapeHandler.current(payload);
+      return true;
+    });
+  }, [ownsBack]);
 
   // --- Hardware Back (popstate) consumer ---
   // Mirror live overlay/pip state into refs so the consumer (invoked at
   // back-press time) reads fresh values without re-registering each render.
   const hasOverlayRef = useRef(hasOverlay);
   hasOverlayRef.current = hasOverlay;
-  const pipRef = useRef(pip);
-  pipRef.current = pip;
 
   const navDepthRef = useRef(nav?.depth ?? 0);
   navDepthRef.current = nav?.depth ?? 0;
@@ -1080,6 +1079,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       return true;
     }
     if(pendingMenuLookupRef.current){pendingMenuLookupRef.current=false;menuRequestRef.current++;currentMenuRef.current=null;return true;}
+    if (offerOverlayBack()) return true;
     // An overlay that manages its own back navigation (MenuStack popping levels,
     // Piano blocking escapes) registers an escape interceptor — defer to the
     // normal menu pop for those. Otherwise a "dumb" fullscreen scene (e.g. a
@@ -1089,10 +1089,6 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     if (pipRef.current?.hasPip) {
       logger().debug('back.pip-dismiss', {});
       pipRef.current.dismiss();
-      return true;
-    }
-    if (fullscreenRef.current?.props?.appHost) {
-      void fullscreenRef.current.props.appHost.close();
       return true;
     }
     if (hasOverlayRef.current) {
@@ -1106,7 +1102,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       return true;
     }
     return false;
-  }, [dismissOverlay, escapeInterceptorRef, removeBackdrop]);
+  }, [offerOverlayBack, dismissOverlay, escapeInterceptorRef, removeBackdrop]);
 
   // --- Home: Back, level by level, until the screen is at its root view ---
   // Each level is one `escape` delivered exactly as the phone's Back is (deliverPress:
@@ -1186,7 +1182,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       const left = homeProbe();
       if (left.atRoot) return;
       const closed = fullscreenRef.current;
-      if (closed?.props?.appHost) return;
+      if (closed?.props?.appHost || closed?.placement || navRef.current?.appOwner?.current) return;
       if (closed) dismissOverlay();
       if (pipRef.current?.hasPip) pipRef.current.dismiss?.();
       if ((navDepthRef.current ?? 0) > 0) navRef.current?.reset?.();
@@ -1203,7 +1199,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     }).catch((error) => {
       logger().warn('screen.home.failed', { reason, error: error?.message });
       // Home must always land: when the unwind itself fails, reload the page.
-      if (!fullscreenRef.current?.props?.appHost) reloadAsHome('failed', reason);
+      if (!fullscreenRef.current?.props?.appHost && !fullscreenRef.current?.placement && !navRef.current?.appOwner?.current) reloadAsHome('failed', reason);
     }).finally(() => { homeRunningRef.current = false; });
   }, [homeProbe, dismissOverlay, leaveAppAddress, reloadAsHome, removeBackdrop]);
 
@@ -1218,7 +1214,9 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       return;
     }
     logger().info('action.overlay.show', { overlayId });
-    showOverlay(Component, {}, { mode: 'fullscreen' });
+    showOverlay(Component, {}, { mode: 'fullscreen', widget: {
+      name:overlayId, meta:getWidgetRegistry().getMeta(overlayId),
+    } });
   }, [showOverlay, canOpenPiano]);
 
   // `display` with `stay`: the picture becomes what this screen shows whenever nothing is open on it.

@@ -349,13 +349,13 @@ const destinations = [
   { ...{"id":"study","label":"Study","href":"/study","description":"Plan what to learn and track your progress.","order":11}, icon: Icon11 },
   { ...{"id":"station","label":"Station","href":"/"}, icon: Icon12 },
 ];
-export const station = destinations.find(app => app.href === '/');
-export const launcherRows = destinations.filter(app => app !== station);
 export const stationRows = [
   { ...{"id":"screen","label":"Screen","href":"/screen","description":"Open a screen in this browser"}, icon: Icon13 },
   { ...{"id":"fitness","label":"Fitness","href":"/fitness","description":"Start a workout."}, icon: Icon14 },
   { ...{"id":"piano","label":"Piano","href":"/piano","description":"Practice with a MIDI keyboard."}, icon: Icon15 },
   { ...{"id":"school","label":"School","href":"/school","description":"Start a school session."}, icon: Icon16 },
 ];
+export const station = destinations.find(app => app.href === '/');
+export const launcherRows = destinations.filter(app => app !== station);
 const routes = webApps.flatMap(app => app.routes.map(({path}) => ({path, app})));
 export const matchWebApp = path => matchRoutes(routes, path)?.[0].route.app;

@@ -115,3 +115,13 @@ describe('rewards close gesture', () => {
     expect(screen.getByRole('button', { name: 'Log book 1' })).toBeTruthy();
   });
 });
+
+it('opens the six personal reward groups from memory, retaining the bank action', () => {
+  const rewards = { gems: ['race'], pearls: 0.25, goals: [], contests: [], trophies: [], medallions: { bronze: 4, silver: 2, gold: 0 } };
+  render(<RewardsModal learner={learner} snapshot={{ ...snapshot, rewards }} onClose={vi.fn()} onOpenBank={vi.fn()} />);
+  expect(document.querySelectorAll('.reward-collection__totals > div')).toHaveLength(6);
+  expect(screen.getByText('0.25')).toBeTruthy();
+  expect(screen.getByText('1,260 fitness rings this week')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Bank log' })).toBeTruthy();
+  for (const method of Object.values(schoolApi)) expect(method).not.toHaveBeenCalled();
+});
