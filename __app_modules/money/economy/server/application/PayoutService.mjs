@@ -87,6 +87,8 @@ const PAYING_DAY_STATE = { 'school-activity': 'served', 'section-day': 'served',
  */
 export function payoutMeta(line, learnerId = null) {
   const meta = { kind: line.kind ?? null, count: Number.isFinite(line.count) ? line.count : null };
+  // Preserve the activity at payment time, even if a later rule reuses this ID.
+  if (line.match?.activity) meta.activity = line.match.activity;
   const state = PAYING_DAY_STATE[line.kind];
   if (state) {
     meta.days = (line.evidence ?? []).filter((e) => e?.state === state && typeof e.day === 'string').map((e) => e.day).sort();

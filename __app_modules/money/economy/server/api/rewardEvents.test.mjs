@@ -7,6 +7,7 @@ import { expect, it, onTestFinished } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { createEconomyRouter } from './economy.mjs';
+import { payoutMeta } from '../application/PayoutService.mjs';
 import { RewardsBoardService } from '../application/RewardsBoardService.mjs';
 import { createRewardEvents } from '../application/rewardEvents.mjs';
 import { rewardInvalidation, watchRewardsBoardEvidence } from '../composition/earnings.mjs';
@@ -18,14 +19,14 @@ const payment = (id, currency = 'silver', delta = 2) => ({
 });
 function fixture() {
   const state = { mode: 'live', now: Date.parse(at), station: null, actor: 'admin', transactions: [payment('payment-1')],
-    results: {}, learner: { learnerId: 'a', lines: [], certifications: [] } };
+    rules: [], prior: {}, results: {}, learner: { learnerId: 'a', lines: [], certifications: [] } };
   const config = { catalog: () => ({ mode: state.mode }) };
   const economy = { getHistory: id => id === 'a' ? state.transactions : [], peekBalance: () => ({ silver: 0 }) };
-  const rules = { get: () => ({ rules: [] }) };
+  const rules = { get: () => ({ rules: state.rules }) };
   const board = new RewardsBoardService({ economy, config, rules, logger: {}, now: () => state.now,
     preview: { roster: () => ({ windows: { school: { from: week } }, learners: [state.learner, { learnerId: 'b', lines: [] }] }) } });
   const rewardEvents = createRewardEvents({ economy, config, board, clock: () => new Date(state.now),
-    contestResults: { week: day => day === week ? state.results : {} } });
+    contestResults: { week: day => day === week ? state.results : state.prior } });
   const app = express();
   app.use((req, res, next) => {
     req.householdId = 'home';
@@ -150,4 +151,48 @@ it('notifies once when the result is committed even without individual Gem mints
   await api.contestResults.decide(result);
   await api.contestResults.decide(result);
   expect(messages).toEqual([['economy-rewards', { type: 'changed' }]]);
+});
+
+it('silently baselines the first reliable progress and certification observations', async () => {
+  const { state, read } = fixture();
+  const goal = { ruleId: 'days', kind: 'ring-days', priced: { reward: { pearls: 1 } }, status: 'indeterminate' };
+  state.learner.lines.push(goal);
+  delete state.learner.certifications;
+  const initial = (await read(undefined, 'earnings').expect(200)).body;
+  goal.status = 'pending';
+  goal.progress = { have: 3, need: 5 };
+  state.learner.certifications = [{ key: 'earlier', day: week, level: 'silver' }];
+  const baseline = (await read(initial.cursor, 'earnings').expect(200)).body;
+  expect(baseline.events).toEqual([]);
+  goal.progress.have++;
+  state.learner.certifications.push({ key: 'new', day: week, level: 'gold' });
+  const changes = (await read(baseline.cursor, 'earnings').expect(200)).body;
+  expect(changes.events).toHaveLength(2);
+  expect(changes.events).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'pearl.progressed', delta: 1 }),
+    expect.objectContaining({ type: 'medallion.earned', ruleId: 'medallions-gold' }),
+  ]));
+});
+
+it('keeps payments and last week’s contests in the committed area when rules change', async () => {
+  const { state, read } = fixture();
+  state.station = 'panel';
+  state.rules = [{ id: 'reused', kind: 'activity-contest', match: { activity: 'flashcards-score' } }];
+  state.transactions.push({ ...payment('school'), ruleId: 'reused', meta: { kind: 'section-day', earnedWeek: '2026-12-21' } });
+  state.prior.reused = { winners: ['a'], at, contest: 'activity-contest:flashcards-score' };
+  const initial = (await read().expect(200)).body;
+  state.rules = [{ id: 'reused', kind: 'ring-contest' }];
+  state.transactions.push({ ...payment('ambiguous'), ruleId: 'reused', meta: { kind: 'activity-contest' } });
+  state.results.reused = { winners: ['a'], at, contest: 'unknown' };
+  const narrowed = (await read(initial.cursor).expect(200)).body;
+  expect(narrowed.events).toEqual([]);
+  state.transactions.push({ ...payment('piano'), ruleId: 'other', meta: payoutMeta({ kind: 'activity-days', match: { activity: 'piano-practice' } }) },
+    { ...payment('fitness'), ruleId: 'retired', meta: payoutMeta({ kind: 'activity-contest', match: { activity: 'race' } }) });
+  state.prior.retired = { winners: ['a','b'], at, contest: 'activity-contest:race' };
+  const current = (await read(narrowed.cursor).expect(200)).body;
+  expect(current.events).toHaveLength(2);
+  expect(current.events).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'silver.earned', transactionRef: 'fitness' }),
+    expect.objectContaining({ type: 'gem.shared', week: '2026-12-21', subjects: ['a','b'] }),
+  ]));
 });

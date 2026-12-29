@@ -343,7 +343,10 @@ export class EarningsPreviewService {
       work: { days: school.days, sectionDays: school.sectionDays, week: school.week, units: school.units, debriefs: school.debriefs, rings, medallions: weeklyMedallions(ctx.achievements?.contests, learner.id) },
     };
     // Keep the provider's stable certification keys off every preview response.
-    Object.defineProperty(priced, 'certifications', { value: achieved.milestones?.['piano-certifications'] });
+    const activity = 'piano-certifications';
+    if (!ctx.achievements?.unavailable?.includes(activity) && !achieved.unavailable?.includes(activity)) {
+      Object.defineProperty(priced, 'certifications', { value: achieved.milestones?.[activity] });
+    }
     return priced;
   }
 }

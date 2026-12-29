@@ -117,8 +117,8 @@ export class RewardsBoardService {
   async eventEvidence() {
     const mode = this.#config.catalog().mode;
     if (mode !== 'live') return null;
-    const { roster, board, details, ruleset, at } = await this.#read({ week: null, fresh: false, mode });
-    return { week: board.week, learners: roster.learners, details, rules: ruleset.rules, at };
+    const { roster, board, details, at } = await this.#read({ week: null, fresh: false, mode });
+    return { week: board.week, learners: roster.learners, details, at };
   }
 
   // Keep the shared evidence private. Every response is derived anew using

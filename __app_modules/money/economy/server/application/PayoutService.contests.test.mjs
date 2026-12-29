@@ -602,5 +602,5 @@ it('settles the configured certification goal once for mixed tiers and a retry w
   expect(await t.held('kid-a')).toEqual({ silver: 0, gems: 0, pearls: 1 });
   expect((await t.settle('kid-a')).minted).toEqual([]);
   expect(payoutMeta(lineOf(await t.preview.preview({ learnerId: 'kid-a', week: WEEK }), 'pearl-certifications')))
-    .toEqual({ kind: 'activity-variety', count: 1, certifications: 5 });
+    .toEqual({ kind: 'activity-variety', activity: 'piano-certifications', count: 1, certifications: 5 });
 });
