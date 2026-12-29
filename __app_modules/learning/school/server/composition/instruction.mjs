@@ -2,9 +2,9 @@ import { instructionCards, instructionGuided } from '../application/InstructionP
 import { roomEvidence } from '../application/RoomEvidence.mjs';
 import { schoolInstruction } from '../application/SchoolInstruction.mjs';
 
-export function createSchoolInstruction({ householdId, learning, schoolLearningEvidence, schoolReads, schoolService, flashcardStudy }) {
+export function createSchoolInstruction({ householdId, learning, schoolLearningEvidence, awaitEvidence, schoolReads, schoolService, flashcardStudy }) {
   return schoolInstruction({ householdId, schoolReads, schoolService,
-    lessons: learning.lessons, rooms: learning.assignedRooms(roomEvidence(schoolLearningEvidence)),
+    lessons: learning.lessons, rooms: learning.assignedRooms(roomEvidence(schoolLearningEvidence, awaitEvidence)),
     evidence: schoolLearningEvidence,
     cards: flashcardStudy && instructionCards(flashcardStudy),
     guided: schoolReads?.guidedLessonService && instructionGuided(schoolReads.guidedLessonService),

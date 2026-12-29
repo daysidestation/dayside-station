@@ -1,3 +1,4 @@
+import { awaitReceipt } from './ports/IResultReceipts.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { mayAccess } from './access.mjs';
 import { checkId, fields } from '../domain/Program.mjs';
@@ -8,8 +9,8 @@ function denied() {
 }
 
 export class RecordOutcome {
-  constructor({ store, householdId, iam, school, clock, lookupOutcome, manualProviders }) {
-    Object.assign(this, { store, householdId, iam, school, clock, lookupOutcome, manualProviders });
+  constructor({ store, householdId, iam, school, clock, schedule, lookupOutcome, manualProviders }) {
+    Object.assign(this, { store, householdId, iam, school, clock, schedule, lookupOutcome, manualProviders });
   }
 
   async access({ identity, householdId }, write = false) {
@@ -22,6 +23,7 @@ export class RecordOutcome {
   // Only a server-verified native receipt can use participant direction.
   // Manual decisions and review projections always require instructor access.
   async receiptAccess(ctx) {
+    if ((ctx.current && !ctx.current()) || (ctx.permitted && !await ctx.permitted())) denied();
     if (!ctx.assignmentId) return this.access(ctx, true);
     const { identity, householdId, participantId } = ctx;
     const actions = ['instruct.assignments.read', 'instruct.sessions.write', 'instruct.observe.read', 'instruct.direct.write'];
@@ -61,9 +63,12 @@ export class RecordOutcome {
     const { provider, receiptId } = receipt;
     checkId(receiptId);
     if (!this.lookupOutcome || typeof provider !== 'string') denied();
-    const result = await this.lookupOutcome({ provider, receiptId }, ctx);
+    const lookup = this.lookupOutcome({ provider, receiptId }, ctx);
+    const result = this.schedule ? await awaitReceipt(this.schedule, lookup) : await lookup;
     if (!result || result.provider !== provider || result.receiptId !== receiptId) denied();
-    if (ctx.assignmentId && (ctx.assignmentId !== result.key || ctx.participantId !== result.participantId)) denied();
+    if (ctx.assignmentId && ctx.assignmentId !== result.key) denied();
+    if (ctx.participantId && ctx.participantId !== result.participantId) denied();
+    if (ctx.expected && Object.entries(ctx.expected).some(([key, value]) => result[key] !== value)) denied();
     return this.commit(ctx, result.runId, run => verifiedResult(run, result, revision), 5, () => this.receiptAccess(ctx));
   }
 

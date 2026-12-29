@@ -173,7 +173,10 @@ it('checks an enrollment before launch, preserves its selections across cues and
   await send('repeat', 4);
   expect(provider.open).toHaveBeenCalledTimes(2);
   expect(provider.close).toHaveBeenCalledOnce();
-  expect(recordOutcome).toHaveBeenCalledWith({ ...ctx, participantId: 'student' }, { provider: 'instruct.prompt', receiptId: 'native' }, 3);
+  expect(recordOutcome).toHaveBeenCalledWith({
+    ...ctx, participantId: 'student', expected: { key: input.assignmentId, slotId: 'shape', activityRevision: 1 },
+    permitted: expect.any(Function),
+  }, { provider: 'instruct.prompt', receiptId: 'native' }, 3);
   expect(JSON.stringify(await store.read(sessionId))).not.toContain('secret');
 });
 
@@ -181,6 +184,7 @@ it('safely disposes an activity on the renewed deadline even without another com
   const { sessions, provider, ctx, clock, open } = fixture();
   const tasks = [];
   sessions.schedule = (fn, delay) => {
+    if (delay === 10000) return vi.fn();
     expect(delay).toBe(30000);
     tasks.push(fn);
     return vi.fn();

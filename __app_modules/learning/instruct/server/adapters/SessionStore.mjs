@@ -19,11 +19,15 @@ function validate(row) {
     ids.add(event.id);
     ({ state, cursor } = transition({ plan: row.plan, state, cursor }, event.action));
   }
+  if (row.pending !== null) {
+    checkId(row.pending?.id);
+    if (row.pending.key !== row.sessionId + ':' + row.pending.id || ids.has(row.pending.id)
+      || !row.pending.actorId || !row.pending.fingerprint || !transition(row, row.pending.action)) throw new Error('Invalid pending command');
+  }
   if (!row.ownerId || !row.householdId || !row.participantId || !Object.hasOwn(modes, row.mode)
       || row.revision !== ids.size + 1 || row.state !== state || canonical(row.cursor) !== canonical(cursor)
       || !Array.isArray(row.attempts) || !Array.isArray(row.evidence) || !Array.isArray(row.runs)
-      || row.runs.length !== row.plan.activities.length || row.runs.some((run, i) => run.slotId !== row.plan.activities[i].slotId)
-      || (row.pending !== null && (!row.pending?.key || !row.pending.id || !transition(row, row.pending.action)))) {
+      || row.runs.length !== row.plan.activities.length || row.runs.some((run, i) => run.slotId !== row.plan.activities[i].slotId)) {
     throw new Error('Invalid session');
   }
 }

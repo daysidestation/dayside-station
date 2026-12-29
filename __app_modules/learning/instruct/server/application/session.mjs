@@ -1,3 +1,5 @@
+import { ReconcileSession } from './usecases/ReconcileSession.mjs';
+import { awaitReceipt } from './ports/IResultReceipts.mjs';
 import { ResumeAssignment } from './usecases/ResumeAssignment.mjs';
 import { cueView, presentClip, currentPresentation, releaseClip } from './presentation.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
@@ -27,6 +29,8 @@ function source(session, ctx) {
 }
 
 export class Sessions {
+  recovery = new ReconcileSession(this, source);
+  writing = new Set();
   handoffs = new ResumeAssignment(this);
   leases = new Map();
   observers = new Set();
@@ -272,7 +276,7 @@ export class Sessions {
     if (!observer) refuse();
     if (generation !== undefined) {
       if (!current(ctx) || !holds(this.leases.get(sessionId)?.lease, ctx, generation, this.clock())) return denied;
-      await this.recover(ctx, sessionId, generation);
+      await this.reconcileSession(ctx, sessionId, generation);
     }
     await this.deliver(observer, await this.store.read(sessionId));
     return accepted;
@@ -381,8 +385,15 @@ export class Sessions {
     owner.cancel();
     owner.offer?.cancel();
     delete owner.offer;
-    if (owner.handle) this.close(owner.handle);
+    this.retireHandle(owner);
     if (notify) void this.store.read(id).then(value => this.publish(value)).catch(() => this.snapshotFailed(id));
+  }
+
+  retireHandle(owner) {
+    if (!owner?.handle) return;
+    const opened = owner.handle;
+    owner.handle = null;
+    void this.close(opened);
   }
 
   async close({ provider, handle, dispose }) {
@@ -437,11 +448,16 @@ export class Sessions {
     if (busy || session.pending) {
       // Never block a takeover on the old direction. Check its receipt
       // after dispatch settles, even when the acknowledgement was lost.
-      const recovery = this.recover(ctx, id, lease.generation);
-      if (busy) void recovery.catch(() => this.snapshotFailed(id));
+      const recovery = this.reconcileSession(ctx, id, lease.generation);
+      if (busy) void recovery.catch(() => {
+        if (this.leases.get(id)?.lease.generation === lease.generation) this.snapshotFailed(id);
+      });
       else await recovery;
     }
-    await this.publish(await this.store.read(id));
+    const latest = await this.store.read(id);
+    await this.publish(latest);
+    if (latest.state === 'completed') return accepted;
+    if (!current(ctx) || !holds(this.leases.get(id)?.lease, ctx, lease.generation, this.clock())) return denied;
     return { ...accepted, generation: lease.generation };
   }
 
@@ -584,10 +600,26 @@ export class Sessions {
       return denied;
     }
     const live = this.leases.get(sessionId);
-    const receipt = await provider.dispatch(live.handle.handle, {
-      action, input: command.input, ...(clip && { resource: clip.resource }), idempotencyKey: pending.key, expectedRevision: run.providerRevision, cursor: session.cursor,
-      leaving: transition(session, action).cursor.activity !== index || action === 'finish', current: valid, authorized: allowed,
-    });
+    const opened = live.handle;
+    const activeHandle = () => valid() && live.handle === opened;
+    this.writing.add(pending.key);
+    const dispatch = async () => {
+      try {
+        return await provider.dispatch(opened.handle, {
+          action, input: command.input, ...(clip && { resource: clip.resource }), idempotencyKey: pending.key,
+          expectedRevision: run.providerRevision, cursor: session.cursor, current: activeHandle, authorized: allowed,
+          leaving: transition(session, action).cursor.activity !== index || action === 'finish',
+        });
+      } finally { this.writing.delete(pending.key); }
+    };
+    let receipt;
+    try {
+      receipt = await awaitReceipt(this.schedule, dispatch());
+    } catch (error) {
+      this.retireHandle(live);
+      throw error;
+    }
+    if (!ctx.observationOnly && !valid()) return denied;
     if (receipt?.status === 'conflict' || receipt?.status === 'denied') {
       await this.store.save(session, staged);
       await this.publish(session);
@@ -601,26 +633,11 @@ export class Sessions {
     if (active?.lease.generation === generation) active.lease = { ...active.lease, sequence };
     // Guest guidance only drives local prompts. It has no external receipt
     // requiring reconciliation, so a lost lease must cancel even a staged tap.
-    return this.commit(ctx, staged, receipt, ctx.observationOnly ? async () => await allowed() && valid() : undefined);
+    return this.commit(ctx, staged, receipt, async () => await allowed() && valid());
   }
 
-  recover(ctx, id, generation) {
-    return this.inOrder(id, async () => {
-      const session = await this.store.read(id);
-      const valid = () => current(ctx) && holds(this.leases.get(id)?.lease, ctx, generation, this.clock());
-      if (!session?.pending || !await this.authorize(ctx, session, true) || !valid()) return;
-      const activity = session.plan.activities[session.cursor.activity];
-      const provider = this.providers.get(activity.provider);
-      const receipt = provider?.reconcile
-        ? await provider.reconcile(session.pending.key, ...source(session, ctx), valid)
-        : await provider?.lookup?.(session.pending.key);
-      if (!receipt || !await this.authorize(ctx, session, true) || !valid()) return;
-      if (receipt.cancelled) {
-        const restored = { ...session, pending: null };
-        await this.store.save(restored, session);
-        await this.publish(restored);
-      } else if (!receipt.status || receipt.status === 'accepted') await this.commit(ctx, session, receipt);
-    });
+  async reconcileSession(ctx, id, generation = this.leases.get(id)?.lease.generation) {
+    return this.recovery.execute(ctx, id, generation);
   }
 
   async commit(ctx, staged, receipt = {}, permitted) {
@@ -636,11 +653,14 @@ export class Sessions {
     }
     if (staged.assignmentId && receipt.receiptId) {
       const reference = { provider: activity.provider, receiptId: receipt.receiptId };
-      await this.recordOutcome({ ...ctx, participantId: staged.participantId }, reference, staged.launchRevision);
-      next.evidence.push(reference);
+      const expected = { key: staged.assignmentId, slotId: run.slotId, stepKey: run.stepKey,
+        activityRevision: plan.revision, attemptId: receipt.attemptId };
+      await this.recordOutcome({ ...ctx, participantId: staged.participantId, expected, permitted }, reference, staged.launchRevision);
+      if (!next.evidence.some(row => row.provider === reference.provider && row.receiptId === reference.receiptId)) next.evidence.push(reference);
     }
     next.decisions.push({ ...pending, revision });
     if (await this.store.save(next, staged, permitted) === false) {
+      if (!ctx.observationOnly) return denied;
       const restored = { ...staged, pending: null };
       await this.store.save(restored, staged);
       await this.publish(restored);
@@ -663,7 +683,7 @@ export class Sessions {
     } else if (next.cursor.activity !== cursor.activity) {
       const owner = this.leases.get(sessionId);
       if (owner?.target?.slot === activity.slotId) this.presentation.release(owner.target, { leave: false });
-      if (owner?.handle) { this.close(owner.handle); owner.handle = null; }
+      this.retireHandle(owner);
     }
     await this.publish(next);
     return { ...accepted, revision };

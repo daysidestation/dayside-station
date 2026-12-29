@@ -28,6 +28,7 @@ import { ReadToday } from './application/usecases/ReadToday.mjs';
 import { ReadPerson } from './application/usecases/ReadPerson.mjs';
 import { instructRouter } from './api/instruct.mjs';
 
+export { awaitReceipt } from './application/ports/IResultReceipts.mjs';
 export { authorize } from './application/access.mjs';
 
 export function createInstruct({
@@ -50,7 +51,7 @@ export function createInstruct({
   const installed = new Map([['instruct.prompt', manualActivity], ...activities]
     .map(([name, provider]) => [name, activityProvider(provider)]));
   const enrollment = new Enrollment({ ...deps, activities: installed, providers, newId, programs: library, store });
-  const reviews = new RecordOutcome({ ...deps, store, lookupOutcome, manualProviders: new Set(['instruct.prompt']) });
+  const reviews = new RecordOutcome({ ...deps, store, schedule, lookupOutcome, manualProviders: new Set(['instruct.prompt']) });
   const recordOutcome = reviews.recordOutcome.bind(reviews);
   const sessionStore = new SessionStore({ path: sessionPath });
   const relationships = new RelationshipStore({ path: relationshipPath });

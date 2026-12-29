@@ -138,6 +138,7 @@ function Prepare({ api, assignment, learner, deny }) {
 }
 
 function Room({ api, sessionId, assignmentId }) {
+  const [attempt, reconnect] = useState(0);
   const [previewing, setPreviewing] = useState(false);
   const [voice, setVoice] = useState(false);
   const [overlayHost, setOverlayHost] = useState(null);
@@ -148,25 +149,28 @@ function Room({ api, sessionId, assignmentId }) {
   const [error, setError] = useState('');
   const send = useRef(null);
   useLayoutEffect(() => {
-    let ended = false, socket, retry, heartbeat;
+    let ended = false, socket, retry, heartbeat, failures = 0;
     function connect() {
       const ws = socket = api.lessonSocket();
-      let generation, sequence = 0, latest, waiting = 0, stopping = false, lastFrame = Date.now();
+      let generation, sequence = 0, latest, waiting = 0, sentAt, stopping = false, lastFrame = Date.now();
       const write = input => {
         if (ended || ws !== socket || ws.readyState !== 1) return;
         ws.send(JSON.stringify({ ...input, sessionId }));
       };
       ws.onopen = () => write({ type: 'observe', assignmentId });
-      ws.onclose = event => {
+      const disconnected = code => {
         if (ended || socket !== ws) return;
+        socket = null;
         clearInterval(heartbeat);
         send.current = null;
         setBusy(false);
         setSnapshot(null);
-        if (event.code === 1008) return setStatus('Lesson access denied or expired.');
+        if (code === 1008) return setStatus('Lesson access denied or expired.');
+        if (failures >= 3) return setStatus('Lesson connection lost.');
         setStatus('Reconnecting');
-        retry = setTimeout(connect, 1200);
+        retry = setTimeout(connect, 1200 * 2 ** failures++);
       };
+      ws.onclose = event => disconnected(event.code);
       ws.onmessage = event => {
         if (ended || socket !== ws || ws.readyState !== 1) return;
         const frame = JSON.parse(event.data);
@@ -174,6 +178,7 @@ function Room({ api, sessionId, assignmentId }) {
         if (frame.type === 'snapshot') {
           if (frame.sessionId !== sessionId || frame.revision < latest?.revision) return;
           if (frame.control !== 'mine') generation = null;
+          failures = 0;
           latest = frame;
           setSnapshot(frame);
           setStatus('Connected');
@@ -194,7 +199,14 @@ function Room({ api, sessionId, assignmentId }) {
         if (frame.generation) { generation = frame.generation; sequence = 0; }
       };
       heartbeat = setInterval(() => {
-        if (Date.now() - lastFrame >= 25000) return ws.close();
+        // Renewals may still succeed when a command reply was lost. Retire
+        // the endpoint locally even if the socket never finishes closing.
+        const now = Date.now();
+        if (now - lastFrame >= 25000 || (waiting && now - sentAt >= 25000)) {
+          disconnected();
+          ws.close();
+          return;
+        }
         if (generation) write({ type: 'renew', generation });
         else if (latest) write({ type: 'refresh' });
       }, 10000);
@@ -205,6 +217,7 @@ function Room({ api, sessionId, assignmentId }) {
         const acquiring = requestsDirection(action);
         const contributing = action === 'contribute';
         if (!acquiring && !generation && !contributing && action !== 'redeem') return;
+        if (!waiting) sentAt = Date.now();
         ++waiting;
         stopping = stop;
         setBusy(true);
@@ -223,10 +236,14 @@ function Room({ api, sessionId, assignmentId }) {
       ended = true;
       clearTimeout(retry);
       clearInterval(heartbeat);
-      socket.close();
+      socket?.close();
       send.current = null;
     };
-  }, [api, sessionId, assignmentId]);
+  }, [api, sessionId, assignmentId, attempt]);
+  if (!snapshot && status === 'Lesson connection lost.') return <div>
+    <p role="alert">{status}</p>
+    <Button onClick={() => { setStatus('Connecting'); reconnect(value => value + 1); }}>Reconnect</Button>
+  </div>;
   if (!snapshot) return status.endsWith('.') ? <p role="alert">{status}</p> : <LoadingState label="Lesson" text={status + '…'} />;
   const { title, participantId, mode, state, instructions, cue, next, control, local, canDirect, pending } = snapshot;
   const provider = api.activities?.get(snapshot.provider);

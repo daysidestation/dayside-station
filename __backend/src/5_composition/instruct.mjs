@@ -3,7 +3,8 @@ import { runWithContentAccess } from '#system/runtime/contentAccess.mjs';
 import { createFitnessInstruction } from '../../../__app_modules/wellness/fitness/server/composition/instruction.mjs';
 import { createPianoInstruction } from '../../../__app_modules/learning/piano/server/composition/instruction.mjs';
 import { createSchoolInstruction } from '../../../__app_modules/learning/school/server/composition/instruction.mjs';
-import { createInstruct as compose } from '../../../__app_modules/learning/instruct/server/composition.mjs';
+import { scheduleTimeout } from '#system/scheduling/timeout.mjs';
+import { createInstruct as compose, awaitReceipt } from '../../../__app_modules/learning/instruct/server/composition.mjs';
 import { studyDayForInstant } from '../../../__app_modules/learning/school/server/domain-study-day.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { expandContractManifest } from './access/contractManifest.mjs';
@@ -30,6 +31,7 @@ export function createInstruct({ timezone, displayName, clock = Date.now, scoped
       scopedAuth.catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, permission.authority));
     }
   }
+  const schedule = deps.schedule ?? scheduleTimeout;
   const activities = new Map(deps.activities);
   const piano = createPianoInstruction(deps);
   const activityValidators = new Map(deps.activityValidators);
@@ -46,7 +48,7 @@ export function createInstruct({ timezone, displayName, clock = Date.now, scoped
   }
   let schoolReads = deps.schoolReads;
   if (deps.learning && deps.schoolLearningEvidence) {
-    const school = createSchoolInstruction(deps);
+    const school = createSchoolInstruction({ ...deps, awaitEvidence: operation => awaitReceipt(schedule, operation) });
     activities.set('school.lesson', school);
     schoolReads = { ...schoolReads, materials: school.materials };
   }
@@ -58,13 +60,10 @@ export function createInstruct({ timezone, displayName, clock = Date.now, scoped
     ...deps, activities, activityValidators, presentation, scores: piano.scores, schoolReads,
     lookupOutcome: (reference, ctx) => {
       const provider = activities.get(reference.provider);
-      return provider?.lookupOutcome ? provider.lookupOutcome(reference, ctx) : deps.lookupOutcome?.(reference, ctx);
+      // A registered activity is the sole authority for its receipts.
+      return provider ? provider.lookupOutcome?.(reference, ctx) : deps.lookupOutcome?.(reference, ctx);
     },
-    schedule: deps.schedule ?? ((task, delay) => {
-      const timer = setTimeout(task, delay);
-      timer.unref();
-      return () => clearTimeout(timer);
-    }),
+    schedule,
     newId: deps.newId ?? (() => crypto.randomUUID()), clock, studyDay: now => studyDayForInstant(now, { timezone }),
     iam: scopedAuth && {
       accessService: scopedAuth.accessService,

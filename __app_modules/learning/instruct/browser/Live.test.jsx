@@ -1,0 +1,83 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { expect, it, vi } from 'vitest';
+import { Live } from './Live.jsx';
+
+function fixture() {
+  const sockets = [];
+  const provider = { open: vi.fn(() => ({})), close: vi.fn(), Lesson: () => <p>Private exercise</p> };
+  const api = {
+    activities: new Map([['piano.exercise', provider]]),
+    lessonSocket() {
+      const socket = { readyState: 1, frames: [],
+        close() { this.readyState = 3; },
+        send(message) { this.frames.push(JSON.parse(message)); },
+        receive(frame) { act(() => this.onmessage({ data: JSON.stringify(frame) })); },
+        disconnect(code) { act(() => this.onclose({ code })); },
+      };
+      sockets.push(socket);
+      return socket;
+    },
+  };
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={['/instruct?view=live&lesson=session']}><Live api={api} /></MemoryRouter>);
+  sockets[0].onopen();
+  return { sockets, provider };
+}
+
+const snapshot = { type: 'snapshot', sessionId: 'session', title: 'Class', state: 'active', revision: 3,
+  participantId: 'sam', mode: 'supervised', name: 'Sam', provider: 'piano.exercise', slotId: 'scale',
+  activity: {}, started: true, canDirect: true, control: 'available' };
+const click = label => fireEvent.click(screen.getByRole('button', { name: label }));
+const advance = ms => act(() => vi.advanceTimersByTime(ms));
+
+it('drops an unanswered command despite renewals and waits for fresh direction without replay', ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const { sockets, provider } = fixture();
+  const [first] = sockets;
+  first.receive(snapshot);
+  click('Take control');
+  first.receive({ ...snapshot, control: 'mine' });
+  first.receive({ type: 'acquire', status: 'accepted', generation: 'old' });
+  click('Hold');
+  expect(first.frames.at(-1)).toMatchObject({ type: 'direct', generation: 'old', action: 'hold' });
+  for (let i = 0; i < 2; ++i) {
+    advance(10000);
+    first.receive({ type: 'renew', status: 'accepted' });
+  }
+  advance(10000);
+  expect(provider.close).toHaveBeenCalledOnce();
+  expect(screen.queryByText('Private exercise')).toBeNull();
+  advance(1200);
+  const second = sockets[1];
+  second.onopen();
+  expect(second.frames).toEqual([{ type: 'observe', sessionId: 'session' }]);
+  second.receive({ ...snapshot, revision: 4, state: 'paused' });
+  first.receive({ ...snapshot, revision: 5, control: 'mine' });
+  expect(screen.queryByText('Resume')).toBeNull();
+  click('Take control');
+  second.receive({ ...snapshot, revision: 4, state: 'paused', control: 'mine' });
+  second.receive({ type: 'acquire', status: 'accepted', generation: 'new' });
+  click('Resume');
+  expect(second.frames.filter(f => f.type === 'direct')).toEqual([
+    expect.objectContaining({ action: 'resume', revision: 4, sequence: 1, generation: 'new' }),
+  ]);
+});
+
+it('bounds failed reconnects, allows a manual retry and stops on expired access', ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const { sockets } = fixture();
+  for (let n = 0; n < 4; ++n) {
+    sockets.at(-1).disconnect(1011);
+    advance(8000);
+  }
+  expect(sockets).toHaveLength(4);
+  click('Reconnect');
+  expect(sockets).toHaveLength(5);
+  sockets.at(-1).disconnect(1008);
+  advance(60000);
+  expect(sockets).toHaveLength(5);
+  expect(screen.getByRole('alert').textContent).toMatch(/expired/);
+  expect(screen.queryByText('Reconnect')).toBeNull();
+});

@@ -208,6 +208,35 @@ it('recovers a committed close after a lost evidence acknowledgement with one du
   expect(evidence.listEvidence({ learnerIds: ['sam'] })).toMatchObject([{ measures: { correct: 0 } }]);
 });
 
+it('releases the room after a stalled School evidence reply and checks the original receipt before retry', async ({ onTestFinished }) => {
+  const timers = new Set();
+  const schedule = (fn, ms) => {
+    if (ms === 10000) timers.add(fn);
+    return () => timers.delete(fn);
+  };
+  const { launch, sessions, evidence, frame, connect } = await fixture(onTestFinished, { schedule });
+  const { sessionId, send, act } = await launch('lesson:earth');
+  await send('start');
+  await act({ type: 'next' });
+  await act({ type: 'open' });
+  await act({ type: 'vote', choice: 1 });
+  const append = evidence.appendEvidence.bind(evidence);
+  const write = vi.spyOn(evidence, 'appendEvidence').mockImplementationOnce(row => {
+    append(row);
+    return new Promise(() => {});
+  });
+  const closing = act({ type: 'close' });
+  await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+  for (const expire of timers) expire();
+  await expect(closing).rejects.toMatchObject({ code: 'receipt_timeout' });
+  sessions.disconnect('phone');
+  const resumed = await connect(sessionId);
+  expect(frame.mock.lastCall[0]).toMatchObject({ pending: false, activity: { poll: { status: 'closed' } } });
+  await resumed.send('finish');
+  expect(write).toHaveBeenCalledOnce();
+  expect(evidence.listEvidence({ learnerIds: ['sam'] })).toHaveLength(1);
+});
+
 it('does not accept a graded flag from a family publication as an adopted School mapping', async ({ onTestFinished }) => {
   const { launch, evidence, stored } = await fixture(onTestFinished, { schoolReads: { materials: () => [] } });
   const { send, act } = await launch('lesson:earth');

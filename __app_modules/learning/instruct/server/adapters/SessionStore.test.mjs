@@ -35,6 +35,9 @@ it.each([
   ['unreadable', Object.assign(new Error(), { code: 'EACCES' })],
   ['malformed', '['],
   ['corrupt', '[{}]'],
+  ['foreign receipt key', JSON.stringify([{ ...lesson, pending: {
+    key: 'other:tap', id: 'tap', actorId: 'adult', action: 'start', fingerprint: 'sample',
+  } }])],
   ['unearned completion', JSON.stringify([{ ...lesson, state: 'completed' }])],
   ['unearned cursor', JSON.stringify([{ ...lesson, cursor: { activity: 0, cue: 1 } }])],
 ])('leaves %s session records untouched', async (_, raw) => {
