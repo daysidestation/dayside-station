@@ -81,9 +81,45 @@ it('shows an external assignment without asserting local source availability and
   };
   render(<MantineProvider><RoleAssignments data={externalData} onPreview={onPreview} onDraftChange={() => {}} /></MantineProvider>);
   expect(screen.getByText('account · Stranger (external)')).toBeTruthy();
+  expect(screen.getByText('This account belongs to another household. It cannot use this role here.')).toBeTruthy();
   expect(screen.queryByText('Unavailable source')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Preview revoke' }));
   expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'external.teacher' });
+});
+
+it.each([[undefined, 1], [true, 0], [false, 0]])('tells an account nobody can place from a local one (available: %s)', (available, notes) => {
+  const onPreview = vi.fn();
+  const row = { ...assignment, id: 'some.teacher', subject: { kind: 'account', id: 'some-account' }, ...(available === undefined ? {} : { available }) };
+  render(<MantineProvider><RoleAssignments data={{ ...data, assignments: [row], derivedAssignments: [] }}
+    onPreview={onPreview} onDraftChange={() => {}} /></MantineProvider>);
+  expect(screen.queryAllByText('This account is not an active member here. Where it belongs cannot be confirmed.')).toHaveLength(notes);
+  expect(screen.queryByText(/belongs to another household/)).toBeNull();
+  expect(screen.queryAllByText('Unavailable source')).toHaveLength(available === false ? 1 : 0);
+  fireEvent.click(screen.getByRole('button', { name: 'Preview revoke' }));
+  expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'some.teacher' });
+});
+
+it('says before a role is chosen that an account of another household cannot use it, and only for that account', () => {
+  const outside = { kind: 'account', id: 'external-account', label: 'Stranger' };
+  // A label is a name, not evidence: a member may carry the same word.
+  const named = { ...pat, label: 'Pat (external)' };
+  const agent = { kind: 'service', id: 'Lens', category: 'agent', label: 'Limited agent', limits: [], targets: [] };
+  resource.mockReturnValue({ data: { targets: [{ type: 'device', id: 'A', label: 'Phone A' }] }, reload });
+  render(<MantineProvider><RoleAssignments data={{ ...data, assignmentSubjects: [named, group, outside, agent] }}
+    onPreview={() => {}} onDraftChange={() => {}} /></MantineProvider>);
+  const choose = (label, name) => {
+    fireEvent.click(screen.getByRole('textbox', { name: label }));
+    fireEvent.click(screen.getByRole('option', { name, hidden: true }));
+  };
+  const warning = () => screen.queryByRole('alert', { name: 'This account belongs to another household' });
+  for (const name of ['Pat (external)', 'Staff (group)', 'Agent · Limited agent']) {
+    choose(/^Subject/, name);
+    expect(warning()).toBeNull();
+  }
+  choose(/^Subject/, 'Stranger');
+  expect(warning().textContent).toContain('It cannot use a role from this household, even after you publish the assignment.');
+  choose(/^Role/, 'Teacher');
+  expect(warning()).toBeTruthy();
 });
 
 it('shows agent scope and previews a workload revoke', () => {
