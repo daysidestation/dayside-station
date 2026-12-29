@@ -52,14 +52,14 @@ GET /api/v1/play/app/webcam           # app-registry driver
 
 ### What This Replaces
 
-Today the frontend calls different endpoints per content type:
+The frontend used to call a different endpoint per content type:
 - Plex/media → `fetchMediaInfo()` → `/api/v1/play/`
 - Hymns → `DaysideAPI('api/v1/local-content/hymn/...')`
 - Scripture → `DaysideAPI('api/v1/local-content/scripture/...')`
 - Talks → `DaysideAPI('api/v1/local-content/talk/...')`
 - Poems → `DaysideAPI('api/v1/local-content/poem/...')`
 
-All of these collapse into the unified Play API. The `local-content/*` endpoints become unnecessary.
+All of these are now the unified Play API. The `local-content` routes still answer: see [their Catalog equivalents and clients](./content-sources.md#legacy-routes-and-their-catalog-equivalents).
 
 ---
 
@@ -202,7 +202,7 @@ Queues can contain items of **mixed formats**:
 
 ## Media kinds, terms, relations and art
 
-Spec: `docs/superpowers/specs/2026-12-11-media-kinds-terms-relations.md` (ops repo).
+Spec: `ops:docs/superpowers/specs/2026-12-11-media-kinds-terms-relations.md`.
 Code: `__capabilities/content-catalog/server/media-terms.mjs` (public face of the domain
 in `server/domain/media/`) and `server/media-describer.mjs` (public face of
 `MediaDescriber` in `server/application/`).
@@ -360,11 +360,11 @@ All renderers implement the **Playable Contract** (see content-model.md), which 
 
 ### Playable Format Registry
 
-The format→component mapping lives in `frontend/src/modules/Player/lib/registry.js`, not in SinglePlayer. To add a new playable content type:
+The format→component mapping lives in `__capabilities/playback/browser/player/lib/registry.js`, not in SinglePlayer. To add a new playable content type:
 
 1. Create the renderer component implementing the Playable Contract (see below)
-2. Add it to `frontend/src/modules/Player/renderers/`
-3. Import and register it in `frontend/src/modules/Player/lib/registry.js`
+2. Add it to `__capabilities/playback/browser/player/renderers/`
+3. Import and register it in `__capabilities/playback/browser/player/lib/registry.js`
 4. No changes needed in SinglePlayer
 
 **Registry API:**
@@ -375,7 +375,7 @@ The format→component mapping lives in `frontend/src/modules/Player/lib/registr
 | `isMediaFormat(format)` | Returns `true` for video/audio/dash_video |
 | `getRegisteredFormats()` | Returns array of registered format names |
 
-**For non-media renderers** (apps, future slideshow/pageturner), use the `usePlayableLifecycle` hook from `frontend/src/modules/Player/hooks/usePlayableLifecycle.js` to handle startup signal, metadata reporting, and media access registration in one call instead of manual `useEffect` wiring.
+**For non-media renderers** (apps, future slideshow/pageturner), use the `usePlayableLifecycle` hook from `__capabilities/playback/browser/player/hooks/usePlayableLifecycle.js` to handle startup signal, metadata reporting, and media access registration in one call instead of manual `useEffect` wiring.
 
 ### Queue Controller
 

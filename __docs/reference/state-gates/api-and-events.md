@@ -360,6 +360,50 @@ ordering. Publication is at least once: consumers deduplicate by `transitionId`.
 The event bus is ephemeral transport. A consumer must always be able to rebuild from a
 current snapshot plus replay.
 
+### What an event does and does not say
+
+| Fact | Where it shows |
+|---|---|
+| An assertion was accepted | The ingress answer. It may change no gate, and then publishes nothing |
+| Observation | `StateObservation`: a projection exists or changed. Not a state change |
+| Effect confirmed | `GateStateChanged` or `EntitlementDecisionChanged`: the new value is saved |
+| Failure | No event. A commit that fails publishes nothing; the caller gets the error |
+
+A commit can use a revision and publish nothing, so a gap between two
+`householdRevision` values is normal. Do not treat it as a lost event, and do not wait
+for the missing number.
+
+### A stale cursor, worked through
+
+A consumer stops at revision 10 and comes back when the household is at 57. The journal
+keeps revisions from 31.
+
+1. `GET /api/v1/state-gates/transitions?afterRevision=10` answers 410 `CURSOR_EXPIRED`
+   with `oldestAvailableRevision: 31, currentRevision: 57`.
+2. Do not retry from 30. Revisions 11 to 30 are gone, and a gate retired in that range
+   would stay in the local copy for good.
+3. Empty the local projection and read the current state. It answers `currentRevision: 58`,
+   because a commit landed in between.
+4. Replay after 58. The answer has no events and `nextRevision: 58`.
+5. An envelope for revision 57 now arrives late on the bus. It is at or before 58, so
+   drop it.
+
+### Subscribers
+
+No subscriber in this repository keeps an event-built projection or replays the
+journal. Each one uses an event as a hint to read again, and that is also how it
+recovers a missed event.
+
+| Subscriber | Uses the event for | Order and duplicates | Retired state | If an event is missed |
+|---|---|---|---|---|
+| School status board (`AgendaStatusBoard.jsx`) | Re-reads the learner. For `school.day-complete` it also paints the new value at once | Paints only an envelope after the newest `(householdRevision, ordinal)` it has heard or read; any other one only re-reads | Withdraws the day verdict and re-reads the learner. A past day is ignored | Re-read every 5 minutes, on reconnect and when the page is shown again |
+| School celebration (`useScanCeremony.js`) | A banner when the day gate turns satisfied | Once per learner and day | Ignored | No banner |
+| Other School panels (`useSchoolInvalidation`) | Re-read | Not needed | Re-read | Reconnect or page shown |
+| School server (`EventBusSchoolRealtimeAdapter`) | Drops its kept day for the learner | Not needed | Drops it | Next read of the day |
+| Economy Rewards Board (`earnings.mjs`) | Drops the kept board | Not needed | Drops it | Kept answer expires after 60 s |
+| Piano and Fitness game access, Fitness rewards, supervision | Re-read the decision | Not needed | Re-read, where the event names their capability | Poll |
+| Home Assistant bridge | Sends `refresh`; the stream reads the state again | Not needed | Refresh | Stream reconnect |
+
 ## Errors
 
 | Status | Representative codes |

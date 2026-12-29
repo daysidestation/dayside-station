@@ -41,7 +41,7 @@ import { configureLifelogArchive } from "../../__app_modules/personal/lifelog/se
 import { createLifelogWeightService } from "../../__app_modules/wellness/health/server/composition/lifelog-weight.mjs";
 import { registerFeedHeadlineHarvester } from "../../__app_modules/media/feed/server/composition/harvester.mjs";
 import { installAutomotiveRelay } from "../../__app_modules/household/auto/server/composition/ingress.mjs";
-import {createEconomyEarningsRuntime,createEvidenceChangedHook,startEconomyPayouts,startWeekClose} from "../../__app_modules/money/economy/server/composition/earnings.mjs";
+import {createEconomyEarningsRuntime,createEvidenceChangedHook,startEconomyJobs} from "../../__app_modules/money/economy/server/composition/earnings.mjs";
 import {studyDayFor,isInWindow,dayOffTier as schoolDayOffTier} from "../../__app_modules/learning/school/server/study-calendar.mjs";
 import {createChessRuntime} from "../../__app_modules/games/chess/server/composition/runtime.mjs";
 import {createEmulatorRuntime,emulatorSettingsReader} from "../../__app_modules/games/emulator/server/composition/runtime.mjs";
@@ -1822,7 +1822,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     configService,
     defaultHouseholdId,
     // Config-driven adapter from integration system (use .has() to avoid NoOp)
-    buxferAdapter: householdAdapters?.has?.('finance') ? householdAdapters.get('finance') : null,
+    financeProvider: householdAdapters?.has?.('finance') ? householdAdapters.get('finance') : null,
     // AI gateway for transaction categorization
     aiGateway: householdAdapters?.has?.('ai') ? scopedGateway(householdAdapters.get('ai'), { app: 'finance' }) : null,
     // Typed-decision model: Jev category judge (shadow unless the finance config promotes it)
@@ -3826,6 +3826,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       wakeAndLoadService,
       playbackHubContainer,
       schoolService,
+      // Per-device "is this screen playing": the living-room TV's occupancy.
+      screenActivity: screenContentTracker,
       notificationService: notificationStack.notificationService,
       resolveApprover: recipientForNotifyService,
       logger: donowLogger,
@@ -4608,7 +4610,6 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       }});
     // Writers that announce nothing on the bus now drop the kept Rewards Board at once.
     earningsEvidenceHook.bind(economyEarnings.onEvidenceChanged);
-    server?.once?.('close', () => economyEarnings.evidenceWatch?.stop?.());
     // The economy Admin's corrections and what-if: what the earn rules say a
     // learner is owed for a week (0 for anyone off the school roster), and the
     // payout that backfill and reprice pay through.
@@ -5190,34 +5191,20 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // `dry-run` only logs. School's own per-unit reward
   // (`lifecycle.economy.enabled`) stays off so a unit is never paid twice.
   // Skipped when the earnings runtime did not build (economy.earnings.unavailable).
-  if (economyEarnings.payoutService && economyEarnings.weekCloseService) {
-    try {
-      startEconomyPayouts({
-        payoutService: economyEarnings.payoutService,
-        config: economyApi.configProjection,
-        enabled: enableScheduler && (process.env.NODE_ENV === 'production' || process.env.ENABLE_CRON === 'true'),
-        eventBus,
-        scheduler: agentsServices.scheduler,
-        logger: rootLogger.child({ module: 'economy-payout' }),
-      });
-    } catch (error) {
-      rootLogger.error('economy.earnings.unavailable', { error: error.message, job: 'payouts' });
-    }
-    // Sunday week close (economy B4): settle the week once more, then unspent
-    // silver converts to gold on `week_close.cron` (read at boot; a change needs
-    // a restart). Same gate and modes as the payouts.
-    try {
-      startWeekClose({
-        weekCloseService: economyEarnings.weekCloseService,
-        config: economyApi.configProjection,
-        enabled: enableScheduler && (process.env.NODE_ENV === 'production' || process.env.ENABLE_CRON === 'true'),
-        scheduler: agentsServices.scheduler,
-        logger: rootLogger.child({ module: 'economy-week-close' }),
-      });
-    } catch (error) {
-      rootLogger.error('economy.earnings.unavailable', { error: error.message, job: 'week-close' });
-    }
-  }
+  // The Sunday week close (economy B4) starts with them: settle the week once
+  // more, then unspent silver converts to gold on `week_close.cron` (read at
+  // boot; a change needs a restart). Same gate and modes as the payouts.
+  const economyJobs = startEconomyJobs({
+    runtime: economyEarnings,
+    config: economyApi.configProjection,
+    householdId,
+    enabled: enableScheduler && (process.env.NODE_ENV === 'production' || process.env.ENABLE_CRON === 'true'),
+    eventBus,
+    scheduler: agentsServices.scheduler,
+    logger: rootLogger,
+  });
+  server?.once?.('close', () => economyJobs.stop());
+  process.once('SIGTERM', () => economyJobs.stop());
 
   // Lifeplan ceremony reminders — hourly check for due ceremonies across all
   // users with a life plan. CeremonyScheduler gates each ceremony to its

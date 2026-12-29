@@ -18,7 +18,9 @@ slides have different rules for what comes next.
 | School | Verify enrollment, adopt a mapping, record evidence and decide mastery | [Assignment](../../../__app_modules/learning/school/server/application/LessonAssignment.mjs), [evidence](../../../__app_modules/learning/school/server/application/RoomEvidence.mjs) |
 
 The [installed composition](../../../__backend/src/5_composition/learning.mjs) supplies
-content providers, storage location and household authority. [Room orchestration](../../../__capabilities/learning/server/application/RunRoom.mjs)
+content providers, storage location and household authority. A provider whose
+integration is not configured returns no references, the same answer as a search with no match, so an empty result does
+not show that the source was searched. A provider that fails throws, and that is reported apart from both. [Room orchestration](../../../__capabilities/learning/server/application/RunRoom.mjs)
 coordinates storage and result delivery. Domain rules operate on values. The
 [DDD reference](../core/layers-of-abstraction/ddd-reference.md) describes the dependency
 direction. In particular, Learning has no need to import School, Agenda or Party Games.
@@ -68,6 +70,33 @@ restricted accounts and checks before deployment.
    A blocking warning identifies the slide and what to change. Browser audio support
    cannot tell whether a TV is muted.
 
+## Who may read a stored image or recording?
+
+An uploaded image or recording is private: only a publisher, or the assigned student
+through the draft, can read it. The audience screen reads assets without signing in, so
+[asset visibility](../../../__capabilities/learning/server/application/AssetVisibility.mjs)
+serves an asset anonymously only when its ID is on one of two explicit lists. The lists
+are folders of marker files beside the assets, in the household's learning directory:
+
+| Folder | Written by | Meaning |
+| --- | --- | --- |
+| `.released-assets/` | Publishing a lesson | The audience may read this asset |
+| `.legacy-public-assets/` | An operator, by hand | This ID was proven public before release records existed |
+| `.private-assets/` | Every upload, before its bytes are stored | Overrides the legacy list. Publishing overrides it. |
+
+A missing marker means private. An unreadable marker fails the request. The legacy list
+ships empty. Add an ID (a file named after the ID that contains `1`) only after
+finding that ID in a published lesson.
+
+**Restore requirement.** Back up and restore all three folders together with `.images/`
+and `.voice/`. If `.released-assets/` is lost, published lessons keep their text but lose
+their images and narration on the audience screen until each current revision is published
+again, which rewrites its markers. For an older revision, list its asset IDs in
+`.legacy-public-assets/`. If `.private-assets/` is lost, nothing becomes public. Keep that
+folder even so: server versions from before this rule treated an unmarked asset as public,
+so a rollback to one of them depends on it. Before such a rollback, also compare
+`.images/` and `.voice/` with the marker folders and mark every unlisted ID private.
+
 ## A person, a role and a device
 
 Suppose Bailey is scheduled to teach. Agenda provides Bailey's participant ID. Bailey
@@ -83,6 +112,7 @@ uses School's own enrollment check before any answer can earn credit.
 | TV approves **Vote as** | The phone shares that participant's ballot with their controller. |
 | A sibling helps | The helper can drive the slides. The scheduled presenter remains assigned. |
 | An authorized host records a takeover | Agenda records a one-date substitution. The room changes presenter after acknowledgement. |
+| Agenda is turned off while a room it started is still saved | A takeover, or the end of the lesson, answers `503 service_unavailable`. The room keeps the substitution or the completion and sends it when Agenda is back. |
 
 For a rotation of Alex, Bailey, Casey, suppose Alex presented last and Casey substitutes
 for Bailey today. Bailey is next. A lost acknowledgement leaves the change pending.

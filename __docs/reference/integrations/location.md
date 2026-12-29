@@ -124,7 +124,10 @@ How a batch is handled (`IngestPoints`):
 3. Once per batch, before the store is called: new geofence events are recorded by
    id, and `location.points.received` is published on the event bus (topic
    `location`; user, batch id and counts, never coordinates). The ledger marks the
-   batch `live`, so a resend never repeats these effects.
+   batch `live` before the publish, so a resend never repeats these effects. The
+   event is best effort: at most once per batch while the ledger keeps it, and a
+   failed publish is logged and not retried. It stays inside the server; no
+   WebSocket client receives it. The timeline is the record.
 4. The points go to the store in chunks of 500. When all are stored the ledger
    marks the batch `stored`. If the store is not set up or not answering, the
    phone keeps the batch and resends it; the store skips points it already holds.
@@ -188,6 +191,16 @@ replaced by what the store says now; waypoints from an earlier account
 skipped; an unreachable store is an error and saves nothing. Life reads saved
 waypoints through `createSavedWaypointsReader` from the lifelog capability and
 live ones through `readLocationHistory`.
+
+After an account change the same stay can be held twice, once per `sourceKey`.
+Reading a day counts it once: a stay is left out when stays from a newer account
+within 150 m already cover at least half of its time that day
+(`countedStays` in the lifelog capability). The live account is the newest;
+during an outage it is the account saved last. Stays elsewhere, stays that
+overlap for less than half, and two stays from one account are all kept. The
+saved file is never changed by a read, and the source key is not published. Each
+stay is cut to the local day, so 23:50 to 00:10 gives 600 seconds to each date
+and a daylight saving day has 23 or 25 hours.
 
 ## The store adapter (GeoPulse)
 

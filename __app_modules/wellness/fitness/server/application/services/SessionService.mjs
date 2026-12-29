@@ -5,27 +5,34 @@
  * Uses Session entity for domain logic and TimelineService for series encoding.
  */
 
+import moment from 'moment-timezone';
 import { Session } from "../../domain/entities/Session.mjs";
+import { SessionId } from "../../domain/value-objects/SessionId.mjs";
 import { mergeTimelines } from "../../domain/services/TimelineService.mjs";
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
-import { formatLocalTimestamp } from '#domains/core/utils/time.mjs';
-import { SESSION_RESUME_MERGE_WINDOW_MS } from "../sessionConsolidationPolicy.mjs";
-import { reconstituteSession, serializeSession } from "../sessionRecords.mjs";
+import { SESSION_RESUME_MERGE_WINDOW_MS, evaluateRecapReadiness } from "../sessionConsolidationPolicy.mjs";
+import { reconstituteSession, serializeSession, extensionFieldsOf, canonicalSaveId } from "../sessionRecords.mjs";
+
+// Local time text of a session: what the kiosk writes, and what older files hold.
+const LOCAL_TIME_FORMATS = ['YYYY-MM-DD HH:mm:ss.SSS', 'YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DD H:mm:ss', 'YYYY-MM-DD h:mm:ss a'];
 
 /**
- * Parse a timestamp string into Unix milliseconds.
- * Accepts formats: 'YYYY-MM-DD HH:mm:ss' or 'YYYY-MM-DD H:mm:ss'
+ * Parse a timestamp into Unix milliseconds. Local time text is read in the
+ * session's own timezone, UTC when it names none: the same rule the store uses.
  * @param {string|number|null} timestamp
+ * @param {string} [timezone]
  * @returns {number|null}
  */
-function parseTimestamp(timestamp) {
+function parseTimestamp(timestamp, timezone) {
   if (timestamp == null) return null;
   if (typeof timestamp === 'number') return timestamp;
   if (typeof timestamp !== 'string') return null;
 
-  // Try parsing as ISO-ish format: "2026-01-29 06:33:22"
-  const normalized = timestamp.replace(' ', 'T');
-  const parsed = Date.parse(normalized);
+  const zone = typeof timezone === 'string' && moment.tz.zone(timezone) ? timezone : 'UTC';
+  const local = moment.tz(timestamp.replace('T', ' '), LOCAL_TIME_FORMATS, true, zone);
+  if (local.isValid()) return local.valueOf();
+  // Text that carries its own offset, such as an ISO instant.
+  const parsed = Date.parse(timestamp);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -37,6 +44,11 @@ function parseTimestamp(timestamp) {
 function convertParticipantsToRoster(participants) {
   if (!participants || typeof participants !== 'object') return [];
 
+  for (const [id, meta] of Object.entries(participants)) {
+    if (!meta || typeof meta !== 'object') {
+      throw new ValidationError('A participant must be an object', { code: 'INVALID_PARTICIPANT', field: `participants.${id}` });
+    }
+  }
   return Object.entries(participants).map(([id, meta]) => ({
     name: meta.display_name || id,
     profileId: id,
@@ -91,13 +103,11 @@ function normalizePayload(data) {
   const timelineBase = data.timeline || {};
 
   // Parse timestamps: prefer session.start/end (readable), fall back to root startTime/endTime
-  const startTime = parseTimestamp(session.start) || parseTimestamp(data.startTime) || data.startTime;
-  const endTime = parseTimestamp(session.end) || parseTimestamp(data.endTime) || data.endTime;
+  const startTime = parseTimestamp(session.start, data.timezone) || parseTimestamp(data.startTime, data.timezone) || data.startTime;
+  const endTime = parseTimestamp(session.end, data.timezone) || parseTimestamp(data.endTime, data.timezone) || data.endTime;
 
   return {
     ...data,
-    // Extract sessionId from nested session block or root
-    sessionId: session.id || data.sessionId,
     startTime,
     endTime,
     durationMs: session.duration_seconds != null
@@ -122,10 +132,11 @@ function normalizePayload(data) {
 }
 
 export class SessionService {
-  constructor({ sessionStore, defaultHouseholdId = null, logger = null }) {
+  constructor({ sessionStore, defaultHouseholdId = null, logger = null, now = () => Date.now() }) {
     this.sessionStore = sessionStore;
     this.defaultHouseholdId = defaultHouseholdId;
     this.logger = logger;
+    this.now = now;
   }
 
   /**
@@ -225,11 +236,6 @@ export class SessionService {
     return this.sessionStore.findUnread(startDate, endDate, this.resolveHouseholdId(householdId), listed);
   }
 
-  /**
-   * Save/update a session
-   * @param {Object} sessionData - Raw session data (v2 or v3 format)
-   * @param {string} householdId - Household ID
-   */
   memoDecision(sessionId, householdId, ref) {
     return this.sessionStore.memoDecision(Session.sanitizeSessionId(sessionId), this.resolveHouseholdId(householdId), ref);
   }
@@ -264,35 +270,51 @@ export class SessionService {
     return this.sessionStore.appendVoiceMemo(sanitizedId, hid, memo);
   }
 
+  /**
+   * Save/update a session
+   * @param {Object} sessionData - Raw session data (v2 or v3 format)
+   * @param {string} householdId - Household ID
+   * @returns {Promise<Session>} The session as saved, under its canonical ID
+   */
   async saveSession(sessionData, householdId) {
     const hid = this.resolveHouseholdId(householdId);
+    // One ID for the read, the write and what the caller announces. Refused
+    // here, before anything is read, when the payload names two sessions.
+    const sessionId = canonicalSaveId(sessionData);
 
     // Normalize payload to internal structure
     const normalized = normalizePayload(sessionData);
 
-    // Handle both sessionId and legacy formats
-    const rawSessionId = normalized.sessionId || normalized.session?.id;
-    const sanitizedId = Session.sanitizeSessionId(rawSessionId);
-    if (!sanitizedId) {
-      throw new ValidationError('Valid sessionId is required', {
-        code: 'INVALID_SESSION_ID',
-        field: 'sessionId'
-      });
-    }
+    // One step of the store's write queue: a snapshot or a strength run racing
+    // this save lands wholly before or wholly after it.
+    return this.sessionStore.update(sessionId, hid, (existing) => {
+      // Extension fields come from the stored record only: a client payload
+      // carries many keys that are not part of the record.
+      const session = new Session({ ...normalized, sessionId, extensions: extensionFieldsOf(existing) });
+      // Snapshots and strength runs are kept by the server, not by the client
+      // that posts this save. Keep the stored ones.
+      if (existing?.snapshots) session.replaceSnapshots(existing.snapshots);
+      session.absorbStrengthRuns(existing?.strength);
+      // End is final. An autosave that was already on its way when the session
+      // was ended must not make it resumable and unsettled again.
+      if (existing?.finalized === true) session.finalized = true;
+      return session;
+    }, { create: true });
+  }
 
-    // Normalize to Session entity
-    const session = reconstituteSession({
-      ...normalized,
-      sessionId: sanitizedId
+  /**
+   * Load a stored session, change it and save it, as one step of the store's
+   * write queue, so no other write of the session is lost.
+   * @returns {Promise<Session>}
+   */
+  async #edit(sessionId, householdId, change) {
+    const id = Session.sanitizeSessionId(sessionId);
+    const session = id && await this.sessionStore.update(id, this.resolveHouseholdId(householdId), (record) => {
+      const stored = reconstituteSession(record);
+      change(stored);
+      return stored;
     });
-
-    // Merge with existing file to preserve snapshots
-    const existing = await this.sessionStore.findById(sanitizedId, hid);
-    if (existing?.snapshots) {
-      session.replaceSnapshots(existing.snapshots);
-    }
-
-    await this.sessionStore.save(session, hid);
+    if (!session) throw new EntityNotFoundError('Session', sessionId);
     return session;
   }
 
@@ -301,6 +323,7 @@ export class SessionService {
    * @param {string} sessionId - Session ID
    * @param {string} householdId - Household ID
    * @param {number} endTime - End timestamp in milliseconds (required)
+   * @returns {Promise<Session>} The session as stored after the edit
    */
   async endSession(sessionId, householdId, endTime) {
     if (endTime == null) {
@@ -309,14 +332,10 @@ export class SessionService {
         field: 'endTime'
       });
     }
-    const session = await this.getSession(sessionId, householdId, { decodeTimeline: false });
-    if (!session) {
-      throw new EntityNotFoundError('Session', sessionId);
-    }
-
-    session.end(endTime);
-    await this.sessionStore.save(session, this.resolveHouseholdId(householdId));
-    return session;
+    const session = await this.#edit(sessionId, householdId, (stored) => stored.end(endTime));
+    // Return what was stored, so the caller's response and the ended event carry
+    // the stored end (a v3 record keeps whole seconds).
+    return (await this.getSession(sessionId, householdId, { decodeTimeline: false })) ?? session;
   }
 
   /**
@@ -425,7 +444,7 @@ export class SessionService {
   /**
    * Merge source session into target session.
    * Source timeline is prepended to target's with null-filled gap.
-   * Source session file is deleted after merge.
+   * The source is retired once the merged target has been verified on disk.
    *
    * @param {string} sourceSessionId - Session to merge from (earlier)
    * @param {string} targetSessionId - Session to merge into (later, keeps its ID)
@@ -433,27 +452,160 @@ export class SessionService {
    * @returns {Promise<Object>} Merged session
    */
   async mergeSessions(sourceSessionId, targetSessionId, householdId) {
-    const hid = this.resolveHouseholdId(householdId);
-    const srcId = Session.sanitizeSessionId(sourceSessionId);
-    const tgtId = Session.sanitizeSessionId(targetSessionId);
-    if (!srcId || !tgtId) {
-      throw new ValidationError('Both sourceSessionId and targetSessionId are required');
-    }
+    return (await this.mergeSessionsWithOutcome(sourceSessionId, targetSessionId, householdId)).session;
+  }
 
+  /**
+   * The canonical ids of a merge request, or a ValidationError. Two spellings
+   * of one id (`fs_20261010020000` and `20261010020000`) are the same session:
+   * merging them would save the record and then delete it.
+   * @returns {{ sourceId: string, targetId: string }}
+   */
+  canonicalMergeIds(sourceSessionId, targetSessionId) {
+    const invalid = (field, value) => new ValidationError(
+      'Both sourceSessionId and targetSessionId are required as 14-digit ids naming a real date and time',
+      { code: 'INVALID_SESSION_ID', field, value }
+    );
+    const sourceId = Session.sanitizeSessionId(sourceSessionId);
+    const targetId = Session.sanitizeSessionId(targetSessionId);
+    if (!sourceId || !SessionId.isCalendarValid(sourceId)) throw invalid('sourceSessionId', sourceSessionId);
+    if (!targetId || !SessionId.isCalendarValid(targetId)) throw invalid('targetSessionId', targetSessionId);
+    if (sourceId === targetId) {
+      throw new ValidationError('Cannot merge a session into itself', {
+        code: 'SAME_SESSION', field: 'targetSessionId', value: targetSessionId,
+      });
+    }
+    return { sourceId, targetId };
+  }
+
+  /**
+   * Merge, and say whether the source could be retired.
+   *
+   * Steps, each recorded in the store's merge journal so a call that stopped
+   * part way is finished by calling again with the same ids:
+   *   copy    frames are copied into the target's folder (the source is not touched)
+   *   verify  the folded target is saved durably, reloaded and checked
+   *   retire  the source's frames, manifest and record are removed
+   * The source loses nothing before `retire`, and `retire` starts only after
+   * the stored target was checked to hold every strength run and frame.
+   *
+   * @returns {Promise<{ session: Object, sourceRetired: boolean, resumed: boolean }>}
+   */
+  async mergeSessionsWithOutcome(sourceSessionId, targetSessionId, householdId) {
+    const hid = this.resolveHouseholdId(householdId);
+    const { sourceId: srcId, targetId: tgtId } = this.canonicalMergeIds(sourceSessionId, targetSessionId);
+    const store = this.sessionStore;
+
+    let journal = await store.readMergeJournal(srcId, tgtId, hid);
+    const resumed = !!journal;
     const source = await this.getSession(srcId, hid, { decodeTimeline: true });
     const target = await this.getSession(tgtId, hid, { decodeTimeline: true });
-    if (!source) throw new EntityNotFoundError('Session', srcId);
     if (!target) throw new EntityNotFoundError('Session', tgtId);
-
-    // Refuse to merge if either side was explicitly finalized. That flag is
-    // set when the user hits "End Session" and means "do not auto-merge."
-    if (source.finalized || target.finalized) {
-      throw new ValidationError(
-        'Cannot merge a finalized session',
-        { code: 'SESSION_FINALIZED', sourceFinalized: !!source.finalized, targetFinalized: !!target.finalized }
-      );
+    if (!source) {
+      // The record went in an earlier call that stopped before the journal was cleared.
+      if (!journal) throw new EntityNotFoundError('Session', srcId);
+      return { session: target, resumed, sourceRetired: await this.#retireMergedSource(srcId, tgtId, hid, journal) };
     }
 
+    if (!journal) {
+      // Refuse to merge if either side was explicitly finalized. That flag is
+      // set when the user hits "End Session" and means "do not auto-merge."
+      if (source.finalized || target.finalized) {
+        throw new ValidationError(
+          'Cannot merge a finalized session',
+          { code: 'SESSION_FINALIZED', sourceFinalized: !!source.finalized, targetFinalized: !!target.finalized }
+        );
+      }
+      // Past the merge window the recap may already have rendered a session and
+      // cleared its frames (see sessionConsolidationPolicy), so it is settled.
+      const now = this.now();
+      for (const [role, session] of [['source', source], ['target', target]]) {
+        const readiness = evaluateRecapReadiness({ finalized: false, endTime: session.endTime, now });
+        if (readiness.settled) {
+          throw new ValidationError('Cannot merge a session that ended outside the merge window', {
+            code: 'MERGE_WINDOW_ELAPSED', field: `${role}SessionId`,
+            details: { msSinceEnd: readiness.msSinceEnd, windowMs: SESSION_RESUME_MERGE_WINDOW_MS },
+          });
+        }
+      }
+      journal = { step: 'copy', startedAt: now };
+      await store.writeMergeJournal(srcId, tgtId, hid, journal);
+    }
+
+    if (journal.step === 'copy') {
+      const copied = await store.copyCaptures(srcId, tgtId, hid);
+      // Fold inside the target's write queue, on the record as it is then, so
+      // an autosave of the target cannot land between the read and the write.
+      await store.update(tgtId, hid, (record) => {
+        const current = reconstituteSession(record);
+        // An earlier call saved the fold and stopped before the journal moved on.
+        if (current.metadata?.mergedFrom?.includes(srcId)) return null;
+        this.#foldInto(current, source, copied.captures);
+        return current;
+      }, { durable: true });
+      journal = { ...journal, step: 'verify', files: copied.files };
+      await store.writeMergeJournal(srcId, tgtId, hid, journal);
+    }
+
+    if (journal.step === 'verify') {
+      const problems = await this.#mergeProblems(source, tgtId, hid, journal);
+      if (problems.length > 0) {
+        this.logger?.error?.('fitness.sessions.merge.not_verified', { sourceSessionId: srcId, targetSessionId: tgtId, problems });
+        // Back to the copy step: the source is whole, so the next call copies
+        // again whatever the target is missing before it checks again.
+        await store.writeMergeJournal(srcId, tgtId, hid, { ...journal, step: 'copy' });
+        const error = new Error(`Merged session ${tgtId} could not be verified on disk; source ${srcId} was kept`);
+        error.code = 'MERGE_NOT_VERIFIED';
+        error.problems = problems;
+        throw error;
+      }
+      journal = { ...journal, step: 'retire' };
+      await store.writeMergeJournal(srcId, tgtId, hid, journal);
+    }
+
+    const sourceRetired = await this.#retireMergedSource(srcId, tgtId, hid, journal);
+    const session = (await this.getSession(tgtId, hid, { decodeTimeline: true })) ?? target;
+    return { session, resumed, sourceRetired };
+  }
+
+  /** What the stored target lacks of the source. Empty when the merge is safely on disk. */
+  async #mergeProblems(source, tgtId, hid, journal) {
+    const stored = await this.sessionStore.findById(tgtId, hid);
+    if (!stored) return ['target record is missing'];
+    const problems = [];
+    const srcId = source.sessionId.toString();
+    if (!stored.metadata?.mergedFrom?.includes(srcId)) problems.push('target is not marked as holding the source');
+    const storedRuns = (stored.strength?.runs || []).map((run) => JSON.stringify(run));
+    for (const run of source.getStrengthRuns()) {
+      if (!storedRuns.includes(JSON.stringify(run))) problems.push(`strength run ${run.workoutId ?? ''} ${run.completedAt ?? ''} is missing`);
+    }
+    const copiedNames = Object.values(journal.files || {});
+    const listed = new Set((stored.snapshots?.captures || []).map((capture) => capture?.filename));
+    for (const capture of source.snapshots?.captures || []) {
+      const name = journal.files?.[capture?.filename] ?? capture?.filename;
+      if (!listed.has(name)) problems.push(`manifest entry ${name} is missing`);
+    }
+    for (const name of await this.sessionStore.missingCaptureFiles(tgtId, hid, copiedNames)) {
+      problems.push(`frame file ${name} is missing`);
+    }
+    return problems;
+  }
+
+  /** Remove the source of a verified merge. The journal stays while anything is left. */
+  async #retireMergedSource(srcId, tgtId, hid, journal) {
+    const result = await this.sessionStore.retireMergedSource(srcId, tgtId, hid, journal.files || {});
+    if (result.retired) {
+      await this.sessionStore.clearMergeJournal(srcId, tgtId, hid);
+      return true;
+    }
+    this.logger?.warn?.('fitness.sessions.merge.source_not_retired', {
+      sourceSessionId: srcId, targetSessionId: tgtId, leftover: result.leftover,
+    });
+    return false;
+  }
+
+  /** Fold the source session into the target entity. `sourceCaptures`: the source's manifest entries, already pointing at the target's folder. */
+  #foldInto(target, source, sourceCaptures) {
     // Determine which is earlier
     const srcStart = source.startTime;
     const tgtStart = target.startTime;
@@ -473,14 +625,15 @@ export class SessionService {
     // to the latest end of either side (target is not guaranteed to be the
     // later-ending session).
     const mergedStart = earlier.startTime;
-    const mergedEnd = Math.max(earlier.endTime || 0, later.endTime || 0) || (target.endTime || Date.now());
-    target.startTime = mergedStart;
-    target.endTime = mergedEnd;
-    target.durationMs = mergedEnd - mergedStart;
+    const mergedEnd = Math.max(earlier.endTime || 0, later.endTime || 0) || (target.endTime || this.now());
+    // The store rewrites the readable v3 session block from this span. The
+    // start and end are re-derived from that block on the next load, so a merge
+    // that left it stale would revert on reload and corrupt chained merges.
+    target.setSpan({ startTime: mergedStart, endTime: mergedEnd });
     target.replaceTimeline(merged);
 
     // Fold the SOURCE's aggregates into the (surviving) target. NOTE: use `source`,
-    // not `earlier` — `target` may be the earlier-starting session, in which case
+    // not `earlier`. `target` may be the earlier-starting session, in which case
     // `earlier === target` and unioning `earlier` would drop the source's data
     // (participants/strava/events) entirely. Timeline ordering still uses
     // earlier/later above; these non-temporal aggregates just union source→target.
@@ -489,7 +642,7 @@ export class SessionService {
     // in any source-only sub-fields rather than discarding the source participant
     // wholesale). A shallow "skip if key exists" loses source-only blocks like the
     // participant's `strava` link (activityId etc.) when both sides have the same
-    // participant id — which silently breaks the merged session's Strava linkage.
+    // participant id, which breaks the merged session's Strava linkage without any error.
     if (source.participants && typeof source.participants === 'object') {
       if (!target.participants || typeof target.participants !== 'object') target.participants = {};
       for (const [key, val] of Object.entries(source.participants)) {
@@ -519,25 +672,13 @@ export class SessionService {
       target.treasureBox = source.treasureBox;
     }
 
-    // Update the human-readable session block to match the merged span. CRITICAL:
-    // startTime/endTime are re-derived from session.start/end on the next load
-    // (parseTimestamp(session.start) wins over root startTime), so failing to
-    // rewrite these strings silently reverts the merge on reload and corrupts
-    // chained merges (each later fragment re-reads the stale original start).
-    if (target.session) {
-      const tz = target.timezone || target.session.timezone || 'America/Los_Angeles';
-      target.session.start = formatLocalTimestamp(new Date(mergedStart), tz);
-      target.session.end = formatLocalTimestamp(new Date(mergedEnd), tz);
-      target.session.duration_seconds = Math.round(target.durationMs / 1000);
-    }
-
     // Merge strava (target wins; fold in the source's when target has none)
     if (!target.strava && source.strava) target.strava = source.strava;
     if (!target.strava_notes && source.strava_notes) target.strava_notes = source.strava_notes;
 
     // Join voice memos (union by timestamp, chronological). Voice memos live under
-    // `summary.voiceMemos` (the read path's primary source — see YamlSessionDatastore).
-    // Without this, merging silently DROPS every recording made in the source fragment.
+    // `summary.voiceMemos` (the read path's primary source, see YamlSessionDatastore).
+    // Without this, merging DROPS every recording made in the source fragment.
     const srcMemos = Array.isArray(source.summary?.voiceMemos) ? source.summary.voiceMemos : [];
     if (srcMemos.length > 0) {
       if (!target.summary || typeof target.summary !== 'object') target.summary = {};
@@ -552,11 +693,23 @@ export class SessionService {
         });
     }
 
-    // Save merged target, delete source
-    await this.sessionStore.save(target, hid);
-    await this.sessionStore.delete(srcId, hid);
+    // Strength runs: every run of both sessions, oldest first.
+    target.absorbStrengthRuns(source.strength);
 
-    return target;
+    // Frames: the source's manifest entries join the target's. The files were
+    // copied into the target's folder before this fold.
+    if (sourceCaptures.length > 0) {
+      const held = Array.isArray(target.snapshots?.captures) ? target.snapshots.captures : [];
+      const names = new Set(held.map((capture) => capture?.filename));
+      const captures = [...held, ...sourceCaptures.filter((capture) => !names.has(capture.filename))]
+        .sort((a, b) => (a?.timestamp ?? 0) - (b?.timestamp ?? 0));
+      target.replaceSnapshots({ ...(target.snapshots || {}), captures, updatedAt: this.now() });
+    }
+
+    // Marks the stored target as holding this source, so a merge that stopped
+    // after this save is not folded in a second time when it is resumed.
+    const mergedFrom = Array.isArray(target.metadata?.mergedFrom) ? target.metadata.mergedFrom : [];
+    target.metadata = { ...(target.metadata || {}), mergedFrom: [...new Set([...mergedFrom, source.sessionId.toString()])] };
   }
 
   /**
@@ -566,23 +719,11 @@ export class SessionService {
    * @param {string} householdId - Household ID
    */
   async addParticipant(sessionId, participant, householdId) {
-    const session = await this.getSession(sessionId, householdId, { decodeTimeline: false });
-    if (!session) {
-      throw new EntityNotFoundError('Session', sessionId);
-    }
-
-    session.addParticipant(participant);
-    await this.sessionStore.save(session, this.resolveHouseholdId(householdId));
-    return session;
+    return this.#edit(sessionId, householdId, (stored) => stored.addParticipant(participant));
   }
 
   /**
    * Record a finished strength run on an existing session.
-   *
-   * Loads with `decodeTimeline: false` and saves straight back, the same way
-   * `addParticipant`/`addSnapshot` do: the timeline is already in stored (run-length
-   * encoded) form on disk, and re-running it through the storage encoder on a write that
-   * has nothing to do with heart rate would re-encode encoded strings.
    *
    * @param {string} sessionId
    * @param {Object} run Run block from `makeStrengthRun` (2_domains/fitness/workout)
@@ -590,13 +731,7 @@ export class SessionService {
    * @returns {Promise<Session>} The saved session
    */
   async recordStrengthRun(sessionId, run, householdId) {
-    const session = await this.getSession(sessionId, householdId, { decodeTimeline: false });
-    if (!session) {
-      throw new EntityNotFoundError('Session', sessionId);
-    }
-    session.addStrengthRun(run);
-    await this.sessionStore.save(session, this.resolveHouseholdId(householdId));
-    return session;
+    return this.#edit(sessionId, householdId, (stored) => stored.addStrengthRun(run));
   }
 
   /**
@@ -622,16 +757,13 @@ export class SessionService {
       });
     }
 
-    // Load existing or create minimal session
-    let existing = await this.sessionStore.findById(sanitizedId, hid);
-    const session = existing ? reconstituteSession(existing) : new Session({ sessionId: sanitizedId });
-
-    // Remove duplicate by filename if exists
-    session.removeDuplicateSnapshot(capture.filename);
-
-    session.addSnapshot(capture, timestamp);
-    await this.sessionStore.save(session, hid);
-    return session;
+    return this.sessionStore.update(sanitizedId, hid, (existing) => {
+      // A frame can arrive before the first save: open a minimal session for it.
+      const session = existing ? reconstituteSession(existing) : new Session({ sessionId: sanitizedId });
+      session.removeDuplicateSnapshot(capture.filename);
+      session.addSnapshot(capture, timestamp);
+      return session;
+    }, { create: true });
   }
 
   /**
@@ -664,13 +796,6 @@ export class SessionService {
     const sanitizedId = Session.sanitizeSessionId(sessionId);
     if (!sanitizedId) return null;
     return this.sessionStore.getStoragePaths(sanitizedId, hid);
-  }
-
-  /** Save one session and return the legacy persistence receipt used by clients. */
-  async saveSessionWithReceipt(sessionData, householdId) {
-    const session = await this.saveSession(sessionData, householdId);
-    const paths = this.getStoragePaths(session.sessionId, householdId);
-    return { session, filename: paths?.sessionFilePath };
   }
 }
 

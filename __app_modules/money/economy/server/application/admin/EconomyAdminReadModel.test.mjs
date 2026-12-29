@@ -94,7 +94,7 @@ describe('EconomyAdminReadModel: rollout', () => {
   const ids = (r) => r.steps.map((s) => [s.id, s.done]);
 
   it('reads every step from the injected readers', () => {
-    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [], alreadyMigrated: 4, transactions: 4 }] }) };
+    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [], alreadyMigrated: 4, transactions: 4, parity: { ok: true } }], flagged: [], ready: true }) };
     const t = setup({ ports: {
       getMigration: () => migration,
       ledgerStore: () => 'journal',
@@ -110,9 +110,16 @@ describe('EconomyAdminReadModel: rollout', () => {
   });
 
   it('nothing done: differences, half migrated, per-user, off, no readers', () => {
-    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [{ currency: 'silver' }], alreadyMigrated: 1, transactions: 4 }] }) };
+    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [{ currency: 'silver' }], alreadyMigrated: 1, transactions: 4, parity: { ok: false } }], flagged: [], ready: false }) };
     const t = setup({ overrides: { mode: 'off' }, ports: { getMigration: () => migration } });
     expect(ids(t.read.rollout()).every(([, done]) => done === false)).toBe(true);
+  });
+
+  it('L18.1: every transaction moved and equal totals is not migrated while the records do not match', () => {
+    const migration = { plan: () => ({ users: [{ userId: 'kid-one', differences: [], alreadyMigrated: 4, transactions: 4, parity: { ok: false, missing: ['m1'] } }], flagged: [], ready: false }) };
+    const t = setup({ ports: { getMigration: () => migration } });
+    const [plan, migrated] = t.read.rollout().steps;
+    expect([plan.done, migrated.done]).toEqual([true, false]);
   });
 
   it('says so when the migration is unavailable', () => {
@@ -142,10 +149,10 @@ describe('EconomyAdminReadModel: rollout', () => {
 
 it('averages four completed weeks including zero, ignoring reversed, older and current earnings', async () => {
   const { weeklySilverMeans } = await import('./EconomyAdminReadModel.mjs');
-  const payout = (week, delta) => ({ type: 'payout', id: week, meta: { legacy: { ref: 'earn:kid:rule:' + week + ':early' } },
+  const payout = (week, delta) => ({ type: 'payout', id: week, ref: 'legacy:kid:' + week, meta: { legacy: { ref: 'earn:kid:rule:' + week + ':early' } },
     lines: [{ account: 'acct:kid:wallet:silver', delta }] });
   const means = weeklySilverMeans([payout('2026-11-23', 500), payout('2026-11-30', 80), payout('2026-12-07', 40),
-    payout('2026-12-21', 100), payout('2026-12-28', 600), { type: 'reversal', links: { reverses: '2026-12-21' } }], '2026-12-30');
+    payout('2026-12-21', 100), payout('2026-12-28', 600), { type: 'reversal', ref: 'reverse:legacy:kid:2026-12-21', links: { reverses: '2026-12-21' } }], '2026-12-30');
   expect(means.get('kid')).toBe(30);
 });
 

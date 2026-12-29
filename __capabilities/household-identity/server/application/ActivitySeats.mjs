@@ -44,15 +44,15 @@ export class ActivitySeats {
         || (decision.validUntil != null && !(decision.validUntil > this.clock()))
         || (decision.consume && decision.consume() !== true)) return null;
     seat.eventId = eventId;
-    const groupReceipt = this.receipts.group({ hostId, activityId, eventId, seatId });
-    if (!groupReceipt) return null;
-    const result = { groupReceipt };
+    const receipts = this.receipts.record({
+      group: { hostId, activityId, eventId, seatId },
+      personal: seat.participantId ? { personId: seat.participantId, homeId: seat.participant.homeId,
+        activityId, bpm: seat.bpm, reward: Number(seat.reward) } : null,
+    });
+    if (!receipts) return null;
+    const result = { groupReceipt: receipts.groupReceipt };
     if (seat.bpm !== null) result.heartRate = seat.bpm;
-    if (seat.participantId) {
-      if (!currentSeat()) return null;
-      result.personalReceipt = this.receipts.personal({ link: groupReceipt, personId: seat.participantId,
-        homeId: seat.participant.homeId, activityId, bpm: seat.bpm, reward: Number(seat.reward) });
-    }
+    if (seat.participantId) result.personalReceipt = receipts.personalReceipt;
     return result;
   }
 }

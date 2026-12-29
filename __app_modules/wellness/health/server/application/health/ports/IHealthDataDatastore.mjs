@@ -34,9 +34,10 @@ export class IHealthDataDatastore {
 
   /**
    * Load what every workout and measurement source holds for a user.
-   * Sources come in order of trust: the first is the leading one.
+   * Sources come in order of trust: the first is the leading one. A source that
+   * could not be read is empty and carries `unavailable: true`.
    * @param {string} userId
-   * @returns {Promise<Array<{ source: string, workouts: Object<string, Object[]>, measurements: Object<string, Object> }>>}
+   * @returns {Promise<Array<{ source: string, workouts: Object<string, Object[]>, measurements: Object<string, Object>, unavailable?: true }>>}
    */
   async loadObservations(userId) {
     throw new Error('Not implemented');

@@ -9,9 +9,20 @@
 
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import { SessionId } from "../value-objects/SessionId.mjs";
-import { appendStrengthRun } from "../workout/strengthLog.mjs";
+import { appendStrengthRun, mergeStrengthRuns } from "../workout/strengthLog.mjs";
+
+const toEpochMs = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (value == null) return null;
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+};
 
 export class Session {
+  // True once setSpan has run on this instance. The store reads it to know the
+  // stored start, end and duration must be rewritten from the root span.
+  #spanRevised = false;
+
   constructor({
     sessionId,
     startTime,
@@ -35,7 +46,8 @@ export class Session {
     finalized = false,
     provisional = false, // Real but sub-5-min, not-yet-finalized session (resumable). Junk is kept out by shared/junkSession.mjs, not this flag. See PersistenceManager Stage 3.
     timelapse = null, // Session time-lapse recap status/record
-    strength = null // Strength runs performed in this session: { runs: [...] }. Absent on a session with no strength work.
+    strength = null, // Strength runs performed in this session: { runs: [...] }. Absent on a session with no strength work.
+    extensions = null // Root fields of the stored record this entity does not model. Carried as they are.
   }) {
     // Normalize sessionId to SessionId value object
     this.sessionId = sessionId instanceof SessionId ? sessionId : new SessionId(sessionId);
@@ -60,7 +72,33 @@ export class Session {
     this.finalized = !!finalized;
     this.provisional = !!provisional;
     this.timelapse = timelapse;
-    this.strength = strength;
+    // A copy: the caller's block and array stay the caller's, so nothing outside
+    // the aggregate can add, drop or reorder runs after construction.
+    this.strength = Array.isArray(strength?.runs) ? { ...strength, runs: [...strength.runs] } : null;
+    this.extensions = extensions && typeof extensions === 'object' && !Array.isArray(extensions) ? { ...extensions } : {};
+  }
+
+  /** Whether the span was revised on this instance (see setSpan). */
+  get spanRevised() {
+    return this.#spanRevised;
+  }
+
+  /**
+   * Revise the session span. The root startTime and endTime (epoch ms) are the
+   * one span of a session, and this is the one place its duration is derived
+   * from them. A side that is not given keeps its value.
+   *
+   * @param {Object} span
+   * @param {number} [span.startTime] Epoch ms
+   * @param {number} [span.endTime] Epoch ms
+   */
+  setSpan({ startTime = this.startTime, endTime = this.endTime } = {}) {
+    this.startTime = startTime;
+    this.endTime = endTime;
+    const start = toEpochMs(startTime);
+    const end = toEpochMs(endTime);
+    if (start != null && end != null) this.durationMs = Math.max(0, end - start);
+    this.#spanRevised = true;
   }
 
   /**
@@ -68,7 +106,7 @@ export class Session {
    *
    * A garage session is one visit, and a visit can contain a ride, a bailed workout and a
    * restart of it. The aggregate root owns the accumulation so no caller can overwrite
-   * sets somebody actually performed — see `appendStrengthRun` for the append/replace rule.
+   * sets somebody actually performed. See `appendStrengthRun` for the append/replace rule.
    *
    * @param {Object} run A run block from `makeStrengthRun` (2_domains/fitness/workout).
    */
@@ -77,9 +115,20 @@ export class Session {
     this.strength = appendStrengthRun(this.strength, run);
   }
 
-  /** Strength runs recorded on this session, oldest first. */
+  /**
+   * Take in the runs another copy of this session holds (the stored record on a
+   * whole-session save, the other session in a merge). No run of either side is
+   * lost and a run both hold is kept once. See `mergeStrengthRuns`.
+   *
+   * @param {Object|null} block A strength block: { runs: [...] }
+   */
+  absorbStrengthRuns(block) {
+    this.strength = mergeStrengthRuns(block, this.strength);
+  }
+
+  /** Strength runs recorded on this session, oldest first. A copy. */
   getStrengthRuns() {
-    return Array.isArray(this.strength?.runs) ? this.strength.runs : [];
+    return Array.isArray(this.strength?.runs) ? [...this.strength.runs] : [];
   }
 
   /**
@@ -194,7 +243,7 @@ export class Session {
   /**
    * End the session.
    *
-   * Sets endTime, computes durationMs, and marks the session `finalized`
+   * Sets endTime, derives durationMs from the new span, and marks the session `finalized`
    * so it won't be offered for resume or auto-merged into a later
    * workout. A "finalized" session is a clean split — subsequent HR
    * readings belong to a new session.
@@ -205,8 +254,7 @@ export class Session {
     if (endTime == null) {
       throw new ValidationError('endTime required', { code: 'MISSING_END_TIME', field: 'endTime' });
     }
-    this.endTime = endTime;
-    this.durationMs = this.getDurationMs();
+    this.setSpan({ endTime });
     this.finalized = true;
   }
 
@@ -324,6 +372,46 @@ export class Session {
   static sanitizeSessionId(id) {
     return SessionId.sanitize(id);
   }
+}
+
+/** Project a Session for results, events and storage. The only such projection. */
+export function serializeSession(session) {
+  // Some ports return an already-shaped storage/read DTO. Preserve it exactly;
+  // only domain Session instances need projection at this application boundary.
+  if (typeof session?.getDurationMs !== 'function') {
+    return typeof session?.toJSON === 'function' ? session.toJSON() : session;
+  }
+  const hasV3Session = !!session.session;
+  const hasV3Participants = Object.keys(session.participants).length > 0;
+  const result = { version: session.version, sessionId: session.sessionId.toString() };
+  if (hasV3Session) result.session = session.session;
+  if (session.timezone) result.timezone = session.timezone;
+  if (hasV3Participants) result.participants = session.participants;
+  if (!hasV3Session) {
+    result.startTime = session.startTime;
+    result.endTime = session.endTime;
+    result.durationMs = session.durationMs;
+  }
+  if (!hasV3Participants) result.roster = session.roster;
+  result.timeline = session.timeline;
+  if (session.events.length > 0 && !(session.timeline?.events?.length > 0)) result.events = session.events;
+  if (session.treasureBox) result.treasureBox = session.treasureBox;
+  if (session.summary) result.summary = session.summary;
+  if (session.strava) result.strava = session.strava;
+  if (session.strava_notes) result.strava_notes = session.strava_notes;
+  if (session.finalized) result.finalized = session.finalized;
+  if (session.provisional) result.provisional = session.provisional;
+  if (session.entities.length > 0) result.entities = session.entities;
+  const hasSnapshots = session.snapshots &&
+    ((Array.isArray(session.snapshots.captures) && session.snapshots.captures.length > 0) || session.snapshots.updatedAt != null);
+  if (hasSnapshots) result.snapshots = session.snapshots;
+  if (session.metadata && Object.keys(session.metadata).length > 0) result.metadata = session.metadata;
+  if (session.timelapse) result.timelapse = session.timelapse;
+  if (session.strength?.runs?.length > 0) result.strength = session.strength;
+  for (const [key, value] of Object.entries(session.extensions || {})) {
+    if (!(key in result)) result[key] = value;
+  }
+  return result;
 }
 
 export default Session;

@@ -34,7 +34,7 @@ export default function createLogRouter(config) {
 
       const outcome = await lifeApi.range(username, start, end);
       if (outcome.kind === 'invalid_range') {
-        return res.status(400).json({ error: 'Both start and end date params required (YYYY-MM-DD)' });
+        return res.status(400).json({ error: 'Both start and end date params required (YYYY-MM-DD), start on or before end' });
       }
       res.json(outcome.value);
     } catch (err) {

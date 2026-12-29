@@ -172,8 +172,28 @@ must report evidence rather than mere APK liveness.
 The gaming side never sees currency. It asks for a **grant** — "this session may
 play this long, for this person" — burns it, and reports what was played.
 Coins, tokens, exchange rates and expiry all live in the economy, so pricing can
-change without touching the arithmetic that bills a child. A grant with no
-ceiling is an unlimited session.
+change without touching the arithmetic that bills a child.
+
+What the grants port (`IArcadeGameTimeGrant.forSession`) may answer, and what
+the enforcer does with it:
+
+| Answer | Meaning | Enforcer |
+|---|---|---|
+| `null` | no grant: this source has nothing to say about the session | enforces nothing |
+| `{ grantedMs: null }` | unlimited, said explicitly | never warns, never stops |
+| `{ grantedMs: 0 }` | no time at all | stops the game |
+| `{ grantedMs: <ms> }` | a ceiling on the session's cumulative play | warns on the ladder, stops at zero |
+| a grant with `grantedMs` left out, not a number, or negative | malformed | enforces nothing on that check and logs `arcade.budget.grant_malformed` (error) |
+| throws | the source failed | skips that check and logs `arcade.budget.grant_unavailable` (warn) |
+
+Leaving the time out is not a way to say unlimited: only an explicit `null`
+is. `assessBudget` throws `MALFORMED_GRANT` for a missing time.
+
+The arcade's own grant ledger (`LedgerArcadeGameTimeGrants`) abstains on
+purpose: a person with no time granted today, or with a total of zero, gets
+`null` (no grant), not zero, so a game is not stopped the moment it starts
+for somebody nobody has granted time to yet. A ledger that cannot be read
+also answers `null`. An adult gets `{ grantedMs: null }`.
 
 Whether play may begin at all is a policy question answered by the state gates:
 time of day, schoolwork finished, which title, which child, how many controllers
@@ -199,9 +219,20 @@ recording it as finished would stop the meter while a child keeps playing.
 ### Market-priced time
 
 The household market (`__docs/reference/economy/market.md`) is the grants port
-the backend wires (`grants: economyApi.market.arcadeGrants`). It answers first;
-a session it has no answer for (market not live, or `market.arcade.unpaid:
-allow`) falls back to the arcade's own grant ledger. A grant carries its own
+the backend wires (`grants: economyApi.market.arcadeGrants`). The order the
+two sources are asked in belongs to one adapter,
+`CompositeArcadeGameTimeGrants`: the market answers first, and the arcade's
+own grant ledger is asked only when the market abstains with `null` (market
+config invalid, market not live, or `market.arcade.unpaid: allow`). A denial
+(`grantedMs: 0`), an unlimited grant and a limited grant each stand as the
+answer with one source asked. A market that throws is a failure, not
+abstention: the error is passed on, the ledger is not asked, and the enforcer
+skips that check. `mayStart` and `sessionEnded` go to the market only.
+
+The market keeps each session's offset on the paid sitting with the grant, so
+a restart of the server, a switch to another game and a repeated report each
+charge play once ([Sessions on a sitting](../economy/market.md#sessions-on-a-sitting)).
+A grant carries its own
 warning rungs (`ladderMs`, from `market.metered.warnings`), so the spoken and
 on-film warnings follow the market's config. After a blind spot every rung at
 or above the one announced counts as said, so "twenty seconds" is never

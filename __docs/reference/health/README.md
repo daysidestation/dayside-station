@@ -6,7 +6,7 @@ speak, photograph, or scan a barcode — that all converge on the same day log. 
 NutriLog/NutriList machinery (built for the Telegram nutrition bot) is reused, not
 rebuilt; the web app is a second transport onto the same pipeline.
 
-**Status: shipped and live at `/health`.** `frontend/src/Apps/HealthApp.jsx` is the entry
+**Status: shipped and live at `/health`.** `__app_modules/wellness/health/browser/HealthApp.jsx` is the entry
 point.
 
 ---
@@ -55,7 +55,7 @@ point.
   by mass when the macro is known zero throughout. Unknown ingredients require
   exact values before distributing an edit; unknown nutrition is never filled
   with zero. Invalid edits explain the missing data or negative result.
-  `shared/contracts/health/foodNumericEdit.mjs` supplies the arithmetic to both
+  `__app_modules/wellness/health/portable/contracts/health/foodNumericEdit.mjs` supplies the arithmetic to both
   preview and server. The `numericEdit: {field, value}` command travels through the
   existing versioned entry PUT and updates ingredients atomically, without adding
   nutrients to the group parent. Composition corrections record user provenance.
@@ -107,10 +107,10 @@ Medical. Balance history, goals and the coach open from inside them, and `⌘K` 
 
 | Place | Component | Shows |
 |-----|-----------|-------|
-| Today | `__app_modules/Health/today/TodayView.jsx` | the day log — equation strip, macro/watch-micro bars, the weight chip, the week strip, meal-bucketed rows with per-meal `P · C · F` subtotals, capture affordances |
+| Today | `__app_modules/wellness/health/browser/today/TodayView.jsx` | the day log — equation strip, macro/watch-micro bars, the weight chip, the week strip, meal-bucketed rows with per-meal `P · C · F` subtotals, capture affordances |
 | Balance history (`/health/progress` opens it on Today) | `__app_modules/wellness/health/browser/history/HistoryPanel.jsx` | daily calorie balance and weight over a chosen period |
 | Goals (Settings, Edit goals) | `GoalEditor` in `__app_modules/wellness/health/browser/dashboard/ProgressTiles.jsx` | goals form, including macro targets and watch micros |
-| Medical | `__app_modules/Health/medical/MedicalView.jsx` | medical readings (blood pressure, labs, etc.), grouped by metric |
+| Medical | `__app_modules/wellness/health/browser/medical/MedicalView.jsx` | medical readings (blood pressure, labs, etc.), grouped by metric |
 | Coach (round button, `/health/coach`) | `__app_modules/wellness/health/browser/CoachChat/index.jsx` | the health-coach agent chat, in a dialog over the current tab |
 
 `⌘K` and the round button (`dashboard/CoachLauncher.jsx`) open the same `ChatOverlay` over whichever tab is active, so
@@ -147,7 +147,7 @@ that day's resolved weight:
 | `target-date` | `targetDate` is set and the day is before it | (weight − target) × 3500 ÷ days left, capped at `maxWeeklyRateLbs` × 3500 ÷ 7 (default 2 lb/week) |
 | `weekly-rate` | otherwise (no date, date passed or reached) | `weeklyRateLbs` × 3500 ÷ 7 (500 per lb/week) |
 
-**Zones** come from one shared rule, `shared/contracts/health/budgetZone.mjs`
+**Zones** come from one shared rule, `__app_modules/wellness/health/portable/contracts/health/budgetZone.mjs`
 (`zoneFor`), used by the server and by the client's drag preview. They are
 evaluated in this order:
 
@@ -246,6 +246,14 @@ in four situations, and its headline answers whichever one applies
 | **Contain** | live day, past the ceiling | "302 kcal to break even" / "198 over plan"; past it: "198 kcal past break even" |
 | **Judge** | a past date, or today closed as Done/Fasted | "On plan" / "workout banked (311) · ended 1,132 under break even"; "ate back N of M workout"; "Missed plan by N"; "Surplus of N"; "Fasted"; an unclosed past day under the floor reads "Incomplete log … no verdict" |
 
+**Unknown is not zero.** When the day has no food or no exercise figure,
+`assessBudgetDay` leaves its net and plan state unknown. The card then says
+"Exercise unavailable" (or "Food total unavailable") with no verdict, both
+allowances and the exercise lines of the accounting read unavailable, and the
+week strip shows a gap. An explicit zero is a known burn and is judged. Verdicts
+are decided on the exact figures: a difference under half a calorie reads "less
+than 1".
+
 A skipped meal makes a day trustworthy (`zone: declared`) but does **not** finish it.
 Trust still leads with the free number while there is base-plan room; at an exact
 capped limit it names that limit instead of saying "0 free". Dimming and the
@@ -259,7 +267,7 @@ The card logs `budget-card.job` (debug) once per change of leading job.
 **One vocabulary** across bar, sub-line and drag price: *free*, *workout*,
 *deficit*, *to break even*, *over plan*.
 
-**The tiers** (`shared/contracts/health/budgetTiers.mjs`, `priceLadder`) are what
+**The tiers** (`__app_modules/wellness/health/portable/contracts/health/budgetTiers.mjs`, `priceLadder`) are what
 is left, on the FOOD scale:
 
 ```
@@ -359,6 +367,9 @@ reloaded day will. It does not recalculate goals, burn or the range. The overlay
    `CalorieReconciliationService.estimateCaloriesFromHR`, using the day's weight and the
    goals' `birthYear`/`sex`). When Strava catches up and links the activity, the ledger
    row replaces the estimate. Merge rules: `3_applications/health/homeWorkouts.mjs`.
+   If the session store cannot be read, the day keeps its ledger exercise and carries
+   `exerciseIncomplete: true`. Its burn is then unknown and the day gets no verdict.
+   A day with no home sessions has no such field.
 8. Reads the day's closure (`users/{id}/day_closed.yml`) for `declared`; an unreadable
    closure file logs `health.budget.closures_unreadable` and reads as not declared.
 9. Returns `{ date, budget, maintenance, deficit, deficitSource, range: {floor, top},
@@ -396,7 +407,7 @@ Provenance means the source supplied a value, not independent verification
 that the estimate is correct.
 
 All extensive nutrients scale through
-`shared/contracts/health/foodQuantity.mjs`. Catalog micronutrients have
+`__app_modules/wellness/health/portable/contracts/health/foodQuantity.mjs`. Catalog micronutrients have
 independent `microBasis` records; a micro is reused at another portion only
 when its own mass basis is known. Catalog serialization retains base values
 and observations separately, rather than feeding a derived serving back into
@@ -409,7 +420,7 @@ the source record. Explicit corrections are stamped as user-supplied per key.
 The health coach treats a day that is not closed and is under the logging-completeness
 threshold (household `coaching/config.yml` `logging_completeness.min_calories`,
 default 1200) as **missing data**: meals were not logged. It does not treat that day as low intake. See
-[coaching-system.md](coaching-system.md#logging-completeness). A person
+[coaching-system.md](coaching-system.md#completeness-lifecycle-and-provenance). A person
 tells it otherwise by closing the day, from either surface:
 
 - **Day view:** `today/DayClosePill.jsx`, a small outline pill at the right of the budget
@@ -454,7 +465,7 @@ Past days can be backfilled with ONE synthetic row each:
 | Field | Value |
 |---|---|
 | name | `Untracked (reconstructed)` |
-| `logId` / `log_uuid` | `untracked-reconstruction` (the marker; `shared/contracts/nutrition/reconstruction.mjs`) |
+| `logId` / `log_uuid` | `untracked-reconstruction` (the marker; `__app_modules/wellness/health/portable/contracts/nutrition/reconstruction.mjs`) |
 | calories | weight-derived estimate − logged |
 | macros | none. Protein is **unknown**, not zero |
 | `captureEvidence` | method and every input of that day's estimate |
@@ -477,7 +488,7 @@ ledger, one row per day. It skips days already reconstructed and supports a dry 
 
 ## Meal buckets
 
-`shared/contracts/health/mealBuckets.mjs` owns both labels and clock defaults.
+`__app_modules/wellness/health/portable/contracts/health/mealBuckets.mjs` owns both labels and clock defaults.
 The frontend's `today/mealBuckets.js` re-exports that contract.
 
 | Stored value | Label | Clock default |
@@ -1349,7 +1360,7 @@ web, Telegram, and the coach's `log_food` alike.
 
 **Recovering from failures (Telegram).**
 
-- **Undo is reversible.** An undone receipt reads "↩️ Removed from food log" and carries a **↩️ Restore** button (callback `rs`). `RestoreFoodLog` restores the log's tombstoned rows (`restoreByLogId`), marks the log `accepted`, refreshes the receipt and re-arms post-meal coaching. A second tap is harmless.
+- **Undo is reversible.** An undone receipt reads "↩️ Removed from food log" and carries a **↩️ Restore** button (callback `rs`). `RestoreFoodLog` restores the log's tombstoned rows (`restoreByLogId`), marks the log `accepted`, refreshes the receipt and re-arms post-meal coaching. The ledger is written first and decides what is shown: a receipt reads "saved" as soon as the rows are back. If the capture status could not be written, a second tap or the next nutrition sweep (`FoodLogReview.recover`) sets it from the ledger. A second tap adds nothing.
 - **A failed transcription offers 🔄 Retry** (callback `vr`). Telegram voice files stay fetchable by id, so the retry re-runs the same recording.
 - **Transient failures retry automatically first.** HTTP 429/5xx and network cuts are retried with backoff inside `retryTransient`, including raw axios errors, which carry the status on `error.response`.
 - **Retry state never replaces the conversation's root flow.** A photo retry (`ir`) and a voice retry (`vr`) are each stored in a *session keyed to their own failure message* (`conversationStateStore.set(id, state, messageId)`). A failure during an open revision leaves that revision open.
@@ -1489,7 +1500,7 @@ Editing a group, from its own edit sheet:
 ### Photo persistence
 
 A photo capture that produces at least one food item is persisted, not thrown away after
-the AI call. `PhotoStore` (`__backend/src/1_adapters/persistence/PhotoStore.mjs`) writes the
+the AI call. `PhotoStore` (`__app_modules/wellness/health/server/adapters/persistence/PhotoStore.mjs`) writes the
 original under the capturing user's own data tree —
 `users/{userId}/lifelog/nutrition/photos/{photoRef}.jpg` — plus a best-effort
 `{photoRef}.thumb.jpg` thumbnail (via `jimp`; a decode failure there is logged and
@@ -1534,7 +1545,7 @@ Every log row carries a picture of the food where one has been chosen. The pictu
 themselves live on the media mount; **which slug points at which file is decided by one
 hand-reviewed manifest and nowhere else** —
 `data/household/apps/health/icon-manifest.yml`, read by `IconManifestStore`
-(`__backend/src/1_adapters/persistence/IconManifestStore.mjs`). No filename appears in code,
+(`__app_modules/wellness/health/server/adapters/persistence/IconManifestStore.mjs`). No filename appears in code,
 in a stylesheet, or in a response body: a client only ever holds a slug.
 
 ```yaml
@@ -1574,7 +1585,7 @@ the manifest has exactly one home.
 **The agent cannot invent a name.** The composition root builds the capture prompt's
 vocabulary from the manifest's offered slugs, and all three mappers that turn a model
 response into rows — text, image, UPC and the revision re-parse — CONFINE the model's answer to
-that vocabulary (`__backend/src/2_domains/nutrition/services/icons.mjs`). A slug that is not
+that vocabulary (`__app_modules/wellness/health/server/domain/nutrition/services/icons.mjs`). A slug that is not
 in the vocabulary becomes `default`, the neutral sentinel, rather than a stored name that
 404s forever afterwards.
 
@@ -1722,7 +1733,7 @@ and no "unknown" sheet. A UPC that still misses both the catalog and the gateway
 
 Every UPC path — kitchen relay, Health web camera/manual field, Telegram, and
 `/api/v1/nutribot/upc` — runs `LogFoodFromUPC`, which checks the code's shape before any
-lookup (`parseGtin`, `__backend/src/2_domains/nutrition/services/gtin.mjs`):
+lookup (`parseGtin`, `__app_modules/wellness/health/server/domain/nutrition/services/gtin.mjs`):
 
 - GTIN-8/12/13/14 with a valid mod-10 check digit. UPC-E (8 digits, as phone cameras
   return it) is expanded to UPC-A; an 11-digit UPC-A missing its leading zero is padded —
@@ -1774,7 +1785,7 @@ up to 500 g and the pack mass, recorded as `servingEstimate: { source: 'ai' }` o
 unconfirmed row. The gateway no longer stamps
 an icon, so the classifier's manifest slug is used; barcodespider's "image coming soon"
 placeholder is refused by content hash (`upc.image.placeholder`); product names are
-normalized once at ingest (`shared/contracts/health/productName.mjs`: shouting words
+normalized once at ingest (`__app_modules/wellness/health/portable/contracts/health/productName.mjs`: shouting words
 title-cased, brand casing and short acronyms kept).
 
 ---
@@ -1820,7 +1831,7 @@ picking a known food off the suggestion list is an explicit logging choice.
 
 ## Custom foods and favorites
 
-A `FoodCatalogEntry` (`__backend/src/2_domains/health/entities/FoodCatalogEntry.mjs`) carries
+A `FoodCatalogEntry` (`__app_modules/wellness/health/server/domain/health/entities/FoodCatalogEntry.mjs`) carries
 `id, name, normalizedName, nutrients{calories,protein,carbs,fat}, source, barcodeUpc,
 useCount, usageByBucket, favorite, icon, lastUsed, createdAt`. `icon` is a manifest slug or
 null — see [Food icons](#food-icons). `usageByBucket` is per-meal-bucket history —
@@ -1849,7 +1860,7 @@ variants were toggled on. The picker (`TemplatePicker`, opened from the combobox
 **The group header carries zero nutrition.** Rollups are computed on read, so a header that
 also held the meal's calories would make every bucket count the meal twice. Every fold in
 the app — the equation, the macro bars, the per-meal subtotals, the footer — sums the flat
-row list through `shared/contracts/nutrition/countedRows.mjs`, and the header contributes
+row list through `__app_modules/wellness/health/portable/contracts/nutrition/countedRows.mjs`, and the header contributes
 nothing to it.
 
 Template rows are born `settled: true, settledBy: 'user'`: picking a template is a
@@ -1958,7 +1969,7 @@ Kept meals are templates. Existing saved meals can be migrated with
 ## Medical readings
 
 `MedicalReadingsService` validates records against
-`shared/contracts/health/medicalMetrics.mjs`: supported metrics, allowed
+`__app_modules/wellness/health/portable/contracts/health/medicalMetrics.mjs`: supported metrics, allowed
 units, finite values, real dates, and paired systolic/diastolic values.
 No medical interpretation is performed. Each history row displays its own unit;
 the app never relabels an older reading with the newest reading's unit.

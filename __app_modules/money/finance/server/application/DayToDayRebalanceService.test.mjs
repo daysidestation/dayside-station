@@ -101,14 +101,26 @@ describe('DayToDayRebalanceService', () => {
     expect(financeStore.saveTransactions).toHaveBeenCalled();
   });
 
-  it('a Buxfer edit answered with an error body counts as failed and is not mirrored', async () => {
+  it('an edit the provider refuses counts as failed and is not mirrored', async () => {
     const monthData = november({ 2: 1300 }, [txn(2, '2026-11-04', 180, 'Amazon', ['Shopping'])]);
-    const updateTransaction = vi.fn(async () => ({ status: 'ERROR: transaction is locked' }));
+    const updateTransaction = vi.fn(async () => { throw new Error('transaction is locked'); });
     const { service, financeStore, compilationService } = setup({ monthData, updateTransaction });
     const result = await service.rebalance('default');
     expect(result).toMatchObject({ moved: 0, failed: 1, recompiled: false });
     expect(financeStore.saveTransactions).not.toHaveBeenCalled();
     expect(compilationService.compile).not.toHaveBeenCalled();
+  });
+
+  it('a row the provider cannot edit is no candidate, so another one is moved (AUD06)', async () => {
+    const monthData = november({ 2: 1300 }, [
+      txn('p:1', '2026-11-02', 180, 'Amazon', ['Shopping']),
+      txn(2, '2026-11-04', 170, 'Amazon', ['Shopping']),
+    ]);
+    const { service, transactionGateway } = setup({ monthData });
+    transactionGateway.canUpdateTransaction = (id) => !String(id).includes(':');
+    const result = await service.rebalance('default');
+    expect(transactionGateway.updateTransaction.mock.calls).toEqual([[2, { tags: ['Housewares'] }]]);
+    expect(result).toMatchObject({ moved: 1, failed: 0 });
   });
 
   it('caps moves at the room left in the bucket that owns the swing tag', async () => {

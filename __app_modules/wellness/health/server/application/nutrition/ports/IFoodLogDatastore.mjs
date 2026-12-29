@@ -1,5 +1,5 @@
 /**
- * IFoodLogDatastore Port (INutriLogDatastore)
+ * IFoodLogDatastore Port
  *
  * Port interface for NutriLog persistence.
  * Implementations handle storage details (YAML, database, etc.)

@@ -509,6 +509,36 @@ describe('Finance API Router', () => {
     });
   });
 
+  describe('annotation writes report a refusing store (SD05.1)', () => {
+    const refusal = () => { throw new Error('transaction.memos could not be read; nothing was changed /secret/path'); };
+
+    test('a memo the store refuses is a server error without exception text', async () => {
+      mockFinanceStore.saveMemo.mockImplementation(refusal);
+      const res = await request(app).post('/api/finance/memos/123').send({ memo: 'New memo' });
+      expect(res.status).toBe(500);
+      expect(res.body.ok).not.toBe(true);
+      expect(JSON.stringify(res.body)).not.toContain('/secret/path');
+    });
+
+    test('a pair the store refuses is a server error and nothing is recompiled', async () => {
+      mockFinanceStore.addPair.mockImplementation(refusal);
+      mockFinanceStore.removePair.mockImplementation(refusal);
+      mockCompilationService.compile.mockClear();
+      const created = await request(app).post('/api/finance/pairs').send({ debit: '10', credit: '20' });
+      const removed = await request(app).delete('/api/finance/pairs').send({ debit: '10', credit: '20' });
+      expect(created.status).toBe(500);
+      expect(removed.status).toBe(500);
+      expect(mockCompilationService.compile).not.toHaveBeenCalled();
+    });
+
+    test('annotation writes fail when no store is wired', async () => {
+      const service = new FinanceApiService({ store: null, logger: mockLogger, defaultHouseholdId: () => 'default' });
+      expect(() => service.saveMemo('default', '1', { memo: 'x' })).toThrow(/store/i);
+      await expect(service.addPair('default', { debit: 1, credit: 2 })).rejects.toThrow(/store/i);
+      await expect(service.removePair('default', { debit: 1, credit: 2 })).rejects.toThrow(/store/i);
+    });
+  });
+
   describe('transaction pair routes', () => {
     test('lists, creates, and removes pairs with the established payloads', async () => {
       const listed = await request(app).get('/api/finance/pairs');

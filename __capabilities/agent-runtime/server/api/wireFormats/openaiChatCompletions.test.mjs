@@ -120,7 +120,7 @@ describe('openaiWire.respondStream — invariants', () => {
     const res = fakeRes();
     await openaiWire.respondStream(res, gen(), { model: 'dayside-house', logger: silentLogger });
     const blob = res._state().writes.join('');
-    expect(blob).toMatch(/upstream broke/);
+    expect(blob).not.toMatch(/upstream broke/);
     expect(blob).toMatch(/"finish_reason":"error"/);
     expect(blob.endsWith('data: [DONE]\n\n')).toBe(true);
   });
@@ -159,5 +159,6 @@ describe('openaiWire.respondError', () => {
     const { status, jsonBody } = res._state();
     expect(status).toBe(502);
     expect(jsonBody.error.code).toBe('upstream_unavailable');
+    expect(jsonBody.error.message).toBe("The assistant is unavailable");
   });
 });

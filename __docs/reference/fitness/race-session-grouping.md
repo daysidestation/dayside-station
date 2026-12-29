@@ -10,7 +10,7 @@ Cycle-game "races" are logged as short no-video workout sessions (often many per
 
 ## Grouping (virtual, read-time)
 
-`__backend/src/2_domains/fitness/services/groupSessions.mjs` — pure function over session summaries. **Nothing is written to disk; grouping is reversible.** The existing physical `SessionService.mergeSessions` (the video-resume path) is unrelated and untouched.
+`__app_modules/wellness/fitness/server/domain/services/groupSessions.mjs` — pure function over session summaries. **Nothing is written to disk; grouping is reversible.** The existing physical `SessionService.mergeSessions` (the video-resume path) is unrelated and untouched.
 
 A run of sessions is collapsed into one virtual group. A **new group starts** when the next session:
 
@@ -25,7 +25,7 @@ Applied by default in `GET /api/v1/fitness/sessions` (both `date` and `since` mo
 
 ## Activity registry (backend)
 
-`__backend/src/3_applications/fitness/activities/` — cross-references each game's own data to a group's time window.
+`__app_modules/wellness/fitness/server/application/activities/` — cross-references each game's own data to a group's time window.
 
 - `ActivityRegistry` — `register(provider)` + `async enrich(group, householdId)` → `[{ type, count, items }]` (only non-empty providers included).
 - A **provider** implements `{ type, async loadOverlapping(startMs, endMs, dateStr, householdId) }` → `[{ startMs, endMs, participants:[id], meta:{ raceId, winnerId, distances, timeCapS, backgroundPlexId } }]`.
@@ -41,7 +41,7 @@ Ghost competitors (participant ids prefixed `ghost:`) are replay reference lines
 
 ## Orchestration
 
-`SessionGroupingService` (`__backend/src/3_applications/fitness/services/`):
+`SessionGroupingService` (`__app_modules/wellness/fitness/server/application/services/`):
 - `group(sessions, householdId, {enrich=true})` — groups + enriches each non-video group (video groups are skipped). A failing provider is logged and the group keeps `activities:[]` (never crashes the list).
 - `getGroupDetail(groupId, householdId)` — for `group:` detail requests: re-derives the day's groups, loads each member's full timeline, and **stitches them with `mergeTimelines(..., gapTicks=0)`** (idle gaps compressed out, no null filler). Produces `segments` (with `offsetMs`), `seams:[{atMs,gapMs}]`, and `activities` whose items are **rebased** onto the compressed axis as `axisStartMs`/`axisEndMs`. Returns a normal-looking session object with `date`, `media:null`, merged `timeline`.
 
@@ -49,7 +49,7 @@ Ghost competitors (participant ids prefixed `ghost:`) are replay reference lines
 
 ## Frontend
 
-- `frontend/src/modules/Fitness/lib/activities/fitnessActivityRegistry.jsx` — maps activity `type` → `{ label:(n)=>"N races", accent, Poster (inline SVG, no asset import), overlayKey }`; `primaryActivity()` picks the highest-count activity. Posters are inline `currentColor` SVG (matching `SportIcon.jsx`); the accent is applied via inline `color`.
+- `__app_modules/wellness/fitness/browser/lib/activities/fitnessActivityRegistry.js` — maps activity `type` → `{ label:(n)=>"N races", accent, Poster (inline SVG, no asset import), overlayKey }`; `primaryActivity()` picks the highest-count activity. Posters are inline `currentColor` SVG (matching `SportIcon.jsx`); the accent is applied via inline `color`.
 - **List card** (`FitnessSessionsWidget`): `sessionDisplay.js` resolves the title (`"{N} races"` for no-video activity sessions, else video/strava/Workout) and the poster.
 - **Detail** (`FitnessSessionDetailWidget` + `FitnessTimeline`): `timelineOverlay.js` (pure) maps compressed-axis ms → x via the chart's tick formula; race bands render as translucent accent rects under the HR lanes, seams as dashed full-height dividers on top. Header title/poster come from the registry; `dateStr` prefers `sessionData.date` so `group:` ids don't break date derivation.
 

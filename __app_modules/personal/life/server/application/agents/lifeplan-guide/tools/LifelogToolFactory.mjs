@@ -1,5 +1,10 @@
+import moment from 'moment-timezone';
 import { ToolFactory } from "../../../../../../../../__capabilities/agent-runtime/server/application/framework/ToolFactory.mjs";
 import { createTool } from "../../../../../../../../__capabilities/agent-runtime/server/application/ports/ITool.mjs";
+
+const isDate = (value) => typeof value === 'string' && moment.utc(value, 'YYYY-MM-DD', true).isValid();
+// `failure` says which kind of failure this is; `error` is the framework's failure envelope.
+const refused = (failure, error) => ({ failure, error });
 
 export class LifelogToolFactory extends ToolFactory {
   static domain = 'lifelog';
@@ -10,21 +15,24 @@ export class LifelogToolFactory extends ToolFactory {
     return [
       createTool({
         name: 'query_lifelog_range',
-        description: 'Get lifelog data for a date range. Returns per-day sources, categories, and summaries.',
+        description: 'Get lifelog data for a date range. Returns per-day sources, categories, and summaries. A result with `failure` could not be read: it does not mean the days are empty.',
         parameters: {
           type: 'object',
           properties: {
             userId: { type: 'string' },
-            start: { type: 'string', description: 'Start date (YYYY-MM-DD)' },
-            end: { type: 'string', description: 'End date (YYYY-MM-DD)' },
+            start: { type: 'string', description: 'First date (YYYY-MM-DD)' },
+            end: { type: 'string', description: 'Last date, included (YYYY-MM-DD). Not before start.' },
           },
           required: ['userId', 'start', 'end'],
         },
         execute: async ({ userId, start, end }) => {
+          if (!userId) return refused('missing_user', 'No person to read the lifelog of');
+          if (!isDate(start) || !isDate(end)) return refused('invalid_date', 'start and end must be real dates as YYYY-MM-DD');
+          if (start > end) return refused('reversed_range', 'start must be on or before end');
           try {
             return await aggregator.aggregateRange(userId, start, end);
           } catch (err) {
-            return { error: err.message, days: {} };
+            return refused('query_failed', err.message);
           }
         },
       }),

@@ -64,6 +64,20 @@ describe('State Gates domain verification matrix', () => {
     }));
   });
 
+  it.each([
+    [{ type: 'boolean' }], [{ type: 'integer' }], [{ type: 'number' }], [{ type: 'string', maxLength: 99 }],
+    [{ type: 'enum', values: ['red'] }], [{ type: 'duration', unit: 'minute' }],
+  ])('SD07.3: a frozen value that still holds a mutable child is refused %#', (valueSchema) => {
+    // deepFreeze stops at an object that is already frozen, so such a value must never get in.
+    const observe = value => Assertion.observe({
+      id: 'source:metric:day', claimTypeId: 'metric.value', subject: learner, period: day,
+      publisherId: 'source', value, sourceRevision: 1, observedAt: now, validFrom: now,
+    }, claim({ valueSchema }), { now });
+    for (const value of [Object.freeze({ child: { rows: [1] } }), Object.freeze([[1]])]) {
+      expect(() => observe(value)).toThrow(expect.objectContaining({ code: expect.stringMatching(/^VALUE_/) }));
+    }
+  });
+
   it('enforces actor, future-skew, and period-contained assertion invariants', () => {
     const definition = claim({
       validity: {

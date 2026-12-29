@@ -27,9 +27,9 @@ both revisions. Behaviour that differs in REV00 and affects a state:
 | stable-retro | https://github.com/Farama-Foundation/stable-retro, `stable_retro/data/stable/SonicTheHedgehog-Genesis-v0/data.json` | fetched; agrees (zone FE10, act FE11, lives FE12, rings FE20, score FE26, x FFD008, y FFD00C, level_end_bonus FFF7D6) |
 | RetroAchievements code notes | retroachievements.org game 1 | NOT reachable: Cloudflare bot check through Firecrawl |
 | Sonic Retro SCHG RAM Editing | https://info.sonicretro.org/SCHG:RAM_Editing/Sonic_1 | NOT reachable: Anubis "Access Denied" |
-| This ROM | MusicIndex at $071A9C (via Go_ table at $071990) | read with `tools/music.py`, output in `music_voiceptr_rev00.txt` |
+| This ROM | MusicIndex at $071A9C (via Go_ table at $071990) | read with `music.py`, output in `music_voiceptr_rev00.txt` |
 
-How addresses were computed: `tools/layout.py` lays out `_Variables.asm` from
+How addresses were computed: `layout.py` lays out `_Variables.asm` from
 `v_snddriver_ram` ($FFF000, SMPS_RAM = $5C0 bytes) with Revision=0 / FixBugs=0. The layout
 ends exactly at $1000000 and lands `v_gamemode` on $FFF600, `v_zone` on $FFFE10 and
 `v_chunk0collision` on $FFFF00 (the disasm asserts that one), so the offsets are consistent.

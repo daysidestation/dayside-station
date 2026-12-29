@@ -95,21 +95,21 @@ The feed system aggregates content from external services (RSS, Reddit, YouTube,
 | Layer | File | Purpose |
 |-------|------|---------|
 | **System** | `__backend/src/5_composition/bootstrap.mjs` | Creates feed services, configures RSSParser with `media:content`/`media:thumbnail` custom fields |
-| **Adapter** | `__backend/src/1_adapters/feed/RssHeadlineHarvester.mjs` | Harvests RSS feeds (supports multi-URL sources), extracts images from media:content/thumbnail/enclosure |
-| **Adapter** | `__backend/src/1_adapters/feed/WebContentAdapter.mjs` | Fetches web pages, extracts readable content + og:image + og:description; `extractOgImage` is the cheap meta-tag-only path the headline harvest uses |
-| **Adapter** | `__backend/src/1_adapters/feed/sources/*.mjs` | 12 source adapters (see Source Adapters section) |
-| **Application** | `__backend/src/3_applications/feed/ports/IFeedSourceAdapter.mjs` | Base class defining `fetchItems()` and optional `getDetail()` |
-| **Application** | `__backend/src/3_applications/feed/services/FeedAssemblyService.mjs` | Scroll orchestration — pool → preference filtering → tier assembly → padding → history, detail delegation, filter bypass |
-| **Application** | `__backend/src/3_applications/feed/services/FeedFilterResolver.mjs` | 4-layer resolution chain for `?filter=` param — tier → source type → query name → alias |
-| **Application** | `__backend/src/3_applications/feed/services/FeedPoolManager.mjs` | Session-scoped item pools — paginated fetching, age filtering, proactive refill, snapshots, and explicit exhaustion |
-| **Application** | `__backend/src/3_applications/feed/services/TierAssemblyService.mjs` | Four-tier bucketing, flex allocation, within-tier selection, cross-tier interleaving |
-| **Application** | `__backend/src/3_applications/feed/services/FlexAllocator.mjs` | CSS flexbox-inspired slot distribution — iterative grow/shrink/basis with min/max clamping |
-| **Application** | `__backend/src/3_applications/feed/services/FlexConfigParser.mjs` | YAML flex config normalization — parses shorthand, aliases, and legacy keys into flex descriptors |
-| **Application** | `__backend/src/3_applications/feed/services/SpacingEnforcer.mjs` | Prevents consecutive items from same source/subsource, enforces min spacing |
-| **Application** | `__backend/src/3_applications/feed/services/FeedCacheService.mjs` | Stale-while-revalidate cache with per-source TTLs, disk persistence |
-| **Application** | `__backend/src/3_applications/feed/services/HeadlineService.mjs` | Multi-page headline management — harvesting, caching, pruning |
-| **Application** | `__backend/src/3_applications/feed/services/ScrollConfigLoader.mjs` | Loads scroll config from `config/feed` user data, merges with tier defaults |
-| **API** | `__backend/src/4_api/v1/routers/feed.mjs` | Express router — scroll, headlines, detail, icon proxy endpoints |
+| **Adapter** | `__app_modules/media/feed/server/adapters/RssHeadlineHarvester.mjs` | Harvests RSS feeds (supports multi-URL sources), extracts images from media:content/thumbnail/enclosure |
+| **Adapter** | `__app_modules/media/feed/server/adapters/WebContentAdapter.mjs` | Fetches web pages, extracts readable content + og:image + og:description; `extractOgImage` is the cheap meta-tag-only path the headline harvest uses |
+| **Adapter** | `__app_modules/media/feed/server/adapters/sources/*.mjs` | 12 source adapters (see Source Adapters section) |
+| **Application** | `__app_modules/media/feed/server/application/ports/IFeedSourceAdapter.mjs` | Base class defining `fetchItems()` and optional `getDetail()` |
+| **Application** | `__app_modules/media/feed/server/application/services/FeedAssemblyService.mjs` | Scroll orchestration — pool → preference filtering → tier assembly → padding → history, detail delegation, filter bypass |
+| **Application** | `__app_modules/media/feed/server/application/services/FeedFilterResolver.mjs` | 4-layer resolution chain for `?filter=` param — tier → source type → query name → alias |
+| **Application** | `__app_modules/media/feed/server/application/services/FeedPoolManager.mjs` | Session-scoped item pools — paginated fetching, age filtering, proactive refill, snapshots, and explicit exhaustion |
+| **Application** | `__app_modules/media/feed/server/application/services/TierAssemblyService.mjs` | Four-tier bucketing, flex allocation, within-tier selection, cross-tier interleaving |
+| **Application** | `__app_modules/media/feed/server/application/services/FlexAllocator.mjs` | CSS flexbox-inspired slot distribution — iterative grow/shrink/basis with min/max clamping |
+| **Application** | `__app_modules/media/feed/server/application/services/FlexConfigParser.mjs` | YAML flex config normalization — parses shorthand, aliases, and legacy keys into flex descriptors |
+| **Application** | `__app_modules/media/feed/server/application/services/SpacingEnforcer.mjs` | Prevents consecutive items from same source/subsource, enforces min spacing |
+| **Application** | `__app_modules/media/feed/server/application/services/FeedCacheService.mjs` | Stale-while-revalidate cache with per-source TTLs, disk persistence |
+| **Application** | `__app_modules/media/feed/server/application/services/HeadlineService.mjs` | Multi-page headline management — harvesting, caching, pruning |
+| **Application** | `__app_modules/media/feed/server/application/services/ScrollConfigLoader.mjs` | Loads scroll config from `config/feed` user data, merges with tier defaults |
+| **API** | `__app_modules/media/feed/server/api/feed.mjs` | Express router — scroll, headlines, detail, icon proxy endpoints |
 
 ---
 
@@ -134,13 +134,13 @@ Each adapter extends `IFeedSourceAdapter` and implements `fetchPage(query, usern
 
 ### Adding a New Source Adapter
 
-1. Create `__backend/src/1_adapters/feed/sources/{Name}FeedAdapter.mjs`
+1. Create `__app_modules/media/feed/server/adapters/sources/{Name}FeedAdapter.mjs`
 2. Extend `IFeedSourceAdapter`, implement `get sourceType()` and `fetchPage(query, username, { cursor })`
 3. Return `{ items, cursor }` — set `cursor` to `null` if the source has no pagination
 4. Optionally implement `getDetail(localId, meta, username)` for detail view support
 5. Register in `__backend/src/app.mjs` by adding to the `feedSourceAdapters` array
 6. Add a query config YAML — household queries in `data/household/config/lists/queries/`, user-scoped queries in `data/users/{username}/config/queries/` (see `__docs/reference/feed/feed-query-system.md`)
-7. Map the source type to a card component in `frontend/src/modules/Feed/Scroll/cards/index.jsx`
+7. Map the source type to a card component in `__app_modules/media/feed/browser/Scroll/cards/index.jsx`
 
 ---
 
@@ -173,6 +173,9 @@ At the HTTP/application boundary, `normalizeFeedItem()` adds the cross-mode cont
 - `stateKey`: canonical story identity derived from a tracking-free URL, falling back to source identity
 - `publishedAt`, `summary`, `origins`, `sourceInfo`, `imageInfo`, and `capabilities`
 - `state`: independent `isRead`, `isSaved`, and `isArchived` values plus timestamps and source-sync status
+- `capabilities.play` is true only when the item names something to open: a `contentId`, a video ID in `meta`, or an ID of its own source. A source cannot claim a capability itself.
+- An item carries only the fields listed in `domain/feedItem.mjs`. Add a new field there on purpose.
+- Source adapters translate their own category names into `isRead` and `tags`, and name themselves in `source`. The history backfill uses the source that offers `getHistoryPage`.
 - Legacy `source`, `image`, `link`, `timestamp`, `preview`, and `isRead` aliases remain during frontend migration
 
 State is user-scoped in `feed/item-state.yml`. It is locally authoritative: FreshRSS write failures are persisted as a per-item `pendingSync` queue, retried with bounded exponential backoff, and exposed to the shell for a manual retry. Browser-network failures use a separate `feed:pending-mutations:{username}` local queue; the workspace overlays only the current account's operations on fetched items and replays them sequentially when connectivity returns. The item and annotation queues use one native Web Lock per account and queue on browsers that support it. A tab that finds the lock occupied ends that replay attempt. A later online event or manual retry can drain a retained operation. The Feed shell observes the current account’s item queue and refreshes its counts after a remote drain. An account change reloads that scope before another mutation or replay can begin. Search documents are retained in monthly `feed/history/YYYY-MM.jsonl` shards for 12 months; expired shards are physically deleted. Saved documents are also snapshotted in `feed/saved-items.yml` and remain addressable indefinitely. An in-memory token index narrows text candidates before ranking, while source, mode, state, and date filters remain composable. Reader/search use triggers a bounded background FreshRSS backfill (up to the 12-month cutoff); its persisted progress survives restarts and is returned as search coverage. Legacy household dismissals are lazily migrated into per-user archived state as their items are encountered.
@@ -319,7 +322,7 @@ Headlines from sources marked with `paywall: true` in config are proxied through
 
 ### Story Judge (typed decisions)
 
-`HeadlineStoryJudge` (`__backend/src/3_applications/feed/services/`) gives the decision model (`IDecisionGateway`) two narrow questions the briefing cannot answer with string rules:
+`HeadlineStoryJudge` (`__app_modules/media/feed/server/application/services/`) gives the decision model (`IDecisionGateway`) two narrow questions the briefing cannot answer with string rules:
 
 - **Same event?** A yesNo for title pairs that pass the window/source/word guards and score in `[band_low, 0.72)`.
 - **Event kind.** A choice of `live | update | correction | analysis | report` for titles shown in a story timeline.
@@ -412,6 +415,10 @@ Search accepts `q`, `state`, `mode`, `source`, `from`, `to`, `limit`, and opaque
 ### Portable data and device-local editions
 
 `dayside.feed-export/v1` contains normalized preferences, source preferences, checkpoints, canonical state, annotations, and bounded normalized history records. Import is a merge: valid fields are normalized, invalid entries are ignored, imported synchronization state is reset to `synced`, and current unrelated account data is retained. It is not OPML and intentionally does not export a complete copy of publisher article bodies.
+A history row whose `tags`, `origins`, `sourceRefs`, `sourceLinks` or `sourceInfo` has the wrong shape is skipped whole.
+A row's own `stateKey` wins over one worked out from its address, so imported states still find their articles.
+History is written before state. If history cannot be kept, no state has changed; if a later step fails, import the same
+file again, because every step merges.
 Imports accept at most 20,000 states, 20,000 annotations, and 50,000 history
 items. An oversized collection rejects the entire import before any account data
 is written, and the UI reports the collection, supplied count, and limit.
@@ -431,29 +438,29 @@ Offline editions are a separate device concern. `feedOfflineStore.js` stores up 
 
 | File | Purpose |
 |------|---------|
-| `frontend/src/Apps/FeedApp.jsx` | Root layout — three primary modes, edition selector, search, persistent reading appearance, density, status, and lazy routes |
-| `frontend/src/Apps/FeedApp.scss` | App-level styles (dark background) |
-| `frontend/src/modules/Feed/FeedWorkspaceContext.jsx` | Account workspace hydration, snapshots/checkpoints, canonical mutation UX, and offline mutation replay |
-| `frontend/src/modules/Feed/FeedDataControls.jsx` | Portable JSON export/import controls |
-| `frontend/src/modules/Feed/Annotations/AnnotationPanel.jsx` | Notes, quoted highlights, and text-quote reattachment |
-| `frontend/src/modules/Feed/offline/feedOfflineStore.js` | User-scoped IndexedDB article editions |
-| `frontend/src/modules/Feed/offline/annotationOfflineStore.js` | Bounded note cache plus ordered, coalesced offline mutation replay |
-| `frontend/src/modules/Feed/Headlines/Headlines.jsx` | Briefing/timeline and configured outlet matrix |
-| `frontend/src/modules/Feed/Headlines/SourcePanel.jsx` | Single source column — favicon, headline list, tooltips with images |
-| `frontend/src/modules/Feed/Headlines/Headlines.scss` | Headline styles — grid layout, tooltips, dark theme |
-| `frontend/src/modules/Feed/Scroll/Scroll.jsx` | Finite-session scroll feed — bounded rendering, caught-up state, route-driven detail, swipe navigation |
-| `frontend/src/modules/Feed/Scroll/Scroll.scss` | Scroll styles — masonry layout on desktop (>900px), mini player bar |
-| `frontend/src/modules/Feed/Scroll/hooks/useMasonryLayout.js` | JS-driven absolute-positioned masonry layout — greedy shortest-column placement, ResizeObserver measurement |
+| `__app_modules/media/feed/browser/FeedApp.jsx` | Root layout — three primary modes, edition selector, search, persistent reading appearance, density, status, and lazy routes |
+| `__app_modules/media/feed/browser/FeedApp.scss` | App-level styles (dark background) |
+| `__app_modules/media/feed/browser/FeedWorkspaceContext.jsx` | Account workspace hydration, snapshots/checkpoints, canonical mutation UX, and offline mutation replay |
+| `__app_modules/media/feed/browser/FeedDataControls.jsx` | Portable JSON export/import controls |
+| `__app_modules/media/feed/browser/Annotations/AnnotationPanel.jsx` | Notes, quoted highlights, and text-quote reattachment |
+| `__app_modules/media/feed/browser/offline/feedOfflineStore.js` | User-scoped IndexedDB article editions |
+| `__app_modules/media/feed/browser/offline/annotationOfflineStore.js` | Bounded note cache plus ordered, coalesced offline mutation replay |
+| `__app_modules/media/feed/browser/Headlines/Headlines.jsx` | Briefing/timeline and configured outlet matrix |
+| `__app_modules/media/feed/browser/Headlines/SourcePanel.jsx` | Single source column — favicon, headline list, tooltips with images |
+| `__app_modules/media/feed/browser/Headlines/Headlines.scss` | Headline styles — grid layout, tooltips, dark theme |
+| `__app_modules/media/feed/browser/Scroll/Scroll.jsx` | Finite-session scroll feed — bounded rendering, caught-up state, route-driven detail, swipe navigation |
+| `__app_modules/media/feed/browser/Scroll/Scroll.scss` | Scroll styles — masonry layout on desktop (>900px), mini player bar |
+| `__app_modules/media/feed/browser/Scroll/hooks/useMasonryLayout.js` | JS-driven absolute-positioned masonry layout — greedy shortest-column placement, ResizeObserver measurement |
 | `__app_modules/media/media-library/browser/embedded.mjs` | Public playback, device selection and remote controls for embedded surfaces |
 | `__app_modules/media/feed/browser/players/FeedPlayerContext.jsx` | Feed metadata, previous item, settings and selected screen |
 | `__app_modules/media/feed/browser/players/useFeedPlayback.js` | Session clock and transport bindings |
-| `frontend/src/modules/Feed/Scroll/cards/FeedCard.jsx` | Feed card — hero image, source bar, body module, direct-play button for media items |
-| `frontend/src/modules/Feed/Scroll/cards/index.jsx` | Card factory — `renderFeedCard(item, colors, { onDismiss, onPlay })` |
-| `frontend/src/modules/Feed/Scroll/cards/bodies/index.js` | Body module registry — maps source types to body components |
-| `frontend/src/modules/Feed/Scroll/detail/DetailView.jsx` | Detail overlay — hero image, sections, swipe/touch navigation |
-| `frontend/src/modules/Feed/Scroll/detail/DetailView.scss` | Detail view styles |
-| `frontend/src/modules/Feed/Scroll/detail/DetailModal.jsx` | Desktop modal wrapper for DetailView |
-| `frontend/src/modules/Feed/Scroll/detail/sections/*.jsx` | Section renderers (12 types — see Section Types table) |
+| `__app_modules/media/feed/browser/Scroll/cards/FeedCard.jsx` | Feed card — hero image, source bar, body module, direct-play button for media items |
+| `__app_modules/media/feed/browser/Scroll/cards/index.jsx` | Card factory — `renderFeedCard(item, colors, { onDismiss, onPlay })` |
+| `__app_modules/media/feed/browser/Scroll/cards/bodies/index.js` | Body module registry — maps source types to body components |
+| `__app_modules/media/feed/browser/Scroll/detail/DetailView.jsx` | Detail overlay — hero image, sections, swipe/touch navigation |
+| `__app_modules/media/feed/browser/Scroll/detail/DetailView.scss` | Detail view styles |
+| `__app_modules/media/feed/browser/Scroll/detail/DetailModal.jsx` | Desktop modal wrapper for DetailView |
+| `__app_modules/media/feed/browser/Scroll/detail/sections/*.jsx` | Section renderers (12 types — see Section Types table) |
 
 ### Routing
 

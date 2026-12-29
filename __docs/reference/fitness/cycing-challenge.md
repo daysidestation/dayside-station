@@ -150,10 +150,10 @@ The root carries an `aria-label` summarising state and phase ("Cycle challenge �
 
 ## Implementation
 
-- `frontend/src/modules/Fitness/player/overlays/CycleChallengeOverlay.jsx` — the component
-- `frontend/src/modules/Fitness/player/overlays/cycleOverlayVisuals.js` — visual/geometry/booster pure helpers
-- `frontend/src/modules/Fitness/player/overlays/CycleBaseReqIndicator.jsx` — heart-rate gate dot
-- `frontend/src/modules/Fitness/player/overlays/CompletionCountBlocks.jsx` — phase block strip
-- `frontend/src/modules/Fitness/player/overlays/ChallengeOverlayDeck.jsx` — placement owner
-- `frontend/src/hooks/fitness/GovernanceEngine.js` — produces the `challenge` snapshot (see `governance-engine.md`)
-- `frontend/src/modules/Fitness/widgets/CycleChallengeDemo/CycleChallengeDemo.jsx` — `?cycle-demo` visual harness
+- `__app_modules/wellness/fitness/browser/player/overlays/CycleChallengeOverlay.jsx` — the component
+- `__app_modules/wellness/fitness/browser/player/overlays/cycleOverlayVisuals.js` — visual/geometry/booster pure helpers
+- `__app_modules/wellness/fitness/browser/player/overlays/CycleBaseReqIndicator.jsx` — heart-rate gate dot
+- `__app_modules/wellness/fitness/browser/player/overlays/CompletionCountBlocks.jsx` — phase block strip
+- `__app_modules/wellness/fitness/browser/player/overlays/ChallengeOverlayDeck.jsx` — placement owner
+- `__app_modules/wellness/fitness/browser/hooks/fitness/GovernanceEngine.js` — produces the `challenge` snapshot (see `governance-engine.md`)
+- `__app_modules/wellness/fitness/browser/widgets/CycleChallengeDemo/CycleChallengeDemo.jsx` — `?cycle-demo` visual harness

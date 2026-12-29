@@ -16,4 +16,15 @@ describe('registerOccasionsJob', () => {
     boot();
     expect(occasions.rebuildIfStale).toHaveBeenCalledWith({ householdId: 'h1' });
   });
+
+  it('fails the run when the gateway failed, not when there is none', async () => {
+    const run = async (result) => {
+      const handlers = new Map();
+      registerOccasionsJob({ occasions: { rebuild: async () => result, rebuildIfStale: async () => result },
+        mediaExecutor: { register: (id, fn) => handlers.set(id, fn) }, householdId: 'h1', logger: {}, setTimer: () => null });
+      return handlers.get(OCCASIONS_JOB_ID)();
+    };
+    await expect(run({ rebuilt: false, reason: 'gateway-failed' })).rejects.toThrow('gateway failed');
+    await expect(run({ rebuilt: false, reason: 'no-gateway' })).resolves.toMatchObject({ reason: 'no-gateway' });
+  });
 });

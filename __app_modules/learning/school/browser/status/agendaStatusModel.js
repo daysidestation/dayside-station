@@ -510,15 +510,30 @@ export function boardChangeFromSchoolEvent(payload) {
 
 /** The day gate's verdict on a `state-gates` GateStateChanged, or null. */
 export function boardChangeFromGateEvent(event) {
-  if (event?.kind !== 'GateStateChanged') return null;
-  const change = event.payload ?? {};
-  if (change.gateId !== 'school.day-complete' || typeof change.to !== 'string') return null;
+  const change = event?.payload ?? {};
+  if (change.gateId !== 'school.day-complete') return null;
   const periodId = typeof change.period?.id === 'string' ? change.period.id : null;
-  return {
-    kind: 'day',
-    done: change.to === 'satisfied',
-    studyDay: periodId?.startsWith('school-day:') ? periodId.slice('school-day:'.length) : null,
-  };
+  const studyDay = periodId?.startsWith('school-day:') ? periodId.slice('school-day:'.length) : null;
+  // The policy no longer has this gate for the learner: its word on the day is void.
+  if (event.kind === 'StateRetired') return { kind: 'day-retired', studyDay };
+  if (event.kind !== 'GateStateChanged' || typeof change.to !== 'string') return null;
+  return { kind: 'day', done: change.to === 'satisfied', studyDay };
+}
+
+/**
+ * Where a State Gates envelope stands in the household's order, or null when it
+ * does not say. Delivery is at least once and may arrive late or reversed.
+ */
+export function gateEventPosition(event) {
+  const { householdRevision: revision, ordinal } = event ?? {};
+  return Number.isInteger(revision) && Number.isInteger(ordinal) ? { revision, ordinal } : null;
+}
+
+/** True when `position` is after `seen`, the newest one known. Unknown order is not newer. */
+export function isNewerGatePosition(position, seen) {
+  if (!position) return false;
+  if (!seen) return true;
+  return position.revision > seen.revision || (position.revision === seen.revision && position.ordinal > seen.ordinal);
 }
 
 const countsOf = (segments) => {
@@ -532,13 +547,18 @@ const countsOf = (segments) => {
  * lowered (the ranking `summarize` uses for two sessions of one unit), the
  * input is never mutated, and the server's day verdict is replaced only by
  * the day gate's own word. `applied` is what the re-read is checked against:
- * `{unitId, state}` or `{serverDone}`.
+ * `{unitId, state}`, `{serverDone}`, or null when the change only withdrew a verdict.
  */
 export function applyBoardChange(summary, change) {
   if (!summary || !change) return null;
   if (change.kind === 'day') {
     if (summary.serverDone === change.done) return null;
     return { summary: { ...summary, serverDone: change.done }, applied: { serverDone: change.done } };
+  }
+  if (change.kind === 'day-retired') {
+    if (summary.serverDone === undefined) return null;
+    const { serverDone: _void, ...rest } = summary;
+    return { summary: rest, applied: null };
   }
   const index = (summary.segments ?? []).findIndex((segment) => segment.unitId === change.unitId);
   if (index < 0) return null;

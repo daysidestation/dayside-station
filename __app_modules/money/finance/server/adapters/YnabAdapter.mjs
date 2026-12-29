@@ -359,13 +359,18 @@ export class YnabAdapter extends IFinanceProvider {
 
   // ============ Writes ============
 
+  /** A split line's ID holds the parent's, and YNAB edits a split only as a whole. */
+  canUpdateTransaction(id) {
+    return !String(id).includes(SPLIT_SEPARATOR);
+  }
+
   /**
    * Update a transaction's payee (description), category (first tag) or memo.
    * @param {string} id
    * @param {Object} patch
    */
   async updateTransaction(id, { description, tags, memo } = {}) {
-    if (String(id).includes(SPLIT_SEPARATOR)) {
+    if (!this.canUpdateTransaction(id)) {
       throw new InfrastructureError('A line of a YNAB split cannot be edited on its own; edit the split in YNAB', {
         code: 'UNSUPPORTED_OPERATION',
         service: 'YNAB',

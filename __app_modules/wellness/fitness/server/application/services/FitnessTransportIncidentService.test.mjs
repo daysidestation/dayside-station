@@ -67,16 +67,16 @@ describe('fitness transport alerts from committed session metadata', () => {
   it('never alerts for forbidden or failed saves, and reads only the committed session', async () => {
     const reporter = { recordCommitted: vi.fn() };
     const committed = { events: [event('lost', 'committed')] };
-    const sessions = { saveSessionWithReceipt: vi.fn(async () => ({ session: committed })) };
+    const sessions = { saveSession: vi.fn(async () => committed) };
     const config = { mayWriteSession: vi.fn(() => false) };
     const ops = new FitnessSessionOperations({ sessions, config, transportIncidents: reporter, logger: { warn: vi.fn() } });
-    const request = { sessionData: { events: [event()] }, householdId: 'home', userAgent: 'Mac' };
+    const request = { sessionData: { sessionId: '20261109120000', events: [event()] }, householdId: 'home', userAgent: 'Mac' };
     expect((await ops.save(request)).kind).toBe('forbidden');
     expect(reporter.recordCommitted).not.toHaveBeenCalled();
     config.mayWriteSession.mockReturnValue(true);
     await ops.save(request);
     expect(reporter.recordCommitted).toHaveBeenCalledWith(committed, 'home');
-    sessions.saveSessionWithReceipt.mockRejectedValueOnce(new Error('disk failure'));
+    sessions.saveSession.mockRejectedValueOnce(new Error('disk failure'));
     await expect(ops.save(request)).rejects.toThrow('disk failure');
     expect(reporter.recordCommitted).toHaveBeenCalledTimes(1);
   });

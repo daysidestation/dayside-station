@@ -105,18 +105,54 @@ describe('nativeWire.respondStream', () => {
     expect(yielded).toBeLessThan(100);
   });
 
-  it('emits error event when iterator throws', async () => {
+  it('ends a failed stream with a fixed error, and logs the exception (IF11.5)', async () => {
     async function* gen() {
       yield { type: 'text-delta', text: 'partial' };
-      throw new Error('boom');
+      throw new Error("ENOENT: open '/srv/data/agents.db'");
     }
     const res = fakeRes();
-    await nativeWire.respondStream(res, gen(), { agentId: 'echo' });
+    const logger = { info: vi.fn(), error: vi.fn() };
+    await nativeWire.respondStream(res, gen(), { agentId: 'echo', logger });
     const { writes, ended } = res._state();
     const events = writes.map((w) => JSON.parse(w.replace(/^data: /, '').replace(/\n\n$/, '')));
-    expect(events.find((e) => e.type === 'error')).toBeDefined();
-    expect(events.find((e) => e.type === 'error').message).toMatch(/boom/);
+    expect(events).toEqual([
+      { type: 'text-delta', text: 'partial' },
+      { type: 'error', code: 'AGENT_RUN_FAILED', message: 'The agent run failed' },
+    ]);
     expect(ended).toBe(true);
+    expect(logger.error).toHaveBeenCalledWith('agents.runStream.error', { agentId: 'echo', error: "ENOENT: open '/srv/data/agents.db'" });
+  });
+
+  it('does not forward the text of an error the agent itself reports', async () => {
+    async function* gen() { yield { type: 'error', message: "key sk-123 refused at /srv", toolCallId: 't1' }; }
+    const res = fakeRes();
+    const logger = { info: vi.fn(), error: vi.fn() };
+    await nativeWire.respondStream(res, gen(), { agentId: 'echo', logger });
+    const [first] = res._state().writes.map((w) => JSON.parse(w.replace(/^data: /, '')));
+    expect(first).toEqual({ type: 'error', code: 'AGENT_RUN_FAILED', message: 'The agent run failed', toolCallId: 't1' });
+    expect(logger.error).toHaveBeenCalledWith('agents.runStream.error', { agentId: 'echo', error: 'key sk-123 refused at /srv' });
+  });
+
+  it('a client that leaves gets nothing more, and the source is closed', async () => {
+    let closed = false;
+    const res = fakeRes();
+    async function* gen() {
+      try {
+        yield { type: 'text-delta', text: 'one' };
+        res._triggerClose();
+        yield { type: 'text-delta', text: 'two' };
+      } finally { closed = true; }
+    }
+    await nativeWire.respondStream(res, gen(), { agentId: 'echo' });
+    expect(closed).toBe(true);
+    expect(res._state().writes).toHaveLength(1);
+  });
+
+  it('a source that fails after the client left writes no error event', async () => {
+    const res = fakeRes();
+    async function* gen() { res._triggerClose(); throw new Error('aborted'); }
+    await nativeWire.respondStream(res, gen(), { agentId: 'echo' });
+    expect(res._state().writes).toEqual([]);
   });
 });
 

@@ -48,7 +48,9 @@ export class DeviceMixAccess {
 
   /**
    * Run `fn({ mix, settings })` on the device's mix in its queue. The mix is
-   * loaded, or seeded from the effective defaults (and then always saved).
+   * loaded, or seeded from the effective defaults (and then always saved). A
+   * stored mix that cannot be used is served from the defaults in memory and
+   * saved only when `fn` changes it.
    * `fn` returns `{ result, dirty }`; a dirty mix is saved before the result
    * is answered. Unknown devices answer `{ ok: false, code: 'DEVICE_NOT_FOUND' }`;
    * a known device with no mix `{ ok: false, code: 'NO_MIX' }` unless
@@ -58,7 +60,9 @@ export class DeviceMixAccess {
     const { known, configured = false, settings } = this.#settings.forDevice(deviceId);
     if (!known) return { ok: false, code: 'DEVICE_NOT_FOUND' };
     return this.#queue(deviceId, async () => {
-      const record = await this.#repository.load(deviceId);
+      const loaded = await this.#repository.load(deviceId);
+      const unreadable = loaded?.unreadable === true;
+      const record = unreadable ? null : loaded;
       const declared = record?.declared !== null && typeof record?.declared === 'object';
       if (!configured && !declared && !create) return { ok: false, code: 'NO_MIX' };
       const seeded = !record;
@@ -66,7 +70,7 @@ export class DeviceMixAccess {
         ? DeviceMix.seed({ deviceId, defaults: settings.defaults, now: this.#now() })
         : DeviceMix.fromRecord(record, { defaults: settings.defaults, deviceId });
       const { result, dirty = false } = await fn({ mix, settings });
-      if (seeded || dirty) await this.#repository.save(mix.toRecord());
+      if ((seeded && !unreadable) || dirty) await this.#repository.save(mix.toRecord());
       return result;
     });
   }

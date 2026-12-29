@@ -20,6 +20,29 @@ function downsampleZones(zones, targetRows) {
   return result;
 }
 
+const positive = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
+
+/**
+ * The timing and totals of a stored record under one name each.
+ *   intervalSeconds  seconds per timeline tick. `interval_seconds`, or the older
+ *                    `timebase.intervalMs`. null when neither is recorded: what
+ *                    depends on the length of a tick is then left out, because
+ *                    a guess would print an invented duration.
+ *   tickCount        `tick_count`, or the older `timebase.tickCount`.
+ *   totals           `treasureBox`, or the older `totals` block. A recorded zero counts.
+ */
+function decodeReceiptRecord(data) {
+  const timeline = data.timeline || {};
+  const intervalMs = positive(timeline.timebase?.intervalMs);
+  const treasureBox = data.treasureBox || data.totals || null;
+  return {
+    timeline,
+    intervalSeconds: positive(timeline.interval_seconds) ?? (intervalMs == null ? null : intervalMs / 1000),
+    tickCount: positive(timeline.tick_count) ?? positive(timeline.timebase?.tickCount) ?? 0,
+    totals: { rings: treasureBox?.totalRings ?? treasureBox?.rings ?? 0, buckets: treasureBox?.buckets || {} },
+  };
+}
+
 /** Convert persisted session schemas into a complete receipt presentation model. */
 export function prepareFitnessReceiptPresentation(data, {
   resolveDisplayName = null, targetRows, zoneSymbolMap, eventSymbols, histogramBuckets,
@@ -27,11 +50,8 @@ export function prepareFitnessReceiptPresentation(data, {
   if (!data) return null;
   const sessionInfo = data.session || {};
   const participants = data.participants || {};
-  const timeline = data.timeline || {};
-  const treasureBox = data.treasureBox || data.totals || null;
+  const { timeline, intervalSeconds, tickCount, totals } = decodeReceiptRecord(data);
   const tz = data.timezone || sessionInfo.timezone || 'UTC';
-  const intervalSeconds = timeline.interval_seconds || 5;
-  const tickCount = timeline.tick_count || 0;
   const series = timeline.series || {};
   const timelineParticipants = timeline.participants || {};
   const participantSlugs = discoverParticipants(series, participants);
@@ -56,7 +76,8 @@ export function prepareFitnessReceiptPresentation(data, {
     stats[slug] = {
       displayName: participant.display_name || resolveDisplayName?.(slug) || slug,
       ...computed,
-      ringsPerMinute: ringsPerMinute(computed.totalRings, computed.activeSeconds > 0 ? computed.activeSeconds / 60 : 0),
+      ringsPerMinute: computed.activeSeconds == null ? null
+        : ringsPerMinute(computed.totalRings, computed.activeSeconds > 0 ? computed.activeSeconds / 60 : 0),
       hrHistogram: computeHrHistogram(samples.hr, samples.zones, { buckets: histogramBuckets }),
     };
   }
@@ -69,19 +90,20 @@ export function prepareFitnessReceiptPresentation(data, {
     const eventTime = event.at || event.timestamp;
     if (!eventTime || !sessionStart) return [];
     const offsetSeconds = moment.tz(eventTime, tz).diff(sessionStart, 'seconds');
-    const tickIndex = Math.max(0, Math.floor(offsetSeconds / intervalSeconds));
+    // With no recorded interval, place the event by its share of the session.
+    const row = intervalSeconds != null ? Math.floor(offsetSeconds / intervalSeconds) / ticksPerRow
+      : (sessionInfo.duration_seconds > 0 ? (offsetSeconds / sessionInfo.duration_seconds) * chartRows : 0);
     return [{
-      rowIndex: Math.min(chartRows - 1, Math.max(0, Math.floor(tickIndex / ticksPerRow))),
+      rowIndex: Math.min(chartRows - 1, Math.max(0, Math.floor(row))),
       type, symbol: eventSymbols[type] || '\u25CF',
       label: event.title || event.name || event.challenge_name || type,
       event,
     }];
   }).sort((a, b) => a.rowIndex - b.rowIndex);
-  const tbRings = treasureBox?.totalRings ?? treasureBox?.rings ?? 0;
   return {
     sessionInfo, tz, intervalSeconds, participantSlugs, decoded, stats, dsZones,
-    chartRows, ticksPerRow, chartEvents, tbRings, tbBuckets: treasureBox?.buckets || {},
-    hasTreasureBox: tbRings > 0,
+    chartRows, ticksPerRow, chartEvents, tbRings: totals.rings, tbBuckets: totals.buckets,
+    hasTreasureBox: totals.rings > 0,
     leaderboard: participantSlugs.map((slug) => ({ slug, ...stats[slug] })).sort((a, b) => b.totalRings - a.totalRings),
     challenges: dedupeChallengeEvents(chartEvents),
     media: chartEvents.filter((event) => event.type === 'media'),

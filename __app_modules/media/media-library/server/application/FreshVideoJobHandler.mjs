@@ -54,6 +54,11 @@ export function createFreshVideoJobHandler({ videoSourceGateway, sourceCatalog, 
           files: result.files.length,
         });
       }
+      // Each failed download is logged where it happens. When none worked, the run failed.
+      const outcomes = semanticResult.results ?? [];
+      if (outcomes.length && outcomes.every(({ success }) => !success)) {
+        throw new Error(`No fresh video could be fetched from ${outcomes.length} source(s)`);
+      }
 
       return result;
     } catch (error) {

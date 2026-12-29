@@ -20,7 +20,7 @@ describe('EmergencyLockdownService.finalizeSessions publication', () => {
     const { service } = build({ publications: { ended } });
     service.finalizeSessions('home', 'alice');
     await flush();
-    expect(ended).toHaveBeenCalledWith({ sessionId: 's1', learnerIds: ['learner-a'], endMs: 5000, startMs: 1000, finalized: true });
+    expect(ended).toHaveBeenCalledWith({ sessionId: 's1', learnerIds: ['learner-a'], endMs: 5000, startMs: 1000, finalized: true, householdId: 'home' });
   });
 
   it('a failing bus never stops the lockdown', async () => {
@@ -29,6 +29,25 @@ describe('EmergencyLockdownService.finalizeSessions publication', () => {
     await flush();
     expect(sessions.endSession).toHaveBeenCalled();
     expect(quiet.warn).toHaveBeenCalledWith('fitness.sessions.ended-publish-failed', expect.objectContaining({ via: 'emergency' }));
+  });
+
+  it('names the default household when the request named none', async () => {
+    const ended = vi.fn();
+    const { service, sessions } = build({ publications: { ended } });
+    sessions.resolveHouseholdId = (explicit) => explicit || 'house-default';
+    service.finalizeSessions(undefined, 'alice');
+    await flush();
+    expect(ended).toHaveBeenCalledWith(expect.objectContaining({ householdId: 'house-default' }));
+  });
+
+  it('a bus that rejects later is a warning, and the next session still ends', async () => {
+    quiet.warn.mockClear();
+    const { service, sessions } = build({ publications: { ended: async () => { throw new Error('bus'); } } });
+    sessions.getActiveSessions.mockResolvedValue([{ sessionId: 's1' }, { sessionId: 's2' }]);
+    service.finalizeSessions('home', 'alice');
+    await flush();
+    expect(sessions.endSession).toHaveBeenCalledTimes(2);
+    expect(quiet.warn).toHaveBeenCalledTimes(2);
   });
 
   it('works without publications', async () => {

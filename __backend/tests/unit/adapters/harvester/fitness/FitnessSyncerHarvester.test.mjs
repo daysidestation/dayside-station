@@ -281,6 +281,29 @@ describe('FitnessSyncerHarvester', () => {
       );
     });
 
+    it('keeps the native ID, and one row for an item the service returns twice (J16-B)', async () => {
+      const run = (over) => ({ itemId: 'walk-1', date: `${DAY}T15:00:00Z`, activity: 'Walking', title: 'Walk', duration: 1200, calories: 90, ...over });
+      const adapter = { isInCooldown: () => false, getAccessToken: async () => 'token', getStatus: () => ({}),
+        getActivities: async () => [run(), run({ itemId: 'walk-2', date: `${DAY}T22:00:00Z` }), run({ calories: 110 })] };
+      const twice = new FitnessSyncerHarvester({ adapter, lifelogStore: mockLifelogStore, configService: {}, timezone: 'America/New_York', logger: { info() {}, debug() {}, warn() {}, error() {} } });
+      await twice.harvest(TEST_USERNAME);
+      const { activities } = mockLifelogStore.save.mock.calls.find(call => call[1] === 'fitness')[2][DAY];
+      expect(activities.map(({ calories }) => calories)).toEqual([110, 90]);
+      expect(new Set(activities.map(({ id }) => id)).size).toBe(2);
+      expect(activities.every(({ id }) => /^[a-f0-9]{32}$/.test(id))).toBe(true);
+    });
+
+    it('files a workout under its local date when UTC is already the next day', async () => {
+      const next = new Date(Date.parse(`${DAY}T00:00:00Z`) + 86400e3).toISOString().slice(0, 10);
+      const adapter = { isInCooldown: () => false, getAccessToken: async () => 'token', getStatus: () => ({}),
+        getActivities: async () => [{ itemId: 'late', date: `${next}T03:30:00Z`, activity: 'Walking', title: 'Walk', duration: 1200, calories: 90 }] };
+      const late = new FitnessSyncerHarvester({ adapter, lifelogStore: mockLifelogStore, configService: {}, timezone: 'America/New_York', logger: { info() {}, debug() {}, warn() {}, error() {} } });
+      await late.harvest(TEST_USERNAME);
+      const saved = mockLifelogStore.save.mock.calls.find(call => call[1] === 'fitness')[2];
+      expect(saved[DAY].activities).toHaveLength(1);
+      expect(saved[next]).toBeUndefined();
+    });
+
     it('should format time strings in configured timezone', async () => {
       const result = await harvester.harvest(TEST_USERNAME, { daysBack: 7 });
 

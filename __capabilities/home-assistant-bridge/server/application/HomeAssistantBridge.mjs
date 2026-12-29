@@ -196,7 +196,8 @@ export class HomeAssistantBridge {
   async translateTriggerEvent(hid, topic, payload) {
     const route = parseTriggerTopic(topic);
     if (!route || payload?.type !== 'trigger.fired') return null;
-    if (payload.ok !== true || payload.dryRun) return null;
+    // HA hears that something happened, so an accepted request is not enough.
+    if (payload.ok !== true || payload.effect !== 'succeeded' || payload.dryRun) return null;
     if (payload.transport === TRANSPORT) return null;
     const exposure = await this.#exposure.load(hid);
     const value = dispatchValue(route.type, payload.value);

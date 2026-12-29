@@ -416,24 +416,70 @@ operations:
           application/json:
             examples:
               read: {summary: List the tags, value: {op: read}}
-              map: {summary: Give a tag something to play, value: {op: map, uid: 04cc, revision: sample-revision, contentId: 'sample:1'}}
-              remove: {summary: Forget a tag, value: {op: remove, uid: 04cc, revision: sample-revision}}
+              map: {summary: Give a tag something to play, value: {op: map, uid: 04cc, revision: 0123456789abcdef0123456789abcdef, contentId: 'sample:1'}}
+              remove: {summary: Forget a tag, value: {op: remove, uid: 04cc, revision: 0123456789abcdef0123456789abcdef}}
             schema:
               type: object
               required: [op]
+              additionalProperties: false
+              description: >-
+                Read takes an optional uid and lists every tag without one. Map takes uid, revision and exactly one of
+                contentId, personId or trigger. Remove takes uid and revision.
               properties:
                 op: {type: string, enum: [read, map, remove]}
                 uid: {type: string}
-                revision: {type: string}
+                revision: {type: string, pattern: '^[a-f0-9]{32}$', description: The revision the last read of this tag returned.}
                 contentId: {type: string}
                 personId: {type: string}
                 trigger: {type: object}
       responses:
-        '200': {description: NFC list or detail}
-        '400': {description: Invalid command}
-        '401': {description: Session required}
-        '403': {description: Access refused}
-        '409': {description: Refresh required}
+        '200':
+          description: The tag list, or one tag as it is after the command
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - type: object
+                    required: [status, tags, canMap, canRemove]
+                    properties:
+                      status: {const: listed}
+                      tags: {type: array, items: {type: object, required: [uid, kind, title, editable], properties: {uid: {type: string}, kind: {type: string}, title: {type: string}, editable: {type: boolean}}}}
+                      canMap: {type: boolean}
+                      canRemove: {type: boolean}
+                  - type: object
+                    required: [status, admin]
+                    properties:
+                      status: {const: admin}
+                      admin:
+                        type: object
+                        required: [uid, state, revision, mapping, canMap, canRemove]
+                        properties:
+                          uid: {type: string}
+                          state: {type: string}
+                          revision: {type: string}
+                          mapping: {type: [object, 'null']}
+                          canMap: {type: boolean}
+                          canRemove: {type: boolean}
+              examples:
+                list: {value: {status: listed, tags: [{uid: 04cc, kind: content, title: A sample song, editable: true}], canMap: true, canRemove: false}}
+        '400':
+          description: Unknown op, a field the op does not take, or a value that cannot be used
+          content: {text/plain: {schema: {type: string}, examples: {sample: {value: Bad Request}}}}
+        '401':
+          description: Session required
+          content: {text/plain: {schema: {type: string}, examples: {sample: {value: Unauthorized}}}}
+        '403':
+          description: The permission is missing, or the request names a household, person or device
+          content: {text/plain: {schema: {type: string}, examples: {sample: {value: Forbidden}}}}
+        '409':
+          description: The tag changed since it was read. Read it again and retry.
+          content:
+            application/json:
+              schema: {type: object, required: [status, refreshRequired], properties: {status: {const: STALE_REVISION}, refreshRequired: {const: true}}}
+              examples: {sample: {value: {status: STALE_REVISION, refreshRequired: true}}}
+        '503':
+          description: The tags or the access rules cannot be read now
+          content: {text/plain: {schema: {type: string}, examples: {sample: {value: Service Unavailable}}}}
   - surfaceId: http.household
     channel: http
     operation: POST /api/v1/admin/household/nfc

@@ -11,6 +11,7 @@
 import {
   QuickInputIntake, QuickInputLedger, QuickInputEndpoint, boundUsers,
 } from '../../../../../../__capabilities/quick-input/server/public.mjs';
+import { canKeepEntries } from '../ports/IJournalEntryRepository.mjs';
 import { MemoLedger } from './MemoLedger.mjs';
 import { journalTextHandler } from './journalInputs.mjs';
 import { SubmitVoiceMemo } from '../usecases/SubmitVoiceMemo.mjs';
@@ -37,7 +38,7 @@ export function createJournalQuickInputs({
   limits = {}, timezone, deviceConfig, resolveConversationId, clock = Date.now, logger = {},
 } = {}) {
   // An input needs the Journalist's AI gateway, a journal and a ledger. Without them the routes answer 503.
-  const ready = Boolean(available && journalEntryRepository?.findById && ledgerStore);
+  const ready = Boolean(available && canKeepEntries(journalEntryRepository) && ledgerStore);
   const ledger = ready ? new QuickInputLedger({ store: ledgerStore, limits, timezone, clock }) : null;
 
   const submitVoiceMemo = ready

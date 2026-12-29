@@ -171,6 +171,11 @@ Home Assistant `notify` itself. The exceptions are the owner-configured trigger
 actuation (`TriggerActuationGateway`), the school grading HA script (below) and
 the supervision approval notifier, which keeps its own nonce callback path.
 
+This is the service in `__backend/src/3_applications/notification/`. A second class with the same name, in
+`__backend/src/3_applications/messaging/services/`, keeps channel notifications in memory for the older messaging
+interface. It applies no preferences, quiet hours or delivery ledger, and a restart empties it. Do not send household
+pushes through it.
+
 **The rich model** (domain, transport-neutral):
 
 - `presentation` (`NotificationPresentation`): `tag` (replace the card),
@@ -179,15 +184,23 @@ the supervision approval notifier, which keeps its own nonce callback path.
   (a key).
 - `actions` (`NotificationAction[]`): `id` (the producer's string, unchanged on
   every transport), `kind` (`button|reply|open`), `label`, `requiresUnlock`,
-  `destructive`, `replyPlaceholder`, `deepLink` (open only). An action without an
+  `destructive`, `replyPlaceholder`, `deepLink`. An action without an
   `id` is an older in-app action (`{label, action, data}`) and push transports
   skip it.
+- Calling back and navigating are separate. A `button` or `reply` calls back with its
+  `id`, and that id is the same string on both transports. An `open` action only
+  navigates: it must have a `deepLink` that is an app path (one leading `/`), or the
+  intent is refused, and no press comes back. The Home Assistant app needs the word
+  `URI` as the action name to open a link, so an open action's `id` does not travel
+  there, and `URI` is refused as an id. Without a public base URL the Home Assistant
+  adapter leaves an open action out, since that app cannot open a relative path.
 - `recipient: {username}`; `household_alert` and `system` with no username go to
   the head of household. A producer whose own config names an HA target keeps it
   as `metadata.haNotifyService`, and its recipient is the user whose profile names
   that target, else the head of household.
 - Legacy `metadata.pushData` (the `pushData()` block) still works: it maps into
-  `presentation`, and its other keys pass through to Home Assistant unchanged.
+  `presentation`, and its other keys pass through to Home Assistant unchanged. Its own
+  `actions` reach Home Assistant only when the intent has no push actions of its own.
 - `attention` (`NotificationAttention`) and `view` (`NotificationView`): how hard
   the push asks for attention, and what a full-screen push shows (below).
 - `recipient.deviceId` (optional): one of the user's app devices only. Without it

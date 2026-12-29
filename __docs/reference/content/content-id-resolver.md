@@ -2,7 +2,7 @@
 
 The `ContentIdResolver` is a 5-layer resolution chain that converts any content ID format into a resolved `{ source, localId, adapter }` triple. It replaces the scattered alias handling that was previously split across `actionRouteParser.mjs`, frontend `queryParamResolver.js`, and adapter-level `canResolve()` methods.
 
-**Source:** `__backend/src/3_applications/content/ContentIdResolver.mjs`
+**Source:** `__capabilities/content-catalog/server/application/ContentIdResolver.mjs`
 **Tests:** `tests/isolated/assembly/content/ContentIdResolver.test.mjs`
 
 ---

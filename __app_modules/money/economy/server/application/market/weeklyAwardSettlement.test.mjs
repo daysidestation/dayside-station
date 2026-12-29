@@ -20,7 +20,7 @@ it('converts this week’s solo awards and splits one shared prize once, leaving
   const { ledger } = m;
   const week = '2026-11-23';
   const close = Date.parse('2026-11-29T23:00:00Z');
-  const jobs = new MarketJobs({ ledger, calendar: { weekCloseMs: () => close } });
+  const jobs = new MarketJobs({ ledger, calendar: { weekCloseMs: () => close, windowStart: () => close - 7 * 86400000 } });
   jobs.useContestResults({ weeks: async () => [week], week: async () => ({
     chess: { contest: 'activity-contest:chess-level', winners: ['a', 'b', 'c'], prize: stones[5] },
     ride: { contest: 'ring-contest', winners: ['a', 'b'], prize: stones[0] },

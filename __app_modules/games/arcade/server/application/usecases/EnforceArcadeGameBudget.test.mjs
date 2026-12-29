@@ -130,3 +130,50 @@ describe('EnforceArcadeGameBudget — construction', () => {
     expect(() => new EnforceArcadeGameBudget({ grants: { forSession: async () => null } })).toThrow(/terminator/);
   });
 });
+
+// J15-D: what each answer from the grants port means to the enforcer.
+describe('EnforceArcadeGameBudget: the grant contract', () => {
+  const logged = () => { const seen = []; return { seen, logger: { info() {}, warn: (e, d) => seen.push(['warn', e, d]), error: (e, d) => seen.push(['error', e, d]) } }; };
+  const withGrant = (grant, log) => build(0, { grants: { forSession: async () => grant }, ...(log ? { logger: log.logger } : {}) });
+
+  it('null is abstention: nothing is enforced and nothing is reported', async () => {
+    const log = logged();
+    await withGrant(null, log).progress(session(60 * 60));
+    expect([killed, spoken, notified, log.seen]).toEqual([[], [], [], []]);
+  });
+
+  it.each([
+    ['an empty object', {}],
+    ['a grant with only a ref', { grantRef: 'g1' }],
+    ['a time left undefined', { grantedMs: undefined, grantRef: 'g1' }],
+    ['a time that is not a number', { grantedMs: '600000', grantRef: 'g1' }],
+    ['something that is not an object', 'unlimited'],
+  ])('%s is malformed: reported as such, and neither unlimited nor a reason to stop a game', async (_name, grant) => {
+    const log = logged();
+    await withGrant(grant, log).progress(session(60 * 60));
+    expect([killed, spoken, notified]).toEqual([[], [], []]);
+    expect(log.seen).toEqual([['error', 'arcade.budget.grant_malformed', expect.objectContaining({ sessionId: 'ps_1', deviceId: 'tv', grantRef: grant?.grantRef ?? null })]]);
+  });
+
+  it('explicit null time is unlimited: no warning, no stop, no report', async () => {
+    const log = logged();
+    await withGrant({ grantedMs: null, grantRef: 'admin' }, log).progress(session(10 * 60 * 60));
+    expect([killed, spoken, log.seen]).toEqual([[], [], []]);
+  });
+
+  it('zero is no time at all: the game is stopped', async () => {
+    await withGrant({ grantedMs: 0, grantRef: 'unpaid' }).progress(session(1));
+    expect(killed).toEqual(['tv']);
+  });
+
+  it('a jump across the 300, 60 and 20 second rungs says the most urgent one, once, then stops at zero', async () => {
+    const e = withGrant({ grantedMs: 30 * MIN, grantRef: 'g1' });
+    await e.progress(session(30 * 60 - 15));   // 15 s left: all three rungs crossed at once
+    expect(spoken).toEqual(['20 seconds of arcade time left. Please save your game.']);
+    await e.progress(session(30 * 60 - 10));   // nothing more to say
+    expect(spoken).toHaveLength(1);
+    expect(killed).toEqual([]);
+    await e.progress(session(30 * 60));
+    expect(killed).toEqual(['tv']);
+  });
+});

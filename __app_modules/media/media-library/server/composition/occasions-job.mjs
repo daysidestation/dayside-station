@@ -20,7 +20,12 @@ const BOOT_DELAY_MS = 2 * 60 * 1000;
  * @returns {{jobStore: {loadJobs(): Promise<Job[]>, getJob(id): Promise<Job|null>}}}
  */
 export function registerOccasionsJob({ occasions, mediaExecutor, householdId, logger, setTimer = setTimeout }) {
-  mediaExecutor.register(OCCASIONS_JOB_ID, () => occasions.rebuild({ householdId }));
+  mediaExecutor.register(OCCASIONS_JOB_ID, async () => {
+    const result = await occasions.rebuild({ householdId });
+    // No gateway is a choice of this installation. A gateway that failed is a failed run.
+    if (result?.reason === 'gateway-failed') throw new Error('Occasions were not rebuilt: the decision gateway failed');
+    return result;
+  });
   const job = Job.fromObject({
     id: OCCASIONS_JOB_ID, name: 'Media occasions (worked out from lists and plays)',
     schedule: OCCASIONS_SCHEDULE, timeout: 15 * 60 * 1000, bucket: 'media',

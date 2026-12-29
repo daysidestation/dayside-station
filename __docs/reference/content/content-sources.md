@@ -58,6 +58,9 @@ Validated by `IContentSource.mjs`:
 | `getCapabilities(localId)` | — | Return the list of capabilities for a specific item |
 | `getContainerType(id)` | — | Return a container type string for selection strategy inference (see Content Progress) |
 | `getStoragePath(id)` | — | Return a persistence key for watch state storage |
+| `progressIdentity` (getter) | — | The name progress is filed under when there is no `getStoragePath`, and the first part of a per-library key. It is stored with people's history: when `source` is renamed, keep the old value here |
+| `progressByLibrary` (getter) | — | `true` when progress is filed per library (`plex/<section>_<slug>`), so a caller may read all of a source's libraries at once |
+| `resolveFilePath(localId)`, `localIdForFilePath(path)` | — | The absolute path behind an id, and the id for a path. Used to find other ids for the same file. Both answer null for anything outside the source's root, and a path mapped to an id maps back to the same file |
 | `getSearchCapabilities()` | `searchable` | Report supported search filters and query mappings. `explicitOnly: true` keeps the source out of unscoped searches: it answers only a search with `source=` naming it (YouTube, which searches the outside world through Piped) |
 | `directIdPatterns` (getter) | — | `[{ pattern: RegExp, toId: (match) => 'source:id', priority? }]`: unprefixed text that is unambiguously one of this source's ids. Search looks such text up directly (via `getItem`) and leads with the hit, while the text search still runs. Plex declares `/^\d{2,}$/` (rating keys; 2-digit floor because search rejects text under 2 characters), Immich declares UUIDs. Candidates not yet declared (no adapter with an unambiguous id and get-by-id): YouTube 11-character ids. YouTube text search (`source=youtube`) goes through Piped `/search?filter=videos` and returns playable `youtube:<id>` video leaves; live streams are left out |
 
@@ -682,15 +685,47 @@ Frontend-only driver that resolves app content IDs against the app registry.
 - **Multi-instance**: No — global registry
 - **Config**: none (apps self-register)
 
-### local-content (deprecated)
+### local-content
 
-Legacy adapter that handles hymn, primary, scripture, talk, and poem content via hardcoded if/else branches. Being replaced by SingalongAdapter + ReadalongAdapter which handle the same content via config-driven manifests.
+The source of talks (`talk:` is its own prefix) and authorized clips. It also answers hymn, primary, scripture and poem ids for the legacy routes below. SingalongAdapter and ReadalongAdapter answer the same songs, scriptures and poems from config-driven manifests, and new code uses those.
 
 - **Protocol**: Local disk read (same as filesystem)
 - **Formats produced**: `singalong`, `readalong`
 - **Capabilities**: `playable`, `listable`
 - **Multi-instance**: No
-- **Status**: Deprecated. Legacy `/api/v1/local-content/*` endpoints have RFC 8594 deprecation headers (Sunset: 2026-08-01). New code should use the unified Play API with SingalongAdapter/ReadalongAdapter.
+- **Status**: The adapter stays. Its routes under `/api/v1/local-content/` are legacy, with no removal date and no deprecation header.
+
+#### Legacy routes and their Catalog equivalents
+
+Ten routes, each with GET and HEAD (20 registered operations). HEAD answers with the same status and headers as GET. `tests/isolated/api/routers/localContent.parity.test.mjs` compares each one with the Catalog and fails when a difference listed here changes. Paths are under `/api/v1`.
+
+| Legacy route (GET and HEAD) | Catalog equivalent | Differences in the Catalog answer |
+|---|---|---|
+| `local-content/hymn/:number` | `info/singalong/hymn/<n>` | `assetId` (`hymn:5`) is `id` (`singalong:hymn/5`); `number` and `hymn_num` are in `metadata`; `verses` is `content.data`; `mediaUrl` is the `stream` route |
+| `local-content/primary/:number` | `info/singalong/primary/<n>` | As for hymns, with `song_number` in `metadata` |
+| `local-content/poem/*` | `info/readalong/poetry/<path>` | `assetId` (`poem:calm/01`) is `id` (`readalong:poetry/calm/01`); author, condition, `also_suitable_for` and `poem_id` are in `metadata`; `verses` is `content.data`; `mediaUrl` is the `stream` route; `duration` is read from the recording, where legacy gives 0 unless the poem's file has one |
+| `local-content/scripture/*` | `info/readalong/scripture/<path>` | No `input`; `reference` is the path when asked by path, where legacy names the chapter ("1 Nephi 1"); `volume`, `version` and `verse_id` are `metadata.resolved.volume`, `.textVersion` and `.verseId`; `assetId` is `id` with its source; `verses` is `content.data` and each verse keeps its `chapter`; `mediaUrl` is the `stream` route; `duration` is read from the recording |
+| `local-content/talk/*` | `info/talk/<path>` | Same values. `speaker` with its office is `subtitle`; `date` and `description` are in `metadata`; `assetId` is `id`. A conference id picks a talk on both |
+| `local-content/collection/:name` | `list/singalong/<name>`, `list/readalong/poetry`, `list/readalong/scripture`, `list/talk:` | Same members. Ids carry the Catalog source (`singalong:hymn/5`), except talks; no `localId` or `type`; a volume's title is `bom`, not `BOM`; a hymn's icon address names `singalong`; a poem folder has its cover |
+| `local-content/cover/*` | None | `display/files/<path>` redirects here, and it is the `thumbnail` of file items |
+| `local-content/collection-cover/:adapter/:collection` | None | Answers 404 when the collection has no cover of its own |
+| `local-content/collection-cover/:adapter/:collection/*` | None | `display/readalong/<path>` answers a drawn placeholder for the folder. The address is the `thumbnail` of its items |
+| `local-content/collection-icon/:adapter/:collection` | None | `display/singalong/<name>` redirects here, and it is the `thumbnail` of the songs |
+
+Errors differ too. A missing item is a 404 on every legacy item route. The Catalog answers 404 `not_found` for songs and poems, and 503 `source_unreachable` for scripture and talks, where it cannot tell a missing item from one out of reach. A scripture reference that does not resolve is 400 on legacy and 503 on the Catalog. With no local content configured, legacy answers 500 and the Catalog 404. The bodies have different fields.
+
+Known clients in this repository:
+
+| Client | Routes | Use |
+|---|---|---|
+| `__backend/src/1_adapters/content/media/files/FileAdapter.mjs`, `__backend/src/1_adapters/content/media/media/MediaAdapter.mjs` | `cover` | Write the address as an item's thumbnail |
+| `ReadalongAdapter.mjs` and `SingalongAdapter.mjs` in `__capabilities/content-catalog/server/adapters/providers/` | `collection-cover`, `collection-icon` | Same |
+| `LocalContentAdapter.mjs` in the same folder | `collection-icon` | Same |
+| Every browser screen and the Android media service (`BrowseTree.java`) | The picture routes | Load the thumbnail address they are given |
+| `__backend/src/3_applications/auth/sharedScreen.mjs` | All ten | Lets a shared screen read them |
+| `tests/live/api/parity/`, `tests/live/flow/tv/`, `tests/integrated/assembly/testDataService.test.mjs`, `tests/integrated/flow/content/fullSystem.test.mjs` | Item routes | Tests |
+
+No browser, Android, CLI or script code in this repository calls the five item routes or `collection` by name. That says nothing about clients outside it. Before retiring those six, check the access log for callers and follow the [API contract playbook](../../runbooks/api-contract-playbook.md). The four picture routes cannot be retired until the Catalog serves those pictures itself.
 
 ### list (yaml-config lists)
 

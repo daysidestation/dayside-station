@@ -28,8 +28,8 @@ beforeEach(() => {
 });
 
 it('requires both hardware dependencies when reports enable station hardware', () => {
-  expect(() => stationRouter({}, { reports, sharedScreenAreas: () => [] })).toThrow(/hardware.request/);
-  expect(() => stationRouter({}, { reports, hardware: { request: vi.fn() } })).toThrow(/sharedScreenAreas/);
+  expect(() => stationRouter({}, { reports })).toThrow(/hardware.request/);
+  expect(() => stationRouter({}, { reports, hardware: { request: vi.fn() } })).toThrow(/hardware.access/);
 });
 
 const say = (credential, body) => request(app).post('/api/v1/device/station/report').set('Authorization', `Bearer ${credential}`).send(body);

@@ -768,13 +768,13 @@ repository's dependency rule.
 
 | Location | Responsibility |
 | --- | --- |
-| `__backend/src/2_domains/school` | Pure Catalog/course/unit/lesson/module invariants, question-bank validation, grading, attempt/result rules; no calculator family or file I/O |
-| `__backend/src/3_applications/school/catalog` | Shared Catalog lesson hydration and module registry used by web, print, and device projections |
-| `__backend/src/3_applications/school/schoolcalc` | Calculator-product use cases: device Catalog projection, artifact build, install intent, sync, result import |
-| `__backend/src/1_adapters/schoolcalc/<platform>` | TI-86 now and TI-89 later: capabilities, codec/compiler, binary records, device limits |
-| `__backend/src/1_adapters/school/catalog` | Mounted YAML Catalog/content implementations |
-| `__backend/src/1_adapters/schoolcalc/persistence` | Device, artifact, progress, and result-ledger persistence implementations |
-| `__backend/src/4_api/v1/routers/school.mjs` | Mount the thin `/api/v1/school/calc` HTTP surface and map requests/responses only |
+| `__app_modules/learning/school/server/domain` | Pure Catalog/course/unit/lesson/module invariants, question-bank validation, grading, attempt/result rules; no calculator family or file I/O |
+| `__app_modules/learning/school/server/application/catalog` | Shared Catalog lesson hydration and module registry used by web, print, and device projections |
+| `__app_modules/learning/school/server/application/schoolcalc` | Calculator-product use cases: device Catalog projection, artifact build, install intent, sync, result import |
+| `__app_modules/learning/school/server/adapters/schoolcalc/<platform>` | TI-86 now and TI-89 later: capabilities, codec/compiler, binary records, device limits |
+| `__app_modules/learning/school/server/adapters/catalog` | Mounted YAML Catalog/content implementations |
+| `__app_modules/learning/school/server/adapters/schoolcalc/persistence` | Device, artifact, progress, and result-ledger persistence implementations |
+| `__app_modules/learning/school/server/api/school.mjs` | Mount the thin `/api/v1/school/calc` HTTP surface and map requests/responses only |
 | `__app_modules/learning/school/services/ti86-app` | TI-86 shell, reusable device design system, build/render tools, hardware fixtures, and protocol-facing client code |
 | `__platforms/esp32/targets/ticalc-relay` | ESP firmware, TI link transport, School API client, relay diagnostics |
 | configured `data/content` mounts | Authored School catalogs, lessons, documents, banks, and assets |

@@ -6,6 +6,7 @@ export default {
       'tests/unit/tooling/auditLayerImports.test.mjs',
       'tests/unit/tooling/auditDirectFsImports.test.mjs',
       'tests/unit/tooling/auditEsmLinks.test.mjs',
+      'tests/unit/tooling/auditDocLinks.test.mjs',
     ],
   },
 };

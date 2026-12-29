@@ -352,7 +352,7 @@ export const operations = new Map([
       '__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs',
     ],
     callers: {
-      '__app_modules/wellness/fitness/server/composition/fitnessApi.mjs': 'a06658fc68db69b09f182a189aa627f4edc1b08df5bc542d0a4d74aa61d939a8',
+      '__app_modules/wellness/fitness/server/composition/fitnessApi.mjs': '3953f13df8d2dd519bad1af4ce37a325fbd8ea47aff50f9644aa38b4de2295a2',
     },
   }],
   ['tools/config/seed-demo-activity.mjs', {
@@ -608,7 +608,7 @@ export const operations = new Map([
     ...development,
   }],
   ['tests/live/flow/fitness/fitness-happy-path.runtime.test.mjs', {
-    digest: '050afa7c9c3be110ae2c2c6dd636ab8000aaddfcb5c8e7ca66e6d7015d78118e',
+    digest: '313c03cd3eccdbb1008fdeda76e798dccff52134419b0c1c273d432436d16a74',
     type: 'tool', purpose: 'npm run dev starts the repository test server',
     sites: ['process:97:npm'],
     ...development,
@@ -925,7 +925,7 @@ export const operations = new Map([
     ],
   }],
   ['tests/unit/tooling/auditDestinationLayers.test.mjs', {
-    digest: '580a6e67278ef86288b8a965265ade48184d1373d5b5345a1b8030d943b74f85',
+    digest: '79d696657b6cbdf3078c9145d6ae22f47dcac71a535cd236cd4f8f6a3482c747',
     type: 'host-source', purpose: 'Node executes repository checker in fixture working directory',
     sites: ['process:18'],
     targets: [

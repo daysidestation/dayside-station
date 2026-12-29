@@ -15,7 +15,7 @@ the same contract suite, `application/ports/tests/INoteRepository.contract.mjs`.
 
 | Ours (`domain/Note.mjs`) | Joplin's name |
 |---|---|
-| `id` (any string) | `id` (32 hex characters) |
+| `id` (1 to 128 letters, digits, `_` or `-`) | `id` (32 hex characters) |
 | `notebookId`, or null | `parent_id` |
 | notebook `parentId`, or null | folder `parent_id` |
 | `createdAt`, `updatedAt` (milliseconds) | `created_time`, `updated_time` |
@@ -27,8 +27,23 @@ review use ours. A notebook is optional in the model: `describe()` on a
 repository says whether the service has notebooks, and
 `GET /api/v1/notes/notebooks` passes that on as `supported`. When it is
 false the page drops the notebook rail and the notebook field, and a note is
-saved with a title and text alone. A missing note is a `NoteNotFound` (404).
-Any other failure is answered as 502 with no service named.
+saved with a title and text alone.
+
+IDs of notes and notebooks are opaque to the app, but they must match
+`^[A-Za-z0-9_-]{1,128}$` (`isNoteId`). The app checks an ID before it asks the
+repository, so an adapter whose service uses other characters encodes them
+both ways. The contract suite lists a note and then opens, changes and trashes
+it by the listed ID.
+
+| Status | When |
+|---|---|
+| 400 | The request is invalid: an ID outside the alphabet, an empty title, a missing text or notebook, or a search that is not text (`invalid_note`) |
+| 401 | Not signed in |
+| 403 | The connected notes belong to another person |
+| 404 | There is no such note (`note_not_found`) |
+| 409 | A notebook was asked for and the service has none (`notebooks_unavailable`) |
+| 502 | Any other failure of the service, with no service named |
+| 503 | Notes are not set up for this person |
 
 Construct the adapter with `{ baseUrl, token }`. Use the private URL of the
 client's clipper service and its API token from secret configuration. The

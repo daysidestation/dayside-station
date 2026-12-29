@@ -4,14 +4,19 @@ import { resultReceipts } from './IResultReceipts.mjs';
 
 const snapshot = { providerRevision: 3 };
 const actors = { participantId: 'sam' };
+class NativeReceipts {
+  constructor(saved) { this.saved = saved; }
+  async reconcile(key, source, user, current) {
+    if (source === snapshot && user === actors && current() && key === 'run:save') return this.saved;
+  }
+}
+class InMemoryReceipts {
+  constructor(saved) { this.records = new Map([['run:save', saved]]); }
+  lookup(key) { return this.records.get(key); }
+}
+const receipts = Adapter => ({ adapter: Adapter, make: saved => resultReceipts(new Adapter(saved), snapshot, actors, () => true) });
+
 describePortContract('IResultReceipts', receiptContract, {
-  'native reconciliation': saved => resultReceipts({
-    async reconcile(key, source, user, current) {
-      if (source === snapshot && user === actors && current() && key === 'run:save') return saved;
-    },
-  }, snapshot, actors, () => true),
-  'in memory': saved => {
-    const records = new Map([['run:save', saved]]);
-    return resultReceipts({ lookup: key => records.get(key) }, snapshot, actors, () => true);
-  },
+  'native reconciliation': receipts(NativeReceipts),
+  'in memory': receipts(InMemoryReceipts),
 });

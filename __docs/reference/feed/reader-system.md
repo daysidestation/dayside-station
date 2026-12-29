@@ -48,12 +48,12 @@ The Reader is a 2-column Google Reader-style inbox for browsing FreshRSS feed su
 
 | File | Purpose |
 |------|---------|
-| `__backend/src/1_adapters/feed/FreshRSSFeedAdapter.mjs` | GReader API wrapper (auth, fetch, pagination) |
-| `__backend/src/4_api/v1/routers/feed.mjs` | Reader API routes (stream, feeds, mark) |
-| `frontend/src/modules/Feed/Reader/Reader.jsx` | Main component — state, fetching, grouping |
-| `frontend/src/modules/Feed/Reader/ReaderSidebar.jsx` | Sidebar with category/feed filters |
-| `frontend/src/modules/Feed/Reader/ArticleRow.jsx` | Article row with accordion expand |
-| `frontend/src/modules/Feed/Reader/Reader.scss` | Styles + responsive + mobile drawer |
+| `__app_modules/media/feed/server/adapters/FreshRSSFeedAdapter.mjs` | GReader API wrapper (auth, fetch, pagination) |
+| `__app_modules/media/feed/server/api/feed.mjs` | Reader API routes (stream, feeds, mark) |
+| `__app_modules/media/feed/browser/Reader/Reader.jsx` | Main component — state, fetching, grouping |
+| `__app_modules/media/feed/browser/Reader/ReaderSidebar.jsx` | Sidebar with category/feed filters |
+| `__app_modules/media/feed/browser/Reader/ArticleRow.jsx` | Article row with accordion expand |
+| `__app_modules/media/feed/browser/Reader/Reader.scss` | Styles + responsive + mobile drawer |
 | `tests/live/flow/feed/feed-reader-inbox.runtime.test.mjs` | 8 Playwright UI tests |
 | `tests/live/flow/feed/feed-reader-ai-explained.runtime.test.mjs` | Filtered-feed adaptive grouping test |
 

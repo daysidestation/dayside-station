@@ -14,11 +14,12 @@
  */
 
 import { fileExists, readTextFromPath, ensureDir, writeFileAtomic } from '#system/utils/FileIO.mjs';
+import { parseHouseholdId } from '#system/utils/householdDirs.mjs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import moment from 'moment-timezone';
 
-import { decodeStoredSeries, encodeStoredSeries } from "./seriesWire.mjs";
+import { decodeSeriesForRewrite, decodeStoredSeries, encodeStoredSeries } from "./seriesWire.mjs";
 import {
   splitDecodedSeries,
   computeSplitTick,
@@ -26,7 +27,9 @@ import {
   allocateBucketsRedistribute
 } from "../../server/domain/services/sessionSplit.mjs";
 import { parseArgs, bool, str } from "./argv.mjs";
-import { CliError } from "./context.mjs";
+import { LegacySessionMedia } from "../../server/adapters/persistence/LegacySessionMedia.mjs";
+import { sessionMediaPaths } from "../../server/adapters/persistence/sessionMediaPaths.mjs";
+import { CliError, householdLayout } from "./context.mjs";
 
 const STANDARD_COLORS = ['blue', 'green', 'yellow', 'orange', 'red'];
 
@@ -60,9 +63,9 @@ export const spec = {
 /**
  * Read a session's frame manifest from the media sidecar.
  *
- * Mirrors YamlSessionDatastore.getStoragePaths: the session file lives at
- * .../fitness/log/{date}/{canonicalId}.yml and its manifest at
- * {mediaDir}/fitness/sessions/{date}/{canonicalId}/snapshots.yml.
+ * Reads what YamlSessionDatastore reads: the household's own manifest, or the
+ * old shared folder's when this household is its only owner. The household is
+ * the folder the session file is in: {dataDir}/{household}/fitness/log/{date}/.
  * Returns null when there is no sidecar (unmigrated session, or none captured).
  */
 function readSnapshotSidecar(ctx, sessionFile) {
@@ -70,10 +73,13 @@ function readSnapshotSidecar(ctx, sessionFile) {
   if (!mediaDir) return null;
   const canonicalId = path.basename(sessionFile, '.yml').replace(/\D/g, '');
   const date = path.basename(path.dirname(sessionFile));
-  const sidecar = path.join(mediaDir, 'fitness', 'sessions', date, canonicalId, 'snapshots.yml');
+  const householdDir = path.resolve(path.dirname(sessionFile), '..', '..', '..');
+  const household = parseHouseholdId(path.basename(householdDir));
   try {
-    if (!fileExists(sidecar)) return null;
-    return yaml.load(readTextFromPath(sidecar));
+    const legacy = new LegacySessionMedia({ mediaRoot: mediaDir, configService: householdLayout(path.dirname(householdDir)) });
+    const sidecar = [sessionMediaPaths(mediaDir, household, date, canonicalId), legacy.ownedBy(date, canonicalId, household)]
+      .filter(Boolean).map(({ snapshotsFilePath }) => `${snapshotsFilePath}.yml`).find(fileExists);
+    return sidecar ? yaml.load(readTextFromPath(sidecar)) : null;
   } catch { return null; }
 }
 
@@ -120,7 +126,7 @@ export async function run(argv, ctx) {
   const splitTick = computeSplitTick({ splitTs: SPLIT_TS, startAbsMs, intervalMs });
 
   const slugs = Object.keys(doc.participants || {});
-  const decoded = decodeStoredSeries(doc.timeline?.series || {});
+  const decoded = decodeSeriesForRewrite(doc.timeline?.series || {}, 'The session');
   const { part1: s1, part2: s2 } = splitDecodedSeries(decoded, splitTick);
 
   const allEvents = Array.isArray(doc.timeline?.events) ? doc.timeline.events : [];
@@ -128,7 +134,7 @@ export async function run(argv, ctx) {
   const ev2 = allEvents.filter(e => Number(e.timestamp) >= SPLIT_TS);
 
   // The frame manifest no longer lives inline: YamlSessionDatastore writes it to
-  // media/fitness/sessions/{date}/{id}/snapshots.yml and rehydrates on read.
+  // the session's media folder and rehydrates on read.
   // This tool loads the session with raw fs, so it has to rehydrate too — reading
   // `doc.snapshots` alone yields [] for every migrated session, the reconcile
   // check below then passes vacuously (0 + 0 === 0), and the split writes two

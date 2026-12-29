@@ -558,7 +558,15 @@ included.
 All of these steps keep their archives indefinitely (`retain: 'forever'`): the archive is the only copy of the
 legacy files. So do two earlier steps whose archive is the only copy of household data: `2026-12-14-retire-series-migration`
 (the pre-migration originals) and `2026-12-15-strip-presentation-lists-from-game-rules` (the presentation lists it
-stripped from the game rules). To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`. The two
+stripped from the game rules). To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`.
+That puts every legacy file back byte for byte, and the series file as it was before its options were copied in
+(`legacyRetirement.restore.test.mjs` runs the exercise on a disposable copy). What happens next depends on the ledger:
+
+- `_housekeeping.yml` left as it is: the steps stay recorded and this build leaves the restored files alone.
+- `_housekeeping.yml` put back from before the deletes: this build retires the files again on its next pass. Use that
+  ledger only with the older build that reads the files.
+
+The two
 earlier retained archives restore the same way: `_archive/2026-12-14-retire-series-migration/` (the pre-migration
 originals) and `_archive/2026-12-15-strip-presentation-lists-from-game-rules/` (its paths are under the household
 folder, such as `gaming/games/<game>/rules.yml`).
@@ -592,6 +600,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.command.op_failed` | warn | An interrupted op ended on a refused command. |
 | `agenda.command.resumed`, `resume_failed` | info, error | Interrupted ops were finished, or could not be. |
 | `agenda.journal.torn_line_skipped`, `torn_line_cut` | warn | A crash left a partial last journal line; it was skipped on read, or cut before the next append. |
+| `agenda.journal.line_completed` | warn | The last journal record was whole and had lost only its newline; the next append ended the line and kept the record. |
 | `agenda.journal.date_changes_unreadable` | warn | A date's changes could not be read for the journal route. |
 | `agenda.program.sequence_unavailable` | warn | An "In order from…" source could not be read. |
 | `agenda.program.no_sequence_source` | warn | The runtime was built without a sequence source. |

@@ -2,6 +2,11 @@
 export class IContentSource {
   get source() { throw new Error('IContentSource.source not implemented'); }
   get prefixes() { throw new Error('IContentSource.prefixes not implemented'); }
+  /**
+   * The name this source's watch progress is filed under. It is stored with
+   * every person's history, so it stays the same when `source` is renamed.
+   */
+  get progressIdentity() { return this.source; }
   async getItem(_id) { throw new Error('IContentSource.getItem not implemented'); }
   async getList(_id) { throw new Error('IContentSource.getList not implemented'); }
   /**

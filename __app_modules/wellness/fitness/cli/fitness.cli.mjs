@@ -38,6 +38,7 @@ import * as backfillPrimaryMedia from "./lib/backfillPrimaryMedia.mjs";
 import * as repairMediaDuration from "./lib/repairMediaDuration.mjs";
 import * as backfillMediaRings from "./lib/backfillMediaRings.mjs";
 import * as pairOrphanMedia from "./lib/pairOrphanMedia.mjs";
+import * as scopeHouseholdMedia from "./lib/scopeHouseholdMedia.mjs";
 
 import * as stravaCrud from "./lib/stravaCrud.mjs";
 import * as matchHome from "./lib/matchHome.mjs";
@@ -78,6 +79,7 @@ const GROUPS = {
       'repair-duration': cmd(repairMediaDuration),
       'backfill-rings': cmd(backfillMediaRings),
       'pair-orphans': cmd(pairOrphanMedia),
+      'scope-households': cmd(scopeHouseholdMedia),
     },
     aliases: new Set(),
   },

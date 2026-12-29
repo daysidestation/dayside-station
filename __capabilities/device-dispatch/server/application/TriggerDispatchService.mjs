@@ -31,6 +31,14 @@
  * `phoneResponse` for the phone; `trigger.fired` logs carry `actor` and
  * `transport` when the event has them.
  *
+ * Every `trigger.fired` broadcast separates the receipt from the effect:
+ *   ok       true when the request was accepted and nothing is known to have failed
+ *   receipt  'accepted' (it passed every check) or 'rejected' (seen, not dispatched)
+ *   effect   'succeeded', 'failed', 'unconfirmed' (sent, nobody answered) or 'none'
+ *   code     why not, when ok is false: a public code, never an exception message
+ * An observer that announces a success must read `effect`. The returned result
+ * is the caller's receipt and keeps its own shape.
+ *
  * @module applications/trigger/TriggerDispatchService
  */
 
@@ -61,11 +69,28 @@ const learnerFailures = new Set([
   'reading_session_refused', 'reading_session_failed', 'reading_session_handoff_skipped',
 ]);
 
-function failedNfcDispatch(response, result) {
+function failedDispatch(response, result) {
   if (result?.ok === false || result?.retryable || result?.cancelled || result?.refused) return true;
   if (response.kind === 'script' && result == null) return true;
   if (response.kind === 'learner' && learnerFailures.has(result?.status)) return true;
   return ['failed', 'refused', 'cancelled'].includes(result?.status);
+}
+
+/** What is known about the effect, from the handler's answer. No answer is not a success. */
+function effectOf(response, result) {
+  if (failedDispatch(response, result)) return 'failed';
+  // A learner action answers with a status; the ones that mean failure are named above.
+  if (result?.ok === true || (response.kind === 'learner' && result?.status)) return 'succeeded';
+  return 'unconfirmed';
+}
+
+const REJECTED = Object.freeze({ ok: false, receipt: 'rejected', effect: 'none' });
+
+/** A phone outcome as observers may see it: a reason that is not a plain code stays in the log. */
+function publicPhoneOutcome({ phoneOutcome } = {}) {
+  if (!phoneOutcome) return {};
+  if (phoneOutcome.reason === undefined || /^[A-Za-z0-9_.-]{1,64}$/.test(phoneOutcome.reason)) return { phoneOutcome };
+  return { phoneOutcome: { ...phoneOutcome, reason: 'delivery_failed' } };
 }
 
 const unavailableActuationGateway = Object.freeze({
@@ -411,7 +436,7 @@ export class TriggerDispatchService {
     } catch (err) {
       const code = err instanceof UnknownModalityError ? 'UNKNOWN_MODALITY' : 'INVALID_INTENT';
       logger.error?.('trigger.fired', { location, modality, value: normalizedValue, error: err.message, dispatchId });
-      this.#emit(location, modality, { location, modality, value: normalizedValue, dispatchId, ok: false, error: err.message, ...TriggerDispatchService.#transportOf(event) });
+      this.#emit(location, modality, { location, modality, value: normalizedValue, dispatchId, ...REJECTED, code, ...TriggerDispatchService.#transportOf(event) });
       return { ok: false, code, error: err.message, location, modality, value: normalizedValue, dispatchId };
     }
 
@@ -438,7 +463,7 @@ export class TriggerDispatchService {
         await this.#handleUnknownNfc(location, normalizedValue, locationConfig, logger);
       }
       logger.info?.('trigger.fired', { ...baseLog, error: 'trigger-not-registered' });
-      this.#emit(location, modality, baseEvent);
+      this.#emit(location, modality, { ...baseEvent, ...REJECTED, code: 'TRIGGER_NOT_REGISTERED' });
       // Extend debounce to the unknown branch so HA's 2-3 duplicate fires
       // per physical tap collapse to a single placeholder write + notify.
       this.#debounce.set(debounceKey, this.#clock());
@@ -457,7 +482,7 @@ export class TriggerDispatchService {
       this.#debounce.delete(debounceKey);
       if (!['UNLOCK_REQUIRED', 'CONFIRMATION_REQUIRED'].includes(refusal.code)) await recordUse('failed');
       logger.info?.('trigger.fired', { ...baseLog, ok: false, code: refusal.code, ...(refusal.require ? { require: refusal.require } : {}) });
-      this.#emit(location, modality, { location, modality, value: normalizedValue, registered: true, dispatchId, ok: false, code: refusal.code, ...TriggerDispatchService.#transportOf(event) });
+      this.#emit(location, modality, { location, modality, value: normalizedValue, registered: true, dispatchId, ...REJECTED, code: refusal.code, ...TriggerDispatchService.#transportOf(event) });
       return {
         ok: false, code: refusal.code, error: refusal.code === 'CONDITION_NOT_MET' ? 'Condition not met' : `Requires ${refusal.require}`,
         ...(refusal.require ? { require: refusal.require } : {}),
@@ -495,7 +520,7 @@ export class TriggerDispatchService {
       }
       await recordUse('failed');
       logger.error?.('trigger.fired', { ...baseLog, error: err.message, code });
-      this.#emit(location, modality, { ...baseEvent, ok: false, error: err.message });
+      this.#emit(location, modality, { ...baseEvent, ...REJECTED, code });
       return { ok: false, code, error: err.message, location, modality, value: normalizedValue, dispatchId };
     }
 
@@ -511,7 +536,7 @@ export class TriggerDispatchService {
 
     if (options.dryRun) {
       logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, dryRun: true });
-      this.#emit(location, modality, { ...summary, ...via, dryRun: true });
+      this.#emit(location, modality, { ...summary, ...via, ok: true, receipt: 'accepted', effect: 'none', dryRun: true });
       return { ok: true, dryRun: true, ...summary, ...phoneFields, response };
     }
 
@@ -557,13 +582,17 @@ export class TriggerDispatchService {
       const phoneOutcome = modality === 'phone'
         ? { phoneOutcome: classifyPhoneOutcome(response, dispatchResult) }
         : {};
-      const failed = modality === 'nfc' && failedNfcDispatch(response, dispatchResult);
+      const effect = effectOf(response, dispatchResult);
+      const failed = modality === 'nfc' && effect === 'failed';
       // A household reader still receives the handler's receipt (including
       // retry instructions). A phone must never turn a refusal into "Done".
       const result = failed && event.meta?.transport === 'phone'
         ? { ok: false, code: 'DISPATCH_FAILED' } : { ok: true };
-      logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ...result, ...phoneOutcome, elapsedMs });
-      this.#emit(location, modality, { ...summary, ...via, ...result, ...phoneOutcome });
+      logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ...result, effect, ...phoneOutcome, elapsedMs });
+      this.#emit(location, modality, {
+        ...summary, ...via, ok: effect !== 'failed', receipt: 'accepted', effect,
+        ...(effect === 'failed' ? { code: 'DISPATCH_FAILED' } : {}), ...publicPhoneOutcome(phoneOutcome),
+      });
       await recordUse(failed ? 'failed' : 'dispatched');
       return { ...result, ...summary, ...phoneFields, ...phoneOutcome, dispatch: dispatchResult, elapsedMs };
     } catch (err) {
@@ -573,7 +602,7 @@ export class TriggerDispatchService {
       this.#debounce.delete(debounceKey);
       const code = (err instanceof UnknownResponseKindError || err instanceof UnknownActionError) ? 'UNKNOWN_ACTION' : 'DISPATCH_FAILED';
       logger.error?.('trigger.fired', { ...baseLog, action: logAction, target, ok: false, error: err.message, code, elapsedMs });
-      this.#emit(location, modality, { ...summary, ...via, ok: false, error: err.message });
+      this.#emit(location, modality, { ...summary, ...via, ok: false, receipt: 'accepted', effect: 'failed', code });
       await recordUse('failed');
       return { ok: false, code, error: err.message, ...summary, ...phoneFields, elapsedMs };
     }

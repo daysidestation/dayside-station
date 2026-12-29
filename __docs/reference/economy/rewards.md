@@ -11,6 +11,13 @@ A learner can win the weekly chess contest, meet a personal piano goal and certi
 | Medallion | A piano passage certification | Bronze, Silver or Gold tier. These are counts, separate from the coin balances. |
 | Trophy | A recorded milestone, such as a personal best | Distinct achievements. No wallet value. |
 
+## When a payment arrives
+
+- School work pays a few seconds after it is graded.
+- A workout pays when it is final: at once when somebody ends it, otherwise when Fitness's resume window passes. It pays into the week it started in, so a Sunday workout that turns final on Monday still counts for Sunday's week.
+- An hourly check pays anything an event missed, for this week and, until Wednesday, for last week.
+- A lower correction never takes coins back by itself.
+
 ## Where to edit prices
 
 | Admin → Economy | Mounted household file | Setting |
@@ -118,7 +125,7 @@ The ATM uses the selected fixed, scheduled or formula price source. At $0.10
 per Gold, 35 eligible Gold buys a $3.50 certificate. Issuance records the
 exchange rate and USD amount. The thermal note carries a one-time internal
 redemption token. The parent checks it before paying cash. See
-[printer calibration](../school/hardware-troubleshooting.md#2-thermal-receipt-printers).
+[printer calibration](../../runbooks/school/hardware-troubleshooting.md#2-thermal-receipt-printers).
 
 ## Shipped settings and previews
 

@@ -133,6 +133,86 @@ describe('StateGatesEngine verification matrix', () => {
       .toMatchObject({ from: 'satisfied', to: 'indeterminate', cause: 'validity_boundary' });
   });
 
+  it('SD07.3: a repeated retraction keeps the first evidence; only a higher revision replaces it', async () => {
+    const f = fixture();
+    await f.engine.activatePolicyGraph('home');
+    await f.engine.observeAssertion('home', { ...f.command(true, 1), evidenceRef: 'sheet-one' });
+    const retract = (sourceRevision, evidenceRef) => f.engine.retractAssertion('home', {
+      assertionId: f.command(true).assertionId, publisherId: 'source', sourceRevision, evidenceRef, retractedAt: start + sourceRevision,
+    });
+    expect(await retract(2, 'retraction-one')).toMatchObject({ result: 'retracted', currentRevision: 3 });
+    const kept = structuredClone(f.snapshot());
+
+    expect(await retract(2, 'retraction-changed')).toMatchObject({ result: 'idempotent', currentRevision: 3 });
+    expect(f.snapshot()).toEqual(kept);
+    expect(kept.assertions).toHaveLength(1);
+    expect(kept.assertions[0]).toMatchObject({ status: 'retracted', sourceRevision: 2, evidenceRef: 'retraction-one' });
+
+    await expect(retract(1, 'late')).rejects.toMatchObject({ code: 'STALE_SOURCE_REVISION' });
+    expect(await retract(3, 'retraction-two')).toMatchObject({ result: 'retracted', currentRevision: 4 });
+    expect(f.snapshot().assertions[0]).toMatchObject({
+      status: 'retracted', sourceRevision: 3, supersedesSourceRevision: 2, evidenceRef: 'retraction-two',
+    });
+  });
+
+  it('IF09.3: only a real state change after the first observation is announced as a change', async () => {
+    const policy = candidate();
+    Object.assign(policy.claimTypes['school.done'], { valueSchema: { type: 'integer', min: 0, unit: 'minute' } });
+    const expression = policy.gates['school.required'].expression;
+    policy.gates['school.required'].expression = {
+      kind: 'comparison', nodeId: 'minutes', op: 'gte', value: 30, unit: 'minute',
+      claim: { claimTypeId: expression.claimTypeId, publisherId: 'source', subject: '$subject', period: '$period' },
+    };
+    policy.gates['school.required'].progress = { basisNodeId: 'minutes' };
+    // The day gate first appears already satisfied: the second policy adds it over evidence that is there.
+    const gates = policy.gates;
+    policy.gates = { 'school.other': { ...gates['school.required'], expression: { ...gates['school.required'].expression, value: 999 } } };
+    policy.entitlements = {};
+    const f = fixture({ policy });
+    const at = revision => f.published.filter(event => event.householdRevision === revision
+      && (event.payload.gateId ?? event.payload.current?.gateId) === 'school.required');
+    await f.engine.activatePolicyGraph('home');
+    await f.engine.observeAssertion('home', f.command(30, 1));
+    Object.assign(policy, { gates, policyRevision: 2, digest: 'policy-two' });
+    await f.engine.activatePolicyGraph('home');
+    expect(at(3).map(event => event.kind)).toEqual(['StateObservation']);
+    expect(at(3)[0].payload).toMatchObject({ initial: true, current: { state: 'satisfied' } });
+
+    // More minutes, same state: an observation, and no change.
+    await f.engine.observeAssertion('home', f.command(45, 2));
+    expect(at(4).map(event => event.kind)).toEqual(['StateObservation']);
+    expect(at(4)[0].payload).toMatchObject({ initial: false, current: { state: 'satisfied', progress: { current: 45 } } });
+
+    // Out and back twice: every real change is announced, each with its own transition ID.
+    for (const [index, minutes] of [10, 31, 11, 32].entries()) await f.engine.observeAssertion('home', f.command(minutes, 3 + index));
+    const changes = f.published.filter(event => event.kind === 'GateStateChanged' && event.payload.gateId === 'school.required');
+    expect(changes.map(event => [event.payload.from, event.payload.to])).toEqual([
+      ['satisfied', 'unsatisfied'], ['unsatisfied', 'satisfied'],
+      ['satisfied', 'unsatisfied'], ['unsatisfied', 'satisfied'],
+    ]);
+    expect(new Set(changes.map(event => event.transitionId)).size).toBe(4);
+  });
+
+  it('IF09.5: live and journalled events, a retirement included, carry no private evidence', async () => {
+    const policy = candidate();
+    const f = fixture({ policy });
+    await f.engine.activatePolicyGraph('home');
+    await f.engine.observeAssertion('home', { ...f.command(true, 1), evidenceRef: 'CANARY-EVIDENCE' });
+    policy.policyRevision = 2; policy.digest = 'policy-two';
+    policy.gates = { 'school.other': policy.gates['school.required'] };
+    policy.entitlements = {};
+    await f.engine.activatePolicyGraph('home');
+    // The canary really is held by the engine, so its absence below means something.
+    expect(JSON.stringify(f.snapshot())).toContain('CANARY-EVIDENCE');
+    const replay = await f.engine.replayTransitions('home', 0, 500);
+    for (const events of [f.published, replay.events]) {
+      const gone = events.filter(event => event.kind === 'StateRetired');
+      expect(gone.map(event => event.payload.gateId ?? event.payload.capabilityId).sort()).toEqual(['media.access', 'school.required']);
+      expect(Object.keys(gone[0].payload).sort()).toEqual(['cause', 'gateId', 'key', 'observationKind', 'period', 'policyRevision', 'subject']);
+      expect(JSON.stringify(events)).not.toMatch(/CANARY-EVIDENCE|source:done|assertionId|evidenceRef/);
+    }
+  });
+
   it('skips a malformed catalog subject and still commits, logging it once', async () => {
     // 2026-12-08: a device's location settings object became a room with no id
     // and every write in the household failed for 4.5 hours.

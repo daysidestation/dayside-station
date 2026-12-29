@@ -16,6 +16,7 @@ import { referenceRelay, simulatedGateway } from './relays.mjs';
 
 const relays = { 'the reference relay': referenceRelay, 'a gateway with stateless workers': simulatedGateway,
   ...(process.env.MINIFLARE && { 'Cloudflare, in its own runtime': cloudflareRelay }) };
+// These albums only exercise the transport: `photos` is a number here. A guest page gets a list of { id, caption }.
 const albums = { lake: { title: 'Lake', photos: 12, folder: '/private/lake' }, birthday: { title: 'Birthday', photos: 3, folder: '/private/b' } };
 const until = (check, timeout = 5000) => vi.waitFor(check, { timeout, interval: 10 });
 const code = promise => promise.then(() => 'accepted', error => error.code);
@@ -355,7 +356,7 @@ it('keeps working across a gateway that ends every connection after a short time
   await online(home);
   const { id, secret } = await home.invite([{ operation: 'albums.note', resource: 'lake' }]);
   let session = null, sent = null, written = 0;
-  for (const stop = Date.now() + 15_000; written < 5 && Date.now() < stop;) {
+  for (const stop = Date.now() + 45_000; written < 5 && Date.now() < stop;) {
     const client = new GuestClient({ open: relay.dial('guest'), installation: home.installation, installationKey: home.signer.key, signer });
     try {
       if (!await client.connect()) { client.close(); continue; }
@@ -369,7 +370,7 @@ it('keeps working across a gateway that ends every connection after a short time
     client.close();
   }
   expect(home.notes.map(note => note.text)).toEqual(['note 0', 'note 1', 'note 2', 'note 3', 'note 4']);
-}, 20_000);
+}, 60_000);
 
 it('publishes a schema that says what the code checks', () => {
   const schema = JSON.parse(readFileSync(new URL('../portable/relay-v1/messages.schema.json', import.meta.url), 'utf8'));

@@ -288,7 +288,7 @@ two moves a child expects any opponent to see. The centre-first column order is
 dial. Until 2026-09-16 Connect Four's `level` rotated that order instead, so
 rung 7 (Mew) opened on column 6, stacked four discs in the far right column
 while the child read notes, and lost to rung 1; the ladder ran backwards for as
-long as it existed. `shared/gaming/rulesets/connect-four/opponent.test.mjs`
+long as it existed. `__app_modules/learning/piano/portable/game-opponents/connectFourOpponent.test.mjs`
 pins both halves: every rung opens in the centre, and the deeper rung beats the
 shallower one from both seats.
 
@@ -338,6 +338,6 @@ achievement evidence. Logs `piano.achievements.source-unavailable` (warn) when o
 2. Mount the scene in `PianoGameHost`; do not render a second keyboard.
 2b. Build every rail, panel, button, toggle and status line from the chrome kit. Name the scene's own colours in one palette block and nothing anywhere else — `gameChromeTokens.test.js` will tell you if you drift.
 3. Reuse a family only when the interaction semantics match. Otherwise introduce a small new family or keep the game isolated.
-4. Keep deterministic rules in `shared/gaming/<game>` when both browser and server need them.
+4. Keep deterministic rules in the game's own `portable/` folder when both browser and server need them.
 5. Put server invariants in `2_domains`, orchestration and ports in `3_applications`, implementations in `1_adapters`, HTTP translation in `4_api`, and wiring in `5_composition`.
 6. Add pure rule, application invariant, adapter lifecycle, and layout tests in proportion to the game.

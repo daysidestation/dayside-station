@@ -27,12 +27,31 @@ Every run records exactly one outcome (also surfaced to the scheduler):
 
 | Status  | Meaning | Paper? |
 |---------|---------|--------|
-| `ok`    | At least one sink succeeded. | yes |
+| `ok`    | At least one sink did its work. | not stated by the status; see below |
 | `empty` | All sources returned `[]`, or the LLM returned no sections. | no |
-| `error` | A source threw, consolidation failed (after one retry), or every sink failed. | no |
+| `error` | A source threw, consolidation failed (after one retry), or every sink failed. | none that the printer admitted to |
 
-The scheduler marks the job **succeeded** on `empty` (it ran correctly); only
-`error` propagates as a job failure so retry/missed-run logic engages.
+**`ok` is not a statement about paper.** A printer sink is `ok` when the job was
+dispatched and the printer reported no fault. Port 9100 gives no per-job
+acknowledgment, so most prints end with no answer at all. Each printer sink
+result therefore carries two separate facts in `detail`:
+
+| `detail` field | True when |
+|---|---|
+| `dispatched` | The job left for the printer. |
+| `confirmed`  | The printer verified the print. Only this is knowledge of paper. |
+
+A dry run is `ok` with `detail: { preview, dryRun: true, dispatched: false,
+confirmed: false }`: nothing was sent. A dispatched job that gets no answer is
+sent once and never sent again; a second send would print a second copy. Only a
+reported fault, or a job that never left, makes the sink `error`.
+
+`NewsReporterService.run` resolves with the outcome in every case, `error`
+included, because the manual-run route answers with it. The scheduler only knows
+resolve and reject, so `NewsReporterJobExecutor` rejects when the result's status
+is `error`. The scheduler then records a **failed** execution (the message is the
+run's `error`, or `newsreporter <id>: every sink failed`). `ok`, `empty` and an
+edition's `composed` are recorded as **succeeded**.
 
 ## Config schema
 
@@ -123,17 +142,26 @@ independent: one failing sink does not abort siblings.
 |-----------|--------|------|
 | `printer` | built  | `server/application/sinks/PrinterSink.mjs` |
 
-**PrinterSink** (3_app glue — the only layer allowed to import both `1_rendering`
-and the printer adapter):
+**PrinterSink** is application glue. It imports neither the renderer nor the
+printer adapter: both reach it by injection (`renderer`, `printerRegistry`) from
+the composition root, `server/composition.mjs` through `NewsReporterContainer`.
+Its only imports are the sink port and the domain read of a printer's answer
+(`readPrintOutcome`).
 
 ```
 emit(sections, cfg, ctx):
-  job = ReportReceiptRenderer.render(sections, cfg.template, ctx)   # 1_rendering
-  if ctx.dryRun: return { status:'ok', detail:{ preview: renderer.renderText(...) } }
-  printer = printerRegistry.resolve(ctx.printerOverride ?? cfg.printer)
-  ok = await printer.print(job)
-  return { status: ok ? 'ok' : 'error' }
+  job = renderer.render(sections, cfg.template, ctx)                # injected
+  if ctx.dryRun:
+    return { status:'ok', detail:{ preview: renderer.renderText(...), dryRun:true,
+                                   dispatched:false, confirmed:false } }
+  printer = printerRegistry.resolve(ctx.printerOverride ?? cfg.printer)   # injected
+  { printed, dispatched, confirmed } = readPrintOutcome(await printer.print(job))
+  return { status: printed ? 'ok' : 'error', detail:{ dispatched, confirmed } }
 ```
+
+`readPrintOutcome` (`__backend/src/2_domains/core/utils/printOutcome.mjs`) reads
+the thermal adapter's answer the same way for every caller: `printed` (act on
+it), `dispatched`, `confirmed` and `faulted`.
 
 **ReportReceiptRenderer** (`server/rendering/ReportReceiptRenderer.mjs`,
 pure — no I/O, no `1_adapters` import) maps sections → a `PrintJob` POJO
@@ -185,8 +213,9 @@ Reporters surface as scheduler jobs without duplicating cron in `jobs.yml`:
 3. **`NewsReporterJobExecutor`** (`server/application/`) is added to
    `SchedulerOrchestrator` ahead of the harvester/media executors:
    `canHandle(jobId) → reporterIds.has(jobId)`; `execute(jobId) →
-   NewsReporterService.run(jobId)`. It rethrows on failure so the scheduler records
-   the job as failed.
+   NewsReporterService.run(jobId)`. It rethrows a thrown error and also throws
+   when the run resolves with status `error`, so the scheduler records the job
+   as failed in both cases (see Run outcomes).
 4. **Wiring:** `createNewsReporterServices` (`server/composition.mjs`, re-exported
    by `5_composition/bootstrap.mjs`) builds the adapters and renderers and hands
    them to `NewsReporterContainer.build`, which builds the consolidator, sink

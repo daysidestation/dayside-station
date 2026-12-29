@@ -436,5 +436,19 @@ export class DeviceActivityService {
     return controlsOf(this.current(id).activities.find(e => e.id === activityId)).find(c => c.id === action);
   }
 
+  /**
+   * What the page itself says may be done to the item a command is for: a list of command names, or null when it says
+   * nothing (an older page, or nothing known is on). For `transport` that is the playback of `sessionId`; for `reading`,
+   * the documents that are open.
+   */
+  offerOf(id,group,sessionId) {
+    const {deviceId,activities} = this.current(id);
+    const own = activities.filter(e => e.version === 1 && (group === 'reading' ? e.schema === 'reading.session'
+      : group === 'transport' && e.schema === 'media.playback' && e.payload.sessionId === sessionId))
+      .flatMap(e => (e.contexts ?? []).filter(c => c.schema === 'controlTarget' && c.payload.activityId === e.id
+        && (c.payload.deviceId ?? deviceId) === deviceId));
+    return own.length ? own.flatMap(c => c.payload.actions) : null;
+  }
+
   current(id) { return this.#snapshot(this.#fresh(id)); }
 }

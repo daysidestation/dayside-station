@@ -21,9 +21,29 @@ import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
 import { createDeviceRouter } from '#api/v1/routers/device.mjs';
 import request from 'supertest';
 import { inventory, inventoryOwnerIndex } from './api-inventory.mjs';
+import { distinctCounts, joinAssemblies, withAssemblies } from './preflight/assemblies.mjs';
 import { scaffoldApiContract } from './scaffold-api-contract.mjs';
 import { checkApiContracts } from './check-api-contracts.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
+
+it('says which server mounts an operation, so a one-household route is not taken for a configured one (IF11.2)', async () => {
+  const row = (operation, variant = '') => ({ channel: 'http', operation, variant, surfaceId: 'http.x', source: 'x.mjs', owner: '__backend' });
+  const report = (...mounted) => ({ mounted, opaque: [], registrations: { actions: [], surfaces: [], contracts: [] } });
+  const single = await captureUnscoped();
+  const joined = joinAssemblies({ disabled: report(row('GET /a')), starter: report(row('GET /a')), reviewed: report(row('GET /a'), row('POST /b', 'read')),
+    configured: report(row('GET /a'), row('POST /b', 'read'), row('POST /b', 'map')), single });
+  const rows = withAssemblies(joined.mounted, joined.assemblies);
+  const of = (operation, variant = '') => rows.find(entry => entry.operation === operation && (entry.variant ?? '') === variant).assemblies;
+  expect(of('GET /a')).toEqual(['disabled', 'starter', 'reviewed', 'configured']);
+  expect(of('POST /b', 'map')).toEqual(['configured']);
+  expect(single.mounted.length).toBeGreaterThan(0);
+  expect(of(single.mounted[0].operation, single.mounted[0].variant ?? '')).toEqual(['single']);
+  const fixture = withAssemblies([row('GET /a'), row('POST /b', 'read'), row('POST /b', 'map')], joined.assemblies);
+  expect(distinctCounts(fixture)).toEqual({ operations: 2, variants: 3, owners: 1, mounts: 3, onlySingleHousehold: 0 });
+  expect(distinctCounts(rows).onlySingleHousehold).toBe(joined.assemblies.single.length);
+  expect(() => joinAssemblies({ disabled: report(), starter: report(), reviewed: report(row('GET /lost')), configured: report(), single: report() }))
+    .toThrow('removed operations');
+});
 
 it('preserves aliases and flags unowned commands', async () => {
   const catalog = new ActionCatalog();

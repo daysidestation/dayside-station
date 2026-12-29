@@ -105,12 +105,41 @@ describe('a third source the health owner has never heard of', () => {
     expect(exercise).toMatchObject({ '2026-09-07': 110, [DAY]: 517 });
   });
 
+  it('a failed source never erases what it supplied before; an empty one does (SD06.2)', async () => {
+    const today = new Date(`${DAY}T12:00:00Z`);
+    const { healthStore, saved } = store([ring]);
+    await new AggregateHealthUseCase({ healthStore, logger: quiet }).execute('alice', 2, today);
+    const before = structuredClone(saved['lifelog/health']);
+    const rerun = async (source) => {
+      const next = store([source]);
+      Object.assign(next.saved, structuredClone(before));
+      next.saved['lifelog/health'] = structuredClone(before);
+      const days = await new AggregateHealthUseCase({ healthStore: next.healthStore, logger: quiet }).execute('alice', 2, today);
+      return { days, stored: next.saved['lifelog/health'] };
+    };
+    class Down extends InMemoryObservationSource { async measurementsByDate() { throw new Error('offline'); } }
+    const down = await rerun(new Down({ id: 'ring' }));
+    expect(down.stored).toEqual(before);
+    expect(down.days['2026-09-07'].workouts.map(({ title }) => title)).toEqual(['Yoga']);
+    const empty = await rerun(new InMemoryObservationSource({ id: 'ring' }));
+    expect(empty.stored['2026-09-07'].workouts).toEqual([]);
+    expect(empty.stored[DAY].workouts).toHaveLength(1);
+  });
+
+  it('marks the budget incomplete while a source is unavailable', async () => {
+    class Down extends InMemoryObservationSource { async workoutsByDate() { throw new Error('offline'); } }
+    const { healthStore } = store([new Down({ id: 'ring' })]);
+    expect(await healthStore.getWorkoutsForDate('alice', DAY)).toMatchObject({ sourceUnreadable: true });
+    expect(await healthStore.getWorkoutsForRange('alice', '2026-09-07', DAY)).toMatchObject({ '2026-09-07': { sourceUnreadable: true }, [DAY]: { sourceUnreadable: true } });
+    expect(await store([ring]).healthStore.getWorkoutsForDate('alice', DAY)).not.toHaveProperty('sourceUnreadable');
+  });
+
   it('a source that fails reads as empty and does not take the others down', async () => {
     class Down extends InMemoryObservationSource { async workoutsByDate() { throw new Error('offline'); } }
     const { healthStore } = store([new Down({ id: 'down' })]);
     const observations = await healthStore.loadObservations('alice');
     expect(observations.map(({ source }) => source)).toEqual(['strava', 'fitness', 'down']);
-    expect(observations[2]).toEqual({ source: 'down', workouts: {}, measurements: {} });
+    expect(observations[2]).toEqual({ source: 'down', workouts: {}, measurements: {}, unavailable: true });
     expect(observations[0].workouts[DAY]).toHaveLength(1);
   });
 });

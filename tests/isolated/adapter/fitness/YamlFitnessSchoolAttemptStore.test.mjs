@@ -27,13 +27,25 @@ describe('YamlFitnessSchoolAttemptStore', () => {
     expect(await store.get('work-1', 'home-1')).toEqual(record);
   });
 
-  it('keeps missing and malformed attempts absent and reports malformed input', async () => {
-    const { root, store, logger } = createStore();
+  it('a missing attempt is absent', async () => {
+    const { store } = createStore();
     expect(await store.get('missing')).toBeNull();
+    expect(await store.list()).toEqual([]);
+  });
+
+  it.each([
+    ['malformed YAML', ': malformed: ['],
+    ['an empty file', ''],
+    ['another schema', 'schema: something/v9\nworkSessionId: broken\n'],
+    ['the record of another attempt', 'schema: fitness.school-attempt/v1\nworkSessionId: other\n'],
+  ])('refuses %s instead of calling the attempt absent (J15-A2)', async (_, text) => {
+    const { root, store, logger } = createStore();
     const file = path.join(root, 'default/fitness/school-attempts/broken.yml');
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, ': malformed: [');
-    expect(await store.get('broken')).toBeNull();
+    await store.put({ schema: 'fitness.school-attempt/v1', workSessionId: 'good' });
+    fs.writeFileSync(file, text);
+    await expect(store.get('broken')).rejects.toMatchObject({ code: 'SCHOOL_ATTEMPT_UNREADABLE' });
     expect(logger.warn).toHaveBeenCalledWith('fitness.school-attempt.read-failed', expect.objectContaining({ workSessionId: 'broken' }));
+    expect((await store.list()).map((record) => record.workSessionId)).toEqual(['good']);
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
   });
 });

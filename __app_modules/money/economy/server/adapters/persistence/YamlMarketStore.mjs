@@ -6,6 +6,8 @@
  *   state/{collection}.yml    mutable projections: entitlements, grants,
  *                             intents, instruments, accounts, approvals, quotes
  *   balances.yml              rebuildable cache of the folded journal
+ *   snapshots/{name}/         a copy of journal/ and chosen state files from
+ *                             one moment, with snapshot.yml saying when
  *
  * One household lock serializes every read-check-write. It is reentrant
  * inside its running body (AsyncLocalStorage), like the per-user ledger lock.
@@ -14,7 +16,7 @@
  */
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { loadYaml, saveYamlToPathAtomic, fileExists, fileSignature, dirExists, listEntries } from '#system/utils/FileIO.mjs';
+import { loadYaml, saveYamlToPathAtomic, fileExists, fileSignature, dirExists, listEntries, copyDirectoryOnce, copyFileOnce, renameFile } from '#system/utils/FileIO.mjs';
 
 const SHARD = /^\d{4}-\d{2}-\d{2}\.yml$/;
 
@@ -136,6 +138,42 @@ export class YamlMarketStore {
       writeAtomic(this.#state(name), next ?? cur);
       return next ?? cur;
     });
+  }
+
+  /**
+   * Keep a copy of the journal and the named state collections as they are
+   * now, taken together under the lock, in snapshots/<name>/ (the same layout,
+   * so a store opened on that folder reads it). Taken once: a snapshot that
+   * exists is returned as it is. A journal that does not parse is not copied.
+   * @returns {{ name, takenAt, transactions, states: Record<string, number> }}
+   */
+  snapshot(name, { states = [], takenAt = new Date().toISOString() } = {}) {
+    return this.withLock(() => {
+      const dir = path.join(this.#base, 'snapshots', name);
+      const kept = readYaml(path.join(dir, 'snapshot.yml'));
+      if (kept) return kept;
+      const transactions = this.readJournal({ strict: true }).length;
+      const staging = `${dir}.staging-${process.pid}-${Date.now()}`;
+      copyDirectoryOnce(path.join(this.#base, 'journal'), path.join(staging, 'journal'));
+      const counts = {};
+      for (const s of states) {
+        copyFileOnce(this.#state(s), path.join(staging, 'state', `${s}.yml`));
+        counts[s] = Object.keys(this.readState(s)).length;
+      }
+      const manifest = { name, takenAt, transactions, states: counts };
+      writeAtomic(path.join(staging, 'snapshot.yml'), manifest);
+      renameFile(staging, dir);
+      return manifest;
+    });
+  }
+
+  /** A snapshot's journal and state collections, or null when there is none. */
+  readSnapshot(name, { states = [] } = {}) {
+    const dir = path.join(this.#base, 'snapshots', name);
+    const manifest = readYaml(path.join(dir, 'snapshot.yml'));
+    if (!manifest) return null;
+    const copy = new YamlMarketStore({ baseDir: dir });
+    return { manifest, journal: copy.readJournal({ strict: true }), states: Object.fromEntries(states.map((s) => [s, copy.readState(s)])) };
   }
 
   readBalances() { return readYaml(path.join(this.#base, 'balances.yml')) || null; }

@@ -90,6 +90,7 @@ audio:
 ## State (written only by the capability)
 
 - `household/state/audio-mix/devices/<deviceId>.yml`: the Device Mix. It holds every channel, the declared channels, the revision, `migrated`, `imported` (`{ version, channels }`: the import version and the channel values that import wrote), and when and by whom it was last updated.
+- A Device Mix file that is not a readable mapping is served from the defaults in memory; reading never replaces it. When someone changes that mix, the old bytes are first kept beside it as `<device>.yml.unreadable-<hash>`. Log events: `audio-mix.state.unreadable`, `audio-mix.state.unreadable_kept`. A content-trims file that is not a readable mapping counts as no trims and is never written over.
 - `household/state/audio-mix/content-trims.yml`: content trims by selector (`plex:<id>`, `plex:show:<id>`, `playlist:<id>`, `game:<id>`). These apply household-wide and are imported at migration. A screen's in-context volume control of what is playing writes one (`PUT …/mix/content-trim`, see Browser); no channel dial ever learns one.
 
 Mix state exists only for device ids in `devices.yml`. Any other id answers `404 DEVICE_NOT_FOUND` and writes nothing. A device in `devices.yml` has a mix only when its entry has a `mix:` block or a running app has declared a surface on it (`PUT …/mix/surface`, which creates it). Any other device (a speaker, a phone, a scanner) answers `404 NO_MIX` and writes nothing; the phone then keeps the session volume path for it.
@@ -161,6 +162,8 @@ What each existing level becomes:
 | `emergency.audio` | `safety: emergency.powerdown` |
 
 `legacyCurves.mjs` (`legacyMasterLevel`) is the conversion the importer and the browser's first-boot import share. An audible legacy level never imports as silent: it floors at the quietest step, 5.
+
+The import only reads the old settings. The browser's `screen-volume-<screen>` keys and the `volume:` config stay as they were, and they have to stay until every supported client reads the mix: a screen that has not imported yet has no other record of its level. `ScreenVolumeProvider.legacyStorage.test.jsx` covers muted, fixed, zero, capped and very low old values across two starts, with and without a server.
 
 ### Scoped station rollout
 

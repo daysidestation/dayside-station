@@ -1,5 +1,6 @@
 // tests/isolated/domain/fitness/services/SessionService.test.mjs
 import { vi } from 'vitest';
+import { updateThroughStore } from '../../../_lib/fitness/updateThroughStore.mjs';
 import { SessionService } from "../../../../__app_modules/wellness/fitness/server/application/services/SessionService.mjs";
 
 describe('SessionService', () => {
@@ -15,6 +16,8 @@ describe('SessionService', () => {
       findInRange: vi.fn(),
       findActive: vi.fn(),
       delete: vi.fn(),
+      // No merge is in progress for any pair.
+      readMergeJournal: vi.fn().mockResolvedValue(null),
       getStoragePaths: vi.fn().mockReturnValue({
         sessionDate: '2026-01-11',
         sessionsDir: '/data/sessions/2026-01-11',
@@ -23,6 +26,7 @@ describe('SessionService', () => {
         screenshotsRelativeBase: 'screenshots'
       })
     };
+    mockStore.update = vi.fn(updateThroughStore(mockStore));
     service = new SessionService({
       sessionStore: mockStore,
       defaultHouseholdId: 'default-hid'
@@ -395,8 +399,21 @@ describe('SessionService', () => {
   });
 
   describe('endSession', () => {
+    // endSession returns the session as stored, so the store has to hold what was saved.
+    const holdSaves = (record) => {
+      let stored = record;
+      mockStore.findById.mockImplementation(async () => stored);
+      mockStore.save.mockImplementation(async (session) => {
+        stored = {
+          sessionId: session.sessionId.toString(), startTime: session.startTime, endTime: session.endTime,
+          durationMs: session.durationMs, roster: session.roster, timeline: session.timeline,
+          finalized: session.finalized,
+        };
+      });
+    };
+
     test('ends session with provided time', async () => {
-      mockStore.findById.mockResolvedValue({
+      holdSaves({
         sessionId: '20260111120000',
         startTime: 1736596800000,
         endTime: null,
@@ -410,7 +427,7 @@ describe('SessionService', () => {
     });
 
     test('marks session finalized (clean split) after endSession', async () => {
-      mockStore.findById.mockResolvedValue({
+      holdSaves({
         sessionId: '20260111120000',
         startTime: 1736596800000,
         endTime: null,

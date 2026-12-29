@@ -169,13 +169,13 @@ The app does not require a pointing device for any operation. A user with a keyb
 
 ### Frontend
 
-- `frontend/src/Apps/` — top-level health app entry, route binding, page-level styles.
-- `frontend/src/modules/Health/` — hub view and detail view shells.
-- `frontend/src/modules/Health/today/` — the Today log. `LogTable` lays meals out in two column stacks (Lunch left, Dinner right, always shown); each visible meal ends in a `MealAddRow` (the inline `AddCombobox` plus photo, barcode and saved-meal buttons for that meal).
-- `frontend/src/modules/Health/cards/` — hub summary cards (weight, nutrition, sessions, recency, goals).
-- `frontend/src/modules/Health/detail/` — detail views (weight, nutrition, sessions, goals) and the shared multi-axis history chart.
-- `frontend/src/modules/Fitness/widgets/_shared/` — shared dashboard card chrome originally written for the fitness app and reused here, so the two apps render visually consistent cards.
-- `frontend/src/modules/Health/HealthCoach/` — coach panel rendering on-demand commentary inside the health surface (see `coaching-system.md`).
+- `__app_modules/wellness/health/browser/HealthApp.jsx`: app entry and routes.
+- `__app_modules/wellness/health/browser/Weight.jsx`: the weight view.
+- `__app_modules/wellness/health/browser/today/` — the Today log. `LogTable` lays meals out in two column stacks (Lunch left, Dinner right, always shown); each visible meal ends in a `MealAddRow` (the inline `AddCombobox` plus photo, barcode and saved-meal buttons for that meal).
+- `__app_modules/wellness/health/browser/dashboard/`: the tile dashboard and its editor.
+- `__app_modules/wellness/health/browser/progress/` and `__app_modules/wellness/health/browser/history/`: progress and history views.
+- `__app_modules/wellness/fitness/browser/widgets/_shared/` — shared dashboard card chrome originally written for the fitness app and reused here, so the two apps render visually consistent cards.
+- `__app_modules/wellness/health/browser/CoachChat/` — coach panel rendering on-demand commentary inside the health surface (see `coaching-system.md`).
 - `frontend/src/hooks/` — supporting hooks for document title, viewport probing, and gamepad/keyboard navigation.
 - `frontend/src/lib/api.mjs` — shared API client used by every health surface call.
 - `frontend/src/lib/logging/` — structured logger used by every interactive element on the hub and detail views.
@@ -191,8 +191,8 @@ The app does not require a pointing device for any operation. A user with a keyb
 
 ### Assets and styles
 
-- `frontend/src/Apps/HealthApp.scss` — page-level layout, hub grid, detail shell.
-- `frontend/src/modules/Health/Nutrition.scss` and `Weight.scss` — nutrition and weight surface styling shared with related modules.
+- `__app_modules/wellness/health/browser/health.scss` and `_healthDesign.scss`: page layout and the app's design tokens.
+- `__app_modules/wellness/health/browser/Weight.scss`: the weight view.
 
 ## Observability — artwork and day data quality
 
@@ -206,9 +206,9 @@ timing. Frontend events ship to the log store only at info and above:
 | `artwork.photo-failed` | warn | `today/EntryRow.jsx` via `today/artworkLog.js` | a row's `photoRef` thumbnail fails. Once per photoRef per page session. |
 | `add-row.focus` | debug | `today/AddCombobox.jsx` (inline mode) | a meal's add row takes focus. `{bucket}` |
 | `quickadd.done` / `sentence.committed` | info | `today/AddCombobox.jsx` | a food logged from the add surface. `{bucket, surface: 'inline' \| 'sheet'}` |
-| `day.rows.committed` | info | `__app_modules/Health/healthResources.js` (from `AddCombobox` pick) | a quick-added row put straight onto its day from the response. `{date, rows, shown}`; `shown: false` means the day was not loaded here (or already held the row) and the row waits for the refetch. |
+| `day.rows.committed` | info | `__app_modules/wellness/health/browser/healthResources.js` (from `AddCombobox` pick) | a quick-added row put straight onto its day from the response. `{date, rows, shown}`; `shown: false` means the day was not loaded here (or already held the row) and the row waits for the refetch. |
 | `row.preview.open` | info (sampled, ≤20/min) | `today/RowPreview.jsx` | the row magnifier opened. `{uuid, hasPhoto}` |
-| `ui.layout-shift` | info (sampled, ≤20/min) | `__app_modules/Health/useLayoutShiftLog.js` (mounted in `Apps/HealthApp.jsx`) | one per 1 s burst of layout shifts not caused by input (`hadRecentInput`). `{value (summed CLS), count, sources (≤3 short selectors, tag.class.class), route, tab}`. Chromium only; browsers without the Layout Instability API log nothing. |
+| `ui.layout-shift` | info (sampled, ≤20/min) | `__app_modules/wellness/health/browser/useLayoutShiftLog.js` (mounted in `Apps/HealthApp.jsx`) | one per 1 s burst of layout shifts not caused by input (`hadRecentInput`). `{value (summed CLS), count, sources (≤3 short selectors, tag.class.class), route, tab}`. Chromium only; browsers without the Layout Instability API log nothing. |
 | `add.flow` | info | `today/addFlow.js` (from `AddCombobox`, completed by `useHealthDay`) | an add from an add row, once its rows are on the day. `{bucket, surface, kind: 'pick' \| 'sentence', submitToCommittedMs, committedToVisibleMs, rows}`; `committedToVisibleMs: null` when the response carried no row ids, plus `timedOut: true` after 30 s unseen. |
 | `day.view` | info | `today/useHealthDay.js` | once per viewed date. `{date, fromCache (the day was in the swr cache — prefetch or earlier visit), paintMs (date change → data available)}` |
 | `prefetch.summary` | info (sampled, ≤6/min) | `today/useHealthDayPrefetch.js` (counters in `lib/hooks/useApiResource.js`) | when a prefetch pass drains. Cumulative since load: `{date, queued, completed, failed}`; `queued − completed − failed` is work replaced by a later move. |

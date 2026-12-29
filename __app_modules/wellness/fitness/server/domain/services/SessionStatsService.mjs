@@ -20,7 +20,8 @@ function zoneIntensity(zone) {
  * @param {Array<number|null>} params.hr - Decoded heart rate array
  * @param {Array<string|null>} params.zones - Decoded zone name array
  * @param {Array<number|null>} params.rings - Decoded cumulative rings array
- * @param {number} params.intervalSeconds - Seconds per tick
+ * @param {number|null} params.intervalSeconds - Seconds per tick, or null when unknown. Unknown leaves
+ *   `activeSeconds` null (unless the participant records it) and `zoneSeconds` empty.
  * @param {Object} params.participant - Participant metadata (rings_earned, active_seconds, display_name)
  * @returns {Object} Computed stats
  */
@@ -38,7 +39,8 @@ export function computeParticipantStats({ hr, zones, rings, intervalSeconds, par
   const lastRing = ringArr.length > 0 ? (ringArr[ringArr.length - 1] || 0) : 0;
   const totalRings = p.rings_earned != null ? p.rings_earned : lastRing;
   const activeTicks = zoneArr.filter(z => z != null).length;
-  const activeSeconds = p.active_seconds != null ? p.active_seconds : activeTicks * intervalSeconds;
+  const activeSeconds = p.active_seconds != null ? p.active_seconds
+    : (intervalSeconds > 0 ? activeTicks * intervalSeconds : null);
   const joinTick = (hr || []).findIndex(v => v != null && v > 0);
   const warmPlusTicks = zoneArr.filter(z => z === 'warm' || z === 'hot' || z === 'fire').length;
   const warmPlusRatio = activeTicks > 0 ? warmPlusTicks / activeTicks : 0;
@@ -49,7 +51,7 @@ export function computeParticipantStats({ hr, zones, rings, intervalSeconds, par
     if (z != null) zoneTicks[z] = (zoneTicks[z] || 0) + 1;
   }
   const zoneSeconds = {};
-  for (const [z, count] of Object.entries(zoneTicks)) {
+  for (const [z, count] of intervalSeconds > 0 ? Object.entries(zoneTicks) : []) {
     zoneSeconds[z] = count * intervalSeconds;
   }
 

@@ -131,6 +131,25 @@ export class SessionId {
   }
 
   /**
+   * Whether an id names a real calendar date and clock time. The constructor
+   * does not ask this, so every id already in history stays readable; callers
+   * that change or remove sessions ask it before they act.
+   * @param {SessionId|string} id
+   * @returns {boolean}
+   */
+  static isCalendarValid(id) {
+    const digits = SessionId.sanitize(id instanceof SessionId ? id.value : id);
+    if (!digits) return false;
+    const [year, month, day, hour, minute, second] = [
+      digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8),
+      digits.slice(8, 10), digits.slice(10, 12), digits.slice(12, 14),
+    ].map(Number);
+    if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return false;
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return day >= 1 && day <= daysInMonth;
+  }
+
+  /**
    * Create a SessionId from a string or existing SessionId
    * @param {SessionId|string} value
    * @returns {SessionId}

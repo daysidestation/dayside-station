@@ -163,7 +163,7 @@ All content formats resolve through a single Play API endpoint:
 GET /api/v1/play/{contentId}
 ```
 
-The response always includes a `format` field plus format-specific data. Note: the `format` field is added at the API layer by `resolveFormat.mjs` (`__backend/src/4_api/v1/utils/resolveFormat.mjs`), not returned directly by adapters. Adapters return `mediaType` on PlayableItem or set `metadata.contentFormat`. The resolve chain is: `item.metadata.contentFormat` → `adapter.contentFormat` → `item.mediaType` → container detection → fallback `'video'`.
+The response always includes a `format` field plus format-specific data. Note: the `format` field is added to API responses by the catalog's `resolveFormat.mjs` (`__capabilities/content-catalog/server/domain/utils/resolveFormat.mjs`), not returned directly by adapters. Adapters return `mediaType` on PlayableItem or set `metadata.contentFormat`. The resolve chain is: `item.metadata.contentFormat` → `adapter.contentFormat` → `item.mediaType` → container detection → fallback `'video'`.
 
 ```json
 // All formats include:

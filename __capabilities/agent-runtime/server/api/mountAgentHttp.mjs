@@ -142,6 +142,7 @@ function mountOpenAI({ app, mountPath, agentId, orchestrator, wire, authMiddlewa
         const iter = orchestrator.streamExecute(agentId, messages, merged);
         await wire.respondStream(res, iter, { model: wireContext.model, logger });
       } catch (err) {
+        logger.error?.('agents.openai.stream.error', { agentId, error: err.message });
         wire.respondError(res, err);
       }
       return;

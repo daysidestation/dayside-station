@@ -189,7 +189,7 @@ cannot be split or reassigned after the fact.
 
 Shared identity elements live in `frontend/src/lib/identity/`, extracted out of
 the Piano Kiosk. **A module is not an export surface for other modules:** School
-never imports from `__app_modules/Piano/`; both import from the shared home.
+never imports from `__app_modules/learning/piano/`; both import from the shared home.
 
 ### Quizzes and flashcards
 
@@ -476,12 +476,12 @@ failure warns (`school.sitting.write-failed`) and never fails the answer.
 
 | Layer | Path |
 |---|---|
-| Domain (pure) | `__backend/src/2_domains/school/` — bank validation, grading, attempt factory |
-| Persistence | `__backend/src/1_adapters/persistence/yaml/YamlSchoolDatastore.mjs` |
-| Persistence (sittings) | `__backend/src/1_adapters/persistence/yaml/YamlSittingStore.mjs` |
-| Application | `__backend/src/3_applications/school/SchoolService.mjs` — sessions, guest rule, mode contract, results fold, sitting resume |
-| API | `__backend/src/4_api/v1/routers/school.mjs` → `/api/v1/school` |
-| Frontend | `frontend/src/modules/School/` |
+| Domain (pure) | `__app_modules/learning/school/server/domain/` — bank validation, grading, attempt factory |
+| Persistence | `__app_modules/learning/school/server/adapters/persistence/YamlSchoolDatastore.mjs` |
+| Persistence (sittings) | `__app_modules/learning/school/server/adapters/persistence/YamlSittingStore.mjs` |
+| Application | `__app_modules/learning/school/server/application/SchoolService.mjs` — sessions, guest rule, mode contract, results fold, sitting resume |
+| API | `__app_modules/learning/school/server/api/school.mjs` → `/api/v1/school` |
+| Frontend | `__app_modules/learning/school/browser/` |
 | Shared identity | `frontend/src/lib/identity/` |
 | Screen | `data/household/screens/portal.yml` → `widget: school` |
 | Config | `data/household/school/school.yml` |
@@ -639,11 +639,11 @@ idle, then not-started, then complete; most recently touched first within each.
 
 | Layer | Path |
 |---|---|
-| Contract (pure) | `__backend/src/2_domains/school/reporting.mjs` |
-| Port | `__backend/src/3_applications/school/ports/IProgramReporter.mjs` |
-| Aggregate use case | `__backend/src/3_applications/school/GetSchoolReport.mjs` |
+| Contract (pure) | `__app_modules/learning/school/server/domain/reporting.mjs` |
+| Port | `__app_modules/learning/school/server/application/ports/IProgramLauncher.mjs` |
+| Aggregate use case | `__app_modules/learning/school/server/application/GetSchoolReport.mjs` |
 | API | `GET /api/v1/school/report[?userId=]` |
-| Frontend | `frontend/src/modules/School/report/` |
+| Frontend | `__app_modules/learning/school/browser/report/` |
 
 Registering a program means adding it to the `reporters` array in the
 composition root. `GetSchoolReport` gains no branch.
@@ -708,11 +708,11 @@ bound and format it.
 
 | Layer | Path |
 |---|---|
-| Evidence/history model (pure) | `__backend/src/2_domains/school/progress/learningProgress.mjs` |
-| Aggregate use case | `__backend/src/3_applications/school/GetLearningProgress.mjs` |
+| Evidence/history model (pure) | `__app_modules/learning/school/server/domain/progress/learningProgress.mjs` |
+| Aggregate use case | `__app_modules/learning/school/server/application/GetLearningProgress.mjs` |
 | API | `GET /api/v1/school/progress` |
-| Frontend overview/detail | `frontend/src/modules/School/progress/` |
-| TI-86 projection (adapter only) | `__backend/src/1_adapters/schoolcalc/ti86/Ti86SchoolCalcCodec.mjs` |
+| Frontend overview/detail | `__app_modules/learning/school/browser/progress/` |
+| TI-86 projection (adapter only) | `__app_modules/learning/school/server/adapters/schoolcalc/ti86/Ti86SchoolCalcCodec.mjs` |
 
 ### Shared authored Catalog
 
@@ -753,13 +753,13 @@ context, bank ID, or mode therefore cannot misfile progress.
 
 | Layer | Path |
 |---|---|
-| Catalog/module invariants | `__backend/src/2_domains/school/catalog/` |
-| Neutral ports/hydration/session use cases | `__backend/src/3_applications/school/ports/`, `catalog/`, `GetLearningCatalog.mjs`, `OpenCatalogLearningSession.mjs` |
-| YAML and assignment-policy adapters | `__backend/src/1_adapters/school/catalog/`, `__backend/src/1_adapters/school/config/` |
-| Generated catalog sources + composites | `__backend/src/3_applications/school/sources/` |
-| Independent wiring | `__backend/src/5_composition/modules/schoolCatalog.mjs` |
+| Catalog/module invariants | `__app_modules/learning/school/server/domain/catalog/` |
+| Neutral ports/hydration/session use cases | `__app_modules/learning/school/server/application/ports/`, `catalog/`, `GetLearningCatalog.mjs`, `OpenCatalogLearningSession.mjs` |
+| YAML and assignment-policy adapters | `__app_modules/learning/school/server/adapters/catalog/`, `__app_modules/learning/school/server/adapters/config/` |
+| Generated catalog sources + composites | `__app_modules/learning/school/server/application/sources/` |
+| Independent wiring | `__app_modules/learning/school/server/composition/schoolCatalog.mjs` |
 | API | `GET /api/v1/school/catalogs`, `GET /api/v1/school/catalogs/:address`, `POST /api/v1/school/sessions` |
-| Web | `frontend/src/modules/School/catalog/` |
+| Web | `__app_modules/learning/school/browser/catalog/` |
 
 #### Generated catalogs (the anatomy shelf)
 
@@ -767,7 +767,7 @@ context, bank ID, or mode therefore cannot misfile progress.
 and ONE content repository, not a registry. Additional sources therefore join
 the authored YAML ones behind `CompositeLearningCatalogRepository` /
 `CompositeLearningContentRepository`
-(`__backend/src/3_applications/school/sources/`), which merge several sources into
+(`__app_modules/learning/school/server/application/sources/`), which merge several sources into
 the same two port shapes. Precedence is **first-wins in the order given, authored
 YAML first** — so a hand-authored catalog or document always overrides a
 generated one of the same id, and the projection can be corrected without a code
@@ -841,10 +841,10 @@ maps its resolved hierarchy back into the generic Catalog runtime.
 
 | Layer | Path |
 |---|---|
-| Pure six-digit encoding | `__backend/src/2_domains/school/continuationCode.mjs` |
-| Learner-slot application use case | `__backend/src/3_applications/school/IssueSchoolContinuationCode.mjs` |
+| Pure six-digit encoding | `__app_modules/learning/school/server/domain/continuationCode.mjs` |
+| Learner-slot application use case | `__app_modules/learning/school/server/application/IssueSchoolContinuationCode.mjs` |
 | HTTP route | `GET /api/v1/school/continuation-code?learnerId=&moduleCode=` |
-| TI-86 offline codebook adapter | `__backend/src/1_adapters/schoolcalc/ti86/Ti86ContinuationCodebook.mjs` |
+| TI-86 offline codebook adapter | `__app_modules/learning/school/server/adapters/schoolcalc/ti86/Ti86ContinuationCodebook.mjs` |
 | TI-86 `CODE` interface | `__app_modules/learning/school/services/ti86-app/src/schoolcalc.asm` |
 
 ### Sentence Ladder
@@ -915,12 +915,12 @@ supplier is an adapter.
 
 | Layer | Path |
 |---|---|
-| Domain (pure) | `__backend/src/2_domains/school/language/` |
-| Persistence | `__backend/src/1_adapters/persistence/yaml/YamlLanguageStudyDatastore.mjs` |
-| Application | `__backend/src/3_applications/school/SentenceLadderService.mjs` (legacy module remains an import alias) |
-| API | `__backend/src/4_api/v1/routers/sentenceLadder.mjs` → `/api/v1/school/sentence-ladder` (`/language` is deprecated) |
-| Frontend (sentence-ladder pedagogy) | `frontend/src/modules/School/Programs/SentenceLadder/` |
-| Legacy dump reader | `__backend/src/1_adapters/glossika/LegacyDumpReader.mjs` |
+| Domain (pure) | `__app_modules/learning/school/server/domain/language/` |
+| Persistence | `__app_modules/learning/school/server/adapters/persistence/YamlLanguageStudyDatastore.mjs` |
+| Application | `__app_modules/learning/school/server/application/SentenceLadderService.mjs` (legacy module remains an import alias) |
+| API | `__app_modules/learning/school/server/api/sentenceLadder.mjs` → `/api/v1/school/sentence-ladder` (`/language` is deprecated) |
+| Frontend (sentence-ladder pedagogy) | `__app_modules/learning/school/browser/Programs/SentenceLadder/` |
+| Legacy dump reader | `__app_modules/learning/school/server/adapters/glossika/LegacyDumpReader.mjs` |
 | Ingest CLI | `tools/cli/glossika.cli.mjs` (`import-db` is authoritative) |
 | Corpus | `data/content/school/language/{corpusId}.yml` |
 | Per-user | `data/users/{id}/apps/school/language/{corpusId}/` (progress + append-only log) |
@@ -990,16 +990,16 @@ claim, the content is not yet.
 Lessons come in three kinds — *watch* (play through a line), *try* (find the
 move), and *play* (a full game against the bundled opponent, at three
 difficulties). The board and the rules are shared with the piano kiosk's Piano
-Chess rather than reimplemented: `frontend/src/modules/Chess/ChessBoard.jsx`
-renders both, and the rules come from `shared/gaming/rulesets/chess/`. School passes
+Chess rather than reimplemented: `__app_modules/games/chess/browser/ChessBoard.jsx`
+renders both, and the rules come from `__capabilities/gaming/portable/rulesets/chess/`. School passes
 algebraic coordinates; the kiosk passes chord names for the same squares.
 
 | What | Where |
 |---|---|
-| Curriculum (units, lessons, kinds) | `frontend/src/modules/School/chess/chessCurriculum.js` |
-| Course shell | `frontend/src/modules/School/chess/ChessLessons.jsx` |
-| Board (shared with the kiosk) | `frontend/src/modules/Chess/ChessBoard.jsx` |
-| Rules and opponent | `shared/gaming/rulesets/chess/` |
+| Curriculum (units, lessons, kinds) | `__app_modules/learning/school/browser/chess/chessCurriculum.js` |
+| Course shell | `__app_modules/learning/school/browser/chess/ChessLessons.jsx` |
+| Board (shared with the kiosk) | `__app_modules/games/chess/browser/ChessBoard.jsx` |
+| Rules and opponent | `__capabilities/gaming/portable/rulesets/chess/` |
 
 ## Teacher check-in workspace
 
@@ -1136,14 +1136,14 @@ choice renderer are not.
 
 | Layer | Path |
 |---|---|
-| Domain (pure) | `__backend/src/2_domains/school/grading.mjs`, `questionBankValidation.mjs` — `region_click`/`asset_choice` grade + validate |
-| Domain (pure) | `__backend/src/2_domains/school/generatedBanks/` — subject-neutral recipe projection and seeded distractor sampler |
-| Adapter | `__backend/src/1_adapters/school/generated-content/GeneratedBankSource.mjs` — mounted-data load, synth-on-read, memoized per bank |
+| Domain (pure) | `__app_modules/learning/school/server/domain/grading.mjs`, `questionBankValidation.mjs` — `region_click`/`asset_choice` grade + validate |
+| Domain (pure) | `__app_modules/learning/school/server/domain/generatedBanks/` — subject-neutral recipe projection and seeded distractor sampler |
+| Adapter | `__app_modules/learning/school/server/adapters/generated-content/GeneratedBankSource.mjs` — mounted-data load, synth-on-read, memoized per bank |
 | Content | configured `data/content/school/generated-banks/` mount — `recipes.yml` plus referenced datasets |
-| API | `GET /api/v1/school/geography/decks` (`__backend/src/4_api/v1/routers/school.mjs`) |
-| Frontend renderers | `frontend/src/modules/School/quiz/clickable/ClickableAsset.jsx` (+ `assets/`), `frontend/src/modules/School/quiz/items/RegionClickItem.jsx`, `AssetChoiceItem.jsx` |
-| Frontend flag assets | `frontend/src/modules/School/geography/flags.js` (+ `flags/`) |
-| Frontend geography module | `frontend/src/modules/School/geography/` — `GeographyGrid.jsx` (topic grid), `GeoQuizRunner.jsx` (graded, resurfacing runner), `useGradedSession.js` (shared session plumbing, `GeoQuizRunner`-only) |
+| API | `GET /api/v1/school/geography/decks` (`__app_modules/learning/school/server/api/school.mjs`) |
+| Frontend renderers | `__app_modules/learning/school/browser/quiz/clickable/ClickableAsset.jsx` (+ `assets/`), `__app_modules/learning/school/browser/quiz/items/RegionClickItem.jsx`, `AssetChoiceItem.jsx` |
+| Frontend flag assets | `__app_modules/learning/school/browser/geography/flags.js` (+ `flags/`) |
+| Frontend geography module | `__app_modules/learning/school/browser/geography/` — `GeographyGrid.jsx` (topic grid), `GeoQuizRunner.jsx` (graded, resurfacing runner), `useGradedSession.js` (shared session plumbing, `GeoQuizRunner`-only) |
 
 Asset licenses are recorded next to the assets themselves (the clickable
 US-states SVG and the flag set each carry a source + license note in their own
@@ -1340,13 +1340,13 @@ the paper a child burns without changing what any request costs them.
 
 | Layer | Path |
 |---|---|
-| Domain (pure) | `__backend/src/2_domains/school/printing.mjs` — the quota policy |
-| Rendering | `__backend/src/1_rendering/school/WorksheetRenderer.mjs` — bank → worksheet PDF |
+| Domain (pure) | `__app_modules/learning/school/server/domain/printing.mjs` — the quota policy |
+| Rendering | `__app_modules/learning/school/server/rendering/WorksheetRenderer.mjs` — bank → worksheet PDF |
 | Adapter | `__backend/src/1_adapters/hardware/laser-printer/` — `LaserPrinterAdapter` (raw 9100) + `ipp.mjs` (status codec) |
-| Application | `__backend/src/3_applications/school/PrintService.mjs` — resolve → quota → print/pend, approve/deny |
+| Application | `__app_modules/learning/school/server/application/PrintService.mjs` — resolve → quota → print/pend, approve/deny |
 | Persistence | `YamlSchoolDatastore` — `readPrintLog`/`appendPrintLog`, `readPrintPending`/`savePrintPending` |
-| API | `__backend/src/4_api/v1/routers/school.mjs` → `/api/v1/school/print/*` |
-| Frontend | `frontend/src/modules/School/print/PrintCenter.jsx` (rail tile + `…/print` deep link) |
+| API | `__app_modules/learning/school/server/api/school.mjs` → `/api/v1/school/print/*` |
+| Frontend | `__app_modules/learning/school/browser/print/PrintCenter.jsx` (rail tile + `…/print` deep link) |
 | Print log | `data/household/school/records/print/jobs.yml` (append-only; feeds the quota) |
 | Pending queue | `data/household/school/runtime/queues/print.yml` |
 | Worksheet files | `data/household/content/worksheets/*.pdf` (for `type: pdf`) |
@@ -1904,7 +1904,7 @@ no taps (codes and printed agendas stay the only entry path), never blocks the
 keypad (a failed status fetch just hides the board), does not count as keypad
 activity for screen-off, and the two panes swap sides every 90 seconds for
 burn-in without losing a half-typed code. The board component lives at
-`frontend/src/modules/School/status/AgendaStatusBoard.jsx` and reads the
+`__app_modules/learning/school/browser/status/AgendaStatusBoard.jsx` and reads the
 same agenda-preview + teacher-day models the teacher console uses.
 
 **Personal rewards.** Each child has an identical large chest filling its
@@ -2294,7 +2294,7 @@ unit — is grouped by its `subject` (the nine-subject wall order, then
 `other`); only a subject with at least one assigned entry gets a block, and
 each block offers **at most one** scannable action, drawn with its subject's
 shelf icon — the same nine SVGs the School home grid renders
-(`frontend/src/modules/School/home/icons/`), shared rather than copied. A
+(`__app_modules/learning/school/browser/home/icons/`), shared rather than copied. A
 subject already served today gets no header at all: every finished subject is
 collected into a single **Done today** strip printed once at the foot of the
 sheet, below the work still open — a tally of what is already behind the child
@@ -2404,16 +2404,16 @@ the one caller that opts into QR.
 
 | Layer | Path |
 |---|---|
-| Domain | `__backend/src/2_domains/school/studyDay.mjs` — the 4am→4am study-day boundary, shared with the language ladder |
-| Domain | `__backend/src/2_domains/school/agenda.mjs` — `planDailyAgenda`: plan entries → subject sections, pure |
-| Application | `__backend/src/3_applications/school/usecases/offerSession.mjs` — `ensureSession`/`nextMove`, shared by `BuildAgenda` and `ResolveSubjectNext` |
-| Application | `__backend/src/3_applications/school/usecases/ResolveSubjectNext.mjs` — what a `subject_next` ticket means right now, recomputed on every scan |
-| Port | `__backend/src/3_applications/school/ports/IProgramLauncher.mjs` — `status()`/`launch()`, the whole surface a program plugs in |
-| Application | `__backend/src/3_applications/donow/DoNowService.mjs` — the household dispatch facade every program launcher (and every `launch:` unit) now calls through; composed in `__backend/src/5_composition/modules/donow.mjs`, independent of this lifecycle's own `enabled` gate |
-| Application | `__backend/src/3_applications/school/SurfaceProgramLauncher.mjs` — the generic `IProgramLauncher` for a `school.yml` `programs:` entry — one class, config-driven, zero new code per surface program |
-| Application | `__backend/src/3_applications/school/DoNowSchoolBridge.mjs` — closes a `launch:` unit's session when a PENDING DoNow dispatch is later approved out of band |
-| Application | `__backend/src/3_applications/school/SentenceLadderProgramLauncher.mjs` — the `IProgramLauncher` face of Sentence Ladder, dispatching through the `portal` DoNow surface |
-| Frontend | `frontend/src/modules/School/useSchoolLaunch.js` — the Portal-launch subscription hook |
+| Domain | `__app_modules/learning/school/server/domain/studyDay.mjs` — the 4am→4am study-day boundary, shared with the language ladder |
+| Domain | `__app_modules/learning/school/server/domain/agenda.mjs` — `planDailyAgenda`: plan entries → subject sections, pure |
+| Application | `__app_modules/learning/school/server/application/usecases/offerSession.mjs` — `ensureSession`/`nextMove`, shared by `BuildAgenda` and `ResolveSubjectNext` |
+| Application | `__app_modules/learning/school/server/application/usecases/ResolveSubjectNext.mjs` — what a `subject_next` ticket means right now, recomputed on every scan |
+| Port | `__app_modules/learning/school/server/application/ports/IProgramLauncher.mjs` — `status()`/`launch()`, the whole surface a program plugs in |
+| Application | `__app_modules/household/donow/server/application/DoNowService.mjs` — the household dispatch facade every program launcher (and every `launch:` unit) now calls through; composed in `__app_modules/household/donow/server/composition/donow.mjs`, independent of this lifecycle's own `enabled` gate |
+| Application | `__app_modules/learning/school/server/application/SurfaceProgramLauncher.mjs` — the generic `IProgramLauncher` for a `school.yml` `programs:` entry — one class, config-driven, zero new code per surface program |
+| Application | `__app_modules/learning/school/server/application/DoNowSchoolBridge.mjs` — closes a `launch:` unit's session when a PENDING DoNow dispatch is later approved out of band |
+| Application | `__app_modules/learning/school/server/application/SentenceLadderProgramLauncher.mjs` — the `IProgramLauncher` face of Sentence Ladder, dispatching through the `portal` DoNow surface |
+| Frontend | `__app_modules/learning/school/browser/useSchoolLaunch.js` — the Portal-launch subscription hook |
 | API | `GET /api/v1/school/lifecycle/learners/:learnerId/agenda/preview` — dry-run twin of the printed agenda (no session/token side effects), PNG with a real scannable QR |
 
 ### Gradebook, report cards, and the teacher's day
@@ -2582,23 +2582,23 @@ did.
 
 | Layer | Path |
 |---|---|
-| Domain (pure) | `__backend/src/2_domains/school/progress/courseGrade.mjs` — `courseGradeFromSessions`, `best-of-unit-mean-v1` |
-| Domain (pure) | `__backend/src/2_domains/school/progress/conceptMastery.mjs`, `attemptEvidence.mjs` — concept aggregation, attempt → evidence (incl. `assessmentId`) |
-| Domain (pure) | `__backend/src/2_domains/school/progress/learningProgress.mjs` — academic-period validation, expectation merge, `curriculumHistory` outline/`outstanding` |
-| Application | `__backend/src/3_applications/school/usecases/GetReportCard.mjs` — the period-scoped snapshot |
-| Application | `__backend/src/3_applications/school/usecases/CloseAcademicPeriod.mjs` — freeze + supersede-archive, `GrownUpGate` |
-| Application | `__backend/src/3_applications/school/usecases/GetTeacherToday.mjs` — the 4am→4am digest |
-| Application | `__backend/src/3_applications/school/usecases/ResolveReviewItem.mjs` — the `note` field a verdict may carry |
-| Application | `__backend/src/3_applications/school/usecases/BuildAgenda.mjs`, `CloseSessionOutcome.mjs` — "Notes for you" on the agenda and the result receipt (`reviewNoteLines`, cap 3 / 120 chars) |
-| Adapter | `__backend/src/1_adapters/school/progress/ConfiguredSchoolLearningDirectory.mjs` — `ConfiguredAcademicPeriodSource` |
-| Adapter | `__backend/src/1_adapters/school/progress/YamlConceptRegistry.mjs`, `CurriculumExpectationSource.mjs` |
-| Adapter | `__backend/src/1_adapters/persistence/yaml/YamlSchoolDatastore.mjs` — `readAttemptsInRange`, frozen report-card read/write/archive |
-| Adapter | `__backend/src/1_adapters/persistence/yaml/YamlAssignmentStore.mjs` — `history()`, append-only alongside current state |
-| Adapter | `__backend/src/1_adapters/persistence/yaml/YamlReviewQueue.mjs` — settled sessions (`*.settled.yml`) skip the pending scan |
-| Rendering | `__backend/src/1_rendering/school/reportcard/ReportCardRenderer.mjs` — the printable PDF |
-| API | `GET /api/v1/school/report-card`, `GET /report-card/frozen`, `POST /report-card/close`, `GET /teacher/today`, `GET /periods`, `GET /review/learner/:learnerId` (`__backend/src/4_api/v1/routers/school.mjs`) |
-| Frontend | `frontend/src/modules/School/report/useTeacherToday.js`, `ReportPanel.jsx` (Today strip) |
-| Frontend | `frontend/src/modules/School/home/useLearnerFeedback.js`, `useLearnerStanding.js`, `StudentPanel.jsx` |
+| Domain (pure) | `__app_modules/learning/school/server/domain/progress/courseGrade.mjs` — `courseGradeFromSessions`, `best-of-unit-mean-v1` |
+| Domain (pure) | `__app_modules/learning/school/server/domain/progress/conceptMastery.mjs`, `attemptEvidence.mjs` — concept aggregation, attempt → evidence (incl. `assessmentId`) |
+| Domain (pure) | `__app_modules/learning/school/server/domain/progress/learningProgress.mjs` — academic-period validation, expectation merge, `curriculumHistory` outline/`outstanding` |
+| Application | `__app_modules/learning/school/server/application/usecases/GetReportCard.mjs` — the period-scoped snapshot |
+| Application | `__app_modules/learning/school/server/application/usecases/CloseAcademicPeriod.mjs` — freeze + supersede-archive, `GrownUpGate` |
+| Application | `__app_modules/learning/school/server/application/usecases/GetTeacherToday.mjs` — the 4am→4am digest |
+| Application | `__app_modules/learning/school/server/application/usecases/ResolveReviewItem.mjs` — the `note` field a verdict may carry |
+| Application | `__app_modules/learning/school/server/application/usecases/BuildAgenda.mjs`, `CloseSessionOutcome.mjs` — "Notes for you" on the agenda and the result receipt (`reviewNoteLines`, cap 3 / 120 chars) |
+| Adapter | `__app_modules/learning/school/server/adapters/progress/ConfiguredSchoolLearningDirectory.mjs` — `ConfiguredAcademicPeriodSource` |
+| Adapter | `__app_modules/learning/school/server/adapters/progress/YamlConceptRegistry.mjs`, `CurriculumExpectationSource.mjs` |
+| Adapter | `__app_modules/learning/school/server/adapters/persistence/YamlSchoolDatastore.mjs` — `readAttemptsInRange`, frozen report-card read/write/archive |
+| Adapter | `__app_modules/learning/school/server/adapters/persistence/YamlAssignmentStore.mjs` — `history()`, append-only alongside current state |
+| Adapter | `__app_modules/learning/school/server/adapters/persistence/YamlReviewQueue.mjs` — settled sessions (`*.settled.yml`) skip the pending scan |
+| Rendering | `__app_modules/learning/school/server/rendering/reportcard/ReportCardRenderer.mjs` — the printable PDF |
+| API | `GET /api/v1/school/report-card`, `GET /report-card/frozen`, `POST /report-card/close`, `GET /teacher/today`, `GET /periods`, `GET /review/learner/:learnerId` (`__app_modules/learning/school/server/api/school.mjs`) |
+| Frontend | `__app_modules/learning/school/browser/report/useTeacherToday.js`, `ReportPanel.jsx` (Today strip) |
+| Frontend | `__app_modules/learning/school/browser/home/useLearnerFeedback.js`, `useLearnerStanding.js`, `StudentPanel.jsx` |
 | CLI | `tools/cli/school.mjs certify` — `--strict-concepts` |
 | Content | `data/content/school/concepts.yml` — the concept label registry |
 | Config | `data/household/school/school.yml` → `progress.academicPeriods` |
@@ -2722,10 +2722,10 @@ math shared with `GetTeacherToday`.
 
 | Layer | Path |
 |---|---|
-| Domain | `__backend/src/2_domains/school/studyDay.mjs` — `studyDayWindow`, `withinStudyWindow` |
-| Application | `__backend/src/3_applications/school/usecases/GetTeachers.mjs`, `ListLearnerSessions.mjs` |
+| Domain | `__app_modules/learning/school/server/domain/studyDay.mjs` — `studyDayWindow`, `withinStudyWindow` |
+| Application | `__app_modules/learning/school/server/application/usecases/GetTeachers.mjs`, `ListLearnerSessions.mjs` |
 | API | `/api/v1/school/teacher/auth/*`; teacher timeline/session/artifact/agenda-dispatch/grade-adjustment endpoints; existing lifecycle reads and gated writes |
-| Frontend | `frontend/src/modules/School/teacher/` — `TeacherConsole`, `WorkspaceViews`, `TeacherProfileContext`, `useTeacherWrite`, legacy `tabs/` and `panels/` |
+| Frontend | `__app_modules/learning/school/browser/teacher/` — `TeacherConsole`, `WorkspaceViews`, `TeacherProfileContext`, `useTeacherWrite`, legacy `tabs/` and `panels/` |
 | Routes | `frontend/src/main.jsx` — `/school/teacher[/*]`; `/school/teacher-next[/*]` redirects here (retired rollout alias, trim wave 5.5) |
 | Config | `data/household/school/school.yml` → `teachers:` |
 
@@ -3033,7 +3033,7 @@ links its spec.
   (and it brings the lane back with it, so a cast is never a dead end).
 - `Fitness/player/panels/hooks/useVoiceMemoRecorder.js` is a second
   MediaRecorder implementation that predates and ignores
-  `__app_modules/VoiceCapture/`. Pre-existing debt; School uses the shared module and
+  `frontend/src/modules/VoiceCapture/`. Pre-existing debt; School uses the shared module and
   adds no new fragmentation.
 - **The kitchen laser printer prints over raw port 9100, NOT IPP.** The Brother
   HL-L2460DW rejects `application/pdf` via IPP (`0x040a`) and hangs on an

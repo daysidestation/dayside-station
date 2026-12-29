@@ -1152,10 +1152,10 @@ service exists. Logs `media.household.playlist.created` (`list`, `count`).
 `.now_playing_failed`, `.ledger_read_failed`, `media.mark.remote_push_failed`
 (warn). `play.log.updated` carries `spotDevice`.
 
-**Verified by:** `__backend/src/2_domains/content/services/mediaSpots.test.mjs`,
-`__backend/src/2_domains/media/{householdMediaList,playLedger}.test.mjs`,
-`__backend/src/3_applications/media/{HouseholdMediaMemoryService,PlayLedgerRecorder,LivenessNowPlayingReader}.test.mjs`,
-`__backend/src/3_applications/content/usecases/{MarkContentWatched,RecordPlaybackProgress.spots}.test.mjs`,
+**Verified by:** `__capabilities/playback/server/domain/services/mediaSpots.test.mjs`,
+`__app_modules/media/media-library/server/domain/{householdMediaList,playLedger}.test.mjs`,
+`__app_modules/media/media-library/server/application/{HouseholdMediaMemoryService,PlayLedgerRecorder,LivenessNowPlayingReader}.test.mjs`,
+`__capabilities/playback/server/application/usecases/{MarkContentWatched,RecordPlaybackProgress.spots}.test.mjs`,
 `__backend/src/4_api/v1/routers/{media.household,play.spots}.test.mjs`,
 `__app_modules/media/media-library/server/api/householdPlaylists.test.mjs`,
 `tests/isolated/adapter/persistence/{YamlMediaProgressMemory.spots,YamlHouseholdMediaListsDatastore,YamlPlayLedgerDatastore}.test.mjs`.
@@ -1165,9 +1165,9 @@ service exists. Logs `media.household.playlist.created` (`list`, `count`).
 
 **Exists.** One list of every screen in the house under a human name that is
 unique household-wide (RQ-HOUSE-06, RQ-HOUSE-08, RQ-AUTO-02). Router:
-`__backend/src/4_api/v1/routers/mediaHouse.mjs` (mounted on the media router);
-service: `__backend/src/3_applications/media/ScreenRegistryService.mjs`; rules:
-`__backend/src/2_domains/media/screenRegistry.mjs`. Every route in §2.5–2.9
+`__app_modules/media/media-library/server/api/mediaHouse.mjs` (mounted on the media router);
+service: `__app_modules/media/media-library/server/application/ScreenRegistryService.mjs`; rules:
+`__app_modules/media/media-library/server/domain/screenRegistry.mjs`. Every route in §2.5–2.9
 takes the optional `?household=<id>` (**404** `HOUSEHOLD_NOT_FOUND` when it
 names no household) and answers **501** when its service is not wired.
 
@@ -1282,7 +1282,7 @@ Log events: `media.screens.registered|renamed|room_set|added|merged|unmerged|ret
 (info); `media.screens.spot_move_failed`, `.spot_restore_failed`, `.signals_failed`,
 `.configured_read_failed` (warn); `eventbus.screen_presence.failed` (warn).
 
-**Client.** `frontend/src/modules/Media/house/houseApi.js` calls every route
+**Client.** `__app_modules/media/media-library/browser/house/houseApi.js` calls every route
 above (the whole 409 body — `heldBy`, `suggestion`, `routines` — stays on the
 error; `DaysideAPI` truncates bodies). `house/useScreenRegistry.js` holds the
 list (read on mount, on tab focus, every 2 min, after every change made here,
@@ -1306,8 +1306,8 @@ and retires likewise. Client events: `house.registry-loaded|failed`,
 **Exists.** Which routines start playback on which screen, and how their
 starts went (RQ-AUTO-02, RQ-AUTO-05). Service:
 `RoutineCatalogService`, `RoutineHistoryService`, `RoutineLoadRecorder`
-(`__backend/src/3_applications/media/`); rules:
-`__backend/src/2_domains/media/routineCatalog.mjs`, `routineHistory.mjs`.
+(`__app_modules/media/media-library/server/application/`); rules:
+`__app_modules/media/media-library/server/domain/routineCatalog.mjs`, `routineHistory.mjs`.
 
 **Where routines come from.** Home Assistant automations and scripts that end
 in `GET /api/v1/device/<id>/load?<query>`. The catalog follows each
@@ -1609,8 +1609,8 @@ source failed), `.day_read_failed`, `.day_write_failed`, `plex.unwatched.failed`
 `plex.recently_added.failed` (warn).
 
 **Verified by (§2.5–2.9):**
-`__backend/src/2_domains/media/{screenRegistry,routineCatalog,routineHistory,mediaSuggestions,playLedger}.test.mjs`,
-`__backend/src/3_applications/media/{ScreenRegistryService,ScreenSignalsReader,RoutineCatalogService,RoutineHistoryService,RoutineLoadRecorder,LoadOriginHints,ScreenPlaybackService,MediaSuggestionsService,PlayLedgerRecorder,HouseholdMediaMemoryService}.test.mjs`,
+`__app_modules/media/media-library/server/domain/{screenRegistry,routineCatalog,routineHistory,mediaSuggestions,playLedger}.test.mjs`,
+`__app_modules/media/media-library/server/application/{ScreenRegistryService,ScreenSignalsReader,RoutineCatalogService,RoutineHistoryService,RoutineLoadRecorder,LoadOriginHints,ScreenPlaybackService,MediaSuggestionsService,PlayLedgerRecorder,HouseholdMediaMemoryService}.test.mjs`,
 `__app_modules/media/media-library/server/{domain/mediaPicks,application/MediaPicksService,composition/mediaHouse.invalidation}.test.mjs`,
 `__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.unwatched.test.mjs`,
 `__backend/src/4_api/v1/routers/mediaHouse.{screens,routines,playback,suggestions}.test.mjs`,
@@ -1756,7 +1756,7 @@ calls made, the error), `.rebuild-skipped` (no gateway), `.fresh` (debug),
 
 ### 2.10 Client use — start page, item verbs, Played earlier
 
-How the Media frontend consumes §2.4–2.9 (`frontend/src/modules/Media/household/`):
+How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/browser/household/`):
 
 - **Reads** go through `useApiResource` with `swr: true`: `suggestions?deviceId=<getDeviceId()>`
   (read on every render, since the app may adopt its browser id after first paint),
@@ -2112,8 +2112,6 @@ The same field comes through for a session a native player reports.
 already broadcast on `device-state:<id>` (§7) within 500ms.
 
 **Verified by:**
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session.test.mjs` — all response codes + consistency-with-liveness
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session.integration.test.mjs` — end-to-end round trip
 
 ### 4.2 Device history — **Deferred** (requirement C4.3; no contract defined yet)
 
@@ -2169,9 +2167,7 @@ answers `command-handler-error` `NO_LIVE_EDGE`.
 Retrying with the same `commandId` within 60s MUST be a no-op.
 
 **Verified by:**
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session-transport.test.mjs` — request validation + result mapping
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session.integration.test.mjs` — envelope dispatch + ack round trip
-- `__backend/tests/unit/suite/3_applications/devices/SessionControlService.test.mjs` — idempotency (replay + conflict)
+- `__backend/src/3_applications/devices/services/SessionControlService*.test.mjs` — idempotency (replay + conflict)
 
 ### 4.4 `POST /api/v1/device/:id/session/queue/:op`
 
@@ -2192,7 +2188,6 @@ Mutates the remote session's queue.
 **Response (200):** `{ ok: true, commandId, queue: QueueSnapshot }`
 
 **Verified by:**
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session-queue.test.mjs` — per-op validation for all 8 ops
 - `shared/contracts/media/envelopes.test.mjs` — envelope validator accepts each op shape
 
 ### 4.6 `POST /api/v1/device/:id/input`
@@ -2230,7 +2225,7 @@ Example: `{ "action": "turn", "to": "next", "commandId": "<uuid>" }`. Any other 
 is dropped. The command goes out as a `reading` CommandEnvelope (§6.2.8) and the answers are those
 of `/input`: **200** when the screen acked it, **400** for a command the contract refuses, **409**
 when the screen is offline, **422** `UNSUPPORTED` for an action the screen does not advertise and
-for a speaker, **502** when the screen refused it or sent no ack (`NO_DOCUMENT` when no document is
+for a speaker, **409** `CONTROL_UNAVAILABLE` when the open document lists its actions without this one, **502** when the screen refused it or sent no ack (`NO_DOCUMENT` when no document is
 open). Nothing is kept for a screen that is off.
 
 The permission is `device.write`, as for `/input`: a signed-in person whose role holds it, or an
@@ -2251,7 +2246,6 @@ enrolled device with a grant for that screen. A shared screen's own pairing give
 | `PUT /api/v1/device/:id/session/rate` | `{ rate: number 0.25-4, commandId }` — playback speed; the screen's Player applies it as the session rate (config setting `playbackRate`) |
 
 **Verified by:**
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session-config.test.mjs` — all four PUTs: validation + config envelope shape
 
 ### 4.6 `POST /api/v1/device/:id/session/claim`
 
@@ -2275,9 +2269,7 @@ failure, server MUST restore the remote's prior state and return 502
 (`ATOMICITY_VIOLATION`).
 
 **Verified by:**
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session-claim.test.mjs` — router-level validation + mapping
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session-claim.integration.test.mjs` — happy + refused paths; liveness cache unchanged on refusal
-- `__backend/tests/unit/suite/3_applications/devices/SessionControlService.test.mjs` — claim algorithm (snapshot-then-stop)
+- `__backend/src/3_applications/devices/services/SessionControlService*.test.mjs` — claim algorithm (snapshot-then-stop)
 
 ### 4.9 Playback-hub speakers as session targets
 
@@ -2347,6 +2339,10 @@ since both remotes carry it forward from `meta.updatedAt`, the time that
 position was read. The queue is read at most every 15 s and again whenever the
 playlist position changes; the track id comes from the hub status
 (`track_id`, the playing cache file's name) without waiting for it.
+
+**Admin page.** It reads the status once over HTTP and then follows
+`playback-hub:status`. The newest `fetchedAt` wins whichever arrives first, and a
+status whose time is missing or cannot be read is ignored (`useHubStatus`).
 
 **Log events:** `playback-hub.session.command` (info on success, warn on
 failure with `error` and the hub's `cause`): `deviceId`, `kind`, `action`, `ok`,
@@ -2517,9 +2513,8 @@ confirm playback (the screen reported nothing after the start)".
 - `tests/isolated/application/devices/WakeAndLoadService.program-dispatch.test.mjs` — prewarm deadline (default and injected), late result/rejection isolation, program confirmation by resolved candidate / queue overlap / fresh-owned-playing fallback (which still requires the ack), unresolved program that never plays still times out
 - `tests/isolated/application/devices/WakeAndLoadService.watchdog.test.mjs`, `…playback-watchdog.test.mjs`, `…addOnly.test.mjs` — owner/ack correlation, Add, item actions
 - `tests/isolated/application/devices/WakeAndLoadService.coldUrlConfirm.test.mjs` — the 2026-12-09 cold URL load replayed (playing before the URL-ack wait ends reads `started`), confirmation without an ack from content-proven states, the arming snapshot check, `snapshot`/`ledger` second sources, and the timeout's last-seen fields
-- `__backend/tests/unit/suite/4_api/v1/routers/device.load-adopt.test.mjs` — adopt body validation + idempotency-conflict mapping
 - `__backend/tests/unit/suite/3_applications/devices/DispatchIdempotencyService.test.mjs` — 60s TTL cache semantics
-- `__backend/tests/unit/suite/3_applications/devices/WakeAndLoadService.test.mjs` — adoptSnapshot wake path
+- `__backend/src/3_applications/devices/services/WakeAndLoadService*.test.mjs` — adoptSnapshot wake path
 
 ### 4.8 Multi-target dispatch
 
@@ -2586,7 +2581,7 @@ never rewrites.
 **Verified by:**
 - `__backend/src/4_api/v1/routers/device.session-controls.test.mjs` — every route, validation, origin passthrough/fallback, refusal mapping
 - `__backend/src/3_applications/devices/services/SessionControlService.session-controls.test.mjs` — envelopes, origin, claim intent, appliedAs passthrough
-- `frontend/src/modules/Media/peek/RemoteSessionController.sessionControls.test.js` — remote methods + origin
+- `__app_modules/media/media-library/browser/peek/RemoteSessionController.sessionControls.test.js` — remote methods + origin
 
 ### 4.10 `GET /api/v1/device/:id/start-status`
 
@@ -3017,7 +3012,7 @@ minted with, never Plex's own flag.
 **Verified by:**
 - `shared/contracts/media/playerFeatures.test.mjs` — params, Plex track list, show-keyed carry-over, brief mode, published shapes
 - `__backend/src/4_api/v1/routers/device.player-features.test.mjs` — the three routes, validation, refusal mapping
-- `__backend/src/1_adapters/content/media/plex/PlexAdapter.tracks.test.mjs`, `__backend/src/4_api/v1/routers/proxy.plexStreamTracks.test.mjs` — part selection, burn, unchanged default mint
+- `__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.tracks.test.mjs` — part selection, burn, unchanged default mint
 - `tests/isolated/application/devices/WakeAndLoadService.brief.test.mjs` — brief confirmation, no camera prewarm
 - `tests/live/flow/media/media-app-player-features.runtime.test.mjs` — every behaviour on the virtual receiver
 
@@ -3067,8 +3062,8 @@ shape consumed by `useScreenCommands`):
 **Verified by:**
 - `shared/contracts/media/envelopes.test.mjs` — `validateCommandEnvelope` covers all five command kinds + per-kind param validation
 - `shared/contracts/media/commands.test.mjs` — enum guards for transport/queue/config/system actions
-- `frontend/src/screen-framework/publishers/useCommandAckPublisher.test.jsx` — device ack publication on ActionBus completion
-- `frontend/src/screen-framework/commands/useScreenCommands.test.jsx` — structured envelope consumer
+- `__capabilities/screen-host/browser/publishers/useCommandAckPublisher.test.jsx` — device ack publication on ActionBus completion
+- `__capabilities/screen-host/browser/commands/useScreenCommands.test.jsx` — structured envelope consumer
 
 #### 6.2.1 `command: "transport"`
 ```json
@@ -3231,8 +3226,8 @@ watches for the queue append rather than a playback start).
 
 **Verified by:**
 - `shared/contracts/media/envelopes.test.mjs` — `buildCommandAck` + `validateCommandAck`
-- `frontend/src/screen-framework/publishers/useCommandAckPublisher.test.jsx` — ActionBus completion → ack emission
-- `__backend/tests/unit/suite/3_applications/devices/SessionControlService.test.mjs` — ack timeout → DEVICE_REFUSED
+- `__capabilities/screen-host/browser/publishers/useCommandAckPublisher.test.jsx` — ActionBus completion → ack emission
+- `__backend/src/3_applications/devices/services/SessionControlService*.test.mjs` — ack timeout → DEVICE_REFUSED
 
 ### 6.4 Published topic — device state
 
@@ -3262,8 +3257,7 @@ Payload:
 - `__capabilities/screen-host/browser/publishers/useSessionStatePublisher.test.jsx` — reactive + heartbeat + debounce
 - `__capabilities/playback/browser/sessions/SessionSource.test.js` — source factory contract
 - `__capabilities/playback/browser/sessions/registrySessionSource.audience.test.js` — the declared audience rides every snapshot
-- `__backend/tests/unit/suite/3_applications/devices/DeviceLivenessService.test.mjs` — last-snapshot cache + replay on subscribe
-- `__backend/tests/unit/suite/3_applications/devices/DeviceLiveness.integration.test.mjs` — end-to-end reason:offline + reason:initial synthesis
+- `__backend/src/3_applications/devices/services/DeviceLivenessService.test.mjs` — last-snapshot cache + replay on subscribe
 
 ### 6.5 Required screen-framework additions
 
@@ -3281,7 +3275,7 @@ Receiver handling of the playback-config and reorder commands (Phase 2b fixes):
 queue op to the mounted playback owner (`Player.jsx` `handleQueueOp`): repeat
 sets the queue controller's repeat mode, volume sets the session volume
 (snapshot units 0..10002, Player units 0..1), and shuffle sets a play-order flag
-and rewrites the queue's `executionOrder` only (`__app_modules/Player/lib/shuffleExecutionOrder.js`:
+and rewrites the queue's `executionOrder` only (`__capabilities/playback/browser/player/lib/shuffleExecutionOrder.js`:
 current item and Up Next band stay in front, the listing is never reordered).
 Bad values and a missing owner raise `command-handler-error`. The other config
 settings (`shader`, `addOnly`, `endOfQueue`, `stopAfterCurrent`) keep their own
@@ -3291,7 +3285,7 @@ undoable operation and its ack waits for the new order to be readable.
 
 ### 6.6 Screen session controls (P1)
 
-Implemented in `frontend/src/screen-framework/session/` (state machine
+Implemented in `__capabilities/screen-host/browser/session/` (state machine
 `screenSessionControls.js`, bound by `ScreenSessionControlsHost.jsx`, one per
 screen with a device identity). Everything below is published in
 `snapshot.controls` (§9.14) on every state broadcast; control changes
@@ -3387,7 +3381,7 @@ button, or Back) and remotely (`cancel-countdown`, `start-next-now`). Cancel
 stops on the finished episode with the queue kept. `stopAfterCurrent` stops
 at the end of the current item once, then clears itself
 (`endOfQueueStatus.code: "STOPPED_AFTER_CURRENT"`). The Player consults these
-through `__app_modules/Player/lib/naturalEndPolicy.js`. A registration carries
+through `__capabilities/playback/browser/player/lib/naturalEndPolicy.js`. A registration carries
 `isOwner(playerInstanceId)` and only the Player the screen session is bound
 to (its action owner) is consulted — any other Player on the page (a school
 lesson, a composite view, the Library app) keeps its own end behaviour. Skips,
@@ -3439,25 +3433,25 @@ power, so **the screen persists its own session** in browser storage
   older than 24 h and live items are never restored.
 
 **Verified by:**
-- `frontend/src/screen-framework/session/*.test.*` — state machine, resolver, host, persistence
-- `frontend/src/modules/Player/Player.naturalEndPolicy.test.jsx` — Player seam
-- `frontend/src/screen-framework/commands/useScreenCommands.sessionControls.test.jsx` — Add only, notes, origin, routing
-- `frontend/src/screen-framework/publishers/useCommandAckPublisher.sessionControls.test.jsx`, `registrySessionSource.controls.test.js`
-- `frontend/src/screen-framework/actions/ScreenActionHandler.restore.test.jsx`, `screenItemActions.autoContinue.test.js`
+- `__capabilities/screen-host/browser/session/*.test.*` — state machine, resolver, host, persistence
+- `__capabilities/playback/browser/player/Player.naturalEndPolicy.test.jsx` — Player seam
+- `__capabilities/screen-host/browser/commands/useScreenCommands.sessionControls.test.jsx` — Add only, notes, origin, routing
+- `__capabilities/screen-host/browser/publishers/useCommandAckPublisher.sessionControls.test.jsx`, `registrySessionSource.controls.test.js`
+- `frontend/src/composition/screens/actions/ScreenActionHandler.restore.test.jsx`, `screenItemActions.autoContinue.test.js`
 - `shared/contracts/media/sessionControls.test.mjs`, `continuation.test.mjs`
 - `tests/live/flow/media/screen-session-controls.runtime.test.mjs` — one browser journey per behaviour on the virtual receiver (run with `tests/_lib/media-redesign-server.mjs`)
 
 
 ### 6.7 Player features on screens (P2)
 
-Implemented in `frontend/src/screen-framework/session/screenPlayerFeatures.js`
+Implemented in `__capabilities/screen-host/browser/session/screenPlayerFeatures.js`
 (state machine with ports, attached to the session controls with
 `controls.attachExtension`, so its actions ride `handleSession` and its blocks
 are spread into `toPublished()`), bound by `ScreenPlayerFeaturesHost.jsx`.
 A screen without the extension behaves exactly as before.
 
 **Subtitles and audio language (RQ-STEER-14).** The Player side is OPT-IN
-(`__app_modules/Player/lib/trackPolicy.js`, like `naturalEndPolicy.js`): an owner
+(`__capabilities/playback/browser/player/lib/trackPolicy.js`, like `naturalEndPolicy.js`): an owner
 registers `{ isOwner(playerInstanceId), getPreference, setPreference,
 onTracks }`; only the Player it claims (the screen's bound playback owner, or
 the Library app's own Player) lists tracks, applies a remembered choice or
@@ -3501,7 +3495,7 @@ Log events: `brief.started`, `brief.ended` (`reason`, `returned`),
 
 **Music behind a slideshow (RQ-PLAY-12).** `music-behind start` is accepted
 only while the current item is an image (`NOT_A_SLIDESHOW`). The music is a
-second, **auxiliary** Player (`__app_modules/Player/components/MusicBehindLayer.jsx`,
+second, **auxiliary** Player (`__capabilities/playback/browser/player/components/MusicBehindLayer.jsx`,
 `auxiliary` prop: never registers for screen queue commands) with its own
 queue, steered only by `music-behind` ops; transport commands steer the
 photos. A remote Next on a slideshow now skips the photo (routed to the queue
@@ -3515,7 +3509,7 @@ remote, a routine), the sleep timer and the screen going to sleep stop it.
 That origin rule is only the fallback: a Stop carrying an explicit boolean
 `keepMusic` (§6.2.1) is obeyed whatever its origin.
 The music never outlives the photos into another sound
-(`__app_modules/Player/lib/musicBehindPolicy.js`, one rule for both surfaces): a
+(`__capabilities/playback/browser/player/lib/musicBehindPolicy.js`, one rule for both surfaces): a
 non-image current item stops it, even after Keep; no current item stops it
 unless the person chose Keep (a load between photos does not). A device-origin
 Stop is the screen's Keep (the controller asked); every other stop (routine,
@@ -3546,11 +3540,11 @@ without sending that screen a transport stop (`planQuiet` `musicOnly` targets). 
 `media.player-feature.command`, `.failed`, `.state`.
 
 **Verified by:**
-- `frontend/src/screen-framework/session/screenPlayerFeatures.test.js` — tracks, brief return/resume/restore/supersede, music
-- `frontend/src/screen-framework/commands/useScreenCommands.brief.test.jsx` — which plays are brief; screens without the extension unchanged
-- `frontend/src/screen-framework/actions/ScreenActionHandler.test.jsx`, `publishers/playerSessionBridge.test.js` — slideshow skip and state
-- `frontend/src/modules/Player/Player.tracks.test.jsx`, `lib/playerTracks.test.js` — opt-in seam, unchanged default, re-stream, carry-over, auxiliary Players
-- `frontend/src/modules/Media/shell/PlayerFeatureControls.test.jsx`, `cast/DispatchTargetPicker.brief.test.jsx`
+- `__capabilities/screen-host/browser/session/screenPlayerFeatures.test.js` — tracks, brief return/resume/restore/supersede, music
+- `__capabilities/screen-host/browser/commands/useScreenCommands.brief.test.jsx` — which plays are brief; screens without the extension unchanged
+- `frontend/src/composition/screens/actions/ScreenActionHandler.test.jsx`, `publishers/playerSessionBridge.test.js` — slideshow skip and state
+- `__capabilities/playback/browser/player/Player.tracks.test.jsx`, `lib/playerTracks.test.js` — opt-in seam, unchanged default, re-stream, carry-over, auxiliary Players
+- `__app_modules/media/media-library/browser/shell/PlayerFeatureControls.test.jsx`, `cast/DispatchTargetPicker.brief.test.jsx`
 
 ---
 
@@ -3646,8 +3640,7 @@ After 45 seconds, it emits one synthesized `device-state:<id>` message with
 emits `reason: "initial"` with a fresh snapshot.
 
 **Verified by:**
-- `__backend/tests/unit/suite/3_applications/devices/DeviceLivenessService.test.mjs` — timer-driven offline + re-online synthesis (unit)
-- `__backend/tests/unit/suite/3_applications/devices/DeviceLiveness.integration.test.mjs` — end-to-end against the real event bus
+- `__backend/src/3_applications/devices/services/DeviceLivenessService.test.mjs` — timer-driven offline + re-online synthesis (unit)
 - `__backend/tests/unit/suite/0_system/eventbus/WebSocketEventBus.routing.test.mjs` — last-snapshot replay on subscribe
 
 ---
@@ -4607,6 +4600,7 @@ the backend's own `error` words. Nothing on the phone changed.
 | `DEVICE_OFFLINE` | 503 / 409 | Device unreachable; last-known snapshot included. |
 | `NO_RECEIVER` | 409 | The device publishes state but no command handler is mounted on it (no `command-handler-presence` heartbeat or ack for 30 s, once the backend has been up that long). Answered at once instead of after the ack timeout; not sent. Applies to screens; a playback-hub speaker is served by the hub. |
 | `UNSUPPORTED` | 422 | The device's command handler advertised `capabilities` (see Receiver capabilities) and this command is outside them (a garage-style receiver asked to `clear` a queue). Answered at once, nothing sent. A device that advertised none is unknown and never refused on this ground. A playback-hub speaker answers the same code from `HubSessionControl`. |
+| `CONTROL_UNAVAILABLE` | 409 | The screen takes the command, but the page of the item on it lists what may be done to it and leaves this out. Nothing is sent. See [When an offer is checked again](../devices/device-snapshot.md#when-an-offer-is-checked-again). |
 | `DEVICE_REFUSED` | 502 | Device reached, command rejected/errored. |
 | `SCREEN_BUSY` | 409 | `GET /device/:id/load?ifBusy=ask` found the screen with an open item (playing, buffering or paused). Nothing is loaded; the body carries `showing {title, state, contentId}`. `replaceOk=1` (with `ifBusy=ask`) is the caller's yes and loads. A caller that sends neither word replaces unasked, as before. Neither word reaches the player. |
 | `DEVICE_BUSY` | 409 | Device in a state that cannot accept the command. |
@@ -4616,8 +4610,6 @@ the backend's own `error` words. Nothing on the phone changed.
 
 **Verified by:**
 - `shared/contracts/media/errors.test.mjs` — `ERROR_CODES` frozen + `buildErrorBody` shape
-- `__backend/tests/unit/suite/4_api/v1/routers/device.session-transport.test.mjs` — DEVICE_OFFLINE (409), DEVICE_REFUSED (502) mapping
-- `__backend/tests/unit/suite/4_api/v1/routers/device.load-adopt.test.mjs` — IDEMPOTENCY_CONFLICT (409) mapping
 
 ### 12.3 App behavior
 

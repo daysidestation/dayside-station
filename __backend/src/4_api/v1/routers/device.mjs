@@ -1576,7 +1576,8 @@ const stationKeeper = req => {
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
 /** `reports` keeps what paired screens say about themselves (DeviceReportService). */
 /** `pairs` says which of two screens is in charge (ScreenPairService). */
-export function stationRouter(registry, { reports = null, pairs = null, screens, recoveryRoles, logger, hardware, sharedScreenAreas } = {}) {
+/** `hardware` answers for the station's equipment and who may see it (StationHardwareService). */
+export function stationRouter(registry, { reports = null, pairs = null, screens, recoveryRoles, logger, hardware } = {}) {
   const corrected = new Map();
   /** Whether a screen was last told something else. Answered at once, and once only, so no screen can ask in a loop. */
   const outdated = (id, seen) => {
@@ -1623,8 +1624,7 @@ export function stationRouter(registry, { reports = null, pairs = null, screens,
     return gone ? undefined : res.json({ commands, ...(pair && { lead: pair.lead, displays: pair.displays }) });
   })));
   if (reports) {
-    if (typeof hardware?.request !== 'function') throw new Error('hardware.request is required');
-    if (typeof sharedScreenAreas !== 'function') throw new Error('sharedScreenAreas is required');
+    if (typeof hardware?.request !== 'function' || typeof hardware.access !== 'function') throw new Error('hardware.request and hardware.access are required');
     const route = (suffix, action) => checkedHandler('station/hardware' + suffix, asyncHandler(async (req, res) => {
       res.set('Cache-Control', 'private, no-store');
       const post = req.method === 'POST';
@@ -1636,17 +1636,18 @@ export function stationRouter(registry, { reports = null, pairs = null, screens,
       const verify = () => cookies.length === 1 && registry.verifyStation(cookies[0].slice('__Host-dayside_station='.length), householdId);
       const station = await verify();
       if (station?.kind !== 'device' || !station.id || station.householdId !== req.householdId) return res.sendStatus(401);
-      const fitness = sharedScreenAreas(station.grants ?? []).find(area => area.id === 'fitness');
-      if (!fitness || (req.get('X-Dayside-Device') && req.get('X-Dayside-Device') !== 'fleet:' + station.id)) return res.sendStatus(403);
+      // A screen that may look but not act is told so by the empty role list below, not here.
+      const access = hardware.access(station.grants, 'snapshot');
+      if (!access || (req.get('X-Dayside-Device') && req.get('X-Dayside-Device') !== 'fleet:' + station.id)) return res.sendStatus(403);
       if (action !== 'history' && Object.keys(req.query).length) return res.sendStatus(400);
       const host = screens?.deviceOf(station.id) ?? station.id;
-      const roles = fitness.act && recoveryRoles?.[host];
+      const roles = access.recover && recoveryRoles?.[host];
       const identity = s => JSON.stringify([s.householdId, s.id, s.credentialId, s.version, s.bindingRevision]);
       const caller = identity(station);
       const currentAccess = async () => {
         const latest = await verify();
         return latest?.kind === 'device' && identity(latest) === caller && (screens?.deviceOf(latest.id) ?? latest.id) === host
-          && sharedScreenAreas(latest.grants ?? []).some(area => area.id === 'fitness' && (action !== 'recover' || area.act));
+          && hardware.access(latest.grants, action) !== null;
       };
       const { status, body } = hardware.request({
         caller, host, householdId, currentAccess, recoveryRoles: Array.isArray(roles) ? roles : [],

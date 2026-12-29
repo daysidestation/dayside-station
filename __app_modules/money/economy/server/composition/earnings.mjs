@@ -1,5 +1,6 @@
 import { EntityNotFoundError } from '#domains/core/errors/index.mjs';
 import { weekWindowFor } from "../../../../learning/school/server/study-calendar.mjs";
+import { weekOfStudyDay, weekOfWorkout } from "../application/settlementWeek.mjs";
 import { sheetReward } from "../domain/earnings/index.mjs";
 
 const WEEK_PREVIEW_TTL_MS = 60_000;
@@ -320,16 +321,18 @@ const PAYOUT_TOPICS = new Map([
   ['piano.lesson.completed', null],
   ['school', new Set(['story-read', 'program-day-bypass-changed'])],
 ]);
-// A workout becomes final the instant it is ended by hand, or this long after
-// its end if nobody does (the resume window plus a margin).
+// Fitness says when a workout becomes final (`eligibleAtMs`); this margin only
+// keeps the timer from landing before that instant.
 const FITNESS_ENDED_TOPIC = 'fitness.session.ended';
-const WORKOUT_FINAL_AFTER_MS = 30 * 60 * 1000 + 5_000;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const SETTLE_GRACE_MS = 5_000;
 // Monday, Tuesday, Wednesday: last week is still re-priced (late grades).
 const GRACE_WEEKDAYS = new Set([1, 2, 3]);
 
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00.000Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const weekday = (day) => new Date(`${day}T00:00:00.000Z`).getUTCDay();
+
+// One settlement per household on a bus: bus → household → its running handle.
+const running = new WeakMap();
 
 /**
  * When payouts settle. Two triggers, one path (`PayoutService`):
@@ -351,11 +354,19 @@ const weekday = (day) => new Date(`${day}T00:00:00.000Z`).getUTCDay();
  *              the ring contest at Saturday noon. (The scheduler runs a task
  *              at most once per clock hour, so the cron is hourly.)
  *
- *   fitness    `fitness.session.ended` ({sessionId, learnerIds, endMs, finalized}):
- *              a finalized workout settles its learners now (`fresh`, past the
- *              achievement cache); an unfinalized one settles once at
- *              endMs + 30 min + 5 s, when it becomes final by the resume
- *              window. A second `ended` for the session replaces the timer.
+ *   fitness    `fitness.session.ended` ({sessionId, learnerIds, startMs?, endMs,
+ *              finalized, eligibleAtMs?}): a finalized workout settles its
+ *              learners now (`fresh`, past the achievement cache); an
+ *              unfinalized one settles once, just after the `eligibleAtMs`
+ *              Fitness published. A second `ended` for the session replaces
+ *              the timer. The week is the one the workout started in
+ *              (`application/settlementWeek.mjs`). An event without
+ *              `eligibleAtMs` settles at once: the evidence says whether it is
+ *              final yet, and the hourly reconcile pays it if it was not.
+ *
+ * A fact that names another `householdId` is ignored; one that names none is
+ * this household's. Starting twice for one household on one bus returns the
+ * handle already running, so a fact never settles twice.
  *
  * Disabled (`enabled: false`, the same gate as the scheduler) it subscribes to
  * nothing and registers nothing. Enabled, it always subscribes, so a reload
@@ -367,6 +378,7 @@ const weekday = (day) => new Date(`${day}T00:00:00.000Z`).getUTCDay();
  * @param {import('../application/PayoutService.mjs').PayoutService} deps.payoutService
  * @param {{catalog: () => {mode: string}}} deps.config
  * @param {boolean} [deps.enabled=true]
+ * @param {string|null} [deps.householdId] whose ledger this is
  * @param {() => number} [deps.now] clock for the workout-final timer
  * @param {{subscribe: (topic: string, fn: Function) => Function|void}|null} [deps.eventBus]
  * @param {{registerTask: (key: string, cron: string, fn: Function) => void}|null} [deps.scheduler]
@@ -374,14 +386,20 @@ const weekday = (day) => new Date(`${day}T00:00:00.000Z`).getUTCDay();
  *   settles; a settle already running is not awaited, and the scheduler (which
  *   has no unregister) keeps calling a task that now returns at once.
  */
-export function startEconomyPayouts({ payoutService, config, enabled = true, eventBus = null, scheduler = null, logger = console,
+export function startEconomyPayouts({ payoutService, config, householdId = null, enabled = true, eventBus = null, scheduler = null, logger = console,
   debounceMs = 2_000, timers = { setTimeout, clearTimeout }, now = Date.now }) {
   if (!enabled) {
     logger.info?.('economy.payout.disabled', { reason: 'scheduler disabled (production or ENABLE_CRON only)' });
     return { stop() {} };
   }
+  const onThisBus = eventBus ? running.get(eventBus) ?? new Map() : null;
+  if (onThisBus?.has(householdId)) {
+    logger.warn?.('economy.payout.already-started', { householdId });
+    return onThisBus.get(householdId);
+  }
   let stopped = false;
   const off = () => config.catalog().mode === 'off';
+  const elsewhere = (payload) => Boolean(householdId && payload?.householdId && payload.householdId !== householdId);
   // The preview's own "today" (its clock, timezone and boundary hour), so the
   // grace window and `week: null` can never disagree about the day.
   const today = () => payoutService.currentStudyDay();
@@ -411,17 +429,12 @@ export function startEconomyPayouts({ payoutService, config, enabled = true, eve
   };
   const onEvent = (kinds) => (payload) => {
     try {
-      if (stopped) return;
+      if (stopped || elsewhere(payload)) return;
       if (kinds && !kinds.has(payload?.event)) return;
       const raw = payload?.learnerId ?? payload?.userId;
       const learnerId = typeof raw === 'string' ? raw.trim() : '';
       if (!learnerId || off()) return;
-      // The week the work belongs to; the current week reads as null so it
-      // shares a debounce with the facts that carry no study day.
-      const named = payload?.studyDay ?? payload?.studyDate ?? '';
-      const studyDay = DAY.test(named) ? named : null;
-      const week = studyDay && mondayOf(studyDay) !== mondayOf(today()) ? mondayOf(studyDay) : null;
-      schedule(learnerId, week);
+      schedule(learnerId, weekOfStudyDay(payload?.studyDay ?? payload?.studyDate, today()));
     } catch (err) {
       fail(null, err);
     }
@@ -429,19 +442,12 @@ export function startEconomyPayouts({ payoutService, config, enabled = true, eve
   // A workout becoming final pays now, not at the next hourly reconcile.
   // `fresh` skips the 60 s achievement cache so the just-final session counts.
   const pendingWorkouts = new Map();
-  // The award week is the ride's own: one that started before the Monday
-  // rollover is priced into the week it belongs to, however late it turns final.
-  const weekOfRide = (startMs) => {
-    if (!Number.isFinite(startMs)) return null;
-    const named = payoutService.studyDayFor?.(startMs);
-    if (!DAY.test(named ?? '')) return null;
-    return mondayOf(named) !== mondayOf(today()) ? mondayOf(named) : null;
-  };
-  // Re-saves of a finalized session repeat the same fact; settle it once a minute at most.
-  const recentFinal = new Map();
-  const settleWorkout = (learnerIds, startMs) => {
+  // Re-saves of a finalized session repeat the same fact; settle it once a
+  // minute at most. A changed fact (a corrected roster, start or end) is news.
+  const recentFinal = new Map(); // sessionId → the fact last settled, and when
+  const settleWorkout = (learnerIds, payload) => {
     let week = null;
-    try { week = weekOfRide(startMs); } catch (err) { fail(null, err); }
+    try { week = weekOfWorkout(payload, payoutService); } catch (err) { fail(null, err); }
     for (const learnerId of learnerIds) {
       Promise.resolve()
         .then(() => payoutService.settle({ learnerId, week, fresh: true }))
@@ -450,7 +456,7 @@ export function startEconomyPayouts({ payoutService, config, enabled = true, eve
   };
   const onWorkoutEnded = (payload) => {
     try {
-      if (stopped) return;
+      if (stopped || elsewhere(payload)) return;
       const sessionId = typeof payload?.sessionId === 'string' ? payload.sessionId.trim() : '';
       const learners = [...new Set((Array.isArray(payload?.learnerIds) ? payload.learnerIds : [])
         .filter((id) => typeof id === 'string' && id.trim()).map((id) => id.trim()))];
@@ -458,25 +464,25 @@ export function startEconomyPayouts({ payoutService, config, enabled = true, eve
       // One pending settle per session: a later `ended` replaces it.
       timers.clearTimeout(pendingWorkouts.get(sessionId));
       pendingWorkouts.delete(sessionId);
-      if (payload.finalized === true) {
-        const memo = `${sessionId}|${payload.endMs ?? ''}`;
+      const finalized = payload.finalized === true;
+      if (finalized || !Number.isFinite(payload.eligibleAtMs)) {
+        const fact = JSON.stringify([finalized, payload.startMs ?? null, payload.endMs ?? null, [...learners].sort()]);
         const at = now();
-        for (const [k, t] of recentFinal) if (at - t > 60_000) recentFinal.delete(k);
-        if (recentFinal.has(memo)) return;
-        recentFinal.set(memo, at);
-        logger.info?.('economy.payout.fitness-trigger', { sessionId, learners, reason: 'finalized' });
-        settleWorkout(learners, payload.startMs);
+        for (const [k, seen] of recentFinal) if (at - seen.at > 60_000) recentFinal.delete(k);
+        if (recentFinal.get(sessionId)?.fact === fact) return;
+        recentFinal.set(sessionId, { fact, at });
+        logger.info?.('economy.payout.fitness-trigger', { sessionId, learners, reason: finalized ? 'finalized' : 'no-eligible-time' });
+        settleWorkout(learners, payload);
         return;
       }
-      const endMs = Number.isFinite(payload.endMs) ? payload.endMs : now();
-      const delay = Math.max(0, endMs + WORKOUT_FINAL_AFTER_MS - now());
+      const delay = Math.max(0, payload.eligibleAtMs + SETTLE_GRACE_MS - now());
       const timer = timers.setTimeout(() => {
         pendingWorkouts.delete(sessionId);
         if (stopped) return;
         try {
           if (off()) return;
           logger.info?.('economy.payout.fitness-trigger', { sessionId, learners, reason: 'window' });
-          settleWorkout(learners, payload.startMs);
+          settleWorkout(learners, payload);
         } catch (err) {
           fail(null, err);
         }
@@ -516,9 +522,11 @@ export function startEconomyPayouts({ payoutService, config, enabled = true, eve
       fail(null, err);
     }
   });
-  return {
+  const handle = {
     stop() {
+      if (stopped) return;
       stopped = true;
+      onThisBus?.delete(householdId);
       unsubscribers.forEach((unsubscribe) => { if (typeof unsubscribe === 'function') unsubscribe(); });
       for (const timer of pending.values()) timers.clearTimeout(timer);
       pending.clear();
@@ -526,6 +534,8 @@ export function startEconomyPayouts({ payoutService, config, enabled = true, eve
       pendingWorkouts.clear();
     },
   };
+  if (onThisBus) running.set(eventBus, onThisBus.set(householdId, handle));
+  return handle;
 }
 
 /**
@@ -585,4 +595,28 @@ export function startWeekClose({ weekCloseService, config, enabled = true, sched
     }
   });
   return { stop() { stopped = true; } };
+}
+
+/**
+ * Every running part of the earnings runtime behind one handle, for the boot
+ * code to stop: the payouts, the week close and the Rewards Board's evidence
+ * watch (started by `createEconomyEarningsRuntime`). One job that cannot start
+ * is logged and does not keep the other from starting. A runtime that did not
+ * build starts nothing.
+ * @returns {{stop: () => void}}
+ */
+export function startEconomyJobs({ runtime, config, householdId = null, enabled = true, eventBus = null, scheduler = null, logger = console }) {
+  const handles = [runtime?.evidenceWatch];
+  const start = (job, run) => {
+    try {
+      handles.push(run(logger.child({ module: `economy-${job}` })));
+    } catch (error) {
+      logger.error?.('economy.earnings.unavailable', { error: error.message, job });
+    }
+  };
+  if (runtime?.payoutService && runtime?.weekCloseService) {
+    start('payout', (log) => startEconomyPayouts({ payoutService: runtime.payoutService, config, householdId, enabled, eventBus, scheduler, logger: log }));
+    start('week-close', (log) => startWeekClose({ weekCloseService: runtime.weekCloseService, config, enabled, scheduler, logger: log }));
+  }
+  return { stop() { for (const handle of handles) handle?.stop?.(); } };
 }

@@ -14,7 +14,7 @@ The fitness system enables family workout sessions on a large touchscreen TV. He
 
 ### Household workout episodes
 
-Session history derives household workout episodes from the immutable raw session files. Adjacent same-day records join when the gap is at most 15 minutes; roster and media changes remain activity markers inside the episode. An explicitly finalized session is a hard boundary on both sides, and imported non-cycling Strava activities remain standalone.
+Session history derives household workout episodes from the immutable raw session files. Adjacent same-day records join when the gap is at most 15 minutes; roster and media changes remain activity markers inside the episode. An explicitly finalized session is a hard boundary on both sides, and imported non-cycling activities remain standalone. The grouping reads two plain facts from each list row, `sport` and `activityLinkId`. The store fills them (`activityFacts.mjs`) from the `strava` block or the `activity` block of the record, so the provider and the field name do not change a boundary. A provider link on a participant alone does not give the session a sport.
 
 Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant's measured sensor time (`measuredDurationMs`). Raw segment durations are still retained for timeline stitching and audit evidence. After an explicit End, packets from the devices active at that moment are held before ingestion until that device has been absent for the configured removal timeout (30 minutes by default), with the hold persisted across reloads and expired at the next local day boundary.
 
@@ -107,25 +107,25 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 
 | Component | File | Responsibility |
 |-----------|------|----------------|
-| **FitSyncAdapter** | `__backend/src/1_adapters/FitSyncAdapter.mjs` | Connects to ANT+ USB stick, reads HR sensor data, publishes to event bus |
-| **WebSocketEventBus** | `__backend/src/0_system/eventbus/WebSocketEventBus.mjs` | Pub/sub event bus with WebSocket server. Broadcasts `fitness` and `vibration` topics to browser clients |
-| **FitnessConfigService** | `__backend/src/3_applications/fitness/FitnessConfigService.mjs` | Reads fitness config (users, devices, zones, governance policies) from YAML |
-| **FitnessPlayableService** | `__backend/src/3_applications/fitness/FitnessPlayableService.mjs` | Resolves playable content for fitness (Plex media with governed labels) |
-| **SessionService** | `__backend/src/2_domains/fitness/services/SessionService.mjs` | Session CRUD operations with format normalization (v2/v3) |
-| **SessionDatastore** | `__backend/src/1_adapters/persistence/yaml/YamlSessionDatastore.mjs` | Persists session data as YAML files at `household/history/fitness/{date}/{sessionId}.yml` |
-| **SessionStatsService** | `__backend/src/2_domains/fitness/services/SessionStatsService.mjs` | Computes participant statistics (peak/avg HR, total coins, zone durations) from decoded timeline data |
-| **ZoneService** | `__backend/src/2_domains/fitness/services/ZoneService.mjs` | Zone resolution, group zone computation, threshold defaults, priority ordering |
-| **TimelineService** | `__backend/src/2_domains/fitness/services/TimelineService.mjs` | Delta-encodes/decodes heart rate series for efficient YAML storage |
-| **AmbientLedAdapter** | `__backend/src/1_adapters/fitness/AmbientLedAdapter.mjs` | Controls ambient LED strips via Home Assistant scenes (rate-limited, circuit-breaker protected) |
-| **VoiceMemoTranscription** | `__backend/src/1_adapters/fitness/VoiceMemoTranscriptionService.mjs` | Two-stage transcription: Whisper (with fitness context hints) → GPT-4o cleanup |
-| **ScreenshotService** | `__backend/src/3_applications/fitness/services/ScreenshotService.mjs` | Saves session screenshots (base64 decode → file storage) |
-| **FitnessAPI** | `__backend/src/4_api/v1/routers/fitness.mjs` | REST endpoints (see API Reference below) |
+| **Sensor bridge** | `__app_modules/wellness/fitness/services/fitness-controller/` | Separate process on the gym machine: reads ANT+ and BLE sensors and publishes to the event bus |
+| **WebSocketEventBus** | `__backend/src/1_adapters/eventbus/WebSocketEventBus.mjs` | Pub/sub event bus with WebSocket server. Broadcasts `fitness` and `vibration` topics to browser clients |
+| **FitnessConfigService** | `__app_modules/wellness/fitness/server/application/FitnessConfigService.mjs` | Reads fitness config (users, devices, zones, governance policies) from YAML |
+| **FitnessPlayableService** | `__app_modules/wellness/fitness/server/application/FitnessPlayableService.mjs` | Resolves playable content for fitness (Plex media with governed labels) |
+| **SessionService** | `__app_modules/wellness/fitness/server/application/services/SessionService.mjs` | Session CRUD operations with format normalization (v2/v3) |
+| **SessionDatastore** | `__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs` | Persists session data as YAML files at `household/history/fitness/{date}/{sessionId}.yml` |
+| **SessionStatsService** | `__app_modules/wellness/fitness/server/domain/services/SessionStatsService.mjs` | Computes participant statistics (peak/avg HR, total coins, zone durations) from decoded timeline data |
+| **ZoneService** | `__app_modules/wellness/fitness/server/domain/services/ZoneService.mjs` | Zone resolution, group zone computation, threshold defaults, priority ordering |
+| **TimelineService** | `__app_modules/wellness/fitness/server/domain/services/TimelineService.mjs` | Delta-encodes/decodes heart rate series for efficient YAML storage |
+| **AmbientLedAdapter** | `__app_modules/wellness/fitness/server/adapters/AmbientLedAdapter.mjs` | Controls ambient LED strips via Home Assistant scenes (rate-limited, circuit-breaker protected) |
+| **Voice memo transcription** | `__app_modules/wellness/fitness/server/adapters/ai/transcriptionProfiles/fitness.mjs` (the profile the shared transcription service runs) | Two-stage transcription: Whisper (with fitness context hints) → GPT-4o cleanup |
+| **ScreenshotService** | `__app_modules/wellness/fitness/server/application/services/ScreenshotService.mjs` | Saves session screenshots (base64 decode → file storage) |
+| **FitnessAPI** | `__app_modules/wellness/fitness/server/api/fitness.mjs` | REST endpoints (see API Reference below) |
 
 > **Shared watch state.** Workout progress is the household media memory (`media/memory/**`), which the Library app can also write: **marking an item unwatched there sets its playhead to 0 and clears `completedAt`**, which fitness reads (episode `completedAt` and watched state in show views). Marking watched sets 100% and keeps or stamps `completedAt`. See [content-progress.md](../content/content-progress.md#watched--unwatched-marks). Once an episode has a `completedAt` or a Plex `viewCount` ≥ 1, show views treat it as watched for good (the sequential lock never re-closes on a replay), overriding the library rule. Both marks are written only by the library's completion rule (or a natural end), so a long video stopped with real content left keeps its resume point.
 
 > **When a workout counts as watched.** Show checkmarks and `completedAt` use the per-library `watch_completion` rule in the household media config (`household/media/config.yml`), under `watch_completion.libraries.plex/14_fitness`: up to 45 min, 50% played; longer, 95% played **and** at most 5 min left; never with under 30 s of recorded watch time. Each item is judged by its own library, so Piano and School courses served by `FitnessPlayableService` (Lectures library) use the default 90%. Without the block, Fitness falls back to the default. The Fitness player does not judge completion; it reports `completed` only on a natural end. See [content-progress.md](../content/content-progress.md#per-library-rule-watch_completion).
 
-### Frontend — Session Layer (`frontend/src/hooks/fitness/`)
+### Frontend — Session Layer (`__app_modules/wellness/fitness/browser/hooks/fitness/`)
 
 | Component | File | Responsibility |
 |-----------|------|----------------|
@@ -147,7 +147,7 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 | **EventJournal** | `EventJournal.js` | Structured event log for session events (zone changes, coin awards, governance transitions) |
 | **DeviceAssignmentLedger** | `DeviceAssignmentLedger.js` | Tracks device-to-user assignments including guest overrides |
 
-### Frontend — UI Layer (`frontend/src/modules/Fitness/`)
+### Frontend — UI Layer (`__app_modules/wellness/fitness/browser/`)
 
 | Component | File | Responsibility |
 |-----------|------|----------------|
@@ -549,13 +549,49 @@ PersistenceManager._persistSession()
      │
      ├──▶ 3. Encode series (run-length encoding for compression)
      │
-     ├──▶ 4. POST /api/fitness/save
+     ├──▶ 4. POST /api/v1/fitness/save_session
      │       │
-     │       └──▶ Backend: SessionDatastore.save()
+     │       └──▶ Backend: SessionService.saveSession() → store.update()
      │               └── Write to household/history/fitness/{YYYY-MM-DD}/{sessionId}.yml
      │
      └──▶ 5. Log save result
 ```
+
+#### Saving a session: one ID, and what the answer means
+
+A save names its session at the root (`sessionId`), in the nested block (`session.id`), or
+both. The kiosk sends both: `fs_20261010021500` at the root and `20261010021500` nested.
+`canonicalSaveId` reduces them to 14 digits once, before anything is read. That one ID is
+used for the prior read, the write, the change notice, the ended event and the response.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 200 | | The session is stored. `sessionId` is its canonical ID. |
+| 400 | `SESSION_ID_MISMATCH` | The two IDs name different sessions. Nothing was read, written or published. |
+| 400 | `INVALID_SESSION_ID` | No ID, or one of them is not 14 digits. |
+| 400 | `INVALID_PARTICIPANT` | A participant is not an object. |
+| 403 | | The client is not on `session_write_whitelist`. |
+| 503 | `SESSION_STORAGE_UNAVAILABLE` | The session was not stored. The cause is in the log (`fitness.sessions.save.error`). |
+
+What happens after the write cannot turn a stored session into a failure. If the ended event
+or the sensor alert could not be delivered, the answer is still 200 and `warnings` lists
+`ended_event_not_delivered` or `transport_alert_not_recorded`.
+
+The answer holds no storage path. `sessionData` is the public projection
+(`PUBLIC_SESSION_FIELDS` in `sessionRecords.mjs`) without the frame manifest. Session detail
+uses the same field list, so an extension field of the stored record is never shown.
+`filename` repeats `sessionId` for old readers and is deprecated.
+
+Local time text in a save is read in the session's `timezone`, or UTC when it has none, the
+same rule the store uses. A save announces the ended event when a payout would read
+something new: the session had no stored end, or its end, its start, its participant IDs or
+its `finalized` flag changed. Instants are compared in whole seconds, as the file keeps them,
+so saving an ended session again unchanged announces nothing. The event names its household.
+
+Every server edit of a stored session (`saveSession`, `endSession`, `addParticipant`,
+`addSnapshot`, `recordStrengthRun`, the merge) reads and writes inside the store's write
+queue for that session, so two of them at once keep both changes. The queue is in memory:
+it orders the writes of one server process, not of two.
 
 #### Session Storage Format
 
@@ -576,10 +612,10 @@ participants:
 timeline:
   interval_seconds: 5
   tick_count: 507
-  series:                          # Delta-encoded by TimelineService
-    "user_2:hr": [120, 1, -2, 3, ...] # First value absolute, rest are deltas
-    "user_2:zone": ["a", "", "", "w", ...] # Run-length: empty = same as previous
-    "user_2:coins": [0, 1, 1, 3, ...]
+  series:                          # JSON text, run-length encoded: a value, or [value, count]
+    "user_2:hr": "[120,[121,2],119]"
+    "user_2:zone": "[[\"a\",3],\"w\"]"
+    "user_2:rings": "[0,[1,2],3]"  # "coins" in files from before 2026-08-26
   events:
     - { type: "zone_change", tick: 42, data: { user: "user_2", from: "cool", to: "active" } }
 treasureBox:
@@ -608,16 +644,186 @@ durationMs: 2536000
 roster: [{ name: "user_2", isPrimary: true, hrDeviceId: "90001" }]
 ```
 
-A strength run is appended (never replaced) by
+A strength run is appended by
 `POST /api/v1/fitness/sessions/:sessionId/strength`, whose body carries the workout id and
 the WORK steps the runner finished. Planned counts come from the stored workout, so a plan
 can never be filed as performance. Bailing and restarting therefore reads as two runs, and
 the day's total is the sum. Shape pinned by
 `tests/unit/domains/fitness/sessionStoredShape.char.test.mjs`.
 
+One case does replace: a run with the same `workoutId` and the same `completedAt` as a
+stored run is the same run reported again (a retried request, a double tap on Done), and
+it takes the stored run's place. A workout completed at times 1, 1 and 2 leaves two runs.
+
+Strength runs are held by the server. The kiosk's whole-session autosave does not carry
+them, so they are protected in three places:
+
+- The `Session` entity copies the strength block it is given and hands out copies, so no
+  caller holds its array. `addStrengthRun` and `absorbStrengthRuns` are the only ways in.
+- `SessionService.recordStrengthRun` runs as one step of the store's per-session write
+  queue (`YamlSessionDatastore.update`): the record is read, the run added and the file
+  written with no other save of that session in between.
+- Every `YamlSessionDatastore.save` stores the union of the runs already in the file and
+  the runs being saved (`mergeStrengthRuns`), inside the same queue. An autosave that
+  races a strength completion keeps both, in either order, and a payload carrying an
+  older copy of the runs cannot drop a newer stored one.
+
+No save removes a strength run.
+
+`participants` on a run is who that workout belongs to. It is the session's roster at the
+moment the run was logged, so somebody who joins the session later is not in it. School
+credit reads it: see
+[Whose strength work counts](./school-course-contract.md#whose-strength-work-counts).
+
+#### Session merge
+
+`POST /api/v1/fitness/sessions/merge` with `{ sourceSessionId, targetSessionId }` folds the
+source session into the target, which keeps its id. The merged session spans the earliest
+start to the latest end, with the gap between the fragments filled with null ticks. It
+holds the participants, events, rings, voice memos, Strava links, strength runs, frame
+manifest entries and frame files of both.
+
+The merge is refused with a 400, before anything is read or written, when:
+
+| Code | Reason |
+|---|---|
+| `SAME_SESSION` | Both ids name one session. Ids are compared in canonical form (the 14 digits), so `fs_20261010020000` and `20261010020000` are the same session. |
+| `INVALID_SESSION_ID` | An id is not 14 digits, or its digits are not a real date and time (month 13, 30 February, hour 25). |
+
+It is refused after both records are read, still before any write, when:
+
+| Code | Reason |
+|---|---|
+| `SESSION_FINALIZED` | Either session was explicitly ended. |
+| `MERGE_WINDOW_ELAPSED` | Either session ended longer ago than the resume/merge window (30 minutes, `SESSION_RESUME_MERGE_WINDOW_MS`). Past that window the recap may already have rendered the session and cleared its frames. See [session time-lapse](./session-timelapse.md). |
+
+A stored session with a prefixed or otherwise unusual id is still readable; only the merge
+asks whether the ids are distinct, real dates.
+
+The merge runs in three steps. Each is recorded durably in a journal file,
+`_merge/{targetId}_{sourceId}.yml`, beside the date folders of the session history:
+
+1. **copy**: the source's frame files are copied into the target's frame folder. The
+   source is not touched. A frame already there with the same bytes is not copied again.
+   A source frame whose name the target already uses for a different image is stored as
+   `{name}_m{sourceId}.{ext}`, so both images are kept. Frames in the source folder that
+   no manifest lists are copied too.
+2. **verify**: the source is folded into the target inside the target's write queue, so
+   an autosave of the target cannot land in between. The target is saved with a flush to disk and marked
+   `metadata.mergedFrom: [sourceId]`. It is then read back and checked: the mark, every
+   source strength run, every source manifest entry and every copied frame file must be
+   there. If anything is missing the merge stops with `MERGE_NOT_VERIFIED`, the source
+   is left whole and the journal goes back to **copy**, so the next call copies again
+   before it checks again.
+3. **retire**: a source frame is removed only when the target holds a byte-identical
+   copy. Then the source manifest, its media folder and last its record are removed.
+
+A merge that stopped part way (a restart, a full disk) is finished by posting the same
+merge again. The journal and the `mergedFrom` mark say how far it got, so the source is
+never folded in twice, and a resumed merge is not refused for the window or for
+finalization. If the source's media folder cannot be removed (something the merge does
+not know is in it), the source record is kept, `fitness.sessions.merge.source_not_retired`
+is logged with what is left, the journal stays at `retire`, and the response carries
+`sourceRetired: false`. Posting the merge again retries the cleanup.
+
+A merge joins two records for good. Grouping (the first section of this page) joins
+sessions only on the screen: it reads the list rows, writes nothing, and the raw files stay
+as they are. Two sessions can be shown as one block and still be refused by the merge.
+
+#### What is and is not guaranteed
+
+| Guaranteed | How |
+|---|---|
+| One session has one ID, however a caller spells it | 14 digits, reduced on every save, end, delete, merge and School submission |
+| End is final | A later save cannot clear `finalized`, so an autosave already on its way does not make the session resumable. It can still replace the end time and the rest of what the kiosk owns |
+| Strength runs, the frame manifest and extension fields survive an autosave | They are taken from the stored record inside the write queue |
+| A merge keeps the runs and frames of both sides, or stops with the source whole | The journal and the check before the source is removed |
+
+| Not guaranteed | |
+|---|---|
+| Order between two server processes | The write queues are in memory |
+| Delivery of `fitness.session.ended` | A bus failure is a warning on the save. Economy also reconciles by itself |
+| Frames after the recap | The recap moves them to the trash. See [session time-lapse](./session-timelapse.md) |
+| An autosave flushed to disk | The file is replaced whole, so it is never half written, but only the merge and the School verdict wait for the flush |
+
+A series that cannot be read is unknown, not empty. `fitness session heal` sets its rider
+aside: they are not folded into anybody, nobody is folded into them, and the stored text and
+summary are written back as they were. The plan and the sweep name them.
+
+#### Session span, units and extension fields
+
+A session has one span: the root `startTime` and `endTime` of the `Session` entity, both
+epoch milliseconds. `durationMs` is derived from them in `Session.setSpan`, which is the
+only code that changes the span (`Session.end` and the session merge both go through it).
+
+| Where | Start and end | Duration |
+|---|---|---|
+| `Session` entity, API responses | `startTime`, `endTime`: epoch ms | `durationMs`: milliseconds |
+| v3 file, nested block | `session.start`, `session.end`: local time text in the record's `timezone` | `session.duration_seconds`: whole seconds |
+| v2 file | root `startTime`, `endTime`: epoch ms | root `durationMs`: milliseconds |
+| Ended event (`endedPayloadFor`) | `startMs`, `endMs`: epoch ms | none |
+| List row (`findByDate`) | `startTime`: epoch ms | `durationMs`: milliseconds |
+
+The kiosk writes the v3 text as `YYYY-MM-DD HH:mm:ss.SSS` (24 hour). Older files hold
+`YYYY-MM-DD h:mm:ss a`. The store reads both, to the whole second. `startMs` on a
+time-lapse record is a different value: the session instant of the recap's first frame.
+
+`POST /api/v1/fitness/sessions/:sessionId/end` takes `endTime` in epoch ms. The entity
+sets the new span, and the YAML store (`dehydrateSessionRecord`) writes the nested v3
+block from it: `session.end` as `YYYY-MM-DD HH:mm:ss` in the record's timezone and
+`session.duration_seconds` as the new span in seconds. That is the one place milliseconds
+become seconds for storage. A v3 file keeps whole seconds, so `endSession` returns the
+session as stored, and the HTTP response and the ended event carry that stored end.
+
+The store rewrites a side of the nested block only when the span was revised and that
+side's instant changed. Every other save (autosave, a snapshot, a strength run, a recap
+status) leaves `session.start`, `session.end` and `session.duration_seconds` exactly as
+they are. Some finalized sessions in history hold a `duration_seconds` that disagrees
+with their start and end. Those are left alone until they are reviewed; nothing
+recalculates them on read or on an unrelated save.
+
+**Extension fields.** A root field of the stored record that the `Session` entity does not
+model is an extension field. `reconstituteSession` carries it on `session.extensions`, and
+the store writes it back at the root, so a load, edit and save by the server keeps it. A
+whole-session save from the kiosk keeps the extension fields already in the file and takes
+none from the request body. The legacy root `id` and the `integrity` stamp are not
+extension fields: the first is read as `sessionId`, the second is recomputed on every save.
+
 **Storage paths:**
-- Session YAML: `household/history/fitness/{YYYY-MM-DD}/{sessionId}.yml`
-- Screenshots: `{mediaRoot}/apps/fitness/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/`
+- Session YAML: `household[-{id}]/fitness/log/{YYYY-MM-DD}/{sessionId}.yml`
+- Frames: `{mediaRoot}/fitness/households/{household}/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/`
+- Frame manifest: `snapshots.yml` in the same session folder
+- Trash after a recap: `{mediaRoot}/fitness/households/{household}/_trash/{YYYY-MM-DD}/{sessionId}/`
+
+#### Session media
+
+The household is part of the media key. A session ID is a start time, so two households can
+hold the same one, and writing, reading or deleting one household's frames never touches the
+other's. The rendered recap video is outside this rule: it is in `video/fitness/`, named by
+session ID, riders and title.
+
+**The old shared folder.** Older versions wrote to `{mediaRoot}/fitness/sessions/{date}/{id}/`,
+with no household in the path. Nothing new is written there. `LegacySessionMedia` decides who
+owns such a folder by looking for the session's YAML in every household:
+
+| Households with that session | What the server does |
+|---|---|
+| One | That household reads it beside its new folder. Deleting the session, merging it away or finishing its recap treats those frames like the others |
+| Several | Nobody reads it. It is never moved or deleted. A merge that would need its frames is refused with `LEGACY_MEDIA_OWNER_UNCLEAR` |
+| None | Nobody reads it. It is never moved or deleted |
+
+When one of several claimants deletes its session, `{mediaRoot}/fitness/legacy-media-quarantine.yml`
+keeps both names, so the other does not inherit the pictures. If that list cannot be read, no
+shared folder has an owner. Starting the server or reading a session moves nothing.
+
+**Moving the old folders** is an operator's command. It lists every shared folder with its
+claimants and changes nothing until `--apply` is given, and then moves only those with one
+owner. Run it when no workout is being recorded:
+
+```bash
+node tools/cli/fitness.cli.mjs media scope-households            # dry run
+node tools/cli/fitness.cli.mjs media scope-households --apply
+```
 
 ---
 
@@ -880,7 +1086,7 @@ than per tick, so a persistently broken config costs two lines per session.
 
 ### SSOT
 
-`sortByZoneRank` in `frontend/src/modules/Fitness/domain/ParticipantFactory.js` is the
+`sortByZoneRank` in `__app_modules/wellness/fitness/browser/domain/ParticipantFactory.js` is the
 **single source of truth** for heart-rate participant ordering.
 
 `activeHeartRateParticipants` from `FitnessContext` is delivered **PRE-SORTED**.
@@ -921,7 +1127,7 @@ the record only differs before anything is committed.
 
 ### Progress lookup: `zoneProgressIndex`
 
-`frontend/src/modules/Fitness/domain/zoneProgressIndex.js` is the SSOT for resolving
+`__app_modules/wellness/fitness/browser/domain/zoneProgressIndex.js` is the SSOT for resolving
 a participant's progress entry. `FitnessContext` builds it from `userVitalsMap` and
 exposes it as `zoneProgressIndex`; resolve through `lookupZoneProgress(index, keys)`.
 
@@ -1252,7 +1458,7 @@ The fitness UI uses a version-counter pattern instead of React's standard prop-b
 
 ## API Reference
 
-All endpoints are under `GET/POST /api/fitness/...` (router: `__backend/src/4_api/v1/routers/fitness.mjs`).
+All endpoints are under `GET/POST /api/fitness/...` (router: `__app_modules/wellness/fitness/server/api/fitness.mjs`).
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
@@ -1260,7 +1466,7 @@ All endpoints are under `GET/POST /api/fitness/...` (router: `__backend/src/4_ap
 | `GET` | `/api/fitness/governed-content` | Content catalog with governance labels |
 | `GET` | `/api/fitness/show/:id` | Resolve Plex show by ID |
 | `GET` | `/api/fitness/show/:id/playable` | Playable episodes with watch state and progress classification |
-| `POST` | `/api/fitness/save_session` | Save session data (handles v2/v3 format normalization) |
+| `POST` | `/api/fitness/save_session` | Save a whole session. See [Saving a session](#saving-a-session-one-id-and-what-the-answer-means) |
 | `POST` | `/api/fitness/save_screenshot` | Store base64 session screenshot |
 | `POST` | `/api/fitness/kiosk_screenshot` | Store a whole-screen kiosk capture (garage keypad key 6) under `media/logs/fitness/screenshots/<date>/`; logs `fitness.kiosk_screenshot.saved` |
 | `GET` | `/api/fitness/sessions/dates` | List all dates with saved sessions |
@@ -1272,7 +1478,7 @@ All endpoints are under `GET/POST /api/fitness/...` (router: `__backend/src/4_ap
 | `GET` | `/api/fitness/zone_led/status` | LED controller status |
 | `GET` | `/api/fitness/zone_led/metrics` | LED controller metrics (uptime, request rates, scene histogram) |
 | `POST` | `/api/fitness/zone_led/reset` | Reset LED controller state |
-| `GET` | `/api/fitness/receipt/:sessionId` | Generate fitness receipt |
+| `GET` | `/api/fitness/receipt/:sessionId` | Fitness receipt as PNG, from the stored session. Reads `treasureBox` or the older `totals`. With no recorded tick interval it leaves out active time and minute labels |
 | `GET` | `/api/fitness/receipt/:sessionId/print` | Print fitness receipt |
 | `POST` | `/api/fitness/simulate` | Start fitness session simulation (testing) |
 | `DELETE` | `/api/fitness/simulate` | Stop simulation |
@@ -1408,72 +1614,70 @@ When a workout counts as watched is not Fitness config: see `watch_completion` i
 
 | File | Layer | Purpose |
 |------|-------|---------|
-| `__backend/src/0_system/eventbus/WebSocketEventBus.mjs` | System | Pub/sub event bus with WebSocket server |
+| `__backend/src/1_adapters/eventbus/WebSocketEventBus.mjs` | System | Pub/sub event bus with WebSocket server |
 | `__backend/src/5_composition/bootstrap.mjs` | System | Wiring: creates fitness router with injected dependencies |
-| `__backend/src/1_adapters/FitSyncAdapter.mjs` | Adapter | ANT+ USB → event bus bridge |
-| `__backend/src/1_adapters/fitness/AmbientLedAdapter.mjs` | Adapter | Zone → LED scene control via Home Assistant |
-| `__backend/src/1_adapters/fitness/VoiceMemoTranscriptionService.mjs` | Adapter | Whisper + GPT-4o voice memo transcription |
-| `__backend/src/1_adapters/fitness/StravaClientAdapter.mjs` | Adapter | Strava API OAuth + activity streams |
+| `__app_modules/wellness/fitness/services/fitness-controller/` | Service | ANT+ and BLE sensors → event bus |
+| `__app_modules/wellness/fitness/server/adapters/AmbientLedAdapter.mjs` | Adapter | Zone → LED scene control via Home Assistant |
+| `__app_modules/wellness/fitness/server/adapters/ai/transcriptionProfiles/fitness.mjs` | Adapter | Voice memo transcription profile |
+| `__app_modules/wellness/fitness/server/adapters/StravaClientAdapter.mjs` | Adapter | Strava API OAuth + activity streams |
 | `__backend/src/1_adapters/harvester/fitness/FitnessSyncerAdapter.mjs` | Adapter | FitnessSyncer OAuth, token cache, circuit breaker |
 | `__backend/src/1_adapters/harvester/fitness/FitnessSyncerHarvester.mjs` | Adapter | Activity harvesting, incremental merge, archival |
-| `__backend/src/1_adapters/persistence/yaml/YamlSessionDatastore.mjs` | Adapter | YAML session persistence at `household/history/fitness/{date}/` |
-| `__backend/src/2_domains/fitness/entities/Session.mjs` | Domain | Session entity (v2/v3 format, timeline, participants) |
-| `__backend/src/2_domains/fitness/entities/Zone.mjs` | Domain | Zone entity (HR range, priority, color) |
-| `__backend/src/2_domains/fitness/entities/Participant.mjs` | Domain | Participant entity |
-| `__backend/src/2_domains/fitness/value-objects/SessionId.mjs` | Domain | SessionId format validation (YYYYMMDDHHmmss) |
-| `__backend/src/2_domains/fitness/value-objects/ZoneName.mjs` | Domain | Zone name enum |
-| `__backend/src/2_domains/fitness/services/SessionService.mjs` | Domain | Session CRUD, format normalization, date queries |
-| `__backend/src/2_domains/fitness/services/ZoneService.mjs` | Domain | Zone resolution, group zone, threshold defaults |
-| `__backend/src/2_domains/fitness/services/SessionStatsService.mjs` | Domain | Participant stats (peak/avg HR, coins, zone durations) |
-| `__backend/src/2_domains/fitness/services/TimelineService.mjs` | Domain | Delta encoding/decoding for timeline series |
-| `__backend/src/3_applications/fitness/FitnessConfigService.mjs` | Application | Config loading, playlist enrichment, member names |
-| `__backend/src/3_applications/fitness/FitnessPlayableService.mjs` | Application | Content resolution with watch state; watched judged by the item's library rule |
-| `__backend/src/3_applications/fitness/services/ScreenshotService.mjs` | Application | Screenshot persistence (base64 → file) |
-| `__backend/src/3_applications/fitness/ports/ISessionDatastore.mjs` | Port | Session persistence contract |
-| `__backend/src/3_applications/fitness/ports/IZoneLedController.mjs` | Port | Ambient LED control contract |
-| `__backend/src/3_applications/fitness/ports/IFitnessSyncerGateway.mjs` | Port | FitnessSyncer API contract |
-| `__backend/src/4_api/v1/routers/fitness.mjs` | API | REST endpoints |
+| `__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs` | Adapter | YAML session persistence at `household/history/fitness/{date}/` |
+| `__app_modules/wellness/fitness/server/domain/entities/Session.mjs` | Domain | Session entity (v2/v3 format, timeline, participants) |
+| `__app_modules/wellness/fitness/server/domain/entities/Zone.mjs` | Domain | Zone entity (HR range, priority, color) |
+| `__app_modules/wellness/fitness/server/domain/entities/Participant.mjs` | Domain | Participant entity |
+| `__app_modules/wellness/fitness/server/domain/value-objects/SessionId.mjs` | Domain | SessionId format validation (YYYYMMDDHHmmss) |
+| `__app_modules/wellness/fitness/server/domain/value-objects/ZoneName.mjs` | Domain | Zone name enum |
+| `__app_modules/wellness/fitness/server/application/services/SessionService.mjs` | Application | Session CRUD, format normalization, date queries |
+| `__app_modules/wellness/fitness/server/domain/services/ZoneService.mjs` | Domain | Zone resolution, group zone, threshold defaults |
+| `__app_modules/wellness/fitness/server/domain/services/SessionStatsService.mjs` | Domain | Participant stats (peak/avg HR, coins, zone durations) |
+| `__app_modules/wellness/fitness/server/domain/services/TimelineService.mjs` | Domain | Delta encoding/decoding for timeline series |
+| `__app_modules/wellness/fitness/server/application/FitnessConfigService.mjs` | Application | Config loading, playlist enrichment, member names |
+| `__app_modules/wellness/fitness/server/application/FitnessPlayableService.mjs` | Application | Content resolution with watch state; watched judged by the item's library rule |
+| `__app_modules/wellness/fitness/server/application/services/ScreenshotService.mjs` | Application | Screenshot persistence (base64 → file) |
+| `__app_modules/wellness/fitness/server/application/ports/ISessionDatastore.mjs` | Port | Session persistence contract |
+| `__app_modules/wellness/fitness/server/application/ports/IZoneLedController.mjs` | Port | Ambient LED control contract |
+| `__app_modules/wellness/fitness/server/api/fitness.mjs` | API | REST endpoints |
 
 ### Frontend — Hooks/Session
 
 | File | Purpose |
 |------|---------|
-| `frontend/src/hooks/fitness/FitnessSession.js` | Session orchestrator (central node) |
-| `frontend/src/hooks/fitness/DeviceEventRouter.js` | Device payload routing |
-| `frontend/src/hooks/fitness/DeviceManager.js` | Raw device tracking |
-| `frontend/src/hooks/fitness/UserManager.js` | Device → user mapping |
-| `frontend/src/hooks/fitness/ZoneProfileStore.js` | Zone stabilization (SSoT: current zone) |
-| `frontend/src/hooks/fitness/TreasureBox.js` | Coin engine |
-| `frontend/src/hooks/fitness/GovernanceEngine.js` | Governance state machine |
-| `frontend/src/hooks/fitness/FitnessTimeline.js` | Time-series data structure |
-| `frontend/src/hooks/fitness/TimelineRecorder.js` | Tick recording into timeline |
-| `frontend/src/hooks/fitness/SessionLifecycle.js` | Timer management (tick, autosave) |
-| `frontend/src/hooks/fitness/PersistenceManager.js` | Session validation + API persistence |
-| `frontend/src/hooks/fitness/ParticipantRoster.js` | Roster building |
-| `frontend/src/hooks/fitness/DisplayNameResolver.js` | Display name SSoT |
-| `frontend/src/hooks/fitness/GuestAssignmentService.js` | Guest device reassignment |
-| `frontend/src/hooks/fitness/DeviceAssignmentLedger.js` | Device ownership tracking |
-| `frontend/src/hooks/fitness/ActivityMonitor.js` | Active/idle/dropout detection |
-| `frontend/src/hooks/fitness/EventJournal.js` | Structured session event log |
-| `frontend/src/hooks/fitness/SessionSerializerV3.js` | Session payload serialization |
-| `frontend/src/hooks/fitness/buildSessionSummary.js` | Post-session summary computation |
-| `frontend/src/hooks/fitness/zoneMetadata.js` | Zone system metadata helpers |
-| `frontend/src/hooks/fitness/participantDisplayMap.js` | Participant rendering config |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/FitnessSession.js` | Session orchestrator (central node) |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceEventRouter.js` | Device payload routing |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceManager.js` | Raw device tracking |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/UserManager.js` | Device → user mapping |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/ZoneProfileStore.js` | Zone stabilization (SSoT: current zone) |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/TreasureBox.js` | Coin engine |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/GovernanceEngine.js` | Governance state machine |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/FitnessTimeline.js` | Time-series data structure |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/TimelineRecorder.js` | Tick recording into timeline |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/SessionLifecycle.js` | Timer management (tick, autosave) |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/PersistenceManager.js` | Session validation + API persistence |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/ParticipantRoster.js` | Roster building |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DisplayNameResolver.js` | Display name SSoT |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/GuestAssignmentService.js` | Guest device reassignment |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceAssignmentLedger.js` | Device ownership tracking |
+| `__app_modules/wellness/fitness/browser/domain/ActivityMonitor.js` | Active/idle/dropout detection |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/EventJournal.js` | Structured session event log |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/SessionSerializerV3.js` | Session payload serialization |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/buildSessionSummary.js` | Post-session summary computation |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/zoneMetadata.js` | Zone system metadata helpers |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/participantDisplayMap.js` | Participant rendering config |
 
 ### Frontend — UI
 
 | File | Purpose |
 |------|---------|
-| `frontend/src/Apps/FitnessApp.jsx` | App entry point, routing, config load |
-| `frontend/src/context/FitnessContext.jsx` | React context provider |
-| `frontend/src/modules/Fitness/FitnessPlayer.jsx` | Video player + governance lock |
-| `frontend/src/modules/Fitness/FitnessPlayerOverlay.jsx` | Lock screen overlay |
-| `frontend/src/modules/Fitness/FitnessSidebar.jsx` | Users, zones, coins sidebar |
+| `__app_modules/wellness/fitness/browser/FitnessApp.jsx` | App entry point, routing, config load |
+| `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx` | React context provider |
+| `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx` | Video player + governance lock |
+| `__app_modules/wellness/fitness/browser/player/FitnessPlayerOverlay.jsx` | Lock screen overlay |
+| `__app_modules/wellness/fitness/browser/player/FitnessSidebar.jsx` | Users, zones, coins sidebar |
 | `__app_modules/wellness/fitness/browser/widgets/FitnessChart/FitnessChart.jsx` | Real-time race chart |
-| `frontend/src/modules/Fitness/FitnessPlayerFooter.jsx` | Seek bar and controls |
-| `frontend/src/modules/Fitness/FitnessPlugins/FitnessPluginContainer.jsx` | Plugin host |
-| `frontend/src/modules/Fitness/VolumeProvider.jsx` | Volume coordination |
-| `frontend/src/modules/Fitness/frames/FitnessFrame.jsx` | Layout frame |
+| `__app_modules/wellness/fitness/browser/player/FitnessPlayerFooter.jsx` | Seek bar and controls |
+| `__app_modules/wellness/fitness/browser/player/FitnessModuleContainer.jsx` | Plugin host |
+| `__app_modules/wellness/fitness/browser/player/frames/FitnessFrame.jsx` | Layout frame |
 
 ---
 

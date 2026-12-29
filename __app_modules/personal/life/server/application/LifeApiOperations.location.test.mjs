@@ -41,7 +41,8 @@ it('falls back to saved waypoints and excludes stale records from the active sou
     kind: 'found', value: { routes: [], waypoints: [], timezone: 'UTC' },
   });
   expect(readSavedWaypoints).toHaveBeenNthCalledWith(1, 'member', '2026-06-01');
-  expect(readSavedWaypoints).toHaveBeenNthCalledWith(2, 'member', '2026-06-01', 'another-account');
+  expect(readSavedWaypoints).toHaveBeenNthCalledWith(2, 'member', '2026-06-01',
+    { sourceKey: 'another-account', timezone: 'UTC', waypoints: [] });
 });
 
 it('presents the same shape for two interchangeable readers without exposing their source keys', async () => {
@@ -50,4 +51,25 @@ it('presents the same shape for two interchangeable readers without exposing the
   const second = new LifeApiOperations({ readLocationHistory: read('second') });
   expect(await first.dayLocation('member', '2026-06-01'))
     .toEqual(await second.dayLocation('member', '2026-06-01'));
+});
+
+it('refuses a reversed range instead of answering that nothing was logged', async () => {
+  const aggregateRange = vi.fn(async () => ({ days: {} }));
+  const api = new LifeApiOperations({ aggregator: { aggregateRange } });
+  expect(await api.range('member', '2026-06-02', '2026-06-01')).toEqual({ kind: 'invalid_range' });
+  expect(aggregateRange).not.toHaveBeenCalled();
+  expect((await api.range('member', '2026-06-01', '2026-06-01')).kind).toBe('found');
+});
+
+it('C02.4: unconfigured, unavailable and empty are three answers', async () => {
+  const day = (reading, saved = []) => new LifeApiOperations({
+    readLocationHistory: async () => reading, readSavedWaypoints: async () => saved,
+  }).dayLocation('member', '2026-06-01');
+  const found = extra => ({ kind: 'found', value: { waypoints: [], routes: [], timezone: 'UTC', ...extra } });
+  expect(await day({ kind: 'unconfigured' })).toEqual({ kind: 'unconfigured' });
+  expect(await day({ kind: 'unavailable' })).toEqual(found({ mapUnavailable: true }));
+  expect(await day({ kind: 'ok', sourceKey: 'account', waypoints: [], routes: [] })).toEqual(found());
+  // A saved record outlives the setting: the day is shown, with no map.
+  const waypoints = [{ id: '1', placeName: 'Library' }];
+  expect(await day({ kind: 'unconfigured' }, waypoints)).toEqual(found({ waypoints, mapUnavailable: true }));
 });

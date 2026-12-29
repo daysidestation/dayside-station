@@ -206,7 +206,10 @@ export class FitnessSyncerHarvester extends IHarvester {
     const archive = {}; // Date-keyed raw activity archive
     let processedCount = 0;
 
-    for (const activity of rawActivities) {
+    // An item the service returns twice is one activity; its last reading counts.
+    const latest = new Map(rawActivities.map((activity, index) => [activity.itemId ?? index, activity]));
+
+    for (const activity of latest.values()) {
       // Build raw archive entry (without GPS to save space)
       const archiveEntry = this.#buildArchiveEntry(activity);
       if (!archiveEntry) continue; // Skip invalid dates
@@ -241,6 +244,7 @@ export class FitnessSyncerHarvester extends IHarvester {
       } else {
         // Add to activities array
         summary[date].activities.push({
+          id,
           title: activity.title || activity.type || '',
           calories: parseFloat((activity.calories || 0).toFixed(2)),
           distance: parseFloat((activity.distance || 0).toFixed(2)),

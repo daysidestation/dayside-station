@@ -10,14 +10,15 @@
 function isEmpty(v) {
   if (v === null || v === undefined) return true;
   if (Array.isArray(v)) return v.length === 0;
+  if (v instanceof Date) return false;
   if (typeof v === 'object') return Object.keys(v).length === 0;
   return false;
 }
 
 /**
  * Recursively remove empty members from objects and arrays to trim response
- * payloads. Returns a new structure; does not mutate the input. Primitives are
- * returned as-is.
+ * payloads. Returns a new structure; does not mutate the input. Primitives and
+ * dates are returned as-is.
  * @param {*} value
  * @returns {*}
  */
@@ -27,7 +28,7 @@ export function stripEmpty(value) {
       .map(stripEmpty)
       .filter(v => !isEmpty(v));
   }
-  if (value && typeof value === 'object') {
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
       const stripped = stripEmpty(v);

@@ -189,9 +189,15 @@ export class FinanceApiService {
     return { status: preview === true ? 'preview' : 'success', ...result };
   }
 
+  /** A write that cannot reach the store must fail, never answer ok. */
+  #requireStore() {
+    if (!this.#store) throw new Error('Finance store is not available');
+    return this.#store;
+  }
+
   saveMemo(householdId, transactionId, { memo, effectiveDate }) {
     const value = effectiveDate ? { ...(memo ? { memo } : {}), effectiveDate } : memo;
-    this.#store?.saveMemo(transactionId, value, householdId);
+    this.#requireStore().saveMemo(transactionId, value, householdId);
     return { ok: true, transactionId, memo: value };
   }
 
@@ -204,13 +210,13 @@ export class FinanceApiService {
   }
 
   async addPair(householdId, { debit, credit, desc }) {
-    this.#store?.addPair({ debit: Number(debit), credit: Number(credit), desc: desc || '' }, householdId);
+    this.#requireStore().addPair({ debit: Number(debit), credit: Number(credit), desc: desc || '' }, householdId);
     if (this.#compilation) await this.#compilation.compile(householdId);
     return { ok: true, debit, credit, desc };
   }
 
   async removePair(householdId, { debit, credit }) {
-    this.#store?.removePair(Number(debit), Number(credit), householdId);
+    this.#requireStore().removePair(Number(debit), Number(credit), householdId);
     if (this.#compilation) await this.#compilation.compile(householdId);
     return { ok: true, debit, credit };
   }

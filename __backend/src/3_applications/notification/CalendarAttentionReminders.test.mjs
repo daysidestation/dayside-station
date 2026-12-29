@@ -52,6 +52,12 @@ describe('CalendarAttentionReminders', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('reports a calendar that cannot be read as a failed run', async () => {
+    const { reminders, eventsReader } = setup({ events: [dentist] });
+    eventsReader.upcoming.mockRejectedValue(new Error('calendar is down'));
+    await expect(reminders.run()).rejects.toThrow('calendar is down');
+  });
+
   it('sends a moved event again: the start is part of the key', async () => {
     const { reminders, sent, eventsReader, clock } = setup({ events: [dentist] });
     await reminders.run();
@@ -141,10 +147,10 @@ describe('CalendarAttentionReminders', () => {
     expect(logger.warn).toHaveBeenCalledWith('notification.calendar.read-failed', { user: 'ann', error: 'unreadable' });
   });
 
-  it('a send that throws is logged and not retried', async () => {
+  it('a send that throws is logged, fails the run and is not retried', async () => {
     const { reminders, notificationService, logger, clock } = setup({ events: [dentist] });
     notificationService.send.mockRejectedValueOnce(new Error('down'));
-    await reminders.run();
+    await expect(reminders.run()).rejects.toThrow('down');
     clock.at += 60_000;
     await reminders.run();
     expect(notificationService.send).toHaveBeenCalledTimes(1);

@@ -78,7 +78,7 @@ Input ID
 | Digits only (`12345`) | `plex` |
 | Path-like (`audio/song.mp3`) | `filesystem` |
 
-See `__docs/reference/content/query-combinatorics.md` for full resolution rules.
+The resolver is `__capabilities/content-catalog/server/application/ContentQueryService.mjs`.
 
 ## Four Modes of Content Selection
 
@@ -167,7 +167,7 @@ sources:
 
 ## UI Component
 
-`ContentSearchCombobox` (`frontend/src/modules/Admin/ContentLists/ContentSearchCombobox.jsx`) supports Modes 2 and 3:
+`ContentCombobox` (exported by `__capabilities/content-catalog/browser/picker.mjs`) supports Modes 2 and 3:
 
 - Debounced search (300ms) for Mode 3
 - Breadcrumb navigation for Mode 2

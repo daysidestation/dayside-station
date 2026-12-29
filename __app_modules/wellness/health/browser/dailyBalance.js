@@ -1,4 +1,5 @@
 import { budgetLines } from '../portable/contracts/health/budgetTiers.mjs'
+import { isExerciseKnown } from '../portable/contracts/health/budgetAssessment.mjs'
 
 // Preserve zero at both boundaries, including after rounding a small overage.
 const kcal = value => Math.round(value) || 0
@@ -7,7 +8,7 @@ export function dailyBalance(day, todayISO) {
   const date = day?.date
   const gap = { date, goalLeft: null, toEven: null, signed: null, state: 'gap', tone: 'neutral' }
   if (date > todayISO) return { ...gap, state: 'future' }
-  if (!date || day.error || !Number.isFinite(day.food)) return gap
+  if (!date || day.error || !Number.isFinite(day.food) || !isExerciseKnown(day)) return gap
 
   const { ceiling, even, food, floor } = budgetLines(day)
   const goalLeft = Number.isFinite(day.range?.top) ? kcal(ceiling - food) : null

@@ -14,6 +14,7 @@
  * fitnessNav() → the Fitness nav items (and app-menu items), flat.
  */
 import { quoteOffer } from '../../domain/market/offers.mjs';
+import { reversedRefs } from '../../domain/market/journal.mjs';
 import { evaluatePolicies, refusalMessage } from '../../domain/market/policyEngine.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -25,9 +26,9 @@ export function weeklySilverMeans(txns, date) {
   const day = new Date(date);
   const monday = day.getTime() - ((day.getUTCDay() + 6) % 7) * 86400000;
   const means = new Map();
-  const reversed = new Set(txns.filter(t => t.type === 'reversal').map(t => t.links?.reverses));
+  const reversed = reversedRefs(txns);
   for (const t of txns) {
-    if (!['payout','prize'].includes(t.type) || reversed.has(t.id)) continue;
+    if (!['payout','prize'].includes(t.type) || reversed.has(t.ref)) continue;
     const match = /^earn:([^:]+):[^:]+:(\d{4}-\d{2}-\d{2}):/.exec(t.meta?.legacy?.ref ?? '');
     if (!match) continue;
     const [, person, week] = match;
@@ -43,7 +44,7 @@ export function weeklySilverMeans(txns, date) {
 /** The rollout steps, in order, each with one sentence from the rollout runbook. */
 const HOW = {
   plan_clean: 'Run the migration plan (market.cli.mjs plan, or the plan here) and fix every child whose per-user ledger and journal totals differ.',
-  migrated: 'Apply the migration; after switching the ledger to the journal apply it once more, until every child shows alreadyMigrated equal to transactions.',
+  migrated: 'Apply the migration until every child\'s records match (the plan shows each child\'s entries in the journal by ID, order and content, not only the totals) and no marker row is flagged as unreadable; after switching the ledger to the journal apply it once more.',
   ledger_journal: 'Set ledger: journal in the household economy config.yml and restart the backend (the ledger store is chosen at boot, so this reads the running store).',
   market_live: 'Edit market.mode to live in the household economy config.yml, as the rollout runbook says (the Admin never changes the mode); a reload is enough.',
   paid_play: 'Set paidPlay: true in the emulator settings.yml so the browser arcade plays on game time.',
@@ -141,11 +142,8 @@ export class EconomyAdminReadModel {
     return { items, nextCursor: start + size < hits.length ? start + size : null, total: hits.length };
   }
 
-  transaction(id) {
-    const t = this.#ledger.transactions().find((x) => x.id === id);
-    if (!t) throw fail('UNKNOWN_TXN', `no transaction ${id}`);
-    return t;
-  }
+  /** One transaction by ID; `person` or `ref` picks one when two people hold the ID. */
+  transaction(id, { person = null, ref = null } = {}) { return this.#ledger.find(id, { person, ref }); }
 
   /**
    * Every offer for one person at one instant: its prices per currency and the
@@ -187,9 +185,10 @@ export class EconomyAdminReadModel {
     if (!migration) migrationNote = 'The migration is not available on this server (no per-user ledger is bound). ';
     else {
       try {
-        const { users } = migration.plan();
-        planClean = users.every((u) => !u.differences?.length);
-        migrated = users.every((u) => u.alreadyMigrated === u.transactions);
+        const plan = migration.plan();
+        planClean = plan.users.every((u) => !u.differences?.length);
+        // Equal totals are not enough: every record has to be in the journal.
+        migrated = plan.ready === true;
       } catch (e) { migrationNote = `The migration plan failed: ${e?.message || e}. `; }
     }
     const nav = (() => { try { return this.#fitnessNav() || []; } catch { return []; } })();

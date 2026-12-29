@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { decodeStoredSeries, encodeStoredSeries } from "./seriesWire.mjs";
+import { decodeSeriesForRewrite, decodeStoredSeries, encodeStoredSeries, unreadableSeriesKeys } from "./seriesWire.mjs";
+import { realignSeries } from "./repairSessionWindow.mjs";
 
 // Regression: heal/merge/split passed stored JSON STRINGS straight into
 // TimelineService.decodeSeries, which only handles semantic arrays. The string
@@ -61,5 +62,21 @@ describe('round trip', () => {
     const stored = { 'a:coins': '[[0,2],[1,644]]' };
     const once = encodeStoredSeries(decodeStoredSeries(stored));
     expect(encodeStoredSeries(decodeStoredSeries(once))).toEqual(once);
+  });
+});
+
+describe('a command that rewrites series (SD07.4)', () => {
+  const stored = { 'a:hr': '[[90,3]]', 'b:hr': '[[90,3', 'c:hr': '["x"]' };
+
+  it('stops and names what it cannot read', () => {
+    expect(unreadableSeriesKeys(stored)).toEqual(['b:hr', 'c:hr']);
+    expect(() => decodeSeriesForRewrite(stored, 'Session 1')).toThrow('Session 1 has series that cannot be read: b:hr, c:hr. Nothing was changed.');
+    expect(decodeSeriesForRewrite({ 'a:hr': '[[90,3]]' }, 'Session 1')).toEqual({ 'a:hr': [90, 90, 90] });
+  });
+
+  it('moves no window when a series is unreadable', () => {
+    const session = { timeline: { series: { ...stored }, tick_count: 3 } };
+    expect(() => realignSeries(session, 2, 5)).toThrow(/Nothing was changed/);
+    expect(session.timeline).toEqual({ series: stored, tick_count: 3 });
   });
 });

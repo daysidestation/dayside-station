@@ -74,9 +74,10 @@ export class FilesystemScreenshotStore extends IScreenshotStore {
     // overwrite in place; a genuinely different image is relocated to a free slot.
     let filename = nameFor(indexFragment);
     let storedIndex = indexValue;
-    const target = path.join(layout.screenshotsDir, filename);
-    if (fileExists(target) && !bytesMatch(target, bytes)) {
-      const nextIndex = this.#nextFreeIndex(layout.screenshotsDir, layout.sessionDate, rolePrefix, extension);
+    const { captureDirs } = layout;
+    const takenBy = captureDirs.map((dir) => path.join(dir, filename)).filter((file) => fileExists(file));
+    if (takenBy.some((file) => !bytesMatch(file, bytes))) {
+      const nextIndex = Math.max(...captureDirs.map((dir) => this.#nextFreeIndex(dir, layout.sessionDate, rolePrefix, extension)));
       const relocated = nameFor(String(nextIndex).padStart(4, '0'));
       this.#logCollision({ sessionId, role, requestedIndex: indexValue, assignedIndex: nextIndex, existing: filename, relocated });
       filename = relocated;

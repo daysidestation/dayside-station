@@ -27,7 +27,7 @@ device_colors:
     10266: teal     # guest3
 ```
 
-These three IDs have colors but no `devices.heart_rate` entry — they're reserved slots for "someone visiting wearing an unknown strap." Cards render with a untagged placeholder face but the sticker color surfaces three ways (via `frontend/src/modules/Fitness/lib/strapColors.js`): a **matching heart emoji** (💜/🤎/🩵 — the full palette resolves, not just the six legacy colors), a **saturated 3px inset ring around the avatar** in the sticker color, and a **color-name card label** ("Purple strap" instead of `#10366`). Tier 3 wild devices, which have no configured color, get a **deterministic per-device hash-color ring** instead — so simultaneous untagged placeholders are still visually distinct.
+These three IDs have colors but no `devices.heart_rate` entry — they're reserved slots for "someone visiting wearing an unknown strap." Cards render with a untagged placeholder face but the sticker color surfaces three ways (via `__app_modules/wellness/fitness/browser/lib/strapColors.js`): a **matching heart emoji** (💜/🤎/🩵 — the full palette resolves, not just the six legacy colors), a **saturated 3px inset ring around the avatar** in the sticker color, and a **color-name card label** ("Purple strap" instead of `#10366`). Tier 3 wild devices, which have no configured color, get a **deterministic per-device hash-color ring** instead — so simultaneous untagged placeholders are still visually distinct.
 
 ---
 
@@ -243,7 +243,7 @@ ble_users:
 | `DeviceManager.js` | Accepts any device ID; registers tracking entry on first reading |
 | `UserManager.js` | `resolveUserForDevice()` returns null for unmapped IDs; `#ensureUserFromAssignment()` creates synthetic users on guest assignment |
 | `DisplayNameResolver.js` | Priority chain that falls through to device ID when nothing else matches |
-| `__app_modules/wellness/fitness/services/fitness-controller/src/ble.mjs:~415` | The `if (!userId) return;` that drops unmatched BLE data |
+| `__app_modules/wellness/fitness/services/fitness-controller/src/ble.mjs` | The `if (!userId) return;` that drops unmatched BLE data |
 | `data/household/.../media/img/users/user.jpg` | The untagged placeholder image itself |
 | `data/household/config/fitness.yml` | `devices.heart_rate`, `device_colors.heart_rate`, `ble_users`, `users.friends`, `users.family` |
 

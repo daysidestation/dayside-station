@@ -135,24 +135,85 @@ and duration; transcript meaning is not graded.
    kiosk waits for the Fitness session’s final save, then asks Fitness to assess
    the frozen policy. Browser playback facts may supplement media coordination;
    heart rate, cadence, strength, and voice evidence are re-derived from the
-   saved Fitness record.
-6. Fitness persists the immutable assessment and publishes its id, revisions,
-   verdict, and normalized measures. School validates the learner, unit, and
-   revisions, appends `external_activity_assessed`, records verified learning
-   evidence, and closes the normal School outcome. Passed outcomes advance the
-   enrollment; remediation outcomes do not.
+   saved Fitness record. Session IDs are reduced to their 14 digits first, so
+   `fs_20261010100000` and `20261010100000` are one session and count once.
+6. Fitness stores the assessment and publishes its id, revisions, verdict, and
+   normalized measures. School validates the learner, unit, and revisions,
+   appends `external_activity_assessed`, records verified learning evidence, and
+   closes the normal School outcome. Passed outcomes advance the enrollment;
+   remediation outcomes do not.
 
 This differs from a `launch:` or daily program unit. Those are honor-close or
 program-dispatch mechanisms. A Fitness course unit remains open until Fitness
 returns evidence and School records the assessed outcome. It also does not
 print a worksheet result receipt or play a worksheet-grading sound by default.
 
+## Whose strength work counts
+
+A strength run counts for a learner only when the run itself names that learner in
+`participants`. Being in the same session is not enough, and a run that names
+nobody counts for nobody. `strengthEvidence`
+(`server/domain/workout/strengthEvidence.mjs`) is the one translation from a stored
+run to the scored measures:
+
+| Stored by the runner | Scored as | Meaning |
+| --- | --- | --- |
+| `setsCompleted` | `strength.completed_steps` | One finished work step of the runner is one set of one exercise. |
+| `setsPlanned` | `strength.planned_steps` | The prescribed sets of the exercises that were reached. An exercise nobody started is not in the record, so this can be less than the whole workout. |
+
+A `saved-workout` segment is complete when the learner finished at least one set of
+that `workoutId`. When a lesson names a saved workout, the strength measures count
+that workout's runs only. Otherwise they count every run of the learner.
+
+Assessments made before 2026-12-29 used an older reading: any learner of the
+session could complete the segment, and steps were always 0. They are kept as they
+are. Nothing grades them again.
+
+## When a step fails
+
+The first verdict stored for a work session is the only one. Operations on one
+attempt run one after another inside the server process, so competing submissions
+get the same `assessmentId` and the same content. An attempt file that exists but
+cannot be read is an error (`SCHOOL_ATTEMPT_UNREADABLE`, HTTP 503). It is never
+treated as a missing attempt.
+
+Storing a verdict and closing the lesson are separate writes, in this order:
+
+1. Fitness stores the assessment with `publication.status: pending`, then publishes.
+2. School appends `external_activity_assessed`.
+3. School records the learning evidence, with the `assessmentId` as its ID.
+4. School appends `outcome_recorded`.
+5. The reward is paid under the outcome's ID, then `rewarded` is appended.
+6. School acknowledges the verdict and Fitness marks the publication `delivered`.
+
+Any of these can fail after the one before it landed. Every later try does only the
+steps that are missing, so the result is one closed outcome and one payment. Before
+paying, School asks the whole ledger whether that outcome was already paid. A later
+try comes from three places:
+
+- the kiosk submits again, and Fitness publishes the stored verdict again;
+- School retries by itself after 1, 5 and 30 minutes;
+- at every start, School asks Fitness for the verdicts that are still pending.
+
+A session is judged by the course and policy revisions it was dispatched with, so a
+course edited during the ride does not strand the lesson. A verdict with other
+revisions is refused and logged (`school.external-activity.revision-mismatch`).
+
+Not guaranteed:
+
+- The event itself can be lost. Only the stored verdict and the acknowledgement count.
+- The order holds within one server process, not between two.
+- A verdict stored before publications were recorded has no `publication`. At start it
+  is marked delivered when School already has its outcome. Otherwise it is logged as
+  `school.external-activity.unreconciled` and left for a person: it is not closed or
+  paid automatically.
+
 ## Data ownership
 
 | Owner | Durable responsibility |
 | --- | --- |
 | School | Authored course, generated School work/units, enrollment and schedule, work-session events, normalized learning evidence, course progress |
-| Fitness | Prepared attempt snapshot, raw media/sensor/session records, strength and memo records, criteria diagnostics, immutable assessment |
+| Fitness | Prepared attempt snapshot, raw media/sensor/session records, strength and memo records, criteria diagnostics, the one assessment of each attempt and whether School has closed it |
 
 Fitness attempt records live under
 `data/household/fitness/school-attempts/`. Last-known-good School projections

@@ -287,3 +287,15 @@ it('a child keeps what home says it is', async () => {
   expect(out[0]).toMatchObject(block);
   expect(out[1]).not.toHaveProperty('terms');
 });
+
+it('a playlist card plays its tracks in list order, each naming the playlist it came from (J17-A)', async () => {
+  const urls = [];
+  const card = { contentId: 'plex:450234', title: 'Sample Playlist', type: 'show', itemType: 'container', sourceType: 'playlist' };
+  const result = await expandContainerInput(card, { fetchImpl: async (url) => {
+    urls.push(url);
+    return { ok: true, json: async () => ({ items: ['1003', '1001', '1002'].map(n => ({ id: `plex:${n}`, title: `Track ${n}`, type: 'episode', itemType: 'leaf' })) }) };
+  } });
+  expect(urls).toEqual(['/api/v1/list/plex/450234/expand']);
+  expect(result.map(item => item.contentId)).toEqual(['plex:1003', 'plex:1001', 'plex:1002']);
+  expect(result.every(item => item.containerTitle === 'Sample Playlist')).toBe(true);
+});

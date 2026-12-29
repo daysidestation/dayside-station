@@ -67,7 +67,10 @@ question it asks, never the answer. The same rule covers `/save`, `/state` and
 
 There is no guest save scope: anonymous play is unsaved, as it already was in
 Fitness before anyone scans. The reader's matches arrive on the
-`fitness.identity.detected` bus topic (the identity relay). The windows are
+`fitness.identity.detected` bus topic (the identity relay). The 10 minutes run
+from the scan (the event's `at`), not from when the event arrived. A detection
+that is late, repeated, out of order, from the future or without a time opens no
+new window, and a scan never shortens the 2 hours of a player who is saving. The windows are
 kept in `emulation/_state/players.json` (written on a scan and at most once a
 minute while saving), so a deploy mid-game does not refuse the next save. The
 save owner rule (`save_owner`, `ESAVEOWNER` → 403) still applies on top.

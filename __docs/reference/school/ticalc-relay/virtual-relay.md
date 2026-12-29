@@ -153,10 +153,10 @@ These invariants are mandatory:
 | Concern | Authority | Requirement for this harness |
 | --- | --- | --- |
 | Relay session | `__app_modules/learning/school/esp32/ticalc/SchoolCalcRelaySession.{h,cpp}` | Execute it unmodified in both levels. |
-| Relay record validation | `__app_modules/learning/school/esp32/ticalc/SchoolCalcWire.*` and `__docs/v1-protocol.md` | Preserve names, bounds, envelope validation, and declared error states. |
+| Relay record validation | `__app_modules/learning/school/esp32/ticalc/SchoolCalcWire.*` and `__docs/reference/school/ticalc-relay/v1-protocol.md` | Preserve names, bounds, envelope validation, and declared error states. |
 | TI link transport | `firmware/src/TiLinkTransport.*` | Level 1 uses its variable-port boundary; Level 2 compiles this exact source with a host GPIO shim. |
 | API contract | `ISchoolCalcApi`, `SchoolCalcHttpApi`, backend router/use cases | Use fixture adapters in hermetic tests and real router responses in API-backed tests. Do not create another API shape. |
-| TI records | `__backend/src/1_adapters/schoolcalc/ti86/Ti86SchoolCalcCodec.mjs` | Generate `SCI1`, `SCC1`, `SCP1`, `SCQ1`, `SCR1`, `SCU1`, `SCG1`, `SCA1`, and `SCM1` bytes. |
+| TI records | `__app_modules/learning/school/server/adapters/schoolcalc/ti86/Ti86SchoolCalcCodec.mjs` | Generate `SCI1`, `SCC1`, `SCP1`, `SCQ1`, `SCR1`, `SCU1`, `SCG1`, `SCA1`, and `SCM1` bytes. |
 | Content commit | `ti86-app/tools/lib/ti86-sync-commit.mjs` | Run after relay success to prove the calculator-owned content transaction. |
 | Result delivery queue | `ti86-app/tools/lib/ti86-durable-queue.mjs` | `commitTi86StagedSync()` uses its complete-batch acknowledgement rule; assert `DSQ` is retained unless `SCA1` covers every sequence in order. |
 | Roster/progress promotion | `ti86-app/tools/lib/ti86-profile-state.mjs` | Run independently to prove `DSUSRNEW` and `DSPRGNEW` promotion/recovery. |

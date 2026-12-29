@@ -127,7 +127,7 @@ livingroom:
 
 **An unregistered op is a named refusal, never a fallback.** If `reading-session` has no handler, the tap answers `{ status: 'no_handler', op, learnerId }` and logs `trigger.learner.no_handler` — it does not run `print-agenda` because that happens to be the only learner action wired. A preschooler tapping their card in the living room and hearing a printer start up two rooms away is worse than nothing happening.
 
-Handlers are registered at composition (`__backend/src/app.mjs`), so the trigger pipeline holds no School import. `print-agenda` lives in `__backend/src/5_composition/modules/learnerCardActions.mjs`; it calls School's `ResolvePersonalCard` and broadcasts `agenda-suppressed` on the `omr` topic when the print cooldown suppresses a repeat tap — that broadcast is the only feedback a tap producing no paper gets, and `useScanCeremony.js` renders it.
+Handlers are registered at composition (`__backend/src/app.mjs`), so the trigger pipeline holds no School import. `print-agenda` lives in `__app_modules/learning/school/server/composition/learnerCardActions.mjs`; it calls School's `ResolvePersonalCard` and broadcasts `agenda-suppressed` on the `omr` topic when the print cooldown suppresses a repeat tap — that broadcast is the only feedback a tap producing no paper gets, and `useScanCeremony.js` renders it.
 
 **Both ingress doors resolve identically.** An HTTP tap (`POST /api/v1/trigger/<location>/nfc/<uid>`) and a tap arriving on the hardware-relay bus (`nfcTapIngress`, the omr-relay's M5 Unit NFC) both go through `TriggerDispatchService`. `nfcTapIngress` is transport-only — canonicalize the uid, map reader id → location, call `handleEvent` — and holds no tag policy. Its one exception is the shutdown tag, whose uid lives in `shutdown.yml` rather than the tag registry and is checked ahead of everything, including the reader map.
 
@@ -140,7 +140,7 @@ A tag's lifecycle is **derived from its YAML fields**, not stored as a flag. `Nf
 | State | YAML shape | Behavior on scan |
 |---|---|---|
 | 0 — never seen | (no entry) | Backend creates placeholder with `scanned_at: "..."`, sends iOS/Android push (if `notify_unknown:` set), broadcasts `registered: false` |
-| 1 — placeholder, no reply yet | `{ scanned_at: "..." }` | Backend re-sends push (if configured); placeholder write is idempotent. Subject to the 3 s debounce window. |
+| 1 — placeholder, no reply yet | `{ scanned_at: "..." }` | Backend re-sends push (if configured); placeholder write is idempotent. Subject to the 30 s debounce window, like every tap. |
 | 2 — reply received, awaiting promotion | `{ scanned_at: "...", note: "..." }` | Silent — broadcast still fires for observer dashboards; no push, no write |
 | 3 — promoted to a real tag | `{ plex: 10002, ... }` (or `scene:`, `service:`, etc.) | Normal dispatch — never enters this flow |
 

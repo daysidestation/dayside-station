@@ -72,32 +72,6 @@ function parseSessionQuery(query = {}) {
   };
 }
 
-function serializeSession(session) {
-  const hasV3Session = !!session.session;
-  const hasV3Participants = Object.keys(session.participants).length > 0;
-  const result = { version: session.version, sessionId: session.sessionId.toString() };
-  if (hasV3Session) result.session = session.session;
-  if (session.timezone) result.timezone = session.timezone;
-  if (hasV3Participants) result.participants = session.participants;
-  if (!hasV3Session) Object.assign(result, { startTime: session.startTime, endTime: session.endTime, durationMs: session.durationMs });
-  if (!hasV3Participants) result.roster = session.roster;
-  result.timeline = session.timeline;
-  if (session.events.length > 0 && !(session.timeline?.events?.length > 0)) result.events = session.events;
-  if (session.treasureBox) result.treasureBox = session.treasureBox;
-  if (session.summary) result.summary = session.summary;
-  if (session.strava) result.strava = session.strava;
-  if (session.strava_notes) result.strava_notes = session.strava_notes;
-  if (session.finalized) result.finalized = session.finalized;
-  if (session.provisional) result.provisional = session.provisional;
-  if (session.entities.length > 0) result.entities = session.entities;
-  const hasSnapshots = session.snapshots && ((Array.isArray(session.snapshots.captures) && session.snapshots.captures.length > 0) || session.snapshots.updatedAt != null);
-  if (hasSnapshots) result.snapshots = session.snapshots;
-  if (session.metadata && Object.keys(session.metadata).length > 0) result.metadata = session.metadata;
-  if (session.timelapse) result.timelapse = session.timelapse;
-  if (session.strength?.runs?.length > 0) result.strength = session.strength;
-  return result;
-}
-
 /** Map semantic fingerprint-management outcomes to the legacy HTTP contract. */
 /**
  * After a quiet spell, send the headers (200) and a space every few seconds;
@@ -770,7 +744,7 @@ export function createFitnessRouter(config) {
       return res.status(404).json({ error: 'Session not found' });
     }
     if (result.kind === 'group') return res.json({ session: result.session });
-    const json = serializeSession(result.session);
+    const json = result.session;
     if (Array.isArray(result.activities) && result.activities.length) json.activities = result.activities;
     return res.json({ session: json });
   }));
@@ -948,14 +922,27 @@ export function createFitnessRouter(config) {
   /**
    * POST /api/fitness/sessions/merge - Merge two sessions
    * Body: { sourceSessionId, targetSessionId, household }
+   * 400: the two ids name the same session (SAME_SESSION), an id is not a
+   * real 14-digit date and time (INVALID_SESSION_ID), a session is finalized
+   * (SESSION_FINALIZED) or ended outside the merge window (MERGE_WINDOW_ELAPSED).
    */
   router.post('/sessions/merge', asyncHandler(async (req, res) => {
-    const { sourceSessionId, targetSessionId, household } = req.body;
+    const { sourceSessionId, targetSessionId, household } = req.body || {};
     if (!sourceSessionId || !targetSessionId) {
       return res.status(400).json({ error: 'sourceSessionId and targetSessionId are required' });
     }
+    // Two spellings of one id name one session, and merging a session into
+    // itself would save it and then delete it. Refuse before the service reads
+    // anything, along with ids that are not a real date and time.
+    try {
+      sessionService.canonicalMergeIds(sourceSessionId, targetSessionId);
+    } catch (error) {
+      if (error?.name !== 'ValidationError') throw error;
+      return res.status(400).json({ error: error.message, code: error.code, field: error.field });
+    }
     // EntityNotFoundError → 404 is mapped by name in the error middleware.
-    const merged = await sessionService.mergeSessions(sourceSessionId, targetSessionId, household);
+    const outcome = await sessionService.mergeSessionsWithOutcome(sourceSessionId, targetSessionId, household);
+    const merged = outcome.session;
     fitnessSessionOperations?.notifySessionsChanged?.({
       operation: 'merged', sessionId: merged.sessionId?.toString() ?? targetSessionId,
       householdId: household,
@@ -963,14 +950,19 @@ export function createFitnessRouter(config) {
     logger.info?.('fitness.sessions.merged', {
       sourceSessionId,
       targetSessionId,
-      mergedId: merged.sessionId?.toString()
+      mergedId: merged.sessionId?.toString(),
+      sourceRetired: outcome.sourceRetired,
+      resumed: outcome.resumed
     });
     return res.json({
       merged: true,
       sessionId: merged.sessionId?.toString(),
       startTime: merged.startTime,
       endTime: merged.endTime,
-      durationMs: merged.durationMs
+      durationMs: merged.durationMs,
+      // false: the merged session is complete, but something is still in the
+      // source's media folder. Posting the same merge again retries the cleanup.
+      sourceRetired: outcome.sourceRetired
     });
   }));
 
@@ -1084,6 +1076,10 @@ export function createFitnessRouter(config) {
    * POST /api/fitness/save_session - Save session data
    * Respects session_write_whitelist in fitness config — if set, only matching
    * user-agent substrings are allowed to write. Empty or absent = allow all.
+   *
+   * 200 means the session is stored. `warnings` then names what could not be
+   * delivered afterwards. 400: the payload is not usable, including two IDs that
+   * disagree (SESSION_ID_MISMATCH). 503: the session was not stored.
    */
   router.post('/save_session', async (req, res) => {
     const { sessionData, household } = req.body;
@@ -1095,16 +1091,18 @@ export function createFitnessRouter(config) {
     try {
       const result = await fitnessSessionOperations.save({ sessionData, householdId: household, userAgent });
       if (result.kind === 'forbidden') return res.status(403).json({ error: 'Client not authorized to write sessions' });
-      const { session, filename } = result;
-
-      res.json({
+      return res.json({
         message: 'Session data saved successfully',
-        filename,
-        sessionData: serializeSession(session)
+        sessionId: result.sessionId,
+        filename: result.sessionId, // deprecated: read sessionId
+        ...(result.warnings.length > 0 ? { warnings: result.warnings } : {}),
+        sessionData: result.session
       });
     } catch (err) {
-      logger.error?.('fitness.sessions.save.error', { error: err?.message });
-      return res.status(400).json({ error: err.message || 'Failed to save session' });
+      logger.error?.('fitness.sessions.save.error', { error: err?.message, code: err?.code });
+      if (err?.name === 'ValidationError') return res.status(400).json({ error: err.message, code: err.code });
+      if (err?.name === 'EntityNotFoundError') return res.status(404).json({ error: 'Session not found' });
+      return res.status(503).json({ error: 'Session storage is unavailable', code: 'SESSION_STORAGE_UNAVAILABLE' });
     }
   });
 

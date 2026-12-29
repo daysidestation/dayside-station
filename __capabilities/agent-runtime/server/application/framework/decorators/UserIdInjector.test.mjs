@@ -71,6 +71,15 @@ describe('userIdInjector decorator', () => {
     );
   });
 
+  it('drops a userId the model supplied, with or without a context user', async () => {
+    const tool = makeTool();
+    await userIdInjector(tool, { userId: 'kc' }).execute({ date: '2026-05-06', userId: 'other' });
+    await userIdInjector(tool, { userId: null }).execute({ date: '2026-05-06', userId: 'other' });
+    expect(tool.execute.mock.calls.map(([args]) => args)).toEqual([
+      { date: '2026-05-06', userId: 'kc' }, { date: '2026-05-06' },
+    ]);
+  });
+
   it('preserves other tool fields (name, description)', () => {
     const tool = makeTool();
     const wrapped = userIdInjector(tool, { userId: 'kc' });

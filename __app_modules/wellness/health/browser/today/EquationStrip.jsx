@@ -4,6 +4,7 @@ import { Button } from '@mantine/core';
 import { budgetGeometry } from "./budgetGeometry.js";
 import { budgetStory } from "./budgetStory.js";
 import { dailyBalance } from '../dailyBalance.js';
+import { isExerciseKnown } from '../../portable/contracts/health/budgetAssessment.mjs';
 import { budgetPresentation } from './budgetPresentation.js';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 
@@ -142,7 +143,7 @@ function BudgetBar({ budget, story, baseline = null, date = null, today = null }
           {budget.stale ? <span className="health-equation__stale" title="Latest weigh-in is over a week old">stale wt</span> : null}
         </span>
       </div>
-      {story ? <RulerScale budget={budget} baseline={baseline} spoken={incomplete ? spoken : `${spoken}; ${presentation.balance}`} tone={presentation.tone} finished={story.finished} tentative={story.tentative} /> : (
+      {story ? <RulerScale budget={isExerciseKnown(budget) ? budget : { ...budget, maintenance: null }} baseline={baseline} spoken={incomplete ? spoken : `${spoken}; ${presentation.balance}`} tone={presentation.tone} finished={story.finished} tentative={story.tentative} /> : (
       <div className="health-budget__scale">
         <div className="health-budget__track" role="img"
           aria-label={`${netLabel} net kcal of ${n(goal)} goal${breakEven ? `, break even ${n(breakEven)}` : ''}, ${spoken}`}>
@@ -260,6 +261,9 @@ export function EquationStrip({ loading = false, budget, baseline = null, budget
   const pending = !budget && loading;
   const story = budget?.range && budget.zone ? budgetStory(budget, { date, today, baseline }) : null;
   const ranged = pending || Boolean(story);
+  const lines = story?.ladder.lines;
+  // The ceiling and expenditure both rest on the burn, so neither is stated without it.
+  const accounted = lines && !isExerciseKnown(budget) ? { ...lines, exercise: null, ceiling: null, even: null } : lines;
   const nutrition = budget && <NutritionLine macroCoverage={macroCoverage} macroGoals={goals?.macroGoals || budget.goals?.macroGoals || {}} />;
   return (
     // A zoned budget colours its own headline; the legacy "over" tint is only
@@ -276,7 +280,7 @@ export function EquationStrip({ loading = false, budget, baseline = null, budget
           {/* Keep the disclosure mounted, including while the next day's values load. */}
           {ranged ? (
             <div className="health-budget__footer">
-              <Accounting lines={story?.ladder.lines} />
+              <Accounting lines={accounted} />
               {nutrition}
             </div>
           ) : nutrition}

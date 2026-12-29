@@ -8,7 +8,9 @@
 //
 // This service answers "what else addresses this exact file, and what can those
 // ids do?", so the admin can offer the swap instead of leaving you to guess.
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, beforeEach, onTestFinished } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { FileAdapter } from '#adapters/content/media/files/FileAdapter.mjs';
@@ -116,5 +118,45 @@ describe('filesystem adapters expose path <-> id mapping', () => {
   test('FilesystemCanvasAdapter refuses a path outside its root', () => {
     const adapter = new FilesystemCanvasAdapter({ basePath: canvasPath });
     expect(adapter.localIdForFilePath(path.join(mediaPath, 'audio/test.mp3'))).toBeNull();
+  });
+});
+
+describe('both mappings stay inside the root (SD06.4)', () => {
+  const seen = (files) => ({ existsSync: (file) => files.includes(file), statSync: () => ({ isDirectory: () => false }), readdirSync: () => [] });
+
+  test('a canvas id that climbs to a sibling folder opens nothing', async () => {
+    const adapter = new FilesystemCanvasAdapter(
+      { basePath: '/media/img/art' }, { fs: seen(['/media/img/art-private/a.jpg', '/media/img/a.jpg', '/media/img/art/a.jpg']) },
+    );
+    for (const id of ['../art-private/a.jpg', '../a.jpg', 'x/../../a.jpg', 'canvas:../a.jpg', '..']) {
+      expect(adapter.resolveFilePath(id)).toBeNull();
+      expect(await adapter.getItem(id)).toBeNull();
+      expect(await adapter.resolveDisplayables(id)).toEqual([]);
+    }
+    expect(adapter.localIdForFilePath('/media/img/art-private/a.jpg')).toBeNull();
+    expect(adapter.resolveFilePath('a.jpg')).toBe('/media/img/art/a.jpg');
+    expect(await adapter.resolveSiblings('canvas:../a.jpg')).toBeNull();
+  });
+
+  test('FileAdapter refuses a sibling folder both ways', () => {
+    const adapter = new FileAdapter({ mediaBasePath: path.join(mediaPath, 'docs') });
+    expect(adapter.localIdForFilePath(path.join(mediaPath, 'docs-private/a.jpg'))).toBeNull();
+    expect(adapter.localIdForFilePath(path.join(mediaPath, 'audio/test.mp3'))).toBeNull();
+    expect(adapter.resolveFilePath('../audio/test.mp3')).toBeNull();
+  });
+
+  test('a name in two overlapping media folders maps back to the same file', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'overlap-'));
+    onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
+    for (const folder of ['audio', 'video']) {
+      fs.mkdirSync(path.join(root, folder));
+      fs.writeFileSync(path.join(root, folder, 'intro.mp3'), folder);
+    }
+    const adapter = new FileAdapter({ mediaBasePath: root });
+    for (const folder of ['audio', 'video']) {
+      const file = path.join(root, folder, 'intro.mp3');
+      expect(adapter.resolveFilePath(adapter.localIdForFilePath(file))).toBe(file);
+    }
+    expect(adapter.localIdForFilePath(path.join(root, 'audio/intro.mp3'))).toBe('intro.mp3');
   });
 });

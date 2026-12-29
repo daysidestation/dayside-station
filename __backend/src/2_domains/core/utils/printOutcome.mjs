@@ -23,22 +23,28 @@
  *   not dispatched -> NOT printed. Nothing went out.
  *
  * A bare `true` (the virtual adapter, older printer surfaces, test doubles)
- * is accepted as printed and confirmed — it asserts nothing about faults, so
+ * is accepted as printed and confirmed. It asserts nothing about faults, so
  * inventing one out of silence would repeat the original bug.
  *
+ * `printed` is a working assumption, and only `confirmed` is knowledge of
+ * paper. A caller that reports to a person or keeps a record should carry
+ * `dispatched` and `confirmed` as two facts. A caller must not send the job
+ * again because `confirmed` is false: no answer is the ordinary case, and a
+ * second send prints a second copy.
+ *
  * @param {boolean|{dispatched?: boolean, verified?: boolean, verification?: string, faults?: Array|null}} outcome
- * @returns {{ printed: boolean, confirmed: boolean, faulted: boolean }}
- *   `printed` is the yes/no callers should act on. `confirmed` is true only
- *   for `verified` (use it to distinguish "confirmed" from "probably, per
- *   dispatch" without re-deriving the tier). `faulted` is true only when the
- *   printer actively reported a fault.
+ * @returns {{ printed: boolean, dispatched: boolean, confirmed: boolean, faulted: boolean }}
+ *   `printed` is the yes/no callers should act on. `dispatched` is true when
+ *   the job left for the printer, whatever came back. `confirmed` is true only
+ *   for `verified`. `faulted` is true only when the printer actively reported
+ *   a fault.
  */
 export function readPrintOutcome(outcome) {
-  if (outcome === true) return { printed: true, confirmed: true, faulted: false };
+  if (outcome === true) return { printed: true, dispatched: true, confirmed: true, faulted: false };
   const dispatched = outcome?.dispatched === true;
   const verified = outcome?.verified === true;
   const faulted = outcome?.verification === 'faulted';
-  return { printed: verified || (dispatched && !faulted), confirmed: verified, faulted };
+  return { printed: verified || (dispatched && !faulted), dispatched: dispatched || verified, confirmed: verified, faulted };
 }
 
 export default readPrintOutcome;

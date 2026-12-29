@@ -19,13 +19,34 @@ import { ValidationError } from '#domains/core/errors/index.mjs';
 
 export const DEFAULT_WARNING_LADDER_MS = Object.freeze([300_000, 60_000, 20_000]);
 
-/** An unlimited grant — an admin session — is a grant with no ceiling. */
+/** An unlimited grant (an admin session) is a grant with no ceiling. */
 export const UNLIMITED = null;
+
+/**
+ * What a grant's time says. The grants port has four answers and a fifth
+ * that is a fault:
+ *
+ *   no grant at all (the port returned null)   → abstention: not this function's input
+ *   grantedMs: null                            → 'unlimited'
+ *   grantedMs: 0                               → 'limited', and already expired
+ *   grantedMs: a non-negative number           → 'limited'
+ *   a grant with grantedMs left out, or not a
+ *   number, or a grant that is not an object   → 'malformed'
+ *
+ * Leaving the time out is not a way to say unlimited: only an explicit null is.
+ * @returns {'unlimited'|'limited'|'malformed'}
+ */
+export function grantKind(grant) {
+  if (!grant || typeof grant !== 'object' || !Object.hasOwn(grant, 'grantedMs')) return 'malformed';
+  if (grant.grantedMs === UNLIMITED) return 'unlimited';
+  return Number.isFinite(grant.grantedMs) && grant.grantedMs >= 0 ? 'limited' : 'malformed';
+}
 
 /**
  * @param {Object} input
  * @param {number} input.playedMs
- * @param {number|null} input.grantedMs  null means unlimited.
+ * @param {number|null} input.grantedMs  null means unlimited. Required: a
+ *   missing value throws MALFORMED_GRANT, it is never read as unlimited.
  * @param {number[]} [input.warnedMs]    Thresholds already announced.
  * @param {number[]} [input.ladderMs]
  * @returns {{remainingMs: number|null, expired: boolean, dueWarningMs: number|null, unlimited: boolean}}
@@ -38,7 +59,12 @@ export function assessBudget({
       code: 'INVALID_PLAYED_MS', field: 'playedMs', value: playedMs,
     });
   }
-  if (grantedMs === UNLIMITED || grantedMs === undefined) {
+  if (grantedMs === undefined) {
+    throw new ValidationError('a grant must state grantedMs: a number, or null for unlimited', {
+      code: 'MALFORMED_GRANT', field: 'grantedMs',
+    });
+  }
+  if (grantedMs === UNLIMITED) {
     // Nothing to count down, nothing to warn about, nothing to expire.
     return { remainingMs: null, expired: false, dueWarningMs: null, unlimited: true };
   }

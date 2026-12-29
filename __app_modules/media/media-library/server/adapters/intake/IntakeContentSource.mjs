@@ -46,6 +46,7 @@ export class IntakeContentSource {
   }
 
   get source() { return 'intake'; }
+  get progressIdentity() { return 'intake'; }
   get prefixes() { return [{ prefix: 'intake' }]; }
   getCapabilities() { return ['playable']; }
 

@@ -29,7 +29,7 @@ import { readDirectoryAsync, readTextFromPathAsync, writeFileAtomic } from '#sys
 import path from 'path';
 import yaml from 'js-yaml';
 
-import { decodeStoredSeries, encodeStoredSeries } from "./seriesWire.mjs";
+import { encodeStoredSeries, readStoredSession } from "./seriesWire.mjs";
 import { planHeal, isKnownUserId } from "../../server/domain/services/SessionIdentityHealer.mjs";
 import { repairCumulativeSplits } from "../../server/domain/services/CumulativeSplitRepair.mjs";
 import { isCumulativeSeriesKey, getLastNonNull, computeHrStats } from "./fitnessSessionSummary.mjs";
@@ -271,7 +271,8 @@ export function cutoffDateString(now, sinceDays) {
  * @param {Date} [opts.now=new Date()] - reference "now" for `--since` filtering (test-injectable)
  * @returns {Promise<{
  *   candidates: Array<{date:string, sessionId:string, removed:string[], merges:Array}>,
- *   applied: Array<{date:string, sessionId:string, changed:boolean}>
+ *   applied: Array<{date:string, sessionId:string, changed:boolean}>,
+ *   unreadable: Array<{date:string, sessionId:string, quarantined:Array}>
  * }>}
  */
 export async function sweep({ baseDir, sinceDays, apply = false, now = new Date() } = {}) {
@@ -284,6 +285,7 @@ export async function sweep({ baseDir, sinceDays, apply = false, now = new Date(
   }
 
   const candidates = [];
+  const unreadable = [];
   for (const date of dateDirs) {
     const dir = path.join(root, date);
     let files;
@@ -313,7 +315,8 @@ export async function sweep({ baseDir, sinceDays, apply = false, now = new Date(
       }
       if (!obj || typeof obj !== 'object') continue;
 
-      const plan = planHeal(obj);
+      const plan = planHeal(readStoredSession(obj).session);
+      if (plan.quarantined.length) unreadable.push({ date, sessionId, quarantined: plan.quarantined });
       if (plan.needsHeal) {
         candidates.push({
           date,
@@ -334,7 +337,7 @@ export async function sweep({ baseDir, sinceDays, apply = false, now = new Date(
     }
   }
 
-  return { candidates, applied };
+  return { candidates, applied, unreadable };
 }
 
 // ---------------------------------------------------------------------------
@@ -496,6 +499,7 @@ export function parseReassignArg(value) {
  */
 export function addReassignmentsToPlan(plan, obj, reassign = []) {
   if (!reassign.length) return plan;
+  const quarantined = new Set((plan.quarantined || []).map((q) => q.occupantId));
   const listed = obj?.participants || {};
   const seriesIds = new Set(Object.keys(obj?.timeline?.series || {}).map((k) => k.split(':')[0]));
   const removed = new Set(plan.removedOccupants);
@@ -506,6 +510,9 @@ export function addReassignmentsToPlan(plan, obj, reassign = []) {
     }
     if (!isKnownUserId(to)) {
       throw new Error(`--reassign: "${to}" is not a household user id`);
+    }
+    for (const id of [from, to]) {
+      if (quarantined.has(id)) throw new Error(`--reassign: a stored series of "${id}" cannot be read`);
     }
     plan.merges = plan.merges.filter((m) => m.from !== from);
     plan.transfers = plan.transfers.filter((t) => t.from !== from);
@@ -540,7 +547,8 @@ export async function heal(date, sessionId, { apply = false, baseDir, reassign =
     throw new Error(`Cannot parse YAML at ${file}`);
   }
 
-  const plan = addReassignmentsToPlan(planHeal(obj), obj, reassign);
+  const stored = readStoredSession(obj);
+  const plan = addReassignmentsToPlan(planHeal(stored.session), obj, reassign);
   const reassigned = new Map((plan.reassigns || []).map(({ from, to }) => [from, to]));
 
   if (!plan.needsHeal || !apply) {
@@ -562,7 +570,7 @@ export async function heal(date, sessionId, { apply = false, baseDir, reassign =
   const intervalSeconds = Number.isFinite(obj.timeline?.interval_seconds)
     ? obj.timeline.interval_seconds
     : 5;
-  const decoded = decodeStoredSeries(obj.timeline?.series || {});
+  const decoded = stored.series;
 
   // Undo splits first, so the rings are back with their owner before any
   // ghost is folded.
@@ -611,7 +619,13 @@ export async function heal(date, sessionId, { apply = false, baseDir, reassign =
 
   const previousSummary = obj.summary || {};
   const summaryParticipants = {};
+  const quarantined = new Set(plan.quarantined.map((q) => q.occupantId));
   for (const id of Object.keys(participants)) {
+    if (quarantined.has(id)) {
+      // Nothing can be recomputed for them: what was stored stands.
+      if (previousSummary.participants?.[id]) summaryParticipants[id] = previousSummary.participants[id];
+      continue;
+    }
     summaryParticipants[id] = summarizeParticipant(
       decoded, id, intervalSeconds, previousSummary.participants?.[id] || {}
     );
@@ -624,7 +638,7 @@ export async function heal(date, sessionId, { apply = false, baseDir, reassign =
     entities,
     timeline: {
       ...obj.timeline,
-      series: encodeStoredSeries(decoded)
+      series: { ...encodeStoredSeries(decoded), ...stored.unreadableSeries }
     },
     summary
   };
@@ -660,6 +674,9 @@ export const spec = {
   Env: HEAL_SWEEP_NOW pins the reference "now" for --since.`,
 };
 
+const describeQuarantine = (quarantined) => quarantined
+  .map((q) => `${q.occupantId} set aside, cannot read ${q.series.join(', ')}`).join('; ');
+
 /**
  * @param {string[]} argv
  * @param {Object} ctx
@@ -683,7 +700,7 @@ export async function run(argv, ctx) {
     }
 
     const now = process.env.HEAL_SWEEP_NOW ? new Date(process.env.HEAL_SWEEP_NOW) : new Date();
-    const { candidates, applied } = await sweep({ baseDir, sinceDays, apply, now });
+    const { candidates, applied, unreadable } = await sweep({ baseDir, sinceDays, apply, now });
 
     console.log('=== Heal sweep ===');
     if (Number.isFinite(sinceDays)) console.log(`Window: last ${sinceDays}d (as of ${now.toISOString()})`);
@@ -697,6 +714,7 @@ export async function run(argv, ctx) {
     }
     console.log('');
     console.log(`${candidates.length} session(s) need healing`);
+    for (const u of unreadable) console.log(`  ! ${u.date} ${u.sessionId}: ${describeQuarantine(u.quarantined)}`);
 
     if (candidates.length && apply) {
       const changedCount = applied.filter((a) => a.changed).length;
@@ -705,7 +723,7 @@ export async function run(argv, ctx) {
       console.log('DRY RUN — no changes written. Pass --apply to heal these sessions.');
     }
 
-    return { candidates, applied };
+    return { candidates, applied, unreadable };
   }
 
   if (positional.length !== 2) {
@@ -743,6 +761,7 @@ export async function run(argv, ctx) {
   console.log(`Split repairs (${splits.length}):`);
   for (const r of splits) console.log(`  - ${r.metric}: ${r.amount} from ${r.from} back to ${r.to} at tick ${r.tick}`);
   for (const u of plan.unpairedDrops || []) console.log(`  ! unpaired drop ${u.key} at tick ${u.tick} (-${u.drop}) — left as is`);
+  if (plan.quarantined.length) console.log(`  ! ${describeQuarantine(plan.quarantined)}`);
 
   if (!plan.needsHeal) {
     console.log('Nothing to heal — file left untouched.');

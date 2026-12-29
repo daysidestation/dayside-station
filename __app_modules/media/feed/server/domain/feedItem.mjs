@@ -43,13 +43,42 @@ function normalizeImage(item) {
   };
 }
 
+/**
+ * What an item may carry besides the fields every item has. Anything else a
+ * source sends stops here: a new field is added to this list on purpose.
+ */
+const OPTIONAL_FIELDS = [
+  // Text: an article's own, and what a card or a headline shows.
+  'content', 'html', 'body', 'description', 'desc', 'subtitle', 'excerpt',
+  // Where it came from.
+  'sourceType', 'sourceId', 'sourceLabel', 'sourceRefs', 'sourceLinks', 'feedId', 'feedTitle', 'feedUrl', 'iconUrl',
+  // Pictures.
+  'imageUrl', 'imageWidth', 'imageHeight', 'imageAlt', 'thumbnail',
+  // Playing it.
+  'contentId', 'type', 'mediaType', 'format', 'duration', 'terms',
+  // Ranking and details of one source.
+  'priority', 'expiresAt', 'stale', 'meta',
+];
+
+function optionalFields(item) {
+  return Object.fromEntries(OPTIONAL_FIELDS.filter(name => item[name] !== undefined).map(name => [name, item[name]]));
+}
+
+/** The ID a player can open, or null. A `playable` mark alone names nothing to play. */
+function playableId(item, sourceType) {
+  if (item.contentId) return item.contentId;
+  if (!item.meta?.playable) return null;
+  const id = String(item.id || '');
+  return item.meta.youtubeId || item.meta.videoId || (id.startsWith(`${sourceType}:`) && id.length > sourceType.length + 1 ? id : null);
+}
+
 export function normalizeFeedItem(item = {}, { origin = 'scroll', state = null, nowMs } = {}) {
   if (!Number.isFinite(nowMs)) throw new Error('nowMs is required to normalize a feed item');
   const nowIso = new Date(nowMs).toISOString();
   const url = canonicalizeFeedUrl(
     item.url || item.link || item.canonical?.[0]?.href || item.alternate?.[0]?.href,
   );
-  const sourceType = item.sourceType || item.source || (origin === 'reader' ? 'freshrss' : (String(item.id || '').split(':')[0] || 'feed'));
+  const sourceType = item.sourceType || item.source || (origin === 'reader' ? 'feed' : (String(item.id || '').split(':')[0] || 'feed'));
   const normalizedState = state || item.state || {
     isRead: !!item.isRead,
     isSaved: false,
@@ -61,7 +90,7 @@ export function normalizeFeedItem(item = {}, { origin = 'scroll', state = null, 
   };
 
   return {
-    ...item,
+    ...optionalFields(item),
     id: String(item.id || `${sourceType}:${url || item.title || nowMs}`),
     stateKey: item.stateKey || feedStateKey({ ...item, url, sourceType }),
     title: item.title || 'Untitled',
@@ -90,8 +119,7 @@ export function normalizeFeedItem(item = {}, { origin = 'scroll', state = null, 
       archive: true,
       openOriginal: !!url,
       readerView: !!url,
-      play: !!(item.contentId || item.meta?.playable),
-      ...(item.capabilities || {}),
+      play: !!playableId(item, sourceType),
     },
     // Transitional aliases used by existing Feed components.
     link: item.link || url,

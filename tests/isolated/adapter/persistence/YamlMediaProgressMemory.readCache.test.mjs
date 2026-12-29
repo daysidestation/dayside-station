@@ -1,10 +1,11 @@
 // tests/isolated/adapter/persistence/YamlMediaProgressMemory.readCache.test.mjs
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Mock FileIO so we can count parses (loadYamlSafe) and control mtime (getStats).
+// Mock FileIO so we can count parses (loadYaml) and control mtime (getStats).
 vi.mock('#system/utils/FileIO.mjs', () => ({
-  loadYamlSafe: vi.fn(() => ({ 'plex:1': { percent: 50, playhead: 10 } })),
+  loadYaml: vi.fn(() => ({ 'plex:1': { percent: 50, playhead: 10 } })),
   saveYaml: vi.fn(),
+  copyFileOnce: vi.fn(),
   saveYamlToPathAtomic: vi.fn(),
   deleteYaml: vi.fn(),
   listYamlFiles: vi.fn(() => []),
@@ -27,7 +28,7 @@ describe('YamlMediaProgressMemory read cache', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     FileIO.getStats.mockReturnValue({ mtimeMs: 100 });
-    FileIO.loadYamlSafe.mockReturnValue({ 'plex:1': { percent: 50, playhead: 10 } });
+    FileIO.loadYaml.mockReturnValue({ 'plex:1': { percent: 50, playhead: 10 } });
   });
 
   it('parses the file once across repeated reads when mtime is unchanged', async () => {
@@ -35,7 +36,7 @@ describe('YamlMediaProgressMemory read cache', () => {
     await memory.findProgress('plex:1', 'plex');
     await memory.findProgress('plex:1', 'plex');
     await memory.listProgress('plex');
-    expect(FileIO.loadYamlSafe).toHaveBeenCalledTimes(1);
+    expect(FileIO.loadYaml).toHaveBeenCalledTimes(1);
   });
 
   it('re-parses when the file mtime changes', async () => {
@@ -43,7 +44,7 @@ describe('YamlMediaProgressMemory read cache', () => {
     await memory.findProgress('plex:1', 'plex'); // parse 1
     FileIO.getStats.mockReturnValue({ mtimeMs: 200 });
     await memory.findProgress('plex:1', 'plex'); // parse 2
-    expect(FileIO.loadYamlSafe).toHaveBeenCalledTimes(2);
+    expect(FileIO.loadYaml).toHaveBeenCalledTimes(2);
   });
 
   it('invalidates the cache on write so a writer never reads stale data', async () => {
@@ -54,13 +55,13 @@ describe('YamlMediaProgressMemory read cache', () => {
       'plex'
     ); // invalidates
     await memory.findProgress('plex:1', 'plex'); // parse 2
-    expect(FileIO.loadYamlSafe).toHaveBeenCalledTimes(2);
+    expect(FileIO.loadYaml).toHaveBeenCalledTimes(2);
   });
 
   it('caches per storage path independently', async () => {
     const memory = makeMemory();
     await memory.findProgress('plex:1', 'plex');
     await memory.findProgress('plex:1', 'scripture');
-    expect(FileIO.loadYamlSafe).toHaveBeenCalledTimes(2);
+    expect(FileIO.loadYaml).toHaveBeenCalledTimes(2);
   });
 });

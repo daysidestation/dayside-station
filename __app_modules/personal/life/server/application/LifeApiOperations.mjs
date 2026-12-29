@@ -76,14 +76,16 @@ export class LifeApiOperations {
         Math.max(start.valueOf(), Date.parse(waypoint.arrivalAt))
       ) / 1000),
     }));
-    const previousWaypoints = await this.readSavedWaypoints?.(username, date, result.sourceKey) ?? [];
+    const previousWaypoints = await this.readSavedWaypoints?.(username, date, {
+      sourceKey: result.sourceKey, timezone, waypoints: result.waypoints,
+    }) ?? [];
     const waypoints = [...liveWaypoints, ...previousWaypoints]
       .sort((a, b) => a.arrivalAt.localeCompare(b.arrivalAt));
     return { kind: 'found', value: { waypoints, routes: result.routes, timezone } };
   }
 
   range(username, start, end) {
-    if (!start || !end || !validDate(start) || !validDate(end)) return { kind: 'invalid_range' };
+    if (!start || !end || !validDate(start) || !validDate(end) || start > end) return { kind: 'invalid_range' };
     return this.aggregator.aggregateRange(username, start, end).then((value) => ({ kind: 'found', value }));
   }
   scope(username, scope, at) {

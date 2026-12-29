@@ -14,9 +14,9 @@ const STEPS = IDS.map((id, i) => ({ id, done: i < 2, how: `how to do ${id}` }));
 const PLAN = {
   status: { appliedAt: '2026-11-20T10:00:00Z' },
   plan: { users: [
-    { userId: 'kid-one', entries: 12, transactions: 10, markers: 2, alreadyMigrated: 10, legacy: { gold: 3, silver: 40 }, journal: { gold: 3, silver: 40 }, differences: [] },
-    { userId: 'kid-two', entries: 5, transactions: 5, markers: 0, alreadyMigrated: 2, legacy: { gold: 1, silver: 9 }, journal: { gold: 1, silver: 4 }, differences: [{ currency: 'silver', legacy: 9, journal: 4 }] },
-  ] },
+    { userId: 'kid-one', entries: 12, transactions: 10, markers: 2, alreadyMigrated: 10, legacy: { gold: 3, silver: 40 }, journal: { gold: 3, silver: 40 }, differences: [], duplicateIds: [], parity: { ok: true, missing: [], changed: [], outOfOrder: [], later: 0 } },
+    { userId: 'kid-two', entries: 5, transactions: 5, markers: 0, alreadyMigrated: 2, legacy: { gold: 1, silver: 9 }, journal: { gold: 1, silver: 4 }, differences: [{ currency: 'silver', legacy: 9, journal: 4 }], duplicateIds: [], parity: { ok: false, missing: ['p1', 'p2'], changed: [], outOfOrder: [], later: 0 } },
+  ], flagged: [{ key: 'p9', reason: 'malformed' }], ready: false },
 };
 
 beforeEach(() => {
@@ -51,6 +51,10 @@ describe('EconomyRollout', () => {
     expect(two.querySelectorAll('[data-differs="true"]')).toHaveLength(2);
     expect(plan.querySelector('[data-user="kid-one"]')).toHaveTextContent('none');
     expect(within(plan).getByText('Kid Two')).toBeInTheDocument();
+    // L18.1: the records column, not the totals, shows a missing marker.
+    expect(two.querySelector('[data-records="differ"]')).toHaveTextContent('2 not in the journal: p1, p2');
+    expect(plan.querySelector('[data-user="kid-one"] [data-records="match"]')).toHaveTextContent('match');
+    expect(screen.getByLabelText('Flagged markers')).toHaveTextContent('p9 cannot be read');
   });
 
   it('applies the migration after a confirm, then refreshes', async () => {

@@ -43,6 +43,13 @@ export class ReconciliationProcessor {
       this.#healthStore.loadReconciliationData(userId),
     ]);
 
+    const unavailable = (observations || []).filter((row) => row.unavailable).map(({ source }) => source);
+    if (unavailable.length) {
+      // Missing exercise would be stored as food nobody logged. The last result stays.
+      this.#logger.warn?.('reconciliation.process.source_unavailable', { userId, sources: unavailable });
+      return [];
+    }
+
     const weightDates = Object.keys(weightData).sort();
     if (weightDates.length < 2) {
       this.#logger.warn?.('reconciliation.process.insufficient_weight_data', { userId, dates: weightDates.length });

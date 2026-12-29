@@ -131,6 +131,7 @@ export class YouTubeContentSource {
   }
 
   get source() { return 'youtube'; }
+  get progressIdentity() { return 'youtube'; }
   get prefixes() { return [{ prefix: 'youtube' }]; }
   getCapabilities(item) { return item?.itemType === 'container' ? ['listable', 'queueable'] : ['playable']; }
 

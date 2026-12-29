@@ -278,11 +278,11 @@ export function createFitnessReceiptRenderer(config) {
     for (let row = 0; row < chartRows; row++) {
       const ry = chartStartY + row * theme.chart.rowHeight;
 
-      // Time label every N minutes
+      // Time label every N minutes; only the start when ticks have no known length
       const tickAtRow = row * ticksPerRow;
-      const secondsAtRow = tickAtRow * intervalSeconds;
+      const secondsAtRow = tickAtRow * (intervalSeconds ?? 0);
       const minutesAtRow = secondsAtRow / 60;
-      if (row === 0 || (minutesAtRow % theme.chart.timeLabelIntervalMinutes < (ticksPerRow * intervalSeconds / 60))) {
+      if (row === 0 || (intervalSeconds != null && minutesAtRow % theme.chart.timeLabelIntervalMinutes < (ticksPerRow * intervalSeconds / 60))) {
         const mins = Math.floor(minutesAtRow);
         if (mins % theme.chart.timeLabelIntervalMinutes === 0 || row === 0) {
           ctx.font = theme.fonts.chartTime;
@@ -401,7 +401,7 @@ export function createFitnessReceiptRenderer(config) {
         ctx.fillText(v, numColRight - ctx.measureText(v).width, ly);
         ctx.fillText('\u2661', heartX, ly);
       }
-      const cpmStr = `\u26C0${p.ringsPerMinute}/min`;
+      const cpmStr = `\u26C0${p.ringsPerMinute ?? '--'}/min`;
       ctx.fillText(cpmStr, rightColRight - ctx.measureText(cpmStr).width, ly);
       ly += lineH;
 

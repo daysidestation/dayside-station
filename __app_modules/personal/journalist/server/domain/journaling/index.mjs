@@ -3,6 +3,6 @@
  */
 
 // Entities
-export { JournalEntry } from "./entities/JournalEntry.mjs";
+export { JournalDocument } from "./entities/JournalDocument.mjs";
 
 // Services

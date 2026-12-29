@@ -101,6 +101,22 @@ test('root/backend alias scopes and staged manifest bytes cannot hide private ed
   green(f.run(true));
 });
 
+test('IF13.1: a generated route that follows a moved entry is a private edge until the owner policy names it', (t) => {
+  const f = fixture(t);
+  const loaders = 'frontend/src/composition/generated/loaders.mjs';
+  const load = (name) => f.put(loaders, `export const load = () => import('../../../../__app_modules/learning/piano/browser/${name}.mjs');`);
+  f.put('__app_modules/learning/piano/browser/kiosk.mjs', 'export default 1;');
+  f.put('__app_modules/learning/piano/browser/station.mjs', 'export default 1;');
+  load('kiosk');
+  f.stage();
+  green(f.run());
+  load('station');
+  const moved = f.run();
+  assert.equal(moved.status, 1, moved.stdout + moved.stderr);
+  assert.match(moved.stderr, /1 private owner edge/);
+  assert.ok(moved.stderr.includes('__app_modules/learning/piano/browser/station.mjs'));
+});
+
 test('cross-owner capability privacy is enforced; generic screen host cannot consume installed products', (t) => {
   const f = fixture(t);
   f.put('__capabilities/playback/browser/Private.js', 'export const value = 1;');

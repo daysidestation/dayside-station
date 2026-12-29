@@ -67,6 +67,7 @@ A guest sends `request` with an ID, its session, an operation name, a resource, 
 4. The operation is registered. Names look like `albums.view`. There is no field for a URL, path or method.
 5. Household policy allows this session, operation, resource and input now.
 6. After it runs, the session still exists. The answer is then cut to the permitted fields and signed.
+7. After signing, the session is checked once more, right before sending. A repeated answer and the answer to `subscribe` get the same check. If the guest's connection or the station's has been lost, nothing is sent, and the guest can repeat the request.
 
 Answers are remembered for a minute past the deadline, in memory. An operation that must survive a station restart without repeating uses the request ID as its own idempotency key.
 
@@ -89,7 +90,7 @@ A stream ends with a signed `close`, or when either connection is lost.
 
 ## Revocation
 
-The station ends a session by itself. Its streams close, later requests get `session_invalid`, and an answer in progress is not delivered. While the relay is unreachable, a timer in the station ends sessions whose lease has passed, and tells the app to stop any direct media. Reconnecting never brings a session back.
+The station ends a session by itself. Its streams close, later requests get `session_invalid`, and an answer in progress is not delivered, even one that is already being signed: the guest gets `session_invalid` instead. The guest page then clears the album it had started to show. Data already delivered cannot be recalled. While the relay is unreachable, a timer in the station ends sessions whose lease has passed, and tells the app to stop any direct media. Reconnecting never brings a session back.
 
 Sessions live in the station. The relay holds no copy to fall out of date.
 

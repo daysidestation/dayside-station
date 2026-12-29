@@ -9,6 +9,7 @@ import { roomRouter } from './api/rooms.mjs';
 import { LessonRepository } from './adapters/LessonRepository.mjs';
 import { createLessonService, canPublish } from './application/PublishLesson.mjs';
 import { createArtwork } from './adapters/Artwork.mjs';
+import { createAssetVisibility } from './application/AssetVisibility.mjs';
 import { createArtworkService } from './application/Artwork.mjs';
 import { preparationRouter, imageRouter, lessonRouter } from './api/lessons.mjs';
 
@@ -25,27 +26,15 @@ export function createLearning({
 }) {
   const grants = createArtwork(join(rootDir, '.asset-owners'));
   const grantId = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
-  const privateAssets = createArtwork(join(rootDir, '.private-assets'));
-  const released = createArtwork(join(rootDir, '.released-assets'));
-  function protectedFiles(directory) {
-    const files = createArtwork(join(rootDir, directory));
-    return {
-      ...files,
-      async store(bytes) {
-        const id = await files.store(bytes);
-        await privateAssets.mark(id);
-        return id;
-      },
-    };
-  }
+  const assets = createAssetVisibility({
+    released: createArtwork(join(rootDir, '.released-assets')),
+    legacyPublic: createArtwork(join(rootDir, '.legacy-public-assets')),
+    privateAssets: createArtwork(join(rootDir, '.private-assets')),
+  });
+  const protectedFiles = (directory) =>
+    createArtwork(join(rootDir, directory), { beforeStore: assets.reserve });
   const lessons = createLessonService({
-    release: async (publication) => {
-      for (const b of publication.beats)
-        for (const src of [b.narration, b.with?.src]) {
-          const id = /^\/api\/v1\/learning\/images\/(?:voice\/)?([a-f0-9]{40})$/.exec(src)?.[1];
-          if (id) await released.mark(id);
-        }
-    },
+    release: assets.release,
     people,
     owns: async (...parts) => !!(await grants.load(grantId(...parts))),
     grant: (...parts) => grants.mark(grantId(...parts)),
@@ -81,15 +70,15 @@ export function createLearning({
     rootDir,
     assignedRooms,
     preparation: preparationRouter({ lessons, actorFor, artwork, cards, log }),
-    images: imageRouter(artwork, cards, async (req, id, use) => {
-      if (!/^[a-f0-9]{40}$/.test(id)) return false;
-      const actor = actorFor(req);
-      if ((await released.load(id)) || !(await privateAssets.load(id))) return 'public';
-      if (canPublish(actor)) return 'private';
-      if (!actor?.id || actor.foreign || !req.query.draft) return false;
-      const src = '/api/v1/learning/images/' + (use === 'voice' ? 'voice/' : '') + id;
-      return (await lessons.workflow.canReadAsset(req.query.draft, actor, use, src)) ? 'private' : null;
-    }),
+    images: imageRouter(artwork, cards, (req, id, use) =>
+      assets.visibility({
+        id,
+        use,
+        draft: req.query.draft,
+        actor: actorFor(req),
+        canReadDraftAsset: lessons.workflow.canReadAsset,
+      }),
+    ),
     router: lessonRouter({ cards, artwork, lessons, actorFor, canPublish, log }),
   };
 }

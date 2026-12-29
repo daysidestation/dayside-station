@@ -45,8 +45,9 @@ fitness UI. Capture pauses while the tab is hidden and serializes uploads (one i
 a time) so a slow network can't pile up requests.
 
 Each upload is recorded against the session as a capture record carrying its role, index,
-timestamp, and filename. The raw image files land under the session's screenshots folder in
-the media tree; the capture records live in the session's persisted document.
+timestamp, and filename. The raw image files land under the household's folder for
+the session in the media tree, with the capture records beside them in `snapshots.yml`
+([Session media](fitness-system-architecture.md#session-media)).
 
 **A frame is never overwritten by a later one.** The frame index is a per-role counter that
 resets only when the session itself changes — pausing and resuming capture mid-session
@@ -124,6 +125,26 @@ rendered, no frames are touched, and the session's recap status is left untouche
 later attempt retries cleanly. The settle window is a single shared constant used by both
 the consolidation logic and the recap, so the two can never drift apart.
 
+The merge enforces the window itself. `SessionService.mergeSessions` applies the same
+settle test as the recap (`evaluateRecapReadiness`) to both sessions and refuses with
+`MERGE_WINDOW_ELAPSED` when either one ended longer ago than the window, and with
+`SESSION_FINALIZED` when either one was finalized. So a session the recap is allowed to
+render, and whose frames it may clear, is never a session the merge will accept. The one
+exception is a merge that was admitted inside the window and then stopped part way: it is
+finished whenever the same merge is posted again. The merge copies the source's frames
+into the target's folder and checks them there before it removes the source's. See
+[Session merge](./fitness-system-architecture.md#session-merge).
+
+Finalized is a stored fact, not a guess from the end time: `POST …/sessions/:id/end` sets
+it, and no later save clears it. A session shown in history as part of a longer block is
+still recapped alone, because that grouping is for display and merges nothing.
+
+Until a session is rendered, its frames are kept by every save, and a merge copies and
+checks them before it removes the source's. After a successful render they are in the
+household's `_trash` for the retention period, and then gone. The recap's own `startMs` is
+the instant of its first frame in epoch milliseconds, not the start of the session
+(`session.start`, `startTime`).
+
 ### Render statuses & idempotency
 
 The recap status on the session moves through a small state machine:
@@ -190,15 +211,15 @@ a slow storage leak of roughly 300 MB per session. That is why the permanent cop
 and reserved for recaps that actually need it. If no trash root is configured there is nowhere
 safe to put the frames, so they are left in place rather than destroyed.
 
-Cleanup is a **soft delete**: the session's `screenshots/` dir is **moved into a sibling
-`_trash` root** (`media/apps/fitness/_trash/<date>/<id>/`), never hard-deleted inline. The MP4
+Cleanup is a **soft delete**: the session's `screenshots/` dir is **moved into the
+household's `_trash` root** (`media/fitness/households/<household>/_trash/<date>/<id>/`), never hard-deleted inline. The MP4
 is the durable artifact; the raw frames stay fully recoverable in `_trash`. The trash entry's
 mtime is stamped to the moment it was trashed, which drives retention.
 
 A separate **trash-retention sweep** is the only step that hard-deletes. It runs daily, walks
-the `_trash` root, and permanently removes entries that have sat there longer than the
-retention window (**7 days**), then prunes the emptied date dirs. It is bound to the `_trash`
-root and only ever deletes paths under it — it can never reach the live `sessions/` tree.
+every household's `_trash` root and the old shared one, and permanently removes entries that have sat there longer than the
+retention window (**7 days**), then prunes the emptied date dirs. It is bound to those
+roots and only ever deletes paths under them: it can never reach the live `sessions/` tree.
 
 The net lifecycle: **capture → confirmed recap → frames moved to `_trash` → (7 days later)
 hard-deleted.** Nothing outside `_trash` is ever hard-deleted, and everything is recoverable
@@ -240,11 +261,11 @@ start.
 
 ## Source map
 
-- Frontend capture: `frontend/src/modules/Fitness/player/`, `frontend/src/hooks/fitness/`
-- Render use cases & policy: `__backend/src/3_applications/fitness/usecases/`,
-  `__backend/src/3_applications/fitness/`
+- Frontend capture: `__app_modules/wellness/fitness/browser/player/`, `__app_modules/wellness/fitness/browser/hooks/fitness/`
+- Render use cases & policy: `__app_modules/wellness/fitness/server/application/usecases/`,
+  `__app_modules/wellness/fitness/server/application/`
 - Snapshot store & encoder: `__backend/src/1_adapters/persistence/yaml/`,
   `__backend/src/1_adapters/video/`
-- API & scheduler wiring: `__backend/src/4_api/v1/routers/fitness.mjs`,
+- API & scheduler wiring: `__app_modules/wellness/fitness/server/api/fitness.mjs`,
   `__backend/src/0_system/`
 - Operational procedures: `__docs/runbooks/fitness-session-timelapse.md`

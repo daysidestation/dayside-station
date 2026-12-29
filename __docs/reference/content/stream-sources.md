@@ -85,9 +85,9 @@ Where a share uses it, and the order of its fallbacks: [the media sites](../core
 
 | Piece | Location |
 |-------|----------|
-| Format/result/profile value objects | `__backend/src/2_domains/content/value-objects/Stream*.mjs` |
-| `IStreamResolver` port | `__backend/src/3_applications/content/ports/IStreamResolver.mjs` |
-| `StreamAdapter` + resolvers (vendor code) | `__backend/src/1_adapters/content/stream/` |
+| Format/result/profile value objects | `__capabilities/content-catalog/server/domain/value-objects/Stream*.mjs` |
+| `IStreamResolver` port | `__capabilities/playback/server/application/ports/IStreamResolver.mjs` |
+| `StreamAdapter` + resolvers (vendor code) | `__capabilities/playback/server/adapters/stream/` |
 | Stream proxy (CORS / header injection / m3u8 rewrite) | `__backend/src/4_api/v1/routers/proxy.mjs` (`GET /stream`) |
-| Frontend HLS + iframe renderers | `frontend/src/modules/Player/renderers/{VideoPlayer,WebViewRenderer}.jsx` |
+| Frontend HLS + iframe renderers | `__capabilities/playback/browser/player/renderers/{VideoPlayer,WebViewRenderer}.jsx` |
 | Site profiles (data, not code) | `data/system/config/streaming/*.yml` |

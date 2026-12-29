@@ -1162,10 +1162,13 @@ export class ContentQueryService extends IContentQueryPort {
     // Resolve the namespace once from the container (not per-item) to avoid N API calls.
     let progressNamespace = source || 'default';
     let usesFallback = false;
+    // The name progress is stored under: a renamed source keeps its first one.
+    let identity = source || 'plex';
     const lookupId = containerId || items[0]?.id;
     if (lookupId) {
       try {
         const resolution = this.#contentCatalog.resolveSource(source, lookupId);
+        identity = this.#contentCatalog.progressIdentity?.(resolution) || identity;
         progressNamespace = await this.#contentCatalog.progressNamespace(resolution, lookupId);
       } catch {
         usesFallback = true;
@@ -1187,16 +1190,16 @@ export class ContentQueryService extends IContentQueryPort {
     // source would send every item to the default completion rule, so a
     // Fitness longplay at 94% would read as watched while Plex is down.
     let namespaceById = null;
-    if (allProgress.length === 0 && (usesFallback || progressNamespace === source)) {
+    if (allProgress.length === 0 && (usesFallback || progressNamespace === identity)) {
       // Try loading across all namespaces owned by the source.
-      const sourcePrefix = `${source || 'plex'}/`;
+      const sourcePrefix = `${identity}/`;
       if (typeof this.#mediaProgressMemory.listAllProgress === 'function') {
         const entries = (await this.#mediaProgressMemory.listAllProgress())
           .filter((entry) => entry?.namespaceId?.startsWith(sourcePrefix) && entry.progress);
         allProgress = entries.map((entry) => entry.progress);
         namespaceById = new Map(entries.map((entry) => [entry.progress.contentId, entry.namespaceId]));
       } else if (typeof this.#mediaProgressMemory.listSourceProgress === 'function') {
-        allProgress = await this.#mediaProgressMemory.listSourceProgress(source || 'plex');
+        allProgress = await this.#mediaProgressMemory.listSourceProgress(identity);
       }
     }
 

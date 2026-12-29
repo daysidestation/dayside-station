@@ -1,14 +1,14 @@
 /**
  * IJournalDatastore Port
  *
- * Port interface for JournalEntry persistence.
+ * Port interface for JournalDocument persistence.
  * Implementations handle storage details (YAML, database, etc.)
  */
 
 export class IJournalDatastore {
   /**
    * Save a journal entry
-   * @param {JournalEntry} entry - Journal entry entity
+   * @param {JournalDocument} entry - Journal entry entity
    * @returns {Promise<void>}
    */
   async save(entry) {

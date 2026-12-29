@@ -86,7 +86,7 @@ screen cannot see is a gate it cannot stop at.
 
 ## 2. The gate layer — shared with fitness
 
-`frontend/src/lib/Player/gate/` is generic and school-ignorant. Fitness's
+`__capabilities/playback/browser/player-support/gate/` is generic and school-ignorant. Fitness's
 `GovernanceEngine` and school's `useCheckpointGate` are both *authorities*: they
 produce verdicts and never touch a media element. One arbiter composes N verdicts
 into one decision; one enforcer makes a real element obey it.
@@ -506,23 +506,23 @@ is still perfectly well authored.
 
 | Piece | File |
 |---|---|
-| Gate arbitration (shared) | `frontend/src/lib/Player/gate/pauseArbiter.js` |
-| Gate enforcement | `frontend/src/lib/Player/gate/mediaGate.js`, `useMediaGate.js` |
-| Cross-tree verdicts | `frontend/src/lib/Player/gate/GateVerdictContext.jsx` |
-| Gate ids | `frontend/src/lib/Player/gate/gateIds.js` |
-| Checkpoint authority (frontend) | `frontend/src/modules/School/lesson/useCheckpointGate.js` |
-| Screen state machine | `frontend/src/modules/School/lesson/useMediaLessonSession.js` |
-| Widget | `frontend/src/modules/School/lesson/MediaLessonScreen.jsx` |
-| Question card | `frontend/src/modules/School/lesson/CheckpointQuizOverlay.jsx` |
-| Lesson chrome | `frontend/src/modules/School/lesson/surround/` |
-| Checkpoint arithmetic (authority) | `__backend/src/2_domains/school/mediaCheckpoints.mjs` |
-| Authoring validation | `__backend/src/2_domains/school/curriculum/unitValidation.mjs` |
-| The `checkpoint_cleared` annotation | `__backend/src/2_domains/school/sessions/sessionEvents.mjs` |
-| Dispatch / grade / complete / read | `__backend/src/3_applications/school/usecases/{DispatchMedia,RecordCheckpointAnswer,RecordMediaCompletion,ReadLessonSnapshot}.mjs` |
-| HTTP door | `__backend/src/4_api/v1/routers/mediaLesson.mjs` |
+| Gate arbitration (shared) | `__capabilities/playback/browser/player-support/gate/pauseArbiter.js` |
+| Gate enforcement | `__capabilities/playback/browser/player-support/gate/mediaGate.js`, `useMediaGate.js` |
+| Cross-tree verdicts | `__capabilities/playback/browser/player-support/gate/GateVerdictContext.jsx` |
+| Gate ids | `__capabilities/playback/browser/player-support/gate/gateIds.js` |
+| Checkpoint authority (frontend) | `__app_modules/learning/school/browser/lesson/useCheckpointGate.js` |
+| Screen state machine | `__app_modules/learning/school/browser/lesson/useMediaLessonSession.js` |
+| Widget | `__app_modules/learning/school/browser/lesson/MediaLessonScreen.jsx` |
+| Question card | `__app_modules/learning/school/browser/lesson/CheckpointQuizOverlay.jsx` |
+| Lesson chrome | `__app_modules/learning/school/browser/lesson/surround/` |
+| Checkpoint arithmetic (authority) | `__app_modules/learning/school/server/domain/mediaCheckpoints.mjs` |
+| Authoring validation | `__app_modules/learning/school/server/domain/curriculum/unitValidation.mjs` |
+| The `checkpoint_cleared` annotation | `__app_modules/learning/school/server/domain/sessions/sessionEvents.mjs` |
+| Dispatch / grade / complete / read | `__app_modules/learning/school/server/application/usecases/{DispatchMedia,RecordCheckpointAnswer,RecordMediaCompletion,ReadLessonSnapshot}.mjs` |
+| HTTP door | `__app_modules/learning/school/server/api/mediaLesson.mjs` |
 | Playback target | `__backend/src/1_adapters/hardware/playback/ScreenPlaybackAdapter.mjs` |
-| Composition | `__backend/src/5_composition/modules/schoolLifecycle.mjs`, `__backend/src/app.mjs` (search `Gated media lessons`) |
-| Widget registration | `frontend/src/screen-framework/widgets/builtins.js` → `school-lesson` |
+| Composition | `__app_modules/learning/school/server/composition/schoolLifecycle.mjs`, `__backend/src/app.mjs` (search `Gated media lessons`) |
+| Widget registration | `frontend/src/composition/screens/widgets/builtins.js` → `school-lesson` |
 
 ---
 

@@ -530,6 +530,33 @@ describe('PianoKioskSurface', () => {
     }));
   });
 
+  it.each([
+    ['files:video/course', 'plex:9001'], ['plex:675689', 'files:video/course/1.mp4'],
+    ['files:video/course', 'files:video/course/1.mp4'], ['files:675689', 'plex:9001'], ['675689', 'plex:9001'],
+  ])('refuses a course lesson whose ids are not both Plex: %s with %s (J17-B)', (courseId, lessonId) => {
+    const s = new PianoKioskSurface();
+    expect(s.validateAction({ kind: 'course-lesson', learnerId: 'learner4', courseId, lessonId })).toHaveLength(1);
+  });
+
+  it('refuses a course lesson for nobody', () => {
+    const s = new PianoKioskSurface();
+    expect(s.validateAction({ kind: 'course-lesson', courseId: 'plex:675689', lessonId: 'plex:9001', learnerId: ' ' })).toHaveLength(1);
+  });
+
+  it('a disconnected kiosk: no way to reach it is not dispatched, for a course lesson too (J17-B)', async () => {
+    const action = { kind: 'course-lesson', learnerId: 'learner4', courseId: 'plex:675689', lessonId: 'plex:9001' };
+    for (const pianoLauncher of [null, { launchPianoCourseLesson: () => { throw new Error('bus down'); } }]) {
+      const s = new PianoKioskSurface({ pianoLauncher, kioskDeviceParam: 'piano-tablet-1', logger: silentLogger });
+      await expect(s.dispatch({ action, learnerId: 'learner4' })).resolves.toEqual({ dispatched: false });
+    }
+  });
+
+  it('answers that it sent the launch, and nothing about it opening or being finished', async () => {
+    const s = new PianoKioskSurface({ pianoLauncher: { launchPianoCourseLesson: () => {} }, kioskDeviceParam: 'piano-tablet-1', logger: silentLogger });
+    const action = { kind: 'course-lesson', learnerId: 'learner4', courseId: 'plex:675689', lessonId: 'plex:9001' };
+    expect(await s.dispatch({ action, learnerId: 'learner4' })).toEqual({ dispatched: true });
+  });
+
   it('no eventBus -> dispatched:false, never throws', async () => {
     const s = new PianoKioskSurface({ kioskDeviceParam: 'piano-tablet-1', logger: silentLogger });
     await expect(s.dispatch({ action: { contentId: 'hymn:12' }, learnerId: 'kid1' }))

@@ -24,9 +24,9 @@ node scripts/access/rehearse-installed.mjs --capture-only "$work/capture.json"
 npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
 ```
 
-The harness saves the last of four captures. It checks disabled, starter and reviewed NFC startup, then starts once more with [every optional feature set up](../../scripts/access/preflight/configured.mjs) in the synthetic household, because many routes exist only when a feature is configured. It removes the installation afterward. When you add a feature that needs a setting before its routes appear, set it up in that file too. A capture takes about two minutes.
+The harness starts the server four times: contracts disabled, starter, reviewed NFC, and once more with [every optional feature set up](../../scripts/access/preflight/configured.mjs) in the synthetic household, because many routes exist only when a feature is configured. It then adds the few routers that only a one-household server mounts, which it assembles without starting a server. The saved capture is this union, so a row alone does not prove that your kind of installation has the operation. `assemblies` names the servers that mounted each one: `disabled`, `starter`, `reviewed`, `configured` or `single`. The harness removes the installation afterward. When you add a feature that needs a setting before its routes appear, set it up in that file too. A capture takes about two minutes.
 
-Inspect the inventory's `rows`, `issues`, `coverage` and `ownerIndex`. Each row identifies a surface, channel, literal operation, variant, action, source and owner. Use the registered owner root rather than deriving directory names from route labels. Review duplicate, opaque, unmounted and unmapped observations.
+Inspect the inventory's `rows`, `issues`, `coverage`, `ownerIndex` and `counts`. `counts.distinct` gives separate totals for operations, variants, owners and mounts, and for operations only a one-household server has. Each row identifies a surface, channel, literal operation, variant, action, source and owner. Use the registered owner root rather than deriving directory names from route labels. Review duplicate, opaque, unmounted and unmapped observations.
 
 ## 2. Scaffold the owner
 
@@ -184,7 +184,7 @@ npm run api:contracts:ci -- --inventory "$work/inventory.json"
 
 Run the checks one at a time. CI writes `/tmp/api-contract-coverage.json`. Local drift warnings name the owner, operation, source and remedy. Inspect them even on exit 0. The source audit compares registrations with HEAD. Repeat the capture and comparison from a clean revision after committing reviewed changes.
 
-CI blocks new omissions in either direction, undeclared variants, invalid bindings or examples, unresolved proposals, unreviewed changes and failed tests. Compilation failures can prevent tests from running. Count `missing-example` warnings separately. They are advisory. For a body selector, the request example must match that selector. Use invented values. Sensitive examples are redacted drafts and may need editing before use.
+CI blocks new omissions in either direction, undeclared variants, invalid bindings or examples, unresolved proposals, unreviewed changes and failed tests. Compilation failures can prevent tests from running. Count `missing-example` warnings separately. They are advisory. For a body selector, the request example must match that selector. Use invented values. Sensitive examples are redacted drafts and may need editing before use. A name with `session` in it counts as a sign-in and is redacted. When the session is a record, such as a workout, set `x-session-is-data: true` beside the example's `value`. Tokens, passwords and proofs stay redacted.
 
 Review the owner results, `permissionDeltas`, `roleDeltas`, `pureReadChanges` and `retiredGaps`. Check who gains or loses each operation, including through inheritance or a separate grant. Only after reviewing the actual changes, update the metadata snapshot and inspect its diff. The snapshot grants no access.
 

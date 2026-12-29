@@ -360,6 +360,15 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   await activeWeb({op:'remove',uid:activeUid,revision:activeMapped.revision}).expect(401);
   sessionActive = true;
   expect(h.disk).toEqual(activeDisk);
+  // Map and remove also need read, so a writer whose read is denied changes nothing.
+  const withRead = activeRuntime.policies.read('home');
+  activeRuntime.policies.activate('home', withRead.revision, { ...withRead, grants: [...withRead.grants, { id:'web-read-deny',
+    action:'nfc.household.read', effect:'deny', scope:'household', grantee:{kind:'person',id:browser.personId} }] });
+  for (const command of [{op:'read',uid:activeUid}, {op:'map',uid:activeUid,revision:activeMapped.revision,contentId:'plex:222'},
+    {op:'remove',uid:activeUid,revision:activeMapped.revision}]) await activeWeb(command).expect(403);
+  const denied = activeRuntime.policies.read('home');
+  activeRuntime.policies.activate('home', denied.revision, { ...denied, grants: withRead.grants });
+  expect((await activeWeb({op:'read',uid:activeUid}).expect(200)).body.admin.revision).toBe(activeMapped.revision);
   expect((await activeWeb({op:'remove',uid:activeUid,revision:activeMapped.revision}).expect(200)).body.admin.state).toBe('unmapped');
   const read = compiled.permissions.find(p => p.id === 'nfc.tags.read');
   expect(read).toMatchObject({ serviceId:'nfc', resourceType:'device', scope:'household',

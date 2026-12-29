@@ -82,6 +82,9 @@ function inventory() {
 
 // Use a fixed allowlist, never test paths supplied by the matrix. The child
 // runs no coverage test, and a failing producer aborts this gate.
+// They take about 45 s on an idle laptop and twice that on a busy one. The
+// limit only ends a hung run, so it stays far above both.
+const PRODUCERS_MS = 300_000;
 function runProducers() {
   const files = ['agenda','browser','external','fitness','interrupt','learning',
     'phone','pianoArt','school','slideshow'].map(name=>
@@ -91,7 +94,7 @@ function runProducers() {
     const vitest = dirname(createRequire(import.meta.url).resolve('vitest/package.json'));
     execFileSync(process.execPath,[join(vitest,'vitest.mjs'),'run',
       '--config','tests/_infrastructure/config/vitest.config.mjs','--maxWorkers=3',...files],{
-      env:{...process.env,ACTIVITY_EVIDENCE_DIR:dir},timeout:90000,maxBuffer:4*1024*1024,
+      env:{...process.env,ACTIVITY_EVIDENCE_DIR:dir},timeout:PRODUCERS_MS,maxBuffer:4*1024*1024,
     });
     return new Map(files.map(file=>[file,read(join(dir,basename(file)+'.jsonl')).trim()
       .split('\n').map(line=>JSON.parse(line))]));
@@ -101,7 +104,7 @@ function runProducers() {
 }
 
 let evidence;
-beforeAll(()=>{evidence=runProducers();},100000);
+beforeAll(()=>{evidence=runProducers();},PRODUCERS_MS+10_000);
 it('coverage contract',()=>{
   const unclassifiedEntrypoints = inventory();
   expect(new Set(rows.map(row=>row.owner+'/'+row.id)).size).toBe(rows.length);

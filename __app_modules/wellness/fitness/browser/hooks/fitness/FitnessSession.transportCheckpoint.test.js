@@ -111,8 +111,11 @@ describe('transport checkpoints', () => {
     // Real browser writer with a fake HTTP/store boundary; all serializers are real.
     let saved;
     const service = new SessionService({ defaultHouseholdId: 'test', sessionStore: {
-      findById: async () => null,
-      save: async entity => { saved = JSON.parse(JSON.stringify(dehydrateSessionRecord(entity))); },
+      update: async (_id, _household, mutate) => {
+        const next = await mutate(saved ?? null);
+        saved = JSON.parse(JSON.stringify(dehydrateSessionRecord(next)));
+        return next;
+      },
     } });
     const pm = new PersistenceManager({ persistApi: async (url, body) => {
       if (url.endsWith('save_session')) return service.saveSession(body.sessionData);
@@ -173,11 +176,13 @@ describe('transport checkpoints', () => {
     const service = new SessionService({ defaultHouseholdId: 'test', sessionStore: {
       findById: async () => readDisk(),
       findByDate: async () => [indexEntry],
-      save: async entity => {
+      update: async (_id, _household, mutate) => {
+        const entity = await mutate(readDisk());
         disk = JSON.parse(JSON.stringify(dehydrateSessionRecord(entity)));
         // Index port returns the normalized entity times, as the real index does.
         indexEntry = { sessionId: entity.sessionId.toString(), endTime: entity.endTime,
           finalized: entity.finalized, contentId: 'plex:test' };
+        return entity;
       },
     } });
     const writer = () => new PersistenceManager({ persistApi: async (url, body) => {

@@ -9,6 +9,9 @@ import {
   AST_SEMANTIC_RULES,
   APPLICATION_INFRASTRUCTURE_RULES,
   scanVendorNames,
+  scanDomainHierarchyViolations,
+  scanFile,
+  diffSites,
 } from '../../../tools/scripts/audit-layer-imports.mjs';
 
 describe('audit-layer-imports', () => {
@@ -423,7 +426,7 @@ describe('inner-layers-vendor-neutral', () => {
     for (const layer of ['domain', 'application', 'api']) {
       const found = scanVendorNames(`${owner}/${layer}/Thing.mjs`, "// from Strava\nconst a = 'strava';\nconst b = 'Garmin';");
       expect(found).toHaveLength(1);
-      expect(found[0]).toMatchObject({ rule: 'inner-layers-vendor-neutral', line: 1, spec: 'garmin, strava' });
+      expect(found[0]).toMatchObject({ rule: 'inner-layers-vendor-neutral', line: 2, spec: 'garmin, strava' });
     }
     expect(scanVendorNames('__backend/src/2_domains/x/Thing.mjs', 'const source = "plex";')).toHaveLength(1);
   });
@@ -438,5 +441,64 @@ describe('inner-layers-vendor-neutral', () => {
   });
   it('a clean file is not counted', () => {
     expect(scanVendorNames(`${owner}/domain/Thing.mjs`, 'export const source = "tracker";')).toEqual([]);
+  });
+});
+
+describe('domain levels (C03.1)', () => {
+  const from = (folder, source) => scanDomainHierarchyViolations(`__backend/src/2_domains/${folder}/Thing.mjs`, source).map(({ rule }) => rule);
+
+  it('fails a domain folder that has no level, whatever it imports', () => {
+    expect(from('brand-new', 'export const x = 1;')).toEqual(['domains-level-listed']);
+  });
+  it('fails an import of a folder that has no level', () => {
+    expect(from('finance', "import x from '#domains/brand-new/x.mjs';")).toEqual(['domains-level-listed']);
+    expect(from('finance', "import x from '../brand-new/x.mjs';")).toEqual(['domains-level-listed']);
+  });
+  it('gives devices a level', () => {
+    expect(from('devices', "import x from '#domains/notification/x.mjs';")).toEqual([]);
+    expect(from('notification', "import x from '#domains/devices/x.mjs';")).toEqual(['domains-no-upward-domain-imports']);
+  });
+  it('fails an import between two folders on the same level', () => {
+    expect(from('finance', "import x from '#domains/cost/x.mjs';")).toEqual(['domains-no-peer-domain-imports']);
+    expect(from('finance', "import x from '#domains/finance/x.mjs'; import y from './y.mjs';")).toEqual([]);
+  });
+  it('leaves an owner the table does not name to the owner policy', () => {
+    expect(scanDomainHierarchyViolations('__app_modules/x/brand-new/server/domain/Thing.mjs', "import x from '#domains/core/x.mjs';")).toEqual([]);
+    expect(scanDomainHierarchyViolations('__app_modules/x/finance/server/domain/Thing.mjs', "import x from '#domains/cost/x.mjs';")).toEqual([]);
+  });
+});
+
+describe('site changes (C03.3)', () => {
+  const file = '__backend/src/3_applications/x/Service.mjs';
+  it('names a new site that a removed one would hide from the count', () => {
+    const before = scanFile(file, 'export const a = () => Date.now();');
+    const after = scanFile(file, "export const b = () => ({ kind: 'plex' });");
+    expect(before).toHaveLength(1);
+    expect(after).toHaveLength(1);
+    const { added, removed } = diffSites(before, after);
+    expect(added).toEqual([`inner-layers-vendor-neutral  ${file}  plex`]);
+    expect(removed).toHaveLength(1);
+    expect(removed[0]).toContain('apps-no-ambient-clock');
+  });
+  it('sees no change when code only moves down the file', () => {
+    const code = 'export const a = () => Date.now();';
+    expect(diffSites(scanFile(file, code), scanFile(file, `\n\n${code}`))).toEqual({ added: [], removed: [] });
+  });
+  it('counts a repeated site', () => {
+    const line = 'export const a = () => Date.now();\n';
+    expect(diffSites(scanFile(file, line), scanFile(file, line + 'export const b = () => Date.now();')).added).toHaveLength(1);
+  });
+});
+
+describe('vendor names outside comments (C03.3)', () => {
+  const file = '__backend/src/3_applications/x/Service.mjs';
+  it('does not count a comment', () => {
+    expect(scanVendorNames(file, '// plex answers slowly\n/* Strava too */\nexport const x = 1;')).toEqual([]);
+  });
+  it('counts code beside a comment, on its own line', () => {
+    expect(scanVendorNames(file, "// Strava\nexport const x = 'plex'; // note")).toMatchObject([{ line: 2, spec: 'plex' }]);
+  });
+  it('is not fooled by a comment mark inside a string', () => {
+    expect(scanVendorNames(file, "export const x = 'https://plex.example';")).toHaveLength(1);
   });
 });

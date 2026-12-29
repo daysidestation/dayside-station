@@ -146,7 +146,7 @@ Each agent exposes its capability through one or more wire formats mounted on th
 The native wire serves in-app callers. It exposes:
 
 - **Synchronous run.** A POST endpoint that accepts an input string and a context object, executes the turn, and returns the model output and tool call summary as JSON.
-- **Streaming run.** A POST endpoint that accepts the same payload and returns Server-Sent Events. Each event is a chunk: text delta, tool start, tool end, finish, or done. A done event signals normal termination; an error event signals failure. The connection sets `X-Accel-Buffering: no` so reverse proxies don't buffer the stream, and tears down cleanly when the client disconnects mid-stream.
+- **Streaming run.** A POST endpoint that accepts the same payload and returns Server-Sent Events. Each event is a chunk: text delta, tool start, tool end, finish, or done. A done event signals normal termination; an error event signals failure and carries a fixed code and message (`AGENT_RUN_FAILED`), with the cause only in the log. The connection sets `X-Accel-Buffering: no` so reverse proxies don't buffer the stream, and tears down cleanly when the client disconnects mid-stream.
 - **Background run.** A POST endpoint that queues a turn for asynchronous execution and returns a task id. The caller polls or subscribes to retrieve the result later.
 - **Memory administration.** Endpoints for inspecting, modifying, and clearing an agent's memory for a given user. Used by tooling and operators, not by the model itself.
 - **Agent listing.** A GET endpoint that returns the list of registered agents with their ids and descriptions.
@@ -194,15 +194,15 @@ The patterns are framework-agnostic — they layer on top of the lifecycle, tool
 ## Where it lives
 
 - Agent framework core: `__backend/src/3_applications/agents/framework/`
-- Decorator chain: `__backend/src/3_applications/agents/framework/decorators/`
-- Working memory port: `__backend/src/3_applications/agents/framework/ports/IWorkingMemory.mjs`
-- Mastra runtime adapter: `__backend/src/1_adapters/agents/`
-- Working memory persistence: `__backend/src/1_adapters/persistence/yaml/YamlWorkingMemoryAdapter.mjs`
+- Decorator chain: `__capabilities/agent-runtime/server/application/framework/decorators/`
+- Working memory port: `__capabilities/agent-runtime/server/application/ports/IWorkingMemoryRecordStore.mjs`
+- Mastra runtime adapter: `__capabilities/agent-runtime/server/adapters/`
+- Working memory persistence: `__capabilities/agent-runtime/server/adapters/YamlWorkingMemoryAdapter.mjs`
 - Concrete agents: `__backend/src/3_applications/agents/<agent-name>/`
-- HTTP mount and wire formats: `__backend/src/4_api/v1/agents/`
+- HTTP mount and wire formats: `__capabilities/agent-runtime/server/api/`
 - Native HTTP route prefix: `/api/v1/agents`
 - OpenAI-compatible HTTP route prefix: `/v1`
-- Frontend chat surface: `frontend/src/modules/Agent/`
+- Frontend chat surface: `__capabilities/agent-runtime/browser/chat/`
 - Frontend SSE reader: `frontend/src/lib/sse/`
 - Per-agent frontend wrappers: `frontend/src/modules/<Domain>/CoachChat/`, `frontend/src/Apps/`
 - Transcripts: `<media-dir>/logs/agents/<agentId>/<YYYY-MM-DD>/<identity>/`

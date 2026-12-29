@@ -239,3 +239,29 @@ describe('applyClose', () => {
     },
   );
 });
+
+// J15-E: Piano game time is its own unit and its own book. It counts seconds
+// of a household study day; Arcade paid time counts milliseconds of a market
+// grant. Neither is converted into the other.
+describe('Piano game time stays in study-day seconds', () => {
+  it('a resumed meter is adopted and charged only for the increase, in seconds', () => {
+    let { day } = open(emptyDay('2026-08-27'));
+    ({ day } = applySettle(day, { sessionId: 'sess_1', cumulativeSeconds: 60, at: AT }));
+    const resumed = open(day, { sessionId: 'sess_after_restart' });
+    expect(resumed).toMatchObject({ adopted: true, sessionId: 'sess_1', cumulativeSeconds: 60 });
+    const next = applySettle(resumed.day, { sessionId: 'sess_1', cumulativeSeconds: 61, at: AT });
+    expect(next.chargedSeconds).toBe(1);
+    expect(next.day.learners.kid_a.totalSeconds).toBe(61);
+  });
+
+  it('nothing it stores or answers is in Arcade milliseconds or names a market grant', () => {
+    let { day } = open(emptyDay('2026-08-27'));
+    ({ day } = applySettle(day, { sessionId: 'sess_1', cumulativeSeconds: 90, at: AT }));
+    ({ day } = applyEarnedCredit(day, { assessmentId: 'a1', learnerId: 'kid_a', earnedSeconds: 600, at: AT }));
+    const names = [];
+    const walk = (v) => { if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { names.push(k); walk(x); } };
+    walk(day); walk(balanceFor(day, CFG, 'kid_a'));
+    expect(names.filter((k) => /Ms$|grant|playedMs|offsetMs/i.test(k))).toEqual([]);
+    expect(balanceFor(day, CFG, 'kid_a')).toMatchObject({ learnerSecondsToday: 90, secondsLeft: 30 * 60 - 90 });
+  });
+});

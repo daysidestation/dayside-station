@@ -12,8 +12,13 @@ export class DataServiceArchiveAccess {
     return this.dataService.user.read(`lifelog/${service}`, username);
   }
 
+  /** A missing file is null. A file that cannot be read throws. */
+  readStrict(username, service) {
+    return this.dataService.user.readStrict(`lifelog/${service}`, username);
+  }
+
   write(username, service, data) {
-    return this.dataService.user.write(`lifelog/${service}`, data, username);
+    return this.dataService.user.writeAtomic(`lifelog/${service}`, data, username);
   }
 
   listYears(username, service) {

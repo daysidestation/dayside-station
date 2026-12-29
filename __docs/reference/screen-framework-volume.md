@@ -19,10 +19,9 @@ Master only scales the output; components keep full control of their own levels.
 | File | Role |
 |------|------|
 | `frontend/src/lib/volume/ScreenVolumeContext.js` | Context, hooks, and module-level state for non-React consumers |
-| `frontend/src/screen-framework/providers/ScreenVolumeProvider.jsx` | Stateful provider — persistence, step / mute logic |
-| `frontend/src/screen-framework/overlays/MasterVolumeToast.jsx` | Transient HUD shown on every master change (~1.2s) |
-| `frontend/src/screen-framework/actions/ScreenActionHandler.jsx` | Maps `display:volume` actions to provider methods |
-| `frontend/src/screen-framework/ScreenRenderer.jsx` | Mounts `ScreenVolumeProvider` + `MasterVolumeToast` |
+| `__capabilities/screen-host/browser/providers/ScreenVolumeProvider.jsx` | Stateful provider — persistence, step / mute logic |
+| `frontend/src/composition/screens/actions/ScreenActionHandler.jsx` | Maps `display:volume` actions to provider methods |
+| `frontend/src/composition/screens/ScreenRenderer.jsx` | Mounts `ScreenVolumeProvider`; a master change shows the standard toast |
 
 ## Provider
 

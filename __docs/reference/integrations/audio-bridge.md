@@ -457,7 +457,7 @@ the AEC path) and rely on volume ducking only.
 | `__platforms/android/audio-bridge/app/` | New | Android Studio project for the bridge APK |
 | `data/household/config/devices.yml` | Modified | Added `audio_bridge` config under `livingroom-tv.input` |
 | `frontend/src/modules/Input/hooks/useNativeAudioBridge.js` | New | Hook: config-driven WebSocket client, PCM-to-MediaStream conversion |
-| `frontend/src/modules/Input/VideoCall.jsx` | Modified | Fetches device config, derives bridge enablement, merges streams |
+| `__app_modules/household/homeline/browser/VideoCall.jsx` | Modified | Fetches device config, derives bridge enablement, merges streams |
 | `frontend/src/modules/Input/hooks/useAudioProbe.js` | Unchanged | Provides `status: 'no-mic'` trigger for fallback mode |
 | `frontend/src/modules/Input/hooks/useWebRTCPeer.js` | Unchanged | Consumes merged stream (source-agnostic) |
 | `frontend/src/modules/Input/hooks/useMediaDevices.js` | Unchanged | Now receives device-specific camera/mic preferences from VideoCall |

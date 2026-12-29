@@ -39,7 +39,7 @@ The same policy serves three workflows.
 
 #### Honesty pass — which domain services actually run
 
-Not every service in the table above is reachable in production. Verified against `__backend/src/5_composition/modules/lifeplan.mjs` (the only place lifeplan services are constructed) and `__backend/src/3_applications/lifeplan/LifeplanContainer.mjs`:
+Not every service in the table above is reachable in production. Verified against `__app_modules/personal/life/server/composition.mjs` (the only place lifeplan services are constructed) and `__app_modules/personal/life/server/application/LifeplanContainer.mjs`:
 
 - **Wired and reachable:** GoalStateService, BeliefEvaluator, CadenceService, ValueDriftCalculator (via DriftService), CeremonyDueResolver, LifeEventSignalDetector (via `LifeEventSuggester`, see "Life event signals" below).
 - **Constructed by `LifeplanContainer.getRouterConfig()` but never read by any router** — `DependencyResolver` and `BeliefCascadeProcessor` are lazily instantiated and land in the config object passed to `createLifeRouter`, but no file under `4_api/v1/routers/life/` destructures or calls them. They exist and are unit-tested (e.g. `belief-cascade.test.mjs`) but do nothing at runtime today.
@@ -77,7 +77,7 @@ The two signal detectors are pure judgment and live in the domain, `2_domains/li
 | MetricsService | Monthly rollup computation (not yet wired — see honesty pass above) |
 | BriefingService | AI-powered daily briefing (not yet wired — see honesty pass above) |
 
-#### AlignmentService (`__backend/src/3_applications/lifeplan/services/AlignmentService.mjs`)
+#### AlignmentService (`__app_modules/personal/life/server/application/services/AlignmentService.mjs`)
 
 `computeAlignment(username)` returns `{ priorities, dashboard, briefingContext, _meta }`. Two things changed since the previous revision of this doc:
 
@@ -106,7 +106,7 @@ Default routing: `ceremony` → telegram+push+app, `drift_alert` → telegram+ap
 
 ### 3_applications/agents/lifeplan-guide/ — the coach agent
 
-`LifeplanGuideAgent` (`__backend/src/3_applications/agents/lifeplan-guide/LifeplanGuideAgent.mjs`) is a `BaseAgent` subclass registered with the agent orchestrator in `__backend/src/5_composition/bootstrap.mjs` (imported line 281, `agentOrchestrator.register(LifeplanGuideAgent, {...})` around line 2719). It powers the "Coach" nav tab (`views/coach/CoachChat.jsx`) and a scheduled daily assignment.
+`LifeplanGuideAgent` (`__app_modules/personal/life/server/application/agents/lifeplan-guide/LifeplanGuideAgent.mjs`) is a `BaseAgent` subclass registered with the agent orchestrator in `__backend/src/5_composition/bootstrap.mjs` (imported line 281, `agentOrchestrator.register(LifeplanGuideAgent, {...})` around line 2719). It powers the "Coach" nav tab (`views/coach/CoachChat.jsx`) and a scheduled daily assignment.
 
 **Tool factories** — `registerTools()` wires five, each scoped to one concern:
 
@@ -118,7 +118,7 @@ Default routing: `ceremony` → telegram+push+app, `drift_alert` → telegram+ap
 | NotificationToolFactory | `tools/NotificationToolFactory.mjs` | Sends action-message notifications (used by `CadenceCheck`) |
 | CoachingToolFactory | `tools/CoachingToolFactory.mjs` | Working-memory read/update/feedback for the coaching relationship |
 
-**Identity contract — tools cannot fabricate a user.** Every tool's JSON schema declares a `userId` parameter (so the model can reference it in reasoning), but the model's supplied value is never trusted: `MastraAdapter` wraps every tool through a decorator pipeline — `userIdInjector → callLimiter → transcriptRecorder` (`__backend/src/1_adapters/agents/MastraAdapter.mjs:108,133`) — and `userIdInjector` (`__backend/src/3_applications/agents/framework/decorators/UserIdInjector.mjs`) overwrites whatever `userId` the model passed with the real `context.userId` from the run. For scheduled (non-chat) runs, `BaseAgent.buildSystemPrompt` also appends an `"## Active User"` section naming the resolved user when `context.userId` is present (`__backend/src/3_applications/agents/framework/BaseAgent.mjs:187,198-199`), so the model's own reasoning is grounded in the same identity the tools enforce.
+**Identity contract — tools cannot fabricate a user.** Every tool's JSON schema declares a `userId` parameter (so the model can reference it in reasoning), but the model's supplied value is never trusted: `MastraAdapter` wraps every tool through a decorator pipeline — `userIdInjector → callLimiter → transcriptRecorder` (`__capabilities/agent-runtime/server/adapters/MastraAdapter.mjs:108,133`) — and `userIdInjector` (`__capabilities/agent-runtime/server/application/framework/decorators/UserIdInjector.mjs`) overwrites whatever `userId` the model passed with the real `context.userId` from the run. For scheduled (non-chat) runs, `BaseAgent.buildSystemPrompt` also appends an `"## Active User"` section naming the resolved user when `context.userId` is present (`__capabilities/agent-runtime/server/application/framework/BaseAgent.mjs:187,198-199`), so the model's own reasoning is grounded in the same identity the tools enforce.
 
 **Confirm-gated writer tools.** `create_goal`, `add_value`, `add_belief`, `set_purpose`, `transition_goal`, `add_evidence`, and `add_life_event` all carry a shared description prefix — "Writes to the user's plan. Only call after the user has explicitly confirmed in conversation." (`PlanToolFactory.mjs:10`) — instructing the model to confirm before calling. `record_feedback` is explicitly exempt ("Executes immediately (no confirmation needed)"). The earlier `propose_*` tool variants (a two-step propose/confirm pattern) have been removed entirely — there is no `propose_` prefix anywhere left in the agent's tool set.
 
@@ -233,7 +233,7 @@ All stored under `data/users/{username}/`:
 
 ## Frontend
 
-### Design-system layer (`frontend/src/modules/Life/`)
+### Design-system layer (`__app_modules/personal/life/browser/`)
 
 A small shared design system underpins every view, added alongside the "beautiful and usable" pass:
 
@@ -244,9 +244,9 @@ A small shared design system underpins every view, added alongside the "beautifu
 | `lib/format.js` | `formatDate`, `formatDateRange`, `formatPeriodLabel`, `humanize` | Shared date/period/label formatting |
 | `widgets/` | `BeliefConfidenceChip`, `CadenceIndicator`, `DriftGauge`, `GoalProgressBar`, `ValueAllocationChart` | Small reusable presentational widgets composed into views |
 
-**Theme:** `frontend/src/Apps/LifeApp.theme.js` exports `lifeTheme`, a Mantine dark theme passed to `MantineProvider` in `LifeApp.jsx` (`defaultColorScheme="dark"`).
+**Theme:** the app uses the shared design system; its own styles are in `__app_modules/personal/life/browser/LifeApp.scss`.
 
-### Hooks (`frontend/src/modules/Life/hooks/`)
+### Hooks (`__app_modules/personal/life/browser/hooks/`)
 
 | Hook | Purpose |
 |------|---------|
@@ -280,7 +280,7 @@ Back/Forward navigation does not reset the selected day.
 
 ### App Entry Point
 
-`frontend/src/Apps/LifeApp.jsx` — a Mantine `AppShell` (48px header, 200px collapsible sidebar navbar) rather than tabs. The sidebar has four top-level links — **Now**, **Log**, **Plan** (expandable, with six sub-links: Purpose, Goals, Beliefs, Values, Qualities, Ceremonies), and **Coach** — plus a household member switcher `Select` in the header (only rendered when there's more than one household member). Ceremony flows are route-only: `ceremony/:type` renders `CeremonyFlow`, there is no ceremony tab.
+`__app_modules/personal/life/browser/LifeApp.jsx` — a Mantine `AppShell` (48px header, 200px collapsible sidebar navbar) rather than tabs. The sidebar has four top-level links — **Now**, **Log**, **Plan** (expandable, with six sub-links: Purpose, Goals, Beliefs, Values, Qualities, Ceremonies), and **Coach** — plus a household member switcher `Select` in the header (only rendered when there's more than one household member). Ceremony flows are route-only: `ceremony/:type` renders `CeremonyFlow`, there is no ceremony tab.
 
 ---
 
@@ -291,8 +291,8 @@ Back/Forward navigation does not reset the selected day.
 | `tests/isolated/domain/lifeplan/` | Unit | Entities, services, state machines |
 | `tests/isolated/lifeplan/services/` | Unit | Application services |
 | `tests/isolated/lifeplan/signals/` | Unit | BeliefSignalDetector |
-| `__backend/src/2_domains/lifeplan/services/*.test.mjs` | Unit (colocated) | LifeEventSignalDetector |
-| `__backend/src/3_applications/lifeplan/services/*.test.mjs` | Unit (colocated) | LifeEventSuggester |
+| `__app_modules/personal/life/server/domain/services/*.test.mjs` | Unit (colocated) | LifeEventSignalDetector |
+| `__app_modules/personal/life/server/application/services/*.test.mjs` | Unit (colocated) | LifeEventSuggester |
 | `tests/isolated/lifeplan/lifecycle/` | Simulation | Longitudinal lifecycle scenarios |
 | `tests/isolated/api/routers/` | Unit | API router endpoints |
 | `tests/integrated/lifeplan/` | Integration | Aggregator, metrics persistence, ceremony delivery |

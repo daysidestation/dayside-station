@@ -61,7 +61,7 @@ describe('FeedStateService', () => {
   test('keeps local state and reports pending when FreshRSS sync fails', async () => {
     const adapter = { sourceType: 'freshrss', markRead: vi.fn().mockRejectedValue(new Error('offline')) };
     const service = createService({ store: createStore(), historyStore: createHistory(), sourceAdapters: [adapter], logger: { warn: vi.fn() } });
-    const [item] = service.enrich('alice', [{ id: 'tag:google.com,2005:reader/item/abc', title: 'One', link: 'https://example.com/one' }], 'reader');
+    const [item] = service.enrich('alice', [{ id: 'tag:google.com,2005:reader/item/abc', source: 'freshrss', title: 'One', link: 'https://example.com/one' }], 'reader');
     const [result] = await service.mutate('alice', [item.id], 'read');
     expect(result.state).toMatchObject({ isRead: true, syncStatus: 'pending' });
     expect(adapter.markRead).toHaveBeenCalledWith(['tag:google.com,2005:reader/item/abc'], 'alice');
@@ -157,7 +157,7 @@ describe('FeedStateService', () => {
   test('persists failed source synchronization and clears it after retry', async () => {
     const adapter = { sourceType: 'freshrss', markRead: vi.fn().mockRejectedValueOnce(new Error('offline')) };
     const service = createService({ store: createStore(), historyStore: createHistory(), sourceAdapters: [adapter], logger: { warn() {}, info() {} } });
-    const [item] = service.enrich('alice', [{ id: 'tag:google.com,2005:reader/item/retry', title: 'Retry', link: 'https://example.com/retry' }], 'reader');
+    const [item] = service.enrich('alice', [{ id: 'tag:google.com,2005:reader/item/retry', source: 'freshrss', title: 'Retry', link: 'https://example.com/retry' }], 'reader');
     await service.mutate('alice', [item.id], 'read');
     expect(service.summary('alice').pendingSync).toBe(1);
     adapter.markRead.mockResolvedValueOnce(undefined);
@@ -229,5 +229,46 @@ describe('FeedStateService', () => {
     expect(target.getWorkspace('bob')).toMatchObject({ preferences: { theme: 'light' }, checkpoints: { reader: { itemId: item.id, scrollOffset: 80 } } });
     expect(target.search('bob', { query: 'portable' }).items[0]).toMatchObject({ title: 'Portable article', state: { isSaved: true } });
     expect(target.listAnnotations('bob', item.id)[0]).toMatchObject({ note: 'Takeaway' });
+  });
+
+  test('an imported row with a collection that is not a list is skipped, and the rest is kept (AUD04)', async () => {
+    const store = createStore();
+    const service = createService({ store, historyStore: createHistory() });
+    const row = { id: 'good', stateKey: 'key-good', title: 'Good', origins: ['reader'] };
+    const imported = await service.importData('alice', {
+      format: 'dayside.feed-export/v1',
+      states: [{ stateKey: 'key-good', state: { isRead: true } }],
+      items: [
+        { id: 'a', stateKey: 'key-a', title: 'A', origins: 'reader' },
+        { id: 'b', stateKey: 'key-b', title: 'B', tags: 'news' },
+        { id: 'c', stateKey: 'key-c', title: 'C', sourceInfo: 'x' },
+        row,
+      ],
+    });
+    expect(imported).toEqual({ states: 1, annotations: 0, items: 1 });
+    // The supplied key wins over one worked out from the address.
+    expect(service.find('alice', 'good')).toMatchObject({ stateKey: 'key-good', state: { isRead: true } });
+  });
+
+  test('an import whose history cannot be kept changes no state, and can be run again (AUD04)', async () => {
+    const store = createStore();
+    const history = createHistory();
+    const record = history.record;
+    history.record = () => { throw new Error('disk full'); };
+    const service = createService({ store, historyStore: history });
+    const payload = { format: 'dayside.feed-export/v1', states: [{ stateKey: 'k', state: { isSaved: true } }], items: [{ id: 'a', stateKey: 'k', title: 'A' }] };
+    await expect(service.importData('alice', payload)).rejects.toThrow('disk full');
+    expect(store.load().items).toEqual({});
+    history.record = record;
+    expect(await service.importData('alice', payload)).toEqual({ states: 1, annotations: 0, items: 1 });
+    expect(history.setSaved).toHaveBeenCalledWith('alice', [expect.objectContaining({ id: 'a' })], true);
+  });
+
+  test('history is filled from whichever source offers it, under that source\'s name (SD06.5)', async () => {
+    const adapter = { sourceType: 'otherreader', getHistoryPage: vi.fn().mockResolvedValue({ items: [{ id: 'old', title: 'Old', isRead: true }] }) };
+    const history = createHistory();
+    const service = createService({ store: createStore(), historyStore: history, sourceAdapters: [{ sourceType: 'plain' }, adapter] });
+    await service.ensureHistoryBackfill('alice').promise;
+    expect(history.findById('alice', 'old')).toMatchObject({ source: 'otherreader', isRead: true });
   });
 });

@@ -5,14 +5,13 @@
 import { randomUUID } from 'node:crypto';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createDeviceUseLog } from '#adapters/logging/deviceUseLog.mjs';
-import { sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import { DeviceCommandService } from '#apps/devices/services/DeviceCommandService.mjs';
 import * as backgroundService from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 
 export function createStationOptions({ reports, pairs, screens, recoveryRoles, logger }) {
-  return { reports, pairs, screens, recoveryRoles, logger, sharedScreenAreas,
+  return { reports, pairs, screens, recoveryRoles, logger,
     hardware: new StationHardwareService({ reports, logger }) };
 }
 

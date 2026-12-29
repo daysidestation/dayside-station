@@ -9,10 +9,35 @@ const MEASUREMENTS = {
   avgHeartRate: 'avgHeartRate',
 };
 
+const clock = (row) => String(row?.startTime ?? '').trim().toLowerCase();
+
+/**
+ * Whether two rows of one day are the same workout. One native ID is one
+ * workout. Otherwise the start time decides: nobody starts the same activity
+ * twice in one minute. A row without a clock only matches an exact repeat, and
+ * never one the service gave a different ID.
+ */
+function sameWorkout(a, b) {
+  if (a?.id != null && a.id === b?.id) return true;
+  if (a?.title !== b?.title) return false;
+  if (clock(a) && clock(b)) return clock(a) === clock(b);
+  return !(a?.id != null && b?.id != null) && a?.minutes === b?.minutes && a?.calories === b?.calories;
+}
+
+/** One row per workout. The later row is the corrected reading and takes the earlier one's place. */
+function latestReadings(rows) {
+  const kept = [];
+  for (const row of rows) {
+    const index = kept.findIndex((earlier) => sameWorkout(earlier, row));
+    if (index < 0) kept.push(row); else kept[index] = row;
+  }
+  return kept;
+}
+
 /**
  * Workouts and the daily step summary from the stored watch lifelog
  * (FitnessSyncer). Its harvester can write the same activity more than once
- * in a day, so repeats are dropped here.
+ * in a day, and again with a corrected reading, so a day holds each once.
  */
 export class FitnessLifelogSource extends IHealthObservationSource {
   #read;
@@ -27,16 +52,8 @@ export class FitnessLifelogSource extends IHealthObservationSource {
 
   async workoutsByDate(userId) {
     const days = this.#read(userId, 'lifelog/fitness') || {};
-    return Object.fromEntries(Object.entries(days).map(([date, day]) => {
-      const seen = new Set();
-      const rows = (Array.isArray(day?.activities) ? day.activities : []).filter((row) => {
-        const key = `${row?.title}|${row?.minutes}|${row?.calories}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      return [date, rows];
-    }));
+    return Object.fromEntries(Object.entries(days)
+      .map(([date, day]) => [date, latestReadings(Array.isArray(day?.activities) ? day.activities : [])]));
   }
 
   async measurementsByDate(userId) {

@@ -86,4 +86,21 @@ describe('FreshVideoJobHandler', () => {
       expect(typeof handler).toBe('function');
     });
   });
+
+  it('fails the run when no source could be fetched, and not when one could', async () => {
+    const mediaRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'freshvideo-run-'));
+    const run = (kinds) => {
+      const outcomes = [...kinds];
+      return createFreshVideoJobHandler({
+        videoSourceGateway: { downloadLatest: async () => ({ kind: outcomes.shift(), error: 'offline' }), fetchChannelMetadata: async () => null },
+        sourceCatalog: { list: async () => kinds.map((_, i) => ({ provider: 'source' + i, src: 'web', id: String(i) })) },
+        mediaStore: new FilesystemFreshVideoMediaStore({ mediaRoot }),
+        lockOwnerId: 4242,
+        logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      })();
+    };
+    await expect(run(['failed', 'failed'])).rejects.toThrow('from 2 source(s)');
+    await expect(run(['failed', 'downloaded'])).resolves.toMatchObject({ skipped: false });
+    fs.rmSync(mediaRoot, { recursive: true, force: true });
+  });
 });

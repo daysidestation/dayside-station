@@ -79,7 +79,7 @@ export class ShareRouter {
     }
     const url = sharedUrlIn(text);
     if (isDestination) return this.#deliver(target, sharedText(text), { username, inputId, capturedAt });
-    const found = url ? await this.#find(url, play) : null;
+    const found = url ? await this.#find(url, play, features) : null;
     if (!found) {
       // The host only: the rest of a shared link can say who or what it is about.
       let host = null;

@@ -71,3 +71,31 @@ describe('describeRemaining', () => {
     expect(describeRemaining(20_000)).toBe('20 seconds');
   });
 });
+
+// J15-D: the port says a grant states its time. `null` is the one way to say
+// unlimited; a grant with the field left out says nothing and is refused.
+describe('assessBudget: a grant must state its time', () => {
+  it('a missing time is a malformed grant, not an unlimited one', () => {
+    expect(() => assessBudget({ playedMs: 10 * MIN })).toThrow(expect.objectContaining({ code: 'MALFORMED_GRANT' }));
+    expect(() => assessBudget({ playedMs: 10 * MIN, grantedMs: undefined })).toThrow(expect.objectContaining({ code: 'MALFORMED_GRANT' }));
+  });
+
+  it('explicit null is unlimited, zero is expired, and neither is malformed', () => {
+    expect(assessBudget({ playedMs: 10 * MIN, grantedMs: null })).toMatchObject({ unlimited: true, expired: false });
+    expect(assessBudget({ playedMs: 0, grantedMs: 0 })).toEqual({ remainingMs: 0, expired: true, dueWarningMs: null, unlimited: false });
+  });
+
+  it('a time that is not a number is still its own error', () => {
+    expect(() => assessBudget({ playedMs: 0, grantedMs: '600000' })).toThrow(expect.objectContaining({ code: 'INVALID_GRANTED_MS' }));
+  });
+
+  it('a jump across the 300, 60 and 20 second rungs names the lowest one crossed', () => {
+    const at = (remainingSec, warnedMs = []) => assessBudget({ playedMs: 30 * MIN - remainingSec * 1000, grantedMs: 30 * MIN, warnedMs }).dueWarningMs;
+    expect(at(301)).toBeNull();
+    expect(at(300)).toBe(300_000);
+    expect(at(61, [300_000])).toBeNull();
+    expect(at(45)).toBe(60_000);            // 300 and 60 crossed together
+    expect(at(15)).toBe(20_000);            // all three crossed together
+    expect(at(15, [300_000, 60_000, 20_000])).toBeNull();
+  });
+});

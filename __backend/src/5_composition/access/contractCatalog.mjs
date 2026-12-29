@@ -12,6 +12,8 @@ const parentKey = row => key({ ...row, variant: '' });
 const constraints = ['scope', 'authority', 'relationship', 'policyDomain', 'checks', 'callerKinds', 'surfaces', 'proof'];
 const harnessEffects = ['impersonate', 'inject', 'clock', 'provision'];
 const sensitiveExampleKey = /(?:authorization|password|secret|token|credential|cookie|session|proof|biometric|(?:api|auth|device|access|refresh|service|client|private)[-_]?key|(?:^|[-_])auth(?:$|[-_]))/i;
+// The same names without `session`, for an example whose sessions are records (a workout), not sign-ins.
+const secretExampleKey = new RegExp(sensitiveExampleKey.source.replace('|session|', '|'), 'i');
 
 function immutable(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -21,7 +23,7 @@ function immutable(value) {
   return value;
 }
 
-function redactExample(value, sensitive = false) {
+function redactExample(value, sensitive = false, names = sensitiveExampleKey) {
   if (sensitive) {
     if (Array.isArray(value)) return [];
     if (value && typeof value === 'object') return {};
@@ -29,10 +31,10 @@ function redactExample(value, sensitive = false) {
     if (typeof value === 'boolean') return false;
     return value === null ? null : '[redacted]';
   }
-  if (Array.isArray(value)) return value.map(item => redactExample(item));
+  if (Array.isArray(value)) return value.map(item => redactExample(item, false, names));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'externalValue')
-      .map(([key, item]) => [key, redactExample(item, sensitiveExampleKey.test(key))]));
+      .map(([key, item]) => [key, redactExample(item, names.test(key), names)]));
   }
   if (typeof value === 'string' && (/^Bearer\s/i.test(value) || /^eyJ[A-Za-z0-9_-]+\./.test(value))) return '[redacted]';
   return value;
@@ -48,8 +50,9 @@ function trackReference(value, sensitive, references, isExample) {
 function sanitizeNamedExample(value, sensitive, references) {
   if (!value || typeof value !== 'object') return redactExample(value, sensitive);
   trackReference(value, sensitive, references, true);
+  const names = value['x-session-is-data'] === true ? secretExampleKey : sensitiveExampleKey;
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'externalValue').map(([name, item]) => [
-    name, ['value', 'dataValue', 'serializedValue'].includes(name) ? redactExample(item, sensitive) : item,
+    name, ['value', 'dataValue', 'serializedValue'].includes(name) ? redactExample(item, sensitive, names) : item,
   ]));
 }
 

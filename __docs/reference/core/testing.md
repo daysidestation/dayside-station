@@ -124,7 +124,7 @@ relative paths: a moved test file then keeps working.
 | Category | Command | Data Source |
 |----------|---------|-------------|
 | Unit | `npm run test:unit` | `tests/_fixtures/` and in-memory doubles |
-| Integrated | `npm run test:integrated` | the generated demo household (`tests/_infrastructure/household-demo`) |
+| Integrated | `npm run test:integrated` | a demo household generated for the run |
 | Live | `npm run test:live` | Live APIs and real backend (`tests/live/`) |
 | Runtime | `npm run test:browser --` | Real backend |
 | Browser platform | `npm run test:browser-platform --` | Built frontend and Playwright API fixtures |

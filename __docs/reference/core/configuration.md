@@ -32,6 +32,21 @@ DaysideStation uses a hierarchical, file-based configuration system with:
 - **System** resolves service names to physical hosts per environment
 - Households never reference environment names (no abstraction leak)
 
+### How an override is merged
+
+`system-local.{env}.yml` is laid over `system.yml` with `deepMerge`
+(`__backend/src/0_system/utils/deepMerge.mjs`). Mappings merge key by key. Everything else follows these rules:
+
+| Base | Override | Result | Rule |
+|---|---|---|---|
+| `x: 1` | `x: null` | `x: 1` | A null does not clear a value that the base sets |
+| (no `x`) | `x: null` | `x: null` | A null is kept for a new key |
+| `list: [1, 2]` | `list: [0]` | `list: [0]` | A list replaces the whole list |
+| `x: 1` | (no `x`) | `x: 1` | A missing key changes nothing |
+
+There is no way to reset a value to "unset" from an override. Set the value you want, or remove the key from the base.
+This is decision D9 in the [decision register](layers-of-abstraction/decision-register.md).
+
 ---
 
 ## Environment Variables (.env)

@@ -254,7 +254,7 @@ final class DeviceActivities {
         if (!detail || row.optInt("version") != 1 || !"fitness.workout".equals(row.optString("schema"))) {
             append(out,line(row));
         } else {
-            // Everything sends one progress; a workout still sends several, and its detail lists them.
+            // Station sends one progress for each row, a workout included. An older station may send several: each is said.
             JSONArray all = row.optJSONArray("progress");
             for (int i = 0; all != null && i < all.length(); i++) step(out,all.optJSONObject(i));
             if (!stale) participants(out,row,row.optJSONObject("payload").optJSONArray("participants"),now);

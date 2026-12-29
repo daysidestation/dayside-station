@@ -78,7 +78,7 @@ describe('RetryImageDetection', () => {
 });
 
 describe('RestoreFoodLog (real YAML ledger)', () => {
-  it('brings every row of an undone log back and marks the log accepted', async () => {
+  it('brings every row of an undone log back and reconciles the capture status', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'restore-log-'));
     const store = new YamlNutriListDatastore({ dataService: { user: { resolveDir: rel => path.join(root, rel) } }, logger: silent });
     const header = randomUUID();
@@ -89,15 +89,14 @@ describe('RestoreFoodLog (real YAML ledger)', () => {
     await store.mutateEntries('kckern', { deleteIds: rows.map(r => r.uuid) });
     expect(await store.findByDate('kckern', '2026-09-24')).toHaveLength(0);
 
-    const log = { status: 'deleted', with: vi.fn(function (patch) { return { ...this, ...patch }; }) };
-    const foodLogStore = { findByUuid: vi.fn(async () => log), save: vi.fn(async () => {}) };
+    const reviewService = { reconcileRestored: vi.fn(async () => ({ corrected: true })) };
     const refresh = vi.fn(async () => {});
-    const uc = new RestoreFoodLog({ nutriListStore: store, foodLogStore, receipts: () => ({ refresh }), logger: silent });
+    const uc = new RestoreFoodLog({ nutriListStore: store, reviewService, receipts: () => ({ refresh }), logger: silent });
     const out = await uc.execute({ userId: 'kckern', conversationId: 'c', logUuid: 'gaEcGWCYfN' });
 
     expect(out).toEqual({ restored: 3, dates: ['2026-09-24'] });
     expect((await store.findByDate('kckern', '2026-09-24')).map(r => r.item).sort()).toEqual(['Poke Bowl', 'Spinach', 'White Rice']);
-    expect(foodLogStore.save.mock.calls[0][0].status).toBe('accepted');
+    expect(reviewService.reconcileRestored).toHaveBeenCalledWith({ userId: 'kckern', logUuid: 'gaEcGWCYfN' });
     expect(refresh).toHaveBeenCalledWith('kckern', 'gaEcGWCYfN');
     // A second tap is harmless.
     expect((await uc.execute({ userId: 'kckern', conversationId: 'c', logUuid: 'gaEcGWCYfN', responseContext: { sendMessage: vi.fn() } })).restored).toBe(0);

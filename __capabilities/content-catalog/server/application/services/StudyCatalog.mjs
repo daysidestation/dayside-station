@@ -127,11 +127,12 @@ export class StudyCatalog {
   async #progress(ctx, ref, item) {
     const canonical = item.id;
     const sourceWide = !ctx.meta.namespace && this.gateway.usesSourceProgress?.(ref) && this.memory.listSourceProgress;
-    const namespace = sourceWide ? 'source:' + ref.source : ctx.meta.namespace || item.storagePath
-      || await this.gateway.progressNamespace(ref, canonical) || ref.source;
+    const identity = this.gateway.progressIdentity?.(ref) ?? ref.source;
+    const namespace = sourceWide ? 'source:' + identity : ctx.meta.namespace || item.storagePath
+      || await this.gateway.progressNamespace(ref, canonical) || identity;
     if (!sourceWide && !this.memory.listProgress) return this.memory.findProgress(canonical, namespace);
     if (!ctx.progress.has(namespace)) {
-      const read = sourceWide ? this.memory.listSourceProgress(ref.source) : this.memory.listProgress(namespace);
+      const read = sourceWide ? this.memory.listSourceProgress(identity) : this.memory.listProgress(namespace);
       ctx.progress.set(namespace, Promise.resolve(read).then(rows => new Map(rows.map(r => [r.contentId, r]))));
     }
     return (await ctx.progress.get(namespace)).get(canonical);

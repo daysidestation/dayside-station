@@ -24,6 +24,7 @@
 import path from 'path';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import {
+  AtomicWriteSyncError,
   fileExists,
   loadYamlFromPath,
   readYamlFromPath,
@@ -33,14 +34,15 @@ import {
 } from '#system/utils/FileIO.mjs';
 
 /**
- * Read YAML file and parse contents
+ * Read YAML file and parse contents. A stored false, 0 or empty text is returned
+ * as it is. Null means missing, unreadable or a stored null: readStrictEntry tells them apart.
  * @param {string} absolutePath - Full path to YAML file
- * @returns {object|null}
+ * @returns {any|null}
  */
 const readYamlFile = (absolutePath) => {
   try {
     if (!fileExists(absolutePath)) return null;
-    return loadYamlFromPath(absolutePath) || null;
+    return loadYamlFromPath(absolutePath) ?? null;
   } catch (err) {
     return null;
   }
@@ -81,14 +83,25 @@ function readStrictYamlEntry(fullPath) {
   }
 }
 
-function writeAtomicYaml(fullPath, data) {
+/**
+ * Replace a document in one step.
+ * @returns {'saved'|'saved-unflushed'|'failed'} `saved-unflushed`: the new document is in place and
+ *   every reader sees it, but its folder could not be flushed, so a power cut could bring the old
+ *   one back. `failed`: nothing was replaced.
+ */
+function writeAtomicYamlResult(fullPath, data) {
   try {
     saveYamlToPathAtomic(fullPath, data, { durable: true, preserveMode: true, lineWidth: -1, quotingType: '"' });
-    return true;
-  } catch {
-    return false;
+    return 'saved';
+  } catch (error) {
+    if (!(error instanceof AtomicWriteSyncError)) return 'failed';
+    console.warn(`[DataService] ${path.basename(fullPath)} was replaced but its folder could not be flushed (${error.code ?? 'unknown'})`);
+    return 'saved-unflushed';
   }
 }
+
+/** Whether the new document is in place. False means the old one is untouched. */
+const writeAtomicYaml = (fullPath, data) => writeAtomicYamlResult(fullPath, data) !== 'failed';
 
 /**
  * Append .yml extension if no extension is present
@@ -204,9 +217,13 @@ export class DataService {
         return entry.found ? entry.value ?? null : null;
       },
 
-      /** Atomic replacement preserving mode; pre-rename failures leave the old document intact. */
+      /** Atomic replacement preserving mode. False: the old document is intact. True: the new one is in place. */
       writeAtomic(relativePath, data, username = null) {
         return writeAtomicYaml(this.resolvePath(relativePath, username), data);
+      },
+      /** As writeAtomic, but says whether the replacement was also flushed: 'saved', 'saved-unflushed' or 'failed'. */
+      writeAtomicResult(relativePath, data, username = null) {
+        return writeAtomicYamlResult(this.resolvePath(relativePath, username), data);
       },
     };
   }
@@ -274,6 +291,10 @@ export class DataService {
       writeAtomic(relativePath, data, householdId = null) {
         return writeAtomicYaml(this.resolvePath(relativePath, householdId), data);
       },
+      /** As writeAtomic, but says whether the replacement was also flushed: 'saved', 'saved-unflushed' or 'failed'. */
+      writeAtomicResult(relativePath, data, householdId = null) {
+        return writeAtomicYamlResult(this.resolvePath(relativePath, householdId), data);
+      },
     };
   }
 
@@ -334,6 +355,10 @@ export class DataService {
       },
       writeAtomic(relativePath, data) {
         return writeAtomicYaml(this.resolvePath(relativePath), data);
+      },
+      /** As writeAtomic, but says whether the replacement was also flushed: 'saved', 'saved-unflushed' or 'failed'. */
+      writeAtomicResult(relativePath, data) {
+        return writeAtomicYamlResult(this.resolvePath(relativePath), data);
       },
     };
   }

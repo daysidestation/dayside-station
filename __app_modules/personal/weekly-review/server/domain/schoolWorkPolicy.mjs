@@ -8,7 +8,8 @@
  * item already holds that child's slot there, it falls back to the group's
  * next-best day with a free slot, and is left out of `school` when none is free.
  *
- * Kids watch the review, so items never carry scores and nothing here adds any.
+ * Kids watch the review, so items never carry scores: only the fields
+ * of WORK_ITEM_FIELDS are copied, and anything else School may add is left out.
  *
  * @typedef {{
  *   learnerId: string, learnerName: string,
@@ -23,6 +24,11 @@
  *   subject: string|null,
  * }} WorkItem
  */
+
+const WORK_ITEM_FIELDS = Object.freeze([
+  'learnerId', 'learnerName', 'kind', 'verb', 'title', 'subtitle', 'at', 'studyDay',
+  'imageUrl', 'groupKey', 'weight', 'subject',
+]);
 
 const PRIORITY = {
   'book:finished': 0,
@@ -46,6 +52,13 @@ export function isWellFormed(item) {
     && typeof item.at === 'string'
     && typeof item.learnerId === 'string'
     && typeof item.groupKey === 'string';
+}
+
+/** The well-formed items of School's list, each a new object with only the listed fields. */
+function admit(items) {
+  return (items || []).filter(isWellFormed).map(item => Object.fromEntries(
+    WORK_ITEM_FIELDS.filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]]),
+  ));
 }
 
 /**
@@ -119,7 +132,7 @@ function compareForSlot(a, b) {
  * @returns {WorkItem[]} new objects, one per learner and groupKey
  */
 export function dedupeWorkItems(items) {
-  return buildGroups((items || []).filter(isWellFormed)).map(candidates => candidates[0]);
+  return buildGroups(admit(items)).map(candidates => candidates[0]);
 }
 
 /**
@@ -130,7 +143,7 @@ export function dedupeWorkItems(items) {
 export function curateSchoolWork(items, dates) {
   const days = dates || [];
   const inWindow = new Set(days);
-  const kept = (items || []).filter(isWellFormed).filter(item => inWindow.has(item.studyDay));
+  const kept = admit(items).filter(item => inWindow.has(item.studyDay));
 
   // Higher-ranked groups claim slots first; each takes its best day with a free slot.
   const groups = buildGroups(kept).sort((a, b) => compareForSlot(a[0], b[0]));

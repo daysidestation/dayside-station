@@ -32,6 +32,22 @@ describe('FitnessCoinsRelay', () => {
     expect(eventBus.has('economy.coins-changed')).toBe(false);
   });
 
+  it('beside another listener, a burst passes each fact for its own person only, and stop leaves the other listening (IF09.1)', () => {
+    const handlers = new Set();
+    const eventBus = { subscribe: (_topic, fn) => { handlers.add(fn); return () => handlers.delete(fn); }, broadcast: vi.fn() };
+    const other = vi.fn();
+    eventBus.subscribe('economy.coins-changed', other);
+    const relay = new FitnessCoinsRelay({ eventBus, logger: {} }).start();
+    relay.start(); // a second start adds no second listener
+    const emit = (userId) => [...handlers].forEach((fn) => fn({ userId, reason: 'mint' }));
+    emit('test-learner'); emit('test-learner'); emit('test-learner-b');
+    expect(eventBus.broadcast.mock.calls.map(([, message]) => message.userId)).toEqual(['test-learner', 'test-learner', 'test-learner-b']);
+    relay.stop();
+    emit('test-learner');
+    expect(eventBus.broadcast).toHaveBeenCalledTimes(3);
+    expect(other).toHaveBeenCalledTimes(4);
+  });
+
   it('is inert without a bus', () => {
     expect(() => new FitnessCoinsRelay({}).start()).not.toThrow();
   });

@@ -248,7 +248,7 @@ studio file. Framed mockups or unavailable clean sources remain held.
 |---------|-----------|
 | Art adapter, collection resolution, sources, recency store, content source | `__app_modules/media/art/server/adapters/` |
 | Eligibility, matching, recency and mat derivation (pure domain) | `__app_modules/media/art/server/domain/` |
-| Shared Immich photo-label helpers | `__backend/src/1_adapters/content/gallery/immich/` |
+| Shared Immich photo-label helpers | `__capabilities/content-catalog/server/adapters/providers/gallery/immich/` |
 | Art API (featured, preset, ambiance) | `__app_modules/media/art/server/api/` |
 | ArtMode widget, layout, view modes, advance resolution | `frontend/src/composition/screens/widgets/` |
 | Background-music playlist (shuffle wrap-seam) | `__capabilities/playback/browser/playlist.js` |

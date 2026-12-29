@@ -13,7 +13,7 @@ function setup() {
   ['0000', '0001', '0002'].forEach((i, n) =>
     fs.writeFileSync(path.join(screenshotsDir, `2026-06-12_${i}.jpg`), Buffer.from([0xff, 0xd8, n])));
   const datastore = {
-    getStoragePaths: () => ({ screenshotsDir }),
+    getStoragePaths: () => ({ screenshotsDir, captureDirs: [screenshotsDir] }),
     findById: async () => ({ snapshots: { captures: [
       { index: 1, filename: '2026-06-12_0001.jpg', path: `${screenshotsDir}/2026-06-12_0001.jpg`, timestamp: 2 },
       { index: 0, filename: '2026-06-12_0000.jpg', path: `${screenshotsDir}/2026-06-12_0000.jpg`, timestamp: 1 }
@@ -81,7 +81,7 @@ function setupTrash() {
   ['0000', '0001'].forEach((i, n) =>
     fs.writeFileSync(path.join(screenshotsDir, `2026-06-12_${i}.jpg`), Buffer.from([0xff, 0xd8, n])));
   const trashDir = path.join(root, '_trash', '2026-06-12', '20260612090000');
-  const datastore = { getStoragePaths: () => ({ screenshotsDir, trashDir }) };
+  const datastore = { getStoragePaths: () => ({ screenshotsDir, captureDirs: [screenshotsDir], trashDir }) };
   return { root, screenshotsDir, trashDir, datastore };
 }
 

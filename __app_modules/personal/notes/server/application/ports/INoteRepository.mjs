@@ -3,6 +3,10 @@
  *
  * Notes and notebooks are the shapes in domain/Note.mjs. An adapter maps its
  * service's own field names to them and never passes its own names through.
+ * A note or notebook ID is 1 to 128 letters, digits, underscores or hyphens
+ * (`isNoteId`); any other ID is refused before it reaches the repository. An
+ * adapter whose service uses other characters encodes them both ways, so an ID
+ * from a list always opens the note.
  * A missing note is a NoteNotFound. Any other failure may be any Error.
  * The shared rules every adapter must meet are in tests/INoteRepository.contract.mjs.
  */

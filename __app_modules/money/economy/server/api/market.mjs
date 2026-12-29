@@ -35,7 +35,7 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  *   POST   /parent/cash-in         {person, usd, parentIntentId?}  → the child's confirming intent
  *   POST   /parent/free-grant      {person, product, units, note, parentIntentId?}
  *   POST   /parent/switches        {spending_paused?, …}
- *   POST   /parent/reverse/:txnId  {note}
+ *   POST   /parent/reverse/:txnId  {note, person?, ref?}   person or ref when two people hold the ID
  *   POST   /parent/reprint/:id
  *   POST   /parent/grants          {product, device, consumer, unlimited:true}   family time
  *   GET    /parent/migration       plan;  POST /parent/migration  apply
@@ -49,12 +49,12 @@ export const STATUS = {
   NOT_PARENT: 403, NOT_CONFIRMED: 403, BAD_CODE: 403, PRINT_FAILED: 502, ALREADY_REDEEMED: 409, VOIDED: 409, EXPIRED: 409,
   HOLD_PERIOD: 409, LOCKED: 409, BAD_AMOUNT: 400, INVESTING_OFF: 409, CASH_OUT_OFF: 409, CASH_IN_OFF: 409, POOLS_OFF: 409,
   NEEDS_AGREEMENT: 409, NOT_A_MEMBER: 409, NOT_A_CONSUMER: 403, UNKNOWN_ACTION: 400, BAD_REQUEST: 400,
-  NO_APPROVAL: 404, UNKNOWN_TXN: 404, UNKNOWN_ENTITLEMENT: 404, NOT_YOURS: 403,
+  NO_APPROVAL: 404, UNKNOWN_TXN: 404, AMBIGUOUS_TXN: 409, UNKNOWN_ENTITLEMENT: 404, NOT_YOURS: 403,
   NOT_PRINTABLE: 409, NOT_REPRINTABLE: 409, NOT_REFUNDABLE: 409, NOT_REVERSIBLE: 409, PARTIAL_DUPLICATE: 409, BAD_RULE: 400,
   NO_CHORE: 404, NOT_TODAY: 409, CHORES_OFF: 409, ALREADY_PAID: 409,
   INSUFFICIENT: 402, UNKNOWN_CURRENCY: 409, ZERO_LINE: 400,
   // Config problems the household can fix: the service is unavailable, not broken.
-  CORRUPT_JOURNAL: 503, NO_RULE: 503, UNKNOWN_SOURCE: 503, BAD_FORMULA: 503, CYCLE: 503,
+  CORRUPT_JOURNAL: 503, NO_RULE: 503, UNKNOWN_SOURCE: 503, BAD_FORMULA: 503, CYCLE: 503, UNMAPPED_CURRENCY: 503,
 };
 
 class HttpRefusal extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -232,7 +232,7 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     logger.info?.('economy.switches.changed', { by: p, switches: sw });
     return next;
   }));
-  router.post('/parent/reverse/:txnId', route(async (req) => { const p = await requireParent(req); return ledger.reverse(req.params.txnId, { authorizedBy: { kind: 'parent', person: p }, note: req.body?.note || null }); }));
+  router.post('/parent/reverse/:txnId', route(async (req) => { const p = await requireParent(req); return ledger.reverse(req.params.txnId, { authorizedBy: { kind: 'parent', person: p }, note: req.body?.note || null, person: req.body?.person || null, ref: req.body?.ref || null }); }));
   router.post('/parent/reprint/:id', route(async (req) => { const p = await requireParent(req); return money.reprint(req.params.id, { parent: p }); }));
   router.post('/parent/grants', route(async (req) => {
     const p = await requireParent(req);

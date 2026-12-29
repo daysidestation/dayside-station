@@ -66,9 +66,12 @@ describe('PersistenceManager transport checkpoint followed by explicit end', () 
     const requests = [];
     let disk;
     const service = new SessionService({ sessionStore: {
-      findById: async () => disk ? reconstituteSession(disk) : null,
       findByDate: async () => [{ ...reconstituteSession(disk), contentId: 'plex:test' }],
-      save: async entity => { disk = JSON.parse(JSON.stringify(dehydrateSessionRecord(entity))); },
+      update: async (_id, _household, mutate) => {
+        const next = await mutate(disk ?? null);
+        disk = JSON.parse(JSON.stringify(dehydrateSessionRecord(next)));
+        return next;
+      },
     } });
     const pm = new PersistenceManager({ persistApi: async (url, body) => {
       if (!url.endsWith('save_session')) return { granted: true };

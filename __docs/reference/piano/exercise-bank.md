@@ -268,7 +268,7 @@ different things, and both are kept.
 ## Learning programs and the Exercises workspace
 
 The bank is content; a learning program is policy over stable bank-instance
-ids. `shared/music/learningPrograms.mjs` currently projects the authored Hanon
+ids. `__app_modules/learning/piano/portable/music/learningPrograms.mjs` currently projects the authored Hanon
 collection into a 30-step program without copying its notes. Each step names the
 canonical two-octave, up-and-down C instance and a versioned pass requirement:
 complete and clean, at the declared starting tempo, with at least 0.8 placement.
@@ -535,7 +535,7 @@ the combined watched-plus-checkpoint result.
 ## Serving
 
 Mounted read-only on the piano router (`YamlExerciseBank` reads seeds;
-`shared/music/exerciseBank.mjs` expands them). Instances are computed per
+`__app_modules/learning/piano/portable/music/exerciseBank.mjs` expands them). Instances are computed per
 request and never stored.
 
 | Route | Returns |

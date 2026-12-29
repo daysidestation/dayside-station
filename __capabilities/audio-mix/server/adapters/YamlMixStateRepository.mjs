@@ -10,12 +10,16 @@
  *
  * Content trims are read on every view, so they are kept in memory and
  * re-read only when the file's signature changes (a hand edit is still
- * seen). A device file that is not valid YAML (or not a mapping) loads as
- * no record and warns, so the mix is re-seeded from its defaults. A content-trims file that is not valid YAML reads as no trims and
- * warns once — one bad file must not fail every screen's mix — and is never
- * overwritten by a merge, so nobody's edits are lost to it.
+ * seen). A device file that is not valid YAML, or not a mapping, loads as
+ * `{ unreadable: true }` and warns: the caller serves defaults from memory and
+ * must not save them for a read. When a person does change that mix, `save`
+ * first keeps the old bytes beside the file (`<file>.unreadable-<hash>`).
+ *
+ * A content-trims file that is not a readable mapping reads as no trims and
+ * warns once (one bad file must not fail every screen's mix) and is never
+ * overwritten by a merge or a set, so nobody's edits are lost to it.
  */
-import { loadYamlSafe, saveYaml, yamlExists, fileSignature } from '#system/utils/FileIO.mjs';
+import { loadYamlSafe, saveYaml, yamlExists, fileSignature, keepUnreadableCopy } from '#system/utils/FileIO.mjs';
 import { clampTrimDb } from '#shared/contracts/audio-mix/levels.mjs';
 import { IMixStateRepository } from '../application/ports/IMixStateRepository.mjs';
 
@@ -62,16 +66,21 @@ export class YamlMixStateRepository extends IMixStateRepository {
     const path = this.#devicePath(deviceId);
     const doc = loadYamlSafe(path);
     if (isObj(doc)) return doc;
-    // Not valid YAML, or not a mapping: read as no record, so the mix is
-    // re-seeded from the defaults (and saved over it) instead of every read
-    // failing for good.
-    if (yamlExists(path)) this.#logger.warn?.('audio-mix.state.unreadable', { deviceId });
-    return null;
+    if (!yamlExists(path)) return null;
+    this.#logger.warn?.('audio-mix.state.unreadable', { deviceId });
+    return { unreadable: true };
   }
 
   async save(record) {
     assertSafeId(record?.deviceId);
-    return this.#serial(() => saveYaml(this.#devicePath(record.deviceId), record));
+    return this.#serial(() => {
+      const path = this.#devicePath(record.deviceId);
+      if (yamlExists(path) && !isObj(loadYamlSafe(path))) {
+        keepUnreadableCopy(path);
+        this.#logger.warn?.('audio-mix.state.unreadable_kept', { deviceId: record.deviceId });
+      }
+      saveYaml(path, record);
+    });
   }
 
   /** The trims as on disk now (cached by file signature). */
@@ -80,7 +89,7 @@ export class YamlMixStateRepository extends IMixStateRepository {
     const signature = fileSignature(path);
     if (this.#trimsCache && this.#trimsCache.signature === signature) return this.#trimsCache;
     const doc = loadYamlSafe(path);
-    const corrupt = doc === null && yamlExists(path);
+    const corrupt = !isObj(doc) && yamlExists(path);
     if (corrupt && this.#warnedSignature !== signature) {
       this.#warnedSignature = signature;
       this.#logger.warn?.('audio-mix.content-trims.unreadable', { file: 'content-trims.yml' });

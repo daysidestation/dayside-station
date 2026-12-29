@@ -6,6 +6,7 @@
  * Implements conversational journaling loop with active listening.
  */
 
+import { canKeepEntries } from "../ports/IJournalEntryRepository.mjs";
 import { ConversationMessage } from "../../domain/entities/ConversationMessage.mjs";
 import { nowTs24, formatLocalTimestamp } from '#system/utils/time.mjs';
 import {
@@ -81,9 +82,11 @@ export class ProcessTextEntry {
    * Save the user's entry to the journal: the first step of execute(), on its
    * own for a caller that must have the entry stored before anything is sent
    * (SubmitVoiceMemo, which then calls execute with `userMessageSaved`).
+   * Resolves only when the entry is stored; without a journal it rejects.
    * @param {ProcessTextEntryInput} input
    */
   async saveUserMessage({ chatId, text, messageId, senderId, senderName, timestamp }) {
+    if (!canKeepEntries(this.#journalEntryRepository)) throw new Error('A journal is required to save an entry');
     const userMessage = ConversationMessage.createUserMessage({
       messageId,
       chatId,
@@ -93,12 +96,10 @@ export class ProcessTextEntry {
       text,
     });
 
-    if (this.#journalEntryRepository) {
-      // The repository stamps the stored entry itself. It is told a time
-      // only when the entry was not made now.
-      if (timestamp) await this.#journalEntryRepository.saveMessage?.(userMessage, { at: timestamp });
-      else await this.#journalEntryRepository.saveMessage?.(userMessage);
-    }
+    // The repository stamps the stored entry itself. It is told a time
+    // only when the entry was not made now.
+    if (timestamp) await this.#journalEntryRepository.saveMessage(userMessage, { at: timestamp });
+    else await this.#journalEntryRepository.saveMessage(userMessage);
   }
 
   /**
@@ -141,8 +142,8 @@ export class ProcessTextEntry {
       const receipt=source||input.journalEdit?{messageId:userMessage.messageId,chatId:userMessage.chatId,text:userMessage.text,timestamp:userMessage.timestamp,senderId:userMessage.senderId,senderName:userMessage.senderName,role:'user',...(source?{source}:{}),...(input.journalEdit?{edit:input.journalEdit}:{})}:userMessage;
       if (!userMessageSaved && this.#journalEntryRepository) {
         savedMessage = timestamp
-          ? await this.#journalEntryRepository.saveMessage?.(receipt, { at: timestamp })
-          : await this.#journalEntryRepository.saveMessage?.(receipt);
+          ? await this.#journalEntryRepository.saveMessage(receipt, { at: timestamp })
+          : await this.#journalEntryRepository.saveMessage(receipt);
       }
       if(savedMessage?.ignoredEdit){await status?.cancel?.();return {success:true,ignoredEdit:true};}
       const suppressByPolicy=this.#knowledgeCompanion?.shouldSuppressFollowUp?.({principal:input.knowledgePrincipal,length:(savedMessage?.content??savedMessage?.text??text).length})===true;
@@ -197,7 +198,7 @@ export class ProcessTextEntry {
             timestamp: nowTs24(),
             text: '📝 Noted.',
           });
-          await this.#journalEntryRepository.saveMessage?.(botMessage);
+          await this.#journalEntryRepository.saveMessage(botMessage);
         }
 
         return { success: true, messageId: sentId };
@@ -239,7 +240,7 @@ export class ProcessTextEntry {
           timestamp: nowTs24(),
           text: message,
         });
-        await this.#journalEntryRepository.saveMessage?.(botMessage);
+        await this.#journalEntryRepository.saveMessage(botMessage);
       }
 
       this.#logger.info?.('textEntry.process.complete', { chatId });

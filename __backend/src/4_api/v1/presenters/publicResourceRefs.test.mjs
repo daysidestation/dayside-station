@@ -44,4 +44,9 @@ describe('public resource URL characterization', () => {
     expect(presentPublicResources({ suggestions: [{ thumbnail: displayImageRef('plex', '11') }], total: 1 }))
       .toEqual({ suggestions: [{ thumbnail: '/api/v1/display/plex/11' }], total: 1 });
   });
+
+  it('keeps a Date, which has no keys of its own (L18.7: a talk lost its date)', () => {
+    expect(JSON.stringify(presentPublicResources({ metadata: { date: new Date('2025-10-04T00:00:00Z') } })))
+      .toBe('{"metadata":{"date":"2025-10-04T00:00:00.000Z"}}');
+  });
 });

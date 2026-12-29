@@ -1,5 +1,5 @@
 import { sendInternalError } from '#api/utils/internalError.mjs';
-/** Deprecated legacy local-content HTTP translation. Sunset: 2026-08-01. */
+/** Legacy local-content routes. Their Catalog equivalents and clients: content-sources.md, "local-content". */
 import express from 'express';
 import { splatPath } from '#api/utils/wildcard.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';

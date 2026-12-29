@@ -6,7 +6,7 @@
  * Ports:
  *   ledger     MarketLedger
  *   facts      { gather(person, request) → facts }        (policy facts: gates, calendar, usage…)
- *   calendar   { at(nowMs) → { weekday, minutes, dayType }, weekCloseMs(nowMs), studyDayEndMs(nowMs) }
+ *   calendar   { at(nowMs) → { weekday, minutes, dayType }, weekCloseMs(nowMs), windowStart(per, nowMs), studyDayEndMs(nowMs) }
  *   quotes     IMarketQuotes (application/ports): snapshot() → { [sourceId]: { value, at, open } }
  *   events     { publish(topic, payload) }
  *   logger
@@ -15,7 +15,7 @@ import { walletId, escrowId, houseId, movementLines, eligibleBalance, splitBySha
 import { quoteOffer, quoteAll, entitlementExpiry } from '../../domain/market/offers.mjs';
 import { evaluatePolicies, refusalMessage } from '../../domain/market/policyEngine.mjs';
 import {
-  planDraw, applyDraw, remainingUnits, expiredEntitlements, minutesToSettle, advancePlay, remainingMs,
+  planDraw, applyDraw, remainingUnits, expiredEntitlements, minutesToSettle, advancePlay, sessionOffset, sittingMs, remainingMs,
   dueWarning, billingPlan, coopFactor, onExhausted,
 } from '../../domain/market/entitlements.mjs';
 import { MarketError } from './MarketLedger.mjs';
@@ -270,6 +270,9 @@ export class MarketService {
       const grant = {
         id, product, device, consumer, host, unlimited: !!unlimited, openedBy, sessionRef, meter,
         participants: participants.map((person) => ({ person, playedMs: 0, settledMinutes: 0, joinedAt: new Date(nowMs).toISOString() })),
+        // Consumer sessions feeding this sitting, each with the offset that turns
+        // its own cumulative play into the sitting's (sessionOffset).
+        sessions: sessionRef ? { [sessionRef]: { offsetMs: 0, at: new Date(nowMs).toISOString() } } : {},
         covers: {}, warned: [], askedCover: false,
         openedAt: new Date(nowMs).toISOString(), lastObservedAt: new Date(nowMs).toISOString(), state: 'open',
       };
@@ -297,12 +300,35 @@ export class MarketService {
       }
       // The meter reports one cumulative figure for the whole sitting: a player
       // who joins now starts counting from the sitting's play so far.
-      const sittingMs = Math.max(0, ...g.participants.map((p) => (p.playedMs || 0) + (p.offsetMs || 0)));
-      g.participants.push({ person, playedMs: 0, settledMinutes: 0, offsetMs: sittingMs, joinedAt: new Date(this.#now()).toISOString() });
+      g.participants.push({ person, playedMs: 0, settledMinutes: 0, offsetMs: sittingMs(g), joinedAt: new Date(this.#now()).toISOString() });
       await this.#store().updateState(GRANTS, (s) => ({ ...s, [g.id]: g }));
       this.#events?.publish?.('economy.grant.joined', { id: g.id, person });
       return { grant: g, ...this.grantStatus(g) };
     });
+  }
+
+  /**
+   * The offset for a consumer session on an open grant, decided once and
+   * stored with the grant (domain sessionOffset). → { offsetMs, how, sittingMs }
+   * A session reporting to a grant that is not open gets NO_GRANT.
+   */
+  async sessionOffsetFor(grantId, { sessionId, playedMs = 0 }) {
+    return this.#store().withLock(async () => {
+      const g = this.grant(grantId);
+      if (!g || g.state !== 'open') throw new MarketError('NO_GRANT', `no open grant ${grantId}`);
+      const total = sittingMs(g);
+      const r = sessionOffset(g, { sessionId, playedMs });
+      if (r.how !== 'known') {
+        g.sessions = { ...(g.sessions || {}), [sessionId]: { offsetMs: r.offsetMs, at: new Date(this.#now()).toISOString(), ...(r.how === 'adopted' ? { adopted: true } : {}) } };
+        await this.#store().updateState(GRANTS, (s) => ({ ...s, [g.id]: g }));
+      }
+      return { ...r, sittingMs: total };
+    });
+  }
+
+  /** The open grant a consumer session reports to, if any. */
+  grantOfSession(sessionId, { product = null } = {}) {
+    return this.openGrants({ product }).find((g) => g.sessions?.[sessionId] || g.sessionRef === sessionId) || null;
   }
 
   /** A host agrees to cover a guest's minutes (a transfer is recorded per settlement). */

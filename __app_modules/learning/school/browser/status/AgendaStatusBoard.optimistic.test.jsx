@@ -154,7 +154,7 @@ describe('the board paints what the event says, before its re-read lands', () =>
     await screen.findByLabelText('0 of 2 done');
     schoolApi.boardDay.mockImplementation(() => new Promise(() => {}));
     act(() => {
-      latest('state-gates').cb({ kind: 'GateStateChanged', payload: {
+      latest('state-gates').cb({ householdRevision: 5, ordinal: 1, kind: 'GateStateChanged', payload: {
         gateId: 'school.day-complete', subject: { kind: 'learner', id: 'learner1' },
         period: { id: `school-day:${DAY}` }, from: 'unsatisfied', to: 'satisfied',
       } });
@@ -168,6 +168,79 @@ describe('the board paints what the event says, before its re-read lands', () =>
       latest('school').cb({ event: 'assessment-changed', learnerId: 'learner1', unitId: 'math.1', result: 'passed', studyDay: '2026-11-30' });
     });
     expect(discs()).toEqual(['pending', 'pending']);
+  });
+});
+
+describe('State Gates events that arrive late, twice or without an order', () => {
+  const gate = (householdRevision, ordinal, to, extra = {}) => ({
+    ...(householdRevision == null ? {} : { householdRevision, ordinal }), transitionId: `t:${householdRevision}:${ordinal}`, kind: 'GateStateChanged',
+    payload: { gateId: 'school.day-complete', subject: { kind: 'learner', id: 'learner1' }, period: { id: `school-day:${DAY}` }, from: 'unsatisfied', to },
+    ...extra,
+  });
+  const retired = (householdRevision, ordinal, period = DAY) => ({
+    householdRevision, ordinal, kind: 'StateRetired',
+    payload: { observationKind: 'gate', gateId: 'school.day-complete', subject: { kind: 'learner', id: 'learner1' }, period: { id: `school-day:${period}` }, cause: 'policy_activated' },
+  });
+  const hear = (event) => act(() => { latest('state-gates').cb(event); });
+  /** A board whose re-reads never land, so only the events paint. */
+  async function board({ verdict = 'incomplete', ringRevision = null } = {}) {
+    if (ringRevision != null) schoolApi.stateGates.mockResolvedValue({ ok: true, status: 200, data: { currentRevision: ringRevision, items: [] } });
+    schoolApi.boardDay.mockResolvedValue(digest([], { state: verdict }));
+    schoolApi.agendaPreview.mockResolvedValue(MATH_SCI);
+    render(<AgendaStatusBoard kids={KID} day={DAY} />);
+    if (verdict === 'complete') await screen.findByTestId('board-day-done'); else await screen.findByLabelText('0 of 2 done');
+    schoolApi.boardDay.mockImplementation(() => new Promise(() => {}));
+  }
+  const done = () => screen.queryByTestId('board-day-done') !== null;
+
+  it('IF09.4: a delayed duplicate with a lower ordinal re-reads and does not repaint the old state', async () => {
+    await board();
+    hear(gate(7, 1, 'unsatisfied'));
+    hear(gate(7, 3, 'satisfied'));
+    expect(done()).toBe(true);
+    const reads = schoolApi.boardDay.mock.calls.length;
+    hear(gate(7, 1, 'unsatisfied'));
+    expect(done()).toBe(true);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(reads + 1);
+  });
+
+  it('IF09.4: reversed revisions keep the newer state, even when the newer envelope was about another gate', async () => {
+    await board();
+    hear(gate(9, 0, 'satisfied'));
+    hear(gate(8, 4, 'unsatisfied'));
+    expect(done()).toBe(true);
+    hear({ householdRevision: 12, ordinal: 0, kind: 'StateObservation', payload: { observationKind: 'gate', current: { gateId: 'other.gate' } } });
+    hear(gate(11, 0, 'unsatisfied'));
+    expect(done()).toBe(true);
+    // Revisions 13 to 19 published nothing for this board: a gap is not an error.
+    hear(gate(20, 0, 'unsatisfied'));
+    expect(done()).toBe(false);
+  });
+
+  it('IF09.4: an envelope older than the snapshot, or with no order, only asks for a re-read', async () => {
+    await board({ verdict: 'complete', ringRevision: 30 });
+    const reads = schoolApi.boardDay.mock.calls.length;
+    hear(gate(30, 2, 'unsatisfied'));
+    hear(gate(null, null, 'unsatisfied'));
+    expect(done()).toBe(true);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(reads + 2);
+  });
+
+  it("IF09.5: retiring today's day-complete gate withdraws the verdict and re-reads that learner", async () => {
+    await board({ verdict: 'complete' });
+    const reads = schoolApi.boardDay.mock.calls.length;
+    hear(retired(40, 2));
+    expect(done()).toBe(false);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(reads + 1);
+    expect(schoolApi.boardDay.mock.calls.at(-1)[1]).toEqual({ learnerId: 'learner1' });
+  });
+
+  it('IF09.5: a retired gate for a past day leaves the card alone', async () => {
+    await board({ verdict: 'complete' });
+    const reads = schoolApi.boardDay.mock.calls.length;
+    hear(retired(40, 2, '2026-11-30'));
+    expect(done()).toBe(true);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(reads);
   });
 });
 

@@ -35,19 +35,55 @@ function Balances({ values, diffs }) {
   );
 }
 
+// Equal totals do not show a missing pass marker: this compares the entries.
+const RECORD_LISTS = [['missing', 'not in the journal'], ['changed', 'content differs'], ['outOfOrder', 'out of order']];
+function Records({ user }) {
+  const p = user.parity;
+  if (!p) return <Text size="sm" c="dimmed">—</Text>;
+  if (p.ok) return <Badge color="green" variant="light">match</Badge>;
+  return (
+    <Stack gap={2}>
+      {RECORD_LISTS.filter(([k]) => p[k]?.length).map(([k, label]) => (
+        <Text key={k} size="sm" c="red">{p[k].length} {label}: {p[k].slice(0, 5).join(', ')}{p[k].length > 5 ? ', …' : ''}</Text>
+      ))}
+      {user.duplicateIds?.length > 0 && <Text size="sm" c="red">ID used twice: {user.duplicateIds.slice(0, 5).join(', ')}</Text>}
+    </Stack>
+  );
+}
+
+const FLAG_REASON = {
+  malformed: 'cannot be read, so it belongs to nobody until it is fixed by hand',
+  'shared-id': 'is stored under an ID more than one child uses',
+};
+function FlaggedMarkers({ flagged, names }) {
+  if (!flagged?.length) return null;
+  return (
+    <Alert color="orange" title="Pass markers to check">
+      <List size="sm" aria-label="Flagged markers">
+        {flagged.map((f) => (
+          <List.Item key={f.key}>
+            {f.key} {FLAG_REASON[f.reason] || f.reason}
+            {f.holder ? `: kept for ${names[f.holder] || f.holder}; applying writes the others' own (${(f.claimants || []).map((c) => names[c] || c).join(', ')})` : ''}
+          </List.Item>
+        ))}
+      </List>
+    </Alert>
+  );
+}
+
 function MigrationPlan({ plan, names }) {
   const users = plan?.users || [];
   if (!users.length) return <Text size="sm" c="dimmed">No child has a per-user ledger to move.</Text>;
   return (
     <Table withTableBorder aria-label="Migration plan">
       <Table.Thead>
-        <Table.Tr><Table.Th>Child</Table.Th><Table.Th>Entries</Table.Th><Table.Th>Transactions</Table.Th><Table.Th>Already migrated</Table.Th><Table.Th>Per-user ledger</Table.Th><Table.Th>Journal</Table.Th><Table.Th>Differences</Table.Th></Table.Tr>
+        <Table.Tr><Table.Th>Child</Table.Th><Table.Th>Entries</Table.Th><Table.Th>Transactions</Table.Th><Table.Th>Already migrated</Table.Th><Table.Th>Per-user ledger</Table.Th><Table.Th>Journal</Table.Th><Table.Th>Differences</Table.Th><Table.Th>Records</Table.Th></Table.Tr>
       </Table.Thead>
       <Table.Tbody>
         {users.map((u) => {
           const diffs = new Set((u.differences || []).map((d) => d.currency));
           return (
-            <Table.Tr key={u.userId} data-user={u.userId} style={diffs.size ? { background: 'var(--mantine-color-red-light)' } : undefined}>
+            <Table.Tr key={u.userId} data-user={u.userId} style={diffs.size || u.parity?.ok === false ? { background: 'var(--mantine-color-red-light)' } : undefined}>
               <Table.Td><PersonBadge id={u.userId} name={names[u.userId]} size={22} /></Table.Td>
               <Table.Td>{u.entries}</Table.Td>
               <Table.Td>{u.transactions}</Table.Td>
@@ -65,6 +101,7 @@ function MigrationPlan({ plan, names }) {
                   </Stack>
                 )}
               </Table.Td>
+              <Table.Td data-records={u.parity?.ok ? 'match' : 'differ'}><Records user={u} /></Table.Td>
             </Table.Tr>
           );
         })}
@@ -120,6 +157,7 @@ function Migration({ names, onApplied, logger }) {
         <Stack gap="xs">
           {state.value.status?.appliedAt && <Text size="sm" c="dimmed">Last applied {formatWhen(state.value.status.appliedAt)}</Text>}
           <MigrationPlan plan={state.value.plan} names={names} />
+          <FlaggedMarkers flagged={state.value.plan?.flagged} names={names} />
         </Stack>
       )}
       {report && (

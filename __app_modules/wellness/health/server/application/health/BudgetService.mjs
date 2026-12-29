@@ -8,7 +8,7 @@
 import { computeDailyEnergy, solveDailyDeficit } from "../../domain/health/services/BudgetMath.mjs";
 import { zoneFor, statusForZone } from '../../../portable/contracts/health/budgetZone.mjs';
 import { closureStatus, fastedMealsOf } from "../coaching/dayCompleteness.mjs";
-import { isISODate } from '../../../portable/contracts/health/isoDate.mjs';
+import { isISODate, eachDate } from '../../../portable/contracts/health/isoDate.mjs';
 import { isCountedRow } from '../../../portable/contracts/nutrition/countedRows.mjs';
 import { exerciseMinutes } from '../../../portable/contracts/health/exerciseMinutes.mjs';
 import { mergeHomeSessions } from "./homeWorkouts.mjs";
@@ -139,6 +139,9 @@ const flattenWorkoutSessions = (workouts, body) => {
   return mergeHomeSessions(ledger, workouts.home, body);
 };
 
+// The home sessions or a workout source could not be read, so the day's burn may be only a part of it.
+const partialExercise = (workouts) => (workouts?.homeUnreadable || workouts?.sourceUnreadable ? { exerciseIncomplete: true } : {});
+
 // Tolerant calorie summer: count numeric `calories` (fallback `total_calories`)
 // off an already-flattened list of session objects.
 const sumExerciseCalories = (sessions) => sessions.reduce((sum, w) => {
@@ -150,19 +153,6 @@ const rangeInvalid = (message) => {
   const err = new Error(`RANGE_INVALID: ${message}`);
   err.code = 'RANGE_INVALID';
   throw err;
-};
-
-// Inclusive [from, to] as YYYY-MM-DD, walked at a noon-UTC anchor so no DST
-// transition can drop or duplicate a day.
-const eachDate = (from, to) => {
-  const out = [];
-  const cursor = new Date(`${from}T12:00:00Z`);
-  const end = new Date(`${to}T12:00:00Z`);
-  while (cursor <= end) {
-    out.push(cursor.toISOString().slice(0, 10));
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-  }
-  return out;
 };
 
 // The date a nutrilist row belongs to, spelled exactly as
@@ -356,7 +346,7 @@ export class BudgetService {
 
     return {
       ...this.#dayContract({ date, energy, food, exercise, closure: closures[date] }),
-      sessions, goals, macros, microCoverage, loggedEntries, loggingStatus, goalBasis,
+      ...partialExercise(workouts), sessions, goals, macros, microCoverage, loggedEntries, loggingStatus, goalBasis,
     };
   }
 
@@ -447,9 +437,10 @@ export class BudgetService {
       const day = this.#dayContract({ date, energy, food, exercise, closure: closures[date] });
       if (timeline) {
         const { maintenance, range, complete, declared, fastedMeals, stale } = day;
-        return { date, food, exercise, maintenance, range, complete, declared, fastedMeals, loggingStatus, goalBasis, stale };
+        return { date, food, exercise, maintenance, range, complete, declared, fastedMeals, loggingStatus, goalBasis, stale,
+          ...partialExercise(workoutsByDate[date]) };
       }
-      return { ...day, exerciseMinutes: exerciseMinutes(sessions), macros, loggedEntries, loggingStatus, goalBasis };
+      return { ...day, ...partialExercise(workoutsByDate[date]), exerciseMinutes: exerciseMinutes(sessions), macros, loggedEntries, loggingStatus, goalBasis };
     });
   }
 }
