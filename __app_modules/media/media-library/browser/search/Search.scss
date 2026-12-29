@@ -176,7 +176,7 @@
     border: 1px solid var(--media-control-line);
     border-radius: var(--mantine-radius-sm);
     color: var(--mantine-color-dark-0);
-    font-size: 16px; // >=16px prevents iOS auto-zoom on focus
+    font-size: max(16px, 1rem); // >=16px prevents iOS auto-zoom on focus
 
     &::placeholder { color: var(--mantine-color-dark-2); }
     &:focus-visible { outline: 2px solid var(--media-accent); outline-offset: 1px; }
@@ -298,12 +298,13 @@
 // a labelled ▶ (Continue S2E7) keeps 44 px of height and shows its icon only,
 // since the title needs the room — its spoken name still says it all.
 @media (max-width: 479px) {
+  // The theme sizes the button in text units; with large text that room is the title's.
   .search-mode .result-play-icon,
   .browse-row .result-play-icon {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
   }
 
   .search-mode .result-play-label:not(.result-play-icon),
@@ -401,11 +402,23 @@
   .media-dock .media-destination-anchor > .media-destination-group { max-width: 13rem; }
 }
 
-// Phone search surface: the compact control (icon, name, caret) rides the
-// input's row in a fixed slot, so the input keeps one width whatever the name.
-.search-mode-header .media-destination-group {
-  flex: 0 0 auto;
-  max-width: min(9rem, 40vw);
+// The phone's full-screen search: one line under the filters, without an edge
+// of its own, as in the phone's header. A long name is cut, so the line keeps
+// its height and the results stay where they are when the destination changes.
+.search-mode-destination {
+  flex-shrink: 0;
+  display: flex;
+  padding: 0 var(--mantine-spacing-sm) var(--mantine-spacing-xs);
+
+  .media-destination-group { max-width: 100%; }
+  .media-destination-control {
+    height: max(44px, 1.75rem);
+    padding: 0 4px;
+    border-color: transparent;
+    background: transparent;
+    &:hover { background: chalk(0.06); }
+    &[aria-expanded="true"] { background: chalk(0.08); }
+  }
 }
 
 // ---- Destination list (header control, a Play control's ▾, a ▶'s right-click) ----

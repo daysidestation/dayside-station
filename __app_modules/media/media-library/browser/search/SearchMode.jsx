@@ -6,10 +6,9 @@
 // scope control and the icon cluster the instant the field got focus (the
 // one moment scope mattered). That rule is deleted. On a phone the bottom
 // bar's Search button (PrimaryNav.jsx) mounts this component instead, which
-// gets the whole screen: ✕ + input (autofocus) + the compact destination
-// control (where ▶ plays; a tap opens the destination list —
-// DestinationControl.jsx),
-// ScopeChips, StreamStatusLine, then a results list filling the rest.
+// gets the whole screen: ✕ + input (autofocus), ScopeChips, a line that says
+// where ▶ plays (the header's own control, DestinationControl.jsx: a tap opens
+// the destination list), StreamStatusLine, then a results list filling the rest.
 //
 // Rendered by the shell (MediaAppShell.jsx), not a route — it overlays
 // whatever view is current. Playback and queue actions keep it mounted so
@@ -537,14 +536,6 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             if (e.key === 'ArrowDown' && idleActive) { if (moveInRecents(1)) e.preventDefault(); }
           }}
         />}
-        {!invite.result && !addTo && (
-          <DestinationControl
-            compact
-            open={destListOpen}
-            onOpenChange={setDestListOpen}
-            returnFocusRef={searchInputRef}
-          />
-        )}
       </div>
 
       {invite.result || <>
@@ -557,6 +548,12 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       <div className="search-mode-scope">
         <ScopeChips />
       </div>
+
+      {!addTo && (
+        <div className="search-mode-destination">
+          <DestinationControl open={destListOpen} onOpenChange={setDestListOpen} returnFocusRef={searchInputRef} />
+        </div>
+      )}
 
       <StreamStatusLine
         state={searchState ?? {

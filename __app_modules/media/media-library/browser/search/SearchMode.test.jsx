@@ -374,13 +374,15 @@ describe('SearchMode', () => {
     expect(screen.getByTestId('search-mode')).toBeInTheDocument();
   });
 
-  it('mounts ScopeChips and the compact destination control in the input row', async () => {
+  it('gives the box its row, then the filters, then a line that says where things play', async () => {
     render(<Harness />);
     await screen.findByTestId('search-mode');
     expect(screen.getByTestId('scope-chips')).toBeInTheDocument();
     const chip = screen.getByTestId('search-destination-chip');
-    expect(chip.closest('.search-mode-header')).toContainElement(screen.getByTestId('search-mode-input'));
-    expect(chip).toHaveTextContent('This browser');
+    const header = screen.getByTestId('search-mode-input').closest('.search-mode-header');
+    expect(header).not.toContainElement(chip);
+    expect(screen.getByTestId('scope-chips').compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chip).toHaveTextContent('Plays on This browser');
     expect(screen.queryByTestId('destination-line')).toBeNull();
     expect(screen.queryByTestId('search-learned-where')).toBeNull();
   });

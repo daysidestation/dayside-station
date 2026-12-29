@@ -4,8 +4,8 @@
 // (DestinationList.jsx) and never changes anything by itself; a choice is made
 // from rows the person can see. Tab is never captured by it or by the search
 // box. The phone's header stacks it: "Plays on" in small words over the name,
-// cut with an ellipsis when it is long (whole in the accessible name). Beside
-// the full-screen search's box it is compact: icon and name. Same list in all.
+// cut with an ellipsis when it is long (whole in the accessible name). The
+// full-screen search has it on a line under the filters. Same list in all.
 //
 // What it names is always where a film's ▶ goes now: an aimed screen; this page
 // (fleet/thisPage.js: "This browser" or "This phone"; chosen, or where a new
@@ -107,14 +107,14 @@ function DestinationIcon({ current, size = 18 }) {
 }
 
 /**
- * @param {{ compact?: boolean, stacked?: boolean, controlRef?: React.Ref, open?: boolean,
+ * @param {{ stacked?: boolean, controlRef?: React.Ref, open?: boolean,
  *   onOpenChange?: (open: boolean) => void, returnFocusRef?: React.RefObject }} props
- *   `compact`: beside the phone's search sheet box. `stacked`: the phone's header. `open` / `onOpenChange`: the list's state when
+ *   `stacked`: the phone's header. `open` / `onOpenChange`: the list's state when
  *   the surface also opens it (Alt+↓ in the search box); uncontrolled otherwise.
  *   `returnFocusRef`: where focus goes when the list closes (else the control).
  */
 export function DestinationControl({
-  compact = false, stacked = false, controlRef = null, open: openProp, onOpenChange, returnFocusRef = null,
+  stacked = false, controlRef = null, open: openProp, onOpenChange, returnFocusRef = null,
 } = {}) {
   const aim = useContext(CastTargetContext);
   const fleet = useContext(FleetContext);
@@ -146,14 +146,13 @@ export function DestinationControl({
 
   if (!aim) return null;
   const asks = current.source === 'ask';
-  const shown = asks && (compact || stacked) ? ASK_SHORT_LABEL : current.label;
+  const shown = asks && stacked ? ASK_SHORT_LABEL : current.label;
   const spoken = asks ? `${ASK_LABEL}. Choose where things play` : `Plays on ${current.label}. Change where things play`;
   const control = (
     <PlainButton
       ref={ref}
       data-testid="search-destination-chip"
       className="media-destination-control"
-      data-compact={compact || undefined}
       data-stacked={stacked || undefined}
       data-here={current.source === 'here' || undefined}
       data-asks={asks || undefined}
@@ -177,14 +176,14 @@ export function DestinationControl({
     >
       <DestinationIcon current={current} />
       <span className="media-destination-control-text">
-        {!compact && (stacked || !asks) && <span className="media-destination-control-lead">Plays on </span>}
+        {(stacked || !asks) && <span className="media-destination-control-lead">Plays on </span>}
         <span className="media-destination-control-name">{shown}</span>
       </span>
       <IconChevronDown className="media-destination-control-caret" size={16} stroke={2} aria-hidden />
     </PlainButton>
   );
   return (
-    <span className="media-destination-group" data-testid="search-destination-group" data-compact={compact || undefined}>
+    <span className="media-destination-group" data-testid="search-destination-group">
       <DestinationMenu
         opened={open}
         onOpenChange={setOpen}

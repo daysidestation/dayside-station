@@ -45,22 +45,22 @@ function FilmPlayProbe() {
   );
 }
 
-function SearchBox({ compact = false, stacked = false }) {
+function SearchBox({ stacked = false }) {
   const inputRef = useRef(null);
   return (
     <>
       <input ref={inputRef} data-testid="search-input" />
-      <DestinationControl compact={compact} stacked={stacked} />
+      <DestinationControl stacked={stacked} />
     </>
   );
 }
 
-function tree(fleet = fleetValue(), { compact = false, stacked = false } = {}) {
+function tree(fleet = fleetValue(), { stacked = false } = {}) {
   return (
     <MantineProvider>
       <FleetContext.Provider value={fleet}>
         <CastTargetProvider>
-          <SearchBox compact={compact} stacked={stacked} />
+          <SearchBox stacked={stacked} />
           <AimProbe />
           <FilmPlayProbe />
         </CastTargetProvider>
@@ -188,18 +188,6 @@ describe('DestinationControl', () => {
     expect(control().textContent).not.toMatch(/office-tv/);
     act(() => { rerender(tree(fleetValue())); });
     expect(control()).toHaveTextContent('Plays on Office Screen');
-  });
-
-  it("compact (the phone's search sheet): the name only, and the ask reads short", () => {
-    render(unaimedTree({ compact: true }));
-    expect(control().textContent).toBe('Choose');
-    expect(control()).toHaveAccessibleName('Choose where to play. Choose where things play');
-  });
-
-  it('compact keeps a device name as it is', () => {
-    aimAt(['office-tv']);
-    render(tree(fleetValue(), { compact: true }));
-    expect(control().textContent).toBe('Office Screen');
   });
 
   it('stacked (the phone header): the small words over the name; a long name stays whole for a screen reader', () => {

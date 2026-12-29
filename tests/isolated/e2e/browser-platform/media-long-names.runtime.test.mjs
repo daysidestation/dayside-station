@@ -69,8 +69,8 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
     expect(await pastTheirEdge(page)).toEqual([]);
     const { drawn, needed } = await shownWidth(play.locator('.home-tile-play-words'));
     expect(drawn).toBeGreaterThan(needed);
-    const button = await play.boundingBox();
-    const more = await page.getByTestId('home-tile-carry-on-plex:101-more').boundingBox();
+    // Both at one moment: what is still arriving above them can move the two together.
+    const [button, more] = await page.evaluate(() => ['play', 'more'].map((part) => document.querySelector(`[data-testid="home-tile-carry-on-plex:101-${part}"]`).getBoundingClientRect().toJSON()));
     expect(more.x).toBeGreaterThanOrEqual(button.x + button.width);
     expect(more.y + more.height / 2).toBeGreaterThan(button.y);
     expect(more.y + more.height / 2).toBeLessThan(button.y + button.height);
@@ -98,8 +98,26 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
       await open(page, baseURL, at, '/library', 'home-view');
       await page.getByTestId('app-tab-search').click();
       await page.getByTestId('search-mode-input').fill('kite');
-      await expect(page.getByTestId('search-mode-results')).toContainText('The Paper Kite');
+      const results = page.getByTestId('search-mode-results');
+      await expect(results).toContainText('The Paper Kite');
       expect(await pastTheirEdge(page)).toEqual([]);
+      // The box has its row beside the close button; where it plays is a line under the filters.
+      const box = await page.getByTestId('search-mode-input').boundingBox();
+      const close = await page.getByTestId('search-mode-close').boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(width - close.x - close.width - 48);
+      const search = page.getByTestId('search-mode');
+      const chip = search.getByTestId('search-destination-chip');
+      await expect(chip).toHaveAccessibleName(`Plays on ${LONG_DEVICE_NAME}. Change where things play`);
+      const filters = await page.getByTestId('scope-chips').boundingBox();
+      expect((await chip.boundingBox()).y).toBeGreaterThanOrEqual(filters.y + filters.height);
+      // The results stay where they are when the destination changes, and the header follows it.
+      const before = await results.boundingBox();
+      await chip.click();
+      await page.getByTestId('dest-list-row-kitchen').click();
+      await expect(chip).toHaveText('Plays on Kitchen');
+      expect(await results.boundingBox()).toEqual(before);
+      await page.getByTestId('search-mode-close').click();
+      await expect(page.getByTestId('media-dock').getByTestId('search-destination-chip')).toHaveText('Plays on Kitchen');
     });
   }
 }

@@ -1158,8 +1158,8 @@ chip and plays landed on the piano tablet by accident). Beside the search box,
 outside its border, one control reads as a statement: the screen's icon,
 **Plays on Office Screen**, a caret (`search/DestinationControl.jsx`, rendered
 by `shell/Dock.jsx`). A phone's header has the same control, without a border,
-"Plays on" in small words over the name; the full-screen search has a compact
-form (icon, name, caret) beside its box. A name too long for its place is cut
+"Plays on" in small words over the name; the full-screen search has it on a
+line under the filters. A name too long for its place is cut
 with an ellipsis and is whole in the control's accessible name. It names where
 a film's ▶ goes now: an aimed screen; this page itself, as **This browser** on
 a web page and **This phone** in the phone app (`fleet/thisPage.js`, used by
@@ -2119,10 +2119,10 @@ Paths are under `B/` unless they start elsewhere.
 - Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:748-751`).
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork has its own placeholder (`ResultRow.jsx:352`).
 - Length: one line with an ellipsis (`shell/MediaShell.scss:779-803`).
-- Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:476-480`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
-- Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:388`). Skeleton rows and a failed line exist (`SearchMode.jsx:585,666-668`).
+- Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
+- Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:387`). Skeleton rows and a failed line exist (`SearchMode.jsx:582,663-665`).
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
-- Input: Up and Down move through results (`ContentCombobox.jsx:568-570`, `SearchMode.jsx:598`); row actions are buttons.
+- Input: Up and Down move through results (`ContentCombobox.jsx:568-570`, `SearchMode.jsx:595`); row actions are buttons.
 - Target ability, D2; Viewer, E4: none.
 
 **History** (`browse/HistoryView.jsx`)
@@ -3436,8 +3436,8 @@ shared row:
 ```
 ┌────────────────────────────────────────┐
 │ ✕  [ search…                        ]   │
-│                     [▢ This browser ▾]  │
 │ [All] [Video] [Music] [Books]           │
+│ ▢ Plays on This browser ▾               │
 │ results…                                │
 └────────────────────────────────────────┘
 ```
@@ -3447,8 +3447,8 @@ return from an info view it opened: `keepScope`), autofocuses
 the input, and reuses `useContentCombobox` (the same search state/transport
 machine `MediaContentSearch` uses) but renders its own plain results list
 rather than mounting the Mantine `Combobox` popover, which doesn't fit a
-full-screen surface. It mounts `ScopeChips` and `DestinationLine` unchanged —
-the same components the desktop dock and Now Playing use — so "where does a
+full-screen surface. It mounts `ScopeChips` and `DestinationControl` unchanged —
+the same components the header and its search use — so "where does a
 tap go" reads identically everywhere. A row tap dispatches through the same
 `useContentDispatch` path as the desktop search bar: it opens the item, so it
 closes search and replaces its history marker. A row's ▶, explicit container

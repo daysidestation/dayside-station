@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimAt, aimHere, aimLocator, stepChip } from './lib/aim.mjs';
 
-// The phone's search sheet names where ▶ plays with the compact destination
-// control; a tap opens the destination list and a row picks (lib/aim.mjs).
+// The phone's search sheet names where ▶ plays with the header's own
+// destination control; a tap opens the destination list and a row picks (lib/aim.mjs).
 const chipIn = (scope) => scope.getByTestId('search-destination-chip');
 const RECEIVER = '▶ Acceptance receiver';
 const HERE = '▶ This browser';
@@ -131,7 +131,7 @@ test('[PLACE.2b/AC1][PLACE.2b/AC2] phone switches receiver aim back to this devi
   // The choice is sticky across closing and reopening the sheet.
   await page.getByRole('button', { name: 'Close search' }).click();
   await page.getByTestId('app-tab-search').click();
-  await expect(chipIn(page.getByTestId('search-mode'))).toHaveText(HERE);
+  await expect(chipIn(page.getByTestId('search-mode'))).toHaveText('Plays on This browser');
   expect(commands, 'Changing aim must not send a playback command').toEqual([]);
 });
 
