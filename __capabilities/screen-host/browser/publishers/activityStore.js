@@ -199,12 +199,25 @@ export function publishActivities(requestedId, selected, local, release = false)
     });
     if (!response.ok) {
       const error = Object.assign(new Error('Activity transport'),{status:response.status});
-      if (response.status === 403) {
-        try { error.code = (await response.json()).code; } catch { /* plain authorization refusal */ }
+      if (response.status === 403 || response.status === 409) {
+        try {
+          const {code,serverTime} = await response.json();
+          error.code = code;
+          keepTime(serverTime);
+        } catch { /* plain refusal */ }
       }
       throw error;
     }
-    if (data.action !== 'close') return response.json();
+    if (data.action === 'close') return undefined;
+    const answer = await response.json();
+    keepTime(answer.serverTime);
+    return answer;
+  }
+
+  // This clock and Station's drift apart, and this one can stop while the
+  // computer sleeps, so every answer sets it again.
+  function keepTime(serverTime) {
+    if (Number.isSafeInteger(serverTime)) channel.offset = serverTime - performance.now();
   }
 
   // Serialize full replacements across strict remounts and navigation. Only
@@ -220,7 +233,7 @@ export function publishActivities(requestedId, selected, local, release = false)
         const result = await post({action:'open',slot:'browser',instanceId});
         if (!result.lease || !Number.isSafeInteger(result.serverTime)) return;
         channel.lease = result.lease;
-        channel.offset = result.serverTime - performance.now();
+        channel.observedAt = 0;
       }
       // Defer release through the same serialized channel as replacements.
       // Strict remounts and pagehide retain their lease.
@@ -230,7 +243,8 @@ export function publishActivities(requestedId, selected, local, release = false)
         await post({action:'close',lease});
         return;
       }
-      const observedAt = Math.floor(performance.now()+channel.offset);
+      // Never before the last accepted report, which a corrected clock could be by a moment.
+      const observedAt = Math.max(channel.observedAt ?? 0,Math.floor(performance.now()+channel.offset));
       const active = !channel.hidden && channel.read;
       const report = validateReport({mode:'full',observedAt,
         ...(active && {status:{browserId:instanceId}}),
@@ -238,6 +252,7 @@ export function publishActivities(requestedId, selected, local, release = false)
       });
       channel.sent = null;
       await post({action:'replace',lease:channel.lease,revision:++channel.revision,report});
+      channel.observedAt = observedAt;
       channel.sent = withoutClock(report.activities);
       channel.clocks = clockStarts(report.activities,observedAt);
       channel.recovering = false;

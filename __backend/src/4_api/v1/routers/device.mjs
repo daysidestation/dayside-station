@@ -419,10 +419,10 @@ export function createDeviceRouter({ meetings, activityService, logger = console
       }
       if (action !== 'replace' || report?.mode !== 'full') return res.sendStatus(400);
       const snapshot = activityService.replace(lease,revision,report);
-      return res.json({revision:snapshot.revision});
-    } catch {
-      logger.warn?.('device-activity.report-rejected');
-      return res.sendStatus(409);
+      return res.json({revision:snapshot.revision,serverTime:Date.now()});
+    } catch (error) {
+      logger.warn?.('device-activity.report-rejected',{deviceId,action,reason:error.message});
+      return res.status(409).json({serverTime:Date.now()});
     }
   }));
 

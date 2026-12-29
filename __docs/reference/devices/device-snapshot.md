@@ -38,7 +38,7 @@ For input diagnostics, group `station.input` logs by the ephemeral press `id` an
 
 Use the existing [browser host](../../../__capabilities/screen-host/browser/publishers/activityStore.js) or native owner where possible. Direct clients POST JSON to `/api/v1/device/:deviceId/activities?version=1`. Every body includes `protocol` set to `device-activities.v1` and an `action`.
 
-1. Send `open` with a nonblank runtime `instanceId` up to 128 characters and `slot` of `browser`, `native` (player) or `native-ui` (window). Keep the returned string `lease` private. Use returned `serverTime` plus elapsed monotonic milliseconds for observations. Opening replaces the prior owner and clears its slot.
+1. Send `open` with a nonblank runtime `instanceId` up to 128 characters and `slot` of `browser`, `native` (player) or `native-ui` (window). Keep the returned string `lease` private. Use returned `serverTime` plus elapsed monotonic milliseconds for observations, and set the clock again from the `serverTime` of every later answer, a 409 included: two computers drift apart. Opening replaces the prior owner and clears its slot.
 2. Send `replace` with that lease, a strictly increasing nonnegative integer `revision` per lease and the **entire slot**. The reply's `revision` belongs to the device. The synthetic example below assumes an open lease on `demo` and a clock aligned with Station.
 3. Omit ended activities on the next replacement. An empty array clears this slot. Send `close` with the lease to release it (204).
 
@@ -62,7 +62,7 @@ Use the existing [browser host](../../../__capabilities/screen-host/browser/publ
 }
 ```
 
-`mode`, `observedAt` and `activities` are required here. Optional `status` uses the fields below. If supplied, report `version` must be 1, `revision` must match the replacement and `deviceId` must resolve to the authenticated device. Keep identity out of the request's top level. Observations must be nondecreasing since opening, never future and less than 15 seconds old. The browser sends initially, debounces changes for 500 ms and heartbeats every 5 seconds. The [service](../../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs) expires ordinary reports 15 seconds after observation. Server speaker probes can have their own cadence.
+`mode`, `observedAt` and `activities` are required here. Optional `status` uses the fields below. If supplied, report `version` must be 1, `revision` must match the replacement and `deviceId` must resolve to the authenticated device. Keep identity out of the request's top level. Observations must be nondecreasing since opening and less than 15 seconds old. One up to 5 seconds ahead of Station's clock is moved back to it, with every `sampledAt` in it; a later one is refused. The browser sends initially, debounces changes for 500 ms and heartbeats every 5 seconds. The [service](../../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs) expires ordinary reports 15 seconds after observation. Server speaker probes can have their own cadence.
 
 A 400 indicates malformed protocol or request parameters. Check revisions, report validation and stale ownership on 409. Reopening would clear the last good set. On 403 with `ACTIVITY_LEASE_LOST` reopen and sample afresh. On 401, plain 403, 404 or 405 discard the lease and stop replacements. Browser and Android both open again after a minute; the browser also does so at once when its connection comes back.
 
