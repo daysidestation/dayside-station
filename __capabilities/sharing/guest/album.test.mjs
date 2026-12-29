@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The guest page against a scripted household: what it shows. */
+/** The guest page against a scripted household: what it shows, and what it clears. */
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const household = vi.hoisted(() => ({ answer: null }));
@@ -48,3 +48,17 @@ it('IF12.3: keeps the captions when the link does not include the photos', async
   expect(at('title').textContent).toBe('Lake days');
   expect(at('note').textContent).toBe('');
 });
+
+it.each([['session_invalid', 'This link is no longer active.'], ['offline', 'This home is offline. Try again later.']])(
+  'IF12.4: clears the album when opening it ends with %s', async (code, words) => {
+    household.answer = (operation, album, input) => {
+      if (operation === 'albums.view') return view;
+      if (input.id === 'one') return { png: 'png-one' };
+      throw refused(code);
+    };
+    await import('./album.mjs');
+    await settled(() => expect(at('note').textContent).toBe(words));
+    expect(at('photos').children).toHaveLength(0);
+    expect(at('title').textContent).toBe('Shared album');
+    expect(document.title).toBe('Shared album');
+  });

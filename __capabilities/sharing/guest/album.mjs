@@ -46,4 +46,4 @@ async function start() {
     }
   }
 }
-start().catch(error => { at('title').textContent = 'Shared album'; at('note').textContent = WORDS[error.code] ?? 'Something went wrong. Try the link again.'; });
+start().catch(error => { at('photos').replaceChildren(); at('title').textContent = document.title = 'Shared album'; at('note').textContent = WORDS[error.code] ?? 'Something went wrong. Try the link again.'; });
