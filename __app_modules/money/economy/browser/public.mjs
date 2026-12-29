@@ -13,3 +13,4 @@ export { GemGrid, ContestDetail } from './rewards/GemGrid.jsx';
 export { PearlGoals, GoalDetail, AchievementCollection } from './rewards/PearlGoals.jsx';
 export { RewardChest, TreasureChest, CHEST_OPEN_MS, WalletSummary, WeeklySummary,
   SettlementPreview, TransactionHistory, TransactionDetail } from './rewards/WalletSummary.jsx';
+export { RewardCeremonies } from './rewards/RewardCeremonies.jsx';

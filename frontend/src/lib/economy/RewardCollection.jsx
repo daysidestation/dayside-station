@@ -6,7 +6,7 @@ import { formatMeasure } from './formatMeasure.js';
 import './RewardCollection.scss';
 
 // School consumes the frontend bridge because Economy already depends on its study calendar.
-export { TreasureChest, CHEST_OPEN_MS, RewardChest, useRewards } from '../../../../__app_modules/money/economy/browser/public.mjs';
+export { TreasureChest, CHEST_OPEN_MS, RewardChest, useRewards, RewardCeremonies } from '../../../../__app_modules/money/economy/browser/public.mjs';
 
 const stateText = { open: 'Up for grabs', unclaimed: 'Unclaimed', unknown: 'Waiting for results', leading: 'Leading', won: 'Won' };
 const goalText = { earned: 'Complete', pending: 'In progress', none: 'Not reached', indeterminate: 'Unavailable' };

@@ -49,3 +49,17 @@ export function rewardChanges(previous, board) {
   const complete = Object.keys(board.rewards.personal).filter(id => !board.rewards.personal[id].trophyUnavailable || (same && previous.complete?.includes(id)));
   return { awards, snapshot: { v: 3, week: board.week, counts, complete } };
 }
+
+// Only the authorized workout /paid response has posted Silver. A balance,
+// projection or pending ring count cannot confirm a transaction.
+export function workoutReceipts(body, participants, since) {
+  if (!body?.sessionId || body.mode !== 'live' || body.simulation || !participants?.length) return [];
+  return body.learners.flatMap(({ learnerId, entries }) => {
+    if (!participants.includes(learnerId)) return [];
+    return entries.filter(e => e.txnId && e.silver > 0 && Date.parse(e.at) >= since)
+      .map(({ txnId, at, silver }) => ({
+        id: txnId, transactionRef: txnId, occurredAt: at, amount: silver, subjects: [learnerId],
+        type: 'silver.earned', contexts: ['fitness'], ruleId: 'rings',
+      }));
+  });
+}

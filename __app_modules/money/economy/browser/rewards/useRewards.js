@@ -178,7 +178,8 @@ function createStore({ context, learnerId, participants, period }) {
       const unique = new Map(state.events.map(event => [event.id, event]));
       for (const event of page.events) {
         if (participants && !event.subjects.every(id => participants.includes(id))) continue;
-        unique.set(event.id, event);
+        // Keep the first delivery stable while any reader retains this feed.
+        if (!unique.has(event.id)) unique.set(event.id, event);
       }
       if (unique.size !== state.events.length) publish({ events: [...unique.values()] });
     } catch (error) {
