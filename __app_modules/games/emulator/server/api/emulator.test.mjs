@@ -121,7 +121,7 @@ function makeApp(overrides = {}) {
 
   // Who is calling. Default: the garage screen, with every player's
   // fingerprint freshly verified there — the Fitness arcade as it plays today.
-  const { caller = { screen: 'garage-tv' }, verified = () => true, sentGames = null, mayStartFor, ...depOverrides } = routerOverrides;
+  const { caller = { screen: 'garage-tv' }, verified = () => true, sentGames = null, mayStartFor, fromHome = () => true, ...depOverrides } = routerOverrides;
   const verification = { isVerified: (u) => verified(u), recordPlay: vi.fn(), recordScan: vi.fn() };
   const access = new EmulatorAccessPolicy({
     verification,
@@ -129,7 +129,7 @@ function makeApp(overrides = {}) {
     identityScreens: () => ['garage-tv'],
     sentGames,
     mayStartFor,
-    fromHome: () => true,
+    fromHome,
   });
   const deps = {
     logger: NOOP_LOGGER,
@@ -860,6 +860,13 @@ describe('createEmulatorRouter', () => {
         expect((await request(app).get('/api/v1/emulator/save/gb/example-quest?user=child-b')).status).toBe(403);
         expect(store.size).toBe(0);
         expect(file.grants).toEqual(before);
+      });
+
+      it.each([[true, 'other-quest'], [false, 'example-quest']])('a refusal logs whether the screen was certain: %s', async (certain, game) => {
+        const logger = { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() };
+        const { app } = house(send()).as({ screen: 'office-tv' }, { logger, fromHome: () => certain });
+        expect((await put(app, game, 'child-a')).status).toBe(403);
+        expect(logger.warn).toHaveBeenCalledWith('emulator.access.refused', expect.objectContaining({ screen: 'office-tv', screenCertain: certain }));
       });
 
       it('a parent writes their child\'s save, a sibling does not', async () => {

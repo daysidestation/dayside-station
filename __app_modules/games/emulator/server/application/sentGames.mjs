@@ -1,3 +1,5 @@
+import { PLAY_WINDOW_MS } from './EmulatorAccessPolicy.mjs';
+
 /**
  * Games sent to screens. Each send leaves a grant: this screen may read and
  * write this player's saves for this game, because the server said so. A grant
@@ -23,7 +25,6 @@
  * @property {number} at             the send or the last accepted save, ms
  */
 
-const WINDOW_MS = 2 * 60 * 60 * 1000;
 /** A game left running saves by itself, so saves alone must not keep a grant open. */
 const LONGEST_MS = 12 * 60 * 60 * 1000;
 /** A time further ahead than this means the clock was set back: the grant's age is unknown, so it has ended. */
@@ -42,7 +43,7 @@ const isPerson = (value) => value === null || isText(value);
  * @param {object} [deps.logger]
  * @param {number} [deps.windowMs]
  */
-export function createSentGames({ now = () => Date.now(), store = null, logger = null, windowMs = WINDOW_MS } = {}) {
+export function createSentGames({ now = () => Date.now(), store = null, logger = null, windowMs = PLAY_WINDOW_MS } = {}) {
   const grants = new Map(); // sendId -> SentGame, in the order of sending
   const writtenAt = new Map(); // sendId -> when a save under it last reached the store
   function isLive({ sentAt, at }) {
@@ -89,6 +90,7 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
     },
     /** Take a send back, for one that failed. */
     revoke(sendId) {
+      writtenAt.delete(sendId);
       if (grants.delete(sendId)) persist();
     },
     /** A save was accepted under this grant: it stays open for another window, up to its longest. */

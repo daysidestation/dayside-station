@@ -142,6 +142,17 @@ describe('createSentGames', () => {
     expect(file.grants[0].at).toBe(START + 75_000);
   });
 
+  it('a send taken back and recorded again writes its first save to the store at once', () => {
+    const { clock, file, sent } = setup();
+    sent.record(grant());
+    sent.used({ sendId: 'send-1' });
+    sent.revoke('send-1');
+    sent.record(grant());
+    clock.now += 15_000;
+    sent.used({ sendId: 'send-1' });
+    expect(file.grants[0].at).toBe(START + 15_000);
+  });
+
   it('reading changes nothing in the store', () => {
     const { clock, file, sent } = setup();
     sent.record(grant());

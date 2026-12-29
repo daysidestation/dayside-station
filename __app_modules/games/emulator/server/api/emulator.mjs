@@ -101,7 +101,7 @@ export function createEmulatorRouter({
   function refuse(req, res, { status, code }, route, extra = {}) {
     const caller = access.callerOf(req);
     logger.warn('emulator.access.refused', {
-      route, code, status, user: caller.userId, screen: caller.screenId,
+      route, code, status, user: caller.userId, screen: caller.screenId, screenCertain: caller.screenCertain,
       deviceId: req.deviceId ?? null, deviceIdSource: req.deviceIdSource ?? null, ...extra,
     });
     return res.status(status).json({ ok: false, code, error: REFUSAL_TEXT[code] || code });

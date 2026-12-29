@@ -35,6 +35,7 @@
  */
 
 export const SCAN_WINDOW_MS = 10 * 60 * 1000;
+/** How long a save keeps a player's saves open, by fingerprint or by a sent game (sentGames.mjs). */
 export const PLAY_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 /** How far ahead of this clock a time may be and still count as now. */
