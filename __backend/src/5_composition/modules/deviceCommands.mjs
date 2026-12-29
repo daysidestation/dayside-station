@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createDeviceUseLog } from '#adapters/logging/deviceUseLog.mjs';
 import { YamlHardwareNamesStore } from '#adapters/persistence/yaml/YamlHardwareNamesStore.mjs';
+import { YamlHardwareManifestStore } from '#adapters/persistence/yaml/YamlHardwareManifestStore.mjs';
+import { HardwareManifests } from '#apps/devices/services/HardwareManifests.mjs';
 import { HardwareNames } from '#apps/devices/services/HardwareNames.mjs';
 import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import { DeviceCommandService } from '#apps/devices/services/DeviceCommandService.mjs';
@@ -18,8 +20,14 @@ export function createHardwareNames({ reports, dataService, logger }) {
   return new HardwareNames({ store, reports, logger });
 }
 
-export function createStationOptions({ reports, names, pairs, screens, recoveryRoles, logger }) {
-  return { reports, pairs, screens, recoveryRoles, logger,
+/** What every device can see, shared by whatever receives a device's report and the fleet's hardware list. */
+export function createHardwareManifests({ names, dataService, logger }) {
+  const store = new YamlHardwareManifestStore({ resolvePath: (path, householdId) => dataService.household.resolvePath(path, householdId) });
+  return new HardwareManifests({ store, names, logger });
+}
+
+export function createStationOptions({ reports, names, manifests, pairs, screens, recoveryRoles, logger }) {
+  return { reports, manifests, pairs, screens, recoveryRoles, logger,
     hardware: new StationHardwareService({ reports, names, logger }) };
 }
 

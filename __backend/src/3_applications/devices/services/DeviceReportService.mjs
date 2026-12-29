@@ -135,8 +135,8 @@ export class DeviceReportService {
     const device = this.#devices.get(deviceId);
     if (!device?.report) return null;
     const within = (device.report.nextReportWithin ?? NEXT_REPORT_S) * 1000 + GRACE_MS;
-    // General fleet consumers never get the station-only hardware projection.
-    const { hardware, ...report } = device.report;
+    // General fleet consumers never get the station-only hardware projection, nor the manifest with its addresses.
+    const { hardware, manifest, ...report } = device.report;
     return { report, at: device.at, online: this.#clock.now() - device.at <= within };
   }
 

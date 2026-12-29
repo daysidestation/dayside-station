@@ -10,19 +10,20 @@ import { stationRouter } from './device.mjs';
 import { createFleetRouter } from './fleet.mjs';
 
 const report = { protocol: 'device-report.v1', build: { id: 'b1' } };
-let app, reports, deviceCommands, pair;
+let app, reports, deviceCommands, pair, manifests;
 
 beforeEach(() => {
   pair = null;
   reports = new DeviceReportService({ scheduler: new NodeApplicationScheduler() });
   deviceCommands = { run: vi.fn(async () => ({ state: 'done', result: 1 })) };
+  manifests = { receive: vi.fn(() => true) };
   const registry = {
-    verifyStation: async (credential, householdId) => (credential === 'dss1~den' ? { kind: 'device', id: 'den-tv', householdId } : null),
+    verifyStation: async (credential, householdId) => ({ 'dss1~den': { kind: 'device', id: 'den-tv', householdId }, 'dss1~desk': { kind: 'device', id: 'den-desk', householdId } })[credential] ?? null,
     verify: async ({ credential }) => ({ 'dlsc1~op': { kind: 'service', id: 'device-operator' }, 'dlsc1~hub': { kind: 'service', id: 'playback-hub' } })[credential] ?? null,
   };
   app = express();
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; next(); });
-  app.use('/api/v1/device/station', stationRouter(registry, createStationOptions({ reports, pairs: { answer: () => pair } })));
+  app.use('/api/v1/device/station', stationRouter(registry, createStationOptions({ reports, manifests, pairs: { answer: () => pair }, screens: { deviceOf: id => (id === 'den-desk' ? 'den-tv' : id) } })));
   app.use('/api/v1/fleet', createFleetRouter({ deviceRegistry: {}, hardwareChecks: {}, deviceCommands,
     operatorOf: createOperatorCheck({ registry, householdId: 'home', identify: req => (req.get('test-admin') ? { actor: { id: 'a1' } } : null) }) }));
 });
@@ -46,6 +47,21 @@ it('takes a report from the screen whose session it is, and hands it its command
   expect(action).toBe('sound');
   await say('dss1~den', { report, wait: 0, results: [{ id, ok: true, result: { state: 'ok' } }] }).expect(200);
   expect(await answer).toEqual({ state: 'done', result: { state: 'ok' } });
+});
+
+it('keeps the hardware manifest of a report under the device, whichever of its screens sends it', async () => {
+  const manifest = { schema: 'hardware-manifest.v1', interfaces: {} };
+  await say('dss1~den', { report, wait: 0 }).expect(200);
+  expect(manifests.receive).not.toHaveBeenCalled();
+  await say('dss1~den', { report: { ...report, deviceId: 'gym', manifest }, wait: 0 }).expect(400);
+  expect(manifests.receive).not.toHaveBeenCalled();
+  await say('dss1~den', { report: { ...report, manifest }, wait: 0 }).expect(200);
+  await say('dss1~desk', { report: { ...report, manifest }, wait: 0 }).expect(200);
+  expect(manifests.receive.mock.calls).toEqual([['home', 'den-tv', manifest], ['home', 'den-tv', manifest]]);
+  // It holds addresses, so the ordinary device list does not get it.
+  expect(reports.latest('den-tv').report).not.toHaveProperty('manifest');
+  manifests.receive.mockReturnValue(false);
+  await say('dss1~den', { report: { ...report, manifest: 'broken' }, wait: 0 }).expect(200);
 });
 
 it('takes commands only from an administrator or the operator key', async () => {
