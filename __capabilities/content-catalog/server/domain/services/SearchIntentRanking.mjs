@@ -82,6 +82,8 @@ function stepOf(item, kind, query, broad) {
 
 function exactOrder(kind) {
   const at = EXACT_ORDER.indexOf(kind);
+  // A document comes after anything to watch or hear of the same name.
+  if (kind === 'document') return EXACT_ORDER.length + 1;
   return at === -1 ? EXACT_ORDER.length : at;
 }
 

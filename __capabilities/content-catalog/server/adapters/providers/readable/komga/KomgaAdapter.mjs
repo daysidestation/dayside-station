@@ -4,6 +4,7 @@ import { ListableItem } from "../../../../domain/capabilities/Listable.mjs";
 import { ReadableItem } from "../../../../domain/capabilities/Readable.mjs";
 import { ContentCategory } from "../../../../domain/value-objects/ContentCategory.mjs";
 import { normalizeText } from "../../../../domain/services/RelevanceScoringService.mjs";
+import { contentFacts } from "../../../guardContentSource.mjs";
 import { KomgaClient } from "./KomgaClient.mjs";
 import { issueContents } from '#shared/contracts/reading/issueContents.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -405,6 +406,20 @@ export class KomgaAdapter {
     return book ? this.#toBookListable(book) : this.#toSeriesListable(series);
   }
 
+  /**
+   * Facts for content limits. A single item names no series as its parent, yet a rule that names the address it was
+   * once listed under still holds for it.
+   * @param {Object[]} items
+   * @returns {Map<Object, {labels: string[], lineage: string[]}>}
+   */
+  contentFactsFor(items) {
+    return new Map(items.map((item) => {
+      const { labels = [], lineage } = contentFacts(item, 'komga');
+      const seriesId = item?.metadata?.seriesId;
+      return [item, { labels, lineage: seriesId ? [...lineage, `komga:series:${seriesId}`] : lineage }];
+    }));
+  }
+
   /** What a search can ask of Komga (ContentQueryService). */
   getSearchCapabilities() {
     return { canonical: ['text'], specific: ['libraryId', 'komga.libraryId'] };
@@ -559,7 +574,7 @@ export class KomgaAdapter {
       description: metadata.summary || null,
       metadata: {
         ...this.#standingOf(book),
-        ...(book.oneshot ? {} : { seriesId: book.seriesId, number: metadata.number }),
+        ...(book.oneshot ? {} : { number: metadata.number }),
         releaseDate: metadata.releaseDate,
         publisher: metadata.publisher,
         completed: readProgress.completed || false,
@@ -577,6 +592,9 @@ export class KomgaAdapter {
     const { summary, tags } = book.metadata || {};
     return {
       ...(book.oneshot ? { ...SINGLE, type: 'document' } : { ...PRINTED, type: 'issue', ...this.#seriesOf(book) }),
+      // Which library and series hold it, for a role's content limits (contentFactsFor).
+      ...(book.libraryId ? { libraryId: book.libraryId } : {}),
+      ...(book.seriesId ? { seriesId: book.seriesId } : {}),
       ...(summary ? { summary } : {}),
       ...(tags?.length ? { labels: [...tags] } : {}),
     };
@@ -649,7 +667,7 @@ export class KomgaAdapter {
       thumbnail: this.#thumbnailUrl(book.id),
       metadata: {
         ...this.#standingOf(book),
-        category: book.oneshot ? ContentCategory.WORK : ContentCategory.EPISODE,
+        category: book.oneshot ? ContentCategory.MEDIA : ContentCategory.EPISODE,
         contentFormat: 'readable_paged',
         format: this.#normalizeFormat(media.mediaProfile),
         pageCount: media.pagesCount,

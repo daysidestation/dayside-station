@@ -189,7 +189,9 @@ Connects to a Komga comics/manga server. Produces paged readable content with su
 - **Titles**: a series and a book are shown by the title in their Komga metadata, else by the name of the folder or file.
 - **Single items**: Komga wraps a file that stands alone (its "one-shot") in a series of one book. The station shows the book itself, in lists and in search: a leaf (`metadata.type: document`) that opens in the reader, with no series above it. A library with both lists them together by title. The old address of such a series, `komga:series:<seriesId>`, opens the piece.
 - **Requests**: one page of a library is one request, and one more when single items are on it (`POST /api/v1/books/list`, a search by series id, 200 to a request). A whole library is one request per 1000 rows, and the same again for its single items. When that search fails (an older Komga does not have it), single items keep their series address and `komga.single_items.failed` is logged.
-- **Summary and tags**: a book's summary is `metadata.summary` and its tags are `metadata.labels`, the fields a Plex item uses. A `kind:<kind>` tag names the media kind, as a Plex label does.
+- **Summary and tags**: a book's summary is `metadata.summary` and its tags are `metadata.labels`, the fields a Plex item uses. A `kind:<kind>` tag names the media kind, as a Plex label does. A role's `labels` and `blockLabels` rules ([content limits](../iam/content-limits.md)) match these tags too, so an ordinary Komga tag can show or hide an item.
+- **Content limits**: a book carries its library, and a rule that names `komga:series:<seriesId>` holds for the books in it, a single item too.
+- **Search order**: a single item comes after a film, a show or a song of the same title.
 - **Saved place**: a page number in the station's progress store, namespace `komga`. Komga's own read progress is not written.
 
 ### files, singalong and readalong

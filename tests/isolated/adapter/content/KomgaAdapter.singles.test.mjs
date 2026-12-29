@@ -1,6 +1,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import { KomgaAdapter } from '../../../../__capabilities/content-catalog/server/adapters/providers/readable/komga/KomgaAdapter.mjs';
 import { describeMedia } from '../../../../__capabilities/content-catalog/server/domain/media/describeMedia.mjs';
+import { ContentSourceRegistry } from '../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs';
+import { decideContent } from '../../../../__capabilities/iam/server/domain/contentRules.mjs';
 import { validatePageManifest } from '#shared/contracts/reading/pageManifest.mjs';
 
 // A "one-shot": a file that stands alone. Komga still wraps it in a series of one book.
@@ -164,7 +166,7 @@ describe('one single item', () => {
     const [listed] = await adapter.getList('komga:lib:lib');
     for (const item of [opened, listed]) {
       expect(item.metadata.type).toBe('document');
-      for (const field of ['parentId', 'parentType', 'parentTitle', 'seriesId', 'number']) expect(item.metadata).not.toHaveProperty(field);
+      for (const field of ['parentId', 'parentType', 'parentTitle', 'number']) expect(item.metadata).not.toHaveProperty(field);
       const { terms } = describeMedia(item);
       expect(terms).toMatchObject({ unit: 'document', units: 'documents', next: 'Next', ordinal: null });
       expect(JSON.stringify(terms)).not.toMatch(/issue|series/i);
@@ -187,5 +189,48 @@ describe('one single item', () => {
     }
     expect(bare.metadata).not.toHaveProperty('summary');
     expect(bare.metadata).not.toHaveProperty('labels');
+  });
+});
+
+describe('a role that is limited to some content', () => {
+  const limited = (rules) => {
+    const registry = new ContentSourceRegistry({
+      currentAccess: () => ({ labels: [...rules.labels ?? [], ...rules.blockLabels ?? []], decide: (facts) => decideContent([rules], facts) }),
+    });
+    registry.register(build(), { category: 'readable' });
+    return registry.get('komga');
+  };
+  /** What each way in answers: the list, one page of it (the whole list when it is not paged), a search, and three addresses. */
+  const seen = async (rules) => {
+    const source = limited(rules);
+    const list = ids(await source.getList('komga:lib:lib'));
+    const page = await source.getListPage('komga:lib:lib', { skip: 0, take: 10 });
+    const opened = [];
+    for (const id of ['komga:b-apple', 'komga:series:s-apple', 'komga:b-june']) if (await source.getItem(id)) opened.push(id);
+    return { list, paged: page ? ids(page.items) : list, found: ids((await source.search({ 'komga.libraryId': 'lib' })).items), opened };
+  };
+  const APPLE_ROW = 'komga:b-apple';
+  const all = [APPLE_ROW, 'komga:series:s-monthly', 'komga:b-zebra'];
+  const everywhere = (rows, opened) => ({ list: rows, paged: rows, found: rows, opened });
+  const bothApples = [APPLE_ROW, 'komga:series:s-apple'];
+
+  test('a library rule shows its single items and issues, and another library hides them', async () => {
+    expect(await seen({ libraries: ['lib'] })).toEqual(everywhere(all, [...bothApples, 'komga:b-june']));
+    expect(await seen({ libraries: ['other'] })).toEqual(everywhere([], []));
+  });
+
+  test('an item rule naming the old series address still shows the piece, and nothing else', async () => {
+    expect(await seen({ items: ['komga:series:s-apple'] })).toEqual(everywhere([APPLE_ROW], bothApples));
+    expect(await seen({ items: ['komga:b-apple'] })).toEqual(everywhere([APPLE_ROW], bothApples));
+    expect(await seen({ items: ['komga:series:s-monthly'] })).toEqual(everywhere(['komga:series:s-monthly'], ['komga:b-june']));
+  });
+
+  test('a tag shows or hides an item, and one without tags is not blocked', async () => {
+    expect(await seen({ labels: ['ragtime'] })).toEqual(everywhere([APPLE_ROW], bothApples));
+    expect(await seen({ unrestricted: true, blockLabels: ['ragtime'] })).toEqual(everywhere(all.slice(1), ['komga:b-june']));
+  });
+
+  test('a page is never cut before the limits, so no hidden item is counted', async () => {
+    expect(await limited({ items: ['komga:b-apple'] }).getListPage('komga:lib:lib', { skip: 0, take: 2 })).toBeNull();
   });
 });

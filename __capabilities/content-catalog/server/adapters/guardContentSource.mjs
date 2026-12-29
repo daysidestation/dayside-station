@@ -104,6 +104,13 @@ export function guardContentSource(adapter, { current, category, sourceFor = () 
       const value = Reflect.get(target, key, target);
       if (typeof value !== 'function' || key === 'constructor') return value;
       if (wrapped.get(key)?.value === value) return wrapped.get(key).call;
+      // The source cuts and counts a page before any limit, so a limited caller gets none:
+      // null has the caller read the whole list, which is checked, and page that.
+      if (key === 'getListPage') {
+        const call = (...args) => (current() ? Promise.resolve(null) : value.apply(target, args));
+        wrapped.set(key, { value, call });
+        return call;
+      }
       const check = itemReads.has(key) ? guardItem : listReads.has(key) ? guardList : null;
       const call = check ? function guarded(...args) {
         const access = current();
