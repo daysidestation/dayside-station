@@ -5,13 +5,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { judgeCollection, judgeOverflow, layoutShiftScore, overflowGrew } from './judgements.mjs';
+import { judgeCollection, judgeOverflow, judgePhoneHeader, layoutShiftScore, overflowGrew } from './judgements.mjs';
 import {
-  collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, measureTopBar, observeConditions, picturesSettled,
+  collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, measurePhoneHeader, measureTopBar, observeConditions, picturesSettled,
   recordBrokenPictures, recordLayoutShifts, watchConditions,
 } from './pageProbes.mjs';
-import { CONDITION_SETS, SCREENSHOT_MARKS_MS, SWEEP, VIEWPORTS, pagesFor } from './plan.mjs';
-import { serveHousehold } from './worstCaseHousehold.fixture.mjs';
+import { CONDITION_SETS, PHONE_BELOW, SCREENSHOT_MARKS_MS, SWEEP, VIEWPORTS, pagesFor } from './plan.mjs';
+import { LONG_DEVICE_NAME, serveHousehold } from './worstCaseHousehold.fixture.mjs';
 
 const OUT = process.env.LIBRARY_CAPTURE_OUT;
 const COMMIT = process.env.LIBRARY_CAPTURE_COMMIT ?? 'unknown';
@@ -63,6 +63,10 @@ for (const conditions of CONDITION_SETS) {
         await expect(view).toBeVisible();
         for (const text of target.shows) await expect(view, `${target.name} must show "${text}"`).toContainText(text);
 
+        // Only a phone's header is held to one row; the control it must hold is named, so the long name was there to be cut.
+        const header = viewport.width < PHONE_BELOW ? judgePhoneHeader(await page.evaluate(measurePhoneHeader)) : null;
+        if (conditions.longNames) await expect(page.getByTestId('search-destination-chip')).toHaveAccessibleName(new RegExp(LONG_DEVICE_NAME));
+
         const shifts = await page.evaluate(() => window.__libraryCaptureShifts);
         const layoutShift = {
           ...layoutShiftScore(shifts),
@@ -92,7 +96,7 @@ for (const conditions of CONDITION_SETS) {
           signedIn: delivered.signedIn, firstUseCard: seen.firstUseCard,
           playing: seen.playing,
           connectionLost: delivered.socketClosed, lostTouch: seen.lostTouch,
-          layoutShift, art: { collections, failures, covers: pictures.covers }, shots, unanswered: [...unanswered].sort(),
+          header, layoutShift, art: { collections, failures, covers: pictures.covers }, shots, unanswered: [...unanswered].sort(),
         });
       });
     }
@@ -112,6 +116,7 @@ for (const conditions of CONDITION_SETS.filter((set) => set.sweep)) {
     // The bar is measured once its own reads are in and drawn: the search scopes and the screens.
     await expect.poll(() => BAR_READS.every((read) => delivered.answered.has(read)), { timeout: 20_000 }).toBe(true);
     await expect(page.getByTestId('media-dock')).toContainText('Films');
+    if (conditions.playing) await expect(page.getByTestId('house-indicator')).toBeVisible();
     const failures = [];
     let widths = 0;
     for (let width = SWEEP.from; width >= SWEEP.to; width -= SWEEP.step) {

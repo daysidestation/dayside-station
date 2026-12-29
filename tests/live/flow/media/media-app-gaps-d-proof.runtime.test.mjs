@@ -174,7 +174,7 @@ test('[PLACE.4a/AC6] screens chosen together in neighbouring rooms are warned th
   // the search box chip names one destination; the picker can choose several.
   // A song, so the speaker is offered too (a film's Play on… lists screens).
   const chooseTwo = async (a, b) => {
-    await page.getByTestId('media-search-launcher').click();
+    await page.getByTestId('app-tab-search').click();
     const searchMode = page.getByTestId('search-mode');
     await searchMode.getByTestId('search-mode-input').fill('Faith');
     await expect(searchMode.getByTestId(`search-mode-result-${ITEM.FAITH}`)).toBeVisible({ timeout: 40000 });

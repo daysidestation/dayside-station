@@ -67,7 +67,7 @@ async function openReceiver(context, request) {
 async function typeSearch(page, text) {
   if (isPhone(page)) {
     const box = page.getByRole('searchbox', { name: 'Search media', exact: true });
-    if (!(await box.isVisible().catch(() => false))) await page.getByTestId('media-search-launcher').click();
+    if (!(await box.isVisible().catch(() => false))) await page.getByTestId('app-tab-search').click();
     await box.fill(text);
   } else {
     const box = page.getByRole('textbox', { name: 'Search media…' });

@@ -44,6 +44,18 @@ describe('summarise', () => {
     expect(result.topBar).toMatchObject({ ok: false, widths: [800] });
   });
 
+  it('reports a phone header of two rows as over its limit, and says nothing of wider pages', () => {
+    const header = { ok: false, height: 113, failures: [{ code: 'too-tall' }, { code: 'second-row', name: 'gear' }] };
+    const run = { rows: [row(), row({ width: 360, header })], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false };
+    const result = summarise(run);
+    expect(result.exitCode).toBe(EXIT.overLimit);
+    expect(result.phoneHeader).toEqual({ ok: false, measured: 1, over: [{ set: 'signed-out', page: 'devices', width: 360, height: 113, codes: ['too-tall', 'second-row gear'] }] });
+    const table = renderMarkdown({ commit: 'abc1234', build: 'fresh', takenAt: 'now', rows: run.rows, sweeps: run.sweeps, summary: result });
+    expect(table).toMatch(/Phone header, one row of 57 px or less: FAIL \(1 of 1 phone loads over\)/);
+    expect(table).toMatch(/FAIL \(header\)/);
+    expect(one({ width: 360, header: { ok: true, height: 57, failures: [] } }).phoneHeader.ok).toBe(true);
+  });
+
   it('says the harness broke when rows are missing or the runner failed, whatever was measured', () => {
     const missing = summarise({ rows: [row()], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false });
     expect(missing.harness).toBe('broke');
@@ -150,7 +162,7 @@ describe('renderMarkdown', () => {
     const summary = summarise({ rows, sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
     const text = renderMarkdown({ commit: 'abc1234', dirty: false, build: 'fresh', takenAt: '2026-01-01T00:00:00.000Z', rows, sweeps: [sweep()], summary });
     expect(text).toMatch(/\| Collections \| Backdrops \| Art failures \|/);
-    expect(text).toMatch(/\| 0\.020 \| 1 \| 2 \| 3 \| 0 \| pass \|/);
+    expect(text).toMatch(/\| 0\.020 \| 1 \| 2 \| 3 \| 0 \|  \| pass \|/);
   });
 
   it('says in the results when the build was not made for this commit', () => {
@@ -174,7 +186,7 @@ describe('renderMarkdown', () => {
     expect(text).toMatch(/Harness: broke/);
     // Nothing was measured, so nothing may read as a pass.
     expect(text).not.toMatch(/: pass/);
-    expect(text.match(/not judged/g)).toHaveLength(5);
+    expect(text.match(/not judged/g)).toHaveLength(6);
     expect(text).toMatch(/abc1234 \(with uncommitted changes\)/);
   });
 });

@@ -2,8 +2,8 @@
 // A broken probe would pass every collection it failed to find, so the capture
 // runs this first and does not measure if it fails.
 import { expect, test } from '@playwright/test';
-import { judgeCollection } from './judgements.mjs';
-import { collectArt, countPictures, forceTopBarOverflow, measureTopBar, observeConditions, recordBrokenPictures, watchConditions } from './pageProbes.mjs';
+import { judgeCollection, judgePhoneHeader } from './judgements.mjs';
+import { collectArt, countPictures, forceTopBarOverflow, measurePhoneHeader, measureTopBar, observeConditions, recordBrokenPictures, watchConditions } from './pageProbes.mjs';
 import { judgeOverflow } from './judgements.mjs';
 
 const svg = (width, height) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#345"/></svg>`)}`;
@@ -81,6 +81,26 @@ test('probe · a bar child pushed past the bar is measured as past it', async ({
   expect(await failing()).toEqual([]);
   expect(await browserPage.evaluate(forceTopBarOverflow)).toBe('last');
   expect(await failing()).toContain('last');
+});
+
+test('probe · text cut with an ellipsis is inside its box, and the box itself is still judged', async ({ page: browserPage }) => {
+  await browserPage.setViewportSize({ width: 800, height: 400 });
+  const cut = (width) => `<div data-testid="media-dock" style="display:flex;width:200px"><span data-testid="name" style="display:block;flex:none;width:${width}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>a name far longer than the box that holds it</b></span></div>`;
+  const failing = async () => (await browserPage.evaluate(measureTopBar)).flatMap((pair) => judgeOverflow(pair).failures.map((failure) => failure.name));
+  await browserPage.setContent(cut(100));
+  expect(await failing()).toEqual([]);
+  await browserPage.setContent(cut(300));
+  expect(await failing()).toEqual(['name']);
+});
+
+test('probe · a phone header that wraps is measured as two rows', async ({ page: browserPage }) => {
+  await browserPage.setViewportSize({ width: 360, height: 400 });
+  const control = (name, width) => `<span data-testid="${name}" style="width:${width}px;height:44px">x</span>`;
+  await browserPage.setContent(`<body style="margin:0"><div data-testid="media-dock" style="display:flex;flex-wrap:wrap;box-sizing:border-box;padding:6px 16px">${control('brand', 140)}${control('where', 120)}${control('gear', 44)}<i style="display:none">y</i></div>`);
+  const judged = async () => judgePhoneHeader(await browserPage.evaluate(measurePhoneHeader));
+  expect(await judged()).toEqual({ ok: true, height: 56, failures: [] });
+  await browserPage.evaluate(() => { document.querySelector('[data-testid="where"]').style.width = '260px'; });
+  expect((await judged()).failures.map((failure) => failure.code)).toContain('second-row');
 });
 
 test('probe · a screen in use for something that does not play is not taken for one that plays', async ({ page }) => {

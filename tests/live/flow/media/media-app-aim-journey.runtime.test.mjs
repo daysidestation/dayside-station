@@ -6,7 +6,7 @@ import { aimAt, aimHere, aimLocator, stepChip } from './lib/aim.mjs';
 // control; a tap opens the destination list and a row picks (lib/aim.mjs).
 const chipIn = (scope) => scope.getByTestId('search-destination-chip');
 const RECEIVER = '▶ Acceptance receiver';
-const HERE = '▶ This device';
+const HERE = '▶ This browser';
 
 test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
@@ -26,20 +26,20 @@ test('[PLACE.2a/AC2][PLACE.2a/AC3][PLACE.2a/AC5] remembered aim is sticky: still
   });
   await page.clock.install();
   await page.goto('/library');
-  await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await page.getByTestId('media-search-launcher').click();
+  await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('app-tab-search').click();
   const searchMode = page.getByTestId('search-mode');
   await stepChip(chipIn(searchMode), RECEIVER);
   await page.reload();
-  await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await page.getByTestId('media-search-launcher').click();
+  await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('app-tab-search').click();
   await expect(chipIn(searchMode)).toContainText('Acceptance receiver');
   await page.clock.fastForward(2 * 60 * 60 * 1000 + 1000);
   // Sticky: nothing expires the aim.
   await expect(chipIn(searchMode)).toContainText('Acceptance receiver');
   await page.reload();
-  await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await page.getByTestId('media-search-launcher').click();
+  await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('app-tab-search').click();
   await expect(chipIn(page.getByTestId('search-mode'))).toContainText('Acceptance receiver');
   expect(commands, 'A long-idle aim must not issue playback commands').toEqual([]);
 });
@@ -65,8 +65,8 @@ test('[PLACE.2a/AC5] a closed app restores a remote aim, and still does after mo
   await context.clock.install({ time: startedAt });
   await context.clock.setFixedTime(startedAt);
   await page.goto('/library');
-  await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await page.getByTestId('media-search-launcher').click();
+  await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('app-tab-search').click();
   const searchMode = page.getByTestId('search-mode');
   await stepChip(chipIn(searchMode), RECEIVER);
   await expect(chipIn(searchMode)).toContainText('Acceptance receiver');
@@ -79,8 +79,8 @@ test('[PLACE.2a/AC5] a closed app restores a remote aim, and still does after mo
   await beforeExpiry.goto('/library');
   const beforeExpiryFirstLayout = await readClockAndAim(beforeExpiry);
   expect(beforeExpiryFirstLayout).toMatchObject({ now: beforeExpiryAt.getTime(), aim: { targetIds: [receiverTargetId] } });
-  await expect(beforeExpiry.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await beforeExpiry.getByTestId('media-search-launcher').click();
+  await expect(beforeExpiry.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await beforeExpiry.getByTestId('app-tab-search').click();
   const beforeExpirySearch = beforeExpiry.getByTestId('search-mode');
   await expect(chipIn(beforeExpirySearch)).toContainText('Acceptance receiver');
   // Away and back through the list: a pick writes the same stored aim.
@@ -95,8 +95,8 @@ test('[PLACE.2a/AC5] a closed app restores a remote aim, and still does after mo
   const afterExpiryAt = new Date(beforeExpiryAt.getTime() + (2 * 60 * 60 * 1000) + 1);
   await context.clock.setFixedTime(afterExpiryAt);
   await afterExpiry.goto('/library');
-  await expect(afterExpiry.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await afterExpiry.getByTestId('media-search-launcher').click();
+  await expect(afterExpiry.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await afterExpiry.getByTestId('app-tab-search').click();
   await expect(chipIn(afterExpiry.getByTestId('search-mode'))).toContainText('Acceptance receiver');
   // Nothing expires a persisted aim. Read storage only as evidence after the
   // ordinary UI has established the user-visible contract: still the screen.
@@ -121,8 +121,8 @@ test('[PLACE.2b/AC1][PLACE.2b/AC2] phone switches receiver aim back to this devi
     await route.continue();
   });
   await page.goto('/library');
-  await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await page.getByTestId('media-search-launcher').click();
+  await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('app-tab-search').click();
   const searchMode = page.getByTestId('search-mode');
   await stepChip(chipIn(searchMode), RECEIVER);
   await expect(chipIn(searchMode)).not.toContainText(/This browser|This device/);
@@ -130,7 +130,7 @@ test('[PLACE.2b/AC1][PLACE.2b/AC2] phone switches receiver aim back to this devi
   await expect(chipIn(searchMode)).toHaveAttribute('data-here', 'true');
   // The choice is sticky across closing and reopening the sheet.
   await page.getByRole('button', { name: 'Close search' }).click();
-  await page.getByTestId('media-search-launcher').click();
+  await page.getByTestId('app-tab-search').click();
   await expect(chipIn(page.getByTestId('search-mode'))).toHaveText(HERE);
   expect(commands, 'Changing aim must not send a playback command').toEqual([]);
 });
@@ -181,8 +181,8 @@ test('[PLACE.2b/AC3] Start fresh defaults to returning the aim to This device wi
     await route.continue();
   });
   await page.goto('/library');
-  await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await page.getByTestId('media-search-launcher').click();
+  await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('app-tab-search').click();
   const searchMode = page.getByTestId('search-mode');
   await stepChip(chipIn(searchMode), RECEIVER);
   await expect(chipIn(searchMode)).toContainText('Acceptance receiver');
@@ -192,7 +192,7 @@ test('[PLACE.2b/AC3] Start fresh defaults to returning the aim to This device wi
   await expect(page.getByLabel('Return aim to this device')).toBeChecked();
   await expect(page.getByText('It does not stop anything playing on other screens.')).toBeVisible();
   await page.getByRole('dialog', { name: 'Start fresh on this device?' }).getByRole('button', { name: 'Start fresh', exact: true }).click();
-  await page.getByTestId('media-search-launcher').click();
+  await page.getByTestId('app-tab-search').click();
   // The aim is cleared back to unaimed (StartFreshDialog): the chip no longer
   // names the other screen. With nothing learned on a fresh browser a film's
   // ▶ then asks ("Choose"); it never stays pointed at the receiver.

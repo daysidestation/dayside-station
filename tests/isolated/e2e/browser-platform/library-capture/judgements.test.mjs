@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ART_TOLERANCE, LAYOUT_SHIFT_LIMIT, artMix, overflowGrew, distortion, judgeCollection, judgeOverflow, layoutShiftScore, sameShape,
-} from './judgements.mjs';
+  ART_TOLERANCE, LAYOUT_SHIFT_LIMIT, artMix, overflowGrew, distortion, judgeCollection, judgeOverflow, layoutShiftScore, sameShape, judgePhoneHeader } from './judgements.mjs';
 
 const poster = { naturalWidth: 400, naturalHeight: 600 };
 const wide = { naturalWidth: 640, naturalHeight: 360 };
@@ -167,6 +166,33 @@ describe('judgeOverflow', () => {
 
   it('cannot pass with no top bar measured', () => {
     expect(judgeOverflow({ parent: null, children: [] })).toEqual({ ok: false, failures: [{ name: '(top bar not found)', by: null }] });
+  });
+});
+
+describe('judgePhoneHeader', () => {
+  const bar = (over = {}) => ({ height: 57, children: [
+    { name: 'brand', left: 16, top: 6, right: 159, bottom: 50 },
+    { name: 'where', left: 163, top: 6, right: 308, bottom: 50 },
+    { name: 'gear', left: 312, top: 6, right: 356, bottom: 50 },
+  ], ...over });
+  const codes = (header) => judgePhoneHeader(header).failures.map((failure) => failure.code);
+
+  it('passes one row of 57 px', () => {
+    expect(judgePhoneHeader(bar())).toEqual({ ok: true, height: 57, failures: [] });
+  });
+
+  it('fails a row taller than 57 px', () => {
+    expect(codes(bar({ height: 58 }))).toEqual(['too-tall']);
+  });
+
+  it('fails a control on a row of its own, whatever the height says', () => {
+    const [brand, where, gear] = bar().children;
+    expect(judgePhoneHeader(bar({ children: [brand, where, { ...gear, top: 52, bottom: 96 }] })).failures).toEqual([{ code: 'second-row', name: 'gear' }]);
+  });
+
+  it('fails a header that is not there, or has lost a control', () => {
+    expect(codes(null)).toEqual(['no-header']);
+    expect(codes(bar({ children: bar().children.slice(0, 2) }))).toEqual(['controls-missing']);
   });
 });
 

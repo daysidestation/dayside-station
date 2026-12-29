@@ -18,7 +18,7 @@ const surfaces = [
 
 async function openDestinationSurface(page, surface) {
   if (surface === 'phone') {
-    await page.getByTestId('media-search-launcher').click();
+    await page.getByTestId('app-tab-search').click();
     await expect(page.getByTestId('search-mode')).toBeVisible();
     return;
   }
@@ -64,7 +64,7 @@ for (const [label, viewport, surface] of surfaces) {
     await page.goto('/library');
     if (surface === 'browse') await openDestinationSurface(page, surface);
     else {
-      await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
+      await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
       await openDestinationSurface(page, surface);
     }
     await chooseAcceptanceTarget(page, surface);
@@ -76,7 +76,7 @@ for (const [label, viewport, surface] of surfaces) {
       await expect(collection).toBeVisible({ timeout: 30000 });
       await collection.click();
       await expect(page.getByTestId('browse-dispatch-header')).toBeVisible();
-      // The phone launcher's chip names the same aim.
+      // The phone header's control names the same aim.
       await expect.poll(() => aimLabel(page)).toContain('Acceptance');
       await page.getByTestId('browse-crumb-home').click();
     } else {
@@ -87,7 +87,7 @@ for (const [label, viewport, surface] of surfaces) {
 
     await page.reload();
     if (surface === 'phone') {
-      await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
+      await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
       await openDestinationSurface(page, surface);
     } else {
       await expect.poll(() => aimLabel(page)).toBe('Acceptance receiver');
@@ -100,7 +100,7 @@ for (const [label, viewport, surface] of surfaces) {
     await expectAimed(page, surface);
     await page.reload();
     if (surface === 'phone') {
-      await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
+      await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
       await openDestinationSurface(page, surface);
     } else {
       await expect.poll(() => aimLabel(page)).toBe('Acceptance receiver');

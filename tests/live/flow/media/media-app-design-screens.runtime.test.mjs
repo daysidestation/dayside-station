@@ -41,7 +41,7 @@ test.describe('LibraryApp — design screenshots', () => {
     await page.keyboard.press('Escape');
 
     // 04 destination control — "Plays on <where>" beside the search box, its list open
-    // (the phone has the compact form at the right end of its search launcher).
+    // (the phone has the words over the name).
     await page.keyboard.press('Escape');
     await page.getByTestId('search-destination-chip').click();
     await expect(page.getByTestId('dest-list')).toBeVisible();

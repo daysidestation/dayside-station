@@ -11,6 +11,8 @@ import { buildDeviceStateReplayComplete } from '../../../../../shared/contracts/
 import { shellAnswer } from '../appShell.fixture.mjs';
 
 export const LONG_TITLE = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shores';
+/** A device named with more words than any header has room for. */
+export const LONG_DEVICE_NAME = 'Upstairs hall tablet by the linen cupboard';
 
 const SHAPES = { poster: [400, 600], wide: [640, 360], square: [500, 500] };
 const TINTS = ['#3b5b7a', '#7a4b3b', '#4b7a55', '#6a4b7a', '#7a6f3b', '#3b6f7a'];
@@ -83,10 +85,14 @@ const SCREENS = [
   { id: 'porch-speaker', name: 'Porch speaker', room: 'Porch', type: 'speaker' },
 ];
 
-const STATE_ITEM = { queueItemId: 'q1', contentId: FILM.contentId, title: FILM.title, format: 'video', duration: FILM.duration, thumbnail: FILM.thumbnail };
+/** The screens as this household names them; with `longNames`, the hall tablet has a long one and is the destination. */
+const screensIn = ({ longNames = false }) => SCREENS.map((screen) => (longNames && screen.id === 'hall-tablet' ? { ...screen, name: LONG_DEVICE_NAME } : screen));
+/** The film the den screen plays, when it plays one. */
+const filmOn = ({ longNames = false }) => (longNames ? LONG : FILM);
 
 /** The frame a playing screen publishes about itself. */
-export function playingFrame(deviceId = 'den-tv') {
+export function playingFrame(deviceId = 'den-tv', film = FILM) {
+  const STATE_ITEM = { queueItemId: 'q1', contentId: film.contentId, title: film.title, format: 'video', duration: film.duration, thumbnail: film.thumbnail };
   const ts = new Date().toISOString();
   return {
     topic: `device-state:${deviceId}`, deviceId, ts,
@@ -118,11 +124,11 @@ export function idleFrame(deviceId) {
  * then the message that says it has finished (`subscribeClient` in
  * WebSocketEventBus.mjs).
  */
-export function subscribeReplies(message, { playing, inUse = false }) {
+export function subscribeReplies(message, { playing, inUse = false, longNames }) {
   if (message?.type !== 'bus_command' || message.action !== 'subscribe') return [];
   const topics = (message.topics ?? []).filter((topic) => topic.startsWith('device-state:'));
   if (!topics.length) return [];
-  const reports = { ...(playing && { 'device-state:den-tv': playingFrame() }), ...(inUse && { 'device-state:hall-tablet': idleFrame('hall-tablet') }) };
+  const reports = { ...(playing && { 'device-state:den-tv': playingFrame('den-tv', filmOn({ longNames })) }), ...(inUse && { 'device-state:hall-tablet': idleFrame('hall-tablet') }) };
   return [
     ...topics.filter((topic) => reports[topic]).map((topic) => ({ ...reports[topic], reason: 'initial', ageMs: 0 })),
     buildDeviceStateReplayComplete({ topics }),
@@ -168,11 +174,11 @@ const LESSON = { id: 'learning.session', schema: 'learning.session', version: 1,
  * summary, then its rows, of one revision; and a read that names the revision
  * it already has is held until it changes, five seconds at most.
  */
-function activityAnswer(deviceId, query, { signedIn, playing, inUse }) {
+function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames }) {
   if (!signedIn) return ['activity', null, 401];
   const now = Date.now();
   const on = {
-    'den-tv': playing && { id: 'media.playback', schema: 'media.playback', version: 1, label: FILM.title, primary: true, payload: playingFrame().snapshot },
+    'den-tv': playing && { id: 'media.playback', schema: 'media.playback', version: 1, label: filmOn({ longNames }).title, primary: true, payload: playingFrame('den-tv', filmOn({ longNames })).snapshot },
     'hall-tablet': inUse && LESSON,
   }[deviceId];
   const page = {
@@ -187,7 +193,7 @@ function activityAnswer(deviceId, query, { signedIn, playing, inUse }) {
  * status when it is not 200], or null when it has no case for the read. Never an empty answer by default: a
  * read the page renamed must be noticed, not fed nothing.
  */
-export function answerFor(pathname, search, { signedIn, playing, inUse = false }) {
+export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false }) {
   const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
   if (path === 'auth/context') {
     return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
@@ -199,8 +205,8 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false }
     { key: 'series', label: 'Series', icon: 'tv', params: 'source=plex&plex.libraryId=8' },
     { key: 'music', label: 'Music', icon: 'music', params: 'source=plex&plex.libraryId=9' },
   ] }];
-  if (path === 'media/screens') return ['screens', { screens: SCREENS.map(({ id, name, room }) => ({ id: `fleet:${id}`, name, room })) }];
-  if (path === 'device/config') return ['devices', { devices: Object.fromEntries(SCREENS.map(({ id, name, type }) => [id, { name, type, fleet: true }])) }];
+  if (path === 'media/screens') return ['screens', { screens: screensIn({ longNames }).map(({ id, name, room }) => ({ id: `fleet:${id}`, name, room })) }];
+  if (path === 'device/config') return ['devices', { devices: Object.fromEntries(screensIn({ longNames }).map(({ id, name, type }) => [id, { name, type, fleet: true }])) }];
   if (path === 'device/activities') return ['devices', { devices: [] }];
   if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, rows: [
     { id: 'carry-on', title: 'Carry on', items: CASES.map(suggestion) },
@@ -209,7 +215,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false }
   ] }];
   if (path === 'media/household/carry-on') return ['carryOn', {
     degraded: false, items: CASES.map(carried),
-    nowOn: playing ? [{ ...FILM, deviceId: 'fleet:den-tv', playhead: 620 }] : [],
+    nowOn: playing ? [{ ...filmOn({ longNames }), deviceId: 'fleet:den-tv', playhead: 620 }] : [],
   }];
   if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, type: ALBUM.type }] }];
   // The section with none.
@@ -258,7 +264,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false }
   if (/^media\/screens\/[^/]+\/played-earlier$/.test(path)) return ['other', { items: [] }];
   if (/^device\/[^/]+\/start-status$/.test(path)) return ['known-empty', {}];
   const activities = /^device\/([^/]+)\/activities$/.exec(path);
-  if (activities) return activityAnswer(activities[1], new URLSearchParams(search), { signedIn, playing, inUse });
+  if (activities) return activityAnswer(activities[1], new URLSearchParams(search), { signedIn, playing, inUse, longNames });
   return null;
 }
 
@@ -281,7 +287,7 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/activities$/, /^POST media\/scree
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
@@ -300,6 +306,7 @@ export async function serveHousehold(page, origin, conditions) {
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
   if (!conditions.firstUseCard) await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
+  if (conditions.longNames) await page.addInitScript(() => localStorage.setItem('media-app.cast-target', JSON.stringify({ mode: 'transfer', targetIds: ['hall-tablet'], here: false })));
   // The live link opens a moment after the page first draws, as it does over
   // a network: a page is drawn before its socket has finished connecting.
   await page.routeWebSocket('**/*', async (socket) => {
@@ -320,7 +327,7 @@ export async function serveHousehold(page, origin, conditions) {
     await wait(LATENCY_MS.socket);
     await inTurn(() => {});
     if (conditions.playing) {
-      wait(LATENCY_MS.screenReport).then(() => inTurn(() => socket.send(JSON.stringify(playingFrame())))).catch(() => { /* the page has gone */ });
+      wait(LATENCY_MS.screenReport).then(() => inTurn(() => socket.send(JSON.stringify(playingFrame('den-tv', filmOn(conditions)))))).catch(() => { /* the page has gone */ });
     }
     if (conditions.dropSocket) {
       wait(LATENCY_MS.houseGoesAway).then(() => inTurn(async () => {

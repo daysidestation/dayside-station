@@ -757,7 +757,8 @@ copy of the screen list, and a difference re-reads the list.
 
 **First use** (RQ-RELY-12): on a device that has never been named, a small
 popover opens once, anchored to the destination control ("Plays on …", beside
-the search box; on a phone, at the right end of the search launcher): "What should
+the search box; in a phone's header, where the popover docks above the bottom
+bar so it covers neither the header nor the first rows): "What should
 we call this device?", the name field prefilled with a default for the kind of
 device ("iPhone", "Android tablet", "Mac"), **Save** or **Not now**, and one
 sentence explaining where taps go ("Things you play go to the device shown
@@ -836,7 +837,8 @@ boxes:
   hangs for 15 seconds has failed. A refused read takes it away at once.
   The house indicator still counts it, muted, and says "Out of date": in
   sight for a single activity, in the button's name for a count. What is fresh
-  beside it keeps its look.
+  beside it keeps its look. On a phone the mark on the bottom bar's Devices
+  turns to a hollow ring, and its words say "out of date".
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
   them); **Pause all** / **Stop all** / **Resume all** when they apply;
@@ -1153,14 +1155,18 @@ after a week in which every destination change was a click on the old cycling
 chip and plays landed on the piano tablet by accident). Beside the search box,
 outside its border, one control reads as a statement: the screen's icon,
 **Plays on Office Screen**, a caret (`search/DestinationControl.jsx`, rendered
-by `shell/Dock.jsx`). On a phone the compact form (icon, name, caret) sits at
-the right end of the search launcher, and beside the box in the full-screen
-search. It names where a film's ▶ goes now: an aimed screen; **This device**
-(chosen, or where a browser with nothing stored starts); with nothing chosen,
+by `shell/Dock.jsx`). A phone's header has the same control, without a border,
+"Plays on" in small words over the name; the full-screen search has a compact
+form (icon, name, caret) beside its box. A name too long for its place is cut
+with an ellipsis and is whole in the control's accessible name. It names where
+a film's ▶ goes now: an aimed screen; this page itself, as **This browser** on
+a web page and **This phone** in the phone app (`fleet/thisPage.js`, used by
+this control and its list; other places still say "This device") (chosen, or
+where a browser with nothing stored starts); with nothing chosen,
 the learned film screen, or **Choose where to play** (phone: **Choose**) when
 ▶ would ask. A screen that has left the fleet is never shown: once the fleet
 has answered without it the aim is let go (`search.destination-stale`) and the
-control falls back to This device; while the fleet is loading or unreachable
+control falls back to this page itself; while the fleet is loading or unreachable
 the aim is named as it stands (its name if known, else "Screen").
 
 **A press always opens the list and never changes anything by itself.** The
@@ -1181,7 +1187,7 @@ then habit weight, then what is on now, then by name — the top three, then
 **More (k)** in place. Each row says what a play there would do: **Ready**,
 **Asleep · will wake**, **Playing <title> · will be replaced** (or "Paused on
 …", or "Playing this · will start over" for the item itself). The current
-choice carries a ✓. **This device** is always the row after the screens, one
+choice carries a ✓. **This browser** (or **This phone**) is always the row after the screens, one
 press away. A one-off list ends with a quieter **Choose several screens…**,
 which opens the several-screen picker (`cast/DispatchTargetPicker.jsx`).
 Opening the list only reads the fleet store: nothing is woken, powered or
@@ -2105,9 +2111,9 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
-- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:808-811`).
+- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:753-756`).
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork has its own placeholder (`ResultRow.jsx:352`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:839-863`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:784-808`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:476-480`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:132`, `SearchMode.jsx:388`). Skeleton rows and a failed line exist (`SearchMode.jsx:585,666-668`).
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
@@ -2139,7 +2145,7 @@ Paths are under `B/` unless they start elsewhere.
 **Plays-on list** (`search/DestinationList.jsx`)
 - Art shape: rows are screens, with icons.
 - Presence, B1; Outcome, B1: a screen not heard from reads "Ready" (`cast/castCopy.js:117-125`), with no freshness check and no state for a device list still loading.
-- Length: name and status are cut with an ellipsis (`search/Search.scss:393,406`).
+- Length: name and status are cut with an ellipsis (`search/Search.scss:419,432`).
 - Count: three screens and the current one, then "More (k)" (`:191,278-292`); with no other screen, This device alone (`:308`).
 - Kind: the list is built for the item's kind (`:65`).
 - Input: a menu, with arrow keys, and focus moves to the first new row after More (`:148-149,207-211,268`).
@@ -2159,7 +2165,7 @@ Paths are under `B/` unless they start elsewhere.
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
 - Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:594-608`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:548-562`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
 - Outcome: the Remote says offline, out of date or unavailable and disables its controls (`shell/PeekPanel.jsx:165-168,248-249`, `:384-411`); the local queue has no read to wait for.
 - Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
@@ -2198,9 +2204,9 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Mini player** (`shell/MiniPlayer.jsx`)
-- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:400-403`).
+- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:354-357`).
 - Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
-- Length: one line with an ellipsis (`MediaShell.scss:469-482`).
+- Length: one line with an ellipsis (`MediaShell.scss:423-436`).
 - Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).
 - Outcome: a stopped load is named (`:57`); hidden while the full controls show (`:149`).
 - Kind: video and sound are told apart by format (`:113-115`).
@@ -2289,7 +2295,7 @@ crumb (an extra Back crumb appears only when Back would land somewhere other
 than Home); artwork-less rows show a quiet centred initial.
 
 **One destination, one title.** The header's destination control (beside the
-search box; the phone's search launcher and search sheet) is the only place the
+search box; in the phone's one-row header and its search sheet) is the only place the
 aim is shown; rows do not repeat it; Browse lists and Now Playing do not repeat "Playing on
 <name>" (a phone keeps one aim line inside Now Playing, after the queue, where
 the header is out of thumb reach). **Now Playing is one hero** (ruling
@@ -2319,11 +2325,14 @@ read the same are one row.
 
 **Header, scope and house indicator.** The destination is its own 44 px
 control after the search box ("Plays on Office Screen", at most 18rem, 13rem
-below 1100 px, a long name ellipsised); on a phone, the search launcher is
-drawn like that box with the compact control at its right end
-(`shell/Dock.jsx`), under the house indicator and the gear. Scope
+below 1100 px, a long name ellipsised). Below 1100 px the search box is as wide
+as the longest name leaves room for, so it is one width for every destination
+and never runs past the bar; with something playing it is shorter, 12rem at the
+least, and the house indicator's words are cut first. On a phone the header is one row,
+57 px: brand, destination, gear (`shell/Dock.jsx`). Scope
 is one segmented control, the same 44 px height as the search field. The house
-indicator hides at 0, otherwise "N playing" with a small dot at the same height.
+indicator hides at 0, otherwise "N playing" with a small dot at the same height;
+on a phone the bottom bar's Devices has the mark instead.
 
 **Handle and rail.** The bottom handle names what is there — art, title, and
 the state in words ("Ready to play", "Paused", "Playing on <this browser>") —
@@ -3013,8 +3022,8 @@ so it is a setting of the whole app and not a part of a search.
   destination by itself: a choice is made from options the person can see.
 - *Interface.* Its own control in the header, beside the search box and
   outside its border, reading as a statement ("Plays on Office Screen"). One
-  target, not a label and a separate arrow. **This device** is always in the
-  list and always one press away.
+  target, not a label and a separate arrow. **This browser** (**This phone** in
+  the phone app) is always in the list and always one press away.
 - *One play somewhere else.* Any ▶ can be asked where instead: a right-click
   or a long press on it, or the ▾ of a Play control, opens the same list for
   that one play, and the remembered destination stays as it was
@@ -3262,8 +3271,9 @@ and a **canvas** that shows exactly one view at a time:
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ DOCK  All Video Music Books  [search…  ▶ Mac ▾]             │
-│                                   • 2 playing, 1 paused   ⚙ │
+│ DOCK  All Video Music Books  [search…]  Plays on Mac ▾     │
+│                                   • 2 playing, 1 paused   ⚙│
+│ phone: brand · Plays on Mac ▾ · ⚙  (one row)               │
 ├──────┬─────────────────────────────────────────────────────┤
 │ NAV  │  CANVAS                                             │
 │ Home │    one of: Home · Browse · Detail · Now Playing ·   │
@@ -3290,17 +3300,22 @@ and a **canvas** that shows exactly one view at a time:
   **Play on…**, Open detail, favourite and watched marks),
 - the **house indicator** — "N playing" (and "M paused"), an at-a-glance
   summary of the house that opens **Devices**; it is hidden when nothing is
-  playing or paused, and its words, not the small dot, carry the state,
+  playing or paused, and its words, not the small dot, carry the state. A
+  phone's header has no room for it: the bottom bar's **Devices** carries a
+  small mark (green while something plays, grey while something is paused or in
+  use, a hollow ring when all of it is out of date), with the words in the
+  button's name ("Devices (2 playing, 1 paused)"). The mark never changes the
+  bar's size (`houseMark` in `shell/PrimaryNav.jsx`),
 - the **destination control** — "Plays on <name>", beside the search box (on
-  a phone, compact, at the right end of the search launcher; see Looking and
-  watching): where a plain Play goes (This device, the named screen, or
+  a phone, between the brand and the gear; see Looking and
+  watching): where a plain Play goes (This browser or This phone, the named screen, or
   "Kitchen + Living Room" for a stored aim at several). A press opens the
   destination list; a pick changes it; Escape closes the list and keeps the
   choice. The same destination line
   ("Playing on …") opens the one destination picker
   in Search Mode, on Browse and Detail, and on **Now Playing**. A machine name
-  ("Browser 4778f429") is never shown: an unnamed browser reads "this device"
-  for its owner and "a browser" to everyone else. An
+  ("Browser 4778f429") is never shown: an unnamed browser reads "This browser" in this
+  control and "this device" elsewhere for its owner and "a browser" to everyone else. An
   aim is sticky: nothing expires it, so the destination chosen stays until
   changed. Opening or leaving
   a screen's **Remote** never changes the aim,
@@ -3395,14 +3410,11 @@ name; canonical `fleet:<id>` provenance and the roster's bare `<id>` identify
 the same configured device. Receiver ownership metadata is not sender
 provenance and is never presented as such.
 
-**On phones the dock cannot hold all of that at once — so it doesn't try.**
-At 360px there is ~336px to spend; splitting that between a scope selector, a
-search input, and a 168px icon cluster left the input ~50px wide (its own
-placeholder didn't fit), and a `.media-dock:has(.media-search-bar:focus-within)`
-rule used to hide the scope selector and the icon cluster the instant the
-field got focus — the one moment scope mattered. That rule is gone. Under
-`mobile-only` the dock is now a **launcher**: a full-width "Search media…"
-button plus the settings gear (`Dock.jsx`). Tapping the launcher mounts
+**On phones the header is one row**, 57 px with its line, at 360 px and wider:
+the brand, where it plays, the gear (`Dock.jsx`). It never wraps and no control
+has a row of its own; large text makes the row taller. There is one way into
+search on a phone, the **Search** button in the bottom bar. The `/` key opens
+the same search, and closing it puts focus on that button. It mounts
 **Search Mode** (`search/SearchMode.jsx`) — a full-screen overlay, not a
 route, rendered by the shell alongside the current canvas view (which stays
 mounted underneath, untouched) — giving search the whole screen instead of a
@@ -3411,7 +3423,7 @@ shared row:
 ```
 ┌────────────────────────────────────────┐
 │ ✕  [ search…                        ]   │
-│ ▶ Aim: This device                      │
+│                     [▢ This browser ▾]  │
 │ [All] [Video] [Music] [Books]           │
 │ results…                                │
 └────────────────────────────────────────┘
@@ -3433,9 +3445,7 @@ on open, so repeated playback actions do not add extra Back presses. The
 result's ⋯ menu; the tap on a screen sends it (three taps: ⋯, Play on…, the
 screen), and the outcome row names where it went with Undo. A screen that is
 busy asks "Replace …?" in its own row first; several screens take a confirm
-button. The house indicator stays in the phone dock beside the
-launcher; the Devices tab carries the playing-count badge as well. The phone's
-bottom tab bar also carries **Search** (it opens this same Search Mode), so
+button. Search is in the phone's bottom bar, so
 the one-handed reach to search, play/pause and the aim does not depend on the
 top of the screen.
 
@@ -3502,14 +3512,16 @@ NF-A11Y, NF-DEV):
   countdown's seconds) are `aria-hidden`; every state is also written in words
   (Playing, Paused, Off, Uncertain, …), never by colour alone.
 - **Large text.** At 200 % text nothing is clipped or overlapped: the dock
-  grows and wraps, the seek bar keeps its track and puts a reason on its own
+  grows taller (on a phone still one row, the brand and the device's name on
+  two lines each), the seek bar keeps its track and puts a reason on its own
   line, the handle's controls stay on screen.
 - **Reduced motion.** Under `prefers-reduced-motion` the shell, menus, dialogs
   and the search dropdown stop animating (spinners keep turning).
 - **Contrast** of text and confirmations is at least 4.5:1; the aim line is
   14 px or more. The edge of every control you press or type in (search field,
   destination control, secondary and transport buttons, scope chips) is at
-  least 3:1 against what is behind it. The edge uses `--media-control-line`
+  least 3:1 against what is behind it. The phone header's destination control
+  has no edge: its words and icon carry it. The edge uses `--media-control-line`
   (the ramp's dimmed grey, no new colour and no accent); the quiet `--media-line`
   hairlines between regions are unchanged.
 - **One thumb on a phone.** Search (tab bar), play/pause (handle) and the aim

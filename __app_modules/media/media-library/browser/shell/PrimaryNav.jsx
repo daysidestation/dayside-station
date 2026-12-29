@@ -8,6 +8,8 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconHome, IconLayoutGrid, IconDevices } from '@tabler/icons-react';
 import { useNav } from "./NavProvider.jsx";
 import { useSearchLauncher } from "./SearchLauncherContext.js";
+import { useFleetSummary } from "../fleet/useFleetSummary.js";
+import "../shared/SrOnly.scss";
 
 const ITEMS = [
   { area: 'home', label: 'Home', Icon: IconHome },
@@ -15,7 +17,21 @@ const ITEMS = [
   { area: 'fleet', label: 'Devices', Icon: IconDevices },
 ];
 
-function navItems(area, goToArea, idPrefix) {
+/**
+ * What is on in the house, for the mark on the phone's Devices button. Pure.
+ * A phone's header has no house indicator, so the mark says it: filled while
+ * something is on now, hollow when all that is known is old.
+ * @returns {{ state: 'playing'|'on'|'old', words: string }|null}
+ */
+export function houseMark({ playing = 0, paused = 0, live = [], old = 0 }) {
+  const parts = [playing > 0 && `${playing} playing`, paused > 0 && `${paused} paused`].filter(Boolean);
+  if (parts.length) return { state: playing > 0 ? 'playing' : 'on', words: parts.join(', ') };
+  const fresh = live.length - old;
+  if (fresh > 0) return { state: 'on', words: `${fresh} in use` };
+  return old > 0 ? { state: 'old', words: `${old} in use, out of date` } : null;
+}
+
+function navItems(area, goToArea, idPrefix, mark = null) {
   return ITEMS.map(({ area: itemArea, label, Icon }) => (
     <PlainButton
       key={itemArea}
@@ -24,8 +40,12 @@ function navItems(area, goToArea, idPrefix) {
       aria-current={area === itemArea ? 'page' : undefined}
       onClick={() => goToArea(itemArea)}
     >
-      <span className="media-nav-icon-wrap"><Icon size={22} stroke={1.6} aria-hidden /></span>
-      <span className="media-nav-label">{label}</span>
+      <span className="media-nav-icon-wrap"><Icon size={22} stroke={1.6} aria-hidden />
+        {itemArea === 'fleet' && mark && <span className="media-nav-mark" data-state={mark.state} data-testid={`${idPrefix}-fleet-mark`} aria-hidden="true" />}
+      </span>
+      <span className="media-nav-label">
+        {label}{itemArea === 'fleet' && mark && <span className="media-sr-only"> ({mark.words})</span>}
+      </span>
     </PlainButton>
   ));
 }
@@ -39,16 +59,16 @@ export function NavRail() {
   );
 }
 
-export function TabBar() {
+export function TabBar({ searchButtonRef = null }) {
   const { area, goToArea } = useNav();
   const launcher = useSearchLauncher();
+  const mark = houseMark(useFleetSummary());
   return (
     <nav className="media-tabbar" data-testid="app-tabbar" aria-label="Primary">
-      {navItems(area, goToArea, 'app-tab')}
-      {/* One-thumb reach: the dock's search sits at the top of a phone, so the
-          tab bar carries a Search action as well (RELY.12a). Not a destination. */}
+      {navItems(area, goToArea, 'app-tab', mark)}
+      {/* A phone's one way into search, in reach of the thumb (RELY.12a). Not a destination. */}
       {launcher?.openSearch && (
-        <PlainButton data-testid="app-tab-search" className="media-nav-item" onClick={() => launcher.openSearch()}>
+        <PlainButton ref={searchButtonRef} data-testid="app-tab-search" className="media-nav-item" onClick={() => launcher.openSearch()}>
           <span className="media-nav-icon-wrap"><UiIcon name="search" size={22} stroke={1.6} /></span>
           <span className="media-nav-label">Search</span>
         </PlainButton>

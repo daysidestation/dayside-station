@@ -32,8 +32,8 @@ export async function skipFirstUse(page) {
 /** Search for a title with ordinary input, leaving the results visible. */
 export async function searchFor(page, text) {
   if (isPhone(page)) {
-    await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-    await page.getByTestId('media-search-launcher').click();
+    await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+    await page.getByTestId('app-tab-search').click();
     await page.getByRole('searchbox', { name: 'Search media', exact: true }).fill(text);
     await expect(page.getByTestId('search-mode-results').getByText(text, { exact: true }).first()).toBeVisible({ timeout: 20000 });
   } else {

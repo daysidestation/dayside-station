@@ -13,24 +13,23 @@ test.describe('LibraryApp — P4 cast', () => {
     await expect(chip).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('cast-target-chip')).toHaveCount(0);
     await expect(page.getByTestId('media-search-bar').getByTestId('search-destination-chip')).toHaveCount(0);
-    await expect(chip).toHaveText(/^Plays on This device/);
+    await expect(chip).toHaveText(/^Plays on This browser/);
     await chip.click();
     await expect(page.getByTestId('dest-list')).toBeVisible();
-    await expect(chip).toHaveText(/^Plays on This device/);
+    await expect(chip).toHaveText(/^Plays on This browser/);
   });
 
-  // A phone carries the compact destination control at the right end of the
-  // search launcher.
-  test.describe('phone launcher chip', () => {
+  // A phone carries it in the header's one row, the words over the name.
+  test.describe('phone header', () => {
     test.use({ viewport: { width: 390, height: 844 } });
-    const row = (page) => page.getByTestId('media-search-launcher-row');
+    const row = (page) => page.getByTestId('media-dock');
 
-    test('the launcher carries the chip; no header control', async ({ page }) => {
+    test('the header names where it plays', async ({ page }) => {
       await page.goto('/library');
       const chip = row(page).getByTestId('search-destination-chip');
       await expect(chip).toBeVisible({ timeout: 10000 });
       await expect(page.getByText('Playing on', { exact: true })).toHaveCount(0);
-      await expect(chip).toHaveText(/^This device/);
+      await expect(chip).toHaveText(/^Plays on\s*This browser/);
     });
 
     test('a press opens the destination list and Escape closes it', async ({ page }) => {

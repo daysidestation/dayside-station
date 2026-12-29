@@ -4,8 +4,8 @@
 // cluster — the input landed at ~50px, too narrow to even show its own
 // placeholder, and a `:has(.media-search-bar:focus-within)` rule hid the
 // scope control and the icon cluster the instant the field got focus (the
-// one moment scope mattered). That rule is deleted. On mobile the dock is
-// now a launcher (Dock.jsx); tapping it mounts this component instead, which
+// one moment scope mattered). That rule is deleted. On a phone the bottom
+// bar's Search button (PrimaryNav.jsx) mounts this component instead, which
 // gets the whole screen: ✕ + input (autofocus) + the compact destination
 // control (where ▶ plays; a tap opens the destination list —
 // DestinationControl.jsx),

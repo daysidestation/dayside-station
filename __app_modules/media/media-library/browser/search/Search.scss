@@ -362,6 +362,32 @@
   .media-destination-control-caret { flex: 0 0 auto; color: var(--media-muted); }
 }
 
+// The phone's header: "Plays on" in small words over the name. No edge of its
+// own; the row is the header's.
+.media-destination-control[data-stacked] {
+  gap: 6px;
+  padding: 0 2px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+
+  &:hover { background: chalk(0.06); }
+  &[aria-expanded="true"] { background: chalk(0.08); }
+
+  .media-destination-control-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+  }
+  .media-destination-control-lead { font-size: 0.75rem; }
+  .media-destination-control-name { font-size: 0.9375rem; font-weight: 500; }
+  :is(.media-destination-control-lead, .media-destination-control-name) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  svg { flex: none; }
+}
+
 // Narrower docks: the control gives way before the search box does.
 @media (max-width: 1099px) {
   .media-dock > .media-destination-group,

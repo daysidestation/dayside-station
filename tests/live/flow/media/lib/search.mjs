@@ -14,11 +14,11 @@ export async function goArea(page, vp, area) {
 
 export const searchSurface = (page, vp) => (isPhone(vp) ? page.getByTestId('search-mode') : page.getByTestId('media-search-bar'));
 
-/** Open search the way a person does and return its input (phone: launcher; wider: the dock field). */
+/** Open search the way a person does and return its input (phone: the bottom bar's Search; wider: the dock field). */
 export async function openSearch(page, vp) {
   if (isPhone(vp)) {
-    await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-    await page.getByTestId('media-search-launcher').click();
+    await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+    await page.getByTestId('app-tab-search').click();
     await expect(page.getByTestId('search-mode')).toBeVisible();
     return page.getByTestId('search-mode-input');
   }

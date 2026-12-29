@@ -15,20 +15,22 @@
 // row says what a play there would do: "Ready", "Asleep · will wake",
 // "Playing <title> · will be replaced". Another app's screen
 // (fleet/appScreens.js: a piano or Fitness kiosk) is always under More unless
-// it is the current choice. Then This device, always one press away, and,
-// for a one-off play, "Choose several screens…" (the multi-screen picker).
+// it is the current choice. Then this page (fleet/thisPage.js), always one press
+// away, and, for a one-off play, "Choose several screens…" (the multi-screen
+// picker).
 //
 // Opening the list only reads the fleet store: nothing is woken, powered or
 // contacted. Logged as `dest.list-opened {current, screens, via}` and, on a
 // pick, once, `dest.list-picked {from, to, via, rank, oneOff}`.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
-import { IconCheck, IconChevronDown, IconDeviceLaptop, IconDevicesPlus } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDevicesPlus } from '@tabler/icons-react';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
+import { thisPage } from "../fleet/thisPage.js";
 import { rankScreens, SCREEN_TOP_N, isBrowserDevice } from "../fleet/screenRanking.js";
 import { isAppScreen } from "../fleet/appScreens.js";
 import { pickerStatus, deviceKind } from "../cast/castCopy.js";
@@ -43,10 +45,18 @@ const FILM = Object.freeze({ type: 'movie' });
 export const HERE_ROW_ID = 'local';
 // Above the search results (Mantine popover layer, 300) and the item dialogs.
 const LIST_Z_INDEX = 600;
+const LIST_EDGE_PX = 5;
+
+/** How far from each side the list stays: its usual gap, past any notch (the variables are in ds.scss). */
+function insideSafeArea() {
+  const page = getComputedStyle(document.documentElement);
+  const inset = (side) => (parseFloat(page.getPropertyValue(`--browser-safe-area-${side}`)) || 0) + LIST_EDGE_PX;
+  return { left: inset('left'), right: inset('right'), top: inset('top'), bottom: inset('bottom') };
+}
 
 /**
  * The screens a list offers for `item` (a film when null), ranked. Pure.
- * Browser tabs and this browser are left out (This device is its own row);
+ * Browser tabs and this browser are left out (this page is its own row);
  * another app's screen is never a preferred (top) screen.
  */
 export function destinationScreens({ devices = [], item = null, localId = null, usualIds = [], weights = null } = {}) {
@@ -79,7 +89,7 @@ export function destinationConsequence({ entry = null, device = null, contentId 
   return { text: 'Ready', tone: 'idle', disabled: false };
 }
 
-/** The checked row: an aim's key, This device ('local'), or null (▶ asks). */
+/** The checked row: an aim's key, this page ('local'), or null (▶ asks). */
 export function currentRowId(destination) {
   if (!destination) return null;
   if (destination.source === 'ask') return null;
@@ -231,6 +241,9 @@ export function DestinationMenu({
     }
   };
 
+  // Moved sideways off a notch or a rounded edge, as the header itself is.
+  const middlewares = useMemo(() => ({ flip: true, shift: { padding: opened ? insideSafeArea() : LIST_EDGE_PX } }), [opened]);
+  const here = thisPage();
   const ranked = [...split.top, ...split.more];
   const rankOf = (device) => ranked.indexOf(device) + 1;
   return (
@@ -244,6 +257,7 @@ export function DestinationMenu({
       offset={4}
       withinPortal
       zIndex={LIST_Z_INDEX}
+      middlewares={middlewares}
       closeOnEscape={false}
       trapFocus={false}
       returnFocus={false}
@@ -292,11 +306,11 @@ export function DestinationMenu({
           className="media-dest-list-row"
           data-current={checkedId === HERE_ROW_ID || undefined}
           aria-current={checkedId === HERE_ROW_ID ? 'true' : undefined}
-          leftSection={<IconDeviceLaptop size={18} stroke={1.6} aria-hidden />}
+          leftSection={<here.Icon size={18} stroke={1.6} aria-hidden />}
           rightSection={checkedId === HERE_ROW_ID ? <IconCheck size={16} stroke={2.2} aria-label="Current" /> : null}
           onClick={() => pick(NO_IDS, ranked.length + 1)}
         >
-          <RowBody name="This device" status="Plays here" tone="idle" />
+          <RowBody name={here.name} status="Plays here" tone="idle" />
         </Menu.Item>
         {onChooseSeveral && (
           <Menu.Item

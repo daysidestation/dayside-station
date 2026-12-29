@@ -1,6 +1,6 @@
 // The one destination list (header control, a Play control's ▾, a ▶'s
 // right-click): ranked screens, top three then More, each row saying what a
-// play there would do; another app's screen only under More; This device
+// play there would do; another app's screen only under More; this browser
 // always one press away; "Choose several screens…" for a one-off play.
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -117,7 +117,7 @@ describe('destinationConsequence (pure)', () => {
 });
 
 describe('currentRowId', () => {
-  it('ticks the aim, This device, or nothing when ▶ asks', () => {
+  it('ticks the aim, this browser, or nothing when ▶ asks', () => {
     expect(currentRowId({ source: 'aim', targetIds: ['office-tv'] })).toBe('office-tv');
     expect(currentRowId({ source: 'learned', targetIds: ['office-tv'] })).toBe('office-tv');
     expect(currentRowId({ source: 'here', targetIds: [] })).toBe('local');
@@ -126,7 +126,7 @@ describe('currentRowId', () => {
 });
 
 describe('DestinationMenu', () => {
-  it('top three screens, More, then This device; another app\'s screen only under More', () => {
+  it('top three screens, More, then this browser; another app\'s screen only under More', () => {
     render(tree());
     open();
     expect(rowIds()).toEqual([
@@ -182,10 +182,11 @@ describe('DestinationMenu', () => {
     expect(screen.queryByTestId('dest-list')).toBeNull();
   });
 
-  it('This device is always there, one press away', () => {
+  it('this page is always there by its own name, one press away', () => {
     const onPick = vi.fn();
     render(tree({ onPick, checkedId: 'office-tv' }));
     open();
+    expect(screen.getByTestId('dest-list-row-local')).toHaveTextContent('This browserPlays here');
     act(() => { fireEvent.click(screen.getByTestId('dest-list-row-local')); });
     expect(onPick).toHaveBeenCalledWith([], expect.any(Object));
   });

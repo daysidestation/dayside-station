@@ -103,8 +103,8 @@ async function playMovie(page) {
   await test.step('Find and start the movie with ordinary user input', async () => {
     if (device === 'phone') {
       await aimHere(page);
-      await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-      await page.getByTestId('media-search-launcher').click();
+      await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+      await page.getByTestId('app-tab-search').click();
       const search = page.getByRole('dialog', { name: 'Search media', exact: true });
       await search.getByRole('searchbox', { name: 'Search media', exact: true }).fill(title);
       await search.getByRole('button', { name: 'Video', exact: true }).click();
@@ -358,7 +358,7 @@ test('[STEER.2a/AC3] expanded audio keeps its actual node while showing artwork 
   await page.goto('/library');
   if (device === 'phone') {
     await aimHere(page);
-    await page.getByTestId('media-search-launcher').click();
+    await page.getByTestId('app-tab-search').click();
     const search = page.getByRole('dialog', { name: 'Search media', exact: true });
     await search.getByRole('searchbox', { name: 'Search media', exact: true }).fill(audioTitle);
     const result = search.getByTestId(`search-mode-result-${audioId}`);

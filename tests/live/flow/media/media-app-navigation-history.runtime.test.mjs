@@ -32,7 +32,7 @@ async function startLocalPlaybackFromBrowse(page, surface) {
   // This device, then the row's ▶ (PLAY without leaving Browse: selecting the
   // row would open its info view instead).
   if (surface === 'phone') {
-    await page.getByTestId('media-search-launcher').click();
+    await page.getByTestId('app-tab-search').click();
     await aimHere(page);
     await page.getByTestId('search-mode-input').fill('arrival');
   } else {
@@ -101,7 +101,7 @@ test('[RELY.10a] phone: SearchMode consumes one browser Back and sheet Escape ke
   await page.goto('/library');
   await primary(page, 'phone', 'browse').click();
   await expect(page.getByTestId('browse-view')).toBeVisible();
-  await page.getByTestId('media-search-launcher').click();
+  await page.getByTestId('app-tab-search').click();
   await expect(page.getByTestId('search-mode')).toBeVisible();
   await page.getByTestId('search-mode-input').fill('Arrival');
   // A layer over the sheet (a result's ⋯ menu): Escape closes the layer only.

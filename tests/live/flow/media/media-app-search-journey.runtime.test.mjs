@@ -18,8 +18,8 @@ test('[FIND.1a/AC5] phone a row opens the info view (nothing plays) and only PLA
   await markFirstUseDone(page);
   await page.goto('/library');
   await aimHere(page); // PLAY then reads "Play here"
-  await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await page.getByTestId('media-search-launcher').click();
+  await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('app-tab-search').click();
   const search = page.getByRole('dialog', { name: 'Search media', exact: true });
   const input = search.getByRole('searchbox', { name: 'Search media', exact: true });
   await input.fill(title);

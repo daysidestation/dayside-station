@@ -160,7 +160,8 @@ export function collectArt() {
  * The top bar and everything laid out in it, as parent and children pairs:
  * one entry per element that has laid-out children. Left out: what is not
  * drawn, what is positioned out of the flow, the inside of an icon, and the
- * children of a box that scrolls sideways on purpose.
+ * children of a box that scrolls sideways or cuts its text with an ellipsis
+ * on purpose.
  */
 export function measureTopBar() {
   const bar = document.querySelector('[data-testid="media-dock"]');
@@ -181,13 +182,29 @@ export function measureTopBar() {
   const walk = (parent) => {
     if (parent instanceof SVGElement) return;
     const style = getComputedStyle(parent);
-    if (['auto', 'scroll'].includes(style.overflowX)) return;
+    if (['auto', 'scroll'].includes(style.overflowX) || style.textOverflow === 'ellipsis') return;
     const children = [...parent.children].filter(drawn);
     if (children.length) pairs.push({ name: describe(parent), parent: edges(parent), children: children.map((child) => ({ name: describe(child), ...edges(child) })) });
     children.forEach(walk);
   };
   walk(bar);
   return pairs;
+}
+
+/** The header's height and where each control drawn in it sits, or null when there is none. */
+export function measurePhoneHeader() {
+  const bar = document.querySelector('[data-testid="media-dock"]');
+  if (!bar) return null;
+  const round = (value) => Math.round(value * 10) / 10;
+  return {
+    height: round(bar.getBoundingClientRect().height),
+    children: [...bar.children].map((child) => [child, child.getBoundingClientRect()])
+      .filter(([, box]) => box.width > 0 && box.height > 0)
+      .map(([child, box]) => ({
+        name: child.dataset?.testid ?? (String(child.className).trim().split(/\s+/)[0] || child.tagName.toLowerCase()),
+        left: round(box.left), top: round(box.top), right: round(box.right), bottom: round(box.bottom),
+      })),
+  };
 }
 
 /**
@@ -200,6 +217,8 @@ export function watchConditions() {
     firstUseCard: '.media-first-use',
     lostTouch: '[data-testid="fleet-connection-warning"]',
     playingIndicator: '[data-testid="house-indicator"]',
+    // A phone's header has no indicator: its bottom bar says it on Devices.
+    playingTab: '[data-testid="app-tab-fleet"]',
     // A screen can lead Devices because it is in use for something else: only one that plays offers Pause.
     playingRow: '[data-testid="home-row-now-on"], .fleet-now:not(.fleet-now--first) [data-testid^="fleet-pause-"]',
   };
@@ -210,7 +229,7 @@ export function watchConditions() {
     for (const [name, selector] of Object.entries(watched)) {
       const element = document.querySelector(selector);
       const shown = !!element && element.getBoundingClientRect().height > 0
-        && (name !== 'playingIndicator' || /\bplaying\b/i.test(element.textContent ?? ''));
+        && (!['playingIndicator', 'playingTab'].includes(name) || /\bplaying\b/i.test(element.textContent ?? ''));
       const entry = seen[name] ?? (seen[name] = { firstAt: null, shownMs: 0, since: null });
       if (shown && entry.since === null) { entry.since = now; entry.firstAt ??= now; }
       if (!shown && entry.since !== null) { entry.shownMs += now - entry.since; entry.since = null; }
@@ -232,7 +251,7 @@ export function observeConditions() {
   const lost = read('lostTouch');
   return {
     firstUseCard: card.showing,
-    playing: read('playingIndicator').showing || read('playingRow').showing,
+    playing: read('playingIndicator').showing || read('playingTab').showing || read('playingRow').showing,
     // The "lost touch with the house" warning: whether it was drawn at all, when, and for how long.
     lostTouch: { seen: lost.seen, firstAt: lost.firstAt, shownMs: lost.shownMs, showing: lost.showing, showingSince: lost.showingSince },
   };

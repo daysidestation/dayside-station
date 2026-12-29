@@ -71,8 +71,6 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
     if (vp.width >= 600) {
       await check('dock: search field', '[data-testid="media-search-bar"] input');
       await check('dock: destination chip (in the search box)', '[data-testid="search-destination-chip"]');
-    } else {
-      await check('dock: search launcher', '[data-testid="media-search-launcher"]');
     }
     const input = await openSearch(page, vp);
     await input.fill('Arrival');

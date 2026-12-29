@@ -97,10 +97,10 @@ async function startArrivalJourney(context, sender, {
   let searchInput;
   let result;
   if (mobile) {
-    // On phones the dock intentionally exposes only a Search launcher; the
+    // A phone's search opens from the bottom bar; the
     // search sheet carries its own destination chip.
-    await expect(sender.getByTestId('media-search-launcher')).toBeVisible();
-    await sender.getByTestId('media-search-launcher').click();
+    await expect(sender.getByTestId('app-tab-search')).toBeVisible();
+    await sender.getByTestId('app-tab-search').click();
     const searchMode = sender.getByTestId('search-mode');
     await expect(searchMode).toBeVisible();
     await aimAt(sender, 'acceptance-media');
@@ -290,12 +290,12 @@ async function runSteerConfirmationJourney(context, sender, {
     if (mobile) {
       const searchMode = sender.getByTestId('search-mode');
       await aimHere(sender);
-      await expect(searchMode.getByTestId('search-destination-chip')).toHaveText(/This device/);
+      await expect(searchMode.getByTestId('search-destination-chip')).toHaveText(/This browser/);
       return;
     }
     expect(await aimLabel(sender)).toBe('Acceptance receiver');
     await aimHere(sender);
-    expect(await aimLabel(sender)).toBe('This device');
+    expect(await aimLabel(sender)).toBe('This browser');
   };
   const { receiver, native } = await startArrivalJourney(context, sender, {
     mobile,

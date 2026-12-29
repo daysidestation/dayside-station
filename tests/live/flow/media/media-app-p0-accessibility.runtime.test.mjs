@@ -23,23 +23,22 @@ for (const [size, viewport] of SIZES) {
       expect(await smallTargets(page), 'home: ').toEqual([]);
       const phone = isPhone(page);
       expect(await offscreenControls(page, [
-        phone ? '[data-testid="media-search-launcher"]' : '[data-testid="media-search-bar"] input, input[placeholder="Search media…"]',
-        // The destination chip is always present: at the right end of the phone's search
-        // launcher, or inside the wider screens' search box. The house indicator appears
-        // only while something plays, so it is not a fixed fixture.
-        phone ? '[data-testid="media-search-launcher-row"] [data-testid="search-destination-chip"]' : '[data-testid="search-destination-chip"]', '[data-testid="settings-menu-trigger"]',
+        phone ? '[data-testid="app-tab-search"]' : '[data-testid="media-search-bar"] input, input[placeholder="Search media…"]',
+        // The destination control is always in the header. The house indicator appears
+        // only while something plays, and only on wider screens, so it is not a fixed fixture.
+        '[data-testid="media-dock"] [data-testid="search-destination-chip"]', '[data-testid="settings-menu-trigger"]',
         phone ? '[data-testid="app-tab-home"]' : '[data-testid="app-nav-home"]',
         phone ? '[data-testid="app-tab-fleet"]' : '[data-testid="app-nav-fleet"]',
       ])).toEqual([]);
       expect(await noHorizontalScroll(page)).toBe(true);
-      // The naming popover is an overlay that never hides search: the launcher is
+      // The naming popover is an overlay that never hides search: its button is
       // clickable (not intercepted) while it is still open.
       if (phone) {
-        const launcher = page.getByTestId('media-search-launcher');
-        const lb = await launcher.boundingBox();
+        const searchButton = page.getByTestId('app-tab-search');
+        const lb = await searchButton.boundingBox();
         const cb = await page.getByTestId('first-use-card').boundingBox();
-        expect(cb.y >= lb.y + lb.height || cb.y + cb.height <= lb.y, 'first-use card overlaps the search launcher').toBe(true);
-        await launcher.click({ trial: true });
+        expect(cb.y >= lb.y + lb.height || cb.y + cb.height <= lb.y, 'first-use card overlaps the Search button').toBe(true);
+        await searchButton.click({ trial: true });
       }
       await skipFirstUse(page);
 
@@ -316,11 +315,11 @@ test.describe('floor and navigation names', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
     expect(await smallTargets(page)).toEqual([]);
     await playArrivalHere(page);
-    // The house indicator appears once the house is playing (it hides at 0).
-    await expect(page.getByTestId('house-indicator')).toBeVisible({ timeout: 45000 });
+    // The bottom bar marks Devices once the house is playing.
+    await expect(page.getByTestId('app-tab-fleet')).toHaveAccessibleName(/^Devices \(\d+ playing/, { timeout: 45000 });
     expect(await noHorizontalScroll(page)).toBe(true);
     // (Next is hidden on a phone while nothing is queued after what plays.)
-    expect(await offscreenControls(page, ['[data-testid="mini-toggle"]', '[data-testid="mini-stop"]', '[data-testid="media-search-launcher"]', '[data-testid="house-indicator"]'])).toEqual([]);
+    expect(await offscreenControls(page, ['[data-testid="mini-toggle"]', '[data-testid="mini-stop"]', '[data-testid="app-tab-search"]', '[data-testid="app-tab-fleet"]', '[data-testid="media-dock"] [data-testid="search-destination-chip"]'])).toEqual([]);
     await page.getByTestId('mini-player-open-nowplaying').click();
     await expect(page.getByTestId('queue-panel')).toBeVisible({ timeout: 15000 });
     // Back is labelled with the place it returns to, and does return there.
@@ -340,12 +339,13 @@ for (const [size, viewport] of SIZES) {
       await skipFirstUse(page);
       await playArrivalHere(page);
       const phone = isPhone(page);
-      // The house indicator appears once the house is playing (it hides at 0).
-      await expect(page.getByTestId('house-indicator')).toBeVisible({ timeout: 45000 });
+      // Once the house is playing the header says so, or on a phone the bar's Devices.
+      if (phone) await expect(page.getByTestId('app-tab-fleet')).toHaveAccessibleName(/^Devices \(\d+ playing/, { timeout: 45000 });
+      else await expect(page.getByTestId('house-indicator')).toBeVisible({ timeout: 45000 });
       // Every probe is present at every size once something is playing; an absent one fails.
       const probes = [
         '[data-testid="mini-player-open-nowplaying"] .mini-player-title-text',
-        '[data-testid="house-indicator"]',
+        phone ? '[data-testid="app-tab-fleet"] .media-nav-label' : '[data-testid="house-indicator"]',
         phone ? '[data-testid="app-tab-home"] .media-nav-label' : '[data-testid="app-nav-home"] .media-nav-label',
         '[data-testid="home-browse"]',
       ];

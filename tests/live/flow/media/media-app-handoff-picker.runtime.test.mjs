@@ -29,7 +29,7 @@ test('NowPlaying hand-off shows truthful aim plus an explicit move/keep choice',
   await expect(handoffPicker).toBeVisible({ timeout: 5000 });
   // On this (wide) viewport the search box's destination chip carries the aim:
   // This device, chosen on purpose for the play above, sticks.
-  await expect(page.getByTestId('search-destination-chip')).toHaveText(/This device/);
+  await expect(page.getByTestId('search-destination-chip')).toHaveText(/This browser/);
   const firstDevice = page.locator('[data-testid="handoff-section"] [data-testid^="picker-device-"]').first();
   await expect(firstDevice).toBeVisible();
   // Move or keep is one explicit "Stop it here" switch, said before any tap

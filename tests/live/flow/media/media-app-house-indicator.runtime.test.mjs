@@ -38,7 +38,7 @@ async function startArrival(context, sender, phone) {
   let input;
   let result;
   if (phone) {
-    await sender.getByTestId('media-search-launcher').click();
+    await sender.getByTestId('app-tab-search').click();
     const searchMode = sender.getByTestId('search-mode');
     await stepChip(searchMode.getByTestId('search-destination-chip'), '▶ Acceptance receiver');
     input = searchMode.getByTestId('search-mode-input');
@@ -63,6 +63,10 @@ async function startArrival(context, sender, phone) {
   return { receiver, native };
 }
 
+/** Where the house's activity shows: the header's indicator, or on a phone the bar's Devices. */
+const indicatorOn = (page, phone) => page.getByTestId(phone ? 'app-tab-fleet' : 'house-indicator');
+const nameOf = (words, phone) => (phone ? `Devices (${words})` : words);
+
 async function pauseThroughPeek(sender, native, phone) {
   await sender.getByTestId(phone ? 'app-tab-fleet' : 'app-nav-fleet').click();
   await sender.getByTestId('fleet-peek-acceptance-media').click();
@@ -85,9 +89,9 @@ for (const [label, viewport, phone] of sizes) {
     test('one truthful shared indicator opens Fleet from every Canvas view', async ({ context, page }) => {
       test.setTimeout(150000);
       const { receiver, native } = await startArrival(context, page, phone);
-      await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('1 playing');
+      await expect(indicatorOn(page, phone)).toHaveAccessibleName(nameOf('1 playing', phone));
       await pauseThroughPeek(page, native, phone);
-      await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('1 paused');
+      await expect(indicatorOn(page, phone)).toHaveAccessibleName(nameOf('1 paused', phone));
 
       for (const view of views) {
         await page.goto(`/media${view.query}`, { waitUntil: 'domcontentloaded' });
@@ -97,10 +101,10 @@ for (const [label, viewport, phone] of sizes) {
         await expect(page.getByTestId(view.root)).toBeVisible({ timeout: 30000 });
         if (view.title) await expect(page.getByRole('heading', { name: view.title })).toBeVisible();
         if (view.nowPlaying) await expect(page.getByTestId('now-playing-title')).toHaveText(view.nowPlaying);
-        const indicator = page.getByTestId('house-indicator');
+        const indicator = indicatorOn(page, phone);
         await expect(indicator).toHaveCount(1);
         await expect(indicator).toBeVisible();
-        await expect(indicator).toHaveAccessibleName('1 paused');
+        await expect(indicator).toHaveAccessibleName(nameOf('1 paused', phone));
         await indicator.click();
         await expect(page.getByTestId('fleet-view')).toBeVisible();
       }

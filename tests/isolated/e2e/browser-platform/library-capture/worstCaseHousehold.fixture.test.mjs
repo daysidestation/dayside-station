@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { validateSessionSnapshot } from '../../../../../shared/contracts/media/shapes.mjs';
-import { CASES, LATENCY_MS, LONG_TITLE, PAGES, answerFor, artBody, idleFrame, latencyFor, playingFrame, subscribeReplies } from './worstCaseHousehold.fixture.mjs';
+import { CASES, LATENCY_MS, LONG_DEVICE_NAME, LONG_TITLE, PAGES, answerFor, artBody, idleFrame, latencyFor, playingFrame, subscribeReplies } from './worstCaseHousehold.fixture.mjs';
 import { CONDITION_SETS, CONTROLS, EXPECTED, VIEWPORTS, pagesFor } from './plan.mjs';
 
 describe('the sample household', () => {
@@ -37,6 +37,22 @@ describe('the sample household', () => {
     expect(subscribeReplies({ ...subscribe, topics: ['*', 'playback_state'] }, { playing: true })).toEqual([]);
     expect(subscribeReplies({ ...subscribe, action: 'unsubscribe' }, { playing: true })).toEqual([]);
     expect(subscribeReplies({ topic: 'playback_state' }, { playing: true })).toEqual([]);
+  });
+
+  it('can play the 90-character title and give a device a long name', () => {
+    const long = { signedIn: true, playing: true, longNames: true };
+    const subscribe = { type: 'bus_command', action: 'subscribe', topics: ['device-state:den-tv'] };
+    expect(subscribeReplies(subscribe, long)[0].snapshot.currentItem.title).toBe(LONG_TITLE);
+    expect(answerFor('/api/v1/media/household/carry-on', '', long)[1].nowOn[0].title).toBe(LONG_TITLE);
+    const names = (conditions) => Object.values(answerFor('/api/v1/device/config', '', conditions)[1].devices).map((device) => device.name);
+    expect(names(long)).toContain(LONG_DEVICE_NAME);
+    expect(names({ ...long, longNames: false })).not.toContain(LONG_DEVICE_NAME);
+    expect(answerFor('/api/v1/media/screens', '', long)[1].screens.map((screen) => screen.name)).toContain(LONG_DEVICE_NAME);
+  });
+
+  it('measures both phone widths, and the long names on both', () => {
+    expect(VIEWPORTS.map((viewport) => viewport.width)).toEqual([1440, 900, 390, 360]);
+    expect(CONDITION_SETS.find((set) => set.id === 'long-names')).toMatchObject({ playing: true, longNames: true });
   });
 
   it('pages a library by skip and take', () => {
@@ -107,6 +123,6 @@ describe('the sample household', () => {
     expect(reversed).toMatchObject({ signedIn: false, firstUseCard: false, playing: false, answerOrder: 'reversed', sweep: false });
     expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'home', 'browse-root']);
     expect(pagesFor(CONDITION_SETS[0])).toHaveLength(PAGES.length);
-    expect(EXPECTED.rows).toBe((4 * PAGES.length + 6) * VIEWPORTS.length);
+    expect(EXPECTED.rows).toBe((4 * PAGES.length + 6 + 2) * VIEWPORTS.length);
   });
 });

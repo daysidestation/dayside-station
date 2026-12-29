@@ -380,7 +380,7 @@ describe('SearchMode', () => {
     expect(screen.getByTestId('scope-chips')).toBeInTheDocument();
     const chip = screen.getByTestId('search-destination-chip');
     expect(chip.closest('.search-mode-header')).toContainElement(screen.getByTestId('search-mode-input'));
-    expect(chip).toHaveTextContent('This device');
+    expect(chip).toHaveTextContent('This browser');
     expect(screen.queryByTestId('destination-line')).toBeNull();
     expect(screen.queryByTestId('search-learned-where')).toBeNull();
   });
@@ -419,12 +419,12 @@ describe('SearchMode', () => {
     );
     const input = await screen.findByTestId('search-mode-input');
     const chip = () => screen.getByTestId('search-destination-chip');
-    expect(chip()).toHaveTextContent('This device');
+    expect(chip()).toHaveTextContent('This browser');
     expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(true);
-    expect(chip()).toHaveTextContent('This device');
+    expect(chip()).toHaveTextContent('This browser');
     act(() => { fireEvent.click(chip()); });
     expect(screen.getByTestId('dest-list')).toBeInTheDocument();
-    expect(chip()).toHaveTextContent('This device');
+    expect(chip()).toHaveTextContent('This browser');
     expect(screen.getByTestId('search-mode')).toBeInTheDocument();
   });
 

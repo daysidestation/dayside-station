@@ -3578,10 +3578,17 @@ and the journey `tests/live/flow/media/screen-tv-input.runtime.test.mjs`.
   (Loaders exempt).
 - **Search from anywhere.** `MediaAppShell` handles `/`: it focuses the dock's
   `.media-search-bar input` when laid out, otherwise opens Search Mode through
-  `SearchLauncherContext.openSearch()` (new; `openAddToQueue` is unchanged).
+  `SearchLauncherContext.openSearch()`.
 - **Phone tab bar.** `PrimaryNav` `TabBar` renders `app-tab-search` after the
   three destinations when the launcher context offers `openSearch`; it is an
-  action, not an area (`aria-current` never applies).
+  action, not an area (`aria-current` never applies). It is the phone's only
+  search button: `MediaAppShell` holds its ref (`searchButtonRef`) and returns
+  focus to it when search closes. `app-tab-fleet` carries the house's mark
+  (`houseMark`, from `useFleetSummary`).
+- **Phone header.** `Dock` renders one `DestinationControl` at every width:
+  `stacked` on a phone. `media-phone-header.runtime.test.mjs`
+  (browser-platform) holds the row to 57 px at 360 and 390 px, plain, with a
+  film playing and with a long device name, and to one row with large text.
 - **Aim on Now Playing.** `NowPlayingView` renders `DestinationLine`
   (`surface: "now-playing"`) in place of the read-only aim label.
 
@@ -4655,17 +4662,19 @@ backend and never reads a real household's data. About seven minutes.
 
 | Measurement | How |
 |---|---|
-| Layout shift | Devices, Home, Browse root, Browse > a library, the item page and History, each at 1440, 900 and 390 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
+| Layout shift | Devices, Home, Browse root, Browse > a library, the item page and History, each at 1440, 900, 390 and 360 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
 | Timed screenshots | The same loads at 0.15, 0.5, 1, 2, 4, 8 and 16 s after the page starts to load. |
 | Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. A picture that did not load fails. |
-| Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in and signed out. Fails where a child's right edge passes its parent's, anywhere inside the bar. |
+| Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in, signed out and with the long names. Fails where a child's right edge passes its parent's, anywhere inside the bar. Text cut with an ellipsis is inside its box; the box itself is judged. |
+| Phone header | Every load at 390 and 360 px. Fails when the header is over 57 px, when a control is on a second row, or when one of its three controls (brand, destination, gear) is missing. |
 
 Every result row carries its conditions: commit, width, signed in or out,
 whether the first-use card was showing, whether something was playing, and
 whether the "lost touch with the house" warning was drawn and for how long.
 The conditions in a row are observed, not copied from the plan: signed in is
 the auth answer the page received; the card and playing are read from the
-page. A row whose observed conditions differ from its
+page (playing from the header's indicator, or on a phone from the bottom bar's
+Devices). A row whose observed conditions differ from its
 planned ones breaks the run (exit 2).
 
 The sample household's socket never closes on a measured load, so a "lost
@@ -4680,10 +4689,14 @@ row's verdict says `lost touch`, and the summary and the done rule count it.
 | `screen-playing` | yes | answered | one screen plays a film |
 | `signed-out-reversed` | no | answered | no |
 | `signed-in-reversed` | yes | answered | no, but a lesson is open on one screen |
+| `long-names` | yes | answered | one screen plays the 90-character title |
 
 The two reversed sets load Devices, Home and Browse root only, with the data
 answers arriving in the opposite order (13.5). Their rows say `reversed` under
 "Answer order" and count in the done rule.
+
+`long-names` loads Home and Browse root, with a device whose name is 42
+characters as the destination. It is there for the header.
 
 ### 13.2 The ragged-art rules
 
@@ -4798,7 +4811,7 @@ the summary prints how late the latest one was, and each shot records when it
 was taken (`takenAt`).
 
 **Verified by:**
-- `tests/isolated/e2e/browser-platform/library-capture/judgements.test.mjs` — the art, top-bar and layout-shift rules
-- `tests/isolated/e2e/browser-platform/library-capture/probes.capture.mjs` — how pictures and backdrops are grouped, a failed picture and a pushed bar child, in a page (runs first in `npm run capture:library`)
+- `tests/isolated/e2e/browser-platform/library-capture/judgements.test.mjs` — the art, top-bar, phone-header and layout-shift rules
+- `tests/isolated/e2e/browser-platform/library-capture/probes.capture.mjs` — how pictures and backdrops are grouped, a failed picture, a pushed bar child and a header that wraps, in a page (runs first in `npm run capture:library`)
 - `tests/isolated/e2e/browser-platform/library-capture/report.test.mjs` — the verdict, the exit codes and the table
 - `tests/isolated/e2e/browser-platform/library-capture/worstCaseHousehold.fixture.test.mjs` — the 90-character title, the cover shapes, paging, the unknown read and what each page must show

@@ -45,8 +45,8 @@ async function assertDockInputGeometry(page, input) {
 async function openSearch(page, isPhone) {
   await page.goto('/library', { waitUntil: 'domcontentloaded' });
   if (isPhone) {
-    await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-    await page.getByTestId('media-search-launcher').click();
+    await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+    await page.getByTestId('app-tab-search').click();
     await expect(page.getByTestId('search-mode')).toBeVisible();
     return page.getByTestId('search-mode-input');
   }
@@ -405,7 +405,7 @@ for (const [surface, viewport, isPhone] of surfaces) {
     await expect(sender.getByTestId(`result-more-${id}`)).toBeVisible({ timeout: 30000 });
     await assertSearchIdentity(sender, input, isPhone, id);
     await setDestination(sender, isPhone, null);
-    await expect(destinationName(sender, isPhone)).toHaveText(/^(Playing on |▶ )?(This device|this device)/);
+    await expect(destinationName(sender, isPhone)).toHaveText(/^(Playing on |▶ )?This browser/);
     await assertSearchIdentity(sender, input, isPhone, id);
     const localPlayActions = await resultActionIdentity(sender, id);
     await assertSearchIdentity(sender, input, isPhone, id);

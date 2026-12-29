@@ -1,6 +1,6 @@
 // Turns the capture's rows into a verdict and a table. Pure: the runner reads
 // and writes the files.
-import { LAYOUT_SHIFT_LIMIT } from './judgements.mjs';
+import { LAYOUT_SHIFT_LIMIT, PHONE_HEADER_LIMIT_PX } from './judgements.mjs';
 
 /**
  * The runner's exit codes. A measurement over its limit and a harness that
@@ -48,7 +48,10 @@ export function summarise({ rows, sweeps, controls = [], expected, runnerFailed 
   const artFailures = ragged.reduce((count, row) => count + row.art.failures.length, 0);
   const falseAlarms = rows.filter(falseLostTouch);
   const widths = [...new Set(sweeps.flatMap((sweep) => sweep.failures.map((failure) => failure.width)))].sort((a, b) => b - a);
-  const measuredOk = over.length === 0 && artFailures === 0 && widths.length === 0 && falseAlarms.length === 0;
+  // Only a phone load has a header row to judge.
+  const headers = rows.filter((row) => row.header);
+  const headersOver = headers.filter((row) => !row.header.ok);
+  const measuredOk = headersOver.length === 0 && over.length === 0 && artFailures === 0 && widths.length === 0 && falseAlarms.length === 0;
   const ruled = rows.filter(inDoneRule);
 
   return {
@@ -58,6 +61,14 @@ export function summarise({ rows, sweeps, controls = [], expected, runnerFailed 
     raggedArt: { ok: artFailures === 0, failures: artFailures, rows: ragged.map((row) => ({ set: row.set, page: row.page, width: row.width, failures: row.art.failures.length })) },
     lostTouch: { ok: falseAlarms.length === 0, rows: falseAlarms.map((row) => ({ set: row.set, page: row.page, width: row.width, shownMs: row.lostTouch.shownMs })) },
     topBar: { ok: widths.length === 0, widths },
+    phoneHeader: {
+      ok: headersOver.length === 0,
+      measured: headers.length,
+      over: headersOver.map((row) => ({
+        set: row.set, page: row.page, width: row.width, height: row.header.height,
+        codes: row.header.failures.map((failure) => [failure.code, failure.name].filter(Boolean).join(' ')),
+      })),
+    },
     doneRule: {
       layoutShift: ruled.every((row) => row.layoutShift.total < LAYOUT_SHIFT_LIMIT),
       raggedArt: artFailures === 0,
@@ -104,6 +115,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
     out.push('- Ragged art: not judged');
     out.push('- False "lost touch" warning: not judged');
     out.push('- Top bar: not judged');
+    out.push('- Phone header: not judged');
     out.push('');
     return out.join('\n');
   }
@@ -112,6 +124,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
   out.push(`- Ragged art: ${passFail(summary.raggedArt.ok)} (${summary.raggedArt.failures} failures)`);
   out.push(`- False "lost touch" warning: ${passFail(summary.lostTouch.ok)} (${summary.lostTouch.rows.length} of ${rows.length} loads)`);
   out.push(`- Top bar, 1500 down to 340 px: ${passFail(summary.topBar.ok)}${summary.topBar.widths.length ? ` (past its edge at ${ranges(summary.topBar.widths)} px)` : ''}`);
+  out.push(`- Phone header, one row of ${PHONE_HEADER_LIMIT_PX} px or less: ${passFail(summary.phoneHeader.ok)} (${summary.phoneHeader.over.length} of ${summary.phoneHeader.measured} phone loads over)`);
   out.push(`- Controls (loads that must fail): ${summary.controls.tripped} of ${summary.controls.expected} tripped`);
   out.push(`- Latest screenshot: ${summary.latestShotMs} ms after its mark`);
   out.push('');
@@ -119,13 +132,14 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
   out.push('');
   out.push('## Layout shift and art, by page');
   out.push('');
-  out.push(line(['Commit', 'Page', 'Width', 'Signed in', 'First-use card', 'Something playing', 'Answer order', 'Lost-touch warning', 'Layout shift', 'Worst burst', 'Shifts', 'Collections', 'Backdrops', 'Art failures', 'Verdict']));
-  out.push(line(Array(15).fill('---')));
+  out.push(line(['Commit', 'Page', 'Width', 'Signed in', 'First-use card', 'Something playing', 'Answer order', 'Lost-touch warning', 'Layout shift', 'Worst burst', 'Shifts', 'Collections', 'Backdrops', 'Art failures', 'Header px', 'Verdict']));
+  out.push(line(Array(16).fill('---')));
   for (const row of rows) {
     const faults = [
       row.layoutShift.total < LAYOUT_SHIFT_LIMIT ? null : 'shift',
       row.art.failures.length ? 'art' : null,
       falseLostTouch(row) ? 'lost touch' : null,
+      row.header && !row.header.ok ? 'header' : null,
     ].filter(Boolean);
     out.push(line([
       row.commit, row.pageName, row.width, yesNo(row.signedIn),
@@ -135,6 +149,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
       row.lostTouch?.seen ? `shown ${row.lostTouch.shownMs} ms${row.lostTouch.showing ? ' (still showing)' : ''}${row.connectionLost ? '' : ', connection never lost'}` : 'no',
       row.layoutShift.total.toFixed(3), row.layoutShift.score.toFixed(3), row.layoutShift.shifts, row.art.collections.length,
       row.art.collections.reduce((count, collection) => count + (collection.backdrops ?? 0), 0), row.art.failures.length,
+      row.header?.height ?? '',
       faults.length ? `FAIL (${faults.join(', ')})` : 'pass',
     ]));
   }

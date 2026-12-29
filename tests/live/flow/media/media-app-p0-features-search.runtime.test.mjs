@@ -43,7 +43,7 @@ test('[FIND.4a/AC4] desktop: an id for a source that does not exist settles to "
 test('[FIND.4a/AC4] phone: the same id settles to a stated outcome in the full-screen search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openMedia(page);
-  await page.getByTestId('media-search-launcher').click();
+  await page.getByTestId('app-tab-search').click();
   const box = page.getByRole('searchbox', { name: 'Search media', exact: true });
   const started = Date.now();
   await box.fill('plex-main:12345');

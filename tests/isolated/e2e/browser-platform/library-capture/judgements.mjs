@@ -8,6 +8,10 @@ export const ART_TOLERANCE = 0.08;
 export const LAYOUT_SHIFT_LIMIT = 0.1;
 /** Sub-pixel rounding allowed before a top-bar child counts as past its parent. */
 const EDGE_TOLERANCE = 0.5;
+/** On a phone the header is one row, this tall at most (its line included). */
+export const PHONE_HEADER_LIMIT_PX = 57;
+/** What that row holds: the brand, where it plays, the gear. */
+const PHONE_HEADER_CONTROLS = 3;
 
 /** What a collection's `data-art-mix` says: 'mixed', 'uniform', or 'undeclared' for anything else. */
 export function artMix(value) {
@@ -94,6 +98,26 @@ export function judgeOverflow({ parent, children }) {
     .filter((child) => child.right - parent.right > EDGE_TOLERANCE)
     .map((child) => ({ name: child.name, by: Math.round((child.right - parent.right) * 10) / 10 }));
   return { ok: failures.length === 0, failures };
+}
+
+/**
+ * The phone's header: one row, no taller than the limit, with its three
+ * controls. A control whose middle is outside the first one's height has a
+ * row of its own.
+ * @param {{height: number, children: Array<{name: string, top: number, bottom: number}>}|null} header
+ */
+export function judgePhoneHeader(header) {
+  if (!header) return { ok: false, height: null, failures: [{ code: 'no-header' }] };
+  const { height, children } = header;
+  const failures = [];
+  if (height > PHONE_HEADER_LIMIT_PX + EDGE_TOLERANCE) failures.push({ code: 'too-tall' });
+  if (children.length < PHONE_HEADER_CONTROLS) failures.push({ code: 'controls-missing' });
+  const [first] = children;
+  for (const child of children) {
+    const middle = (child.top + child.bottom) / 2;
+    if (middle < first.top || middle > first.bottom) failures.push({ code: 'second-row', name: child.name });
+  }
+  return { ok: failures.length === 0, height, failures };
 }
 
 /**

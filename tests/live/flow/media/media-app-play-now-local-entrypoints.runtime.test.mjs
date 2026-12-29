@@ -89,7 +89,7 @@ async function openSearch(page, phone) {
     await expect(input).toBeVisible({ timeout: 30000 });
     return input;
   }
-  await page.getByTestId('media-search-launcher').click();
+  await page.getByTestId('app-tab-search').click();
   await expect(page.getByTestId('search-mode')).toBeVisible();
   return page.getByTestId('search-mode-input');
 }
@@ -112,11 +112,11 @@ async function setReceiverAim(page, phone) {
 }
 async function setLocalAim(page, phone) {
   if (phone) {
-    await page.getByTestId('media-search-launcher').click();
+    await page.getByTestId('app-tab-search').click();
     const searchSurface = page.getByTestId('search-mode');
     await expect(searchSurface).toBeVisible();
     await aimHere(page);
-    await expect(searchSurface.getByTestId('search-destination-chip')).toHaveText(/This device/);
+    await expect(searchSurface.getByTestId('search-destination-chip')).toHaveText(/This browser/);
     return closeSearch(page, true);
   }
   await aimHere(page);

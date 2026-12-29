@@ -72,7 +72,7 @@ const taps = (page) => page.evaluate(() => window.__taps);
 /** Open search and type the fixture title; leaves the results up. Not counted (typing is not a tap). */
 async function typeQuery(d) {
   if (d.phone) {
-    await d.page.getByTestId('media-search-launcher').click();
+    await d.page.getByTestId('app-tab-search').click();
     await d.page.getByTestId('search-mode-input').fill(FIXTURE.query);
     await expect(d.page.getByTestId(`search-mode-result-${FIXTURE.id}`)).toBeVisible({ timeout: 30000 });
   } else {
@@ -203,7 +203,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         await resetTaps(d.page);
         await aimBackHere(d);
         const aimBackTaps = await taps(d.page);
-        await expect(aimName(d)).toContainText(d.phone ? 'This device' : /this device|Tap budget/i, { timeout: 10000 });
+        await expect(aimName(d)).toContainText('This browser', { timeout: 10000 });
         // Phone: open the sheet + pick (2). Search box chip: one click per cycle step, This device is the last, so at most two from a screen.
         if (d.phone) expect(aimBackTaps, 'NF-TAP-06 aim back at this device').toBe(2);
         else expect(aimBackTaps, 'NF-TAP-06 aim back at this device').toBeLessThanOrEqual(2);
@@ -306,7 +306,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         // Aim back at this device for the rest of the walk.
         if (d.phone) await typeQuery(d);
         await aimBackHere(d);
-        await expect(aimName(d)).toContainText(d.phone ? 'This device' : /this device|Persona/i);
+        await expect(aimName(d)).toContainText('This browser');
         if (d.phone) await closeSearch(d);
       });
 
