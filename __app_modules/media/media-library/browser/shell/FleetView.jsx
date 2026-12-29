@@ -1,7 +1,7 @@
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { ActivityControls } from '../fleet/ActivityControls.jsx';
 import { ActivityView } from '../fleet/ActivityView.jsx';
-import { isScreenItself } from '../../../../../shared/contracts/device-activity/registry.mjs';
+import { isPlayerOfAnother, isScreenItself } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 // frontend/src/modules/Media/shell/FleetView.jsx
 // Every configured playback surface, live. What is on now leads, large: its
@@ -181,8 +181,12 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
   // (the Remote's own read, shell/PeekLastOn.jsx).
   const lastPlayed = useLastPlayed(lastOn && !item && !somethingOn ? sourceId : null);
   const off = offline || !isOnNow({ state: devState });
+  // An open document's player only holds it, so the paused it reports is not the screen's. A paused slideshow is paused.
+  const rows = activity?.activities ?? [];
+  const holdsDocument = isPaused && rows.some(row => row.schema === 'reading.session') && !rows.some(row => row.schema === 'media.slideshow')
+    && rows.every(row => row.schema !== 'media.playback' || isPlayerOfAnother(row, rows));
   // A picture, a document or a game is on, though nothing plays. An app that is merely open is not.
-  const showing = !offline && devState === 'idle' && (activity?.activities.some(row => !isScreenItself(row) && !['app.running', 'media.playback', 'scene.display', 'navigation.browse'].includes(row.schema)) ?? false);
+  const showing = !offline && (devState === 'idle' || holdsDocument) && (activity?.activities.some(row => !isScreenItself(row) && !['app.running', 'media.playback', 'scene.display', 'navigation.browse'].includes(row.schema)) ?? false);
   const stateLabel = showing ? 'On' : deviceStateLabel(offline ? (snap?.state ?? devState) : devState, { offline });
   // A line under a heading that already says its state ("Off or not heard
   // from", or a room of screens that are on and idle) keeps the word for a
