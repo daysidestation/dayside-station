@@ -349,9 +349,9 @@ describe('pushed caller eligibility', () => {
     const module = new URL('../../' + checker, import.meta.url).href;
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
       import { checkPushedBaseline } from ${JSON.stringify(module)};
-      const { issues, roleDeltas } = checkPushedBaseline({ ref: process.argv[1], base: process.argv[2] });
-      console.log(JSON.stringify({ issues, roleDeltas }));
-    `, tip, base], { cwd, encoding: 'utf8' });
+      const { issues, roleDeltas, reviewRequired, roleComparisonUnavailable } = checkPushedBaseline({ ref: process.argv[1], base: process.argv[2] });
+      console.log(JSON.stringify({ issues, roleDeltas, reviewRequired, roleComparisonUnavailable }));
+    `, tip, ...(base ? [base] : [])], { cwd, encoding: 'utf8' });
     expect(run.status).toBe(0);
     return JSON.parse(run.stdout);
   }
@@ -372,7 +372,7 @@ describe('pushed caller eligibility', () => {
     const mixed = grant(repo, ['account', 'device']);
     grant(repo, ['account']);
     for (const base of [repo.base, restricted]) {
-      expect(compare(repo, restricted, base)).toEqual({ issues: [], roleDeltas: [] });
+      expect(compare(repo, restricted, base)).toMatchObject({ issues: [], roleDeltas: [], roleComparisonUnavailable: false });
     }
     for (const [tip, base, gain] of [[mixed, restricted, true], [restricted, mixed, false], [mixed, repo.base, true]]) {
       const { issues, roleDeltas } = compare(repo, tip, base);
@@ -386,23 +386,53 @@ describe('pushed caller eligibility', () => {
     }
   }, 15000);
 
-  it('distinguishes a first push from an unverifiable historical default and missing history', ({ onTestFinished }) => {
+  it('uses the real IAM declaration across a foundation catalog change', ({ onTestFinished }) => {
+    const repo = registrationCheckout(onTestFinished);
+    repo.raw(catalog, 'throw new Error("privateExample");');
+    const before = repo.commit();
+    repo.raw(catalog, sourceFile(catalog));
+    expect(compare(repo, repo.base, before)).toMatchObject({
+      issues: [], roleDeltas: [], roleComparisonUnavailable: false,
+    });
+  }, 15000);
+
+  it('flags unavailable historical roles and allows a repair while checking the tip', ({ onTestFinished }) => {
     const repo = checkout(onTestFinished);
     repo.raw(catalog, 'throw new Error("privateExample");');
     const changed = repo.commit();
     repo.raw(catalog, sourceFile(catalog));
     repo.write(BASELINE_DIR + '/iam.json', []);
     const partial = repo.commit();
+    repo.raw('frontend/api.contract.yml', 'owner: frontend\noperations: [privateExample]\n');
+    const stale = repo.commit();
     rmSync(join(repo.cwd, BASELINE_DIR), { recursive: true });
     const missing = repo.commit();
-    expect(repo.push(ref(repo.base)).status).toBe(0);
-    for (const before of [changed, partial, missing]) {
-      const rejected = repo.push(ref(repo.base, before));
-      expect(rejected.status).toBe(1);
-      expect(rejected.stderr).toMatch(/previous|historical/i);
-      expect(rejected.stderr).not.toContain('privateExample');
+    for (const before of [undefined, zero]) {
+      expect(compare(repo, repo.base, before)).toMatchObject({ roleComparisonUnavailable: false, reviewRequired: false });
     }
-  }, 15000);
+    for (const before of [changed, partial, stale, missing]) {
+      expect(compare(repo, repo.base, before)).toMatchObject({
+        issues: [], roleDeltas: [], roleComparisonUnavailable: true, reviewRequired: true,
+      });
+      const accepted = repo.push(ref(repo.base, before));
+      expect(accepted.status).toBe(0);
+      expect(accepted.stderr).toContain('role comparison unavailable');
+      expect(accepted.stderr).not.toContain('privateExample');
+    }
+    const unknown = repo.push(ref(repo.base, 'a'.repeat(40)));
+    expect(unknown.status).toBe(1);
+    expect(unknown.stderr).toMatch(/previous|historical/i);
+    expect(repo.push(ref(stale, changed)).status).toBe(1);
+    expect(repo.push(ref(partial, changed)).stderr).toContain('unreviewed-permission-change');
+    const gaps = BASELINE_DIR + '/_gaps.json';
+    repo.write(gaps, [{ key: ['missing-declaration'], count: 1 }]);
+    const allowed = repo.commit();
+    repo.review(['history']);
+    repo.frontend(['history']);
+    const repaired = repo.commit();
+    expect(compare(repo, repaired, allowed).issues).toEqual([]);
+    expect(repo.push(ref(repaired, changed)).stderr).toContain('baseline-expanded');
+  }, 30000);
 });
 
 it('blocks an expanded allowance even if only the baseline changed', ({ onTestFinished }) => {
@@ -541,10 +571,15 @@ it('reports invalid declarations without printing a YAML excerpt before the secr
 it('keeps malformed baseline contents out of the diagnostics', ({ onTestFinished }) => {
   const { base, raw, commit, push } = checkout(onTestFinished);
   raw(BASELINE_DIR + '/iam.json', 'private-example');
-  const rejected = push(ref(commit(), base));
+  const malformed = commit();
+  const rejected = push(ref(malformed, base));
   expect(rejected.status).toBe(1);
   expect(rejected.stderr).not.toContain('private-example');
   expect(rejected.stderr).toContain('Cannot read reviewed permission baseline');
+  const repair = push(ref(base, malformed));
+  expect(repair.status, repair.stderr).toBe(0);
+  expect(repair.stderr).toContain('role comparison unavailable');
+  expect(repair.stderr).not.toContain('private-example');
 }, 15000);
 
 it('checks the mounted backend contract when a route or its access binding changes', ({ onTestFinished }) => {

@@ -7,7 +7,7 @@ import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { attachPermissionOperations, matchingAction, permissionRecord } from '#composition/access/contractCatalog.mjs';
 import { BASELINE_DIR } from './contract-baseline.mjs';
 import { baselineAt, checkImportResolution, contractTree, declarationsAt, previousContractsAt, tree, verifyInputs } from './contract-tree.mjs';
-import { checkReviewedBaseline } from './check-api-contracts.mjs';
+import { checkReviewedBaseline, historicalRoleWarning } from './check-api-contracts.mjs';
 import { browserInputs, checkBrowserRoutes } from './check-browser-routes.mjs';
 
 // Never execute code from another ref. If our local schema or authority rules
@@ -70,7 +70,10 @@ export function checkPushedBaseline(values) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) try {
   const { values } = parseArgs({ options: { ref: { type: 'string', default: 'HEAD' }, base: { type: 'string' } } });
-  const { issues, count } = checkPushedBaseline(values);
+  const { issues, count, roleComparisonUnavailable, reviewRequired } = checkPushedBaseline(values);
+  if (roleComparisonUnavailable) {
+    console.error('pre-push: ' + historicalRoleWarning + ' reviewRequired=' + reviewRequired);
+  }
   if (issues.length) {
     for (const { code, action } of issues) {
       const location = code === 'baseline-expanded' ? ' in ' + BASELINE_DIR + '/_gaps.json' : '';

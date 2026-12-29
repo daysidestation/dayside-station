@@ -23,7 +23,8 @@ const sort = values => [...values].sort((a, b) => JSON.stringify(a).localeCompar
 const tuple = row => [row.owner ?? null, row.surfaceId ?? null, row.channel ?? null, row.operation ?? row.mountedOperation ?? row.parentPath ?? null,
   row.variant ?? '', row.action ?? row.inheritedPolicy?.action ?? null, row.source ?? null];
 // Worth naming, never a reason to stop a build or to enter the baseline.
-const advisoryCodes = new Set(['missing-example']);
+const advisoryCodes = new Set(['missing-example', 'previous-role-comparison-unavailable']);
+export const historicalRoleWarning = 'Previous role comparison unavailable. Review the destination baseline, declarations and action catalog.';
 export const gapKey = issue => JSON.stringify([issue.code, ...tuple(issue), issue.reason ?? null]);
 const roles = ['admin', 'member', 'owner'];
 const effects = ['read', 'write', 'execute', 'impersonate', 'inject', 'clock', 'provision'];
@@ -57,7 +58,9 @@ function roleChanges(before, after, syntheticRoles) {
         .map(action => identity(byAction.get(action)))),
     ]));
   }
-  const previous = effective(before, false), current = effective(after, true);
+  const current = effective(after, true);
+  if (!before) return [];
+  const previous = effective(before, false);
   return [...current.keys()].sort().flatMap(role => {
     const old = previous.get(role) ?? [], next = current.get(role);
     if (JSON.stringify(old) === JSON.stringify(next)) return [];
@@ -70,18 +73,26 @@ const gapAllowances = baseline => new Map((baseline.gaps ?? []).map(entry => [JS
 
 // The baseline owns authority and operation membership. Only the role model
 // needs the caller list, which belongs to the action at this revision.
-function roleInput(permissions, actions, source, report) {
+function roleInput(permissions, actions, report) {
+  if (!Array.isArray(actions)) {
+    report?.('role-comparison-unavailable', { source: 'current actions' }, 'Missing or invalid action descriptors');
+    return null;
+  }
   const descriptors = new Map();
-  for (const { id, callerKinds } of actions ?? []) {
+  for (const action of actions) {
+    const { id, callerKinds } = action ?? {};
     descriptors.set(id, descriptors.has(id) ? null : callerKinds);
   }
   const rows = permissions.map(({ callerKinds: _ignored, ...p }) => ({ ...p, authority: authorityOf(p) }));
+  let valid = true;
   for (const { id } of rows) {
     const kinds = descriptors.get(id);
     if (!Array.isArray(kinds) || !kinds.length || !kinds.every(kind => accessCallerKinds.includes(kind))) {
-      report('role-comparison-unavailable', { source, action: id }, 'Missing or invalid caller kinds');
+      valid = false;
+      report?.('role-comparison-unavailable', { source: 'current actions', action: id }, 'Missing or invalid caller kinds');
     }
   }
+  if (!valid) return null;
   return rolePermissions({
     permissions: () => rows,
     action: id => ({ callerKinds: descriptors.get(id) }),
@@ -93,7 +104,7 @@ export function checkReviewedBaseline({ permissions, actions, baseline = {}, pre
   const issues = [];
   const legacy = gapAllowances(baseline);
   const report = (code, row, detail) => issues.push({ code, ...row, detail });
-  const previousGaps = gapAllowances(previousBaseline);
+  const previousGaps = gapAllowances(previousBaseline ?? {});
   for (const [key, count] of legacy) {
     if (count > (previousGaps.get(key) ?? 0)) report('baseline-expanded', { source: BASELINE_DIR }, { key, count });
   }
@@ -103,18 +114,20 @@ export function checkReviewedBaseline({ permissions, actions, baseline = {}, pre
     report('baseline-retired', { source: BASELINE_DIR }, gap);
   }
   let roleDeltas = [];
+  let roleComparisonUnavailable = false;
   try {
-    const before = previousBaseline.permissions ?? [];
+    const before = previousBaseline?.permissions ?? [];
     if (actions === undefined && previousActions === undefined) {
       // Standalone synthetic comparisons already supply their own role inputs.
       const withAuthority = rows => rows.map(p => ({ ...p, authority: authorityOf(p) }));
       roleDeltas = roleChanges(withAuthority(before), withAuthority(permissions), syntheticRoles);
     } else {
-      const current = roleInput(permissions, actions, 'current actions', report);
-      const previous = previousActions === null ? current : roleInput(before, previousActions, 'previous actions', report);
-      if (!issues.some(issue => issue.code === 'role-comparison-unavailable')) {
-        roleDeltas = roleChanges(previous, current, syntheticRoles);
-      }
+      const current = roleInput(permissions, actions, report);
+      // Null denotes a first push. Missing historical descriptors mean the
+      // destination exists but its eligibility could not be established.
+      const previous = previousActions === null ? null : roleInput(before, previousActions);
+      roleComparisonUnavailable = previousActions !== null && !previous;
+      if (current) roleDeltas = roleChanges(previous, current, syntheticRoles);
     }
   } catch (error) {
     report('invalid-role', { source: 'synthetic role definitions' }, error.message);
@@ -129,7 +142,8 @@ export function checkReviewedBaseline({ permissions, actions, baseline = {}, pre
         { before: previous ?? null, after: permission, reviewRequired: true });
     }
   }
-  return { issues, retiredGaps, roleDeltas };
+  const reviewRequired = roleComparisonUnavailable || roleDeltas.some(row => row.reviewRequired);
+  return { issues, retiredGaps, roleDeltas, roleComparisonUnavailable, reviewRequired };
 }
 
 export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, previousActions, mode = 'local', tests = {}, syntheticRoles = [], inventoryPath = null }) {
@@ -170,6 +184,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
         : code === 'orphan-declaration' ? `Remove this operation from ${location}, or restore its route; npm run api:contracts:check`
         : code === 'unreviewed-permission-change' ? `Review ${action} in ${row.declaredIn ?? 'its manifest'}, then node scripts/access/update-api-contract-baseline.mjs ${inventoryPath ?? 'INVENTORY.json'}`
         : code === 'missing-example' ? `Add a request body example with invented values in ${owner}/api.contract.yml`
+        : code === 'previous-role-comparison-unavailable' ? historicalRoleWarning
         : code === 'baseline-retired' ? `Remove or reduce the resolved allowance in ${location}; npm run api:contracts:check`
           : `Review ${location}; npm run api:contracts:check` });
   }
@@ -286,7 +301,10 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   }
   const review = checkReviewedBaseline({ permissions: compiled.permissions ?? [], actions: inventory.actions,
     baseline, previousBaseline, previousActions, syntheticRoles, counts });
-  const { retiredGaps, roleDeltas } = review;
+  const { retiredGaps, roleDeltas, roleComparisonUnavailable } = review;
+  if (roleComparisonUnavailable) {
+    report('previous-role-comparison-unavailable', { source: 'previous actions' }, false, historicalRoleWarning);
+  }
   for (const issue of review.issues) {
     if (issue.code === 'unreviewed-permission-change') {
       const permission = issue.detail.after;
@@ -295,7 +313,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     }
     report(issue.code, issue, false, issue.detail);
   }
-  const previousPermissions = new Map((previousBaseline.permissions ?? []).map(p => [p.id, p]));
+  const previousPermissions = new Map((previousBaseline?.permissions ?? []).map(p => [p.id, p]));
   const permissionDeltas = sort([...new Set([...previousPermissions.keys(), ...permissions.keys()])]).flatMap(id => {
     const old = previousPermissions.get(id), current = permissions.get(id);
     const before = old ? identity(old) : null, after = current ? identity(current) : null;
@@ -304,7 +322,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
       .some(field => JSON.stringify(before[field]) !== JSON.stringify(after[field]))));
     return [{ id, before, after, reviewRequired }];
   });
-  const before = pureReads(previousBaseline.permissions ?? []), after = pureReads(compiled.permissions ?? []);
+  const before = pureReads(previousBaseline?.permissions ?? []), after = pureReads(compiled.permissions ?? []);
   const pureReadChanges = { added: after.filter(row => !before.some(old => JSON.stringify(old) === JSON.stringify(row))),
     removed: before.filter(row => !after.some(current => JSON.stringify(current) === JSON.stringify(row))) };
   const services = {};
@@ -354,8 +372,8 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
       summary.securitySchemes = sort(new Set([...summary.securitySchemes, ...op.security?.flatMap(requirement => Object.keys(requirement)) ?? []]));
     }
   }
-  const reviewRequired = roleDeltas.some(row => row.reviewRequired) || permissionDeltas.some(row => row.reviewRequired);
-  return { exitCode: issues.some(issue => issue.severity === 'error') ? 1 : 0, reviewRequired, roleDeltas, permissionDeltas, pureReadChanges, retiredGaps,
+  const reviewRequired = review.reviewRequired || permissionDeltas.some(row => row.reviewRequired);
+  return { exitCode: issues.some(issue => issue.severity === 'error') ? 1 : 0, reviewRequired, roleComparisonUnavailable, roleDeltas, permissionDeltas, pureReadChanges, retiredGaps,
     services: Object.fromEntries(Object.entries(services).sort(([a], [b]) => a.localeCompare(b))), issues: sort(issues) };
 }
 
@@ -443,7 +461,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const result = checkApiContracts({ inventory, compiled, baseline, ...previous, mode: values.mode, inventoryPath: values.inventory === '/tmp/api-inventory.json' ? null : values.inventory, tests: runIntegrationTests(compiled.operations ?? []) });
     if (values.out) writeFileSync(values.out, JSON.stringify(result, null, 2) + '\n');
     for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant}${issue.action ? ` [${issue.action}]` : ''} ${issue.location} — ${issue.remediation}\n${(issue.detail?.failures ?? []).map(line => `  failed: ${line}\n`).join('')}`);
-    process.stdout.write(JSON.stringify({ exitCode: result.exitCode, reviewRequired: result.reviewRequired, pureReadChanges: result.pureReadChanges, roleDeltas: result.roleDeltas, permissionDeltas: result.permissionDeltas, services: result.services }, null, 2) + '\n');
+    process.stdout.write(JSON.stringify({ exitCode: result.exitCode, reviewRequired: result.reviewRequired, roleComparisonUnavailable: result.roleComparisonUnavailable, pureReadChanges: result.pureReadChanges, roleDeltas: result.roleDeltas, permissionDeltas: result.permissionDeltas, services: result.services }, null, 2) + '\n');
     process.exitCode = result.exitCode;
   } catch (error) {
     if (outputPath) writeFileSync(outputPath, JSON.stringify({ exitCode: 1, issues: [{ code: 'checker-failed', detail: error.message }] }, null, 2) + '\n');

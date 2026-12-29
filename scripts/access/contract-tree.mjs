@@ -124,10 +124,16 @@ export function contractTree(tip) {
 // Historical declarations are data. Only an omitted caller list needs the
 // foundation catalog, and then we must prove its definition at that revision.
 export function previousContractsAt(ref) {
+  let revision;
+  try { revision = tree(ref); }
+  catch { throw new Error('Cannot read previous commit. Fetch the destination commit and retry.'); }
+  // An unreadable old file is repairable. With no readable baseline, no
+  // historical gap allowance can be claimed by the candidate.
+  let previousBaseline;
+  try { previousBaseline = baselineAt(revision); }
+  catch { return { previousBaseline: null }; }
+  if (!previousBaseline) return { previousBaseline };
   try {
-    const revision = tree(ref);
-    const previousBaseline = baselineAt(revision);
-    if (!previousBaseline) throw new Error();
     const { paths, read } = contractTree(revision);
     const definitions = new Map();
     for (const declaration of declarationsAt(paths, read)) {
@@ -158,6 +164,8 @@ export function previousContractsAt(ref) {
     });
     return { previousBaseline, previousActions };
   } catch {
-    throw new Error('Previous role comparison unavailable. Check the destination baseline, declarations and action catalog.');
+    // The destination may predate the current schema or contain the error
+    // being repaired. Keep the reviewed metadata for permission and gap checks.
+    return { previousBaseline };
   }
 }

@@ -513,18 +513,31 @@ describe('installed caller eligibility', () => {
     }
   });
 
-  it('reports an ordinary addition and refuses to guess missing installed or historical eligibility', () => {
+  it('keeps historical uncertainty advisory in CI and still checks the current candidate', () => {
+    const input = { ...installed(['account']), previousActions: [] };
+    const report = checkApiContracts(input);
+    expect(report).toMatchObject({ exitCode: 0, reviewRequired: true, roleDeltas: [], roleComparisonUnavailable: true });
+    expect(report.issues).toContainEqual(expect.objectContaining({
+      code: 'previous-role-comparison-unavailable', severity: 'warning',
+    }));
+    const added = checkApiContracts({ ...input, previousBaseline: { permissions: [] } });
+    expect(added.permissionDeltas).toContainEqual(expect.objectContaining({ id: permission.id, reviewRequired: true }));
+    const invalid = checkApiContracts({ ...input, inventory: { ...input.inventory, actions: [] },
+      baseline: { permissions: [], gaps: [{ key: ['missing-declaration'], count: 1 }] }, previousBaseline: input.baseline });
+    expect(invalid.exitCode).toBe(1);
+    expect(invalid.issues.filter(issue => issue.severity === 'error').map(issue => issue.code)).toEqual(
+      expect.arrayContaining(['role-comparison-unavailable', 'unreviewed-permission-change', 'baseline-expanded']));
+    expect(checkApiContracts({ ...input, syntheticRoles: [{ id: 'invalid' }] }).exitCode).toBe(1);
+  });
+
+  it('reports an ordinary addition and refuses to guess missing installed eligibility', () => {
     const input = installed(['account']);
     const report = checkApiContracts({ ...input, previousBaseline: { permissions: [] }, previousActions: [] });
     expect(report.roleDeltas.map(row => row.role)).toEqual(['admin', 'delegate', 'fixed', 'owner', 'reader']);
-    for (const missing of [
-      { ...input, inventory: { ...input.inventory, actions: [] } },
-      { ...input, previousActions: [] },
-    ]) {
-      const result = checkApiContracts(missing);
-      expect(result.issues).toContainEqual(expect.objectContaining({ code: 'role-comparison-unavailable', action: permission.id }));
-      expect(result.roleDeltas).toEqual([]);
-    }
+    const result = checkApiContracts({ ...input, inventory: { ...input.inventory, actions: [] } });
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: 'role-comparison-unavailable', action: permission.id }));
+    expect(result.exitCode).toBe(1);
+    expect(result.roleDeltas).toEqual([]);
   });
 });
 
