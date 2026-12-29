@@ -24,6 +24,11 @@ describe('LedgerArcadeGameTimeGrants', () => {
     expect(await build(0).forSession({ payerId: 'child' })).toBeNull();
   });
 
+  it('J15-D: abstains when the ledger states no time for the day, and never answers a grant without a time', async () => {
+    for (const missing of [undefined, null, 0]) expect(await build(missing).forSession({ payerId: 'child' })).toBeNull();
+    expect(await build(1).forSession({ payerId: 'child' })).toEqual({ grantedMs: 1, grantRef: 'ledger:child:2026-09-11' });
+  });
+
   it('charges the payer, not another participant', async () => {
     const g = await build(60_000).forSession({ payerId: 'payer', participants: ['sibling'] });
     expect(g.grantRef).toContain('payer');

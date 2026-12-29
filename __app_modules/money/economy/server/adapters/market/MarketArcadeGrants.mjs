@@ -6,7 +6,9 @@
  *
  * A session finds its market grant by device:
  *  1. an open market grant on the device (the same paid sitting continues
- *     across a game switch: offsets keep its played time cumulative);
+ *     across a game switch: each session's offset keeps the sitting's played
+ *     time cumulative, and is stored with the grant, so a restart of this
+ *     server reads the same figure and counts nothing twice);
  *  2. otherwise a remote-start the child confirmed at the reader for this
  *     device (bank → "play on the living-room TV") opens one now;
  *  3. an admin's session is unlimited;
@@ -17,7 +19,6 @@
  */
 export class MarketArcadeGrants {
   #market; #intents; #getConfig; #isAdmin; #logger;
-  #offsets = new Map(); // arcade session id → { grantId, offsetMs }
 
   constructor({ market, intents, getConfig, isAdmin = async () => false, logger = null }) {
     this.#market = market; this.#intents = intents; this.#getConfig = getConfig; this.#isAdmin = isAdmin; this.#logger = logger;
@@ -56,12 +57,7 @@ export class MarketArcadeGrants {
       return unpaid === 'allow' ? null : { grantedMs: 0, grantRef: 'unpaid', ladderMs: this.#ladder() };
     }
     if (g.unlimited || g.meter === 'self') return { grantedMs: null, grantRef: g.id };
-    let o = this.#offsets.get(session.id);
-    if (!o || o.grantId !== g.id) {
-      const prior = Math.max(...g.participants.map((p) => p.playedMs || 0), 0);
-      o = { grantId: g.id, offsetMs: prior };
-      this.#offsets.set(session.id, o);
-    }
+    const o = await this.#offsetFor(g, session);
     const r = await this.#market.reportUsage(g.id, { observedPlayingMs: o.offsetMs + (session.playedMs || 0) });
     const remaining = r.remainingMs ?? 0;
     return { grantedMs: (session.playedMs || 0) + remaining, grantRef: g.id, userId: g.host, ladderMs: this.#ladder() };
@@ -86,13 +82,22 @@ export class MarketArcadeGrants {
     return { allowed: false, reason: 'no_play_time' };
   }
 
+  /** The session's offset on its grant: stored with the grant, never in this process. */
+  async #offsetFor(g, session) {
+    const o = await this.#market.sessionOffsetFor(g.id, { sessionId: session.id, playedMs: session.playedMs || 0 });
+    if (o.how === 'adopted' && o.sittingMs > 0 && (session.playedMs || 0) > 0) {
+      // An older build's grant, met mid-game: whether this play was already
+      // counted is unknown, so it starts from the sitting's total.
+      this.#logger?.warn?.('economy.arcade.session-adopted', { grant: g.id, session: session.id, sittingMs: o.sittingMs, sessionPlayedMs: session.playedMs, offsetMs: o.offsetMs });
+    }
+    return o;
+  }
+
   /** The arcade session ended (game closed, switched, or expired). */
   async sessionEnded(session, { reason = 'ended' } = {}) {
-    const o = this.#offsets.get(session.id);
-    this.#offsets.delete(session.id);
-    if (!o) return;
-    const g = this.#market.grant(o.grantId);
-    if (!g || g.state !== 'open') return;
+    const g = this.#market.grantOfSession(session.id, { product: this.#product() });
+    if (!g || g.unlimited || g.meter === 'self') return;
+    const o = await this.#offsetFor(g, session);
     if (reason === 'expired') {
       await this.#market.closeGrant(g.id, { reason: 'expired', observedPlayingMs: o.offsetMs + (session.playedMs || 0) });
       return;

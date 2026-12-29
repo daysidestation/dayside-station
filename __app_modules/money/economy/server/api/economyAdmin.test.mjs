@@ -274,6 +274,32 @@ describe('economy Admin API', () => {
   });
 });
 
+describe('L18.1 migration over the Admin routes', () => {
+  it('apply refuses while a ledger holds a currency the market lacks; then the plan shows matching records', async () => {
+    const entries = {
+      'kid-one': [
+        { id: 'e1', at: '2026-11-01T10:00:00Z', kind: 'earn', currency: 'silver', delta: 5, ref: 'earn:kid-one:e1' },
+        { id: 'p1', at: '2026-11-02T10:00:00Z', kind: 'pass', currency: 'silver', delta: 0, ref: 'pass:kid-one:2026-11-02' },
+      ],
+      'kid-two': [{ id: 'e1', at: '2026-11-01T10:00:00Z', kind: 'earn', currency: 'tokens', delta: 2, ref: 'earn:kid-two:e1' }],
+    };
+    rt.bind({ legacyDatastore: { readAllTransactions: (u) => entries[u] || [] } });
+    const refused = await http.post('/a/rollout/migration/apply').expect(503);
+    expect(refused.body).toMatchObject({ code: 'UNMAPPED_CURRENCY', unmapped: [{ userId: 'kid-two', currency: 'tokens', entries: 1 }] });
+    expect(rt.ledger.transactions()).toEqual([]);
+    expect((await http.get('/a/rollout/migration').expect(200)).body.status).toEqual({});
+
+    entries['kid-two'] = [{ id: 'p1', at: '2026-11-02T10:00:00Z', kind: 'pass', currency: 'silver', delta: 0, ref: 'pass:kid-two:2026-11-02' }];
+    await http.post('/a/rollout/migration/apply').expect(200);
+    const after = (await http.get('/a/rollout/migration').expect(200)).body;
+    expect(after.status).toMatchObject({ verified: true, snapshot: { name: 'pre-migration', transactions: 0, markers: 0 } });
+    expect(after.plan).toMatchObject({ ready: true, flagged: [] });
+    expect(after.plan.users.map((u) => [u.userId, u.parity.ok])).toEqual([['kid-one', true], ['kid-two', true]]);
+    const steps = (await http.get('/a/rollout').expect(200)).body.steps;
+    expect(steps.find((x) => x.id === 'migrated').done).toBe(true);
+  });
+});
+
 describe('integrity on the overview', () => {
   it('the overview reads the last result; POST /integrity runs a fresh check', async () => {
     const a = await http.get('/a/overview').expect(200);

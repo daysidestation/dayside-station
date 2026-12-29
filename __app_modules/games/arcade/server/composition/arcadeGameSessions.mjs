@@ -33,6 +33,7 @@ import { KioskArcadeGameSpeaker } from "../adapters/devices/KioskArcadeGameSpeak
 import { NoArcadeGameTimeGrants } from "../adapters/NoArcadeGameTimeGrants.mjs";
 import { RoleBasedArcadeGameGrants } from "../adapters/RoleBasedArcadeGameGrants.mjs";
 import { LedgerArcadeGameTimeGrants } from "../adapters/LedgerArcadeGameTimeGrants.mjs";
+import { CompositeArcadeGameTimeGrants } from "../adapters/CompositeArcadeGameTimeGrants.mjs";
 import { YamlArcadeGameGrantLedger } from "../adapters/persistence/YamlArcadeGameGrantLedger.mjs";
 import { GrantArcadeGameTime } from "../application/usecases/GrantArcadeGameTime.mjs";
 import { CheckArcadeGameEligibility } from "../application/usecases/CheckArcadeGameEligibility.mjs";
@@ -227,6 +228,7 @@ export function createArcadeGameSessionTracking(config) {
   const playGrants = (grantLedger && isAdmin)
     ? new LedgerArcadeGameTimeGrants({ ledger: grantLedger, isAdmin, logger })
     : (profileFor ? new RoleBasedArcadeGameGrants({ profileFor, logger }) : new NoArcadeGameTimeGrants());
+  const timeGrants = grants ? new CompositeArcadeGameTimeGrants({ primary: grants, fallback: playGrants }) : playGrants;
   const grantArcadeGameTime = grantLedger ? new GrantArcadeGameTime({ ledger: grantLedger, logger }) : null;
 
   const bezels = buildBezelTable(gamesConfig, logger);
@@ -293,12 +295,10 @@ export function createArcadeGameSessionTracking(config) {
     // ledger, and nothing at all if none was granted. Where granted time came
     // from — a parent's phone or converted tokens — is the ledger's business,
     // not the meter's.
-    // An injected grants port (the household market) answers first; a session
-    // it has no opinion on (null) falls back to the arcade's own grant ledger.
-    grants: grants ? {
-      forSession: async (session) => (await grants.forSession(session)) ?? (await playGrants.forSession(session)),
-      sessionEnded: (...args) => grants.sessionEnded?.(...args),
-    } : playGrants,
+    // An injected grants port (the household market) answers first; the
+    // arcade's own grant ledger is asked only when it abstains
+    // (CompositeArcadeGameTimeGrants owns that order).
+    grants: timeGrants,
     terminator: new KioskArcadeGameTerminator({
       adbByDevice, kioskByDevice, packageName, logger,
     }),
@@ -473,8 +473,8 @@ export function createArcadeGameSessionTracking(config) {
     // Paid time gates the start only where the meter enforces it: a metered
     // device with `arcade_sessions.mode: enabled` and a grant source that can
     // answer before launch (the household market's `mayStart`).
-    playTimeFor: enforcementMode === 'enabled' && typeof grants?.mayStart === 'function'
-      ? async ({ userId, deviceId }) => (deviceId && deviceIds.includes(deviceId) ? grants.mayStart({ deviceId, userId }) : null)
+    playTimeFor: enforcementMode === 'enabled' && grants && typeof timeGrants.mayStart === 'function'
+      ? async ({ userId, deviceId }) => (deviceId && deviceIds.includes(deviceId) ? timeGrants.mayStart({ deviceId, userId }) : null)
       : null,
     logger,
   });
