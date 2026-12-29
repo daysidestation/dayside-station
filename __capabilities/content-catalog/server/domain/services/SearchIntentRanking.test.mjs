@@ -124,6 +124,11 @@ suite('things to read', () => {
       'komga:b': 'Issue · Sample Geographic', 'komga:series:s': 'Series · 3 issues', 'abs:e': 'Ebook · A. Writer',
     });
   });
+  it('a single item is a document, with no series and no issue', () => {
+    const single = item('komga:p', 'Example Rag', 'document', { source: 'komga' });
+    const [entry] = rankByIntent([{ ...single, score: 1 }], 'example').ranked;
+    expect([entry.kind, describe(single), groupOrder([entry])]).toEqual(['document', 'Document', ['Documents']]);
+  });
   it('a magazine leads its own issues', () => { expect(ids(ranked)[0]).toBe('komga:series:s'); });
   it("another source's series is no magazine", () => {
     expect(rankByIntent([{ ...item('talk:s', 'Geographic', 'series', { source: 'talk' }), score: 1 }], words).ranked[0].kind).toBe('series');

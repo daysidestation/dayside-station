@@ -170,7 +170,7 @@ export default function PagedReader({ contentId, initialData, page, range, clear
   if (!contentId?.startsWith('starter:')) {
     const url = initialData?.manifestUrl;
     if (typeof url !== 'string' || !isPageUrl(url)) return <ReaderPlaceholder contentId={contentId} />;
-    return <SavedDocument Reader={DocumentReader} key={`${url}|${page ?? ''}|${range ?? ''}`} contentId={contentId} manifestUrl={url} page={page} range={range} clear={clear}
+    return <SavedDocument Reader={DocumentReader} key={`${url}|${page ?? ''}|${range ?? ''}`} contentId={contentId} placeId={initialData.id} manifestUrl={url} page={page} range={range} clear={clear}
       savedPage={initialData.resume_position} onRegisterMediaAccess={onRegisterMediaAccess} />;
   }
   const { manifestUrl, totalPages } = initialData ?? {};

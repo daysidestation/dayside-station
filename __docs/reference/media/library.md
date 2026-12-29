@@ -291,17 +291,20 @@ an item's own answer, says `mediaType: document`, and `contentFormat` says how i
 |---|---|---|
 | Pages | Its page | Read (where it says), and under its ▾ Read here and Another screen… |
 | A series | Its issues | Opens as a list |
+| A single item (a file with no series) | Its page | Read, as pages have |
 | An ebook (EPUB or PDF) | Its page | Read, as pages have |
 | An ebook in another kind of file | Its page | None: it says which kind of file it is |
 
 Nothing to read is offered to play, queue or shuffle.
 
 **Search.** Komga's own search looks at one title at a time, so a magazine and a month together find nothing there. The
-adapter keeps an index of every series and issue: read at boot, reused for an hour, and answering while the next is read.
-Every word has to be in the issue's title or its series' name. A series comes first, then issues whose own title has the
-words, then the rest, newest first. `komga.libraryId` keeps to some libraries ([scopes](./search-scopes.md)).
+adapter keeps an index of every series, single item and issue: read at boot, reused for an hour, and answering while the
+next is read. Every word has to be in the issue's title or its series' title. Series and single items come first, then
+issues whose own title has the words, then the rest, newest first. `komga.libraryId` keeps to some libraries
+([scopes](./search-scopes.md)).
 
-**Lists.** A long series or library is paged by its source (`getListPage`), with the whole count.
+**Lists.** A long series or library is paged by its source (`getListPage`), with the whole count. A library lists its
+series and single items together, by title.
 
 **Where Read opens it.** A person at their own computer reads on it: the one `browser` device whose `owner` they are,
 when its app is running and shows pages. The button says **Read on your Mac**, and a screen picked for one article or for
