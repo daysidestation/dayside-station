@@ -162,7 +162,12 @@ function TeacherShell({ PianoProgramsPanel }) {
   const goLearner = (learnerId, section = 'day', detail = null) => navigate(teacherLearnerPath(learnerId, section, detail, route.base));
   const goSession = (sessionId, origin = {}) => navigate(teacherSessionPath(route.learnerId, sessionId, route.base, origin));
   const studyDay = route.studyDay ?? localDay();
-  const goDay = (nextDay) => {
+  const goDay = (nextDay, { repairOpen = false } = {}) => {
+    // Fix owns day as its evidence date even if another fold was opened last.
+    // The dated path and studyDay change the displayed record independently.
+    const query = new URLSearchParams(window.location.search);
+    const repairDay = repairOpen || route.section === 'operations' || query.get('fold') === 'operations'
+      || ['reason', 'subject', 'unit'].some(key => query.has(key));
     // Keep unrelated fields byte-for-byte, including repeated and nested values.
     // A session's from/day origin is consumed when returning to the learner.
     const legacyFold = route.kind === 'learner' && FOLD_SECTIONS.has(route.section) ? route.section : null;
@@ -173,7 +178,7 @@ function TeacherShell({ PianoProgramsPanel }) {
       const key = new URLSearchParams(part).keys().next().value;
       if (route.kind === 'session' && (key === 'from' || key === 'studyDay')) continue;
       if (key === 'fold') hasFold = true;
-      if (key === 'day' || key === 'studyDay') kept.push(key + '=' + encodeURIComponent(nextDay));
+      if (key === 'studyDay' || (key === 'day' && !repairDay)) kept.push(key + '=' + encodeURIComponent(nextDay));
       else if (key === 'fold' && legacyFold) kept.push('fold=' + legacyFold);
       else kept.push(part);
     }

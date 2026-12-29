@@ -29,6 +29,7 @@ vi.mock("../schoolApi.js", () => {
     reportCard: vi.fn(async () => ({ ok: true, status: 200, data: null })), reportCardFrozen: vi.fn(okEmpty),
     instructionalInsights: vi.fn(async () => ({ ok: true, status: 200, data: null })), reviewLearner: vi.fn(okEmpty),
     agendaPreview: vi.fn(async () => ({ ok: true, status: 200, data: { sections: [] } })), materials: vi.fn(async () => ({ ok: true, status: 200, data: { materials: [] } })),
+    attemptsSummary: vi.fn(async () => ({ ok: true, data: { assessments: [] } })),
     attemptDays: vi.fn(async () => ({ ok: true, status: 200, data: { days: [] } })), attestations: vi.fn(async () => ({ ok: true, status: 200, data: { entries: [] } })),
     passOverrides: vi.fn(async () => ({ ok: true, status: 200, data: { overrides: {} } })), milestones: vi.fn(async () => ({ ok: true, status: 200, data: { milestones: [] } })),
     enrichment: vi.fn(async () => ({ ok: true, status: 200, data: { entries: [] } })),
@@ -618,6 +619,33 @@ describe('TeacherConsole workspace', () => {
     expect(window.location.pathname).toBe('/school/teacher/students/user_4/day/2026-10-26');
     expect(window.location.search).toBe('?fold=history');
   });
+
+  it.each([
+    ['operations', 'operations'],
+    ['day/2026-10-27?fold=operations&studyDay=2026-10-27', 'operations'],
+    ['operations', 'courses'],
+  ])(
+    'keeps the selected repair and original evidence day while stepping the displayed day from %s with %s active',
+    async (path, activeFold) => {
+      schoolApi.attemptsSummary.mockClear();
+      const separator = path.includes('?') ? '&' : '?';
+      window.history.pushState({}, '', '/school/teacher/students/user_4/' + path + separator + 'day=2026-10-20#fix-credit');
+      render(<TeacherConsole />);
+      const target = await screen.findByLabelText('Move to');
+      fireEvent.change(target, { target: { value: 'user_2' } });
+      if (activeFold === 'courses') fireEvent.click(foldHead('courses'));
+      fireEvent.change(screen.getByLabelText('Jump to'), { target: { value: '2026-10-26' } });
+      expect(screen.getByLabelText('Move to').value).toBe('user_2');
+      expect(screen.getByLabelText('Day').value).toBe('2026-10-20');
+      expect(screen.getByLabelText('Jump to').value).toBe('2026-10-26');
+      expect(schoolApi.attemptsSummary.mock.calls).toEqual([['user_4', '2026-10-20']]);
+      const query = new URLSearchParams(window.location.search);
+      expect(query.get('day')).toBe('2026-10-20');
+      expect(query.get('fold')).toBe(activeFold);
+      if (path.includes('studyDay')) expect(query.get('studyDay')).toBe('2026-10-26');
+      expect(window.location.hash).toBe('#fix-credit');
+    },
+  );
 
   it('keeps a preselected repair while another fold is opened (review 2026-10-29)', async () => {
     const units = schoolApi.curriculumUnits.getMockImplementation();

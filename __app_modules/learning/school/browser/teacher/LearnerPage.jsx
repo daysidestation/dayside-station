@@ -112,7 +112,8 @@ export default function LearnerPage({
   return (
     <div className="teacher-learner-page">
       <LearnerDayScreen learnerId={learner.id} learnerName={learner.name} studyDay={studyDay}
-        onChangeStudyDay={onChangeStudyDay} onOpenSession={onOpenSession} />
+        onChangeStudyDay={day => onChangeStudyDay(day, { repairOpen: openFolds.has('operations') })}
+        onOpenSession={onOpenSession} />
       <div className="teacher-learner-folds">
         {LEARNER_FOLDS.map((fold) => (
           <Fold key={fold.id} fold={{ ...fold, deepLinked: fold.id === linked }} open={openFolds.has(fold.id)} onToggle={() => toggle(fold.id)}>
