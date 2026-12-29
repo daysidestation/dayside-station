@@ -10,6 +10,7 @@ import { createAppLogger, EmptyState, ErrorState, LoadingState } from '@/lib/ui'
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
 import { runWithFeedback } from '../shared/feedback.js';
 import { useAdminRoster } from '../shared/useAdminRoster.js';
+import { StationEquipment } from './StationEquipment.jsx';
 import { AddDevice } from './AddDevice.jsx';
 import { DevicePanel } from './DevicePanel.jsx';
 import { BreakRow, FoldedSection, LookRow, namesLine, PlayingRow, RestingList, UsedRow, UseMarks } from './DeviceRows.jsx';
@@ -221,6 +222,7 @@ export default function DevicesIndex() {
             : <EmptyState title="No devices found" hint="Add a device to get started." />)}
           </section>
 
+          {!narrowed && <StationEquipment names={names} />}
           {!narrowed && (
             <FoldedSection title="Stop controls" line={stops.status?.locked ? 'Timed Stop requested' : stops.status ? 'No active timed Stop' : 'Not available'}>
               <EnforcementStatus {...stops.status?.enforcement} nowMs={stops.nowMs} />
