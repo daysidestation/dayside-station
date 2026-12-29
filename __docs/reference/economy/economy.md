@@ -471,11 +471,12 @@ activity. Selection stops when the pool is empty. The existing `draw.weights`
 controls stone odds independently. A higher numeric `tieBreak` wins a Gem
 tie when all tied scores supply one. Remaining ties share one prize.
 
-Previews write nothing. With approved weekly rates, the first live settlement
-saves the draw in the weekly terms. Without approved rates, an explicit
-selection policy saves the draw in `economy/weekly-draws/<Monday>.json` at
-first live payout. Keep drawn contests enabled through the end of the week.
-A later rate approval respects the existing selection.
+Previews write nothing. With approved weekly rates or an explicit selection
+policy, the first live settlement publishes the draw once in
+`economy/weekly-draws/<Monday>.json`. Approved terms copy that same draw,
+even when approval arrives during a payout. Until approval, changing
+`weeklyGoldFrom` can add or remove prices without changing the selected
+contests. Keep drawn contests enabled through the end of the week.
 
 From `weeklyGoldFrom`, a dated Monday, the active competitions draw one
 Diamond and a mix of other stones. The draw uses the week and the sorted

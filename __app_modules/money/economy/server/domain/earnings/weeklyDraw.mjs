@@ -2,7 +2,7 @@ import { selectContests } from '../../../portable/gemRegistry.mjs';
 import { defaultDraw, gemPrizes, stones, validGold } from '../../../portable/gemPrizes.mjs';
 import { gemContestOf, isAwardWeek } from './ruleset.mjs';
 
-export function weeklyDraw({ week, rules, draw: saved }, seed) {
+export function weeklyDraw({ week, rules, draw: saved, selection }, seed) {
   if (!isAwardWeek(rules, week)) return [];
   const draw = rules.gemLimits?.filter(p => p.from <= week).at(-1)?.draw ?? defaultDraw;
   const end = new Date(Date.parse(week) + 6 * 86400000).toISOString().slice(0, 10);
@@ -12,24 +12,33 @@ export function weeklyDraw({ week, rules, draw: saved }, seed) {
     const id = gemContestOf(rules, rule);
     if (id) candidates.set(id, rule.id);
   }
-  const priced = rules.weeklyGoldFrom && week >= rules.weeklyGoldFrom;
-  if (saved !== undefined) {
-    if (!Array.isArray(saved)) throw new Error('Invalid stored weekly draw');
+  const priced = Boolean(rules.weeklyGoldFrom && week >= rules.weeklyGoldFrom);
+  // An approved snapshot includes its exact pricing state. Standalone
+  // selection predates approval and may cross the weeklyGoldFrom boundary.
+  const published = selection ?? saved;
+  if (published !== undefined) {
+    if (!Array.isArray(published)) throw new Error('Invalid stored weekly draw');
+    const wasPriced = selection ? published[0]?.prize !== undefined : priced;
     const seen = new Set();
-    return saved.map(event => {
+    const bound = published.map(event => {
       const { id, prize } = event ?? {};
       const stone = stones.find(s => s.name === prize?.name);
-      if (!candidates.has(id) || seen.has(id) || (priced
+      if (!candidates.has(id) || seen.has(id) || (wasPriced
         ? !stone || prize.color !== stone.color || !validGold(prize.gold)
         : prize !== undefined)) throw new Error('Invalid stored weekly draw');
       seen.add(id);
       // Contest identities survive a household rule rename.
       return { ...event, ruleId: candidates.get(id) };
     });
+    if (wasPriced === priced) return bound;
+    return assignPrizes([...seen]);
   }
-  const ids = selectContests(week, candidates.keys(), draw, seed);
-  const prizes = priced && gemPrizes(week, ids, draw, seed);
-  return ids.map(id => ({ id, ruleId: candidates.get(id), ...(priced ? { prize: prizes.get(id) } : {}) }));
+  return assignPrizes(selectContests(week, candidates.keys(), draw, seed));
+
+  function assignPrizes(ids) {
+    const prizes = priced && gemPrizes(week, ids, draw, seed);
+    return ids.map(id => ({ id, ruleId: candidates.get(id), ...(priced ? { prize: prizes.get(id) } : {}) }));
+  }
 }
 
 function leaders(rows, breakTie) {

@@ -61,11 +61,13 @@ export function createWeekTerms({ household, store, drawStore, earnRules, config
       convert: catalog.week_close.convert.map(rule => rule?.from === 'silver' && rule.to === 'gold'
         ? { ...rule, rate: silverToGold } : rule),
     });
-    terms.draw = await drawForWeek({ household, week, rules, store: drawStore, persist: false });
     checked(terms);
-    if (!persist || catalog.mode !== 'live') return terms;
-    if (week > currentWeek()) throw new Error('Cannot freeze a future study week');
-    return checked(await store.createOnce(terms));
+    const publish = persist && catalog.mode === 'live';
+    if (publish && week > currentWeek()) throw new Error('Cannot freeze a future study week');
+    // A concurrent payout may still be using the policy from before approval.
+    // Publish the selection first, even if the approved policy uses all slots.
+    terms.draw = await drawForWeek({ household, week, rules, store: drawStore, persist: publish, approved: true });
+    return publish ? checked(await store.createOnce(terms)) : terms;
   }
 
   const forWeek = (week = currentWeek(), options) => getWeekTerms(household, week, options);

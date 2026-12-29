@@ -261,3 +261,63 @@ it('rejects repeated contests or invalid stone amounts in stored terms before al
     await expect(weekTerms.earningsFor(terms.week)).rejects.toThrow(/draw/i);
   }
 });
+
+it.each([1, 13])('publishes one selection across an in-flight approval and a rules edit to %i slots', async slots => {
+  const { createWeekTerms } = await import('./weekTerms.mjs');
+  const { WeekTermsStore } = await import('../adapters/persistence/WeekTermsStore.mjs');
+  const { config, dir } = fixture();
+  const week = '2026-12-28';
+  const approval = config.week_terms;
+  delete config.week_terms;
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  class InterleavedDrawStore extends WeekTermsStore {
+    async createOnce(record) {
+      if (record.draw.length === 9) {
+        started.resolve();
+        await resume.promise;
+      }
+      return super.createOnce(record);
+    }
+  }
+  const rules = count => ({
+    ...DEFAULT_RULESET, revision: count,
+    gemLimits: [{ from: week, draw: { ...DEFAULT_RULESET.gemLimits[0].draw, ...(count === 13 ? {} : { slots: count }) } }],
+  });
+  let current = rules(9);
+  const terms = createWeekTerms({
+    household: 'sample', store: new WeekTermsStore(path.join(dir, 'terms')),
+    drawStore: new InterleavedDrawStore(path.join(dir, 'draws')),
+    config: { catalog: () => config }, earnRules: { get: () => current, at: () => current },
+    calendar: { timezone: 'America/Los_Angeles', boundaryHour: 4 }, clock: () => new Date('2027-01-03T12:00:00Z'),
+  });
+  const unapproved = terms.earningsFor(week, { persist: true });
+  await started.promise;
+  current = rules(slots);
+  config.week_terms = approval;
+  const approved = await terms.forWeek(week, { persist: true });
+  resume.resolve();
+  expect(approved.draw).toHaveLength(slots);
+  expect((await unapproved).draw).toEqual(approved.draw);
+  expect((await terms.earningsFor(week)).draw).toEqual(approved.draw);
+});
+
+it.each([true, false])('preserves a selection when prize pricing changes from %s', async priced => {
+  const { api, config } = fixture();
+  delete config.week_terms;
+  const { weekTerms, earnRulesService } = api();
+  const week = '2026-12-28';
+  const change = (on, slots) => earnRulesService.replace({ actorId: 'sample', doc: {
+    ...DEFAULT_RULESET, weeklyGoldFrom: on ? week : null,
+    gemLimits: [{ from: week, draw: { ...DEFAULT_RULESET.gemLimits[0].draw, slots } }],
+  } });
+  await change(priced, 9);
+  const first = await weekTerms.earningsFor(week, { persist: true });
+  expect(first.draw.filter(c => c.prize)).toHaveLength(priced ? 9 : 0);
+  await change(!priced, 1);
+  for (const persist of [false, true]) {
+    const next = await weekTerms.earningsFor(week, { persist });
+    expect(next.draw.map(c => c.id)).toEqual(first.draw.map(c => c.id));
+    expect(next.draw.filter(c => c.prize)).toHaveLength(priced ? 0 : 9);
+  }
+});
