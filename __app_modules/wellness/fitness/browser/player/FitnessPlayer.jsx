@@ -1,3 +1,4 @@
+import { useSessionVideo } from './useSessionVideo.js';
 import { usePlayerSessionBinding } from '../../../../../__capabilities/playback/browser/sessions.mjs';
 import { usePlaybackTimelineRecorder } from './usePlaybackTimelineRecorder.js';
 import { announceWorkoutFinished } from './overlays/useWorkoutCoinCeremony.js';
@@ -323,12 +324,6 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const thumbnailsCommitRef = useRef(null); // will hold commit function from FitnessPlayerFooterSeekThumbnails
   const thumbnailsGetTimeRef = useRef(null); // will hold function to get current display time from thumbnails
   const renderCountRef = useRef(0);
-  const loggedVideoMediaRef = useRef(null);
-  const mediaDebounceRef = useRef(null);
-  const currentMediaRef = useRef(null);
-  const autoplayRef = useRef(false);
-  const governanceRef = useRef(null);
-  const queueSizeRef = useRef(0);
   const queue = useMemo(() => playQueue || fitnessPlayQueue || [], [playQueue, fitnessPlayQueue]);
   const queueSize = Array.isArray(queue) ? queue.length : 0;
   const setQueue = setPlayQueue || setFitnessPlayQueue;
@@ -1666,113 +1661,52 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
 
   const autoplayEnabled = Boolean(playObject?.autoplay);
 
-  // Keep refs in sync so the debounce callback reads fresh values without
-  // needing them in its dependency array (avoids spurious cleanup/re-runs).
-  useEffect(() => {
-    currentMediaRef.current = enhancedCurrentItem || currentItem;
-  }, [enhancedCurrentItem, currentItem]);
-
-  useEffect(() => {
-    autoplayRef.current = autoplayEnabled;
-  }, [autoplayEnabled]);
-
-  useEffect(() => {
-    governanceRef.current = effectiveGovernanceState;
-  }, [effectiveGovernanceState]);
-
-  useEffect(() => {
-    queueSizeRef.current = queueSize;
-  }, [queueSize]);
-
-  useEffect(() => {
+  useSessionVideo(fitnessSessionInstance, currentMediaIdentity, (capturedIdentity) => {
     const session = fitnessSessionInstance;
-    if (!session || typeof session.logEvent !== 'function') {
-      return;
-    }
-    if (!currentMediaIdentity) {
-      loggedVideoMediaRef.current = null;
-      return;
-    }
-    if (loggedVideoMediaRef.current === currentMediaIdentity) {
-      return;
-    }
+    const media = enhancedCurrentItem || currentItem;
+    if (!media) return;
 
-    // Debounce: wait 10s before logging media_start.
-    // If currentMediaIdentity changes within 10s (browse-past), the effect
-    // cleanup cancels the timer and starts fresh for the new content.
-    if (mediaDebounceRef.current) {
-      clearTimeout(mediaDebounceRef.current);
-      mediaDebounceRef.current = null;
-    }
+    // All three are SECONDS — `PlayableItem.duration` is documented so
+    // (Playable.mjs) and PlexAdapter divides Plex's native ms before it ever
+    // reaches the frontend. Declaring the unit is what keeps a 32-minute
+    // workout from being stored as `2`.
+    const durationSeconds = durationFromSeconds(
+      media.duration,
+      media.length,
+      media.metadata?.duration
+    );
+    const gov = effectiveGovernanceState;
+    const logged = session.logEvent('media_start', {
+      source: 'video_player',
+      contentId: capturedIdentity,
+      title: media.title || media.label || null,
+      grandparentTitle: media.grandparentTitle || null,
+      parentTitle: media.parentTitle || null,
+      grandparentId: media.grandparentId || null,
+      parentId: media.parentId || null,
+      plexId: media.plex || media.id || null,
+      mediaKey: media.assetId || null,
+      durationSeconds,
+      resumeSeconds: Number.isFinite(media.seconds) ? Math.round(media.seconds) : null,
+      autoplay: autoplayEnabled,
+      governed: gov?.isGoverned ?? Boolean(gov?.videoLocked),
+      labels: Array.isArray(media.labels) ? media.labels : [],
+      type: media.type || media.mediaType || 'video',
+      description: media.summary || media.episodeDescription || null,
+      queueSize
+    });
 
-    const capturedIdentity = currentMediaIdentity;
-    mediaDebounceRef.current = setTimeout(() => {
-      mediaDebounceRef.current = null;
+    getLogger().info('fitness.media_start.autoplay', {
+      contentId: capturedIdentity,
+      autoplay: autoplayEnabled,
+      videoLocked: gov?.videoLocked ?? null,
+      isGoverned: gov?.isGoverned ?? null,
+      governancePhase: gov?.status ?? null,
+      labels: Array.isArray(media.labels) ? media.labels : []
+    });
 
-      // Read fresh values from refs (not stale closure captures)
-      const media = currentMediaRef.current;
-      if (!media) return;
-
-      // All three are SECONDS — `PlayableItem.duration` is documented so
-      // (Playable.mjs) and PlexAdapter divides Plex's native ms before it ever
-      // reaches the frontend. Declaring the unit is what keeps a 32-minute
-      // workout from being stored as `2`.
-      const durationSeconds = durationFromSeconds(
-        media.duration,
-        media.length,
-        media.metadata?.duration
-      );
-      const gov = governanceRef.current;
-      const logged = session.logEvent('media_start', {
-        source: 'video_player',
-        contentId: capturedIdentity,
-        title: media.title || media.label || null,
-        grandparentTitle: media.grandparentTitle || null,
-        parentTitle: media.parentTitle || null,
-        grandparentId: media.grandparentId || null,
-        parentId: media.parentId || null,
-        plexId: media.plex || media.id || null,
-        mediaKey: media.assetId || null,
-        durationSeconds,
-        resumeSeconds: Number.isFinite(media.seconds) ? Math.round(media.seconds) : null,
-        autoplay: autoplayRef.current,
-        governed: gov?.isGoverned ?? Boolean(gov?.videoLocked),
-        labels: Array.isArray(media.labels) ? media.labels : [],
-        type: media.type || media.mediaType || 'video',
-        description: media.summary || media.episodeDescription || null,
-        queueSize: queueSizeRef.current
-      });
-
-      getLogger().info('fitness.media_start.autoplay', {
-        contentId: capturedIdentity,
-        autoplay: autoplayRef.current,
-        videoLocked: gov?.videoLocked ?? null,
-        isGoverned: gov?.isGoverned ?? null,
-        governancePhase: gov?.status ?? null,
-        labels: Array.isArray(media.labels) ? media.labels : []
-      });
-
-      if (logged) {
-        loggedVideoMediaRef.current = capturedIdentity;
-      }
-    }, 10_000);
-
-    return () => {
-      // Cleanup fires only when fitnessSessionInstance or currentMediaIdentity changes.
-      // Cancel pending debounce timer.
-      if (mediaDebounceRef.current) {
-        clearTimeout(mediaDebounceRef.current);
-        mediaDebounceRef.current = null;
-      }
-      // Log media_end for the previously logged content (if any).
-      if (loggedVideoMediaRef.current && session) {
-        session.logEvent('media_end', {
-          contentId: loggedVideoMediaRef.current,
-          source: 'video_player',
-        });
-      }
-    };
-  }, [fitnessSessionInstance, currentMediaIdentity]);
+    return logged;
+  });
 
   const resilienceMediaIdentity = useMemo(
     () => resolveContentId(resilienceState?.meta),
