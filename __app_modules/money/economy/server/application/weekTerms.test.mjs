@@ -207,3 +207,57 @@ it('previews corrections using two frozen rates and the legacy rate only for the
   // The oldest week uses 5 Silver and 1.5 Gold, then 1 and 2 Gold for the frozen weeks.
   expect(plan.people[0].lines.map(l => [l.currency, l.delta])).toEqual([['silver', -5], ['gold', -4.5]]);
 });
+
+it.each([true, false])('publishes an opt-in draw once with rate approval %s', async approved => {
+  const { api, config, dir, at } = fixture();
+  if (!approved) delete config.week_terms;
+  const { earnRulesService } = api();
+  const from = '2027-01-04';
+  const change = async slots => earnRulesService.replace({ actorId: 'sample', doc: {
+    ...DEFAULT_RULESET, gemLimits: [{ from, draw: { ...DEFAULT_RULESET.gemLimits[0].draw, slots } }],
+  } });
+  await change(9);
+  at('2027-01-05T12:00:00Z');
+  const { weekTerms } = api();
+  const preview = await weekTerms.earningsFor(from);
+  expect(preview.draw).toHaveLength(9);
+  expect(fs.existsSync(path.join(dir, 'economy', 'weekly-draws'))).toBe(false);
+  const first = await weekTerms.earningsFor(from, { persist: true });
+  expect(first.draw).toEqual(preview.draw);
+  await change(0);
+  expect((await api().weekTerms.earningsFor(from)).draw).toEqual(first.draw);
+  expect((await api().weekTerms.earningsFor('2027-01-11')).draw).toEqual([]);
+});
+
+it('keeps published contests in previews after a rules edit and subsequent rate approval', async () => {
+  const { EarningsPreviewService } = await import('./EarningsPreviewService.mjs');
+  const { api, config } = fixture();
+  const approval = config.week_terms;
+  delete config.week_terms;
+  const { earnRulesService, weekTerms } = api();
+  const from = '2026-12-28';
+  const policy = { from, draw: { ...DEFAULT_RULESET.gemLimits[0].draw, slots: 1, guaranteed: ['ring-contest'] } };
+  await earnRulesService.replace({ actorId: 'sample', doc: { ...DEFAULT_RULESET, gemLimits: [policy] } });
+  const preview = new EarningsPreviewService({
+    rules: earnRulesService, weekTerms, learners: async () => [{ id: 'a' }], timezone: 'America/Los_Angeles',
+    clock: () => new Date('2027-01-03T12:00:00Z'), schoolEvidence: { schoolWeek: () => ({}) },
+    ringEvidence: { standings: () => [{ learnerId: 'a', rings: 40 }] },
+  });
+  const first = await preview.preview({ learnerId: 'a', persistTerms: true });
+  expect(first.lines.filter(line => line.contest).map(line => line.contest)).toEqual(['ring-contest']);
+  await earnRulesService.replace({ actorId: 'sample', doc: DEFAULT_RULESET });
+  expect((await preview.preview({ learnerId: 'a' })).lines.filter(line => line.contest)).toHaveLength(1);
+  config.week_terms = approval;
+  expect((await weekTerms.forWeek(from, { persist: true })).draw).toHaveLength(1);
+});
+
+it('rejects repeated contests or invalid stone amounts in stored terms before allocation', async () => {
+  const { api, dir } = fixture();
+  const { weekTerms } = api();
+  const terms = await weekTerms.forWeek('2026-12-28', { persist: true });
+  const [first] = terms.draw;
+  for (const draw of [[first, first], [{ ...first, prize: { ...first.prize, gold: -1 } }]]) {
+    fs.writeFileSync(path.join(dir, 'economy/week-terms/2026-12-28.json'), JSON.stringify({ ...terms, draw }));
+    await expect(weekTerms.earningsFor(terms.week)).rejects.toThrow(/draw/i);
+  }
+});

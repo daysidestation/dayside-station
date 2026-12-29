@@ -93,6 +93,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   });
   const weekTerms = createWeekTerms({
     household: configService.getDefaultHouseholdId?.() ?? 'default',
+    drawStore: new WeekTermsStore(configService.getHouseholdPath('economy/weekly-draws')),
     store: new WeekTermsStore(configService.getHouseholdPath('economy/week-terms')),
     earnRules: earnRulesService, config: configProjection, calendar: studyCalendar, clock,
   });

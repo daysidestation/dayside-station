@@ -1,6 +1,7 @@
 import { weekWindowFor } from '../../../../learning/school/server/study-calendar.mjs';
 import { studyDayForInstant, studyDayWindowForDate } from '../../../../learning/school/server/domain-study-day.mjs';
 import { defaultDraw } from '../../portable/gemPrizes.mjs';
+import { weeklyDraw, drawForWeek } from './weeklyDraw.mjs';
 import { previewSilverRate } from '../domain/market/prices.mjs';
 
 function mondayStart(day, calendar) {
@@ -10,7 +11,7 @@ function mondayStart(day, calendar) {
 }
 
 /** Only dated, owner-approved rates opt a household into weekly snapshots. */
-export function createWeekTerms({ household, store, earnRules, config, calendar, clock }) {
+export function createWeekTerms({ household, store, drawStore, earnRules, config, calendar, clock }) {
   const currentWeek = () => weekWindowFor(studyDayForInstant(clock().getTime(), calendar)).from;
 
   async function getWeekTerms(id, week, { persist = false } = {}) {
@@ -60,6 +61,7 @@ export function createWeekTerms({ household, store, earnRules, config, calendar,
       convert: catalog.week_close.convert.map(rule => rule?.from === 'silver' && rule.to === 'gold'
         ? { ...rule, rate: silverToGold } : rule),
     });
+    terms.draw = await drawForWeek({ household, week, rules, store: drawStore, persist: false });
     checked(terms);
     if (!persist || catalog.mode !== 'live') return terms;
     if (week > currentWeek()) throw new Error('Cannot freeze a future study week');
@@ -70,6 +72,15 @@ export function createWeekTerms({ household, store, earnRules, config, calendar,
   return {
     getWeekTerms, forWeek,
     previewMigration: () => previewSilverRate(config.catalog()),
+    async earningsFor(week, { persist = false } = {}) {
+      const terms = await forWeek(week, { persist });
+      if (terms) return { rules: terms.rules, draw: weeklyDraw(terms) };
+      const rules = await earnRules.get();
+      const publish = persist && config.catalog().mode === 'live';
+      if (publish && week > currentWeek()) throw new Error('Cannot freeze a future study week');
+      const draw = await drawForWeek({ household, week, rules, store: drawStore, persist: publish });
+      return { rules, draw };
+    },
     async rulesFor(day, options) {
       const terms = await forWeek(day ? weekWindowFor(day).from : currentWeek(), options);
       return terms?.rules ?? earnRules.get();

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Checkbox, Group, Select, NumberInput, Stack, Text, Title } from '@mantine/core';
 import { LoadingState, ErrorState } from '@/lib/ui/states.jsx';
-import { gemRegistry, gemSection, scheduleGems } from '../../../portable/gemRegistry.mjs';
+import { gemRegistry, gemSection, scheduleGems, selectContests } from '../../../portable/gemRegistry.mjs';
 import { gemPrizes, defaultDraw, validDraw } from '../../../portable/gemPrizes.mjs';
 import { firstMonday } from '../settings/EarnRulesForm.jsx';
 import { economyAdminApi } from '../economyAdminApi.js';
@@ -43,7 +43,7 @@ function Editor({ doc, reload }) {
   const selected = row => changes[row.key] ?? row.enabled;
   const contestKey = row => row.key === 'rings' ? 'ring-contest' : 'activity-contest:' + row.key;
   const prizes = doc.weeklyGoldFrom && date >= doc.weeklyGoldFrom
-    && validDraw(draw) ? gemPrizes(date, rows.filter(selected).map(contestKey), draw) : null;
+    && validDraw(draw) ? gemPrizes(date, selectContests(date, rows.filter(selected).map(contestKey), draw), draw) : null;
   const changed = policyChanged || rows.filter(row => selected(row) !== row.enabled).length;
   async function save() {
     saving(true);

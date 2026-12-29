@@ -450,7 +450,7 @@ The optional **Weekly Gem limit per learner** applies independently to each
 learner. It starts unlimited. A positive whole number schedules a cap for
 the Monday shown. Removing it schedules `null`. The `gemLimits` list preserves
 past dates and their `maxPerUser` settings. Recorded wins count first, then
-contests ready to settle in rule order. Each joint holder uses one slot.
+contests ready to settle in draw order (household rule order by default). Each joint holder uses one slot.
 A lead alone uses none. The next eligible positive score can win, including
 a tie. With no eligible score the Gem stays unclaimed. The results store
 checks the limit again before recording a new winner.
@@ -460,6 +460,22 @@ weeks. The switch starts at one week when enabled. **Require two eligible
 competitors** requires two different learners with positive scores after exclusions.
 The default schedule uses one week of cooldown and leaves the two-competitor requirement off. A recorded joint win includes every holder.
 Silver for Most Rings still uses the raw scores.
+
+The optional `gemLimits[].draw.slots` sets a whole number of contests for a
+week. Zero leaves Silver competitions running without any Gem prizes.
+`draw.guaranteed` lists enabled contest IDs to take first, in order. The
+remaining slots are sampled without replacement using `draw.activityWeights`,
+a map from contest ID (such as `activity-contest:chess-level`) to a whole
+weight from 0 to 1,000,000. The default weight is 1 and zero excludes an
+activity. Selection stops when the pool is empty. The existing `draw.weights`
+controls stone odds independently. A higher numeric `tieBreak` wins a Gem
+tie when all tied scores supply one. Remaining ties share one prize.
+
+Previews write nothing. With approved weekly rates, the first live settlement
+saves the draw in the weekly terms. Without approved rates, an explicit
+selection policy saves the draw in `economy/weekly-draws/<Monday>.json` at
+first live payout. Keep drawn contests enabled through the end of the week.
+A later rate approval respects the existing selection.
 
 From `weeklyGoldFrom`, a dated Monday, the active competitions draw one
 Diamond and a mix of other stones. The draw uses the week and the sorted

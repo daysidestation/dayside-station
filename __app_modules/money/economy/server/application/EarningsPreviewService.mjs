@@ -178,7 +178,9 @@ export class EarningsPreviewService {
 
   async #context(week, roster, { fresh = false, persistTerms = false } = {}) {
     const w = this.#windows(week);
-    const ruleset = this.#weekTerms ? await this.#weekTerms.rulesFor(w.school.from, { persist: persistTerms }) : await this.#rules.get();
+    const { rules: ruleset, draw } = this.#weekTerms
+      ? await this.#weekTerms.earningsFor(w.school.from, { persist: persistTerms })
+      : { rules: await this.#rules.get() };
     let standings = null;
     try {
       standings = await this.#rings.standings({ learnerIds: roster.map((l) => l.id), fromMs: w.fromMs, toMs: w.toMs });
@@ -216,7 +218,7 @@ export class EarningsPreviewService {
       }
     }
     return {
-      ruleset, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, previousWins, contestResultsOk,
+      ruleset, draw, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, previousWins, contestResultsOk,
       windows: { school: w.school, rings: w.rings },
     };
   }
@@ -303,7 +305,7 @@ export class EarningsPreviewService {
   #evaluate(learner, ctx, { schoolOk, outsideTerm, rings, ringSessions, ringDays }, school) {
     const achieved = ctx.achievements?.learners?.[learner.id] ?? { days: {}, milestones: {} };
     const result = evaluateEarnings({
-      ruleset: ctx.ruleset,
+      ruleset: ctx.ruleset, draw: ctx.draw,
       learnerId: learner.id,
       facts: {
         ...school, rings, ringSessions, ringDays,
