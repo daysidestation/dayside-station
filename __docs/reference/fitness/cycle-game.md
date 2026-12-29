@@ -1,8 +1,6 @@
 # Cycle Game (Cycle Race) — Reference
 
-**Status:** Current as of 2026-11-10.
-
-Fitness remains the context owner for sensors, safety, governance, race language, scoring, and its native surface. Future protocol integration may expose Cycle Race through the thin Gaming `RuleModule`/coordinator contracts, but this delivery does not move Fitness code or policy into Gaming.
+Fitness owns the sensors, safety, governance, race language, scoring, and native surface of this game. Nothing in it belongs to the Gaming module.
 
 > **Not to be confused with the Cycle _Challenge_.** This document covers the
 > **Cycle Game / Cycle Race** — the multi-rider racing widget (`cycle_game`
@@ -187,12 +185,6 @@ React phases in `applySnapshot()`.
 
 ### A dead sensor is not a lazy child
 
-The garage screen once told a child *"Did Not Finish — Stopped pedaling for 30s"* while he was
-pedalling (nothing on screen says DNF any more). His cadence sensor had sent nothing for four minutes. Verified in production: the
-`bike_a` bike's ANT+ sensor emitted no packets at all across three races that each forfeited him
-at the threshold with rpm 0, then woke, and his very next race registered 73 rpm. On the same day
-there were 29 `sensor_lost` events against 13 `sensor_recovered`, across all five machines.
-
 From rpm alone a still bike and a sensor that sends nothing are identical, so the rider's sensor
 connectivity reaches the controller on its `connected` input. The controller keeps three sets, and
 a rider is in at most one of them:
@@ -205,9 +197,8 @@ a rider is in at most one of them:
 - **`noSensor`** — the rider's sensor never reported at all. Never captioned "stopped pedaling" or
   "parked": the speedometer shows **NO SIGNAL · Check the sensor**, the tower reads
   *"No signal · 0 m"*, and the toast reads *"{name} — no sensor · Their bike never reported. Check
-  the sensor."* Logged as `cycle_game.rider_no_sensor` at warn, so the store can answer "dead
-  sensor or idle kid?" — a question that previously required diffing race telemetry against raw
-  bridge output by hand. The rider leaves this set the moment their sensor reports movement
+  the sensor."* Logged as `cycle_game.rider_no_sensor` at warn, so the log store can answer "dead
+  sensor or idle rider?". The rider leaves this set the moment their sensor reports movement
   (`cycle_game.rider_sensor_recovered`). If the sensor connects but the rider is not pedalling,
   they move to `parked`.
 - **`overtime`** — the rider was still riding when the clock or the operator closed the race. A
@@ -219,27 +210,22 @@ counts as connected, so callers that do not report sensor state are unchanged. P
 riders do not hold a race open: once a live rider has finished they are skipped, and if every live
 unfinished rider is away the race closes after `allParkedEndS`.
 
-**The SENSOR chip has two windows now.** It was gated on a rider having been connected once, so a
-sensor that never appeared produced no warning *ever* — and being set aside was then the only
-thing anyone saw. A rider who was connected and drops is flagged at `SENSOR_LOST_GAP_TICKS` (9); a rider
+**The SENSOR chip has two windows**, so a sensor that never appears also gives a warning. A rider who was connected and drops is flagged at `SENSOR_LOST_GAP_TICKS` (9); a rider
 who has never connected gets the longer `SENSOR_ABSENT_GAP_TICKS` (15), which is past the mounting
 and lock-on window but still short of the start-grace that sets them aside — so the warning arrives
 while it can still be acted on. A rider sitting on a bike with a working sensor reports
 `connected: true, rpm: 0`, never advances the gap clock, and is never flagged at all.
 
-**The bridge now keeps a presence trail.** `__app_modules/wellness/fitness/services/fitness-controller/src/ant.mjs` logged only data lines
-and HR rejections — nothing about a sensor arriving or leaving — and the absence of a line is not
-something you can grep for. A wildcard ANT+ scanner has no connection to lose, so presence is
+**The bridge keeps a presence trail** (`__app_modules/wellness/fitness/services/fitness-controller/src/ant.mjs`).
+A wildcard ANT+ scanner has no connection to lose, so presence is
 recency: a first broadcast logs `SENSOR UP`, and a device silent for 10s logs `SENSOR DOWN (silent
-Ns)` from a 5s sweep. **This is inside the container image**, so it needs a native rebuild on the
-sensor host to take effect (see the fitness extension's deploy notes) — the app-side changes above
-do not.
+Ns)` from a 5s sweep. The bridge ships in the garage computer's native package, not with the app
+(see [the Linux platform](../../../__platforms/linux/README.md)).
 
-**Cadence sensors are equipment, not people.** `fitness.auto_assign_skip` fired 787 times in one day
-for a single bike's cadence sensor reporting no user. Riders claim equipment from the picker and the
+**Cadence sensors are equipment, not people.** Riders claim equipment from the picker and the
 sensor is bound to the machine by the `cadence:` key in the household fitness config, so no user is
-the correct state for it. That case is no longer reported as an anomaly; heart-rate straps, which do
-identify a person, still are.
+the correct state for it and `fitness.auto_assign_skip` is not logged. It is logged for heart-rate
+straps, which do identify a person.
 
 - **Tick cadence:** `RACE_TICK_MS = 1000` (1 Hz). The racing interval runs across
   the `go` and `racing` phases and is **not** torn down mid-race, so ticking stays
@@ -300,9 +286,8 @@ The lobby is a pure presentational component; all state and handlers live in
    state when the container supplies `sensorLive` on the bike: **Ready** (small
    tick) when the cadence sensor is reporting, **No signal** (amber, icon plus
    word, class `is-no-signal`) when it is not; unknown state shows nothing, as
-   does an unclaimed slot. There is no scoring-rule line under the grid: the
-   "Harder effort goes further…" hint was removed on the owner's call
-   (2026-11-10); each race gauge's boost row shows the zone multiplier.
+   does an unclaimed slot. There is no scoring-rule line under the grid; each
+   race gauge's boost row shows the zone multiplier.
    A claim nobody has pedalled for 30 minutes is cleared by the lobby itself
    (§5, "Stale claims clear themselves").
 4. **Rider picker** (modal) — people grouped into **Household / Family / Guests**
@@ -387,8 +372,7 @@ when the lobby's **"Race my best"** switch (`data-testid="race-my-best"`,
 shown beside Start only with no hand-picked ghost and at most one rider, and
 pressing it again before Start removes the rival (`cycle_game.race_my_best_set`).
 Off, a lone rider's Start launches at once with no lookup and logs
-`cycle_game.pace_rival_skipped {reason: 'not_opted_in'}` (DEBUG). (2026-11-10: a
-rival was added to a plain Distance race with no way to opt out.) The switch does
+`cycle_game.pace_rival_skipped {reason: 'not_opted_in'}` (DEBUG). The switch does
 **not** gate "Ride it": the weekly course always races its leader's ghost (§16).
 
 `startRace` first works out the ghost that would race: an explicit override (the
@@ -432,7 +416,7 @@ race:
   picked from loaded history only: no second request, no second wait
   (`serverLookup: 'skipped'`).
 - The heavy listing (`GET /cycle-races?winCondition=…`, which returns full
-  records with every series) is no longer requested by the game.
+  records with every series) is not requested by the game.
 - **The lobby is frozen while it waits** (§4). If the game is closed in that
   time the request is aborted and nothing starts. Starts that need no rival (two
   or more riders, a chosen ghost) launch synchronously with no request.
@@ -512,7 +496,7 @@ race isn't sliced into sub-laps). `0` ⇒ laps off.
 
 ### Config keys (`cycle_game` app config)
 
-Loaded **once at container startup** — changing config requires a container
+Loaded **once at server startup** — changing config requires a server
 restart to take effect.
 
 | Key | Default | Purpose |
@@ -524,14 +508,12 @@ restart to take effect.
 | `cadence_zones` / `zones` | [] | HR zones; each `{ id, distance_multiplier, color }` |
 | `hrless_multiplier` | 1 | Distance multiplier for a rider with no HR strap |
 | `race_idle_dnf_s` | 20 | The park window (the key keeps its old name; nobody is eliminated): seconds of zero RPM (after a rider has started) before they are parked. Parked riders resume on their next pedal stroke. Reaches the controller as `raceIdleDnfS`; the controller prefers `parkIdleS` when both are given |
-| `race_start_grace_s` | 30 | Seconds a rider may report zero RPM **before their first movement** before they are parked as a no-show. More generous than `race_idle_dnf_s` to cover magnetless cadence sensors (e.g. the tricycle's COOSPO BK467) that take ~20s to lock onto rotation from a dead stop |
-| `hot_start_penalty_s` | — | **Retired.** The start is rolling and there is no penalty box; nothing reads this key (the container, the lobby config builder and the controller all ignore it). Safe to delete from the YAML |
+| `race_start_grace_s` | 30 | Seconds a rider may report zero RPM **before their first movement** before they are parked as a no-show. More generous than `race_idle_dnf_s` to cover magnetless cadence sensors that take ~20s to lock onto rotation from a dead stop |
 | `lap_length_m` | 0 | Lap unit for splits (0 = laps off, which is the code default when the key is absent; the household config usually sets 400; a distance race shorter than the lap is one whole-race lap) |
 | `race_mercy_after_winner_s` | 60 | Distance races: seconds after the first finisher before the race closes itself; anyone still riding goes to overtime with their real distance. 0 disables. Ignored by time races |
 | `results_dwell_s` | 45 | Results auto-return countdown before returning to the lobby (a touch on the board stops it) |
 | `par_speed_kmh` | 18 | Speed of the "par" pace rival a lone rider races when nobody has a counting ride at this race type and length (§5). Must be positive, or the default is used; a positive value below 3 km/h is raised to 3 |
 | `default_background` | null | Ambient background Plex id for the race screen |
-| `music_volume` | 0.55 | Background music level (0–1) |
 | `sounds` | {} | One-shot cues `start`, `go`, `countdown` (stoplight beat), `final_seconds` (the beep in the last ten seconds of a time race), `finish` (finish-line cue); music `lobby`, `ready` (falls back to `lobby`), `end`; `racing` is `{ dir, ... }`, a folder of tracks picked at random. A cue that is not named plays nothing. `countdown` and `finish` are optional and the household leaves them unset on purpose: the start jingle and the results outro already mark those moments |
 
 > **Distance/time *tiers* are frontend constants** in `CycleGameHome`, not config.
@@ -543,7 +525,7 @@ Each cadence bike in the equipment config carries:
 
 | Key | Purpose |
 |---|---|
-| `cadence` | The cadence sensor device id — **or an array of ids** for a bike with more than one sensor on the same wheel (e.g. tricycle `cadence: [7153, 7186]`). Multiple sensors are merged as **one unit**: the fastest *currently-live* sensor wins, so a single flaky sensor's dropouts no longer flatline the bike. |
+| `cadence` | The cadence sensor device id — **or an array of ids** for a bike with more than one sensor on the same wheel (e.g. `cadence: [10001, 10002]`). Multiple sensors are merged as **one unit**: the fastest *currently-live* sensor wins, so one flaky sensor's dropouts do not flatline the bike. |
 | `max_rpm` | Gauge dial scale for that equipment (e.g. tricycle **250**, default 120). Display only — never clamps the counted RPM. |
 | `wheel_circumference_m` | Distance per wheel rotation (a larger wheel covers more ground per pedal stroke — the tricycle uses an enlarged wheel so it can keep pace). This is the pace-calibration knob: pick it so a rider's usual cadence on this equipment covers the same meters per second as on the other bikes. **Missing or 0 ⇒ the default (2.1 m)** applies and the race logs a `cycle_game.wheel_default` warning; it never scores 0 m per rev. The effective value per rider is in the `cycle_game.config` event. |
 | `abuse_max_rpm` | Optional clamp on the RPM that *counts* toward distance, for hand-spinnable equipment (e.g. the ab roller). Absent ⇒ uncapped. |
@@ -595,7 +577,6 @@ standings[] }`.
 Wraps the engine with the lifecycle, **parking**, the rules for when a race
 closes, and the operator **finish-now** action. `getState()` returns `{ phase,
 countdownRemaining, parked[], noSensor[], overtime[], endedEarly, engineState }`.
-The old `dnf`, `penalized` and `penaltyInfo` keys are gone; nothing reads them.
 
 - **Countdown:** `startCountdown()` then `countdownTick()` decrements from
   `startCountdownS`; reaching the green light begins racing (`_beginRacing` builds
@@ -612,9 +593,7 @@ The old `dnf`, `penalized` and `penaltyInfo` keys are gone; nothing reads them.
   interval.
 - **Rolling start, no penalty box:** pedalling before green counts for
   nothing (the engine does not exist yet) and is never punished; pedalling counts
-  from the first racing tick. There is no false-start tracking anywhere: the
-  controller has no `markFalseStarters()`, and neither the container nor
-  `buildRaceConfigFromCourse` passes a hot-start penalty.
+  from the first racing tick. There is no false-start tracking anywhere.
 - **Mercy window:** in a distance race with `raceMercyAfterWinnerS > 0`, the race
   closes that many seconds after the first **live** rider finishes. Riders still
   riding land in `overtime`; parked and no-sensor riders stay where they are. A
@@ -637,7 +616,7 @@ The race tick reads each bike's cadence in `CycleGameContainer`. For a multi-sen
 bike the **fastest live sensor** is taken first (see §6). A **connected** reading —
 even a real 0 — is the truth and is remembered. While **all** of a bike's sensors
 are **disconnected** (an ANT+ broadcast gap), `equipmentRpm.rpmDuringGap` **holds
-the last good reading** through the gap (so a momentary dropout no longer flatlines
+the last good reading** through the gap (so a momentary dropout does not flatline
 to 0), **unless** the rider was trending *down* into the gap — a genuine
 cooldown-to-stop drops to 0. This only applies during an active race.
 
@@ -676,8 +655,8 @@ on the road, else **sidebar**. Each zone renders its panel through a `PanelSlot`
 collapses and no zone is left empty.
 
 - **Solo (one live rider + their rival):** a main column (72% of the width)
-  with the **distance chart** across the top (55fr of the height) over a band
-  (45fr, never below 260 px) holding the live rider's **speedometer** (2fr, left)
+  with the **distance chart** across the top (46fr of the height) over a band
+  (54fr, never below 260 px) holding the live rider's **speedometer** (2fr, left)
   and the **pace-delta panel** (3fr, the rest); the **POV road** is a right
   column at 28% of the width. There is **no standings tower** and nothing ranks
   or leads: the chart header drops "Leader …", chart tags and the POV badge show
@@ -689,7 +668,7 @@ collapses and no zone is left empty.
   column — the **distance chart** over a full-width **speedometer** band — beside
   a right **sidebar**: the **POV grid** (top ~70%) over the **standings tower**
   (bottom ~30%; the tower's header carries the lap strip).
-- **Wide (four or more):** a top row of **chart (2×) │ standings tower │ POV grid**
+- **Wide (four or more):** a top row of **chart (3fr) │ standings tower (2fr) │ POV grid (33%)**
   over a **speedometer** band that spans the full width. Each gauge is sized
   from the band's **width ÷ rider count** (`layoutSizing.wideGaugeSize`: clamp
   150-280 px, 16 px gaps) and the band is exactly that tall plus its chrome
@@ -697,10 +676,9 @@ collapses and no zone is left empty.
   rows take up to 54%). CSS does the same sum with container units
   against `.race-layout-host` and `--cg-speedo-n` (set from `speedoCount`), so
   there is no measure-resize loop. On the garage kiosk (1301x745 content) that is
-  ~191 px gauges for six riders, ~247 px for four and ~270 px for one to three
-  (2026-11-11; they were ~181/187/176), every gauge on
-  screen and every tower row visible. (2026-11-10: a fixed 220 px floor put six
-  gauges past both edges and cut the tower's 6th row.)
+  ~191 px gauges for six riders, ~247 px for four and ~270 px for one to three,
+  every gauge on screen and every tower row visible. Do not give the gauges a
+  fixed floor: 220 px puts six of them past both edges and cuts the tower's 6th row.
 
 `showSpeedos={false}` omits the speedo factory and its grid track; in solo the
 band then holds the pace panel alone. The recap passes `soloLayout={false}`, so a
@@ -797,8 +775,7 @@ avatar card and rank badge carry `is-parked` (dimmed), and the badge reads
 
 ### 9.5 StandingsTower & SpeedoRow
 
-- **StandingsTower** — the persistent rank/gap ladder the audit found missing from
-  every live race (UX §4.1): rank ordinal (shared placements render the same
+- **StandingsTower** — the persistent rank/gap ladder: rank ordinal (shared placements render the same
   ordinal — a dead heat shows two "1st"), lane-color chip, a 32px avatar
   (ghost-treated), the display name, and either a gap-to-next-above reading or —
   for the group leader, a finisher, or an overtime row — their own
@@ -809,13 +786,11 @@ avatar card and rank badge carry `is-parked` (dimmed), and the badge reads
   `parked`) come last, dimmed, reading "Parked · 412 m" or "No signal · 412 m".
   Nobody chases a parked rider: the next active rider's gap is to the active
   rider above them. In a recap, a participant saved as `stopped` reads
-  "Stopped at 412 m" once their recording has run out. Its header line folds in what used
-  to be the oval's "Last / Now" lap strip ("Lap 3 · Last 0:42 · Now 0:12"),
-  fed by the same `riders[id].lapSplits` data. Renders in **both** layouts —
-  sidebar mode (replacing the oval's old slot) and wide mode (a docked
-  right-edge column). `OvalTrack` (`ovalTrackModel.ovalProgressFor`: one loop =
-  the whole race) stays in the codebase but is no longer part of the live
-  panel map.
+  "Stopped at 412 m" once their recording has run out. Its header line carries the
+  lap strip ("Lap 3 · Last 0:42 · Now 0:12"),
+  fed by `riders[id].lapSplits`. Renders in the sidebar and wide
+  layouts, not in solo. `OvalTrack` (`ovalTrackModel.ovalProgressFor`: one loop =
+  the whole race) is in the codebase but not in the live panel map.
 - **SpeedoRow** — one `CycleSpeedometer` per rider on a single line; gauge size is
   computed from the injected `zoneBox` (`gaugeRowSize`, fit-across-width capped by
   height, minus `CHROME_BELOW_GAUGE_PX` for the tag overhang, zone bar row and
@@ -829,13 +804,13 @@ avatar card and rank badge carry `is-parked` (dimmed), and the badge reads
 `LINE_COLORS` is a **synthwave palette** indexed by rider order (`% length`):
 
 ```
-#4dd0e1 cyan   #d472c0 magenta   #2dd4bf teal
-#a14d6b maroon #cbb285 sand      #9aa3c0 slate-grey
+#5dff9b green   #2dd4bf teal   #cbb285 sand
+#d472c0 magenta #d4708f rose   #9aa3c0 slate-grey
 ```
 
-These are deliberately chosen to **not collide with the HR-zone colours**
-(cool blue, active green, warm yellow, hot orange, fire red) — so a rider lane is
-never confused with a heart-rate signal — nor with the reserved UI chrome
+These are chosen to stay apart from the HR-zone colours (`#6ab8ff`, `#51cf66`,
+`#ffd43b`, `#ff922b`, `#ff6b6b`), so a rider lane is
+not confused with a heart-rate signal, and from the reserved UI chrome
 (cyan `#21e6ff`, magenta `#ff2d95`). Six entries support up to six distinguishable
 riders; a 7th+ reuses a hue.
 
@@ -1010,13 +985,11 @@ with the `cg-ghost` treatment.
   (e.g. 250 tricycle, 120 default) — wired per-rider via `riderLive.maxRpm`.
 - **Tick spacing scales** (`tickStepsFor`) so a 250 dial isn't crowded; **bands
   scale proportionally** (`scaleBands`) so a real sprint is the top red tier.
-- **The gauge is the column's hero** (owner, 2026-11-11: "the speedometer is too
-  small, the chips are too big"). Everything else in the column is one line.
+- **The gauge is the column's hero.** Everything else in the column is one line.
 - **Rpm is the large number, km/h the small one** (the rider controls rpm), on
   **one line** in the free lower hemisphere (`speedometerOverlayLayout`:
   `READOUT_TOP_RATIO` 0.69, under the avatar, below every tick label).
-- **Multiplier tag** (replaces the old multiplier badge, which sat on the dial's
-  top-right label): one solid line **straddling the dial's base**
+- **Multiplier tag**: one solid line **straddling the dial's base**
   (`TAG_HEIGHT_PX` 28, hanging `TAG_OVERHANG_PX` 10 below the gauge box, so it
   stays clear of the readout at the 140 px floor). In the zone colour with dark
   text it reads `{zone} ×{mult}`; with no heart rate it is the same tag on a
@@ -1032,7 +1005,7 @@ with the `cg-ghost` treatment.
   `riderLive[id].boost = boostState({ zoneId, zones, hrlessMultiplier, progress })`
   (ghosts: the replayed zone, `progress: null`); no `boost` (the recap) means no
   tag and no row. `layoutSizing.CHROME_BELOW_GAUGE_PX` = tag overhang 10 + row
-  22 + odometer 42 + 2 × 6 gap = 86 (was 118), which sets the gauge floors
+  22 + odometer 42 + 2 × 6 gap = 86, which sets the gauge floors
   (sidebar/solo band `minmax(260px, …)` → min gauge 140; wide band sized from
   the width → min gauge 150).
 - **Nothing fades.** Inactive cadence bands are their colour mixed solid into the
@@ -1063,25 +1036,20 @@ with the `cg-ghost` treatment.
 
 ## 14. Sound & music
 
-`playSound(url, { volume })` is a no-throw one-shot (`new Audio().play()`, swallows
-autoplay rejections; no-op on a falsy url). The container drives a lifecycle
-soundtrack — lobby loop (idle), ready cue (staging), start jingle + per-tick beeps
-(countdown), random racing track (racing), outro (results) — all scaled by the
-master volume.
+All sound goes through the [audio mix](../audio-mix.md), on its **Games** channel.
+`playSound(url, { asset })` is a no-throw one-shot that plays the mix asset
+`game:cycle.sfx` (no-op on a falsy url); it takes no volume. The container drives a
+lifecycle soundtrack — lobby loop (idle), ready cue (staging), start jingle + per-tick
+beeps (countdown), random racing track (racing), outro (results) — as the mix asset
+`game:cycle`.
 
-- **Master volume** is the game's own level in the fitness volume store,
-  `useGameVolume('cycle-game')` (`nav/useGameVolume.js`, model in
-  `nav/gameVolumeModel.js`), not the video level: the household plays videos at
-  about 10%, and reading that through the log curve put the race at 1.6%, which
-  was silent. The store holds the output gain itself (`logVolumeFromLevel(level)`,
-  as the music player does), so the curve applies once. An unset track plays at
-  the game default, level 60 (0.158). The lobby volume button sets the level;
-  each change logs `cycle_game.audio.volume` (`level`, `muted`, `isDefault`,
-  `output`).
-
-- **Music level** = `(music_volume + lift) × master`, clamped to 1. The lift is
-  0, except in a race's **finale** (last minute / last stretch, §11), where it
-  is 0.15 (15% of master) until the race ends or is discarded.
+- **Level.** `useGameVolume('cycle-game')` (`nav/useGameVolume.js`) gives `output`:
+  master × Games channel × the game's own trim × any active duck. The lobby volume
+  button moves the Games channel, which every fitness game shares, so nothing is
+  stored on the device. Until the mix has loaded the level reads 60. Each change
+  logs `cycle_game.audio.volume` (`level`, `muted`, `isDefault`, `output`).
+- **Finale.** In a race's last minute or last stretch (§11) the music rises by
+  about 2 dB until the race ends or is discarded.
 - **Final seconds:** each of the last ten seconds of a time race plays
   `sounds.final_seconds` (its own key, so it can be enabled without bringing back
   the stoplight beeps; silent when unset).
@@ -1176,12 +1144,13 @@ disagree), built from **local** time — there is **no UTC foldering bug**.
 | `GET /cycle-races/rival-pool?winCondition=distance\|time&goalM=` (or `&timeCapS=`) | light index rows of one race type and exact length, for the pace rival — see below |
 | `GET /cycle-races/:raceId` | one race |
 | `GET /cycle-races?date=YYYY-MM-DD` | races on a day |
-| `GET /cycle-races?courseId=… \| winCondition=…&goalM/timeCapS=…` | ghost candidates: full records with series, read from every race file. No longer requested by the game (the pace rival uses `rival-pool`) |
+| `GET /cycle-races?courseId=… \| winCondition=…&goalM/timeCapS=…` | ghost candidates: full records with series, read from every race file. The game does not request it (the pace rival uses `rival-pool`) |
 | `GET /cycle-races` | list date folders |
 
 `CycleRaceService` is a thin wrapper over `YamlCycleRaceDatastore`
 (`save / get / listByDate / listDates / findGhostCandidates`), plus the ladder /
-personal-best queries described next and the rival pool. Wired in `bootstrap.mjs`.
+personal-best queries described next and the rival pool. Wired in
+`server/composition/runtime.mjs`.
 
 > `ladder`, `personal-bests` and `rival-pool` are registered **before** `/:raceId`
 > in the router — otherwise Express would swallow them as a raceId lookup.
@@ -1322,9 +1291,8 @@ resolves.
   course manually, since matching is by `course_id`, not by entry point.
 - **Ride It** builds the race through the normal `buildRaceConfigFromCourse` path
   (which sets `course_id` for free) and **always arms the weekly-course ghost**,
-  whatever the "Race my best" switch says (owner 2026-11-11: two riders on
-  Sprint 1500 raced only each other while a child held #1 — the ghost had been
-  put behind the switch). `pickRival({ standings, riderIds })` in
+  whatever the "Race my best" switch says, so riders always chase the current
+  best even when two of them race each other. `pickRival({ standings, riderIds })` in
   `lib/cycleGame/ladder.js` picks, from the riders claimed on every bike:
   - the ladder **leader** is not riding → the leader's best race this week
     (`rivalKind: 'leader'`);
@@ -1364,17 +1332,16 @@ self-healing index the datastore already maintains: `household[-{id}]/fitness/lo
 Shards are **disposable** — deleting one just forces a rebuild (per-day mtime
 check) on the next read; nothing else depends on their presence.
 
-Each row carries `incomplete` (boolean, from `race.incomplete`) after
-`time_cap_s`, ahead of `participants`. Adding it took the shard format to
-**version 2**. A shard whose `version` differs from the running build's is
+The shard format is **version 3**. Each row carries `incomplete` (boolean, from
+`race.incomplete`) after `time_cap_s`, ahead of `participants`. A shard whose `version` differs from the running build's is
 discarded whole and rebuilt from the race files, so a row written without the
 field is never trusted.
 
 Each participant in a row carries `stopped` (boolean, from the record's
 participant `stopped`: parked when the race closed) after `isGhost`. The pace
-rival never replays such a ride; the ladder ignores the flag. Adding it took
-the shard format to **version 3**, so the first index read by a build with it
-rebuilds every shard from the race files once.
+rival never replays such a ride; the ladder ignores the flag. Changing the row
+shape means raising the version: the first index read then rebuilds every shard
+from the race files once.
 
 The version rule runs in both directions: a build that writes an older version
 discards a newer shard and rewrites it in its own format.
@@ -1582,26 +1549,24 @@ by `raceId` (+ `elapsedS` where relevant).
 - **Failures (WARN/ERROR)** — `music_unavailable` / `music_deferred` / `sfx`,
   `race_saved` / `history_error`.
 
-The fitness app currently configures the root logger at **`debug`** while the
-cycle-game is under active tester debugging. Revert to `info` once stable.
+The fitness app configures the root logger at `info`. To see the DEBUG events, set
+`window.DAYSIDE_LOG_LEVEL='debug'` in the page.
 
 ---
 
 ## 19. Nuances & gotchas
 
-- **Layout is static, not director-driven.** The old per-tick `raceDirector` /
-  `racePanels` zone-assignment engine (and the `Rankings` / `LapTable` / `CameraZoom`
-  panels) were retired. The layout is now two fixed field-size modes (§9) — simpler
-  and flicker-free. Don't reintroduce dynamic panel shuffling.
+- **Layout is static, not director-driven.** There are three fixed modes (§9).
+  Don't introduce dynamic panel shuffling: it flickers mid-race.
 - **Ghost needle reads 0 for old recordings.** `rpm_series` was added *after*
   `hr_series`; ghosts recorded in between have HR + distance but no RPM → the needle
   sits at 0. Not a bug, not backfillable. (Recap always shows 0 RPM by design.)
 - **Config is read at startup.** Changing `cycle_game` config (incl. courses, zones,
-  `lap_length_m`, `results_dwell_s`) requires a **container restart**.
+  `lap_length_m`, `results_dwell_s`) requires a **server restart**.
 - **Lap panels are config-gated.** Splits (results board) and the standings
   tower's "Lap N" header only appear when the **effective** lap length > 0
   (per-course override or app config, via `effectiveLapLength`).
-- **`lap_length_m` default is 400, with a whole-race shortcut.** A distance race
+- **`lap_length_m` defaults to 0 (laps off), with a whole-race shortcut.** A distance race
   whose goal is shorter than the lap runs as a single lap (`effectiveLapLength`).
 - **Multi-sensor cadence is the fastest live sensor.** A bike with `cadence: [a, b]`
   is one unit: the fastest currently-connected sensor wins, so one flaky sensor's
@@ -1700,14 +1665,14 @@ Three levels, cheapest first.
 
 ---
 
-## 22. Deploying this version
+## 22. Deploying
 
 - **Backend and frontend deploy together.** A new frontend on an old backend
   still races, but a lone rider's pace rival falls back to the lobby's loaded
   history because the `rival-pool` route is missing (the request fails and is
   logged as `pace_rival_lookup_failed`).
-- **The race index version changed.** The first index read after the deploy
-  rebuilds the index from all race files once (the backend warms it five seconds
+- **A new race index version** makes the first index read after the deploy
+  rebuild the index from all race files once (the backend warms it five seconds
   after boot, §16), so that first read is slow on a large history.
 - **Two builds with different index versions must not share one data tree.**
   Each rebuilds the other's shards on every alternation.
@@ -1722,13 +1687,10 @@ Three levels, cheapest first.
 rem renders 1.39x larger there than in a 1920-wide browser. Render checks use that
 size: `VIEWPORT=1301x745 DPR=1.39` (the content area beside the app's nav rail).
 
-**Lobby and results board are NOT on the read-from-the-bike scale.** On
-2026-11-10 the owner had the legibility pass reverted for both (the lobby's rail
-had grown to 36 rem and squashed the starting grid; everything on the results
-board was too big). The lobby is back to its earlier rem sizes and a 260 px rail;
-the results board keeps its structure (Rematch, comparisons, versus line, medals)
-at the earlier compact sizes (names 1.2 rem, winner 1.5 rem, list at most 760 px
-wide). `typeScale.test.js` exempts `home/`, `CycleGameHome.scss`,
+**Lobby and results board are NOT on the read-from-the-bike scale.** Larger text
+there squashes the starting grid and overfills the board. The lobby uses plain rem
+sizes and a 260 px rail; the results board uses compact sizes (names 1.2 rem,
+winner 1.5 rem, list at most 760 px wide). `typeScale.test.js` exempts `home/`, `CycleGameHome.scss`,
 `RaceResults.scss` and `RaceRecap.scss`. The rest of this section applies to the
 race, staging and countdown screens only.
 
@@ -1737,11 +1699,10 @@ race, staging and countdown screens only.
 circle. Six fit the kiosk's main column (6 x 136 + 5 x 16 = 896 of ~965 px). The
 grid section and row are `flex: none`.
 
-**The lobby's main column never scrolls** (owner, 2026-11-10: a scrollbar on the
-kiosk). It is `overflow: visible` with every child `flex: none` and fits the
+**The lobby's main column never scrolls.** It is `overflow: visible` with every child `flex: none` and fits the
 kiosk's 1301x745 content box in every state by design: 14 px section gaps,
 compact race-type cards (12 px padding, 48 px icons, one-line name and hint), a
-fixed-height value row, and no boost-rule line (removed the same night). The
+fixed-height value row, and no boost-rule line. The
 slack collects above Start. Guarded by `CycleGameHome.raceMyBest.test.jsx` (no
 scrolling overflow in the CSS) and two harness gates: `lobbyMainOverflow`
 (`.cycle-game-home__main` scrollHeight <= clientHeight) and `gridTilesBroken`

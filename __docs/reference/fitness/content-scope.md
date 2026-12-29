@@ -2,7 +2,7 @@
 
 The fitness app only opens shows, and only lists menus, from the Plex libraries the household allows. The rule is enforced on the server. The Library app is not governed by it and keeps working for any content.
 
-It exists because a past-session poster once linked to a regular-TV show page on the garage display (2026-12-19). The recap lock covered the PiP video, not the poster link, and the presence gate is about who is home, not what content is in scope.
+It exists because a past-session poster can link to any show page. The presence gate asks who is home; it does not check what the content is.
 
 ## Config
 
@@ -16,8 +16,8 @@ content_scope:
 
 | Key | Governs | Default when absent |
 | --- | --- | --- |
-| `show_libraries` | `GET /api/v1/fitness/show/:id` and `/show/:id/playable` | `[plex.library_id]` (the fitness library) |
-| `menus` | `GET /api/v1/fitness/menu/:id` | `[plex.library_id]` |
+| `show_libraries` | `GET /api/v1/fitness/show/:id` and `/show/:id/playable` | `[plex.library_id]` (the fitness library, 14 when unset). With another `content_source`, `[content.library]` |
+| `menus` | `GET /api/v1/fitness/menu/:id` | the same |
 
 `menus` also accepts `off`, `false` or `[]`, which turns every menu off. The two keys are independent: widening one does not widen the other.
 
@@ -33,7 +33,7 @@ Widening later, for example to let TV content in, is a config edit. No code chan
 
 Both checks fail closed: an item whose library is unknown counts as out of scope.
 
-The fitness menu (`nav/FitnessMenu.jsx`) reads `/api/v1/fitness/menu/:id`. It used to read the generic `/api/v1/list/plex/:id`, which the Library app still uses and which is not filtered. Like that route, each item says what it is (`terms`, `relations`, `art`), and carries them into the play queue; an item that cannot be described is still listed (`fitness.menu.describe_failed`).
+The fitness menu (`nav/FitnessMenu.jsx`) reads `/api/v1/fitness/menu/:id`, never the generic `/api/v1/list/plex/:id`, which the Library app uses and which is not filtered. Like that route, each item says what it is (`terms`, `relations`, `art`), and carries them into the play queue; an item that cannot be described is still listed (`fitness.menu.describe_failed`).
 
 The code is `server/application/contentScope.mjs` (rules), `FitnessConfigService` (`showScopeDenial`, `getMenuLibraries`), and the routes in `server/api/fitness.mjs`. The catalog method is `listCollectionItems` on `IFitnessContentCatalog`.
 
@@ -47,7 +47,7 @@ The presence gate ends each entry with one of:
 
 | Event | Meaning |
 | --- | --- |
-| `fitness.presence_gate.blocked` | An adult was away; the prompt opened (existing) |
+| `fitness.presence_gate.blocked` | An adult was away; the prompt opened |
 | `fitness.presence_gate.allowed` | The entry went through, with `reason` (`not_required` when the gate did not apply) |
 | `fitness.presence_gate.denied` | The prompt was dismissed without a match (`reason: dismissed`) |
 

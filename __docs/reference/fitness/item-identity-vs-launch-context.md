@@ -68,10 +68,8 @@ the `/fitness/play/:id` route in `FitnessApp.jsx`) already build from the
 episode's own metadata. A new launch surface follows the same rule: fill the
 identity fields from the item, and put the surface in `launchContext`.
 
-## The failure this replaced
+## Why pages must stay out of the item
 
-Virtual pages used to be written into `parentId` and returned as `parents`,
-replacing the real seasons map. The queue item then took `seasonImage` from the
-page thumbnail. Launching one show's warm-up from a rating-sorted playlist page
-headed by another programme put that programme's poster on the first timeline
-tile, and saved `parentId: virtual-season-N` as the episode's season.
+If a virtual page is written into `parentId` or `parents`, the episode takes the
+page's thumbnail as its season art (another show's poster) and the session saves
+`virtual-season-N` as its season.

@@ -15,15 +15,10 @@ model, the duck/restore lifecycle, and the edge cases. For the **config** (the
 - `__app_modules/wellness/fitness/browser/player/hooks/useGovernanceAudioDuck.js` — plays the SFX, drives the duck
 - `__app_modules/wellness/fitness/browser/audio/fitnessCues.js` — plays a cue as an asset of the audio mix
 - `__capabilities/audio-mix/browser/runtime/ducks.js` — holds the active ducks for every channel
-- `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx` — wires the hook in (~line 624)
+- `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx` — wires the hook in
 - `__app_modules/wellness/fitness/browser/hooks/fitness/GovernanceEngine.audioDuck.test.js` — engine-side unit coverage
 - `__app_modules/wellness/fitness/browser/player/hooks/useGovernanceAudioDuck.test.jsx` — hook-side unit coverage
 
-> History: shipped 2026-06-05 on the (since-merged-and-deleted) branch
-> `feature/governance-audio-duck-cues`. Design spec:
-> `ops:docs/superpowers/specs/2026-06-05-governance-audio-duck-cues-design.md`. Reworked
-> 2026-06-06 (`ops:docs/superpowers/plans/2026-06-06-audio-duck-volume-authority.md`). Since
-> 2026-12-16 the audio mix owns the duck (see *The mix owns the duck*).
 
 ---
 
@@ -103,8 +98,7 @@ window. Token shapes:
 | `cycle_start` / `cycle_end` / `cycle_fail` | `${challengeId}:${cueId}` | a new challenge id appears |
 | `cycle_hurry` | `${challengeId}:cycle_hurry:${timestamp}` | below-red depleted health after cooldown |
 
-The engine also emits a `governance.audio_cue.fired` log (sampled, 12/min,
-aggregated) each time it produces a descriptor.
+The engine logs `governance.audio_cue.fired` once per token.
 
 ---
 
@@ -135,7 +129,9 @@ useGovernanceAudioDuck({
 The effect depends on primitive token/lifecycle inputs, never the descriptor
 object. The engine can rebuild an object every tick without cutting or replaying
 the cue. Descriptor fields are read from a current ref when an unseen token fires. A bounded set of fired tokens preserves stage deduplication
-through null ticks, warning collisions, locks, and recovery.
+through null ticks, warning collisions, locks, and recovery. The hook logs
+`fitness.audio_duck.start`, `fitness.audio_duck.end` (with the reason) and
+`fitness.audio_duck.no_element`.
 
 Explicit suppression, cycle-only recovery, or item change stops the retained
 session's cue, which lifts its duck. That cancellation works even when
@@ -155,21 +151,19 @@ later independent cue keeps playing.
 
 The hook never sets a volume. Each governance asset declares its own duck, and the [audio mix](../audio-mix.md) applies
 it to every playing channel while the cue plays, then lifts it. A volume change during a cue therefore changes the
-stored level and keeps the dip.
+stored level and keeps the dip. The declarations are in `browser/audio/fitnessMixDeclaration.js`; the hook does not
+read the descriptor's `duckTo` and `volume`.
 
 ## Edge cases (each has an explicit guard)
 
 - **Per-tick object churn** — the engine emits a new `audioDuck` object every
   tick; keying the effect on `token` (not the object) is what stops the SFX from
-  being cut and the volume from bouncing. *(the core fix)*
+  being cut and the volume from bouncing.
 - **Volume event mid-duck** — `canplay` / resilience-recovery / mount re-applies
-  go through the same multiplier funnel, so they re-apply the *ducked* level
-  instead of overriding the duck. *(structural — see Single volume authority)*
-- **Autoplay rejection** — `audio.play()` returns a promise that can reject
-  silently; without handling, the `ended` event never fires and the duck stays on
-  forever. `p.catch(() => lift())` guarantees recovery. *(originally `5c953881a`)*
-- **Synchronous Audio construction/play failure** — wrapped in `try/catch`;
-  lifts immediately so the video is never left ducked with no SFX to end it.
+  get their level from the mix, which includes the duck, so they cannot
+  override it.
+- **Autoplay rejection or media error** — `ended` never fires, so the mix lifts
+  the duck when playback is rejected or fails.
 - **Orphaned SFX on re-token** — a new token calls `stopSession()` on the
   previous session first, stopping its still-owned source and lifting before the
   new duck.
@@ -187,7 +181,8 @@ stored level and keeps the dip.
 ## Configuration ignore rules
 
 Cues are parsed by `GovernanceEngine._normalizeAudioCues(config.audio_cues)`,
-which **silently drops** entries that are:
+which rejects these entries and logs each as `governance.audio_cue.config_rejected`
+at warn:
 
 - an unknown `trigger` (not one of the eight supported),
 - missing `sound`,
@@ -213,8 +208,6 @@ which **silently drops** entries that are:
 - full evaluate/state recovery with partial health and decayed zero RPM,
   unavailable manual initialization, and preserved base HR warning precedence.
 
-The suite silences the logger during teardown to avoid a teardown-race
-(`8692210e3`).
 
 `useGovernanceAudioDuck.test.jsx` covers the hook against the audio mix with a fake cue element:
 

@@ -17,8 +17,8 @@ Tapping a thumbnail seeks the playhead to that segment's start. Selecting does
 not immediately collapse the zoom: a **grace window** keeps the current zoom
 level open so the viewer can pick an adjacent segment without losing their
 place. Each new interaction (another selection, a pan, or a deeper zoom) extends
-the grace window. After the viewer goes idle for the grace window, the strip
-returns to root on its own.
+the grace window. After the viewer goes idle for the grace window (12 s by
+default), the strip returns to root on its own.
 
 ## Returning to root
 
