@@ -12,7 +12,10 @@ import { wsService } from '@/services/WebSocketService.js';
 // requests made under different session cookies.
 const active = new Map();
 let nextResetKey = 0;
-const idle = { resetKey: null, view: null, loading: false, error: null, events: [], refresh() {} };
+// Receipts can precede the first event. Keep their claims for exactly the
+// lifetime of this audience's cursor, including empty pages and reconnects.
+const freshFeed = () => ({ resetKey: ++nextResetKey, surfaceClaims: new Map(), events: [] });
+const idle = { resetKey: null, surfaceClaims: null, view: null, loading: false, error: null, events: [], refresh() {} };
 const waiting = { ...idle, loading: true };
 const validId = id => typeof id === 'string' && id.trim() !== '';
 
@@ -95,7 +98,7 @@ function createStore({ context, learnerId, participants, period }) {
   if (context !== 'all') params.context = context;
   if (learnerId) params.learnerId = learnerId;
   const listeners = new Set();
-  let state = { ...waiting, resetKey: ++nextResetKey, refresh: () => read(true) };
+  let state = { ...waiting, ...freshFeed(), refresh: () => read(true) };
   let viewRequest, streamRequest, cursor, queued, denied;
   let viewCount = 0, eventCount = 0;
   let unsubscribe, disconnect, stopAuth;
@@ -171,15 +174,14 @@ function createStore({ context, learnerId, participants, period }) {
       if (page.reset) {
         // The station has no live policy revision in its browser context.
         // A replaced baseline invalidates both data and queued ceremonies.
-        publish({ events: [], resetKey: ++nextResetKey, view: null, error: null, loading: viewCount > 0 });
+        publish({ ...freshFeed(), view: null, error: null, loading: viewCount > 0 });
         if (viewCount) void read(true);
         return;
       }
       const unique = new Map(state.events.map(event => [event.id, event]));
       for (const event of page.events) {
         if (participants && !event.subjects.every(id => participants.includes(id))) continue;
-        // Keep the first delivery stable while any reader retains this feed.
-        if (!unique.has(event.id)) unique.set(event.id, event);
+        unique.set(event.id, event);
       }
       if (unique.size !== state.events.length) publish({ events: [...unique.values()] });
     } catch (error) {
@@ -220,7 +222,7 @@ function createStore({ context, learnerId, participants, period }) {
       if (!listeners.size) return stop();
       if (events && !eventCount) {
         stopStream();
-        publish({ events: [], resetKey: ++nextResetKey });
+        publish(freshFeed());
       }
       if (needsView && !viewCount) {
         viewRequest?.abort();

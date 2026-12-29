@@ -10,10 +10,10 @@ export function useRewardEvents(options) {
 // Internal ceremony owners key their queue by resetKey, even when React
 // batches a new delivery together with the server's baseline replacement.
 export function useRewardEventFeed(options) {
-  const { events, view, resetKey } = useRewardState(options, true);
+  const { events, view, resetKey, surfaceClaims } = useRewardState(options, true);
   const period = options?.period ?? 'current';
   const week = period === 'previous' ? view?.week : period;
   const selected = useMemo(() => period === 'current' ? events : events.filter(event => event.week === week),
     [events, period, week]);
-  return { events: selected, resetKey };
+  return { events: selected, resetKey, surfaceClaims };
 }

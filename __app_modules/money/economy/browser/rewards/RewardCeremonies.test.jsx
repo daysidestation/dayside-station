@@ -231,3 +231,50 @@ it('only admits authorized feed events, even if a host spreads its own events in
   await mount({ events: [paid] });
   expect(current()).toBeNull();
 });
+
+it('retains a workout claim across a same-surface remount before the first stream event', async () => {
+  function Reader() {
+    economy.useRewardEvents(options);
+    return null;
+  }
+  const host = (visible, workoutPaid) => <AccessSessionContext.Provider value={session}>
+    <Reader />
+    {visible && <bridge.RewardCeremonies surfaceId="tv" options={{ ...options, workoutPaid }} />}
+  </AccessSessionContext.Provider>;
+  const root = render(host(true));
+  await act(async () => {});
+  root.rerender(host(true, { mode: 'live', sessionId: 'workout',
+    learners: [{ learnerId: 'a', entries: [{ txnId: 'paid-1', at: now, silver: 2 }] }] }));
+  expect(current().dataset.eventId).toBe('paid-1');
+  root.rerender(host(false));
+  await deliver({ ...paid, id: 'alias' });
+  root.rerender(host(true));
+  expect(current()).toBeNull();
+  expect(playCoinCue).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])('aggregates only unexpired members after a pause, oldest first %s', async oldestFirst => {
+  const update = await mount({ paused: true });
+  const old = { ...paid, occurredAt: '2026-12-29T08:46:00Z' };
+  const fresh = { ...paid, id: 'fresh', transactionRef: 'fresh', amount: 3 };
+  const newer = { ...paid, id: 'newer', transactionRef: 'newer', amount: 5 };
+  await deliver(...(oldestFirst ? [old, fresh, newer] : [fresh, newer, old]));
+  tick(61000);
+  update({ paused: false });
+  expect(current().dataset.eventId).toBe('fresh');
+  expect(current().textContent).toContain('8 Silver');
+  tick();
+  expect(current()).toBeNull();
+});
+
+it('recomputes an interrupted group without playing a second cue', async () => {
+  const update = await mount();
+  await deliver({ ...paid, occurredAt: '2026-12-29T08:46:00Z' },
+    { ...paid, id: 'fresh', transactionRef: 'fresh', amount: 3 });
+  expect(current().textContent).toContain('5 Silver');
+  update({ paused: true });
+  tick(61000);
+  update({});
+  expect(current().textContent).toContain('3 Silver');
+  expect(playCoinCue).toHaveBeenCalledTimes(1);
+});

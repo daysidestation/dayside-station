@@ -253,6 +253,8 @@ it('clears prior display deliveries and stale wallet reads on a server baseline 
   const { result } = mount();
   const feed = renderHook(() => useRewardEventFeed(person), { wrapper });
   const previousKey = feed.result.current.resetKey;
+  const claims = feed.result.current.surfaceClaims;
+  expect(claims).toBeInstanceOf(Map);
   await answer(streams()[0], page('first'));
   act(wake);
   await answer(reads().at(-1), snapshot(11));
@@ -260,11 +262,13 @@ it('clears prior display deliveries and stale wallet reads on a server baseline 
   expect(result.current.events).toEqual([event]);
   act(wake);
   const outstanding = reads().at(-1);
-  expect(feed.result.current).toEqual({ events: [event], resetKey: previousKey });
+  expect(feed.result.current).toEqual({ events: [event], resetKey: previousKey, surfaceClaims: claims });
+  expect(feed.result.current.surfaceClaims).toBe(claims);
   await answer(streams()[2], { ...page('third'), reset: true });
   expect(result.current.events).toEqual([]);
   expect(result.current.view).toBeNull();
   expect(feed.result.current.resetKey).not.toBe(previousKey);
+  expect(feed.result.current.surfaceClaims).not.toBe(claims);
   expect(feed.result.current.events).toEqual([]);
   expect(outstanding.signal.aborted).toBe(true);
   await answer(outstanding, snapshot(99));

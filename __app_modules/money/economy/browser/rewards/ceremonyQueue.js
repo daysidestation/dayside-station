@@ -5,9 +5,6 @@ const results = new Set(['gem.leading','gem.won','gem.shared','pearl.progressed'
 const progress = new Set(['pearl.progressed','gem.leading']);
 const compatible = new Set(['silver.earned','pearl.earned','pearl.progressed']);
 
-// The feed retains its first event until reset. Anchor surface claims to it so
-// another mounted reader can retain them without a persistent identity cache.
-const claims = new WeakMap();
 const paymentKey = event => JSON.stringify([event.transactionRef, event.subjects]);
 
 function eligible(event, { context = 'all', learnerId, participants }) {
@@ -21,38 +18,44 @@ function eligible(event, { context = 'all', learnerId, participants }) {
 }
 
 function group(batch, event) {
-  const last = batch.at(-1);
+  const previous = batch.at(-1);
+  const last = previous?.members[0];
   if (last && compatible.has(event.type) && event.type === last.type && event.ruleId === last.ruleId
       && event.week === last.week && JSON.stringify(event.subjects) === JSON.stringify(last.subjects)) {
-    const field = event.type === 'pearl.progressed' ? 'delta' : 'amount';
-    last[field] = Number((last[field] + event[field]).toFixed(6));
-    last.expires = Math.min(last.expires, event.expires);
-  } else batch.push(event);
+    previous.members.push(event);
+  } else batch.push({ members: [event], cue: {} });
+}
+
+// Keep members separate while waiting. A pause may outlast some of them.
+// Preserve card identity until membership changes, and one cue per group.
+function visibleCard(group, now) {
+  if (group.card && group.members.every(event => event.expires > now)) return group.card;
+  group.members = group.members.filter(event => event.expires > now);
+  const [first] = group.members;
+  if (!first) return null;
+  const field = first.type === 'pearl.progressed' ? 'delta' : 'amount';
+  const total = group.members.reduce((sum, event) => sum + event[field], 0);
+  const expires = Math.max(...group.members.map(event => event.expires));
+  group.card = { ...first, [field]: Number(total.toFixed(6)), expires, cue: group.cue };
+  return group.card;
 }
 
 // One queue per mounted audience and surface. The feed is cumulative. Advance
 // only over new deliveries and remember receipts also supplied by Fitness.
-export function createCeremonyQueue({ context, period, participants, learnerId, workoutPaid }, surfaceId, resetKey) {
+export function createCeremonyQueue({ context, period, participants, learnerId, workoutPaid }, surfaceId, surfaceClaims) {
   const mountedAt = Date.now();
   const receipts = (body, since = mountedAt) => context === 'fitness' && (period ?? 'current') === 'current'
     ? workoutReceipts(body, participants, since) : [];
-  const initial = receipts(workoutPaid, 0);
-  let seen = new Set(initial.flatMap(event => ['id:' + event.id, 'payment:' + paymentKey(event)]));
+  if (!surfaceClaims.has(surfaceId)) surfaceClaims.set(surfaceId, new Set());
+  const seen = surfaceClaims.get(surfaceId);
+  for (const event of receipts(workoutPaid, 0)) {
+    seen.add('id:' + event.id);
+    seen.add('payment:' + paymentKey(event));
+  }
   let offset = 0;
   let pending = [];
   return {
     accept(events, body, enabled) {
-      if (!offset && events.length) {
-        const anchor = events[0];
-        if (!claims.has(anchor)) claims.set(anchor, new Map());
-        const surfaces = claims.get(anchor);
-        const scope = JSON.stringify([resetKey, surfaceId]);
-        if (surfaces.has(scope)) {
-          const shared = surfaces.get(scope);
-          for (const id of seen) shared.add(id);
-          seen = shared;
-        } else surfaces.set(scope, seen);
-      }
       const incoming = [...events.slice(offset), ...receipts(body)];
       offset = events.length;
       if (!enabled) pending = [];
@@ -77,8 +80,13 @@ export function createCeremonyQueue({ context, period, participants, learnerId, 
       pending.push(...batch);
     },
     next() {
-      while (pending.length && pending[0].expires <= Date.now()) pending.shift();
-      return pending[0] ?? null;
+      const now = Date.now();
+      while (pending.length) {
+        const card = visibleCard(pending[0], now);
+        if (card) return card;
+        pending.shift();
+      }
+      return null;
     },
     finish() { pending.shift(); },
   };

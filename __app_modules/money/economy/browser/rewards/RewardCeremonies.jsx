@@ -25,23 +25,23 @@ function describe({ type, amount, delta, ruleId }) {
   }
 }
 
-function Surface({ resetKey, events, options, surfaceId, presentation = 'toast', paused, muted }) {
+function Surface({ surfaceClaims, events, options, surfaceId, presentation = 'toast', paused, muted }) {
   const queues = useRef(new Map());
   const [card, show] = useState(null);
   const presented = useRef(new WeakSet());
   const enabled = !options.simulation && options.enabled !== false && (options.mode ?? 'live') === 'live';
   useLayoutEffect(() => {
-    if (!queues.current.has(surfaceId)) queues.current.set(surfaceId, createCeremonyQueue(options, surfaceId, resetKey));
+    if (!queues.current.has(surfaceId)) queues.current.set(surfaceId, createCeremonyQueue(options, surfaceId, surfaceClaims));
     const queue = queues.current.get(surfaceId);
     queue.accept(events, options.workoutPaid, enabled);
     show(paused ? null : queue.next());
-  }, [events, options, enabled, paused, surfaceId, resetKey]);
+  }, [events, options, enabled, paused, surfaceId, surfaceClaims]);
 
   useEffect(() => {
     if (!card || paused || !enabled) return;
     const queue = queues.current.get(surfaceId);
-    if (!presented.current.has(card)) {
-      presented.current.add(card);
+    if (!presented.current.has(card.cue)) {
+      presented.current.add(card.cue);
       if (!muted && !describe(card)[2]) playCoinCue({ sound: 'school/_ux/coin.mp3' });
     }
     const timer = setTimeout(() => {
@@ -72,8 +72,8 @@ function Surface({ resetKey, events, options, surfaceId, presentation = 'toast',
 }
 
 export function RewardCeremonies({ options = {}, surfaceId, presentation, paused, muted }) {
-  const { events, resetKey } = useRewardEventFeed(options);
+  const { events, resetKey, surfaceClaims } = useRewardEventFeed(options);
   if (resetKey == null || !surfaceId) return null;
-  return <Surface key={resetKey} resetKey={resetKey} events={events} options={options} surfaceId={surfaceId}
+  return <Surface key={resetKey} surfaceClaims={surfaceClaims} events={events} options={options} surfaceId={surfaceId}
     presentation={presentation} paused={paused} muted={muted} />;
 }
