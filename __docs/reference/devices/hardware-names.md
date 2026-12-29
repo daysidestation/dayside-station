@@ -66,6 +66,7 @@ Admin refuses to save over a damaged file.
 | `GET /api/v1/device/station/hardware` | Slots and topology rows with the name in `label`, `named: true`, and `icon` and `note` when set |
 | `GET /api/v1/admin/household/hardware-names` | Each station's equipment: `name`, `label` without the name, `keyBasis`, kind, place, and whether it is connected. `host` is null for what no station reports |
 | `PUT /api/v1/admin/household/hardware-names` | Takes `{ host, key, name }`, with the `host` as listed, and answers with the same list. An empty name removes it |
+| `GET /api/v1/fleet/hardware` | `name`, for every item in a device's [hardware manifest](registry.md#the-hardware-manifest) |
 | `dscli device equipment ID` | One station's equipment |
 
 The two Admin operations need a signed-in administrator. `connected` is null when the station is not in touch.

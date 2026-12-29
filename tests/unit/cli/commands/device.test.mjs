@@ -190,3 +190,19 @@ it('lists what the app on a screen says can be done, and does one', async () => 
   expect(sent.map(row => row[0]).every(path => path === '/api/v1/fleet/den-tv/commands')).toBe(true);
   expect(sent[1]).toEqual(['/api/v1/fleet/den-tv/commands', 'do', { control: 'cut', confirmed: true }]);
 });
+
+it('lists the hardware each device can see, and says in words why an interface cannot be read', async () => {
+  const devices = [
+    { id: 'den-tv', readAt: null, current: true, interfaces: { usb: { state: 'read', items: [{ key: 'usb:1a2b:0001', name: null }] }, wifi: { state: 'not_readable', reason: 'permission', items: [] } } },
+    { id: 'desk-pc', readAt: null, current: false, interfaces: {} }];
+  const fetch = vi.fn(async () => Response.json({ ok: true, devices }));
+  const { out } = await run('hardware', { fetch });
+  expect(new URL(fetch.mock.calls[0][0]).pathname).toBe('/api/v1/fleet/hardware');
+  expect(out).toMatchObject({ count: 2, devices: [{ id: 'den-tv' }, { id: 'desk-pc' }] });
+  const one = (await run('hardware den-tv', { fetch })).out;
+  expect(one.interfaces.wifi).toEqual({ state: 'not_readable', reason: 'The device has no permission to read it', items: [] });
+  expect(one.interfaces.usb).toEqual(devices[0].interfaces.usb);
+  expect((await run('hardware nobody', { fetch })).err.error).toBe('not_found');
+  const refused = await run('hardware', { fetch: async () => Response.json({ ok: false, error: 'operator_required' }, { status: 401 }) });
+  expect(refused.err).toMatchObject({ error: 'operator_required', message: expect.stringContaining('DSCLI_KEY_FILE') });
+});

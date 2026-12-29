@@ -16,7 +16,7 @@ beforeEach(() => {
   pair = null;
   reports = new DeviceReportService({ scheduler: new NodeApplicationScheduler() });
   deviceCommands = { run: vi.fn(async () => ({ state: 'done', result: 1 })) };
-  manifests = { receive: vi.fn(() => true) };
+  manifests = { receive: vi.fn(() => true), list: vi.fn(() => ({ devices: [] })) };
   const registry = {
     verifyStation: async (credential, householdId) => ({ 'dss1~den': { kind: 'device', id: 'den-tv', householdId }, 'dss1~desk': { kind: 'device', id: 'den-desk', householdId } })[credential] ?? null,
     verify: async ({ credential }) => ({ 'dlsc1~op': { kind: 'service', id: 'device-operator' }, 'dlsc1~hub': { kind: 'service', id: 'playback-hub' } })[credential] ?? null,
@@ -24,7 +24,7 @@ beforeEach(() => {
   app = express();
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; next(); });
   app.use('/api/v1/device/station', stationRouter(registry, createStationOptions({ reports, manifests, pairs: { answer: () => pair }, screens: { deviceOf: id => (id === 'den-desk' ? 'den-tv' : id) } })));
-  app.use('/api/v1/fleet', createFleetRouter({ deviceRegistry: {}, hardwareChecks: {}, deviceCommands,
+  app.use('/api/v1/fleet', createFleetRouter({ deviceRegistry: {}, hardwareChecks: {}, deviceCommands, hardwareManifests: manifests,
     operatorOf: createOperatorCheck({ registry, householdId: 'home', identify: req => (req.get('test-admin') ? { actor: { id: 'a1' } } : null) }) }));
 });
 
@@ -73,6 +73,18 @@ it('takes commands only from an administrator or the operator key', async () => 
   expect(deviceCommands.run.mock.calls.map(([{ by, interrupt }]) => [by, interrupt])).toEqual([['service:device-operator', false], ['account:a1', false]]);
   deviceCommands.run.mockResolvedValue({ state: 'in_use', reason: 'It is playing a film' });
   await tell({ 'test-admin': '1' }).expect(409, { ok: false, state: 'in_use', reason: 'It is playing a film' });
+});
+
+it('lists hardware only for an administrator or the operator key', async () => {
+  const read = (headers = {}) => request(app).get('/api/v1/fleet/hardware').set(headers);
+  for (const headers of [{}, { Authorization: 'Bearer dlsc1~hub' }, { Authorization: 'Bearer dss1~den' }]) {
+    await read(headers).expect(401, { ok: false, error: 'operator_required' });
+  }
+  expect(manifests.list).not.toHaveBeenCalled();
+  for (const headers of [{ Authorization: 'Bearer dlsc1~op' }, { 'test-admin': '1' }]) {
+    await read(headers).expect('Cache-Control', 'private, no-store').expect(200, { ok: true, devices: [] });
+  }
+  expect(manifests.list.mock.calls).toEqual([['home'], ['home']]);
 });
 
 it('reads use from the page log, for a real device id only', async () => {

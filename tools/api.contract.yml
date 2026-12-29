@@ -230,6 +230,18 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.device.hardware
+  label: "Command line: list the hardware each device can see"
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.device.do
   label: "Command line: do one of the things an app on a device offers"
   serviceId: fleet
@@ -1160,6 +1172,19 @@ operations:
     owner: device
     kind: data
     projectionId: cli.device.equipment.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.hardware
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device hardware'
+  variant: ''
+  access: protected
+  action: cli.device.hardware
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.hardware.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
 - operationId: cli.device.do
