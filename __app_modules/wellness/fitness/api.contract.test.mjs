@@ -299,7 +299,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
     await account(app.post(schoolUrl + '/' + operation)).send({ learnerId: 'player' }).expect(200, assessed.body);
     expect(validateApiPayload(schoolResponse(operation).schema, assessed.body, compiled.openApi)).toEqual([]);
   }
-  expect(schoolPublications).toHaveLength(2);
+  expect(schoolPublications).toHaveLength(3);
   const run = { schema: 'skyline-glider-run/v1', run: { id: 'run-1', course_id: 'test-course', status: 'completed',
     duration_s: 1, started_at: '2026-01-01T00:00:00Z', ended_at: '2026-01-01T00:00:01Z' }, rider: { user_id: 'player' }, collectibles: [] };
   const url = prefix + '/skyline-glider/runs';

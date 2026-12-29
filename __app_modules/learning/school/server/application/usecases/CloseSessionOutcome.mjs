@@ -61,9 +61,14 @@ import { sessionPassingPercent } from "../passBar.mjs";
 
 /** How long one close waits for the learner's previous close to finish pricing. */
 const PRICING_WAIT_MS = 5000;
-const NO_RECEIPT_STATES = new Set(['program_dispatched', 'external_activity_assessed']);
-/** Will this settle build a result receipt? (Only then is the week priced.) */
-const buildsReceipt = ({ state, printReceipt }) => printReceipt !== false && !NO_RECEIPT_STATES.has(state.state);
+const NO_RECEIPT_STATES = new Set(['program_dispatched']);
+/**
+ * Will this settle build a result receipt? (Only then is the week priced.) An
+ * activity done on another screen has none, and a later settle of the same
+ * session must not print one either.
+ */
+const buildsReceipt = ({ state, printReceipt }) => printReceipt !== false
+  && !state.externalActivity && !NO_RECEIPT_STATES.has(state.state);
 
 export class CloseSessionOutcome {
   #curriculum; #sessions; #tokens; #assignments; #economy; #economyAction; #economyEnabled;
@@ -79,7 +84,7 @@ export class CloseSessionOutcome {
    * @param {import('../ports/IWorkSessionRepository.mjs').IWorkSessionRepository} deps.sessions
    * @param {import('../ports/ITokenRegistry.mjs').ITokenRegistry} deps.tokens
    * @param {import('../ports/IAssignmentStore.mjs').IAssignmentStore} deps.assignments
-   * @param {{earn: Function}} [deps.economy] - EconomyService
+   * @param {{earn: Function, payment?: Function}} [deps.economy] - EconomyService
    * @param {string} [deps.economyAction] - the earn action configured for school work
    * @param {boolean} [deps.economyEnabled] - household switch; default OFF (spec A5)
    * @param {import('../../../../../../__capabilities/printing/server/receipt.mjs').ReceiptPrinting} [deps.receipts] - puts
@@ -776,7 +781,7 @@ export class CloseSessionOutcome {
 
     let receiptArtifact = null;
     let printing = !printReceipt ? { printed: false, printReason: 'recovery-no-print' } : document ? { printed: false, printReason: 'not_wired' }
-      : { printed: false, printReason: state.state === 'external_activity_assessed' ? 'digital_activity' : 'program' };
+      : { printed: false, printReason: state.externalActivity ? 'digital_activity' : 'program' };
     if (document) {
       // `original`, not the outcome id. `outcomeIdFor` is deterministic —
       // `out:${sessionId}` — so the old leaf restated the session id a second
@@ -969,7 +974,10 @@ export class CloseSessionOutcome {
 
     let earned;
     try {
-      earned = await this.#economy.earn(state.learnerId, {
+      // Paid by an earlier try that stopped before `rewarded` was stored. `earn`
+      // only looks back over today, so ask the whole ledger first.
+      const paid = this.#economy.payment?.(state.learnerId, decision.ref) ?? null;
+      earned = paid ? { txnId: paid.id, earned: paid.delta } : await this.#economy.earn(state.learnerId, {
         action: this.#economyAction,
         source: 'school',
         ref: decision.ref,

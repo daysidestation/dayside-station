@@ -14,7 +14,7 @@ The fitness system enables family workout sessions on a large touchscreen TV. He
 
 ### Household workout episodes
 
-Session history derives household workout episodes from the immutable raw session files. Adjacent same-day records join when the gap is at most 15 minutes; roster and media changes remain activity markers inside the episode. An explicitly finalized session is a hard boundary on both sides, and imported non-cycling Strava activities remain standalone.
+Session history derives household workout episodes from the immutable raw session files. Adjacent same-day records join when the gap is at most 15 minutes; roster and media changes remain activity markers inside the episode. An explicitly finalized session is a hard boundary on both sides, and imported non-cycling activities remain standalone. The grouping reads two plain facts from each list row, `sport` and `activityLinkId`. The store fills them (`activityFacts.mjs`) from the `strava` block or the `activity` block of the record, so the provider and the field name do not change a boundary. A provider link on a participant alone does not give the session a sport.
 
 Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant's measured sensor time (`measuredDurationMs`). Raw segment durations are still retained for timeline stitching and audit evidence. After an explicit End, packets from the devices active at that moment are held before ingestion until that device has been absent for the configured removal timeout (30 minutes by default), with the hold persisted across reloads and expired at the next local day boundary.
 
@@ -612,10 +612,10 @@ participants:
 timeline:
   interval_seconds: 5
   tick_count: 507
-  series:                          # Delta-encoded by TimelineService
-    "user_2:hr": [120, 1, -2, 3, ...] # First value absolute, rest are deltas
-    "user_2:zone": ["a", "", "", "w", ...] # Run-length: empty = same as previous
-    "user_2:coins": [0, 1, 1, 3, ...]
+  series:                          # JSON text, run-length encoded: a value, or [value, count]
+    "user_2:hr": "[120,[121,2],119]"
+    "user_2:zone": "[[\"a\",3],\"w\"]"
+    "user_2:rings": "[0,[1,2],3]"  # "coins" in files from before 2026-08-26
   events:
     - { type: "zone_change", tick: 42, data: { user: "user_2", from: "cool", to: "active" } }
 treasureBox:
@@ -670,6 +670,11 @@ them, so they are protected in three places:
 
 No save removes a strength run.
 
+`participants` on a run is who that workout belongs to. It is the session's roster at the
+moment the run was logged, so somebody who joins the session later is not in it. School
+credit reads it: see
+[Whose strength work counts](./school-course-contract.md#whose-strength-work-counts).
+
 #### Session merge
 
 `POST /api/v1/fitness/sessions/merge` with `{ sourceSessionId, targetSessionId }` folds the
@@ -720,6 +725,30 @@ finalization. If the source's media folder cannot be removed (something the merg
 not know is in it), the source record is kept, `fitness.sessions.merge.source_not_retired`
 is logged with what is left, the journal stays at `retire`, and the response carries
 `sourceRetired: false`. Posting the merge again retries the cleanup.
+
+A merge joins two records for good. Grouping (the first section of this page) joins
+sessions only on the screen: it reads the list rows, writes nothing, and the raw files stay
+as they are. Two sessions can be shown as one block and still be refused by the merge.
+
+#### What is and is not guaranteed
+
+| Guaranteed | How |
+|---|---|
+| One session has one ID, however a caller spells it | 14 digits, reduced on every save, end, delete, merge and School submission |
+| End is final | A later save cannot clear `finalized`, so an autosave already on its way does not make the session resumable. It can still replace the end time and the rest of what the kiosk owns |
+| Strength runs, the frame manifest and extension fields survive an autosave | They are taken from the stored record inside the write queue |
+| A merge keeps the runs and frames of both sides, or stops with the source whole | The journal and the check before the source is removed |
+
+| Not guaranteed | |
+|---|---|
+| Order between two server processes | The write queues are in memory |
+| Delivery of `fitness.session.ended` | A bus failure is a warning on the save. Economy also reconciles by itself |
+| Frames after the recap | The recap moves them to the trash. See [session time-lapse](./session-timelapse.md) |
+| An autosave flushed to disk | The file is replaced whole, so it is never half written, but only the merge and the School verdict wait for the flush |
+
+A series that cannot be read is unknown, not empty. `fitness session heal` sets its rider
+aside: they are not folded into anybody, nobody is folded into them, and the stored text and
+summary are written back as they were. The plan and the sweep name them.
 
 #### Session span, units and extension fields
 

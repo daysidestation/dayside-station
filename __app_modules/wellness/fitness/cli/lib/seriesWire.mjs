@@ -18,6 +18,7 @@
  */
 
 import { decodeSeries, encodeSeries } from "../../server/domain/services/TimelineService.mjs";
+import { activityLinkOf } from "../../server/adapters/persistence/activityFacts.mjs";
 
 /**
  * Stored series → decoded value arrays.
@@ -42,6 +43,64 @@ export function decodeStoredSeries(stored = {}) {
     }
   }
   return decodeSeries(parsed);
+}
+
+const NUMERIC_KEY_RE = /:(hr|rings|coins|beats)$/;
+const isEquipmentKey = (key) => /^(device|vib|bike|global):/.test(key);
+
+/** Stored RLE entries, or null when they cannot be read as this series. */
+function readEntries(key, value) {
+  let entries = value ?? [];
+  if (typeof value === 'string') {
+    try { entries = JSON.parse(value); } catch { return null; }
+  }
+  if (!Array.isArray(entries)) return null;
+  const isValue = (v) => v == null || (NUMERIC_KEY_RE.test(key) ? typeof v === 'number' : typeof v !== 'object');
+  const readable = entries.every((entry) => (Array.isArray(entry)
+    ? entry.length === 2 && isValue(entry[0]) && Number.isInteger(entry[1]) && entry[1] >= 0
+    : isValue(entry)));
+  return readable ? entries : null;
+}
+
+/**
+ * A stored session as the identity planner takes it: series decoded, unreadable
+ * series named instead of dropped, and who is linked to a provider activity as a
+ * plain fact.
+ *
+ * @param {Object} stored - the session as read from YAML
+ * @returns {{ session: Object, series: Object, unreadableSeries: Object }}
+ *   `session` is the planner's input, `series` the decoded values (all-null ones
+ *   left out, as everywhere), `unreadableSeries` the raw stored values by key, to
+ *   be written back untouched
+ */
+export function readStoredSession(stored) {
+  const readable = {};
+  const unreadableSeries = {};
+  for (const [key, value] of Object.entries(stored?.timeline?.series || {})) {
+    const entries = readEntries(key, value);
+    if (entries) readable[key] = entries;
+    else unreadableSeries[key] = value;
+  }
+  const series = decodeSeries(readable);
+  const empty = Object.fromEntries(Object.keys(readable).map((key) => [key, []]));
+  const unreadableByOccupant = {};
+  for (const key of Object.keys(unreadableSeries)) {
+    if (isEquipmentKey(key)) continue;
+    (unreadableByOccupant[key.slice(0, key.lastIndexOf(':'))] ??= []).push(key);
+  }
+  return {
+    series,
+    unreadableSeries,
+    session: {
+      entities: stored?.entities,
+      participants: stored?.participants,
+      known_user_aliases: stored?.known_user_aliases,
+      activityLinkedIds: Object.entries(stored?.participants || {})
+        .filter(([, entry]) => activityLinkOf(entry) != null).map(([id]) => id),
+      unreadableByOccupant,
+      timeline: { interval_seconds: stored?.timeline?.interval_seconds, series: { ...empty, ...series } },
+    },
+  };
 }
 
 /**

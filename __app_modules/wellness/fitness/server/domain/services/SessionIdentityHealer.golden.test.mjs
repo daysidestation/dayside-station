@@ -19,15 +19,17 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { describe, it, expect } from 'vitest';
-import { planHeal } from "./SessionIdentityHealer.mjs";
+import { planHeal as plan } from "./SessionIdentityHealer.mjs";
+import { readStoredSession } from "../../../cli/lib/seriesWire.mjs";
+
+// Planned as `fitness session heal` plans it: the codec reads the stored form first.
+const planHeal = (stored) => plan(readStoredSession(stored).session);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixturePath = path.join(__dirname, '__fixtures__', 'session-20010101100000.yml');
 
 function loadFixture() {
   const fixture = yaml.load(readFileSync(fixturePath, 'utf8'));
-  fixture.timeline.series = Object.fromEntries(Object.entries(fixture.timeline.series)
-    .map(([key, value]) => [key, typeof value === 'string' ? JSON.parse(value) : value]));
   return fixture;
 }
 

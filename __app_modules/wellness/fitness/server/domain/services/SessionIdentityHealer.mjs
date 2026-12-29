@@ -1,6 +1,6 @@
 /**
- * SessionIdentityHealer — pure heal-planner over the ON-DISK saved-session
- * representation.
+ * SessionIdentityHealer — pure heal-planner over a saved session, its series
+ * already decoded by the caller's codec.
  *
  * Mirrors the effort-based rules of the frontend's
  * `frontend/src/hooks/fitness/sessionBackfill.js` (`runSessionBackfill`'s
@@ -11,8 +11,8 @@
  *     (not `user:<id>:heart_rate` etc.). Equipment/global keys are prefixed
  *     `device:`, `vib:`, `bike:`, `global:` and must be excluded from
  *     occupant discovery.
- *   - Series values are RLE-encoded JSON strings (or already-decoded plain
- *     arrays) — decoded via `TimelineService.decodeSeries`.
+ *   - Series values are plain decoded arrays. The caller reads the stored form
+ *     and names the series it could not read in `unreadableByOccupant`.
  *   - `<id>:zone` values are single letters `c`/`a`/`w`/`h` on disk (the
  *     in-memory representation uses full words `cool`/`active`/`warm`/`hot`;
  *     both forms are accepted here for robustness).
@@ -25,8 +25,6 @@
 
 import { readRingSeries } from "./ringSeries.mjs";
 import { repairCumulativeSplits } from "./CumulativeSplitRepair.mjs";
-
-import { decodeSeries } from "./TimelineService.mjs";
 
 const ACTIVE_ZONE_VALUES = new Set(['active', 'warm', 'hot', 'a', 'w', 'h']);
 
@@ -158,11 +156,11 @@ function buildSegmentsPerDevice(entities) {
  * zero devices → occupant is unattributable and skipped.
  *
  * @param {Map<string, Array<Object>>} perDevice
- * @param {Object} rawSeries - pre-decode timeline.series (for occupant discovery)
- * @param {Object} decoded - decodeSeries(rawSeries) (for effort computation)
+ * @param {Object} decoded - series key -> values; an all-null series is an empty
+ *   array, so its occupant is still found
  * @param {number} intervalSeconds
  */
-function attachSeriesOnlyOccupants(perDevice, rawSeries, decoded, intervalSeconds) {
+function attachSeriesOnlyOccupants(perDevice, decoded, intervalSeconds) {
   const entityOccupants = new Set();
   for (const segs of perDevice.values()) {
     for (const seg of segs) entityOccupants.add(seg.occupantId);
@@ -173,7 +171,7 @@ function attachSeriesOnlyOccupants(perDevice, rawSeries, decoded, intervalSecond
     for (const seg of segs) for (const id of seg.relabeledFrom || []) relabeledAway.add(id);
   }
 
-  const seriesOccupantIds = discoverOccupantIds(rawSeries);
+  const seriesOccupantIds = discoverOccupantIds(decoded);
   const deviceIds = [...perDevice.keys()];
 
   for (const occ of seriesOccupantIds) {
@@ -214,19 +212,21 @@ function attachSeriesOnlyOccupants(perDevice, rawSeries, decoded, intervalSecond
  *
  * @param {Map<string, Array<Object>>} perDevice
  * @param {Object} cfg
+ * @param {Set<string>} quarantined - occupants whose effort cannot be read
  * @returns {Array<{from:string, to:string, reason:string}>}
  */
-function absorbInsignificantSegments(perDevice, cfg) {
+function absorbInsignificantSegments(perDevice, cfg, quarantined) {
   const transfers = [];
 
   for (const segments of perDevice.values()) {
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
-      if (seg.absorbed || seg.honored) continue;
+      if (seg.absorbed || seg.honored || quarantined.has(seg.occupantId)) continue;
       if (!isInsignificant(seg.effort, cfg)) continue;
 
       const next = segments.slice(i + 1).find((s) => s.occupantId !== seg.occupantId);
       if (next) {
+        if (quarantined.has(next.occupantId)) continue; // nothing is folded into what cannot be read
         transfers.push({ from: seg.occupantId, to: next.occupantId, reason: 'insignificant-forward' });
         seg.absorbed = true;
         seg.absorbedInto = next.occupantId;
@@ -235,7 +235,7 @@ function absorbInsignificantSegments(perDevice, cfg) {
 
       const prior = segments.slice(0, i).reverse()
         .find((s) => !s.absorbed && s.occupantId !== seg.occupantId);
-      if (prior) {
+      if (prior && !quarantined.has(prior.occupantId)) {
         transfers.push({ from: seg.occupantId, to: prior.occupantId, reason: 'insignificant-backward' });
         seg.absorbed = true;
         seg.absorbedInto = prior.occupantId;
@@ -255,7 +255,7 @@ function absorbInsignificantSegments(perDevice, cfg) {
  * @param {Object} knownUserAliases - map of rawId -> canonicalId
  * @returns {Array<{from:string, to:string, reason:string}>}
  */
-function mergeKnownUserDevices(perDevice, knownUserAliases) {
+function mergeKnownUserDevices(perDevice, knownUserAliases, quarantined) {
   const canonical = (id) => knownUserAliases[id] || id;
   const rawByCanonical = new Map();
 
@@ -272,7 +272,7 @@ function mergeKnownUserDevices(perDevice, knownUserAliases) {
   const merges = [];
   for (const [c, rawIds] of rawByCanonical.entries()) {
     for (const raw of rawIds) {
-      if (raw === c) continue;
+      if (raw === c || quarantined.has(raw) || quarantined.has(c)) continue;
       merges.push({ from: raw, to: c, reason: 'known-user-device-swap' });
     }
   }
@@ -283,8 +283,9 @@ function mergeKnownUserDevices(perDevice, knownUserAliases) {
  * Plan the identity-reconciliation heal for an on-disk saved fitness
  * session. Pure function — returns a plan, applies nothing.
  *
- * @param {Object} sessionYamlObj - decoded session YAML object
- *   ({ entities, timeline: { interval_seconds, series } })
+ * @param {Object} sessionYamlObj - the session as its codec read it
+ *   ({ entities, participants, activityLinkedIds, unreadableByOccupant,
+ *   timeline: { interval_seconds, series } }, series decoded to arrays)
  * @param {Object} [cfg] - overrides for DEFAULT_CFG, plus optional
  *   `known_user_aliases` / `knownUserAliases` map (rawId -> canonicalId).
  *   Falls back to `sessionYamlObj.known_user_aliases` if not supplied.
@@ -294,6 +295,7 @@ function mergeKnownUserDevices(perDevice, knownUserAliases) {
  *   merges: Array<{from:string, to:string, reason:string}>,
  *   splitRepairs: Array<{metric:string, from:string, to:string, tick:number, amount:number}>,
  *   unpairedDrops: Array<{key:string, tick:number, drop:number}>,
+ *   quarantined: Array<{occupantId:string, series:string[]}>,
  *   needsHeal: boolean
  * }}
  */
@@ -306,18 +308,11 @@ export function planHeal(sessionYamlObj, cfg = {}) {
 
   const timeline = sessionYamlObj?.timeline || {};
   const intervalSeconds = Number.isFinite(timeline.interval_seconds) ? timeline.interval_seconds : 5;
-  const rawSeries = timeline.series || {};
-  // On disk each series is a JSON string of RLE entries; decodeSeries only
-  // expands arrays. Parse first, or every rider reads as effortless.
-  const parsed = {};
-  for (const [key, value] of Object.entries(rawSeries)) {
-    if (typeof value !== 'string') { parsed[key] = value; continue; }
-    try {
-      const entries = JSON.parse(value);
-      if (Array.isArray(entries)) parsed[key] = entries;
-    } catch { /* unparseable series — skip it */ }
-  }
-  const decoded = decodeSeries(parsed);
+  const decoded = timeline.series || {};
+  // Unreadable effort is unknown, not zero: such an occupant is never folded,
+  // merged or removed, and nobody is folded into them.
+  const unreadable = sessionYamlObj?.unreadableByOccupant || {};
+  const quarantined = new Set(Object.keys(unreadable));
 
   const perDevice = buildSegmentsPerDevice(sessionYamlObj?.entities);
 
@@ -327,9 +322,9 @@ export function planHeal(sessionYamlObj, cfg = {}) {
     }
   }
 
-  attachSeriesOnlyOccupants(perDevice, rawSeries, decoded, intervalSeconds);
+  attachSeriesOnlyOccupants(perDevice, decoded, intervalSeconds);
 
-  const transfers = absorbInsignificantSegments(perDevice, mergedCfg);
+  const transfers = absorbInsignificantSegments(perDevice, mergedCfg, quarantined);
 
   const allOccupants = new Set();
   const kept = new Set();
@@ -340,7 +335,7 @@ export function planHeal(sessionYamlObj, cfg = {}) {
     }
   }
 
-  const merges = mergeKnownUserDevices(perDevice, knownUserAliases);
+  const merges = mergeKnownUserDevices(perDevice, knownUserAliases, quarantined);
   for (const m of merges) kept.delete(m.from);
 
   const removed = new Set([...allOccupants].filter((id) => !kept.has(id)));
@@ -351,11 +346,11 @@ export function planHeal(sessionYamlObj, cfg = {}) {
   // something to remove — otherwise every relabelled session would report
   // needsHeal forever and a heal would never be idempotent.
   const listedIds = new Set(Object.keys(sessionYamlObj?.participants || {}));
-  const seriesIds = new Set(Object.keys(rawSeries).map((k) => k.split(':')[0]));
+  const seriesIds = new Set(Object.keys(decoded).map((k) => k.split(':')[0]));
   for (const segments of perDevice.values()) {
     for (const seg of segments) {
       for (const id of seg.relabeledFrom || []) {
-        if (!kept.has(id) && (listedIds.has(id) || seriesIds.has(id))) removed.add(id);
+        if (!kept.has(id) && !quarantined.has(id) && (listedIds.has(id) || seriesIds.has(id))) removed.add(id);
       }
     }
   }
@@ -363,14 +358,15 @@ export function planHeal(sessionYamlObj, cfg = {}) {
   // A listed participant with no stint and no significant effort is an empty
   // entry (e.g. a strap owner whose strap was lent out seconds after the
   // session began) — but only next to someone who actually rode. A session
-  // with no rider data (a Strava import) keeps its participants, and a
-  // Strava-linked participant is never dropped.
+  // with no rider data (an imported activity) keeps its participants, and a
+  // participant linked to a provider activity is never dropped.
   const listed = sessionYamlObj?.participants || {};
+  const linked = new Set(sessionYamlObj?.activityLinkedIds || []);
   const someoneRode = Object.keys(listed).some((id) =>
     !isInsignificant(occupantEffort(decoded, id, intervalSeconds), mergedCfg));
   if (someoneRode) {
-    for (const [id, entry] of Object.entries(listed)) {
-      if (allOccupants.has(id) || kept.has(id) || entry?.strava) continue;
+    for (const id of Object.keys(listed)) {
+      if (allOccupants.has(id) || kept.has(id) || linked.has(id) || quarantined.has(id)) continue;
       if (isInsignificant(occupantEffort(decoded, id, intervalSeconds), mergedCfg)) removed.add(id);
     }
   }
@@ -389,6 +385,7 @@ export function planHeal(sessionYamlObj, cfg = {}) {
     merges,
     splitRepairs,
     unpairedDrops,
+    quarantined: [...quarantined].sort().map((occupantId) => ({ occupantId, series: [...unreadable[occupantId]].sort() })),
     needsHeal: removed.size > 0 || merges.length > 0 || splitRepairs.length > 0
   };
 }

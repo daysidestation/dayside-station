@@ -135,6 +135,16 @@ finished whenever the same merge is posted again. The merge copies the source's 
 into the target's folder and checks them there before it removes the source's. See
 [Session merge](./fitness-system-architecture.md#session-merge).
 
+Finalized is a stored fact, not a guess from the end time: `POST …/sessions/:id/end` sets
+it, and no later save clears it. A session shown in history as part of a longer block is
+still recapped alone, because that grouping is for display and merges nothing.
+
+Until a session is rendered, its frames are kept by every save, and a merge copies and
+checks them before it removes the source's. After a successful render they are in the
+household's `_trash` for the retention period, and then gone. The recap's own `startMs` is
+the instant of its first frame in epoch milliseconds, not the start of the session
+(`session.start`, `startTime`).
+
 ### Render statuses & idempotency
 
 The recap status on the session moves through a small state machine:

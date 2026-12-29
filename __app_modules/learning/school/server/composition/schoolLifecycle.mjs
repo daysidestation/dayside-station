@@ -1493,7 +1493,7 @@ export async function createSchoolLifecycle({
     if (fitnessSchoolCourseService) {
       fitnessSchoolAssessmentBridge = new FitnessSchoolAssessmentBridge({
         realtime: schoolRealtime, sessions: stores.sessions, curriculum, closeSessionOutcome,
-        evidenceRepository: learningEvidenceRepository, clock, logger,
+        evidenceRepository: learningEvidenceRepository, attempts: fitnessSchoolCourseService, clock, logger,
       });
       fitnessSchoolAssessmentBridge.start();
     }

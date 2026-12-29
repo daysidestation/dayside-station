@@ -295,6 +295,9 @@ export class SessionService {
       // that posts this save. Keep the stored ones.
       if (existing?.snapshots) session.replaceSnapshots(existing.snapshots);
       session.absorbStrengthRuns(existing?.strength);
+      // End is final. An autosave that was already on its way when the session
+      // was ended must not make it resumable and unsettled again.
+      if (existing?.finalized === true) session.finalized = true;
       return session;
     }, { create: true });
   }

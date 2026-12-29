@@ -6,6 +6,7 @@
  * Screenshots at: {mediaRoot}/fitness/households/{id}/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/
  * The shared folder of older versions is read when its owner is clear: see LegacySessionMedia.
  */
+import { sportOf } from './activityFacts.mjs';
 import { discarded, reconcileMemoEvents } from '../../domain/services/reconcileMemoEvents.mjs';
 import path from 'path';
 import moment from 'moment-timezone';
@@ -64,7 +65,7 @@ const MERGE_JOURNAL_DIR_NAME = '_merge';
 // v7: each participant carries isGuest (the show screen's per-rider episode badge).
 // v8: junk sessions (shared/junkSession.mjs) are left out of the list.
 // v9: media.items lists every video played (episode history credits each).
-const INDEX_VERSION = 11; // Include pending review state in history.
+const INDEX_VERSION = 12; // Rows carry the sport and the activity link as plain facts.
 
 /**
  * Derive session date from sessionId
@@ -792,6 +793,9 @@ export class YamlSessionDatastore extends ISessionDatastore {
         maxSufferScore,
         totalSufferScore,
         stravaActivityId,
+        // What grouping reads: the facts, whichever provider field held them.
+        sport: sportOf(data),
+        activityLinkId: stravaActivityId,
         strava,
         voiceMemos,
         stravaNotes,

@@ -9,18 +9,16 @@ const measuredMinutes = (participant = {}) => {
   );
 };
 
-// Sport strings Strava reports for cycling (the only sport cycle-game races belong to).
+// Sport names for cycling (the only sport cycle-game races belong to).
 const CYCLING_SPORT = /ride|cycl|bike|velomobile|handcycle/i;
 /**
- * A Strava-imported workout of a NON-cycling sport (a run, walk, swim, hike…). Such a
+ * An imported workout of a NON-cycling sport (a run, walk, swim, hike…). Such a
  * session is a complete activity in its own right — it must never merge into a continuous
  * cycle-game block, or it gets relabeled "N races" once races are matched by time overlap.
- * Treated like a video session: it stands alone.
+ * Treated like a video session: it stands alone. `sport` is the summary's own fact;
+ * which provider field it was stored under is the adapter's business.
  */
-export const isForeignSport = (s) => {
-  const sport = s?.strava?.sportType || s?.strava?.type;
-  return !!sport && !CYCLING_SPORT.test(sport);
-};
+export const isForeignSport = (s) => !!s?.sport && !CYCLING_SPORT.test(s.sport);
 
 export function groupSessions(sessions, { maxGapMs = GROUP_MAX_GAP_MS } = {}) {
   const sorted = [...(sessions || [])].sort((a, b) => a.startTime - b.startTime);
@@ -63,7 +61,7 @@ export function groupSessions(sessions, { maxGapMs = GROUP_MAX_GAP_MS } = {}) {
       sessionId: s.sessionId, start: startMs, end: endMs, durationMs: s.durationMs || 0,
       participants: s.participants || {}, rings: s.totalRings || 0,
       gapBeforeMs: cur.segments.length === 0 ? 0 : Math.max(0, startMs - cur._prevEnd),
-      media: s.media || null, stravaActivityId: s.stravaActivityId ?? null,
+      media: s.media || null, stravaActivityId: s.activityLinkId ?? null,
     });
     cur._prevEnd = endMs;
     cur._rings += s.totalRings || 0;
@@ -146,7 +144,7 @@ function finalize(g) {
     maxSufferScore,
     totalSufferScore,
     // strava/notes are per-session — keep them only for singletons (a merged block has no single source)
-    stravaActivityId: single ? (sessions[0]?.stravaActivityId ?? null) : null,
+    stravaActivityId: single ? (sessions[0]?.activityLinkId ?? null) : null,
     strava: single ? (sessions[0]?.strava ?? null) : null,
     stravaNotes: single ? (sessions[0]?.stravaNotes ?? null) : null,
     activities: [], // filled later by SessionGroupingService

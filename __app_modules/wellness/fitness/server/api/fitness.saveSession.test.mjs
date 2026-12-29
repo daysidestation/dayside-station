@@ -118,6 +118,15 @@ describe('what a save publishes (SD08.1)', () => {
       .toEqual([[HH, ['test-rider']], [HH, ['test-rider', 'rider-b']]]);
   });
 
+  it('an autosave that lands after End does not reopen the session', async () => {
+    const t = setUp();
+    await t.save(payload());
+    await request(t.app).post(`/sessions/${ID}/end`).send({ endTime: Date.parse('2026-10-09T17:25:00Z') }).expect(200);
+    const late = await t.save(payload({ finalized: false }));
+    expect(late.body.sessionData.finalized).toBe(true);
+    expect(t.h.onDisk(ID).finalized).toBe(true);
+  });
+
   it('a nested-only retry finds what the first save stored', async () => {
     const t = setUp();
     await t.save(payload());
