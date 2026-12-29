@@ -5,6 +5,18 @@ import path from 'node:path';
 import { createWorkRuntime, resolveWorkHarvestScope } from './runtime.mjs';
 import { workProviderClass } from './composition.mjs';
 import { AS_OF, todoTask } from '../../../../tests/_lib/work/observations.mjs';
+
+vi.mock('./adapters/WorkWriteAuthority.mjs', async original => {
+  const real = await original();
+  const { writerHost: { spawn, ...host } } = await import('../../../../tests/_lib/work/writerHost.mjs');
+  return {
+    ...real,
+    matchesWriter: (writer, here) => real.matchesWriter(writer, { ...here, ...host }),
+    WorkWriteAuthority: class extends real.WorkWriteAuthority {
+      constructor(options) { super({ ...options, ...host, ...(spawn && { spawn }) }); }
+    }
+  };
+});
 const configuration = () => ({
   work: {
     enabled: true,
