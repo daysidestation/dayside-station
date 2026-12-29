@@ -102,7 +102,8 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     const d = earnRulesPort ? await earnRulesPort.describe() : null;
     return Object.fromEntries((d?.ruleset?.rules ?? []).filter((r) => r?.id && r.label).map((r) => [r.id, r.label]));
   };
-  const bank = new BankReadModel({ ledger, market, money, savings, intents, people, calendar, ruleLabels, chores, weekTerms: () => ports.weekTerms?.forWeek() });
+  const bank = new BankReadModel({ ledger, market, money, savings, intents, people, calendar, ruleLabels, chores,
+    weekTerms: week => ports.weekTerms?.forWeek(week), closeMs: week => ports.weekTerms?.closeMs?.(week) });
   const jobs = new MarketJobs({ ledger, market, money, savings, intents,
     weekTerms: { forWeek: week => ports.weekTerms?.forWeek(week), closeMs: week => ports.weekTerms?.closeMs(week) },
     scheduler: new NodeApplicationScheduler(), calendar, bank, isParent: (p) => people.isParent(p), logger: log, events });

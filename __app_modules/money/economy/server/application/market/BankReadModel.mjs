@@ -7,6 +7,12 @@
 import { walletId, parseAccountId } from '../../domain/market/journal.mjs';
 import { displayWhole } from '../../domain/market/amounts.mjs';
 
+function civilDatePlus(date, days) {
+  const day = new Date(date);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
 const TYPE_WORDS = {
   payout: 'Earned', prize: 'Prize', conversion: 'Week close', 'gem-settlement': 'Gems turned in',
   purchase: 'Bought', refund: 'Refund', transfer: 'Gift', 'transfer-release': 'Gift', contribution: 'Put into a pool',
@@ -106,16 +112,16 @@ export function weeklyStatement(txns, person, currencies, sinceMs, untilMs = Inf
 export class BankReadModel {
   #ledger; #market; #money; #savings; #intents; #people;
 
-  #calendar; #weekTerms; #ruleLabels; #chores;
+  #calendar; #weekTerms; #closeMs; #ruleLabels; #chores;
 
   /**
    * @param {object} deps
    * @param {(() => Promise<object>|object)|null} [deps.ruleLabels] earn rule id → label, for history wording.
    *   Optional: without it a payout reads as its rule id in words.
    */
-  constructor({ ledger, market, money, savings, intents, people, calendar = null, ruleLabels = null, chores = null, weekTerms = null }) {
+  constructor({ ledger, market, money, savings, intents, people, calendar = null, ruleLabels = null, chores = null, weekTerms = null, closeMs = null }) {
     this.#ledger = ledger; this.#market = market; this.#money = money; this.#savings = savings; this.#intents = intents; this.#people = people; this.#calendar = calendar;
-    this.#weekTerms = weekTerms; this.#ruleLabels = ruleLabels; this.#chores = chores;
+    this.#closeMs = closeMs; this.#weekTerms = weekTerms; this.#ruleLabels = ruleLabels; this.#chores = chores;
   }
 
   async #labels() {
@@ -150,12 +156,29 @@ export class BankReadModel {
       .filter((t) => t.lines.some((l) => l.account.startsWith(`acct:${person}:wallet:`)))
       .slice(-historyLimit).reverse()
       .map((t) => historySentence(t, person, cfg.currencies, names, cfg.offers, ruleLabels)).filter(Boolean);
-    if (this.#calendar?.at && this.#calendar.weekCloseMs) {
+    const terms = await this.#weekTerms?.();
+    if (this.#calendar?.at) {
+      const { weekday = 0, hour = 23 } = cfg.week?.closes || {};
+      const approvals = new Map(terms ? [[terms.week, true]] : []);
+      const cutoffs = new Map();
       for (const row of history) {
-        row.weekEnding = this.#calendar.at(this.#calendar.weekCloseMs(Date.parse(row.at))).date;
+        const at = Date.parse(row.at);
+        const local = this.#calendar.at(at);
+        // Advance the household date, never the instant across a clock change.
+        const days = (weekday - local.weekday + 7) % 7;
+        row.weekEnding = civilDatePlus(local.date, days || (local.minutes >= hour * 60 ? 7 : 0));
+        if (!this.#closeMs || (weekday === 0 && local.weekday !== 0)) continue;
+        const sunday = (7 - local.weekday) % 7;
+        const monday = civilDatePlus(local.date, sunday - 6);
+        if (!cutoffs.has(monday)) cutoffs.set(monday, this.#closeMs(monday));
+        const cutoff = cutoffs.get(monday);
+        if (cutoff == null) continue;
+        const approvedEnd = civilDatePlus(local.date, sunday + (at >= cutoff ? 7 : 0));
+        if (approvedEnd === row.weekEnding) continue;
+        if (!approvals.has(monday)) approvals.set(monday, !!(await this.#weekTerms?.(monday)));
+        if (approvals.get(monday)) row.weekEnding = approvedEnd;
       }
     }
-    const terms = await this.#weekTerms?.();
     const chores = this.#chores?.forPerson(person) ?? null;
     return {
       person,
