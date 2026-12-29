@@ -72,6 +72,11 @@ export function createAppHost() {
       let rootResult;
       const stack = createStack(() => exit(rootResult));
       const frames = [root];
+      function reportRoot(outcome) {
+        const report = root.report;
+        root.report = undefined;
+        report?.(outcome);
+      }
       let pending;
       let disposed = false;
       let serial = 0;
@@ -85,6 +90,16 @@ export function createAppHost() {
       function start(request, replace = false) {
         const caller = active();
         if (pending && replace) return Promise.resolve('busy');
+        // A rejected root never acquired a slot. Replace the policy probe
+        // itself, allowing the next request to create a fresh root.
+        if (replace && !root.scope && !root.starting && !disposed) {
+          reportRoot('unavailable');
+          return new Promise(report => {
+            root = {request, key: ++serial, report};
+            frames[0] = root;
+            update();
+          });
+        }
         if (!caller || pending || disposed || closing) return Promise.resolve('pending');
         if (!request || typeof request.id !== 'string' || !isAppParams(request.params)) return Promise.resolve('invalid');
         return new Promise(resolve => {
@@ -126,7 +141,7 @@ export function createAppHost() {
         }
         if (frame.decision === 'pending' || (frame !== root && pending !== frame)) return;
         if (frame === root && frame.decision !== 'ready') {
-          root.report?.(frame.decision);
+          reportRoot(frame.decision);
           return;
         }
         frame.starting = true;
@@ -154,7 +169,7 @@ export function createAppHost() {
         }
         if (disposed) return;
         frame.starting = false;
-        if (frame === root) root.report?.(outcome);
+        if (frame === root) reportRoot(outcome);
         if (pending === frame) {
           pending = undefined;
           frame.resolve(outcome);
@@ -163,7 +178,7 @@ export function createAppHost() {
       }
       let closing;
       session = {
-        start, admit,
+        start, admit, token:root.token,
         leave() {
           if (pending || frames.length > 1) return Promise.resolve('blocked');
           return session.close();
@@ -176,7 +191,11 @@ export function createAppHost() {
             return closing;
           }
           if (pending) return Promise.resolve('blocked');
-          if (!root.scope && !root.starting) { exit(); return Promise.resolve('closed'); }
+          if (!root.scope && !root.starting) {
+            reportRoot('unavailable');
+            exit();
+            return Promise.resolve('closed');
+          }
           return Promise.resolve('blocked');
         },
       };
@@ -187,6 +206,10 @@ export function createAppHost() {
         pending?.resolve('unavailable');
         stack.dispose();
         session = undefined;
+        // A Strict Mode replay reattaches the same request synchronously.
+        queueMicrotask(() => {
+          if (!root.token || session?.token !== root.token) reportRoot('unavailable');
+        });
       };
     },
     admit: frame => session?.admit(frame),
@@ -259,7 +282,7 @@ function AppSession({open, mode, clear, appHost, onDecision, participantLaunch, 
   const exit = useRef(clear);
   exit.current = clear;
   useLayoutEffect(() => {
-    const root = {key:0, request:requestFor(initial.open,mode), report: initial.onDecision};
+    const root = {key:0, request:requestFor(initial.open,mode), report: initial.onDecision, token:initial};
     getChildLogger({app:'app-container'}).info('app-container-open', {app:root.request.id, param:root.request.param});
     return host.attach(root, setFrames, result => exit.current?.(result));
   }, [host, mode, initial]);

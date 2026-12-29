@@ -159,7 +159,9 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     return appHost.leave().then(outcome => {
       if (outcome === 'closed' && (!fullscreenRef.current || fullscreenRef.current === current)) {
         show(Component, props, options);
+        return 'ready';
       }
+      return outcome === 'closed' ? 'stale' : outcome;
     });
   }, [appHost, show]);
   const openApp = useCallback((open, mode) => {
@@ -287,20 +289,18 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
 
   const handleMediaPlay = useCallback((payload) => {
     if (isMediaDuplicate(payload.contentId)) return;
-    dismissOverlay();
     showOverlay(Player, {
       play: { contentId: payload.contentId, ...payload },
       clear: () => dismissOverlay(),
-    }, { chrome: 'media', suspendsNavStack: true });
+    }, { priority:'high', chrome: 'media', suspendsNavStack: true });
   }, [showOverlay, dismissOverlay, isMediaDuplicate]);
 
   const handleMediaQueue = useCallback((payload) => {
     if (isMediaDuplicate(payload.contentId)) return;
-    dismissOverlay();
     showOverlay(Player, {
       queue: { contentId: payload.contentId, ...payload },
       clear: () => dismissOverlay(),
-    }, { chrome: 'media', suspendsNavStack: true });
+    }, { priority:'high', chrome: 'media', suspendsNavStack: true });
   }, [showOverlay, dismissOverlay, isMediaDuplicate]);
 
   // Register an idle playback owner when none is mounted. It holds a queue
@@ -314,8 +314,8 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     if (!sessionSource) return true;
     if (hasOwner()) return true;
     getActionBus().emit('screen:screensaver-dismiss', { reason });
-    dismissOverlay();
-    showOverlay(Player, { play: [], clear: () => dismissOverlay() }, { chrome: 'media', suspendsNavStack: true });
+    const transition = showOverlay(Player, { play: [], clear: () => dismissOverlay() }, { priority:'high', chrome: 'media', suspendsNavStack: true });
+    if (transition && await transition !== 'ready') return false;
     const deadline = Date.now() + 3000;
     while (!hasOwner() && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 20));
@@ -588,13 +588,14 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
         answerQueueStart(payload, { ok: true });
         return;
       }
-      dismissOverlay();
-      showOverlay(Player, {
+      const replacement = showOverlay(Player, {
         queue: { contentId: payload.contentId, ...payload },
         clear: () => dismissOverlay(),
-      }, { chrome: 'media', suspendsNavStack: true });
-      // A fresh Player was mounted holding this item as its queue; it loads it itself (a failure shows on the screen).
-      answerQueueStart(payload, { ok: true });
+      }, { priority:'high', chrome: 'media', suspendsNavStack: true });
+      if (replacement) {
+        replacement.then(outcome => answerQueueStart(payload, outcome === 'ready'
+          ? {ok:true} : {ok:false, code:'LAUNCH_REJECTED', error:outcome}));
+      } else answerQueueStart(payload, { ok: true });
       return;
     }
 
@@ -1270,6 +1271,15 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
   const handleDisplayContent = useCallback((payload) => {
     const id = payload?.id;
     const generation = ++displayGeneration.current;
+    function reportLaunch(transition) {
+      if (!payload.commandId) return;
+      const answer = outcome => {
+        if (outcome === 'ready') getActionBus().emit('display:applied', { commandId: payload.commandId });
+        else getActionBus().emit('command-handler-error', {commandId:payload.commandId, code:'LAUNCH_REJECTED', error:outcome});
+      };
+      if (transition) transition.then(answer);
+      else answer('ready');
+    }
     // An app opens as an app: nothing about it is played, resumed or kept.
     const open = String(id ?? '').startsWith('app:') ? String(id).slice('app:'.length) : null;
     if (open !== null && !payload.stay) {
@@ -1280,23 +1290,19 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       startEpochRef.current += 1;
       const replacement = openApp(payload.params === undefined ? open : {app:open,params:payload.params}, 'remote');
       logger().info('app.open', { menuId: open, appId: open.split('/')[0] });
-      if (payload.commandId) Promise.resolve(replacement).then(outcome => {
-        if (outcome === 'ready') getActionBus().emit('display:applied', { commandId: payload.commandId });
-        else getActionBus().emit('command-handler-error', {commandId:payload.commandId, code:'LAUNCH_REJECTED', error:outcome});
-      });
+      reportLaunch(replacement);
       return;
     }
     // Anything but a picture opens in the Player, which picks its reader or player from the item. A document
     // opens at the page and article it was sent with. Only a picture can stay.
     if (id && !String(id).startsWith('art:') && !payload.stay) {
       startEpochRef.current += 1;
-      dismissOverlay();
-      showOverlay(Player, {
+      const replacement = showOverlay(Player, {
         play: { contentId: String(id), ...(payload.page ? { page: payload.page } : {}), ...(payload.range ? { range: payload.range } : {}) },
         clear: () => dismissOverlay(),
-      }, { chrome: 'media', suspendsNavStack: true });
+      }, { priority:'high', chrome: 'media', suspendsNavStack: true });
       logger().info('action.display.open', { contentId: String(id), page: payload.page ?? null });
-      if (payload.commandId) getActionBus().emit('display:applied', { commandId: payload.commandId });
+      reportLaunch(replacement);
       return;
     }
     if (!id || !String(id).startsWith('art:')) {

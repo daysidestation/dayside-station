@@ -1742,3 +1742,41 @@ it('remounts an art scene when the same preset is displayed again',async()=>{
   expect(view.getByTestId('art-scene')).not.toBe(first);
   spy.mockRestore();
 });
+
+it('preserves a nested app on player replacement refusal and reports the outcome', async () => {
+  const { usePresentation } = await import('../../../../../__capabilities/screen-host/browser/runtime.mjs');
+  const registry = await import('../../../lib/appRegistry.js');
+  const load = async () => ({default:function Caller() {
+    const { navigation } = usePresentation();
+    return <button onClick={() => navigation.launch({id:'nested', mode:'agenda', params:{}})}>Launch nested</button>;
+  }});
+  const entries = {
+    caller:{component:load,launch:{requires:['navigation'], optional:[], modes:['remote']}},
+    nested:{component:async()=>({default:()=> <span>Nested app</span>})}
+  };
+  const spy = vi.spyOn(registry,'getApp').mockImplementation(id => entries[id]);
+  const rejected = vi.fn();
+  const applied = vi.fn();
+  const bus = getActionBus();
+  const offError = bus.subscribe('command-handler-error',rejected);
+  const offApplied = bus.subscribe('display:applied',applied);
+  const view = render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
+  try {
+    await act(async () => {bus.emit('display:content',{id:'app:caller'});});
+    fireEvent.click(await view.findByText('Launch nested'));
+    await view.findByText('Nested app');
+    await act(async () => {bus.emit('display:content',{id:'book:one', commandId:'nested-book'});});
+    expect(view.queryByText('Nested app')).toBeTruthy();
+    expect(applied).not.toHaveBeenCalled();
+    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({commandId:'nested-book'}));
+    await act(async () => {bus.emit('escape',{});});
+    await act(async () => {bus.emit('display:content',{id:'book:one', commandId:'single-book'});});
+    expect(view.queryByTestId('player')).toBeTruthy();
+    expect(applied).toHaveBeenCalledExactlyOnceWith({commandId:'single-book'});
+  } finally {
+    view.unmount();
+    offError();
+    offApplied();
+    spy.mockRestore();
+  }
+});

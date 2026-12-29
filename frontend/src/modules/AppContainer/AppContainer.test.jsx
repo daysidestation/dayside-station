@@ -270,3 +270,37 @@ it('respects a restricted activity before invoking child code', async()=>{
   expect(screen.getByRole('status')).toBeTruthy();
   expect(load).not.toHaveBeenCalled();
 });
+
+it('admits a new launch after a denied root without manual dismissal', async () => {
+  const appHost = createAppHost();
+  const onDecision = vi.fn();
+  const run = await renderEntry({room:false, appHost, onDecision});
+  expect(onDecision).toHaveBeenCalledWith('denied');
+  rooms.useRoomApp.mockImplementation(id => id === 'next');
+  let answer;
+  await act(async () => { answer = appHost.replace('next','remote'); });
+  expect(await answer).toBe('ready');
+  expect(await screen.findByText('mounted')).toBeTruthy();
+  expect(run.load).toHaveBeenCalledTimes(1);
+  expect(onDecision).toHaveBeenCalledTimes(1);
+});
+
+it.each(['cancel','unmount','admit'])('settles the pending root once after Strict Mode replay on %s', async result => {
+  const decision = vi.fn();
+  const appHost = createAppHost();
+  const room = vi.spyOn(rooms, 'useRoomApp').mockReturnValue(null);
+  const tree = () => <React.StrictMode><AppContainer open="weekly-review" appHost={appHost}
+    clear={() => view.unmount()} onDecision={decision}/></React.StrictMode>;
+  vi.spyOn(registry,'getApp').mockReturnValue({component: async()=>({default:()=>null})});
+  const view = render(tree());
+  await act(async () => {});
+  expect(decision).not.toHaveBeenCalled();
+  if (result === 'cancel') await act(async () => { await appHost.close(); });
+  else if (result === 'unmount') await act(async () => view.unmount());
+  else {
+    room.mockReturnValue(true);
+    await act(async () => view.rerender(tree()));
+    await act(async () => view.unmount());
+  }
+  expect(decision).toHaveBeenCalledExactlyOnceWith(result === 'admit' ? 'ready' : 'unavailable');
+});
