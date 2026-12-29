@@ -286,6 +286,12 @@ A purchase creates an **entitlement** whose coins sit in escrow and settle to
 `one_open_grant_per_person`. Expired entitlements settle (or refund) in the
 sweep.
 
+`study-day-end` and `week-close` are times on the household clock, so they do not
+move when the clocks change: a study day ends at School's own boundary (04:00
+unless configured), after 23 or 25 hours on those two nights. The day, week,
+month and year that limits count over start the same way (`MarketCalendar`). The
+expiry is worked out once, at purchase, and a stored one is never recalculated.
+
 ## Grants: metered time on a device
 
 A consumer never sees currency. It opens a **grant** ("this person, this

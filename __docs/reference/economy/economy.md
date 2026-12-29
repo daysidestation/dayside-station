@@ -584,7 +584,7 @@ after a grown-up's yes: `market.md`, Chores. Payouts never touch them.
   `amount` stay live (the board and its pop count rings as they happen), but the
   payout mints only for its FINISHED workouts: the line's `sessions`
   (`fitnessRingsProvider.standings`), kept when `final` (finalized, or ended
-  longer ago than the 30-minute resume window, `evaluateRecapReadiness`), taken
+  longer ago than Fitness's resume window, `evaluateRecapReadiness`), taken
   in end order and each priced at the week's running ring total with
   `ringAmount` (`ringSteps`). Each step mints under the line's one ref, so it
   pays only what is still short: one entry per workout, with
@@ -592,7 +592,7 @@ after a grown-up's yes: `market.md`, Chores. Payouts never touch them.
   new silver step writes nothing and its rings roll into the next entry; a
   week already paid at live rates is not paid twice. A running workout waits
   until it is final, which is immediate on an explicit End (or an emergency
-  lockdown) and otherwise 30 minutes and 5 seconds after its last activity
+  lockdown) and otherwise 5 seconds after the time Fitness publishes for it
   (the `fitness.session.ended` trigger, below); the hourly reconcile is the
   failsafe if that event is missed.
 - **What a workout paid, and what it would be worth.** `WorkoutEarningsService`
@@ -640,24 +640,33 @@ after a grown-up's yes: `market.md`, Chores. Payouts never touch them.
 path:
 
 - **Events.** `school.session.outcome-recorded` (`{learnerId, studyDay?}`) and
-  `piano.lesson.completed` (`{userId}`), debounced per learner and week (30 s)
+  `piano.lesson.completed` (`{userId}`), debounced per learner and week (2 s)
   so a burst of grades settles once. A fact that names a study day settles that
   day's week, so a late grade re-prices the week the work belongs to. Only a
   first settle or a grade correction names it, never a resettle such as a
   retried close or a late sign-off. A study day in the current week shares the
   current week's debounce.
-- **Workout ended.** `fitness.session.ended` (`{sessionId, learnerIds, endMs,
-  startMs, finalized}`, published by the fitness session end/save paths and the
-  emergency lockdown): a finalized workout settles its learners now (past the
-  achievement cache); an unfinalized one settles once at `endMs` + 30 minutes
-  + 5 s, when the resume window has passed. A second `ended` for the session
-  replaces the timer. Logged `economy.payout.fitness-trigger { sessionId,
-  learners, reason: 'finalized' | 'window' }`.
+- **Workout ended.** `fitness.session.ended` ([fields](../core/business-events.md#fitnesssessionended),
+  published by the fitness session end/save paths and the emergency lockdown): a finalized workout settles its learners now (past the
+  achievement cache); an unfinalized one settles once, 5 s after the
+  `eligibleAtMs` Fitness published. Economy does not know the resume window. A
+  second `ended` for the session replaces the timer. The payment goes into the
+  week the workout started in (its end, when the event has no start), even when
+  it turns final after the Monday rollover (`application/settlementWeek.mjs`).
+  A corrected roster settles again at once; an identical repeat within a minute
+  does not. Logged `economy.payout.fitness-trigger { sessionId, learners,
+  reason: 'finalized' | 'window' | 'no-eligible-time' }`.
 - **Hourly reconcile.** `economy:payout-reconcile` (`0 * * * *`) settles every
   learner for the current week. It catches what no event announces: day-met and
   week-met lines turn true as days close, and the ring contest at Saturday noon.
   The agents scheduler runs a task at most once per clock hour (it dedupes on
   `<task>:<YYYY-MM-DDTHH>`), so a finer cron would still run hourly.
+
+`startEconomyJobs` starts these and the week close, and returns one `stop()`
+that boot calls on shutdown. It takes the listeners off, drops pending timers
+and idles the scheduled tasks. A bus runs one settlement per household: a second
+start returns the running one (`economy.payout.already-started`, warn). A fact
+that names another `householdId` is ignored.
 
 Both triggers are gated like the other scheduled jobs (production, or
 `ENABLE_CRON=true`); a backend without cron logs `economy.payout.disabled` and

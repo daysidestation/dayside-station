@@ -6,7 +6,7 @@
  * Ports:
  *   ledger     MarketLedger
  *   facts      { gather(person, request) → facts }        (policy facts: gates, calendar, usage…)
- *   calendar   { at(nowMs) → { weekday, minutes, dayType }, weekCloseMs(nowMs), studyDayEndMs(nowMs) }
+ *   calendar   { at(nowMs) → { weekday, minutes, dayType }, weekCloseMs(nowMs), windowStart(per, nowMs), studyDayEndMs(nowMs) }
  *   quotes     IMarketQuotes (application/ports): snapshot() → { [sourceId]: { value, at, open } }
  *   events     { publish(topic, payload) }
  *   logger

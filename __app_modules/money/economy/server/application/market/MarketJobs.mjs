@@ -120,9 +120,7 @@ export class MarketJobs {
   }
 
   #lastWeekCloseMs() {
-    const cal = this.#calendar;
-    if (!cal?.weekCloseMs) return null;
-    return cal.weekCloseMs(this.#ledger.now()) - 7 * 86400000;
+    return this.#calendar?.windowStart?.('week', this.#ledger.now()) ?? null;
   }
 
   /**

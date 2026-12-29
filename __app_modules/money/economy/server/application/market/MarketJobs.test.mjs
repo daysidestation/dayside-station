@@ -16,7 +16,7 @@ describe('MarketJobs', () => {
     await post('a', 'most-improved', '2026-11-10T12:00:00Z');
     await post('b', 'streak', '2026-11-10T12:00:00Z');
     await post('c', 'most-improved', new Date(m.clock.now).toISOString());
-    const calendar = { weekCloseMs: () => m.clock.now + 86400000 };
+    const calendar = { windowStart: () => m.clock.now - 6 * 86400000 };
     const people = { isKnown: () => true, parents: () => [] };
     const intents = new IntentService({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, people });
     const jobs = new MarketJobs({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, intents, calendar });

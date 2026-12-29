@@ -62,7 +62,7 @@ Topics are labels that categorize messages. Clients subscribe to topics and only
 
 | Topic | Description | Used By |
 |-------|-------------|---------|
-| `fitness` | Heart rate data, workout events, governance state | FitnessApp |
+| `fitness` | Heart rate data, workout events, governance state, `coins-changed` (`userId`) | FitnessApp |
 | `vibration` | Equipment sensor events (punching bag, step platform) | FitnessApp |
 | `playback` | Media playback control commands | OfficeApp |
 | `menu` | Menu display and navigation | OfficeApp |
@@ -70,6 +70,19 @@ Topics are labels that categorize messages. Clients subscribe to topics and only
 | `gratitude` | Gratitude jar entries and updates | OfficeApp |
 | `logging` | Frontend log ingestion | Backend only |
 | `legacy` | Messages without explicit topic (backward compatibility) | Various |
+
+### Coin changes
+
+A coin movement starts as the server-only fact `economy.coins-changed` with `{userId, reason}`. Browsers never receive
+it. Two relays pass it on under their own names:
+
+| Topic | Message | Reader |
+|-------|---------|--------|
+| `fitness` | `{event: 'coins-changed', userId}` | The workout coin ceremony reads the wallet again |
+| `school` | `{event: 'coins-changed', learnerId}` | The Portal reads that learner's bank again |
+
+Neither carries `reason`, an amount or a delivery ID. A message means "read again", and a burst repeats it. Economy
+trims the ID and publishes nothing for a blank one, so readers can compare it with their roster as is.
 
 ### Wildcard Subscription
 

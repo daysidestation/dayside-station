@@ -15,6 +15,14 @@ export const CURRENCIES = Object.freeze(['silver', 'gold', 'gems', 'pearls']);
 // prize: a contest win (the weekly ring contest), paid like an earn.
 const KIND_SIGN = { deposit: 1, earn: 1, prize: 1, spend: -1, withdraw: -1, adjust: 0, convert: 0, pass: null };
 
+/** A copy of plain data that nobody can write to, at any depth. */
+function frozenCopy(value) {
+  if (!value || typeof value !== 'object') return value;
+  const copy = Array.isArray(value) ? value.map(frozenCopy)
+    : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, frozenCopy(v)]));
+  return Object.freeze(copy);
+}
+
 export function createTransaction({ id, kind, delta, action, source, ref = null, note = null, at,
   currency = 'silver', ruleId = null, price = null, timeliness = null, evidenceRef = null, meta = null }) {
   if (!(kind in KIND_SIGN)) throw new ValidationError(`unknown transaction kind: ${kind}`);
@@ -36,9 +44,9 @@ export function createTransaction({ id, kind, delta, action, source, ref = null,
   if (typeof id !== 'string' || !id) throw new ValidationError('id is required');
   if (typeof at !== 'string' || !Number.isFinite(Date.parse(at))) throw new ValidationError('at must be an ISO timestamp');
   const optional = { ruleId, price, timeliness, evidenceRef, meta };
-  return { id, at, kind, currency, delta, action, source, ref,
+  return frozenCopy({ id, at, kind, currency, delta, action, source, ref,
     ...(typeof note === 'string' && note.trim() ? { note: note.trim() } : {}),
-    ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v != null)) };
+    ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v != null)) });
 }
 
 // The kinds a payout mints (EconomyService.mint): what counts toward a payout ref's "paid".
