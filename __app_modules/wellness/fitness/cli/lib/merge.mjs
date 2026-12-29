@@ -26,7 +26,7 @@ import yaml from 'js-yaml';
 import {
   mergeTimelines
 } from "../../server/domain/services/TimelineService.mjs";
-import { decodeStoredSeries, encodeStoredSeries } from "./seriesWire.mjs";
+import { decodeSeriesForRewrite, encodeStoredSeries } from "./seriesWire.mjs";
 import {
   getLastNonNull,
   buildSummary,
@@ -182,7 +182,7 @@ export async function mergeSessions(date, sessionIds, { baseDir, dryRun = false 
       endMs: parseWallClockInTz(obj.session.end, tz),
       intervalSeconds,
       timeline: {
-        series: decodeStoredSeries(obj.timeline?.series || {}),
+        series: decodeSeriesForRewrite(obj.timeline?.series || {}, `Session ${id}`),
         events: Array.isArray(obj.timeline?.events) ? obj.timeline.events : [],
         interval_seconds: intervalSeconds,
         tick_count: obj.timeline?.tick_count || 0

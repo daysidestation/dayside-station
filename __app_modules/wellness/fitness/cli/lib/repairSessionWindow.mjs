@@ -24,7 +24,7 @@
 
 import path from 'path';
 import { fileExists as existsSync, readDirectory as readdirSync } from '#system/utils/FileIO.mjs';
-import { decodeStoredSeries, encodeStoredSeries } from "./seriesWire.mjs";
+import { decodeSeriesForRewrite, decodeStoredSeries, encodeStoredSeries, unreadableSeriesKeys } from "./seriesWire.mjs";
 import { parseArgs, bool, str } from "./argv.mjs";
 import { CliError } from "./context.mjs";
 
@@ -130,7 +130,7 @@ export function planWindow(session) {
 export function realignSeries(session, leadTicks, totalTicks) {
   const stored = session?.timeline?.series;
   if (!stored || (leadTicks <= 0 && !(totalTicks > 0))) return 0;
-  const decoded = decodeStoredSeries(stored);
+  const decoded = decodeSeriesForRewrite(stored, 'The session');
   const keys = Object.keys(decoded);
   if (!keys.length) return 0;
 
@@ -228,6 +228,13 @@ export async function run(argv, ctx) {
 
     const plan = planWindow(session);
     if (!plan) continue;
+
+    // Moving the window means rewriting every series, and one that cannot be read would be lost.
+    const unreadable = unreadableSeriesKeys(session.timeline?.series);
+    if (unreadable.length) {
+      console.log(`  ! ${entry.date} ${entry.sessionId} left as it is: cannot read ${unreadable.join(', ')}`);
+      continue;
+    }
 
     const wasMin = Math.round((parseClock(session.session.end) - parseClock(session.session.start)) / 60000);
     const nowMin = Math.round((plan.endMs - plan.startMs) / 60000);

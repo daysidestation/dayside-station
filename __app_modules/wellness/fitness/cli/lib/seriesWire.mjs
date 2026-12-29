@@ -62,6 +62,22 @@ function readEntries(key, value) {
   return readable ? entries : null;
 }
 
+/** The keys of the stored series that cannot be read. */
+export function unreadableSeriesKeys(stored) {
+  return Object.entries(stored || {}).filter(([key, value]) => !readEntries(key, value)).map(([key]) => key);
+}
+
+/**
+ * Stored series decoded for a command that writes them back in another shape.
+ * An unreadable series cannot be moved or cut, and leaving it out would delete
+ * it, so the command stops.
+ */
+export function decodeSeriesForRewrite(stored, label) {
+  const unreadable = unreadableSeriesKeys(stored);
+  if (unreadable.length) throw new Error(`${label} has series that cannot be read: ${unreadable.join(', ')}. Nothing was changed.`);
+  return decodeStoredSeries(stored);
+}
+
 /**
  * A stored session as the identity planner takes it: series decoded, unreadable
  * series named instead of dropped, and who is linked to a provider activity as a

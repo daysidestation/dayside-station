@@ -81,7 +81,7 @@ export async function respondStream(res, asyncIter, { model = 'dayside-house', l
         object: 'chat.completion.chunk',
         created,
         model,
-        choices: [{ index: 0, delta: { content: ` (error: ${error.message})` }, finish_reason: 'error' }],
+        choices: [{ index: 0, delta: { content: ' (error: the answer could not be completed)' }, finish_reason: 'error' }],
       });
     }
   }
@@ -106,7 +106,8 @@ export function respondError(res, err, { isPreflight = false } = {}) {
   if (isPreflight || /messages required|invalid_request/i.test(message)) {
     return res.status(400).json({ error: { message, type: 'invalid_request_error', code: 'bad_request' } });
   }
-  return res.status(502).json({ error: { message, type: 'server_error', code: 'upstream_unavailable' } });
+  // The cause can name hosts, paths or keys. It is in the log.
+  return res.status(502).json({ error: { message: 'The assistant is unavailable', type: 'server_error', code: 'upstream_unavailable' } });
 }
 
 function buildEnvelope(result, model) {

@@ -19,7 +19,7 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import moment from 'moment-timezone';
 
-import { decodeStoredSeries, encodeStoredSeries } from "./seriesWire.mjs";
+import { decodeSeriesForRewrite, decodeStoredSeries, encodeStoredSeries } from "./seriesWire.mjs";
 import {
   splitDecodedSeries,
   computeSplitTick,
@@ -126,7 +126,7 @@ export async function run(argv, ctx) {
   const splitTick = computeSplitTick({ splitTs: SPLIT_TS, startAbsMs, intervalMs });
 
   const slugs = Object.keys(doc.participants || {});
-  const decoded = decodeStoredSeries(doc.timeline?.series || {});
+  const decoded = decodeSeriesForRewrite(doc.timeline?.series || {}, 'The session');
   const { part1: s1, part2: s2 } = splitDecodedSeries(decoded, splitTick);
 
   const allEvents = Array.isArray(doc.timeline?.events) ? doc.timeline.events : [];
