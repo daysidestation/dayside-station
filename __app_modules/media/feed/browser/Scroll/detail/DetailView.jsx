@@ -12,16 +12,16 @@ import { FeedRead, FeedVideo } from "../../players/FeedPlayback.jsx";
 import { feedMedia, youtubeVideoId } from "../../players/feedMedia.js";
 import { noteDraftUrl } from '../../noteDraft.js';
 import SourceIcon from '../SourceIcon.jsx';
-import OfflineEditionButton from "../../offline/OfflineEditionButton.jsx";
+import { useOfflineEdition } from "../../offline/useOfflineEdition.js";
 import { webLink, frameableLink } from "../../../shared/webLink.mjs";
 import "./DetailView.scss";
 import { Button } from '@/lib/ui/Button.jsx';
+import { ActionRow, MainAction } from '@/lib/ui/ActionRow.jsx';
 import DocumentOverlay from "./DocumentOverlay.jsx";
 
-/** What a section says to open in the document reader: a content id (never a URL) and a page. */
-function readingTarget(sections) {
-  for (const section of sections || []) {
-    const target = section?.data?.reading;
+/** What the article, or before that arrives its card, says to open in the document reader: a content id (never a URL) and a page. */
+function readingTarget(sections, item) {
+  for (const target of [...(sections || []).map((section) => section?.data?.reading), item.meta?.reading]) {
     if (target && typeof target === 'object' && /^[a-z][a-z0-9-]*:[^/\s]+$/i.test(target.contentId || '')
       && !/^https?:/i.test(target.contentId) && Number.isSafeInteger(target.page) && target.page > 0) return target;
   }
@@ -35,8 +35,6 @@ function isEditableTarget(target) {
 export default function DetailView({ renderDialog, focusOnEntry = false, item, sections, detailActions, ogImage, ogDescription, loading, error, onRetry, onBack, onNext, onPrev, onPlay, activeMedia, playback, onNavigateToItem, onStateAction }) {
   const inModal = Boolean(renderDialog);
   const usesDismissStack = useDismissLayer(!inModal, onBack);
-  const [moreFor, setMoreFor] = useState(null);
-  const more = moreFor === item.id;
   const sourceName = item.meta?.sourceName || item.meta?.feedTitle || item.sourceInfo?.label || item.source || '';
   const iconUrl = proxyIcon(item.meta?.sourceIcon || item.sourceInfo?.iconUrl);
   const borderColor = colorFromLabel(sourceName);
@@ -62,7 +60,13 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
   const showIframe = !loading && !hasContentSections && !!iframeSrc && !isYouTube;
   const dateStr = validTimestamp?.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) ?? null;
 
-  const reading = loading ? null : readingTarget(sections);
+  const reading = readingTarget(loading ? null : sections, item);
+  const offline = useOfflineEdition({ item, detail: { sections, ogImage, ogDescription }, announce: inModal });
+  const isSaved = !!item.state?.isSaved;
+  const isRead = !!(item.state?.isRead ?? item.isRead);
+  const openedOriginal = () => feedLog.interaction('external-link', {
+    id: item.id, title: item.title, source: item.source, url: item.link, paywall: !!item.meta?.paywall,
+  });
   const [readingOpen, setReadingOpen] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imagePhase, setImagePhase] = useState('original'); // original → proxy → hidden
@@ -332,45 +336,26 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
           <h2 className="detail-title">{item.title}</h2>
           {dateStr && <span className="detail-date">{dateStr}</span>}
           {!hasArticle && subtitle && <p className="detail-subtitle">{subtitle}</p>}
-          <div className="detail-state-actions">
-            {/* The one main action leads; the state toggles follow as plain text. */}
-            {reading && <FeedRead reading={reading} title={item.title} onRead={(where) => {
-              feedLog.interaction(where === 'here' ? 'read' : 'read-on', { id: item.id, source: item.source, page: reading.page });
-              if (where === 'here') setReadingOpen(true);
-            }} />}
-            {openUrl && (
-              <a
-                href={openUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={reading ? 'detail-open-link detail-open-link--second' : 'detail-open-link'}
-                onClick={() => {
-                  feedLog.interaction('external-link', {
-                    id: item.id,
-                    title: item.title,
-                    source: item.source,
-                    url: item.link,
-                    paywall: !!item.meta?.paywall,
-                  });
-                }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
-                </svg>
-                {item.meta?.paywall ? 'Open via archive' : 'Open in browser'}
-              </a>
-            )}
-            <Button variant="plain" density="compact" tone="muted" aria-pressed={!!item.state?.isSaved} onClick={() => onStateAction?.(item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
-            <a className="detail-note-link" href={noteDraftUrl(item, item.preview || item.summary || ogDescription)}
-              target="_blank" rel="noopener noreferrer">Create note</a>
-            <Button variant="plain" density="compact" tone="muted" aria-expanded={more}
-              onClick={() => setMoreFor(more ? null : item.id)}>More</Button>
-            {more && <>
-              <Button variant="plain" density="compact" tone="muted" onClick={() => onStateAction?.(item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-              <Button variant="plain" density="compact" tone="muted" onClick={() => onStateAction?.((item.state?.isRead ?? item.isRead) ? 'unread' : 'read')}>{(item.state?.isRead ?? item.isRead) ? 'Mark unread' : 'Mark read'}</Button>
-              <OfflineEditionButton variant="plain" density="compact" tone="muted" item={item} detail={{ sections, ogImage, ogDescription }} announce={inModal} />
-            </>}
-          </div>
+          <ActionRow className="detail-state-actions"
+            main={reading ? <FeedRead reading={reading} title={item.title}
+              original={openUrl ? { href: openUrl, label: 'Open in browser', onOpen: openedOriginal } : null}
+              onRead={(where) => {
+                feedLog.interaction(where === 'here' ? 'read' : 'read-on', { id: item.id, source: item.source, page: reading.page });
+                if (where === 'here') setReadingOpen(true);
+              }} /> : openUrl && <MainAction icon="external" href={openUrl} onClick={openedOriginal}
+              label={item.meta?.paywall ? 'Open via archive' : 'Open in browser'} />}
+            more={[
+              { label: 'Create note', icon: 'notes', href: noteDraftUrl(item, item.preview || item.summary || ogDescription) },
+              offline.available && { label: offline.label, icon: 'download', disabled: offline.disabled, onSelect: offline.toggle },
+              { label: isRead ? 'Mark unread' : 'Mark read', icon: 'check', onSelect: () => onStateAction?.(isRead ? 'unread' : 'read') },
+              { label: item.state?.isArchived ? 'Restore' : 'Archive', icon: 'archive', onSelect: () => onStateAction?.(item.state?.isArchived ? 'unarchive' : 'archive') },
+            ]}>
+            <Button variant="plain" density="compact" tone="muted" wrapLabel={false} aria-pressed={isSaved}
+              onClick={() => onStateAction?.(isSaved ? 'unsave' : 'save')}>
+              <UiIcon name={isSaved ? 'starFilled' : 'star'} size={18} />{isSaved ? 'Saved' : 'Save'}
+            </Button>
+            {inModal && <span className="feed-visually-hidden" role="status" aria-live="polite" aria-atomic="true">{offline.said}</span>}
+          </ActionRow>
           {item.link && !openUrl && <span className="detail-link-text">{item.link}</span>}
           {reading && readingOpen && <DocumentOverlay reading={reading} title={item.title} onClose={() => setReadingOpen(false)} />}
         </div>

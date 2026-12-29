@@ -16,7 +16,7 @@ Organize your content in its source library and connect that source to Dayside S
 
 ## Read on any device or screen
 
-Find a magazine, comic or ebook in the Library and choose **Read** to open it where you are, or **Read on…** to open it on a screen and turn its pages from your phone or computer. It opens again at the page you left. [Reading](../reference/media/library.md#reading)
+Find a magazine, comic or ebook in the Library and choose **Read** to open it where you are, or the arrow beside it and **Another screen…** to open it on a screen and turn its pages from your phone or computer. It opens again at the page you left. [Reading](../reference/media/library.md#reading)
 
 ## Program a screen
 

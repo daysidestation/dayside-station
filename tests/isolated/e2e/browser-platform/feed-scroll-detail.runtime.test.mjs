@@ -501,7 +501,7 @@ test('Feed prunes a downloaded edition only within the account that started the 
 
   await expect(page.getByText(articleBody, { exact: true })).toBeVisible();
   await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Download', exact: true }).click();
   const storedEditions = () => page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open('dayside-feed-offline-v2', 1);
     request.onerror = () => reject(request.error);
@@ -517,8 +517,9 @@ test('Feed prunes a downloaded edition only within the account that started the 
   expect(await page.evaluate(() => localStorage.getItem('ds_token'))).toBe(tokens.bob);
   // The save belonged to the account that started it: the replacement account
   // is not told the article is downloaded, because for that account it is not.
-  await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByRole('button', { name: 'Downloaded', exact: true })).toHaveCount(0);
+  await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Download', exact: true })).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: 'Remove download', exact: true })).toHaveCount(0);
   const records = await storedEditions();
   expect(records.filter(row => row.user === alice).map(row => row.key).sort()).toEqual(
     [downloadedKey, ...Array.from({ length: 99 }, (_, index) => editionKey(alice, `old-${index + 1}`))].sort()
@@ -613,7 +614,7 @@ test('Feed desktop detail contains Tab and returns focus to the opening card aft
   await expect(savedNotification.locator('.feed-toast-undo')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
   await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Download', exact: true }).click();
   await expect(dialog.locator('.detail-state-actions').getByRole('status')).toHaveText('Available offline');
 
   await page.keyboard.press('Escape');
@@ -636,7 +637,7 @@ test('Feed compact detail uses the global offline notice without duplicating it'
   await page.getByRole('button', { name: `Open: ${article.title}` }).click();
   const detail = page.locator('.detail-view');
   await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
-  const download = detail.getByRole('button', { name: 'Download', exact: true });
+  const download = page.getByRole('menuitem', { name: 'Download', exact: true });
   await expect(download).toBeEnabled();
   await download.click();
   await expect(page.getByRole('alert').filter({ hasText: 'Available offline' })).toBeVisible();
@@ -844,7 +845,7 @@ test('Feed returns focus to the list when the opening card is archived in detail
   await opener.press('Enter');
   await expect(page.getByText(articleBody)).toBeVisible();
   await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: 'Archive', exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Archive', exact: true }).press('Enter');
   await expect(page).toHaveURL('/feed/scroll');
   await expect(opener).toHaveCount(0);
   await expect(page.getByRole('main', { name: 'Feed' })).toBeFocused();
@@ -881,7 +882,7 @@ for (const width of [390, 1440]) test(`Feed archive completion does not leave a 
   await page.getByRole('button', { name: `Open: ${first.title}`, exact: true }).click();
   await expect(page.getByText(firstBody)).toBeVisible();
   await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: 'Archive', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
   try {
     await started.promise;
     await page.getByRole('button', { name: 'Back to feed', exact: true }).click();
@@ -905,7 +906,7 @@ test('Feed archive completion does not replay navigation after Back then Forward
   await page.getByRole('button', { name: `Open: ${first.title}`, exact: true }).click();
   await expect(page.getByText(body)).toBeVisible();
   await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: 'Archive', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
   try {
     await started.promise;
     await page.getByRole('button', { name: 'Back to feed', exact: true }).click();
@@ -928,7 +929,7 @@ test('Feed archive completion does not navigate after leaving Scroll', async ({ 
   await page.getByRole('button', { name: `Open: ${first.title}`, exact: true }).click();
   await expect(page.getByText(`Article body for ${first.id}.`)).toBeVisible();
   await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: 'Archive', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
   try {
     await started.promise;
     await page.keyboard.press('/');
