@@ -253,14 +253,14 @@ Definitions of terms used across all four health reference documents. When a dee
 
 ### Backend
 
-- `__backend/src/2_domains/health/` — health domain entities and pure aggregation logic.
-- `__backend/src/2_domains/nutrition/` — nutrition domain entities, schemas, and food log services.
-- `__backend/src/3_applications/health/` — health aggregation use case, dashboard composition, food catalog, longitudinal aggregation, reconciliation.
-- `__backend/src/3_applications/coaching/` — coaching orchestration, message builder, pattern detection, snapshots, commentary service.
-- `__backend/src/3_applications/agents/health-coach/` — on-demand AI health coach.
-- `__backend/src/3_applications/nutribot/` — Telegram nutrition surface (container, handlers, jobs, use cases).
+- `__app_modules/wellness/health/server/domain/health/` — health domain entities and pure aggregation logic.
+- `__app_modules/wellness/health/server/domain/nutrition/` — nutrition domain entities, schemas, and food log services.
+- `__app_modules/wellness/health/server/application/health/` — health aggregation use case, dashboard composition, food catalog, longitudinal aggregation, reconciliation.
+- `__app_modules/wellness/health/server/application/coaching/` — coaching orchestration, message builder, pattern detection, snapshots, commentary service.
+- `__app_modules/wellness/health/server/application/agents/health-coach/` — on-demand AI health coach.
+- `__app_modules/wellness/nutribot/server/application/` — Telegram nutrition surface (container, handlers, jobs, use cases).
 - `__backend/src/1_adapters/persistence/yaml/` — YAML datastores for health, nutrition, food catalog, coaching history.
-- `__backend/src/1_adapters/health/` — adapters for external health data sources.
+- `__app_modules/wellness/health/server/adapters/health/` — adapters for external health data sources.
 
 ### API
 
@@ -270,7 +270,7 @@ Definitions of terms used across all four health reference documents. When a dee
 
 ### Frontend
 
-- `frontend/src/modules/Health/` — hub, detail views, cards, charts.
+- `__app_modules/wellness/health/browser/`: today log, dashboard, progress, history and medical views.
 - `frontend/src/Apps/` — top-level health app entry, route, and navigation.
 
 ### Configuration and data

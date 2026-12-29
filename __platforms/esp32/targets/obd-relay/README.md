@@ -169,6 +169,12 @@ motion *vote* added 2026-08-12 narrows the window without closing it.
 Trips may be chunked (`seq`/`final`); the backend reassembles by
 `(id, trip_id)` and replies `{"type":"trip-ack","trip_id":...}`.
 
+The ack is sent only once both the trip file and its row in the day log are
+stored. A re-upload finishes whichever is missing, in the day the trip was first
+received. A trip without a device clock is matched by its id and its samples, so
+a retry minutes later is the same trip, and a reused id with other samples is
+not.
+
 ## HTTP plane (device serves :80)
 
 The push path only fires when the car is home AND the bus is up AND the backend

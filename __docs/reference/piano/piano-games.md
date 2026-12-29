@@ -110,7 +110,7 @@ The piano game system lets users play games using a MIDI keyboard. Players press
 ### Board-game match platform
 
 Chess, Checkers, and Connect Four share the match furniture under
-`frontend/src/modules/Piano/game-platform/`: `BoardGameFrame` composes the
+`__app_modules/learning/piano/browser/game-platform/`: `BoardGameFrame` composes the
 instrument host, equal rail tracks, addressed-board stage, status bar, settings,
 and ceremony overlay. `OpponentPanel`, `OpponentRosterSheet`,
 `BoardGameOpening`, and `BoardGameResult` provide the common opponent and match

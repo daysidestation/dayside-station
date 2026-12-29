@@ -76,7 +76,7 @@ previously exposed native node, which may belong to the retired video.
 The Player code lives in two places. They are not duplicates — one is the engine,
 the other is a small kit of pure/leaf helpers consumed by it and by ArtMode.
 
-### `frontend/src/modules/Player/` — the engine
+### `__capabilities/playback/browser/player/` — the engine
 
 This is the real subsystem: the entry component, the renderers, the controller and
 resilience hooks, and the recovery library.
@@ -94,8 +94,8 @@ resilience hooks, and the recovery library.
 | `utils/` | Cross-cutting helpers: media identity, pause arbiter, telemetry. |
 | `components/` | Overlays (loading, paused), progress bar, quality readout. |
 
-See `frontend/src/modules/Player/README.md` and
-`frontend/src/modules/Player/hooks/README.md` for the in-tree control-flow
+See `__capabilities/playback/browser/player/README.md` and
+`__capabilities/playback/browser/player/hooks/README.md` for the in-tree control-flow
 diagrams, and `README.media-resilience.md` for the resilience change log.
 
 #### Scrolling text: placement and the manual nudge
@@ -125,7 +125,7 @@ behaviours sit on top of that:
   accumulate. The cost: on singalong content those two keys no longer cycle
   shaders. Every other content type keeps the shader binding.
 
-### `frontend/src/lib/Player/` — leaf helpers
+### `__capabilities/playback/browser/player-support/` — leaf helpers
 
 Small, mostly pure modules with no resilience concerns. Used by the engine and by
 ArtMode's ambient-music feature.
@@ -604,4 +604,4 @@ the encoding-resilience doc.
 - `__docs/reference/media/dash-video-resilience.md` — stall/seek troubleshooting runbook (warmup, recovery seek, stale sessions)
 - `__docs/reference/content/content-playback.md` — content resolution → playable → stream URL
 - `__docs/runbooks/fitness-player-recovery.md` — operator-facing recovery troubleshooting
-- In-tree: `frontend/src/modules/Player/README.md`, `hooks/README.md`, `README.media-resilience.md`
+- In-tree: `__capabilities/playback/browser/player/README.md`, `hooks/README.md`, `README.media-resilience.md`

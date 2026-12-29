@@ -125,11 +125,11 @@ shipped under that name.
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| Domain | `__backend/src/2_domains/state-gates/` | Immutable model, policy invariants, evaluation, and decisions. |
-| Application | `__backend/src/3_applications/state-gates/` | Use cases, ports, revisions, commits, queries, replay, and reconciliation. |
-| Adapters | `__backend/src/1_adapters/state-gates/` | YAML translation, FileIO persistence, event publication, identity, and authorization. |
-| API | `__backend/src/4_api/v1/routers/state-gates.mjs` | Subscriber, replay, and attestation HTTP translation. |
-| Admin API | `__backend/src/4_api/v1/routers/admin/state-gates.mjs` | Policy activation and diagnostics. |
+| Domain | `__capabilities/state-gates/server/domain/` | Immutable model, policy invariants, evaluation, and decisions. |
+| Application | `__capabilities/state-gates/server/application/` | Use cases, ports, revisions, commits, queries, replay, and reconciliation. |
+| Adapters | `__capabilities/state-gates/server/adapters/` | YAML translation, FileIO persistence, event publication, identity, and authorization. |
+| API | `__capabilities/state-gates/server/api/state-gates.mjs` | Subscriber, replay, and attestation HTTP translation. |
+| Admin API | `__capabilities/state-gates/server/api/admin/state-gates.mjs` | Policy activation and diagnostics. |
 | Composition | `__backend/src/5_composition/modules/stateGates.mjs` | Wiring, startup reconciliation, boundary timers, and delivery retries. |
 | Shared config registry | `shared/contracts/householdConfig.mjs` | Maps `state-gates` to `state-gates/config`. |
 

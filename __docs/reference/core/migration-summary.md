@@ -1,8 +1,8 @@
 # Backend Migration Summary
 
-**Last Updated:** 2026-01-12
-**Status:** 95% Complete
-**Branch:** `backend-refactor`
+> This is a snapshot from 2026-01-12, kept as a record. The migration is finished and the legacy tree is gone. For the
+> current layout read the [project layout](project-layout.md) and the
+> [DDD reference](layers-of-abstraction/ddd-reference.md).
 
 ---
 
@@ -100,7 +100,7 @@ The backend was migrated from a legacy flat structure (since removed) to a Domai
 
 ---
 
-## What's Still Legacy
+## What was still legacy on that date
 
 These components remained in the legacy tree at the time of the migration (the tree has since been removed):
 
@@ -114,7 +114,7 @@ These components remained in the legacy tree at the time of the migration (the t
 | Home router | `/home/*` | Simple delegation |
 | Plex proxy | `/plex_proxy/*` | Removed; use `/api/v1/proxy/plex/*` |
 
-**Tracking:** All legacy routes are monitored via `/admin/legacy` endpoint. When hit counts reach 0, they can be safely deleted.
+The legacy route tracker was removed with the tree. A count of zero requests never showed that a route had no clients.
 
 ---
 
@@ -149,22 +149,6 @@ Routes can be switched between legacy and new implementations via config file. M
 | **Total** | **92** | **1214** |
 
 ---
-
-## How to Complete the Migration
-
-1. **Monitor legacy usage**
-   ```bash
-   curl http://localhost:3112/admin/legacy
-   ```
-
-2. **Wait for 0 hits** (run for 1 week minimum)
-
-3. **Delete legacy folder** (done: the legacy tree has been removed)
-
-4. **Update imports** in any remaining files
-
-5. **Archive documentation**
-   (done: the January 2026 migration plans are archived in the ops repo)
 
 ---
 

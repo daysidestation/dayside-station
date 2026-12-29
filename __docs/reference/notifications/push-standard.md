@@ -171,6 +171,11 @@ Home Assistant `notify` itself. The exceptions are the owner-configured trigger
 actuation (`TriggerActuationGateway`), the school grading HA script (below) and
 the supervision approval notifier, which keeps its own nonce callback path.
 
+This is the service in `__backend/src/3_applications/notification/`. A second class with the same name, in
+`__backend/src/3_applications/messaging/services/`, keeps channel notifications in memory for the older messaging
+interface. It applies no preferences, quiet hours or delivery ledger, and a restart empties it. Do not send household
+pushes through it.
+
 **The rich model** (domain, transport-neutral):
 
 - `presentation` (`NotificationPresentation`): `tag` (replace the card),

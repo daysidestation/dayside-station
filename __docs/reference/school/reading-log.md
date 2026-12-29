@@ -20,7 +20,7 @@ different stores. The comparison table at the end says which is which.
 
 | Surface | Who | Where |
 |---|---|---|
-| **The shelf** | a child | the school wall panel, `frontend/src/modules/School/books/` |
+| **The shelf** | a child | the school wall panel, `__app_modules/learning/school/browser/books/` |
 | **The printed card** | a child | the daily agenda, on thermal tape |
 | **The workspace** | a grown-up | `/school/teacher/students/:learnerId/reading` |
 | **The CLI** | an operator | `tools/cli/school/booklog.cli.mjs` |

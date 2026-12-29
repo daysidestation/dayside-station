@@ -194,7 +194,7 @@ This sequence runs automatically on mount. There is no manual "live" toggle — 
 
 The shared core component used by all camera displays.
 
-**Location:** `frontend/src/modules/CameraFeed/CameraRenderer.jsx`
+**Location:** `__app_modules/household/camera/browser/CameraRenderer.jsx`
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
@@ -214,7 +214,7 @@ The shared core component used by all camera displays.
 
 HomeApp card wrapper. Adds the fullscreen button (rendered in the card header via `renderHeader` prop) and viewport overlay.
 
-**Location:** `frontend/src/modules/CameraFeed/CameraFeed.jsx`
+**Location:** `__app_modules/household/camera/browser/CameraFeed.jsx`
 
 **Usage:**
 ```jsx
@@ -233,7 +233,7 @@ HomeApp card wrapper. Adds the fullscreen button (rendered in the card header vi
 
 Screen framework widget for kiosk/signage displays. Non-interactive — no buttons, no pan.
 
-**Location:** `frontend/src/modules/CameraFeed/CameraOverlay.jsx`
+**Location:** `__app_modules/household/camera/browser/CameraOverlay.jsx`
 **Widget name:** `camera` (registered in `screen-framework/widgets/builtins.js`)
 
 | Prop | Type | Default | Description |
@@ -247,7 +247,7 @@ Fetches the camera list on mount and renders the first available camera.
 
 Fullscreen pan/zoom overlay. Opened from CameraFeed's fullscreen button.
 
-**Location:** `frontend/src/modules/CameraFeed/CameraViewport.jsx`
+**Location:** `__app_modules/household/camera/browser/CameraViewport.jsx`
 
 Features: drag-to-pan, scroll-to-zoom, minimap, keyboard shortcuts (arrows, +/-, Esc), camera controls (floodlight, siren if available).
 
@@ -269,7 +269,7 @@ All three hooks accept `(cameraId, logger)` — pass `null` for `cameraId` to di
 
 ### ReolinkCameraAdapter
 
-**Location:** `__backend/src/1_adapters/camera/ReolinkCameraAdapter.mjs`
+**Location:** `__app_modules/household/camera/server/adapters/ReolinkCameraAdapter.mjs`
 **Layer:** Adapter (DDD layer 1)
 
 Discovers cameras from `devices.yml` at startup. Provides:

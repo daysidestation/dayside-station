@@ -16,6 +16,16 @@ Configured provider operations are necessary permission, not proof a live adapte
 
 Work references include provider, account, object kind and opaque string ID. Never coerce IDs to numbers or match objects solely by title. Source creation, modification and completion timestamps are nullable and distinct from observedAt. A missing source date remains unknown. Recurring tasks retain occurrence identity separately from their enduring task ID.
 
+An occurrence is named in two ways, and they are not interchangeable:
+
+| Source | Occurrence is | Used for |
+|---|---|---|
+| Current task (`workObservationProjection.mjs`) | the provider's occurrence ID, else the due date | which occurrence is open now |
+| Completion history (`taskObservations.mjs`) | the completion time | which occurrence was finished |
+
+One task completed twice therefore has one task ID and two completion occurrences. Where a due date cannot be matched
+to a completion time, reconciliation stays uncertain and does not choose one.
+
 ## Implementation status
 
 The context/backfill increment supplies per-user configuration, read-only provider context, durable links/relevance, and explicit quiet historical import jobs. The two-way increment adds guarded provider commands, journal interpretation and bound Telegram decisions. Budgeted attention and Telegram housekeeping are implemented behind the separate proactive flag. Source installation does not activate them. Starting the runtime does not extract journal history. The server has no operator import endpoint; the CLI constructs the separate job capability.

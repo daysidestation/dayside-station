@@ -299,7 +299,7 @@ Raw YAML is validated before writing. Returns `400` with parse error details on 
 
 ### Standard approach: ConfigFormWrapper + structured editing
 
-1. Create a section component in `frontend/src/modules/Admin/sections/`.
+1. Create a section component in the owning folder under `frontend/src/modules/Admin/` (or in the app's own `browser/admin/`).
 2. Use `ConfigFormWrapper` with the YAML file path.
 3. Build the form body using `CrudTable`, `TagInput`, etc.
 

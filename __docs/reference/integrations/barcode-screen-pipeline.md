@@ -101,8 +101,7 @@ This means `play` alone is a command (resume playback), but `play:plex:12345` fa
 |------|---------|
 | `__backend/src/2_domains/barcode/BarcodePayload.mjs` | Value object — parses barcode strings, detects type (command vs content), exposes structured fields |
 | `__backend/src/2_domains/barcode/BarcodeCommandMap.mjs` | Maps command names to WS payloads. Exports `COMMAND_MAP`, `KNOWN_COMMANDS`, `resolveCommand()` |
-| `__backend/src/2_domains/barcode/BarcodeGatekeeper.mjs` | Strategy-pattern approve/deny for content scans. Runs ordered strategies, first denial wins |
-| `__backend/src/2_domains/barcode/strategies/AutoApproveStrategy.mjs` | Default strategy — approves everything |
+| `__capabilities/device-dispatch/server/application/guards/gatekeeperStrategies.mjs` | Approve or deny for content scans; the default approves |
 
 ### Adapter Layer
 
@@ -114,13 +113,13 @@ This means `play` alone is a command (resume playback), but `play:plex:12345` fa
 
 | File | Purpose |
 |------|---------|
-| `__backend/src/3_applications/barcode/BarcodeScanService.mjs` | Orchestrator. Resolves target screen from barcode or device config. Routes commands directly to broadcast, routes content through gatekeeper first |
+| `__capabilities/device-dispatch/server/application/TriggerDispatchService.mjs` | Orchestrator. Resolves the target, runs the guards and dispatches |
 
 ### Frontend
 
 | File | Purpose |
 |------|---------|
-| `frontend/src/screen-framework/commands/useScreenCommands.js` | Handles WS messages → ActionBus events. Supports `playback`, `shader`, `volume`, `rate`, `action` (reset/reload/sleep), and `source: 'barcode'` content messages |
+| `__capabilities/screen-host/browser/commands/useScreenCommands.js` | Handles WS messages → ActionBus events. Supports `playback`, `shader`, `volume`, `rate`, `action` (reset/reload/sleep), and `source: 'barcode'` content messages |
 
 ---
 

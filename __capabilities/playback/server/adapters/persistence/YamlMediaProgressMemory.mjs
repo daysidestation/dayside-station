@@ -1,7 +1,8 @@
 // __backend/src/1_adapters/persistence/yaml/YamlMediaProgressMemory.mjs
 import { MediaProgress } from "../../../../content-catalog/server/progress.mjs";
 import {
-  loadYamlSafe,
+  loadYaml,
+  copyFileOnce,
   saveYamlToPathAtomic,
   deleteYaml,
   listYamlFiles,
@@ -13,7 +14,7 @@ import {
 import { IMediaProgressMemory } from "../../application/ports/IMediaProgressMemory.mjs";
 import { retireLegacySpot, seedLegacySpot } from "../../domain/services/mediaSpots.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
-import { validateCanonicalSchema, LEGACY_TO_CANONICAL } from "./mediaProgressSchema.mjs";
+import { validateCanonicalSchema, readCanonicalFields, LEGACY_TO_CANONICAL } from "./mediaProgressSchema.mjs";
 
 function dehydrateMediaProgress(state) {
   const record = {
@@ -42,6 +43,8 @@ function dehydrateMediaProgress(state) {
 // Dropbox writes "<name> (<host>'s conflicted copy <date>).yml" beside the
 // real file. Those are stale forks, never a namespace of their own.
 const CONFLICTED_COPY = /conflicted copy/i;
+
+const isMapping = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /**
  * YAML-based media progress persistence
@@ -85,32 +88,72 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
   }
 
   /**
-   * Read all states from a file
+   * Load one namespace file. A file that is absent is an empty namespace. A
+   * file that is there but is not a YAML mapping is reported as corrupt and is
+   * never treated as empty by a writer. A file that cannot be opened throws.
+   * @param {string} storagePath
+   * @returns {{ data: Object, corrupt: string|null, file: string|null }}
+   */
+  _load(storagePath) {
+    const basePath = this._getBasePath(storagePath);
+    const resolvedPath = resolveYamlPath(basePath);
+    if (!resolvedPath) {
+      // No file on disk: drop any stale cache entry.
+      this._readCache.delete(storagePath);
+      return { data: {}, corrupt: null, file: null };
+    }
+    const mtimeMs = getStats(resolvedPath)?.mtimeMs ?? 0;
+    const cached = this._readCache.get(storagePath);
+    if (cached && cached.mtimeMs === mtimeMs) return cached;
+
+    let value;
+    let corrupt = null;
+    try {
+      value = loadYaml(basePath);
+    } catch (error) {
+      if (error?.name !== 'YAMLException') throw error;
+      corrupt = 'it is not valid YAML';
+    }
+    if (!corrupt && !isMapping(value)) corrupt = 'it is not a mapping of items';
+    if (corrupt) {
+      console.error('[YamlMediaProgressMemory] progress namespace is unusable; writes to it are refused', { storagePath, reason: corrupt });
+    }
+    const entry = { mtimeMs, data: corrupt ? {} : value, corrupt, file: resolvedPath };
+    this._readCache.set(storagePath, entry);
+    return entry;
+  }
+
+  /**
+   * Read all states from a file, for display. A corrupt namespace lists nothing.
+   * Never mutate the result: it is the cached document.
    * @param {string} storagePath
    * @returns {Object}
    */
   _readFile(storagePath) {
-    const basePath = this._getBasePath(storagePath);
-    const resolvedPath = resolveYamlPath(basePath);
-    if (!resolvedPath) {
-      // No file on disk — drop any stale cache entry and return empty.
-      this._readCache.delete(storagePath);
-      return {};
+    return this._load(storagePath).data;
+  }
+
+  /**
+   * Read a namespace before amending it. Throws when the stored document could
+   * not be read as a mapping, so one item's report never replaces the rest.
+   * @param {string} storagePath
+   * @returns {Object}
+   */
+  _readForWrite(storagePath) {
+    const entry = this._load(storagePath);
+    if (entry.corrupt) {
+      throw new InfrastructureError(`Progress namespace ${storagePath} was not changed: ${entry.corrupt}`, {
+        code: 'PROGRESS_NAMESPACE_CORRUPT',
+        storagePath
+      });
     }
-    const mtimeMs = getStats(resolvedPath)?.mtimeMs ?? 0;
-    const cached = this._readCache.get(storagePath);
-    if (cached && cached.mtimeMs === mtimeMs) {
-      return cached.data;
-    }
-    const data = loadYamlSafe(basePath) || {};
-    this._readCache.set(storagePath, { mtimeMs, data });
-    return data;
+    return entry.data;
   }
 
   /**
    * Write all states to a file
    * @param {string} storagePath
-   * @param {Object} data
+   * @param {Object} data - a new document, never the cached one
    */
   _writeFile(storagePath, data) {
     const basePath = this._getBasePath(storagePath);
@@ -119,10 +162,22 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     // file's. 2026-11-27 18:36-19:09 PST, 128 workout progress writes failed
     // with EACCES while 14_fitness.yml was briefly not the app's (a root-owned
     // sync write). A reader (or the sync client) never sees a half file either.
+    // A failed write throws from here with the cache untouched, so the cache
+    // still equals the disk.
     saveYamlToPathAtomic(filePath, data);
     // Invalidate so the next read reloads (the in-process mtime may not advance
     // within the same millisecond as this write).
     this._readCache.delete(storagePath);
+  }
+
+  /**
+   * Keep one copy of a namespace as it was before its first record written
+   * under the old field names is replaced.
+   */
+  _backupBeforeConversion(storagePath, previous) {
+    if (!isMapping(previous) || validateCanonicalSchema(previous).valid) return;
+    const file = this._load(storagePath).file;
+    if (file) copyFileOnce(file, `${file}.pre-canonical.bak`);
   }
 
   /**
@@ -137,13 +192,14 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    * @private
    */
   _toDomainEntity(contentId, data) {
+    const { playhead, duration, lastPlayed } = readCanonicalFields(data);
     return new MediaProgress({
       contentId,
-      playhead: data.playhead ?? 0,
-      duration: data.duration ?? 0,
+      playhead: playhead ?? 0,
+      duration: duration ?? 0,
       percent: data.percent ?? null,
       playCount: data.playCount ?? 0,
-      lastPlayed: data.lastPlayed ?? null,
+      lastPlayed: lastPlayed ?? null,
       watchTime: data.watchTime ?? 0,
       completedAt: data.completedAt ?? null,
       skipped: data.skipped === true,
@@ -168,14 +224,14 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
   async findProgress(contentId, storagePath) {
     const data = this._readFile(storagePath);
     const stateData = data[contentId];
-    if (!stateData) return null;
+    if (!isMapping(stateData)) return null;
     return this._toDomainEntity(contentId, stateData);
   }
 
   // Synchronous read/modify/write keeps an arriving player report from
   // interleaving with a manual mark. A normal playback write retires its undo.
   updateStudyProgress(contentId, storagePath, update) {
-    const data = this._readFile(storagePath);
+    const data = this._readForWrite(storagePath);
     const next = update(data[contentId] ?? null);
     if (next === undefined) return false;
     const changed = { ...data };
@@ -195,7 +251,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    * @returns {Promise<void>}
    */
   async saveProgress(state, storagePath, reportedDevice = undefined) {
-    const data = this._readFile(storagePath);
+    const data = this._readForWrite(storagePath);
     // Keep YAML's canonical record mapping at its persistence boundary.
     const { contentId, ...rest } = dehydrateMediaProgress(state);
 
@@ -224,7 +280,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     // since, so the other spots come from the record as stored NOW (read and
     // written here with no await in between), never from the report.
     if (typeof reportedDevice === 'string' && rest.spots?.[reportedDevice]) {
-      const latest = seedLegacySpot(previous);
+      const latest = seedLegacySpot(isMapping(previous) ? { ...previous, ...readCanonicalFields(previous) } : previous);
       latest[reportedDevice] = rest.spots[reportedDevice];
       rest.spots = retireLegacySpot(latest, rest.playhead);
     } else if (reportedDevice === null && previous) {
@@ -240,8 +296,9 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     if (rest.listenLegacy === undefined && previous?.listenLegacy === true) rest.listenLegacy = true;
     if (previous?.studyVerse) rest.studyVerse = previous.studyVerse;
 
-    data[contentId] = rest;
-    this._writeFile(storagePath, data);
+    this._backupBeforeConversion(storagePath, previous);
+    // A new document: the cached one changes only once this write has landed.
+    this._writeFile(storagePath, { ...data, [contentId]: rest });
   }
 
   /**
@@ -256,7 +313,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    * @returns {Promise<boolean>} whether anything was written
    */
   async updateSpots(contentId, storagePath, update) {
-    const data = this._readFile(storagePath);
+    const data = this._readForWrite(storagePath);
     const record = data[contentId];
     if (!record || typeof record !== 'object') return false;
     const next = update({ spots: { ...(record.spots || {}) }, lastDevice: record.lastDevice ?? null });
@@ -274,9 +331,9 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    */
   async listProgress(storagePath) {
     const data = this._readFile(storagePath);
-    return Object.entries(data).map(([contentId, stateData]) =>
-      this._toDomainEntity(contentId, stateData)
-    );
+    return Object.entries(data)
+      .filter(([, stateData]) => isMapping(stateData))
+      .map(([contentId, stateData]) => this._toDomainEntity(contentId, stateData));
   }
 
   /**
@@ -316,10 +373,12 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
 
     const allProgress = [];
     for (const libraryFile of libraryFiles) {
+      if (CONFLICTED_COPY.test(libraryFile)) continue;
       const storagePath = `${source}/${libraryFile}`;
       const data = this._readFile(storagePath);
 
       for (const [contentId, stateData] of Object.entries(data)) {
+        if (!isMapping(stateData)) continue;
         allProgress.push(this._toDomainEntity(contentId, stateData));
       }
     }

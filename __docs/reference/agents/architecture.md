@@ -194,15 +194,15 @@ The patterns are framework-agnostic — they layer on top of the lifecycle, tool
 ## Where it lives
 
 - Agent framework core: `__backend/src/3_applications/agents/framework/`
-- Decorator chain: `__backend/src/3_applications/agents/framework/decorators/`
-- Working memory port: `__backend/src/3_applications/agents/framework/ports/IWorkingMemory.mjs`
-- Mastra runtime adapter: `__backend/src/1_adapters/agents/`
-- Working memory persistence: `__backend/src/1_adapters/persistence/yaml/YamlWorkingMemoryAdapter.mjs`
+- Decorator chain: `__capabilities/agent-runtime/server/application/framework/decorators/`
+- Working memory port: `__capabilities/agent-runtime/server/application/ports/IWorkingMemoryRecordStore.mjs`
+- Mastra runtime adapter: `__capabilities/agent-runtime/server/adapters/`
+- Working memory persistence: `__capabilities/agent-runtime/server/adapters/YamlWorkingMemoryAdapter.mjs`
 - Concrete agents: `__backend/src/3_applications/agents/<agent-name>/`
-- HTTP mount and wire formats: `__backend/src/4_api/v1/agents/`
+- HTTP mount and wire formats: `__capabilities/agent-runtime/server/api/`
 - Native HTTP route prefix: `/api/v1/agents`
 - OpenAI-compatible HTTP route prefix: `/v1`
-- Frontend chat surface: `frontend/src/modules/Agent/`
+- Frontend chat surface: `__capabilities/agent-runtime/browser/chat/`
 - Frontend SSE reader: `frontend/src/lib/sse/`
 - Per-agent frontend wrappers: `frontend/src/modules/<Domain>/CoachChat/`, `frontend/src/Apps/`
 - Transcripts: `<media-dir>/logs/agents/<agentId>/<YYYY-MM-DD>/<identity>/`

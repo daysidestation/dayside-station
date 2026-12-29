@@ -3,7 +3,7 @@
 This document covers the DisplayNameResolver module, which provides a single source of truth for resolving display names in the Fitness app.
 
 **Key files:**
-- `frontend/src/hooks/fitness/DisplayNameResolver.js` - Core resolution logic
+- `__app_modules/wellness/fitness/browser/hooks/fitness/DisplayNameResolver.js` - Core resolution logic
 
 ---
 
@@ -322,9 +322,9 @@ const chain = getPriorityChain();
 
 | File | Purpose |
 |------|---------|
-| `frontend/src/hooks/fitness/DisplayNameResolver.js` | Core resolution logic |
-| `frontend/src/context/FitnessContext.jsx` | Integrates and exposes to components |
-| `frontend/src/modules/Fitness/FitnessSidebar/FitnessUsers.jsx` | Primary consumer |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/DisplayNameResolver.js` | Core resolution logic |
+| `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx` | Integrates and exposes to components |
+| `__app_modules/wellness/fitness/browser/player/panels/FitnessUsers.jsx` | Primary consumer |
 
 ---
 

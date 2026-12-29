@@ -940,7 +940,7 @@ Payload is validated before API call (minimum 60s duration, valid roster, series
 | `__app_modules/wellness/fitness/browser/player/hooks/useGovernanceAudioDuck.js` | Cue SFX + duck/restore lifecycle | Audio duck session |
 | `__app_modules/wellness/fitness/browser/player/FitnessSidebar.jsx` | Sidebar governance panel (reads raw context state) | Sidebar display |
 | `__app_modules/wellness/fitness/browser/FitnessApp.jsx` | URL routing, config loading, queue management | Content source |
-| `__backend/src/4_api/v1/routers/info.mjs` | Content metadata API | Media metadata |
+| `__capabilities/content-catalog/server/api/info.mjs` | Content metadata API | Media metadata |
 
 ---
 

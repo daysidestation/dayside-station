@@ -55,6 +55,21 @@ export const LEGACY_TO_CANONICAL = Object.freeze({
 });
 
 /**
+ * Read the three renamed fields from a stored row. A canonical value wins
+ * whenever it is present, zero included; the old name answers only when the
+ * canonical one is absent. Reading the result again gives the same values.
+ * @param {Object} data - a stored row
+ * @returns {{ playhead: any, duration: any, lastPlayed: any }}
+ */
+export function readCanonicalFields(data) {
+  const out = {};
+  for (const [legacy, canonical] of Object.entries(LEGACY_TO_CANONICAL)) {
+    out[canonical] = data?.[canonical] ?? data?.[legacy];
+  }
+  return out;
+}
+
+/**
  * Validate that a data object contains only canonical fields.
  * @param {Object} data - Plain object to validate
  * @returns {{ valid: boolean, legacyFields: string[] }} Validation result

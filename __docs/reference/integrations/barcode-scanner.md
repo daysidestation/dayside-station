@@ -66,15 +66,15 @@ Action handler (content playback, UPC lookup, etc.)
 
 ## Files
 
-The files under `_extensions/` were removed from the repository; they are in its history only.
+The extension was removed from the repository; its files are in the history only.
 
 | File | Purpose |
 |------|---------|
-| `_extensions/barcode-scanner/src/scanner.py` | Main script: evdev grab, keystroke assembly, MQTT publish |
-| `_extensions/barcode-scanner/requirements.txt` | Python dependencies (evdev, paho-mqtt) |
-| `_extensions/barcode-scanner/install.sh` | Installs venv, systemd unit, udev rule, env file |
-| `_extensions/barcode-scanner/barcode-scanner.service` | systemd unit file |
-| `_extensions/barcode-scanner/90-barcode-scanner.rules` | udev rule — restarts service on device replug |
+| `src/scanner.py` | Main script: evdev grab, keystroke assembly, MQTT publish |
+| `requirements.txt` | Python dependencies (evdev, paho-mqtt) |
+| `install.sh` | Installs venv, systemd unit, udev rule, env file |
+| `barcode-scanner.service` | systemd unit file |
+| `90-barcode-scanner.rules` | udev rule — restarts service on device replug |
 | `/etc/default/barcode-scanner` | Runtime configuration (env vars) |
 | `/opt/barcode-scanner/` | Install directory (venv + script) |
 

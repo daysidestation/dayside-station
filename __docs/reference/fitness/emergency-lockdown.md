@@ -153,12 +153,12 @@ phase is forced; live websocket/HTTP transitions proceed normally afterward.
 
 ## Source map
 
-- Backend use cases and port: `__backend/src/3_applications/fitness/usecases/` (trigger / release
-  / get-state) and `__backend/src/3_applications/fitness/ports/`.
-- Domain value object: `__backend/src/2_domains/fitness/value-objects/`.
+- Backend use cases and port: `__app_modules/wellness/fitness/server/application/usecases/` (trigger / release
+  / get-state) and `__app_modules/wellness/fitness/server/application/ports/`.
+- Domain value object: `__app_modules/wellness/fitness/server/domain/value-objects/`.
 - Persistence: `__backend/src/1_adapters/persistence/yaml/`.
-- API routes: `__backend/src/4_api/v1/routers/fitness.mjs` (emergency endpoints).
-- Frontend hook + overlay: `frontend/src/modules/Fitness/hooks/` and
-  `frontend/src/modules/Fitness/player/overlays/`; trigger routing in
-  `frontend/src/modules/Fitness/identity/`; menu-music duck in `frontend/src/modules/Fitness/nav/`.
+- API routes: `__app_modules/wellness/fitness/server/api/fitness.mjs` (emergency endpoints).
+- Frontend hook + overlay: `__app_modules/wellness/fitness/browser/hooks/` and
+  `__app_modules/wellness/fitness/browser/player/overlays/`; trigger routing in
+  `__app_modules/wellness/fitness/browser/identity/`; menu-music duck in `__app_modules/wellness/fitness/browser/nav/`.
 - Operations: [`__docs/runbooks/fitness-emergency-lockdown.md`](../../runbooks/fitness-emergency-lockdown.md).

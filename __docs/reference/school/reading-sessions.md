@@ -134,14 +134,14 @@ requirements describe.**
 
 The living-room NFC source is configured `action: play-next`. That routes through
 `ScreenActionHandler.handleMediaQueueOp`
-(`frontend/src/screen-framework/actions/ScreenActionHandler.jsx:199`), which branches
+(`frontend/src/composition/screens/actions/ScreenActionHandler.jsx:199`), which branches
 on whether a player is mounted:
 
 - **No player mounted** → mount a fresh `Player` overlay. The book plays
   **immediately**. A repeat of the same content inside `MEDIA_DEDUP_WINDOW_MS`
   (**3 s**) is suppressed.
 - **Player mounted** → dispatch `player:queue-op` into the running player
-  (`frontend/src/modules/Player/Player.jsx:1233`), which then:
+  (`__capabilities/playback/browser/player/Player.jsx:1233`), which then:
   1. refuses if the content is already playing → flashes the on-deck chip;
   2. refuses if the content is already on-deck → flashes;
   3. **if the current item has played for less than `preempt_seconds` (default 15 s,
@@ -159,7 +159,7 @@ queue — one branch, stated once.
 **End-of-content teardown already exists, and it is a live hazard.** `end: tv-off` on
 the `livingroom` location flows as `endBehavior` + `endLocation` into the content
 query (`WakeAndLoadService.mjs:275`), and `sideEffectHandlers['tv-off']`
-(`__backend/src/3_applications/trigger/sideEffectHandlers.mjs:21`) calls
+(`__capabilities/device-dispatch/server/application/sideEffectHandlers.mjs:21`) calls
 `tvControlAdapter.turnOff(location)` when content ends. **Left unmodified it would
 power the TV off the instant a story ends — before the ceremony could render.** The
 session must suppress the location's `end` behaviour while it is open and run

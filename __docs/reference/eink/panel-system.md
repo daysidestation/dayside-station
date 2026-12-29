@@ -281,12 +281,12 @@ the first wake after a power loss always redraws.
 ## Source map
 
 - Server-side rendering (renderer, layout resolver, widgets, encoders, data
-  resolver): `__backend/src/1_rendering/eink/`
+  resolver): `__app_modules/household/screens/server/rendering/eink/`
 - Application orchestration (per-panel view state, snapshot/fingerprint, telemetry,
-  wake schedule): `__backend/src/3_applications/eink/`
-- HTTP endpoints: `__backend/src/4_api/v1/routers/eink.mjs`
+  wake schedule): `__app_modules/household/screens/server/application/eink/`
+- HTTP endpoints: `__app_modules/household/screens/server/api/eink.mjs`
 - Household feeds the panels consume (held gallery photo, weather, calendar, todos):
-  `__backend/src/4_api/v1/routers/homeAutomation.mjs`
+  `__app_modules/household/home/server/api/homeAutomation.mjs`
 - Device firmware, build tooling, and the device-side contract:
   `__platforms/esp32/targets/eink-panel/`
 - Per-panel blueprint: `data/household/screens/<id>.yml`; persisted telemetry:

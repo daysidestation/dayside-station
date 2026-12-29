@@ -2,7 +2,7 @@
 
 Background music for fitness sessions. Independent of the video player but coordinated with it (auto-pauses when video pauses, auto-pauses when voice memo is recording). Renders compact in the sidebar and expands a controls panel on tap.
 
-**Source:** `frontend/src/modules/Fitness/player/panels/FitnessMusicPlayer.jsx`
+**Source:** `__app_modules/wellness/fitness/browser/player/panels/FitnessMusicPlayer.jsx`
 
 ## Use Case
 
@@ -114,18 +114,18 @@ Failures between "playlist selected" and "first audio sample" flow back to the m
 | `media-error`         | `useMediaErrorReporter` (audio element `error` event) | `Media error (code <n>)`        |
 | `media-load-timeout`  | `useMediaErrorReporter` (15 s without `canplay`/`playing`) | `Music load timed out`      |
 
-The displayed text is always rendered as a tap-to-retry affordance: `<message> — tap to retry`. Tapping clears `playerError` and bumps `stuck.attempt`, which is woven into the hidden `<Player>`'s React `key` (`${selectedPlaylistId}-${stuck.attempt}`) — forcing a clean remount and fresh playlist fetch.
+The displayed text is always rendered as a tap-to-retry affordance: `<message> — tap to retry`. Tapping clears `playerError` and bumps `recovery.attempt`, which is woven into the hidden `<Player>`'s React `key` (`${selectedPlaylistId}-${recovery.attempt}`) — forcing a clean remount and fresh playlist fetch.
 
 A structured `fitness.music.player_error` warn log fires for every kind with `{ kind, contentRef, httpStatus, timeoutMs, code, playlistId }`.
 
 ### Stuck-loading detector (backstop)
 
-`useStuckLoadingDetector({ hasTrack, playlistId, thresholdMs: 15_000 })` is a **last-resort safety net**, no longer the primary failure UI. It flips `isStuck` true if a playlist is selected but no track has appeared after 15 seconds.
+`useMusicRecovery` retries a load by itself. When a playlist is selected and no track has appeared after 15 seconds, or a recoverable error arrives, it bumps `attempt`, which remounts the hidden player and fetches the queue again. It does this up to three times, one second apart. Once an audio element exists, the Player handles stream stalls.
 
-When stuck:
+When the retries are used up (`exhausted`):
 - If `playerError` is non-null, the explicit error message is already showing (no extra UI change).
 - If `playerError` is null, the title area falls back to a generic `Music unavailable — tap to retry` affordance using `kind: 'unknown'`.
-- A structured `fitness.music.stuck_loading` warning is emitted **once** per stuck episode (deduped via `stuckLoggedRef`) with a `silentFailure: <bool>` flag set to `!hasExplicitError`. **A `silentFailure: true` event is a bug indicator** — it means a failure path upstream of the explicit error channel was hit and needs to be instrumented. See `ops:docs/_wip/bugs/2026-05-23-music-player-loading-and-unavailable-states-are-bugs.md`.
+- A structured `fitness.music.stuck_loading` warning is emitted **once** per exhausted recovery (deduped via `exhaustionLoggedRef`) with a `silentFailure: <bool>` flag set to `!hasExplicitError`. **A `silentFailure: true` event is a bug indicator** — it means a failure path upstream of the explicit error channel was hit and needs to be instrumented. See `ops:docs/_wip/bugs/2026-05-23-music-player-loading-and-unavailable-states-are-bugs.md`.
 
 ### Distinct Plex client session
 
@@ -202,21 +202,20 @@ On each new track, a `media_start` event is logged via `sessionInstance.logEvent
 
 A matching `media_end` is emitted in the effect cleanup.
 
-A `fitness.music.stuck_loading` warning is emitted once per stuck episode (see [Stuck-loading detector](#stuck-loading-detector)).
+A `fitness.music.stuck_loading` warning is emitted once per stuck episode (see [Stuck-loading detector](#stuck-loading-detector-backstop)).
 
 ## Related Files
 
 | File | Role |
 |------|------|
-| `frontend/src/modules/Player/Player.jsx` | The hidden queue-owning player |
+| `__capabilities/playback/browser/player/Player.jsx` | The hidden queue-owning player |
 | `__capabilities/playback/browser/volume/TouchVolumeButtons.jsx` | The button-row volume control (red mute, yellow lit steps, green current step) |
-| `frontend/src/modules/Fitness/player/panels/FitnessPlaylistSelector.jsx` | Modal playlist picker (see [Playlist picker](#playlist-picker)) |
-| `__backend/src/1_adapters/fitness/ProviderFitnessContentCatalog.mjs` | Enriches `music_playlists` with cover, track count, length |
-| `frontend/src/modules/Fitness/player/panels/useStuckLoadingDetector.js` | The 15 s stuck-loading hook |
-| `frontend/src/modules/Fitness/nav/usePersistentVolume.js` | Persistent per-track/playlist volume |
-| `frontend/src/modules/Fitness/nav/VolumeProvider.jsx` | The volume store backing `usePersistentVolume` |
-| `frontend/src/context/FitnessContext.jsx` | Provides `videoPlayerPaused`, `voiceMemoOverlayState`, playlists, music-enabled state, session instance |
-| `frontend/src/modules/Fitness/FitnessSidebar.scss` | Styles for `.fitness-music-player-container`, expanded controls, marquee |
+| `__app_modules/wellness/fitness/browser/player/panels/FitnessPlaylistSelector.jsx` | Modal playlist picker (see [Playlist picker](#playlist-picker)) |
+| `__app_modules/wellness/fitness/server/adapters/ProviderFitnessContentCatalog.mjs` | Enriches `music_playlists` with cover, track count, length |
+| `__app_modules/wellness/fitness/browser/player/panels/useMusicRecovery.js` | Automatic retries of a stalled or failed load |
+| `__capabilities/audio-mix/browser/` | The channel levels ([Audio mix](../audio-mix.md)) |
+| `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx` | Provides `videoPlayerPaused`, `voiceMemoOverlayState`, playlists, music-enabled state, session instance |
+| `__app_modules/wellness/fitness/browser/player/FitnessSidebar.scss` | Styles for `.fitness-music-player-container`, expanded controls, marquee |
 
 ## See Also
 

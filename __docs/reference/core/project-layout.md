@@ -35,7 +35,10 @@ Application owners expose reviewed entry points listed in
 owner uses those entries to reach another owner. Capabilities provide shared
 behavior without depending on application modules. Server domain, application,
 adapter, rendering, API, and composition boundaries remain enforced by the
-architecture checks.
+architecture checks. An owner may have several entries: a named facet, such as
+School's `teacher-panel.mjs`, exposes one purpose and is reviewed like the rest.
+The [DDD reference](layers-of-abstraction/ddd-reference.md#owner-entry-roles)
+explains the role each entry has.
 
 A capability's server is laid out as `domain/`, `application/` (`ports/`,
 `usecases/`, `contracts/`), `adapters/`, `api/`, one `composition.mjs` that
@@ -83,8 +86,9 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
 ## Register an application or feature
 
 1. Add `__app_modules/<category>/<app>/manifest.yaml`. Shell entries live in
-   `frontend/src/composition/manifest.yaml` and shared backend features belong in
-   `__backend/src/5_composition/manifest.yaml`. Use one YAML document with unique
+   `frontend/src/composition/manifest.yaml`. The compiler also reads an optional
+   `manifest.yaml` in the backend composition folder, for backend features that
+   belong to no application. None exists today; add it only for such a feature. Use one YAML document with unique
    keys, no aliases or tags and no parallel `manifest.mjs` or `manifest.yml`.
    Declare `owner`, `experiences` and `features`. Use `[]` for an empty list.
    Keep household settings in configuration. Use `id` for the machine name,

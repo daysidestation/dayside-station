@@ -8,12 +8,13 @@ Browse by purpose, then work inside the application that owns the feature.
 | [Games](games/) | [Arcade](games/arcade/), [Chess](games/chess/), [Emulator](games/emulator/), [Party games](games/party-games/) |
 | [Wellness](wellness/) | [Fitness](wellness/fitness/), [Health](wellness/health/), [Nutribot](wellness/nutribot/), [Recording](wellness/recording/docs/display.md) |
 | [Media](media/) | [Art](media/art/), [Feed](media/feed/), [Livestream](media/livestream/), [Library](media/media-library/), [NewsReporter](media/newsreporter/) |
-| [Household](household/) | [Agenda](household/agenda/), [Auto](household/auto/), [Camera](household/camera/), [Concierge](household/concierge/), [DoNow](household/donow/), [Home](household/home/), [HomeBot](household/homebot/), [Home Line](household/homeline/), [Screens](household/screens/), [Showrunner](household/showrunner/) |
-| [Personal](personal/) | [Calendar](personal/calendar/), [Gratitude](personal/gratitude/), [Journalist](personal/journalist/), [Life](personal/life/), [Lifelog](personal/lifelog/), [Weekly review](personal/weekly-review/) |
+| [Household](household/) | [Agenda](household/agenda/), [Auto](household/auto/), [Camera](household/camera/), [Concierge](household/concierge/), [Documents](household/documents/), [DoNow](household/donow/), [Home](household/home/), [HomeBot](household/homebot/), [Home Line](household/homeline/), [Screens](household/screens/), [Share](household/share/), [Showrunner](household/showrunner/), [Supervision](household/supervision/) |
+| [Personal](personal/) | [Calendar](personal/calendar/), [Gratitude](personal/gratitude/), [Journalist](personal/journalist/), [Life](personal/life/), [Lifelog](personal/lifelog/), [Notes](personal/notes/), [Triage](personal/triage/), [Weekly review](personal/weekly-review/), [Work](personal/work/) |
 | [Money](money/) | [Economy](money/economy/), [Finance](money/finance/) |
 
 Categories organize navigation. Each application retains its own public entries,
-implementation, and tests. Its `server/`, `browser/`, `cli/`, `portable/`,
+implementation, and tests. An owner without a `manifest.yaml` has no launch tile
+of its own; its server or browser parts are used by other apps. Its `server/`, `browser/`, `cli/`, `portable/`,
 `services/`, and `seeds/` directories are present as needed.
 
 Cross-application imports use declared public entries. Architecture checks enforce
