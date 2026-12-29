@@ -83,11 +83,11 @@ export function useFirstAnswers({ connection, ids, idsKnown, read }) {
 /** How long the page waits for a list before it says it could not read it. */
 export const LIST_WAIT_MS = 5_000;
 
-/** True once `waiting` has lasted `LIST_WAIT_MS`. A new `attempt` starts the time again. */
+/** True once `waiting` has lasted `LIST_WAIT_MS`. A new wait or a new `attempt` starts the time again. */
 export function useOverdue(waiting, attempt = 0) {
   const [overdue, setOverdue] = useState(null);
   useEffect(() => {
-    if (!waiting) return undefined;
+    if (!waiting) { setOverdue(null); return undefined; }
     const timer = setTimeout(() => setOverdue(attempt), LIST_WAIT_MS);
     return () => clearTimeout(timer);
   }, [waiting, attempt]);
