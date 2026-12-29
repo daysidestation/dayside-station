@@ -66,7 +66,7 @@ export function publicResourceUrl(ref) {
 /** Recursively project only recognized references, preserving every envelope key. */
 export function presentPublicResources(value) {
   if (Array.isArray(value)) return value.map(presentPublicResources);
-  if (!value || typeof value !== 'object') return value;
+  if (!value || typeof value !== 'object' || value instanceof Date) return value;
   const url = publicResourceUrl(value);
   if (url !== null) return url;
   return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, presentPublicResources(child)]));

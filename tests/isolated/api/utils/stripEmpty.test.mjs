@@ -39,4 +39,10 @@ describe('stripEmpty', () => {
     expect(stripEmpty([{ name: null }, { id: 'y' }])).toEqual([{ id: 'y' }]);
     expect(stripEmpty({ items: [{ a: null }, { b: 2 }] })).toEqual({ items: [{ b: 2 }] });
   });
+
+  test('keeps a Date, which has no keys of its own (L18.7: a talk lost its date)', () => {
+    const date = new Date('2025-10-04T00:00:00Z');
+    expect(JSON.stringify(stripEmpty({ metadata: { date }, all: [date] })))
+      .toBe('{"metadata":{"date":"2025-10-04T00:00:00.000Z"},"all":["2025-10-04T00:00:00.000Z"]}');
+  });
 });
