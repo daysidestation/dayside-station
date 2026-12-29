@@ -115,5 +115,9 @@ it('keeps the protected household access section classified after contract compi
   const manifest = JSON.parse(emitFile.mock.calls[0][0].source);
   expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(expect.objectContaining(route));
   expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(expect.objectContaining(explorer));
-  expect(readFileSync('frontend/src/main.jsx', 'utf8')).toContain('<Route path="/admin/*" element={<AuthGate app="admin">');
+  expect(manifest.routes.find(row => row.path === '/admin/*')).toEqual({
+    path: '/admin/*',
+    developmentOnly: false,
+    render: 'SetupCheck>AuthGate:admin:scopedOnly=false:legacy=default:AdminApp',
+  });
 });
