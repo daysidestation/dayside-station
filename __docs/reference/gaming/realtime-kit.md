@@ -152,7 +152,7 @@ never covers a game or its result screen, and a ceremony interrupted by opening
 a game shows again on return.**
 
 A game announces **after its record is saved**: `announceGameAchievement` runs
-once the cycle race or Skyline flight has been persisted, so a Gem Board read
+once the cycle race or Skyline flight has been persisted, so a Rewards Board read
 sees the new evidence. The gem ceremony then looks (fresh) shortly after.
 
 On the piano kiosk the ceremony runs in the Games mode shell:
@@ -171,7 +171,7 @@ On the piano kiosk the ceremony runs in the Games mode shell:
    an oversight.
 
 Economy details (snapshot, what counts as a new gem, events) are in
-[Household economy](../economy/economy.md#gem-board).
+[Household economy](../economy/economy.md#rewards-board).
 
 ## HUD set
 

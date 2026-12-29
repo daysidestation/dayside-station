@@ -21,7 +21,7 @@ import { createPianoRungLog } from "./rungLog.mjs";
 export function createPianoGamesModule({
   dataService, configService, logger, nativeRouters = {},
   boardGameDayService = null, aiGateway = null, rungLog = null,
-  // Late-bound economy hook: a game saved drops the Gem Board's kept board.
+  // Late-bound economy hook: a game saved drops the Rewards Board's kept board.
   onEvidenceChanged = null,
 }) {
   // One rung log for the process: pass the same instance the chess runtime

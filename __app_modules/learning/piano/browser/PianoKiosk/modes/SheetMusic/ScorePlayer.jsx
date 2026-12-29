@@ -46,7 +46,7 @@ import ScorePager from './ScorePager.jsx';
 import useSystemPaging, { useScoreViewport } from './useSystemPaging.js';
 import { SIZE_STEPS } from './ViewSheet.jsx';
 import { railModel, letterOf } from './passageRail.js';
-import usePieceGemOffer from './usePieceGemOffer.js';
+import usePiecePearlOffer from './usePiecePearlOffer.js';
 import LearnLaunchpad from './LearnLaunchpad.jsx';
 import { buildRungLaunch, creditEligibleRung, learnLaunchpadProjection } from './learnLaunch.js';
 import ScorePassage, { paintPassageCursor } from '../Exercises/ScorePassage.jsx';
@@ -2952,7 +2952,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   const railVisible = Boolean(roadmapLearn && practiceLoaded && (layout.measures?.length ?? 0) > 0 && !selectedPassage);
   const rail = useMemo(() => railModel({ segments: coachedPassages, projection: coach.projection, selectedId: railPassageId, polish: polishAwards }),
     [coachedPassages, coach.projection, railPassageId, polishAwards]);
-  const gemOffered = usePieceGemOffer({ userId: coach.profileId, enabled: Boolean(passageBoard) });
+  const pearlOffered = usePiecePearlOffer({ userId: coach.profileId, enabled: Boolean(passageBoard) });
   const selectRailPassage = useCallback((passageId, source) => {
     const passage = coachedPassages.find((item) => item.id === passageId);
     if (!passage) return;
@@ -3254,7 +3254,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
       </div>
 
       {railVisible && passageBoard && (
-        <PassageBoard title={meta.title} model={rail} focusId={passageBoard.focusId} gemOffered={gemOffered} polish={polishAwards}
+        <PassageBoard title={meta.title} model={rail} focusId={passageBoard.focusId} pearlOffered={pearlOffered} polish={polishAwards}
           review={Boolean(coach.projection.review)}
           onReview={() => { coach.selectTask(coach.projection.review); openLearnPassage(coach.projection.review.passageId); }}
           onSelect={(passageId) => selectRailPassage(passageId, 'board')} onClose={closePassageBoard} />

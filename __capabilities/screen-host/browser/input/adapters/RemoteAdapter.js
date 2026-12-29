@@ -2,7 +2,7 @@ import { emitInput } from '../../station/inputTrace.js';
 // frontend/src/screen-framework/input/adapters/RemoteAdapter.js
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { translateAction, translateSecondary } from '../actionMap.js';
-import { isEditableTarget } from './KeyboardAdapter.js';
+import { isEditableTarget, KEY_MAP } from './KeyboardAdapter.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
@@ -10,16 +10,6 @@ function logger() {
   if (!_logger) _logger = getLogger().child({ component: 'RemoteAdapter' });
   return _logger;
 }
-
-const NAV_KEYS = {
-  ArrowUp:    { action: 'navigate', payload: { direction: 'up' } },
-  ArrowDown:  { action: 'navigate', payload: { direction: 'down' } },
-  ArrowLeft:  { action: 'navigate', payload: { direction: 'left' } },
-  ArrowRight: { action: 'navigate', payload: { direction: 'right' } },
-  Enter:      { action: 'select',   payload: {} },
-  Escape:     { action: 'escape',   payload: {} },
-  Home:       { action: 'home',     payload: {} },
-};
 
 export class RemoteAdapter {
   constructor(actionBus, { keyboardId, fetchFn } = {}) {
@@ -69,7 +59,7 @@ export class RemoteAdapter {
       }
 
       // Fall through to built-in navigation keys
-      const nav = NAV_KEYS[event.key];
+      const nav = KEY_MAP[event.key];
       if (nav && nav.action === 'home' && isEditableTarget(event.target)) return;
       emitInput(this.actionBus, 'remote', nav, event.repeat);
     };

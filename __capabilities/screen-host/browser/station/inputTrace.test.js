@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { ActionBus } from '../input/ActionBus.js';
-import { GamepadAdapter } from '../input/adapters/GamepadAdapter.js';
+import { GamepadAdapter, acquireGamepadCapture } from '../input/adapters/GamepadAdapter.js';
 import { deliverPress } from '../input/deliverPress.js';
 import { attachStationInput } from './input.js';
 import { createInputTrace } from './inputTrace.js';
@@ -130,4 +130,23 @@ it('traces reconnection and mirror suppression without controller IDs', () => {
   manager.adapter._claimFire({ ...gp, index: 1 }, 'btn0');
   expect(events.at(-1).disposition).toBe('suppressed');
   expect(JSON.stringify([legacy.mock.calls, events])).not.toContain('private');
+});
+
+it('records a failed capture without leaking details or repeating the held press', () => {
+  const { manager, events } = traceFixture({ type: 'gamepad' });
+  const capture = vi.fn(() => { throw Error('private'); });
+  const release = acquireGamepadCapture(capture);
+  const gp = { index: 0, id: 'private', buttons: [{ pressed: false }], axes: [0, 0] };
+  try {
+    manager.adapter._pollOne(gp);
+    gp.buttons[0].pressed = true;
+    manager.adapter._pollOne(gp);
+    manager.adapter._pollOne(gp);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(events.map(event => event.phase)).toEqual(['received', 'delivered']);
+    expect(events.at(-1).disposition).toBe('failed');
+    expect(JSON.stringify([legacy.mock.calls, events])).not.toContain('private');
+  } finally {
+    release();
+  }
 });

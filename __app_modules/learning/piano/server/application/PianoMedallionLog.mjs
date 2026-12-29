@@ -66,7 +66,7 @@ export class PianoMedallionLog {
   #lookForOwed = null;
   #unseeded = new Set(); // players whose older medallions could not be written down
 
-  /** `onEvidenceChanged(source)` is told after medallions land (the economy's Gem Board). */
+  /** `onEvidenceChanged(source)` is told after medallions land (the economy's Rewards Board). */
   constructor({ store, logger = null, clock = () => new Date(), onEvidenceChanged = null }) {
     if (!store) throw new Error('PianoMedallionLog requires a store');
     this.#store = store;

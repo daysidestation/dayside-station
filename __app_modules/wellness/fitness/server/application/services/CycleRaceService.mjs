@@ -15,7 +15,7 @@ export class CycleRaceService {
   /**
    * @param {object} deps
    * @param {(source: string) => void} [deps.onEvidenceChanged] - told after a race is saved
-   *   (the economy's Gem Board drops its kept board; a save announces nothing on the bus)
+   *   (the economy's Rewards Board drops its kept board; a save announces nothing on the bus)
    */
   constructor({ datastore, logger = null, onEvidenceChanged = null } = {}) {
     if (!datastore) throw new Error('CycleRaceService requires datastore');

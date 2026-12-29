@@ -247,8 +247,8 @@ export function levelLadder({ lap = 'bronze', progress = null, piece = {}, joinT
   const word = levels[at].word;
   const text = current === 'diamond' ? (diamond ? 'Diamond · earned' : 'Diamond · in Polish') : `${word} · ${done} of ${total}`;
   return { current, done, total, text, word,
-    // A gem is paid for the piece played through, the piece all Gold, and the diamond; never for a Bronze lap.
-    gemLevel: current !== 'bronze' && !diamond,
+    // A Pearl is paid for the piece played through, the piece all Gold, and the diamond; never for a Bronze lap.
+    pearlLevel: current !== 'bronze' && !diamond,
     levels: levels.map((item, index) => ({ ...item, state: index < at || (diamond && index === at) ? 'earned' : index === at ? 'current' : 'later' })) };
 }
 
@@ -263,18 +263,9 @@ export function boardColumns(count) {
   return Math.ceil(count / rows);
 }
 
-/**
- * Whether a gem is really on offer for finishing a piece: the economy is live,
- * this player is one of its learners, and a `piano-piece` rule is on the Gem
- * Board and not switched off for them. Anything unreadable means no.
- */
-export function pieceGemOffered(board, userId) {
-  if (!board || board.mode !== 'live' || !userId || userId === 'guest') return false;
-  if (!(board.learners ?? []).some((learner) => learner.learnerId === userId)) return false;
-  return (board.categories ?? []).some((row) => (row.parts ?? []).some((part) => {
-    if (part.activity !== 'piano-piece') return false;
-    const cell = board.cells?.[row.id]?.[userId];
-    const mine = (cell?.parts ?? []).find((item) => item.ruleId === part.ruleId);
-    return Boolean(cell) && (mine?.state ?? cell.state) !== 'disabled';
-  }));
+export function piecePearlOffered(board, userId) {
+  if (board?.mode !== 'live' || !userId || userId === 'guest' || board.rewards?.legacy) return false;
+  return board.rewards?.personal?.[userId]?.goals?.some(goal =>
+    goal.activity === 'piano-whole-piece' && goal.target > goal.amount
+    && ['pending', 'none'].includes(goal.state)) ?? false;
 }

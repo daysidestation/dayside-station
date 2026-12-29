@@ -154,3 +154,27 @@
   .devices__resting { grid-template-columns: 1fr; }
   .devices__fold summary { justify-content: space-between; span { text-align: right; } h2 { min-width: 0; } }
 }
+
+.devices__monitor {
+  margin-top: 16px;
+  border-block: 1px solid var(--ds-border);
+  overflow-wrap: anywhere;
+  > button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ds-accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  > div { padding-bottom: 16px; }
+  h3 { margin-top: 12px; }
+  dl { margin-top: 0; }
+  small, time { display: block; color: var(--ds-text-low); font-size: .875rem; }
+  time { flex: none; font-variant-numeric: tabular-nums; }
+}

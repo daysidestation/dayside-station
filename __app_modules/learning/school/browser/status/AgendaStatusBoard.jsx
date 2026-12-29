@@ -51,12 +51,7 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
  * (TermModal) and the coin cell opens that kid's bank screen through
  * `onOpenBank(learnerId)`, which the Portal wires to its economy-bank launch.
  * Neither starts tracked work. Without `onOpenBank` the cell is plain.
- * A third, beside the coins: the gem door opens the family's Gem Board
- * (`onOpenGems(learnerId)`, focused on that kid; spec
- * ops:docs/superpowers/specs/2026-11-04-achievement-gems-design.md). Given,
- * the gems leave the coin grid for their own button — a gem inside the bank
- * door would be a button inside a button — and it shows even at zero, so the
- * board is always one tap away.
+ * School opens the personal Rewards Chest for the selected learner.
  *
  * THE COIN CEREMONY (2026-10-21; ledger ruling 2026-11-09). When a child's
  * bank history gains MINTED EARNING entries (payouts and earn-rule mints, not
@@ -380,11 +375,11 @@ function RestDayStatus({ title }) {
  * label; the words are for a screen reader. Nothing until a read lands, and
  * nothing for a cached silver figure from another week.
  */
-function Coins({ figure, gold, studyDay, hideGems = false }) {
+function Coins({ figure, gold, studyDay }) {
   const week = figureInWeek(figure, studyDay);
   const hasGold = Number.isFinite(gold);
   if (!week && !hasGold) return null;
-  const showGems = !hideGems && week && week.gems > 0;
+  const showGems = week && week.gems > 0;
   return (
     <div className="school-status-board__coin-grid">
       {week && (
@@ -413,31 +408,10 @@ function Coins({ figure, gold, studyDay, hideGems = false }) {
   );
 }
 
-/** The gem door: this week's gems (faint at zero) — opens the Gem Board. */
-function GemDoor({ name, figure, studyDay, onOpen }) {
-  const week = figureInWeek(figure, studyDay);
-  const gems = week?.gems ?? 0;
-  return (
-    <SchoolButton variant="plain"
-      type="button"
-      className={`school-status-board__gems-door${gems > 0 ? '' : ' is-zero'}`}
-      data-testid="board-gems-door"
-      aria-label={`Gem board, ${name}: ${gems} gem${gems === 1 ? '' : 's'} this week`}
-      onClick={onOpen}
-    >
-      <GemIcon className="school-status-board__coin-icon school-status-board__coin-icon--gem" />
-      {gems > 0 && <span className="school-status-board__figure school-status-board__figure--gem">{gems}</span>}
-    </SchoolButton>
-  );
-}
-
 const coinDoorLabel = (name, week) => (week ? `${name}'s bank, ${week.silver} silver this week` : `${name}'s bank`);
 
-// School passes onOpenRewards: identical chest doors replace the legacy
-// coin/gem figures and public coin ceremony. Other consumers can retain the
-// explicit onOpenBank/onOpenGems controls described above.
 const NO_KIDS = Object.freeze([]);
-export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment = null, onOpenBank = null, onOpenGems = null, onOpenRewards = null, rewardsReady = null, coinCeremony = null }) {
+export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment = null, onOpenBank = null, onOpenRewards = null, rewardsReady = null, coinCeremony = null }) {
   const schoolApi = useSchoolApi(); const readGates = useSchoolRingGates();
   const [openingRewardsFor, setOpeningRewardsFor] = useState(null);
   useEffect(() => {
@@ -1174,13 +1148,10 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
                   aria-label={coinDoorLabel(kid.name, figureInWeek(earnings[kid.id], studyDay))}
                   onClick={() => openBank(kid.id)}
                 >
-                  <Coins figure={earnings[kid.id]} gold={gold[kid.id]} studyDay={studyDay} hideGems={Boolean(onOpenGems)} />
+                  <Coins figure={earnings[kid.id]} gold={gold[kid.id]} studyDay={studyDay} />
                 </SchoolButton>
               ) : (
-                <Coins figure={earnings[kid.id]} gold={gold[kid.id]} studyDay={studyDay} hideGems={Boolean(onOpenGems)} />
-              )}
-              {!onOpenRewards && onOpenGems && (
-                <GemDoor name={kid.name} figure={earnings[kid.id]} studyDay={studyDay} onOpen={() => onOpenGems(kid.id)} />
+                <Coins figure={earnings[kid.id]} gold={gold[kid.id]} studyDay={studyDay} />
               )}
             </div>
             {/* LAST WEEK AND THIS WEEK, and the fitness rings under them.

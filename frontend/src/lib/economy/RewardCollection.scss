@@ -83,3 +83,68 @@
     &__goals > div { padding: .35em 0; }
   }
 }
+
+.reward-personal {
+  .reward-collection__totals {
+    padding-block: .75em 1em;
+    border-block: 1px solid var(--line);
+    gap: .9em .25em;
+    > div {
+      background: none;
+      border: none;
+      border-radius: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: .15em .5em;
+      text-align: start;
+      align-items: center;
+      strong, span { display: block; }
+      strong { font-size: clamp(1.1em, 2.6cqi, 1.55em); }
+      span { font-size: .88em; color: var(--muted); }
+    }
+  }
+  &__spread { display: grid; grid-template-columns: 1fr 1fr; column-gap: 5%; }
+  h3 { display: flex; gap: .45em; align-items: center; margin: 1.2em 0 .7em; }
+  &__line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1em;
+    padding-block: .55em;
+    border-bottom: 1px solid var(--line);
+    small { flex: none; }
+    &[data-earned=true] small { color: var(--ds-text-high, #e8eefc); font-weight: 700; }
+  }
+  &__rings, &__open { margin-top: .85em; }
+  &__open {
+    b { font-weight: 500; }
+    ul { list-style: none; padding: 0; margin: .65em 0 0; columns: 2; column-gap: 1.1em; color: var(--muted); }
+    li { break-inside: avoid; padding-bottom: .45em; font-size: .95em; }
+  }
+  &__metals {
+    display: flex; flex-wrap: wrap; gap: .8em 1.5em;
+    span { display: flex; align-items: center; gap: .35em; font-size: .9em; text-transform: capitalize; }
+  }
+  @container (max-width: 43em) {
+    &__spread { display: block; }
+  }
+  @container (max-width: 27em) {
+    .reward-collection__totals > div {
+      gap: .2em; justify-items: center; grid-template-columns: 1fr; text-align: center;
+      svg { grid-row: auto; }
+    }
+  }
+}
+
+.reward-personal {
+  h3 small { margin-left: auto; font-size: .78em; font-weight: 400; }
+  &__line:not([data-earned=true]) > span { color: var(--ds-text-mid, #bfccdc); }
+  &__prizes {
+    display: grid;
+    margin-top: .65em;
+    gap: .6em;
+    > div { display: flex; gap: .6em; align-items: flex-start; }
+    small { margin-top: .15em; line-height: 1.35; }
+  }
+}

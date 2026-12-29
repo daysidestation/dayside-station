@@ -3,5 +3,5 @@ export {
 } from "./ruleset.mjs";
 export { evaluateEarnings, earningRef, ringAmount } from "./evaluate.mjs";
 export { sheetReward } from "./sheetReward.mjs";
-export { buildGemBoard, gemCategories, lifetimeGemsByRule, GEM_GROUPS, GEM_AREAS, AREA_ORDER } from "./gemBoard.mjs";
+export { buildRewardsBoard, REWARD_AREAS, AREA_ORDER } from "./rewards.mjs";
 export { withSubjectDone } from "./whatIf.mjs";

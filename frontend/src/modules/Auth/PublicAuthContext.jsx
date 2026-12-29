@@ -1,4 +1,7 @@
-import { createContext, useCallback, useEffect, useRef, useState } from 'react';
+import { stationUnavailable, watchStation } from '../Station/stationSession.js';
+import { isPublicDisplay } from '../Station/isPublicDisplay.js';
+import { BootSurface } from '../../lib/ui/BootSurface.jsx';
+import { createContext, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { daysideApiResponse } from '../../lib/api.mjs';
 import { setSessionUser } from '../../lib/auth.js';
@@ -15,6 +18,8 @@ export function SetupCheck({ children, fallback = null }) {
   // One visit is one address somebody went to. An app that redirects inside itself is still on it.
   const visit = useRef(key);
   if (useNavigationType() !== 'REPLACE') visit.current = key;
+  const unavailable = useSyncExternalStore(watchStation, stationUnavailable);
+  const display = isPublicDisplay();
   const setup = /^\/setup\/*$/i.test(pathname);
   const bypass = /^\/invite\/[^/]+\/*$/i.test(pathname);
   const [released, setReleased] = useState(false);
@@ -81,6 +86,17 @@ export function SetupCheck({ children, fallback = null }) {
     const timer = setTimeout(() => setResult(last => (last?.pathname ? last : null)), CHECK_MS);
     return () => clearTimeout(timer);
   }, [holding]);
+  // Keep the requested activity and query intact through setup and restarts.
+  // A signed-out browser account is normal for a device with its own session.
+  const waiting = display && (current?.error || answer?.needsSetup);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => void reload(), CHECK_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, current, reload]);
+  if (display && (unavailable || !released || (!current && !holding) || waiting || /^\/(?:$|(?:admin|setup|invite|settings|pair)(?:\/|$))/i.test(pathname))) {
+    return <BootSurface />;
+  }
   if (!released && !bypass) return fallback;
   if (setup && !current) return fallback;
   if (setup && (!answer?.needsSetup || answer.setupAdmin)) return <Navigate to="/" replace />;

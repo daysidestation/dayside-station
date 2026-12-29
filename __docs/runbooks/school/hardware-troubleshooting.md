@@ -61,6 +61,13 @@ failed until a person or the calling use case decides to retry.
 
 ## 2. Thermal receipt printer(s)
 
+For off-center landscape certificates, set `thermal_printers.<location>.feed_offset_dots` in
+`data/system/config/adapters.yml` and restart the backend. The physical printer applies its
+own offset after fallback routing. Positive values move the design right by that many dots
+(8 dots ≈ 1 mm). Omit the key for centered padding. A certificate reserves 30 dots per end,
+so an offset of 18 gives 48 left and 12 right before the cutter adds its physical margins.
+The offset is limited to the reserved space. Ordinary receipts reserve none and are unaffected.
+
 `__backend/src/1_adapters/hardware/thermal-printer/ThermalPrinterAdapter.mjs`
 (ESC/POS over raw TCP, one named printer per location — `school.yml
 lifecycle.receiptPrinter` selects which one School dispatches to).

@@ -142,3 +142,12 @@ describe('MarketService grants', () => {
     expect(m.ledger.balance(walletId('k1', 'silver'))).toBe(10);
   });
 });
+
+it('honors a personal price in both the catalogue and purchase quote and retains Gold pricing', async () => {
+  const m = makeMarket({ metered: { silver_per_15_minutes: { k1: 6 } } });
+  const q = await m.market.quote('k1', 'block', 'silver');
+  expect(q.amount).toBe(4);
+  expect((await m.market.catalogue('k1'))[0].quotes).toContainEqual({ currency: 'silver', amount: 4 });
+  expect((await m.market.quote('k2', 'block', 'silver')).amount).toBe(10);
+  expect((await m.market.quote('k1', 'block', 'gold')).amount).toBe((await m.market.quote('k2', 'block', 'gold')).amount);
+});

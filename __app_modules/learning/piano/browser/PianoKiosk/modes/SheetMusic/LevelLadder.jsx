@@ -14,21 +14,21 @@ const Earned = ({ item }) => (item.level === 'diamond' ? <GemIcon size="100%" co
  * The one level ladder of a piece: Bronze → Silver → Gold → Diamond (`levelLadder` in passageRail.js).
  * Earned levels show their medallion, the lap the child is on is ringed with its count under the row
  * ("Bronze · 2 of 3"), later levels are outlines in the muted ink. The path and the board both draw
- * it; the board adds the one quiet "earn a gem" (`gemOffered`) under the count when that lap pays one.
+ * it; the board adds the one quiet "earn a Pearl" (`pearlOffered`) under the count when that lap pays one.
  */
 // `variant="word"` (the drill's coach rail, 2026-11-24): the rungs and the level's word only ("Bronze"), no count.
 // In the word variant only (2026-12-02, the ladder goes back a level): `back` / `forward` draw a solid chevron at the word's left
 // / right edge where a swipe goes somewhere, and a rung `rungLabel` names (with `onRung`) is its own button.
 // `note` (word variant, the office screen): one quiet line under the word, how to move on where nothing can be pressed.
-export default function LevelLadder({ ladder, gemOffered = false, className = '', variant = 'count', back = false, forward = false, onRung = null, rungLabel = null, note = null }) {
+export default function LevelLadder({ ladder, pearlOffered = false, className = '', variant = 'count', back = false, forward = false, onRung = null, rungLabel = null, note = null }) {
   if (!ladder) return null;
-  const gem = gemOffered && ladder.gemLevel;
+  const pearl = pearlOffered && ladder.pearlLevel;
   const word = variant === 'word';
   const labelOf = (item) => (word && onRung && rungLabel ? rungLabel(item.level, item) ?? null : null);
   // Read only through the group's label, unless a rung is a button of its own.
   const anyButton = ladder.levels.some((item) => labelOf(item));
   return <div className={`piano-level-ladder${className ? ` ${className}` : ''}`} role="group" data-level={ladder.current} data-variant={variant} data-note={word && note ? '' : undefined}
-    aria-label={`Levels for this piece: ${ladder.text}${gem ? ', earn a gem' : ''}`}>
+    aria-label={`Levels for this piece: ${ladder.text}${pearl ? ', earn a Pearl' : ''}`}>
     <ol className="piano-level-ladder__rungs" aria-hidden={anyButton ? undefined : 'true'}>
       {ladder.levels.map((item) => {
         const medallion = item.state === 'earned' ? <Earned item={item} /> : <Outline level={item.level} />;
@@ -43,7 +43,7 @@ export default function LevelLadder({ ladder, gemOffered = false, className = ''
     <p className="piano-level-ladder__count" aria-hidden="true">
       {word && back && <span className="piano-level-ladder__chevron" data-direction="back" data-icon="chevron-left"><Icon name="chevron-left" /></span>}
       <strong>{word ? ladder.word ?? ladder.text : ladder.text}</strong>
-      {gem && <span>earn a gem</span>}
+      {pearl && <span>earn a Pearl</span>}
       {word && forward && <span className="piano-level-ladder__chevron" data-direction="forward" data-icon="chevron-right"><Icon name="chevron-right" /></span>}
     </p>
     {word && note && <p className="piano-level-ladder__note">{note}</p>}

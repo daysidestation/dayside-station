@@ -14,7 +14,7 @@ function valid(record) {
 }
 
 export class SkylineGliderRunService {
-  /** `onEvidenceChanged(source)` is told after a NEW run is saved (the economy's Gem Board). */
+  /** `onEvidenceChanged(source)` is told after a NEW run is saved (the economy's Rewards Board). */
   constructor({ datastore, progress = null, logger = console, onEvidenceChanged = null } = {}) {
     if (!datastore) throw new Error('SkylineGliderRunService requires datastore');
     this.datastore = datastore;

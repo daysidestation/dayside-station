@@ -4,7 +4,7 @@
 // role="button", link and [data-pad-target] inside `rootRef`) in spatial order
 // (spatialFocus.js); A / Enter presses the focused one; B / Escape is left
 // alone. Gamepad input comes through useGamepadKeys, so it is the same pad
-// reading the Gem Board and the reward flow already use.
+// reading the Rewards Board and the reward flow already use.
 //
 // - No ring until the pad or keyboard is first used: the first press only
 //   lands focus (on what was last touched or focused, else the lowest
@@ -12,7 +12,7 @@
 // - A touch tap still works as before and moves focus to what was tapped.
 // - Suspended whenever anything owns input over home: `active` false (the
 //   player is up, another view is showing) or a BLOCKER is on screen (the
-//   reward flow, the Gem Board, the fingerprint UnlockPrompt, voice feedback,
+//   reward flow, the Rewards Board, the fingerprint UnlockPrompt, voice feedback,
 //   the emergency overlay). Their own key handling is untouched; on the way
 //   back focus returns to the target that opened them (or, if it is gone, to
 //   the target nearest where it was).

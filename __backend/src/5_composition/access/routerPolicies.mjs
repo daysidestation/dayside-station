@@ -379,7 +379,7 @@ export function policyForHttp(method, path) {
   }
   if (family === 'earnings' && read) {
     if (group === 'rules' && !route) return policy(family, kind, { action: 'earnings.rules' });
-    if (['preview', 'standings', 'gems'].includes(group) && !route) {
+    if (['preview', 'standings', 'rewards'].includes(group) && !route) {
       return policy(family, kind, { action: 'earnings.roster.' + group, authority: 'admin' });
     }
     if (group === 'workout' && route === ':sessionId' && (!detail || detail === 'paid')) {

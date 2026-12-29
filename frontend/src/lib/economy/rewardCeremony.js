@@ -5,7 +5,6 @@ export function rewardChanges(previous, board) {
   const counts = same ? { ...previous.counts } : {};
   const awards = [];
   const names = Object.fromEntries(board.learners.map(l => [l.learnerId, l.name]));
-  const categories = new Map(board.categories.flatMap(row => row.parts.map(p => [p.ruleId, row.id])));
   function record(type, id, ruleId, value, label, extra = {}) {
     if (!Number.isFinite(value)) return;
     const key = JSON.stringify([type, id, ruleId]);
@@ -13,7 +12,7 @@ export function rewardChanges(previous, board) {
     counts[key] = Math.max(value, before ?? 0);
     if (!same || before == null || value <= before) return;
     awards.push({
-      type, learnerId: id, ruleId, categoryId: categories.get(ruleId) ?? ruleId,
+      type, learnerId: id, ruleId, categoryId: ruleId,
       label, name: names[id], count: Number((value - before).toFixed(6)), kind: 'earned', ...extra,
     });
   }
@@ -21,14 +20,14 @@ export function rewardChanges(previous, board) {
     if (g.state === 'unknown') continue;
     const won = g.state === 'won';
     record('gems', null, g.id, won ? 1 : 0, g.label, {
-      kind: 'won', color: g.color, learnerId: g.holders[0], holders: g.holders,
+      kind: 'won', area: g.area, categoryId: g.categoryId, activity: g.activity, color: g.color, learnerId: g.holders[0], holders: g.holders,
       name: g.holders.map(id => names[id]).join(' & '),
     });
   }
   for (const [id, p] of Object.entries(board.rewards.personal)) {
     for (const goal of p.goals) {
       if (goal.state !== 'indeterminate') record('pearls', id, goal.id, board.rewards.legacy ? Number(goal.state === 'earned') : goal.amount,
-        goal.label, { goalOnly: board.rewards.legacy });
+        goal.label, { area: goal.area, categoryId: goal.categoryId, activity: goal.activity, goalOnly: board.rewards.legacy });
     }
     for (const [metal, n] of Object.entries(p.medallions ?? {})) {
       record('medallions', id, 'medallions-' + metal, n, metal[0].toUpperCase() + metal.slice(1), { metal });
@@ -43,7 +42,7 @@ export function rewardChanges(previous, board) {
       for (const [ruleId, list] of byRule) {
         const key = JSON.stringify(['trophies', id, ruleId]);
         if (same && previous.complete?.includes(id)) counts[key] ??= 0;
-        record('trophies', id, ruleId, list.length, list.at(-1).label);
+        record('trophies', id, ruleId, list.length, list.at(-1).label, { area: list[0].area, categoryId: list[0].categoryId, activity: list[0].activity });
       }
     }
   }

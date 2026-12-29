@@ -12,7 +12,7 @@ function acceptsKey(root, event) {
   if (isEditableTarget(target) || target?.closest?.('[contenteditable]:not([contenteditable="false"])')) return false;
   // Native controls will activate themselves on Enter or Space.
   if (event.key === 'Enter' || event.key === ' ') {
-    if (event.repeat || target?.closest?.('button, a[href], summary, [role="button"]')) return false;
+    if (event.repeat || target?.closest?.('button, a[href], summary')) return false;
   }
   return true;
 }

@@ -138,9 +138,10 @@ Use `tests/unit/registration/handoff.test.jsx` to check ownership across hosts.
 ## Configure a StationApp
 
 Mount `StationApp` from `__capabilities/screen-host/browser/station.mjs` inside
-the existing access gates. Pass `config` with a stable `kind`, the verified
-`deviceId` (null for a browser trial), resolved layout, input requirements
-and any domain `ports`. Read geometry, settings, input and controls through
+the existing access gates. Pass a stable `kind` and verified `deviceId`
+(null for a browser trial) as props or in `config`. Supply layout, input
+requirements and domain ports in `config`. Read geometry, connection,
+settings, input, inputHealth and controls through
 `useStation()`. Nested mounts inherit the outer owner. Keep one mix, input
 manager and publication lifecycle per station. School opts in on standalone
 learner routes. Layout widgets and previews stay embedded. The teacher
@@ -167,8 +168,13 @@ Arrays replace earlier arrays.
 Use `values` for effective settings and `sources['audio.level']` to see which
 layer supplied a value. Invalid settings are skipped and listed by layer and
 path in `issues`. Input accepts a primary `type` and a `types` list of keyboard,
-numpad, remote, touch or gamepad. Resolution width and height are positive
-integers. Audio level and ceiling use 0–1. The lowest ceiling applies across
+numpad, remote, touch, mouse, pointer or gamepad. A list replaces the
+previous selection and an empty list disables station input adapters.
+Native browser controls still work. A failed adapter reports degraded
+input while working adapters stay available. Resolution width and height
+are positive integers. When both are set, `geometry.scale` and
+`--station-scale` give the uniform fit for a fixed design surface.
+Responsive layouts can keep using the actual station bounds. Audio level and ceiling use 0–1. The lowest ceiling applies across
 all layers. A false `controls.volume` or `controls.mute` stays disabled.
 `audio.mute` and `diagnostics` are booleans.
 
@@ -176,3 +182,22 @@ all layers. A false `controls.volume` or `controls.mute` stays disabled.
 returns the selected fleet, kind and device overrides under `stationSettings`.
 Keep hardware bindings, IDs and permissions in their existing owners. Settings
 grant no access and leave [DeviceSnapshot enrollment](../devices/device-snapshot.md) unchanged.
+
+### Inspect a station in Admin
+
+Open Household → Devices, select the device and open Settings. Choose a
+station type to preview fleet, type and device policy. The selector only
+changes the preview. Layout and instance settings are resolved on the
+station itself. Save to change this device or clear an override to inherit.
+Visible stations refresh policy every 30 seconds and on return to the
+foreground. A failed refresh retains the last policy for the same identity.
+
+On devices with a screen source, expand Station monitor to see activity
+allowed by DeviceSnapshot. Health and input history also require a verified
+device ID, Diagnostics enabled and VictoriaLogs configured. The station
+reports its display and input status while visible, on changes and every
+minute. The open monitor checks the last hour every five seconds and shows
+up to eight recent input outcomes. The timestamp identifies the last report.
+An empty history alone does not establish that a device is offline.
+Input records include device class, semantic action and disposition.
+They exclude key text, coordinates, credentials and command payloads.

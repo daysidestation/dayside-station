@@ -148,6 +148,7 @@
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/director/audio","variant":"","operationId":"browser.admin.director.audio"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy","variant":"","operationId":"browser.admin.economy"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/corrections","variant":"","operationId":"browser.admin.economy.corrections"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/gems","variant":"","operationId":"browser.admin.economy.gems"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/kids","variant":"","operationId":"browser.admin.economy.kids"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/kids/:id","variant":"","operationId":"browser.admin.economy.kids.id"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/ledger","variant":"","operationId":"browser.admin.economy.ledger"},

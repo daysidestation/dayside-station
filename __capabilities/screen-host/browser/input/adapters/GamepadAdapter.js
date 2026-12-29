@@ -453,8 +453,7 @@ export class GamepadAdapter {
     for (let idx = 0; idx < gp.buttons.length; idx++) {
       const pressed = !!gp.buttons[idx]?.pressed;
       if (pressed !== !!prev[idx] && this._claimFire(gp, `btn${idx}${pressed ? '' : ':release'}`)) {
-        this._emitSemantic(gp, idx, pressed ? 'press' : 'release');
-        if (pressed) gamepadSignal(this.actionBus, 'received', 'captured');
+        this._emitSemantic(gp, idx, pressed ? 'press' : 'release', undefined, true);
       }
       prev[idx] = pressed; prev[`unmapped_${idx}`] = pressed;
     }
@@ -463,8 +462,7 @@ export class GamepadAdapter {
       const active = dir.threshold < 0 ? value < dir.threshold : value > dir.threshold;
       const stickKey = `stick_${dir.key}`;
       if (active !== !!prevStick[stickKey] && this._claimFire(gp, `${stickKey}${active ? '' : ':release'}`)) {
-        this._emitSemantic(gp, null, active ? 'press' : 'release', `stick.${dir.payload.direction}`);
-        if (active) gamepadSignal(this.actionBus, 'received', 'captured');
+        this._emitSemantic(gp, null, active ? 'press' : 'release', `stick.${dir.payload.direction}`, true);
       }
       prevStick[stickKey] = active;
     }
@@ -533,7 +531,7 @@ export class GamepadAdapter {
     deliverPress(this.actionBus, mapping, {}, 'gamepad', repeat);
   }
 
-  _emitSemantic(gamepad, buttonIndex, phase, action = SEMANTIC_BUTTON_ACTIONS[buttonIndex] || `button.${buttonIndex}`) {
+  _emitSemantic(gamepad, buttonIndex, phase, action = SEMANTIC_BUTTON_ACTIONS[buttonIndex] || `button.${buttonIndex}`, captured = false) {
     const controllerId = `${gamepad.index}:${gamepad.id}`;
     if (!captures.length && phase === 'press' && pendingRole && (!roleBindings.has(controllerId) || roleBindings.get(controllerId) === pendingRole)) { roleBindings.set(controllerId, pendingRole); logger().info('gamepad.role-bound', {}); pendingRole = null; }
     const button = buttonIndex == null ? null : gamepad.buttons[buttonIndex];
@@ -547,8 +545,16 @@ export class GamepadAdapter {
       role: roleBindings.get(controllerId) || null,
       timestamp: (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(),
     });
-    if (captures.length) captures.at(-1).onInput(intent, 'gamepad:' + controllerId);
-    else window.dispatchEvent(new CustomEvent('gaming:interaction', { detail: intent }));
+    if (captures.length) {
+      try {
+        captures.at(-1).onInput(intent, 'gamepad:' + controllerId);
+      } catch {
+        // A failed consumer must not stop polling or replay this held edge.
+        gamepadSignal(this.actionBus, 'received', 'failed');
+        return;
+      }
+    } else window.dispatchEvent(new CustomEvent('gaming:interaction', { detail: intent }));
+    if (captured && phase === 'press') gamepadSignal(this.actionBus, 'received', 'captured');
     logger().sampled?.('gaming.input.intent', { action: intent.action, phase: intent.phase }, { maxPerMinute: 30, aggregate: true });
   }
 

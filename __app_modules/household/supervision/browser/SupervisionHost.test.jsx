@@ -75,7 +75,7 @@ describe('boot surface wording while access is not open',()=>{
  it('says nothing for a plain check and names a fault plainly',()=>{
   expect(checkingStatus('checking')).toBeNull();expect(checkingStatus('parent-controls')).toBeNull();
   expect(checkingStatus('connection')).toBe('Can’t reach the server. Retrying…');
-  expect(checkingStatus('KIOSK_AUTHENTICATION_REQUIRED')).toBe('This screen needs an admin to pair it.');
+  expect(checkingStatus('KIOSK_AUTHENTICATION_REQUIRED')).toBeNull();
  });
 });
 describe('an unreachable server is named, not shown as a check',()=>{
@@ -85,4 +85,15 @@ describe('an unreachable server is named, not shown as a check',()=>{
   await waitFor(()=>expect(screen.getByText('Can’t reach the server. Retrying…')).toBeTruthy());
   expect(screen.queryByText('Screen')).toBeNull();
  });
+});
+
+it.each([true,false])('hides admin controls on public tablets with pairingRequired=%s',async pairingRequired=>{
+  vi.stubGlobal('dayside',{deviceId:'piano'});
+  try {
+    const api=async path=>path.endsWith('/bootstrap')?{enabled:true,deviceId:'piano',pairingRequired}:{allowed:true,issuedAt:0,expiresAt:5000};
+    render(<SupervisionHost api={api} subscribe={()=>()=>{}}><p>Activity</p></SupervisionHost>);
+    if(pairingRequired) await waitFor(()=>expect(screen.getByLabelText('Checking access')).toBeTruthy());
+    else await screen.findByText('Activity');
+    expect(screen.queryByRole('button',{name:'Admin controls'})).toBeNull();
+  } finally {vi.unstubAllGlobals();}
 });

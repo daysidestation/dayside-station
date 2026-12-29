@@ -31,7 +31,7 @@ function rungNumber(value) {
 export class PianoRungLog {
   #store; #logger; #clock; #onEvidenceChanged;
 
-  /** `onEvidenceChanged(source)` is told after an entry lands (the economy's Gem Board). */
+  /** `onEvidenceChanged(source)` is told after an entry lands (the economy's Rewards Board). */
   constructor({ store, logger = null, clock = () => new Date(), onEvidenceChanged = null }) {
     if (!store) throw new Error('PianoRungLog requires a store');
     this.#store = store;

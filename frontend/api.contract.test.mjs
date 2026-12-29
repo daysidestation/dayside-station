@@ -53,10 +53,14 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   const report = inspectBuiltBrowserSurfaces(builtManifest(), catalog);
   expect(report.opaque).toEqual([]);
   const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
-  expect(operations).toHaveLength(167);
+  expect(operations).toHaveLength(168);
   expect(operations.find(row => row.operation === '/instruct')).toMatchObject({
     operationId: 'browser.instruct', action: 'admin.enter', access: 'protected', surfaceId: 'admin',
     browserEntry: { render: 'SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', proof: ['session'] },
+  });
+  expect(operations.find(row => row.operation === '/admin/economy/gems')).toMatchObject({
+    operationId: 'browser.admin.economy.gems', action: 'admin.enter', access: 'protected', surfaceId: 'admin',
+    browserEntry: { render: 'EconomyGems', resourceType: 'app', scope: 'household', proof: ['session'] },
   });
   expect(operations.find(row => row.operation === '/study')).toMatchObject({
     operationId: 'browser.study', action: 'browser.personal.view', access: 'protected', surfaceId: 'personal',
@@ -65,7 +69,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   expect(operations.map(row => row.operation).sort()).toEqual(report.mounted.map(row => row.operation).sort());
   expect(report.mounted.every(row => row.surfaceId !== 'unattributed-spa')).toBe(true);
   const rows = inventory({ mounted: report.mounted, registrations: catalog.inventory() }).rows;
-  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(167);
+  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(168);
 });
 
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}) {
@@ -86,7 +90,7 @@ function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInsta
 it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);
-  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(167);
+  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(168);
   expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
     expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
   ]);

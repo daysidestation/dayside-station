@@ -1,18 +1,18 @@
 // @vitest-environment node
 /**
- * What one standings / Gem Board read costs in School's day projections — the
+ * What one standings / Rewards Board read costs in School's day projections — the
  * expensive source (a replayed plan, ~1 s a day with a Plex-backed piano
  * course, and Plex requests serialize). 2026-11-10: the fitness standings
  * priced the roster twice (its own, and the board's for the gem chips) and
  * concurrent reads each replayed today and yesterday again, so the garage card
- * and the Gem Board waited ~50 s under load. Real services throughout; only the
+ * and the Rewards Board waited ~50 s under load. Real services throughout; only the
  * day projection is a counting double.
  */
 import { describe, it, expect } from 'vitest';
 import { TermVerdictService } from '../../../../learning/school/server/application/TermVerdictService.mjs';
 import { SchoolEarningEvidence } from '../adapters/school/SchoolEarningEvidence.mjs';
 import { EarningsPreviewService } from './EarningsPreviewService.mjs';
-import { GemBoardService } from './GemBoardService.mjs';
+import { RewardsBoardService } from './RewardsBoardService.mjs';
 import { WorkoutEarningsService } from './WorkoutEarningsService.mjs';
 import { validateRuleset } from '../domain/earnings/index.mjs';
 
@@ -24,7 +24,7 @@ const STEP_MS = 15;
 const RULES = validateRuleset({
   revision: 1,
   rules: [
-    { id: 'moved', label: 'Moved', kind: 'ring-days', days: 2, reward: { gems: 1 }, gem: { category: 'exercise', label: 'Exercise' } },
+    { id: 'moved', label: 'Moved', kind: 'ring-days', days: 2, reward: { gems: 1 }, award: { category: 'exercise', label: 'Exercise' } },
     { id: 'contest', label: 'Most rings', kind: 'ring-contest', reward: { silver: 5, gems: 1 } },
   ],
 });
@@ -63,19 +63,19 @@ async function build() {
   });
   const economy = { hasUser: () => true, getHistory: async () => [], peekBalance: async () => ({ silver: 1, gold: 0, gems: 0 }) };
   const config = { catalog: () => ({ mode: 'live' }) };
-  const gemBoard = new GemBoardService({ preview, rules: { get: async () => RULES }, economy, config, logger: silent });
-  const standings = new WorkoutEarningsService({ preview, economy, config, gemBoard, logger: silent });
+  const rewardsBoard = new RewardsBoardService({ preview, rules: { get: async () => RULES }, economy, config, logger: silent });
+  const standings = new WorkoutEarningsService({ preview, economy, config, rewardsBoard, logger: silent });
   // Older days cached, as in production; then today's and yesterday's rows go stale.
   for (const id of LEARNERS) await termVerdicts.rebuild(id);
   offset += 61_000;
   projections.length = 0;
-  return { preview, gemBoard, standings, projections };
+  return { preview, rewardsBoard, standings, projections };
 }
 
 // Four learners × (today, yesterday): what one priced roster has to project.
 const ONE_ROSTER = LEARNERS.length * 2;
 
-describe('standings and Gem Board read cost', () => {
+describe('standings and Rewards Board read cost', () => {
   it('GET /standings projects each live day once (it priced two rosters: 16)', async () => {
     const { standings, projections } = await build();
     const t0 = Date.now();
@@ -88,9 +88,9 @@ describe('standings and Gem Board read cost', () => {
     expect(ms).toBeLessThan(ONE_ROSTER * STEP_MS * 2 - STEP_MS);
   });
 
-  it('standings, the Gem Board and the preview read at once share one projection per live day (was 32)', async () => {
-    const { standings, gemBoard, preview, projections } = await build();
-    const [s, board, roster] = await Promise.all([standings.standings(), gemBoard.board({ fresh: true }), preview.roster()]);
+  it('standings, the Rewards Board and the preview read at once share one projection per live day (was 32)', async () => {
+    const { standings, rewardsBoard, preview, projections } = await build();
+    const [s, board, roster] = await Promise.all([standings.standings(), rewardsBoard.board({ fresh: true }), preview.roster()]);
     expect(projections).toHaveLength(ONE_ROSTER);
     expect(roster.learners).toHaveLength(LEARNERS.length);
     expect(board.learners).toHaveLength(LEARNERS.length);
@@ -98,9 +98,9 @@ describe('standings and Gem Board read cost', () => {
   });
 
   it('the shared roster changes nothing: standings gems equal a board read on its own', async () => {
-    const { standings, gemBoard } = await build();
+    const { standings, rewardsBoard } = await build();
     const s = await standings.standings();
-    const board = await gemBoard.board();
+    const board = await rewardsBoard.board();
     for (const l of s.learners) {
       const wins = board.rewards.personal[l.learnerId].gems;
       expect(l.gems.reduce((n, g) => n + g.held, 0)).toBe(wins.length);

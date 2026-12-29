@@ -20,9 +20,9 @@ import { gamesDisabledFor, gamesOfferedTo, gameOfferedTo } from '../../gameAcces
 import './SchoolLock.scss';
 import useGameBudgetMeter from '../../useGameBudgetMeter.js';
 import { readKioskDeviceId } from '../../kioskDeviceIdentity.js';
-import GemCeremony from '../../../../../../../frontend/src/lib/economy/GemBoard/GemCeremony.jsx';
-import { fetchGemBoard } from '../../../../../../../frontend/src/lib/economy/GemBoard/GemBoard.jsx';
-import { useGemCeremony } from '../../../../../../../frontend/src/lib/economy/GemBoard/useGemCeremony.js';
+import RewardCeremony from '../../../../../../../frontend/src/lib/economy/RewardsBoard/RewardCeremony.jsx';
+import { fetchRewardsBoard } from '../../../../../../../frontend/src/lib/economy/RewardsBoard/RewardsBoard.jsx';
+import { useRewardCeremony } from '../../../../../../../frontend/src/lib/economy/RewardsBoard/useRewardCeremony.js';
 import { playCoinCue, installCoinCueUnlock } from '../../../../../../../frontend/src/lib/economy/coinCeremonyAudio.js';
 import { GAME_ACHIEVEMENT_RECORDED_EVENT } from '../../../../../../../__capabilities/gaming/browser/platform/realtime/index.js';
 import GameGate from './GameGate.jsx';
@@ -93,7 +93,7 @@ function GameMountWitness({ gameId, matchId, learnerId, logger, onMount = null }
 const GEM_EVENTS = [GAME_ACHIEVEMENT_RECORDED_EVENT];
 // The picker's look is always a fresh read: the server's default board is up to
 // a minute stale, so a gem won seconds ago would be missed on return.
-const loadFreshGemBoard = (week, opts) => fetchGemBoard(week, { ...opts, fresh: true });
+const loadFreshRewardsBoard = (week, opts) => fetchRewardsBoard(week, { ...opts, fresh: true });
 
 export function Games() {
   const pianoUser = useContext(PianoUserContext);
@@ -129,7 +129,7 @@ export function Games() {
   const location = useLocation();
   const gamesBase = useResolvedPath('.').pathname;
   const onPicker = location.pathname.replace(/\/+$/, '') === gamesBase.replace(/\/+$/, '');
-  const gems = useGemCeremony({ surface: 'piano', events: GEM_EVENTS, enabled: onPicker, load: loadFreshGemBoard });
+  const gems = useRewardCeremony({ surface: 'piano', events: GEM_EVENTS, enabled: onPicker, load: loadFreshRewardsBoard });
   // Prime the cue from the first real gesture so the WebView lets it play later.
   useEffect(() => installCoinCueUnlock(typeof window !== 'undefined' ? window : null, { sound: 'school/_ux/coin.mp3' }), []);
 
@@ -218,7 +218,7 @@ function GamePicker({ ceremony = null, onCeremonyDone, offered = null }) {
         })}
       </ul>
       {ceremony && (
-        <GemCeremony
+        <RewardCeremony
           key={ceremony.id}
           surface="piano"
           contained

@@ -1,15 +1,11 @@
 /**
- * The Gem Board read (`GET /api/v1/earnings/gems`): the week's priced preview
- * folded into a learner × gem grid, with each learner's lifetime gems from the
- * ledger. Read-only over the same evaluator the payouts use, so the board and
- * the bank cannot disagree. Design:
- * ops:docs/superpowers/specs/2026-11-04-achievement-gems-design.md.
+ * Read the weekly rewards and current Gold balances.
  *
  * DISPLAY ONLY. A finished board (with the priced week it folded) is kept
  * until new evidence, so repeated and simultaneous reads cost one computation:
  *   - `invalidate()` drops every kept board. The composition calls it on each
  *     evidence fact on the bus (coins moved, School facts, a workout ended, a
- *     state gate observed: `watchGemBoardEvidence`) and from each writer that
+ *     state gate observed: `watchRewardsBoardEvidence`) and from each writer that
  *     announces nothing (`createEvidenceChangedHook`: races, glider runs,
  *     workouts, board games, rungs, pieces, Polish, challenge attempts); a
  *     board older than `keepMs` (60 s) is computed again, a backstop only;
@@ -26,17 +22,13 @@
  * Payouts, credit and the bank never read it: they price through
  * EarningsPreviewService themselves.
  */
-import { weeklyRewards } from '../domain/earnings/rewards.mjs';
-import { buildGemBoard, gemCategories, lifetimeGemsByRule } from "../domain/earnings/index.mjs";
-import { isPayoutEntry, paidRefOf } from "../domain/index.mjs";
+import { buildRewardsBoard } from '../domain/earnings/rewards.mjs';
 
 const KEEP_MS = 60_000;
 const MAX_KEPT = 8;
-const AREAS = new Set(['move', 'school', 'games']);
-
-export class GemBoardService {
+export class RewardsBoardService {
   #preview; #rules; #economy; #config; #logger; #now; #keepMs;
-  #warnedGroups = new Set(); // custom gem.group slugs already reported (once per process)
+
   #generation = 0; // bumped by invalidate(): a computation from an older generation is never kept
   #kept = new Map(); // key -> { at, value: {roster, board} } (at = when its evidence was read)
   #running = new Map(); // key -> [{ startedAt, generation, fresh, promise }]
@@ -46,16 +38,16 @@ export class GemBoardService {
    * @param {object} deps
    * @param {{roster: Function}} deps.preview - EarningsPreviewService
    * @param {{get: Function}} deps.rules - EarnRulesService
-   * @param {{getHistory: Function, peekBalance: Function, hasUser?: Function}} deps.economy - EconomyService
+   * @param {{peekBalance: Function, hasUser?: Function}} deps.economy - EconomyService
    * @param {{catalog: () => {mode: string}}} deps.config
    * @param {() => number} [deps.now] - ms clock for the backstop age
    * @param {number} [deps.keepMs=60000] - backstop age of a kept board
    */
   constructor({ preview, rules, economy, config, logger = console, now = () => Date.now(), keepMs = KEEP_MS }) {
-    if (!preview?.roster) throw new Error('GemBoardService requires preview');
-    if (!rules?.get) throw new Error('GemBoardService requires rules');
-    if (!economy?.getHistory || !economy?.peekBalance) throw new Error('GemBoardService requires economy');
-    if (!config?.catalog) throw new Error('GemBoardService requires config');
+    if (!preview?.roster) throw new Error('RewardsBoardService requires preview');
+    if (!rules?.get) throw new Error('RewardsBoardService requires rules');
+    if (!economy?.peekBalance) throw new Error('RewardsBoardService requires economy');
+    if (!config?.catalog) throw new Error('RewardsBoardService requires config');
     this.#preview = preview; this.#rules = rules; this.#economy = economy; this.#config = config; this.#logger = logger;
     this.#now = now; this.#keepMs = keepMs;
   }
@@ -65,7 +57,7 @@ export class GemBoardService {
     this.#generation += 1;
     this.#kept.clear();
     this.#stats.invalidations += 1;
-    this.#logger.debug?.('economy.gems.board.invalidated', { reason });
+    this.#logger.debug?.('economy.rewards.board.invalidated', { reason });
   }
 
   /** `{computed, kept, joined, invalidations, size}` since boot. */
@@ -73,15 +65,14 @@ export class GemBoardService {
 
   #isUser(id) { return typeof this.#economy.hasUser !== 'function' || this.#economy.hasUser(id); }
 
-  async #lifetime(learnerId) {
-    if (!this.#isUser(learnerId)) return { byRule: {}, total: null };
+  async #wallets(learnerId) {
+    if (!this.#isUser(learnerId)) return { gold: null };
     try {
-      const history = await this.#economy.getHistory(learnerId);
       const wallet = await this.#economy.peekBalance(learnerId);
-      return { byRule: lifetimeGemsByRule(history, { isPayoutEntry, paidRefOf }), total: wallet?.gems ?? null, gold: wallet?.gold ?? null };
+      return { gold: wallet?.gold ?? null };
     } catch (err) {
-      this.#logger.warn?.('economy.gems.lifetime-unavailable', { learnerId, error: err?.message ?? String(err) });
-      return { byRule: {}, total: null };
+      this.#logger.warn?.('economy.gems.wallets-unavailable', { learnerId, error: err?.message ?? String(err) });
+      return { gold: null };
     }
   }
 
@@ -96,13 +87,13 @@ export class GemBoardService {
    */
   async board({ week = null, fresh = false, roster: priced = null } = {}) {
     const mode = this.#config.catalog().mode;
-    if (mode === 'off') return { mode, week: null, learners: [], categories: [], cells: {}, totals: {} };
+    if (mode === 'off') return { mode, week: null, learners: [], rewards: { gems: [], personal: {}, legacy: false } };
     if (priced) {
       const t0 = Date.now();
       const ruleset = await this.#rules.get();
-      const tLifetime = Date.now();
+      const tWallets = Date.now();
       const { board, stages } = await this.#fold({ ruleset, roster: priced, mode });
-      this.#log('given', { board, fresh, ms: Date.now() - t0, stages: { rulesMs: tLifetime - t0, ...stages } });
+      this.#log('given', { board, fresh, ms: Date.now() - t0, stages: { rulesMs: tWallets - t0, ...stages } });
       return board;
     }
     return structuredClone((await this.#read({ week, fresh, mode })).board);
@@ -173,25 +164,18 @@ export class GemBoardService {
   async #fold({ ruleset, roster, mode }) {
     const t0 = Date.now();
     const ids = (roster?.learners ?? []).map((l) => l.learnerId);
-    const lifetime = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await this.#lifetime(id)])));
+    const wallets = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await this.#wallets(id)])));
     const t1 = Date.now();
-    for (const category of gemCategories(ruleset)) {
-      if (!AREAS.has(category.group) && !this.#warnedGroups.has(category.group)) {
-        this.#warnedGroups.add(category.group);
-        this.#logger.warn?.('economy.gems.group-filed-under-school', { group: category.group, row: category.id, area: category.area });
-      }
-    }
-    const board = buildGemBoard({ ruleset, week: roster, lifetime, mode });
-    board.rewards = weeklyRewards({ roster, board, lifetime });
-    return { board, stages: { lifetimeMs: t1 - t0, buildMs: Date.now() - t1 } };
+    const board = buildRewardsBoard({ ruleset, week: roster, wallets, mode });
+    return { board, stages: { walletsMs: t1 - t0, buildMs: Date.now() - t1 } };
   }
 
   #log(served, { board, fresh, ms, stages = null, ageMs = null }) {
-    this.#logger.debug?.('economy.gems.board.read', {
-      served, fresh, week: board?.week ?? null, learners: board?.learners?.length ?? 0, categories: board?.categories?.length ?? 0, ms,
+    this.#logger.debug?.('economy.rewards.board.read', {
+      served, fresh, week: board?.week ?? null, learners: board?.learners?.length ?? 0, contests: board?.rewards.gems.length ?? 0, ms,
       ...(stages ? { stages } : {}), ...(ageMs != null ? { ageMs } : {}),
     });
   }
 }
 
-export default GemBoardService;
+export default RewardsBoardService;

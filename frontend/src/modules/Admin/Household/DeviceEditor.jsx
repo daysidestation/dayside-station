@@ -17,6 +17,7 @@ import { notifySuccess, notifyFailure } from '../shared/feedback.js';
 import { DEVICE_TYPES, deviceTypeBadgeColor } from '../utils/constants.js';
 import { adminDraftOwnerKey, clearAdminDraft, useAdminDraftState } from '../shared/useAdminDraftState.js';
 import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
+import StationSettings, { hasInvalidStationNumber } from './StationSettings.jsx';
 import DeviceMixSection from './DeviceMixSection.jsx';
 import LostDeviceSection from './LostDeviceSection.jsx';
 
@@ -306,7 +307,10 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
     setSaving(true);
     setError(null);
     try {
-      await DaysideAPI(`/api/v1/admin/household/devices/${deviceId}`, device, 'PUT');
+      // The service replaces submitted top-level fields. Leave unrelated settings alone.
+      const changes = Object.fromEntries(Object.entries(device).filter(([key, value]) =>
+        JSON.stringify(value) !== JSON.stringify(original[key])));
+      await DaysideAPI(`/api/v1/admin/household/devices/${deviceId}`, changes, 'PUT');
       if (!active.current) return;
       setOriginal(JSON.parse(JSON.stringify(device)));
       notifySuccess({ title: 'Device saved', message: deviceId });
@@ -364,6 +368,7 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
         )}
         dirty={dirty}
         saving={saving}
+        saveDisabled={hasInvalidStationNumber(device.station, original.station)}
         onSave={handleSave}
         onRevert={handleRevert}
         headerExtra={(
@@ -415,6 +420,9 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
           description="Device type cannot be changed after creation"
         />
       </DeviceFieldsSection>
+
+      <StationSettings station={device.station} onChange={station =>
+        updateField('station', Object.keys(station).length || original.station ? station : undefined)} />
 
       {/* The device's sound mix, live (hidden for a device with no mix). */}
       <DeviceMixSection deviceId={deviceId} />

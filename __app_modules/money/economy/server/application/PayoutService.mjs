@@ -74,7 +74,7 @@ export function ringSteps(line) {
 const paysPerWorkout = (line) => line.kind === 'ring-threshold' && Array.isArray(line.sessions) && line.priced?.rate;
 
 // The evidence states that pay, for the line kinds that pay per day.
-const PAYING_DAY_STATE = { 'section-day': 'served', 'day-met': 'met', 'ring-days': 'moved', 'activity-days': 'done' };
+const PAYING_DAY_STATE = { 'school-activity': 'served', 'section-day': 'served', 'day-met': 'met', 'ring-days': 'moved', 'activity-days': 'done' };
 
 /**
  * What the line looked like when it paid, kept on the entry so the bank can
@@ -233,17 +233,21 @@ export class PayoutService {
    * A line with nothing to record (disabled, nobody scored) is as good as paid.
    */
   async #contestRecorded(learnerId, line, week) {
-    if (line.decided || !['earned', 'none'].includes(line.status) || !line.winners?.length) return true;
+    if (line.decided || !['earned', 'none'].includes(line.status) || !(line.winners?.length || line.silverWinners?.length)) return true;
     const about = { learnerId, ref: line.ref, ruleId: line.ruleId, week, winners: line.winners };
     const key = `${learnerId}|${line.ref}`;
     try {
       if (!this.#contestResults) throw new Error('no contest results store');
-      const stored = await this.#contestResults.decide({ week, ruleId: line.ruleId, contest: line.contest ?? null, winners: line.winners });
+      const stored = await this.#contestResults.decide({ week, ruleId: line.ruleId, contest: line.contest ?? null, winners: line.winners,
+        ...(line.prize ? { prize: line.prize } : {}),
+        ...(line.silverWinners?.length ? { silverWinners: line.silverWinners } : {}),
+        ...(line.gemLimit ? { gemLimit: line.gemLimit } : {}) });
       if (stored.ruleId !== line.ruleId) {
         this.#logUnderAnotherRule(learnerId, line, week, stored.ruleId);
         return false;
       }
-      if (sameWinners(stored.winners, line.winners)) return true;
+      if (sameWinners(stored.winners, line.winners)
+        && (!line.silverWinners?.length || sameWinners(stored.silverWinners ?? stored.winners, line.silverWinners))) return true;
       this.#logChange('info', 'economy.payout.contest-decided-otherwise', key, `otherwise|${stored.winners}`, { ...about, recorded: stored.winners });
     } catch (err) {
       this.#logChange('warn', 'economy.payout.contest-not-recorded', key, `not-recorded|${message(err)}`, { ...about, error: message(err) });
@@ -282,7 +286,10 @@ export class PayoutService {
               { learnerId, ref, currency, amount, ruleId: line.ruleId });
             continue;
           }
-          owed.push({ ref, evidenceRef: line.ref, currency, amount, kind, ruleId: line.ruleId, timeliness: line.timeliness ?? null, meta: step.meta });
+          const award = currency === 'gems' ? line.prize : currency === 'pearls' && line.pearlGold
+            ? { name: 'Pearl', gold: line.pearlGold } : null;
+          const meta = award ? { ...step.meta, weeklyAward: { ...award, week: weekId } } : step.meta;
+          owed.push({ ref, evidenceRef: line.ref, currency, amount, kind, ruleId: line.ruleId, timeliness: line.timeliness ?? null, meta });
         }
       }
     }

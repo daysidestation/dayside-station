@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCoachPlan, projectCoach, applyCoachEvent } from '../../../../../../../shared/music/learnCoach.mjs';
-import { boardColumns, letterOf, passageTile, pathLayout, pieceGemOffered, railFits, railModel } from './passageRail.js';
+import { boardColumns, letterOf, passageTile, pathLayout, piecePearlOffered, railFits, railModel } from './passageRail.js';
 import { OLD_SILVER_POLICY } from '../../../../../../../shared/music/__fixtures__/oldSilverPolicy.mjs';
 
 const segment = (index, bars = 4, parts = ['rh', 'lh']) => ({ id: `m${index * 4}-${index * 4 + bars - 1}`, inMeasure: index * 4, outMeasure: index * 4 + bars - 1,
@@ -42,7 +42,7 @@ describe('the path', () => {
     expect(rail).toMatchObject({ caption: 'Learn A', target: { passageId: 'm0-3', kind: 'next' }, nextId: 'm0-3', selectedId: null, lap: 'silver' });
     expect(rail.tokens[0].aria).toBe('Learn A, bars 1–4');
     expect(rail.tokens[1].aria).toBe('B, bars 5–8, Not started');
-    expect(rail.ladder).toMatchObject({ current: 'bronze', text: 'Bronze · 0 of 6', gemLevel: false });
+    expect(rail.ladder).toMatchObject({ current: 'bronze', text: 'Bronze · 0 of 6', pearlLevel: false });
     expect(rail.ladder.levels.map((item) => `${item.level}:${item.state}`)).toEqual(['bronze:current', 'silver:later', 'gold:later', 'diamond:later']);
   });
 
@@ -61,7 +61,7 @@ describe('the path', () => {
     expect(all).toMatchObject({ caption: 'Play A and B together', target: { passageId: 'join:m0-3:m4-7', kind: 'next' } });
     expect(all.tokens[1]).toMatchObject({ kind: 'socket', aria: 'Play A and B together, bars 1–8', label: 'A+B, bars 1–8, not played through yet' });
     expect(all.tokens.filter((token) => token.kind === 'socket')).toHaveLength(1);
-    expect(all.ladder).toMatchObject({ current: 'silver', text: 'Silver · 0 of 5', gemLevel: true });
+    expect(all.ladder).toMatchObject({ current: 'silver', text: 'Silver · 0 of 5', pearlLevel: true });
     expect(all.ladder.levels.map((item) => item.state)).toEqual(['earned', 'current', 'later', 'later']);
   });
 
@@ -195,20 +195,17 @@ describe('path layout', () => {
   });
 });
 
-describe('gem offer', () => {
-  const board = (over = {}) => ({ mode: 'live', learners: [{ learnerId: 'kid' }],
-    categories: [{ id: 'piano', parts: [{ ruleId: 'piano-rung', activity: 'piano-rung' }, { ruleId: 'piano-piece', activity: 'piano-piece' }] }],
-    cells: { piano: { kid: { state: 'none', parts: [{ ruleId: 'piano-piece', state: 'none' }] } } }, ...over });
-  it('is on only when the live board carries the rule for this learner', () => {
-    expect(pieceGemOffered(board(), 'kid')).toBe(true);
-    expect(pieceGemOffered(board({ mode: 'dry-run' }), 'kid')).toBe(false);
-    expect(pieceGemOffered(board({ mode: 'off' }), 'kid')).toBe(false);
-    expect(pieceGemOffered(board(), 'grown-up')).toBe(false);
-    expect(pieceGemOffered(board(), 'guest')).toBe(false);
-    expect(pieceGemOffered(board({ categories: [{ id: 'piano', parts: [{ ruleId: 'piano-rung', activity: 'piano-rung' }] }] }), 'kid')).toBe(false);
-    expect(pieceGemOffered(board({ cells: { piano: { kid: { state: 'disabled', parts: [{ ruleId: 'piano-piece', state: 'disabled' }] } } } }), 'kid')).toBe(false);
-    expect(pieceGemOffered(board({ cells: {} }), 'kid')).toBe(false);
-    expect(pieceGemOffered(null, 'kid')).toBe(false);
+describe('whole piece Pearl', () => {
+  const board = { mode: 'live', rewards: { personal: { kid: { goals: [
+    { activity: 'piano-whole-piece', target: 1, amount: 0, state: 'none' },
+  ] } } } };
+  it('only offers a remaining personal goal in live mode', () => {
+    expect(piecePearlOffered(board, 'kid')).toBe(true);
+    expect(piecePearlOffered({ ...board, mode: 'dry-run' }, 'kid')).toBe(false);
+    expect(piecePearlOffered(board, 'guest')).toBe(false);
+    expect(piecePearlOffered(board, 'other')).toBe(false);
+    board.rewards.personal.kid.goals[0].amount = 1;
+    expect(piecePearlOffered(board, 'kid')).toBe(false);
   });
 });
 

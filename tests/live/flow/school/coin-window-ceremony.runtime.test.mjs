@@ -68,7 +68,7 @@ async function installWorld(page, { bankFails = false, openRefusal = null } = {}
       return json({ launchTarget: { kind: 'program', program: 'economy-bank', learnerId: request.postDataJSON().learnerId } });
     }
     if (pathname.startsWith('/api/v1/earnings/preview/')) return json(learnerWeek(pathname.split('/').at(-1), world.silver));
-    if (pathname === '/api/v1/earnings/gems') return json({ mode: 'live', learners: ROSTER.map(k => ({ learnerId: k.id, name: k.name })), categories: [{ id: 'reading', label: 'Reading', color: '#82c5b8' }], cells: { reading: { 'test-learner': { state: 'earned', week: 1, held: 1, parts: [{ ruleId: 'reader', label: 'Story time', state: 'earned', week: 1 }] } } } });
+    if (pathname === '/api/v1/earnings/rewards') return json({ mode: 'live', learners: ROSTER.map(k => ({ learnerId: k.id, name: k.name })), categories: [{ id: 'reading', label: 'Reading', color: '#82c5b8' }], cells: { reading: { 'test-learner': { state: 'earned', week: 1, held: 1, parts: [{ ruleId: 'reader', label: 'Story time', state: 'earned', week: 1 }] } } } });
     if (pathname === '/api/v1/earnings/preview') {
       world.previewReads += 1;
       if (world.holdPreview) await world.holdPreview;
@@ -124,7 +124,7 @@ test('icon-only chests reveal individual rewards and bank details without public
   await expect(door).toBeEnabled();
   await expect(page.getByRole('button', { name: "Open Beta's rewards" })).toBeVisible();
   await expect(page.getByTestId('board-coins-door')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Open the gem board' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open the rewards board' })).toHaveCount(0);
   await shot(page, '01-board');
 
   const rewards = await openRewards(page);

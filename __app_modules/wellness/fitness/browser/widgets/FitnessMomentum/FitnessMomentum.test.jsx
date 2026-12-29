@@ -58,7 +58,6 @@ describe('FitnessMomentum', () => {
     expect(chips.map((c) => c.querySelector('.fitness-momentum__count').textContent)).toEqual(['2', '3', '1']);
     expect(chips.every((c) => c.querySelector('.gem-icon.fitness-momentum__gem'))).toBe(true);
     expect(rail.querySelector('.area-icon')).toBeNull();
-    expect(rail.querySelector('.gem-glyph')).toBeNull();
     expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Move: 2 gems this week. School: 3 gems this week. Games: 1 gem this week. Open weekly rewards');
   });
 
@@ -88,8 +87,6 @@ describe('FitnessMomentum', () => {
     const { container } = render(<FitnessMomentum />);
     const rail = container.querySelector('button.fitness-momentum__rail');
     expect([...rail.querySelectorAll('.fitness-momentum__chip')].map((c) => c.dataset.area)).toEqual(['games']);
-    expect(container.querySelector('.fitness-momentum__card .gem-glyph__word')).toBeNull();
-    expect(container.querySelector('.fitness-momentum__card .gem-glyph__ring')).toBeNull();
   });
 
   it('a card without a wallet has no empty rail; its panel ends at the bars', () => {
@@ -105,11 +102,11 @@ describe('FitnessMomentum', () => {
     expect(css).toMatch(/&\.is-walletless \{[^}]*grid-row: 1 \/ 4;/);
   });
 
-  it('opens the Gem Board from the rail', () => {
+  it('opens the Rewards Board from the rail', () => {
     const { container } = render(<FitnessMomentum />);
-    expect(document.querySelector('.gem-board')).toBeNull();
+    expect(document.querySelector('.rewards-board')).toBeNull();
     fireEvent.click(container.querySelector('button.fitness-momentum__rail'));
-    expect(document.querySelector('.gem-board')).toBeTruthy();
+    expect(document.querySelector('.rewards-board')).toBeTruthy();
   });
 
   it('stacks avatar, this week\'s rings, the bars, then the rail', () => {

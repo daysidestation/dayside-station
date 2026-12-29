@@ -12,7 +12,7 @@ const ringLine = (learnerId, sessions, extra = {}) => ({
 const contestLine = (learnerId, status, leader) => ({ ruleId: 'ring-contest', kind: 'ring-contest', status, leader, ref: `earn:${learnerId}:ring-contest:2026-10-19:on-time` });
 const silent = { info() {}, warn() {}, error() {}, debug() {} };
 
-function make({ rosters = null, learners, balances = {}, history = {}, mode = 'live', contestClosed = false, failWallet = null, gemBoard = null }) {
+function make({ rosters = null, learners, balances = {}, history = {}, mode = 'live', contestClosed = false, failWallet = null, rewardsBoard = null }) {
   return new WorkoutEarningsService({
     preview: { async roster({ week } = {}) { return rosters ? rosters(week) : { contestClosed, learners }; } },
     economy: {
@@ -21,7 +21,7 @@ function make({ rosters = null, learners, balances = {}, history = {}, mode = 'l
       async getHistory(id) { return history[id] ?? []; },
     },
     config: { catalog: () => ({ mode }) },
-    gemBoard,
+    rewardsBoard,
     logger: silent,
   });
 }
@@ -125,28 +125,16 @@ describe('WorkoutEarningsService.standings', () => {
     expect(res.learners[0].gem).toBe('won');
   });
 
-  it('purse.gems rolls up held gems (earned + leads) by area', async () => {
+  it('purse.gems rolls up won gems only by area', async () => {
     const learners = [{ learnerId: 'learner-a', learnerName: 'Learner A', lines: [] }, { learnerId: 'learner-b', learnerName: 'Learner B', lines: [] }];
-    const gemBoard = { async board() { return {
-      categories: [
-        { id: 'games-row', label: 'Games', group: 'games', area: 'games', color: '#2e9e5b' },
-        { id: 'school-row', label: 'Worksheets', group: 'school', area: 'school', color: '#f2c94c' },
-        { id: 'move-won', label: 'Most Rings', group: 'move', area: 'move', color: '#1e88e5' },
-        { id: 'move-days', label: '100+ rings on 5 days', group: 'move', area: 'move', color: '#1e88e5' },
-      ],
-      cells: {
-        'move-won': { 'learner-a': { state: 'won', week: 2, held: 2, streak: null, parts: [] } },
-        'move-days': {
-          'learner-a': { state: 'pending', week: 0, held: 0, streak: { have: 3, need: 5, left: 2, reach: 'on-track', ruleId: 'moved-days' }, parts: [] },
-          'learner-b': { state: 'pending', week: 0, held: 0, streak: { have: 1, need: 5, left: 4, reach: 'on-track', ruleId: 'moved-days' }, parts: [] },
-        },
-        'school-row': { 'learner-a': { state: 'earned', week: 1, held: 1, streak: null, parts: [] } },
-        // A lead holds a contest gem: held 1 though nothing is paid yet.
-        'games-row': { 'learner-a': { state: 'leading', week: 0, held: 1, streak: null, parts: [] }, 'learner-b': { state: 'none', week: 0, held: 0, streak: null, parts: [] } },
-      },
+    const rewardsBoard = { async board() { return {
+      rewards: { personal: {}, gems: [
+        ...['move', 'move', 'school'].map(area => ({ area, state: 'won', holders: ['learner-a'] })),
+        { area: 'games', state: 'leading', holders: ['learner-a'] },
+      ] },
     }; } };
-    const res = await make({ learners, balances: { 'learner-a': { silver: 1, gold: 0, gems: 0 }, 'learner-b': { silver: 0, gold: 0, gems: 0 } }, gemBoard }).standings();
-    expect(res.learners[0].gems).toEqual([{ area: 'move', held: 2, color: '#1e88e5' }, { area: 'school', held: 1, color: '#f2c94c' }, { area: 'games', held: 1, color: '#2e9e5b' }]);
+    const res = await make({ learners, balances: { 'learner-a': { silver: 1, gold: 0, gems: 0 }, 'learner-b': { silver: 0, gold: 0, gems: 0 } }, rewardsBoard }).standings();
+    expect(res.learners[0].gems).toEqual([{ area: 'move', held: 2, color: '#1e88e5' }, { area: 'school', held: 1, color: '#f2c94c' }]);
     expect(res.learners[0]).not.toHaveProperty('move');
     // In progress and zero hold no gem: a child with none gets an empty list.
     expect(res.learners[1].gems).toEqual([]);
@@ -155,32 +143,31 @@ describe('WorkoutEarningsService.standings', () => {
   it('whole gems add up, and earned pearls are a list of their own by area', async () => {
     const pearl = (ruleId, status) => ({ ruleId, kind: 'week-met', status, amount: { silver: 0, gems: 0, pearls: 1 } });
     const learners = [{ learnerId: 'learner-a', learnerName: 'Learner A', lines: [pearl('green', 'earned'), pearl('days', 'pending')] }];
-    const row = (id, area, ruleId) => ({ id, area, group: area, parts: [{ ruleId }] });
-    const gemBoard = { async board() { return {
-      categories: [row('g1', 'games', 'c1'), row('g2', 'games', 'c2'), row('green', 'school', 'green'), row('days', 'move', 'days')],
-      cells: { g1: { 'learner-a': { held: 1 } }, g2: { 'learner-a': { held: 2 } } },
+    const rewardsBoard = { async board() { return {
+      rewards: { gems: ['c1','c2','c3'].map(id => ({ id, state: 'won', area: 'games', holders: ['learner-a'] })),
+        personal: { 'learner-a': { goals: [{ area: 'school', amount: 1 }, { area: 'move', amount: 0 }] } } },
     }; } };
-    const res = await make({ learners, balances: { 'learner-a': { silver: 1, gold: 0, gems: 0 } }, gemBoard }).standings();
+    const res = await make({ learners, balances: { 'learner-a': { silver: 1, gold: 0, gems: 0 } }, rewardsBoard }).standings();
     expect(res.learners[0].gems).toEqual([{ area: 'games', held: 3, color: '#2e9e5b' }]);
     expect(res.learners[0].pearls).toEqual([{ area: 'school', held: 1, color: '#f2c94c' }]);
   });
 
-  it('still reports silver when the Gem Board cannot be read', async () => {
+  it('still reports silver when the Rewards Board cannot be read', async () => {
     const learners = [{ learnerId: 'learner-a', learnerName: 'Learner A', lines: [] }];
-    const gemBoard = { async board() { throw new Error('boom'); } };
-    const res = await make({ learners, balances: { 'learner-a': { silver: 4, gold: 0, gems: 0 } }, gemBoard }).standings();
+    const rewardsBoard = { async board() { throw new Error('boom'); } };
+    const res = await make({ learners, balances: { 'learner-a': { silver: 4, gold: 0, gems: 0 } }, rewardsBoard }).standings();
     expect(res.learners).toEqual([{ learnerId: 'learner-a', learnerName: 'Learner A', silver: 4, weekRings: 0, gem: null, gems: [], pearls: [] }]);
   });
 
   it('prices the roster ONCE and hands it to the board (two rosters doubled every school read, 2026-11-10)', async () => {
     const learners = [{ learnerId: 'learner-a', learnerName: 'Learner A', lines: [] }];
     const roster = vi.fn(async () => ({ contestClosed: false, learners }));
-    const board = vi.fn(async () => ({ categories: [], cells: {} }));
+    const board = vi.fn(async () => ({ rewards: { gems: [], personal: {} } }));
     const svc = new WorkoutEarningsService({
       preview: { roster },
       economy: { hasUser: () => true, async peekBalance() { return { silver: 0, gold: 0, gems: 0 }; }, async getHistory() { return []; } },
       config: { catalog: () => ({ mode: 'live' }) },
-      gemBoard: { board },
+      rewardsBoard: { board },
       logger: silent,
     });
     await svc.standings();

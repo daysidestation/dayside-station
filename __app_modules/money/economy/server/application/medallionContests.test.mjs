@@ -81,8 +81,8 @@ function server({ ms = END + 2 * H, medallionLog = null, old = false } = {}) {
 }
 
 const shownLevels = (line) => line.evidence.filter((item) => item.state === 'paid').map((item) => item.level);
-const contest = (metal) => ({ id: `medallions-${metal}`, kind: 'activity-contest', match: { activity: `medallions-${metal}` }, reward: { gems: 1 }, tie: 'split', effective: { from: WEEK.from }, gem: { category: `medallions-${metal}` } });
-const wholePiece = { id: 'whole-piece', kind: 'milestone', match: { activity: 'piano-whole-piece' }, cap: { count: 1 }, reward: { pearls: 1 }, effective: { from: WEEK.from }, gem: { category: 'whole-piece' } };
+const contest = (metal) => ({ id: `medallions-${metal}`, kind: 'activity-contest', match: { activity: `medallions-${metal}` }, reward: { gems: 1 }, tie: 'split', effective: { from: WEEK.from }, award: { category: `medallions-${metal}` } });
+const wholePiece = { id: 'whole-piece', kind: 'milestone', match: { activity: 'piano-whole-piece' }, cap: { count: 1 }, reward: { pearls: 1 }, effective: { from: WEEK.from }, award: { category: 'whole-piece' } };
 const RULES = [contest('bronze'), contest('silver'), contest('gold'), wholePiece];
 
 /** Each learner's lines by rule id, once the week and its grace are over. */
