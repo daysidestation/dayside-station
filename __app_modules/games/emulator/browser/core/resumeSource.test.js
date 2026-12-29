@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { whatToContinue } from '../../server/domain/savedGame.mjs';
 import { resumeChoices, resumeSource } from './resumeSource.js';
 
 const bytes = label => new Uint8Array(Buffer.from(label));
@@ -42,5 +43,17 @@ describe('resumeChoices', () => {
     expect(resumeChoices('state', { kind: 'save', createdAt: at, snapshot: bytes('s'), battery: null }).map(choice => choice.id)).toEqual(['where-stopped']);
     expect(resumeChoices('battery', { kind: 'reset', snapshot: null, battery: null })).toEqual([]);
     expect(resumeChoices('battery', null)).toEqual([]);
+  });
+});
+
+describe('the list of saved games and the launch card', () => {
+  const records = ['save', 'baseline', 'import', 'recover', 'reset'].flatMap(kind => (kind === 'reset' ? [[null, null]]
+    : [['s', 'b'], ['s', null], [null, 'b'], [null, null]]).map(([snapshot, battery]) => ({ kind, snapshot: snapshot && bytes(snapshot), battery: battery && bytes(battery) })));
+  it.each(['battery', 'state'])('offer the same for every record of a %s game', (saveMode) => {
+    for (const record of records) {
+      const ids = resumeChoices(saveMode, record).map(choice => choice.id);
+      expect(whatToContinue(saveMode, { kind: record.kind, artifacts: record }), JSON.stringify(record))
+        .toEqual({ save: ids.includes('continue'), moment: ids.includes('where-stopped') });
+    }
   });
 });

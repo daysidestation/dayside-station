@@ -130,7 +130,9 @@ game](../iam/README.md#starting-a-game-for-someone-else)). A screen without a pe
 gets 401. Every member holds the action for themselves, and the answer is limited to
 the rows the caller may start. A child can ask only without scoped sign-in: scoped
 sign-in admits adults alone (`tokenResolver.mjs`). When the household members cannot be
-read the answer is 503, never an empty list.
+read the answer is 503 (`unavailable`), never an empty list, and asking again can help.
+Someone signed in who is no active member, such as a person who left, gets 403
+(`not_a_member`), unless the game cannot save here.
 
 - `players`: one row per saved game, the caller's own first, then the latest played.
   `lastPlayedAt` is when the current save was made. `lastDevice` comes from its

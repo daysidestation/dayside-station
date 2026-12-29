@@ -58,9 +58,9 @@ async function emulator() {
   const assetRepository = { getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest, getRomResource: () => file('rom'), getEngineResource: () => file('core') };
   const checkpointService = new EmulatorCheckpointService({ checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir: directory }), saveRepository: new FilesystemEmulatorSaveRepository({ emulationDir: directory }), assetRepository, makeId: randomUUID, loadConfig: () => config });
   // Here `member` may start the game of `other`, and everybody their own.
-  const members = { readable: true };
+  const members = { readable: true, left: null };
   const startablePlayers = new ListStartablePlayers({ loadConfig: () => config, checkpoints: checkpointService, logger,
-    startableBy: id => (!members.readable ? [] : id === 'member' ? ['member', 'other'] : [id]), personName: id => 'Player ' + id, deviceName: async () => null });
+    startableBy: id => (!members.readable ? null : id === members.left ? [] : id === 'member' ? ['member', 'other'] : [id]), personName: id => 'Player ' + id, deviceName: async () => null });
   const station = { current: null }, sentGames = createSentGames();
   const screen = (...effects) => ({ kind: 'device', id: 'den', householdId: 'home', credentialId: 'den-credential', version: 1,
     grants: [{ action: 'room.view', scope: 'resource', effect: 'allow', resource: { type: 'app', id: 'emulator' } }, ...effects.map(id => ({ action: 'emulator.effect.write', scope: 'resource', effect: 'allow', resource: { type: 'effect', id } }))] });
@@ -284,6 +284,10 @@ it('tells a member with the grant whose saved games they may start, and keeps th
   valid('get', route, await member.get(players).expect(503));
   await member.head(players).expect(503);
   members.readable = true;
+  // Someone who left the household and is still signed in.
+  members.left = 'member';
+  expect((await member.get(players).expect(403)).body).toMatchObject({ ok: false, code: 'not_a_member' });
+  members.left = null;
   station.current = screen();
   await asStation(as(null).get(players)).expect(403);
   state.current = false;

@@ -15,7 +15,8 @@ export class ListStartablePlayers {
    * @param {object} deps
    * @param {() => object} deps.loadConfig
    * @param {{ savedGame: Function }} deps.checkpoints              EmulatorCheckpointService
-   * @param {(senderId: string) => string[]} deps.startableBy       member ids, the sender's included
+   * @param {(senderId: string) => string[]|null} deps.startableBy  member ids, the sender's included; empty for
+   *   someone who is no member, null when the members cannot be read
    * @param {(memberId: string) => string} deps.personName
    * @param {(deviceId: string) => Promise<string|null>} deps.deviceName  the name somebody gave it, or null
    * @param {object} [deps.logger]
@@ -41,11 +42,12 @@ export class ListStartablePlayers {
     answer.mayJustPlay = !owner;
 
     const startable = this.#startableBy(senderId);
-    // Everyone may start their own game, so an answer without the sender means that the members could not be read.
-    if (!startable.includes(senderId)) {
+    if (!startable) {
       this.#logger?.error?.('emulator.players.members_unavailable', { system, gameId });
       throw Object.assign(new Error('The household members cannot be read'), { code: 'EMEMBERSUNAVAILABLE' });
     }
+    // Every member may start their own game.
+    if (!startable.includes(senderId)) throw Object.assign(new Error('Not a member of this household'), { code: 'ENOTAMEMBER' });
     const ids = startable.filter((id) => !owner || lower(id) === owner)
       .sort((a, b) => (b === senderId) - (a === senderId));
     const rows = (await Promise.all(ids.map((id) => this.#row({ senderId, id, game })))).filter(Boolean);

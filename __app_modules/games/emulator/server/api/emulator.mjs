@@ -14,6 +14,7 @@ const REFUSAL_TEXT = {
   save_identity_mismatch: 'You can only save your own progress',
   player_required: 'Which player is this?',
   sign_in_required: 'Sign in to choose whose game to start',
+  not_a_member: 'Only members of this household can start a game for someone',
 };
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 const MODERATE_CACHE = 'public, max-age=3600';
@@ -589,6 +590,7 @@ export function createEmulatorRouter({
       res.json(presentPublicResources(await startablePlayers.execute({ senderId: userId, system, gameId })));
     } catch (err) {
       if (err.code === 'ENOENT') return res.status(404).json({ error: 'not found' });
+      if (err.code === 'ENOTAMEMBER') return refuse(req, res, { status: 403, code: 'not_a_member' }, 'players', { system, gameId });
       if (err.code === 'EMEMBERSUNAVAILABLE') {
         return res.status(503).json({ ok: false, code: 'unavailable', error: 'Whose game you may start cannot be read just now' });
       }

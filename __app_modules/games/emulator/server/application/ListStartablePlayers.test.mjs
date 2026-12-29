@@ -174,14 +174,18 @@ describe('a game that cannot save here', () => {
 });
 
 describe('when nobody can say whose game the caller may start', () => {
-  const nobody = () => new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => [], personName: (id) => id, deviceName: async () => null, logger });
+  const answering = (startable) => new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => startable, personName: (id) => id, deviceName: async () => null, logger });
   it.each(['sample-game', 'owned-game'])('%s is refused instead of listing nobody, and the log names no person', async (gameId) => {
-    list = nobody();
+    list = answering(null);
     await expect(ask('child-a', gameId)).rejects.toMatchObject({ code: 'EMEMBERSUNAVAILABLE' });
     expect(logger.error.mock.calls).toEqual([['emulator.players.members_unavailable', { system: 'gb', gameId }]]);
   });
-  it('a game that cannot save here is still answered', async () => {
-    list = nobody();
+  it.each(['sample-game', 'owned-game'])('%s is refused to someone who is no member, which is no fault to log', async (gameId) => {
+    await expect(ask('visitor', gameId)).rejects.toMatchObject({ code: 'ENOTAMEMBER' });
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+  it.each([['unreadable members', null], ['no member', []]])('a game that cannot save here is still answered: %s', async (_case, startable) => {
+    list = answering(startable);
     expect(await ask('child-a', 'plain-game')).toMatchObject({ savesHere: false, mayJustPlay: true });
   });
 });

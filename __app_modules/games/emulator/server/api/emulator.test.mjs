@@ -203,6 +203,12 @@ describe('createEmulatorRouter', () => {
       expect((await request(app).get('/api/v1/emulator/games/gb/bad$name/players')).status).toBe(400);
     });
 
+    it('refuses someone who is no member for good, not as a passing fault', async () => {
+      const stranger = vi.fn(async () => { throw Object.assign(new Error('stranger'), { code: 'ENOTAMEMBER' }); });
+      expect(await ask({ user: 'visitor' }, stranger).response).toMatchObject({ status: 403,
+        body: { ok: false, code: 'not_a_member', error: 'Only members of this household can start a game for someone' } });
+    });
+
     it('says so when the members cannot be read, and never answers with an empty list', async () => {
       const unread = vi.fn(async () => { throw Object.assign(new Error('unread'), { code: 'EMEMBERSUNAVAILABLE' }); });
       expect(await ask({ user: 'child-a' }, unread).response).toMatchObject({ status: 503,

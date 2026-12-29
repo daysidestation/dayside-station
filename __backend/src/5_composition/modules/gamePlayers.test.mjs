@@ -55,7 +55,8 @@ describe('a household without scoped sign-in', () => {
   it('answers no when the profiles cannot be read', () => {
     const broken = createGamePlayers({ householdId: 'home', configService: house.configService, dataService: {} });
     expect(broken.mayStartFor('adult-b', 'child-a')).toBe(false);
-    expect(broken.startableBy('adult-b')).toEqual([]);
+    expect(broken.startableBy('adult-b')).toBeNull();
+    expect(players.startableBy('visitor')).toEqual([]);
   });
 });
 
@@ -91,5 +92,6 @@ describe('a household with scoped sign-in', () => {
 
   it('counts someone who has left as no member', () => {
     expect(players.mayStartFor('child-c', 'child-c')).toBe(false);
+    expect(players.startableBy('child-c')).toEqual([]);
   });
 });

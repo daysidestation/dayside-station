@@ -78,15 +78,15 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
   #materialize(key, record) {
     return { ...record, snapshot: this.#blob(key, record.artifacts.snapshot), battery: this.#blob(key, record.artifacts.battery) };
   }
-  /** Whether this game's saves have versions yet. A damaged marker is an error: nothing opens until it is repaired. */
-  #isProtected(key) {
+  /** Throws when the marker of versioned saves is damaged: nothing opens until it is repaired. Returns whether there is one. */
+  #assertMarkerIntact(key) {
     const marker = optionalBytes(path.join(this.#directory(key), 'protected.json'));
     if (marker && parse(marker).schema !== 1) throw corrupt('Invalid checkpoint protection marker');
     return Boolean(marker);
   }
   async protect(key) {
     return withEmulatorSaveLock(this.#root, key, () => {
-      if (this.#isProtected(key)) return;
+      if (this.#assertMarkerIntact(key)) return;
       writeBinaryAtomic(path.join(this.#directory(key), 'protected.json'), Buffer.from(JSON.stringify({ schema: 1 })), { durable: true });
     });
   }
@@ -103,7 +103,7 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
     return head ? this.#record(key, head) : null;
   }
   async read(key) {
-    this.#isProtected(key); // a caller that only looks has not been through `protect`
+    this.#assertMarkerIntact(key); // a caller that only looks has not been through `protect`
     const head = this.#head(key);
     return head ? this.#materialize(key, this.#record(key, head)) : null;
   }

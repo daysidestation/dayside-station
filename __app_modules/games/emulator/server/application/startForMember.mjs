@@ -35,7 +35,12 @@ export function createStartForMember({ members, isMember, ageClassOf, rolesOf, i
 
   return {
     mayStartFor,
-    /** Everyone whose game this person may start, themselves included, in the household's order. */
-    startableBy: senderId => orElse([], () => (senderId ? members().filter(id => mayStartFor(senderId, id)) : [])),
+    /**
+     * Everyone whose game this person may start, themselves included, in the household's order. Empty for someone
+     * who is no member; null when the members cannot be read, so that nobody can say.
+     * @returns {string[]|null}
+     */
+    startableBy: senderId => orElse(null, () => (
+      senderId && isMember(senderId) === true ? members().filter(id => mayStartFor(senderId, id)) : [])),
   };
 }

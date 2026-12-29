@@ -74,7 +74,8 @@ export function emulatorLibraryLinks({ configService, logger }) {
  *                                      absent = a per-process one (tickets die on restart).
  * @param {(senderId: string, playerId: string) => boolean} deps.mayStartFor  whose saves a signed-in
  *                                      person may name besides their own (gamePlayers.mjs).
- * @param {(senderId: string) => string[]} deps.startableBy  everyone whose game that person may start.
+ * @param {(senderId: string) => string[]|null} deps.startableBy  everyone whose game that person may start;
+ *                                      null when the members cannot be read.
  * @param {(memberId: string) => string} deps.personName
  * @param {(deviceId: string) => Promise<string|null>} deps.deviceName  the name somebody gave a screen, or null.
  * @param {(req: object) => boolean} deps.fromHome  whether a request certainly comes from the house.

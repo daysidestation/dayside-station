@@ -71,7 +71,8 @@ describe('who may start whose game', () => {
     const logger = { warn: vi.fn() };
     const start = createStartForMember({ ...known, [name]: () => { throw new Error('unreadable'); }, logger });
     if (name !== 'members') expect(start.mayStartFor('adult-b', 'child-a')).toBe(false);
-    expect(start.startableBy('adult-b')).not.toContain('child-a');
+    // Without the member list there is no answer at all, which is not the empty list of a visitor.
+    expect(start.startableBy('adult-b')).toEqual(['members', 'isMember'].includes(name) ? null : ['adult-b']);
     expect(logger.warn).toHaveBeenCalledWith('games.start_for_member.unavailable', expect.objectContaining({ error: 'unreadable' }));
   });
 
