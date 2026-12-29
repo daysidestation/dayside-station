@@ -22,10 +22,12 @@ export class EventBusImpl {
     // Notify local subscribers
     const handlers = this.subscribers.get(topic) || [];
     for (const handler of handlers) {
+      const failed = (err) => console.error(`EventBus handler error for ${topic}:`, err);
       try {
-        handler(payload, topic);
+        const result = handler(payload, topic);
+        if (typeof result?.then === 'function') result.then(undefined, failed);
       } catch (err) {
-        console.error(`EventBus handler error for ${topic}:`, err);
+        failed(err);
       }
     }
 

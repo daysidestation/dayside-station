@@ -248,6 +248,12 @@ broadcastToWebsockets({
 });
 ```
 
+### When a handler fails
+
+Each handler's failure stays with that handler. One that throws, or returns a promise that rejects later, is logged
+as `eventbus.handler_error` (or the matching connection, message, subscription, disconnection or pattern event) and
+the other handlers still run. The publisher is not told.
+
 ### Message Sources
 
 Messages originate from various backend systems:

@@ -106,6 +106,26 @@ describe('WebSocketEventBus', () => {
       bus.publish('topic1', 'data');
       expect(handler2).toHaveBeenCalled();
     });
+
+    test('SD04.5: a handler that rejects later is logged and never reaches the process', async () => {
+      const escaped = vi.fn();
+      process.on('unhandledRejection', escaped);
+      const handler2 = vi.fn();
+      bus.subscribe('topic1', async () => { throw new Error('late failure'); });
+      bus.subscribe('topic1', handler2);
+      bus.onClientMessage(async () => { throw new Error('late message failure'); });
+      bus.subscribePattern(topic => topic === 'topic1', async () => { throw new Error('late pattern failure'); });
+      try {
+        bus.publish('topic1', 'data');
+        bus._testInjectClientMessage('client-1', { type: 'ping' });
+        expect(handler2).toHaveBeenCalledTimes(1);
+        await new Promise(resolve => setTimeout(resolve, 20));
+      } finally { process.off('unhandledRejection', escaped); }
+      expect(escaped).not.toHaveBeenCalled();
+      expect(mockLogger.error).toHaveBeenCalledWith('eventbus.handler_error', { topic: 'topic1', error: 'late failure' });
+      expect(mockLogger.error).toHaveBeenCalledWith('eventbus.pattern_handler_error', { topic: 'topic1', error: 'late pattern failure' });
+      expect(mockLogger.error).toHaveBeenCalledWith('eventbus.test_inject_error', { error: 'late message failure' });
+    });
   });
 
   describe('getTopics', () => {

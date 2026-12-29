@@ -358,6 +358,17 @@ export class WebSocketEventBus {
   // Internal Pub/Sub
   // ===========================================================================
 
+  /** One handler's failure, thrown now or rejected later, is logged and stays with that handler. */
+  #callHandler(call, event, detail = {}) {
+    const failed = (error) => this.#logger.error?.(event, { ...detail, error: error?.message ?? String(error) });
+    try {
+      const result = call();
+      if (typeof result?.then === 'function') result.then(undefined, failed);
+    } catch (error) {
+      failed(error);
+    }
+  }
+
   /**
    * Publish event to internal subscribers only
    * @param {string} topic - Event topic
@@ -368,11 +379,7 @@ export class WebSocketEventBus {
     const handlers = this.#subscribers.get(topic) || [];
 
     for (const handler of handlers) {
-      try {
-        handler(payload, topic);
-      } catch (err) {
-        this.#logger.error?.('eventbus.handler_error', { topic, error: err.message });
-      }
+      this.#callHandler(() => handler(payload, topic), 'eventbus.handler_error', { topic });
     }
 
     // Pattern subscribers run on every publish (e.g. DeviceLivenessService
@@ -386,11 +393,7 @@ export class WebSocketEventBus {
         continue;
       }
       if (!match) continue;
-      try {
-        handler(payload, topic);
-      } catch (err) {
-        this.#logger.error?.('eventbus.pattern_handler_error', { topic, error: err.message });
-      }
+      this.#callHandler(() => handler(payload, topic), 'eventbus.pattern_handler_error', { topic });
     }
   }
 
@@ -1067,11 +1070,7 @@ export class WebSocketEventBus {
 
     // Notify handlers
     for (const handler of this.#connectionHandlers) {
-      try {
-        handler(clientId, meta, req);
-      } catch (err) {
-        this.#logger.error?.('eventbus.connection_handler_error', { error: err.message });
-      }
+      this.#callHandler(() => handler(clientId, meta, req), 'eventbus.connection_handler_error');
     }
 
     // Track pong responses for stale connection detection
@@ -1172,11 +1171,7 @@ export class WebSocketEventBus {
 
     // Notify message handlers
     for (const handler of this.#messageHandlers) {
-      try {
-        handler(clientId, message);
-      } catch (err) {
-        this.#logger.error?.('eventbus.message_handler_error', { error: err.message });
-      }
+      this.#callHandler(() => handler(clientId, message), 'eventbus.message_handler_error');
     }
   }
 
@@ -1249,11 +1244,7 @@ export class WebSocketEventBus {
           this.subscribeClient(clientId, allowedTopics);
           this.#logger.debug?.('eventbus.client_subscribed', { clientId, topics: allowedTopics, rejectedTopics });
         for (const handler of this.#subscriptionHandlers) {
-          try {
-            handler(clientId, allowedTopics);
-          } catch (err) {
-            this.#logger.error?.('eventbus.subscription_handler_error', { error: err.message });
-          }
+          this.#callHandler(() => handler(clientId, allowedTopics), 'eventbus.subscription_handler_error');
         }
         }
         break;
@@ -1288,11 +1279,7 @@ export class WebSocketEventBus {
 
     // Notify handlers
     for (const handler of this.#disconnectionHandlers) {
-      try {
-        handler(clientId);
-      } catch (err) {
-        this.#logger.error?.('eventbus.disconnection_handler_error', { error: err.message });
-      }
+      this.#callHandler(() => handler(clientId), 'eventbus.disconnection_handler_error');
     }
   }
 
@@ -1347,11 +1334,7 @@ export class WebSocketEventBus {
    */
   _testInjectClientMessage(clientId, message) {
     for (const handler of this.#messageHandlers) {
-      try {
-        handler(clientId, message);
-      } catch (err) {
-        this.#logger.error?.('eventbus.test_inject_error', { error: err.message });
-      }
+      this.#callHandler(() => handler(clientId, message), 'eventbus.test_inject_error');
     }
   }
 
