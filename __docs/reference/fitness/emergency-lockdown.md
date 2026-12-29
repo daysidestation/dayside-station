@@ -2,10 +2,10 @@
 
 A panic/safety action for the garage gym: an authorized adult presses a finger on the garage
 reader **in any normal context** in the Fitness app — no unlock modal open — to lock the
-display and power down the equipment. It runs a deliberate "DEFCON" powerdown ceremony, then
-fires a Home Assistant script that cuts the TV, speaker, fan, LEDs, and heater, and holds the
-screen in a `LOCKED` state for a configured duration. Vocabulary is abstract — "authorized
-user / locked / release", never role-specific.
+display and power down the equipment. It opens a "hold to shut down" confirmation. A deliberate
+3-second hold then fires a Home Assistant script that cuts the TV, speaker, fan, LEDs, and
+heater, and holds the screen in a `LOCKED` state for a configured duration. On-screen words are
+abstract: "locked", "release", never a role.
 
 The lock is **per-household**, persists across reboot, and is reversible by an authorized scan.
 
@@ -15,42 +15,49 @@ The garage reader runs an always-on scan loop that resolves every real touch to 
 broadcasts it. The frontend identity router is the single owner of what a scan means in the
 moment: it inspects whether an unlock modal is open and what the lockdown phase is.
 
-In a **normal** context (no modal), only a scan from an emergency-authorized user matters — it
-starts the ceremony. The same authority gates the abort and the release, so the people allowed
-to trigger a lockdown are exactly the people allowed to cancel or release one. A scan from a
-non-authorized finger in a normal context is ignored.
+In a **normal** context (no modal), only a scan from an admin (`users.admin` in the fitness
+config) matters — it opens the ceremony. The same people can release a lockdown. There is no
+separate emergency group. A scan from anyone else in a normal context is ignored.
+
+An admin must touch the reader **twice in a row**, within 15 s, before the scan counts as
+theirs (`unlock.admin_confirm: false` turns this off). The first touch shows a "touch again"
+message.
+
+Two guards in `IdentityProvider.jsx` keep an ordinary unlock scan from opening the ceremony:
+one within 4 s after an unlock modal was open is ignored, and the ceremony waits 400 ms so an
+unlock that registers in that time cancels it.
+
+**Scanner abuse** also opens the ceremony: a set number of failed scans inside a short window
+(`emergency.abuse`) arms a commit on the server. If the browser has not locked by
+`server_commit_delay_ms`, the server locks by itself. An admin scan during the ceremony
+disarms it; the on-screen Cancel does not.
 
 See [fingerprint-unlock.md](./fingerprint-unlock.md) for the scan/authority model and how the
 reader is shared between the always-on loop and foreground unlock requests.
 
-## The three phases
+## The phases
 
-The overlay drives a three-stage state machine. Nothing is shown in the normal phase; the
-other two phases each take over the whole screen.
+Nothing is shown in the normal phase; the other phases take over the whole screen.
 
 | Phase | What's on screen | Equipment |
 |-------|------------------|-----------|
 | `normal` | nothing | running |
-| `triggering` | DEFCON ceremony — power glyph, "SYSTEM LOCKDOWN INITIATED", progress bar, Cancel | running |
+| `triggering` | power glyph, "HOLD TO SHUT DOWN", a hold button, Cancel | running |
+| `unconfirmed` | "Couldn't confirm the lock" (see below) | unknown |
 | `locked` | inert "LOCKED — Back at H:MM" screen | shut down |
 
 ### Triggering (the ceremony)
 
-The ceremony is a deliberate window — long enough to read the screen and undo a mistake before
-anything is shut down. It plays a powerdown cue and advances a time-based progress bar. The
-window is the longer of the cue's duration and a **~10s minimum**, so even a short (or
-autoplay-blocked) clip still leaves a readable abort window. The clock is time-based, not tied
-to the audio `ended` event, so a silent kiosk still commits on schedule.
+The ceremony exists only on that screen, and doing nothing cancels it, so an accidental scan
+heals itself.
 
-A **Cancel** affordance is shown throughout. Tapping it pauses the ceremony clock (so the
-countdown can't auto-commit out from under an in-progress cancel) and opens the unlock modal
-asking for a confirming scan. The original triggering scan is **not** reused — a fresh
-authorized finger is required to abort. Two scans total cancel a lockdown: the trigger, then
-the confirm.
+- **Hold the button for 3 s** → the ceremony commits.
+- **Release early** → nothing happens and the 10 s idle window starts again.
+- **Tap Cancel, or leave it alone for 10 s** → returns to normal; **nothing is shut down**.
+- **An admin scan** → returns to normal through `POST /emergency/abort`.
 
-- **Confirmed abort** → returns to normal; **nothing is shut down**.
-- **Dismissed or denied** → the modal closes and the ceremony resumes from where it paused.
-- **Window elapses without a confirmed abort** → the ceremony commits.
+The powerdown sound plays when the screen reaches `locked` after a ceremony, and stops if the
+lock is released.
 
 ### Commit → shutdown
 
@@ -86,8 +93,8 @@ session's recap — done in the background so it never delays the screens flippi
 The locked screen shows "LOCKED" and, when a window is known, the time it will lift. It is inert
 to normal taps and keys. Two things end it:
 
-- **Early release** — press and hold anywhere for ~3 seconds, then present an authorized finger
-  when prompted. A confirmed scan returns the screen to normal.
+- **Early release** — an admin scan on the reader returns the screen to normal at once. As a
+  fallback, press and hold anywhere for ~3 seconds; the reader then waits for an admin finger.
 - **Auto-release** — the lock clears itself once its window elapses; the screen drops back to
   normal on its own.
 
@@ -95,13 +102,18 @@ On app load the frontend reads the current lock state from the server, so a gara
 reboot lands straight back in `LOCKED` if a lock is still active. The far-future-window timer is
 clamped so a long window can't misfire its expiry re-check.
 
-## Menu music ducks during the ceremony and lockdown
+## Music during the ceremony and lockdown
 
-While the lockdown phase is anything other than normal, the menu's background music ducks out —
-the powerdown ceremony and the locked screen are not competing with menu audio. The powerdown
-cue itself plays on the shared cue-audio element. The duck lifts when the phase returns to
-normal. This reuses the same audio-cue plumbing the rest of the fitness UI uses; see
-[audio-duck-cues.md](./audio-duck-cues.md).
+While the phase is anything other than normal, the menu music fades out and
+`EmergencyPlaybackController` pauses the workout video and its music. Everything resumes where it
+was when the phase returns to normal. The powerdown cue plays through the audio mix on the shared
+cue element, at a fixed safety level; see [audio-duck-cues.md](./audio-duck-cues.md).
+
+## With parental supervision
+
+When the household's parental supervision is wired, a confirmed admin touch stops the garage
+screen at once, with no ceremony. That stop has no end time ("Admin release required") and only a
+new admin scan releases it.
 
 ## State and persistence
 
@@ -112,14 +124,15 @@ rather than crashing, and a record whose window has already passed self-clears o
 
 ## API
 
-All under `/api/v1/fitness`. The mutating routes are gated on a **recent pending detection** —
-a scan the backend is holding from the always-on loop — so an arbitrary client can't trigger,
-abort, or release a lockdown without a real authorized touch.
+All under `/api/v1/fitness`. Commit and abort need a **recent pending detection** —
+a scan the backend is holding from the always-on loop — and release needs a new admin scan, so an
+arbitrary client can't lock or release without a real authorized touch. A commit while already
+locked answers with the current lock.
 
 | Method/Path | Purpose |
 |---|---|
 | `GET /emergency` | Current state: `{locked:false}` or `{locked:true, lockedUntil, lockedBy}` (self-clears when expired) |
-| `POST /emergency/commit` | Finalize after the ceremony — `409` if no recent detection, `503` if the use case isn't wired |
+| `POST /emergency/commit` | Finalize after the ceremony — `409` if no recent detection, `503` if the lock use case isn't wired |
 | `POST /emergency/abort` | Confirm a cancel via an authorized scan → `{confirmed}` |
 | `POST /emergency/release` | Release an active lock via an authorized scan → `{released}` |
 
@@ -128,11 +141,11 @@ fitness screens flip together (including the initiating one).
 
 ## Configuration
 
-Household fitness config declares which users may trigger and release a lockdown (an emergency
-lock entry naming authorized usernames, who must have enrolled fingerprints), the lockdown
-duration, the Home Assistant script fired on commit, and the powerdown cue. Config is loaded at
+Household fitness config declares who may trigger and release a lockdown (`users.admin`, who
+must have enrolled fingerprints) and, under `emergency`, the lockdown duration, the Home
+Assistant script fired on commit, the powerdown cue and the abuse limits. Config is loaded at
 startup; changes require a backend restart to take effect. Without a configured Home Assistant
-gateway, the ceremony and lock screen still work but no devices are shut down (dev mode).
+gateway the ceremony opens but a commit answers `503` and nothing locks.
 
 For operational procedures, troubleshooting, and the config keys, see the runbook:
 [`__docs/runbooks/fitness-emergency-lockdown.md`](../../runbooks/fitness-emergency-lockdown.md).
@@ -140,8 +153,8 @@ For operational procedures, troubleshooting, and the config keys, see the runboo
 ## Observability
 
 Structured events fire at every junction (component `emergency` on the frontend, `emergency.*`
-on the backend): state queries, ceremony start, audio playing/blocked, ceremony end with a
-reason, commit accepted/rejected/committed, cancel confirmed/denied, release/release-denied,
+on the backend): state queries, ceremony start and dismissal, the hold, the powerdown sound,
+commit accepted/rejected/committed, cancel confirmed/denied, release/release-denied,
 the Home Assistant fire, lock/expiry, and every return-to-normal carrying a reason so a
 transition can always be traced to its cause.
 
@@ -156,7 +169,9 @@ phase is forced; live websocket/HTTP transitions proceed normally afterward.
 - Backend use cases and port: `__app_modules/wellness/fitness/server/application/usecases/` (trigger / release
   / get-state) and `__app_modules/wellness/fitness/server/application/ports/`.
 - Domain value object: `__app_modules/wellness/fitness/server/domain/value-objects/`.
-- Persistence: `__backend/src/1_adapters/persistence/yaml/`.
+- Persistence: `__app_modules/wellness/fitness/server/adapters/persistence/YamlEmergencyLockDatastore.mjs`.
+- Workflow: `__app_modules/wellness/fitness/server/application/services/EmergencyLockdownService.mjs`
+  and `EmergencyAccessService.mjs`; scans in `server/application/identityRelay.mjs`.
 - API routes: `__app_modules/wellness/fitness/server/api/fitness.mjs` (emergency endpoints).
 - Frontend hook + overlay: `__app_modules/wellness/fitness/browser/hooks/` and
   `__app_modules/wellness/fitness/browser/player/overlays/`; trigger routing in
