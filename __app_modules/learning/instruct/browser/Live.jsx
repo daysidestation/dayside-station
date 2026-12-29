@@ -15,6 +15,9 @@ const labels = { start: 'Start', repeat: 'Repeat', hold: 'Hold', resume: 'Resume
 const open = (location, lesson) => instructLocation(location, { view: 'live', lesson, liveAssignment: null });
 
 const hosts = { school: 'School', piano: 'Piano', fitness: 'Fitness' };
+const lost = 'Lesson connection lost.';
+// The server closes a replaced direction and ended access the same way.
+const closedHere = 'This lesson closed on this screen. Another screen may have taken over, or your access ended.';
 
 export function ParticipantAssignments({ api, host }) {
   const [lesson, setLesson] = useState(null);
@@ -144,6 +147,9 @@ function Room({ api, sessionId, assignmentId }) {
   const [overlayHost, setOverlayHost] = useState(null);
   const [cueHost, setCueHost] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
+  // The call outlives a lesson resync. It ends with the session, with lost
+  // access, or when this room closes.
+  const [media, setMedia] = useState(null);
   const [status, setStatus] = useState('Connecting');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -154,6 +160,7 @@ function Room({ api, sessionId, assignmentId }) {
       const ws = socket = api.lessonSocket();
       let generation, sequence = 0, latest, waiting = 0, sentAt, stopping = false, lastFrame = Date.now();
       let awaitingCompletion = false;
+      const sent = [];
       const write = input => {
         if (ended || ws !== socket || ws.readyState !== 1) return;
         ws.send(JSON.stringify({ ...input, sessionId }));
@@ -166,8 +173,11 @@ function Room({ api, sessionId, assignmentId }) {
         send.current = null;
         setBusy(false);
         setSnapshot(null);
-        if (code === 1008) return setStatus('Lesson access denied or expired.');
-        if (failures >= 3) return setStatus('Lesson connection lost.');
+        if (code === 1008) {
+          setMedia(null);
+          return setStatus(closedHere);
+        }
+        if (failures >= 3) return setStatus(lost);
         setStatus('Reconnecting');
         retry = setTimeout(connect, 1200 * 2 ** failures++);
       };
@@ -182,6 +192,7 @@ function Room({ api, sessionId, assignmentId }) {
           failures = 0;
           latest = frame;
           setSnapshot(frame);
+          setMedia(frame.state !== 'completed' && frame.media ? { token: frame.media, coach: frame.provider === 'fitness.workout' } : null);
           setStatus('Connected');
           return;
         }
@@ -189,6 +200,7 @@ function Room({ api, sessionId, assignmentId }) {
           if (frame.status !== 'accepted') { setSnapshot(null); ws.close(); }
           return;
         }
+        const kind = sent.shift();
         if (waiting) --waiting;
         if (!waiting) {
           stopping = false;
@@ -196,8 +208,12 @@ function Room({ api, sessionId, assignmentId }) {
         }
         setBusy(waiting > 0);
         if (frame.status !== 'accepted') {
-          setError('Lesson changed. Reconnecting to check the latest step.');
-          ws.close();
+          // A refused command changed nothing. Stay connected, so a call in
+          // progress continues, and show the lesson as it stands now.
+          if (kind === 'direct' && sequence) --sequence;
+          setError(requestsDirection(frame.type) ? 'Another screen is directing this lesson. Nothing changed here.'
+            : 'The lesson changed before that reached it, so nothing happened. This is the latest step. Try again.');
+          write({ type: 'refresh' });
           return;
         }
         if (frame.generation) { generation = frame.generation; sequence = 0; }
@@ -229,6 +245,7 @@ function Room({ api, sessionId, assignmentId }) {
           awaitingCompletion = action === 'finish' || action === 'refresh';
         }
         ++waiting;
+        sent.push(acquiring || action === 'offer' || action === 'redeem' || contributing || action === 'refresh' ? action : 'direct');
         stopping = stop;
         setBusy(true);
         setError('');
@@ -250,11 +267,14 @@ function Room({ api, sessionId, assignmentId }) {
       send.current = null;
     };
   }, [api, sessionId, assignmentId, attempt]);
-  if (!snapshot && status === 'Lesson connection lost.') return <div>
+  const call = media && <MediaControls api={api} key={media.token} token={media.token}
+    canShare={!previewing && !snapshot?.captureDisabled} onVoice={setVoice} host={overlayHost || cueHost} coach={media.coach} />;
+  const retry = () => { setStatus('Connecting'); reconnect(value => value + 1); };
+  const offline = !snapshot && ([lost, closedHere].includes(status) ? <div>
     <p role="alert">{status}</p>
-    <Button onClick={() => { setStatus('Connecting'); reconnect(value => value + 1); }}>Reconnect</Button>
-  </div>;
-  if (!snapshot) return status.endsWith('.') ? <p role="alert">{status}</p> : <LoadingState label="Lesson" text={status + '…'} />;
+    <Button onClick={retry}>Reconnect</Button>
+  </div> : <LoadingState label="Lesson" text={status + '…'} />);
+  if (offline) return call ? <section className="instruct-library">{offline}<section>{call}</section></section> : offline;
   const { title, participantId, mode, state, instructions, cue, next, control, local, canDirect, pending } = snapshot;
   const provider = api.activities?.get(snapshot.provider);
   const directing = canDirect && control === 'mine';
@@ -272,8 +292,7 @@ function Room({ api, sessionId, assignmentId }) {
       {!snapshot.cues && <strong>{cue}</strong>}
       {instructions && cue !== instructions && <p>{instructions}</p>}
       {next && !snapshot.cues && <p>Next · {next}</p>}
-      {snapshot.media && <MediaControls api={api} key={snapshot.media} token={snapshot.media}
-        canShare={!previewing && !snapshot.captureDisabled} onVoice={setVoice} host={overlayHost || cueHost} coach={snapshot.provider === 'fitness.workout'} />}
+      {call}
       {provider && state !== 'completed' && state !== 'ready' && (snapshot.started
         ? <Activity key={snapshot.slotId} {...{ snapshot, provider, send, directing, setCueHost, voice }} busy={busy || Boolean(snapshot.presentation)} />
         : directing && !pending && state === 'active' && button('repeat', 'Begin activity'))}

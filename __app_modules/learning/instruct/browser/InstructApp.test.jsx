@@ -684,7 +684,7 @@ it('prepares a lesson without a call, locks double taps and drops controls on lo
     action: 'start', sessionId: 'lesson', generation: 'lease', sequence: 1, revision: 1,
   })]);
   act(() => ws.onclose({ code: 1008 }));
-  expect(screen.getByRole('alert').textContent).toMatch(/denied/);
+  expect(screen.getByRole('alert').textContent).toMatch(/closed on this screen/);
   expect(screen.queryByText('Draw a circle')).toBeNull();
 });
 

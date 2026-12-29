@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
@@ -6,7 +7,15 @@ import { Live } from './Live.jsx';
 function fixture() {
   const sockets = [];
   const provider = { open: vi.fn(() => ({})), close: vi.fn(), Lesson: () => <p>Private exercise</p> };
+  // Stands in for the call: the microphone track lives as long as the hook stays mounted.
+  const track = { stop: vi.fn() };
+  const calls = { opened: [], track };
+  const idle = { phase: 'connected', role: 'instructor', pending: {}, remote: {}, voice: true, microphone: true };
   const api = {
+    useInstructionMedia({ session: { token } }) {
+      useEffect(() => { calls.opened.push(token); return () => track.stop(); }, [token]);
+      return { state: idle };
+    },
     activities: new Map([['piano.exercise', provider]]),
     lessonSocket() {
       const socket = { readyState: 1, frames: [],
@@ -21,7 +30,7 @@ function fixture() {
   };
   render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={['/instruct?view=live&lesson=session']}><Live api={api} /></MemoryRouter>);
   sockets[0].onopen();
-  return { sockets, provider };
+  return { sockets, provider, calls };
 }
 
 const snapshot = { type: 'snapshot', sessionId: 'session', title: 'Class', state: 'active', revision: 3,
@@ -71,14 +80,77 @@ it('resumes renewal after a nonfinal receipt check and times out a lost Finish r
   socket.receive({ type: 'refresh', status: 'accepted' });
   advance(10000);
   expect(socket.frames.at(-1)).toMatchObject({ type: 'renew', generation: 'lease' });
-  click('Finish');
   socket.receive({ type: 'renew', status: 'accepted' });
-  advance(30000);
+  click('Finish');
+  expect(socket.frames.at(-1)).toMatchObject({ type: 'direct', action: 'finish' });
+  // The connection stays lively: a frame lands every five seconds, so the
+  // idle limit never trips. Only the unanswered Finish can retire the socket.
+  for (let elapsed = 0; elapsed < 20000; elapsed += 5000) {
+    advance(5000);
+    socket.receive({ ...snapshot, control: 'mine', revision: 4 });
+    expect(socket.readyState).toBe(1);
+  }
+  advance(5000);
+  socket.receive({ ...snapshot, control: 'mine', revision: 4 });
+  advance(5000);
   expect(socket.frames.at(-1)).toMatchObject({ type: 'direct', action: 'finish' });
   expect(socket.readyState).toBe(3);
   advance(1200);
   sockets[1].onopen();
   expect(sockets[1].frames).toEqual([{ type: 'observe', sessionId: 'session' }]);
+});
+
+it('keeps a call going and resyncs the lesson when a command meets a conflict', ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const { sockets, calls } = fixture();
+  const [socket] = sockets;
+  const live = { ...snapshot, control: 'mine', media: 'ticket' };
+  socket.receive({ ...snapshot, media: 'ticket' });
+  click('Take control');
+  socket.receive(live);
+  socket.receive({ type: 'acquire', status: 'accepted', generation: 'lease' });
+  expect(screen.getByText('Call connected')).toBeTruthy();
+  click('Hold');
+  expect(socket.frames.at(-1)).toMatchObject({ type: 'direct', action: 'hold', sequence: 1, revision: 3 });
+  socket.receive({ type: 'direct', status: 'conflict' });
+  expect(socket.readyState).toBe(1);
+  expect(sockets).toHaveLength(1);
+  expect(socket.frames.at(-1)).toEqual({ type: 'refresh', sessionId: 'session' });
+  expect(screen.getByRole('alert').textContent).toMatch(/nothing happened/);
+  expect(screen.getByText('Call connected')).toBeTruthy();
+  socket.receive({ ...live, revision: 4 });
+  click('Hold');
+  expect(socket.frames.at(-1)).toMatchObject({ type: 'direct', action: 'hold', sequence: 1, revision: 4 });
+  socket.receive({ type: 'direct', status: 'accepted' });
+  expect(sockets).toHaveLength(1);
+  expect(calls.opened).toEqual(['ticket']);
+  expect(calls.track.stop).not.toHaveBeenCalled();
+});
+
+it('keeps the call mounted while the lesson reconnects and ends it when the lesson finishes', ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const { sockets, calls } = fixture();
+  sockets[0].receive({ ...snapshot, media: 'ticket' });
+  sockets[0].disconnect(1011);
+  expect(screen.getByText('Reconnecting…')).toBeTruthy();
+  expect(screen.getByText('Call connected')).toBeTruthy();
+  advance(1200);
+  sockets[1].onopen();
+  sockets[1].receive({ ...snapshot, media: 'ticket' });
+  expect(calls.track.stop).not.toHaveBeenCalled();
+  expect(calls.opened).toEqual(['ticket']);
+  sockets[1].receive({ ...snapshot, revision: 4, state: 'completed' });
+  expect(calls.track.stop).toHaveBeenCalledOnce();
+});
+
+it('ends the call when the lesson is closed for lost access', () => {
+  const { sockets, calls } = fixture();
+  sockets[0].receive({ ...snapshot, media: 'ticket' });
+  sockets[0].disconnect(1008);
+  expect(calls.track.stop).toHaveBeenCalledOnce();
+  expect(screen.queryByText('Call connected')).toBeNull();
 });
 
 it('drops an unanswered command despite renewals and waits for fresh direction without replay', ({ onTestFinished }) => {
@@ -116,7 +188,7 @@ it('drops an unanswered command despite renewals and waits for fresh direction w
   ]);
 });
 
-it('bounds failed reconnects, allows a manual retry and stops on expired access', ({ onTestFinished }) => {
+it('bounds failed reconnects, allows a manual retry and offers a way back after the server closes the lesson', ({ onTestFinished }) => {
   vi.useFakeTimers();
   onTestFinished(() => vi.useRealTimers());
   const { sockets } = fixture();
@@ -130,6 +202,10 @@ it('bounds failed reconnects, allows a manual retry and stops on expired access'
   sockets.at(-1).disconnect(1008);
   advance(60000);
   expect(sockets).toHaveLength(5);
-  expect(screen.getByRole('alert').textContent).toMatch(/expired/);
-  expect(screen.queryByText('Reconnect')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toMatch(/Another screen may have taken over, or your access ended/);
+  click('Reconnect');
+  expect(sockets).toHaveLength(6);
+  sockets.at(-1).onopen();
+  sockets.at(-1).receive(snapshot);
+  expect(screen.getByRole('button', { name: 'Take control' })).toBeTruthy();
 });
