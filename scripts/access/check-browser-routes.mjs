@@ -1,5 +1,8 @@
 import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compileRegistrations } from '../../tools/scripts/registration/cli.mjs';
+import { discoverFiles } from '../../tools/scripts/registration/read.mjs';
+import { browser, portable } from '../../tools/scripts/registration/emit.mjs';
 import { browserRouteSources, buildBrowserRouteInventory } from '../../frontend/scripts/browser-route-inventory.mjs';
 import { inspectBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
 import { validBrowserEntry } from '#composition/access/browserEntryContract.mjs';
@@ -9,6 +12,8 @@ const pathOf = file => relative(root, file);
 
 export const browserInputs = [
   'scripts/access/check-browser-routes.mjs',
+  'tools/scripts/owner-entry-policy.mjs',
+  ...['cli', 'read', 'resolve', 'emit', 'routes', 'write'].map(name => 'tools/scripts/registration/' + name + '.mjs'),
   'frontend/scripts/browser-route-inventory.mjs',
   'frontend/vite.config.js',
   '__backend/src/5_composition/access/browserSurfaceInventory.mjs',
@@ -67,7 +72,35 @@ function matchesEntry(entry, mount, catalog, permissions) {
     permissions.get(entry.action), catalog.action(entry.action), binding);
 }
 
-export function checkBrowserRoutes(read, declarations, catalog, permissions) {
+const registrationOutputs = [browser + '/Routes.jsx', browser + '/launches.mjs', portable + '/catalog.mjs'];
+
+function checkRegistrations(paths, read, entries, declarations) {
+  const records = discoverFiles(paths, path => read(path));
+  // Historical shells used direct JSX and a literal registry before the compiler.
+  if (!records.length && !registrationOutputs.slice(0, 2).some(path => paths.includes(path))) return;
+  for (const { manifest } of records) {
+    for (const { routes = [] } of manifest.experiences) {
+      for (const { path } of routes) {
+        if (!entries.has(path)) report(path, 'Missing browser declaration for');
+      }
+    }
+  }
+  let expected;
+  try {
+    const shell = read(pathOf(browserRouteSources.sourceFile));
+    const operations = declarations.find(owner => owner.owner === 'frontend')?.operations ?? [];
+    expected = compileRegistrations(records, read, shell, operations);
+  } catch {
+    throw new Error('Cannot verify browser registrations. Check the owning manifest.yaml and frontend/api.contract.yml.');
+  }
+  for (const path of registrationOutputs) {
+    if (read(path, true) !== expected.get(path)) {
+      throw new Error('Registration output stale: ' + path + '. Run npm run registration:generate and commit the result.');
+    }
+  }
+}
+
+export function checkBrowserRoutes(paths, read, declarations, catalog, permissions) {
   const manifest = readInventory(read);
   const entries = new Map();
   for (const { owner, operations } of declarations) {
@@ -92,4 +125,5 @@ export function checkBrowserRoutes(read, declarations, catalog, permissions) {
   for (const { operation, owner } of entries.values()) {
     if (!seen.has(operation)) report(operation, 'Stale browser declaration for', owner);
   }
+  checkRegistrations(paths, read, entries, declarations);
 }

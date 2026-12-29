@@ -104,17 +104,33 @@ function imported(path, name, sourceFile, expected, sourceLiteral, importedName 
     : binding?.isImportSpecifier() && binding.node.imported.name === importedName);
 }
 
+function routerModule(binding) {
+  return ['react-router-dom', 'react-router'].includes(binding?.parent?.source?.value);
+}
+
+function aliasesRoute(binding, seen = new Set()) {
+  if (!binding || seen.has(binding)) return false;
+  if (binding.isImportSpecifier()) {
+    return routerModule(binding) && (binding.node.imported.name ?? binding.node.imported.value) === 'Route';
+  }
+  if (!binding.isVariableDeclarator() || !binding.get('id').isIdentifier()) return false;
+  seen.add(binding);
+  const init = binding.node.init;
+  if (init?.type === 'Identifier') return aliasesRoute(binding.scope.getBinding(init.name)?.path, seen);
+  return init?.type === 'MemberExpression' && init.object.type === 'Identifier'
+    && (init.computed ? literal(init.property) : init.property.name) === 'Route'
+    && routerModule(binding.scope.getBinding(init.object.name)?.path);
+}
+
 function routerBinding(path) {
   const tag = path.node.name;
   const name = tag.type === 'JSXIdentifier' ? tag.name : tag.object?.name;
   const binding = path.scope.getBinding(name)?.path;
-  const source = binding?.parent?.source?.value;
-  const router = source === 'react-router-dom' || source === 'react-router';
   if (tag.type === 'JSXMemberExpression') {
-    return router && tag.property.name === 'Route' ? 'unsupported' : null;
+    return routerModule(binding) && tag.property.name === 'Route' ? 'unsupported' : null;
   }
-  if (binding?.isImportSpecifier() && (binding.node.imported.name ?? binding.node.imported.value) === 'Route' && router) {
-    return name === 'Route' ? 'route' : 'unsupported';
+  if (aliasesRoute(binding)) {
+    return name === 'Route' && binding.isImportSpecifier() ? 'route' : 'unsupported';
   }
   if (name !== 'Route') return null;
   // The isolated JSX snippets omit the router import.
@@ -497,6 +513,22 @@ export function browserRoutesFromSource(source, sourceFile, nested = browserRout
   return { schema: 'dayside-browser-routes/v1', routes, opaque };
 }
 
+function validScreenLookup(ast) {
+  const source = '../../../__capabilities/screen-host/portable/appIds.mjs';
+  let references = 0;
+  let reviewed = true;
+  traverse(ast, {
+    ReferencedIdentifier(path) {
+      if (path.node.name !== 'SCREEN_APP_IDS') return;
+      const owner = path.getFunctionParent();
+      if (owner?.isFunctionDeclaration() && owner.node.id?.name === 'getApp'
+          && owner.parentPath.isExportNamedDeclaration()) references++;
+      reviewed &&= imported(path, 'SCREEN_APP_IDS', null, null, source, 'SCREEN_APP_IDS');
+    },
+  });
+  return reviewed && references === 1;
+}
+
 export function screenApplicationsFromSource(source, file, readSource = readLocalFile, expectedIds) {
   const ast = parse(source);
   function registration(tree, name) {
@@ -509,6 +541,9 @@ export function screenApplicationsFromSource(source, file, readSource = readLoca
   const ids = [];
   let entries = registry;
   let sourceFile = file;
+  if (expectedIds && !validScreenLookup(ast)) {
+    return { ids, opaque: [{ reason: 'unresolved_screen_app_ids', sourceFile }] };
+  }
   if (file && registry?.type === 'Identifier' && registry.name === 'launches') {
     traverse(ast, {
       VariableDeclarator(path) {

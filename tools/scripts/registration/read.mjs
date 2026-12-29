@@ -63,6 +63,39 @@ export function parseManifest(source, path) {
   return read(doc.contents, manifest);
 }
 
+const shellManifests = ['frontend/src/composition/manifest.yaml', '__backend/src/5_composition/manifest.yaml'];
+
+// Git trees already provide the file names. Match the same owner positions
+// as directory discovery, then use the same literal manifest reader.
+export function discoverFiles(paths, read, checked) {
+  const files = new Set(paths);
+  const resolve = checked ?? (path => files.has(path) ? path : null);
+  const candidates = new Set(shellManifests);
+  for (const path of paths) {
+    if (/^__app_modules\/[^/]+\/[^/]+\/manifest\.(yaml|yml|mjs)$/.test(path))
+      candidates.add(path.replace(/\.(yml|mjs)$/, '.yaml'));
+  }
+  const records = [];
+  for (const path of [...candidates].sort()) {
+    for (const extension of ['mjs', 'yml']) {
+      const alternate = path.replace(/yaml$/, extension);
+      if (resolve(alternate)) {
+        const display = checked ? name => name : JSON.stringify;
+        throw new Error(display(alternate) + ' is unsupported, use only ' + display(path));
+      }
+    }
+    const actual = resolve(path);
+    if (!actual) continue;
+    try {
+      records.push({path, manifest: parseManifest(read(actual, path), path)});
+    } catch (error) {
+      if (checked) throw error;
+      throw new Error('Cannot read browser registrations. Check ' + JSON.stringify(path));
+    }
+  }
+  return records;
+}
+
 export function discover(root) {
   root = realpathSync(root);
   function checked(path) {
@@ -76,22 +109,13 @@ export function discover(root) {
     const actual = checked(path);
     return actual ? readdirSync(actual, {withFileTypes:true}).filter(item => item.isDirectory()).map(item => item.name) : [];
   }
-  const candidates = ['frontend/src/composition/manifest.yaml', '__backend/src/5_composition/manifest.yaml'];
+  const candidates = [];
   const modules = join(root, '__app_modules');
   for (const category of directories(modules)) {
-    for (const app of directories(join(modules, category))) candidates.push(join('__app_modules', category, app, 'manifest.yaml'));
+    for (const app of directories(join(modules, category))) candidates.push('__app_modules/' + category + '/' + app + '/manifest.yaml');
   }
-  const records = [];
-  for (const path of candidates.sort()) {
-    for (const extension of ['mjs', 'yml']) {
-      const alternate = path.replace(/yaml$/, extension);
-      if (checked(join(root, alternate))) throw new Error(alternate + ' is unsupported, use only ' + path);
-    }
-    const actual = checked(join(root, path));
-    if (actual) {
-      if (!statSync(actual).isFile()) throw new Error(path + ' must be a regular file');
-      records.push({path, manifest: parseManifest(readFileSync(actual, 'utf8'), path)});
-    }
-  }
-  return records;
+  return discoverFiles(candidates, (actual, path) => {
+    if (!statSync(actual).isFile()) throw new Error(path + ' must be a regular file');
+    return readFileSync(actual, 'utf8');
+  }, path => checked(join(root, path)));
 }

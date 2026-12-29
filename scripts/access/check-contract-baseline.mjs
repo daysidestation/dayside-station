@@ -70,20 +70,18 @@ function checkImportResolution(ref) {
 function checkContractInputs(ref) {
   checkImportResolution(ref);
   const inputs = [
+    'scripts/access/check-contract-baseline.mjs',
     '__backend/src/3_applications/auth/ActionCatalog.mjs',
     '__backend/src/5_composition/access/apiContract.schema.json',
     '__backend/src/5_composition/access/contractManifest.mjs',
     '__backend/src/5_composition/access/registeredDispatch.mjs',
     '__backend/src/5_composition/access/browserEntryContract.mjs',
+    '__backend/src/5_composition/access/contractCatalog.mjs',
+    '__capabilities/iam/server/domain/roleGrants.mjs',
+    'scripts/access/check-api-contracts.mjs',
+    'scripts/access/contract-baseline.mjs',
     ...browserInputs,
   ];
-  // Older revisions predate the shared comparison. They can still be
-  // replayed against the current checker to diagnose a historical failure.
-  const checker = 'scripts/access/check-contract-baseline.mjs';
-  if (git('ls-tree', '--name-only', ref, '--', checker).trim()) {
-    inputs.push(checker, 'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-baseline.mjs',
-      '__backend/src/5_composition/access/contractCatalog.mjs', '__capabilities/iam/server/domain/roleGrants.mjs');
-  }
   // core.hooksPath may point to another checkout. Compare with that copy.
   for (const path of inputs) {
     try {
@@ -102,13 +100,13 @@ function baselineAt(ref) {
   catch { throw new Error('Cannot read reviewed permission baseline at ' + ref.slice(0, 10)); }
 }
 
-function declarationsAt(ref) {
-  const paths = git('ls-tree', '-r', '-z', '--name-only', ref).split('\0').filter(name => name.endsWith('/api.contract.yml'));
+function declarationsAt(paths, read) {
+  paths = paths.filter(name => name.endsWith('/api.contract.yml'));
   if (!paths.length) throw new Error('No contract files found in the pushed tree');
   return paths.map(path => {
     const owner = path.slice(0, -'/api.contract.yml'.length);
     if (!isContractOwnerPath(owner)) throw new Error('Invalid contract owner path');
-    const source = git('show', ref + ':' + path);
+    const source = read(path);
     let manifest;
     try { manifest = yaml.load(source); }
     catch (error) {
@@ -149,12 +147,22 @@ try {
   const baseline = baselineAt(tip);
   if (!baseline) throw new Error('Missing ' + BASELINE_DIR + ' at ' + values.ref);
   const previousBaseline = values.base && !/^0+$/.test(values.base) ? baselineAt(tree(values.base)) ?? baseline : baseline;
-  const declarations = declarationsAt(tip);
+  const files = new Map(git('ls-tree', '-r', '-z', tip).split('\0').filter(Boolean).map(entry => {
+    const end = entry.indexOf('\t');
+    return [entry.slice(end + 1), entry.slice(0, 6)];
+  }));
+  const paths = [...files.keys()];
+  const sources = new Map();
+  function read(path, optional) {
+    const mode = files.get(path);
+    if (optional && mode === undefined) return undefined;
+    if (!['100644', '100755'].includes(mode)) throw new Error('Cannot read a regular file at ' + path);
+    if (!sources.has(path)) sources.set(path, git('show', tip + ':' + path));
+    return sources.get(path);
+  }
+  const declarations = declarationsAt(paths, read);
   const { catalog, permissions, records } = declaredPermissions(declarations);
-  checkBrowserRoutes((path, optional) => {
-    if (optional && !git('ls-tree', '--name-only', tip, '--', path).trim()) return undefined;
-    return git('show', tip + ':' + path);
-  }, declarations, catalog, permissions);
+  checkBrowserRoutes(paths, read, declarations, catalog, permissions);
   const { issues } = checkReviewedBaseline({ permissions: records, baseline, previousBaseline });
   if (issues.length) {
     for (const { code, action } of issues) {

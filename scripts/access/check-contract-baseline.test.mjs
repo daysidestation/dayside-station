@@ -6,10 +6,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
-import { BASELINE_DIR } from './contract-baseline.mjs';
+import { discover } from '../../tools/scripts/registration/read.mjs';
+import { compileRegistrations } from '../../tools/scripts/registration/cli.mjs';
+import { BASELINE_DIR, readBaseline } from './contract-baseline.mjs';
 import { browserInputs } from './check-browser-routes.mjs';
 
 const hook = fileURLToPath(new URL('../../tools/scripts/git-hooks/pre-push', import.meta.url));
+const studyManifest = '__app_modules/learning/study/manifest.yaml';
+const checker = 'scripts/access/check-contract-baseline.mjs';
 const catalog = '__backend/src/3_applications/auth/ActionCatalog.mjs';
 const main = 'frontend/src/main.jsx';
 const admin = 'frontend/src/Apps/AdminApp.jsx';
@@ -31,36 +35,12 @@ const routes = study => `
     ${study ? '<Route path="/study" element={<PhoneServiceAuth />} />' : ''}
   </SetupCheck>;
 `;
-const registeredShell = String.raw`
-  import ReactDOM from 'react-dom/client';
-  import { BrowserRouter, Routes, Route } from 'react-router-dom';
-  import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
-  import { registeredRoutes, registeredStationRoutes } from './composition/generated/Routes.jsx';
-  const pairing = /^\/pair\/*$/i.test(window.location.pathname);
-  function BrowserAppViewport() {}
-  const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
-    <MantineProvider>
-      {pairing ? <PairPage /> : <BrowserRouter><SetupCheck>
-        <Routes>
-          <Route element={<BrowserAppViewport />}>{registeredRoutes({})}</Route>
-          {registeredStationRoutes({})}
-        </Routes>
-      </SetupCheck></BrowserRouter>}
-    </MantineProvider>
-  );
-  if (station) void station.then(mount); else mount();
-`;
 const sourceFile = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
-const generatedRoutes = study => sourceFile(generated).split('\n')
-  .filter(line => !line.includes('<Route path=') || line.includes('path="/admin/*"')
-    || (study && line.includes('path="/study"')))
-  .join('\n')
-  .replace('{StationEntry}', '{}')
-  .replace('{SchoolDeepLinkRedirect, TeacherConsoleRoute, TeacherNextRedirect, ScreenRoute}', '{}');
+const generatedRoutes = study => study ? sourceFile(generated) : sourceFile(generated).replace(/^.*path="\/study".*$/m, '');
 const zero = '0'.repeat(40);
 const ref = (after, before = zero) => `refs/heads/local ${after} refs/heads/main ${before}\n`;
 
-function checkout(onTestFinished, registered = false) {
+function checkout(onTestFinished) {
   const cwd = mkdtempSync(join(tmpdir(), 'contract-push-'));
   onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
   // Temporary repository with no credentials, installed inventory, frontend build or test runner.
@@ -82,7 +62,7 @@ function checkout(onTestFinished, registered = false) {
   };
   const push = input => spawnSync(hook, ['origin', '.'], { cwd, env, encoding: 'utf8', input });
   // The hook lives in a different checkout, as with a shared core.hooksPath.
-  for (const path of [catalog, registry, launches, ...browserInputs, '__backend/package.json', 'scripts/access/check-contract-baseline.mjs',
+  for (const path of [catalog, ...browserInputs, '__backend/package.json', 'scripts/access/check-contract-baseline.mjs',
     'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-baseline.mjs',
     '__capabilities/iam/server/domain/roleGrants.mjs', ...['apiContract.schema.json', 'contractManifest.mjs', 'contractCatalog.mjs',
     'registeredDispatch.mjs', 'browserEntryContract.mjs'].map(name => '__backend/src/5_composition/access/' + name)]) {
@@ -97,8 +77,10 @@ function checkout(onTestFinished, registered = false) {
   const study = browser.operations.find(row => row.operation === '/study');
   const permissions = browser.permissions.filter(row => [study.action, screens[0].action].includes(row.id));
   const identity = ({ surfaceId, channel, operation, variant, operationId }) => ({ surfaceId, channel, operation, variant, operationId });
-  raw(main, registered ? registeredShell : routes(false));
-  if (registered) raw(generated, generatedRoutes(false));
+  raw(main, routes(false));
+  const apps = Object.fromEntries(screens.map(row => [row.operation.slice('screen-app:'.length), {}]));
+  raw(registry, sourceFile(registry).replace("import { launches } from '../composition/generated/launches.mjs';", '')
+    .replace('APP_REGISTRY = launches;', 'APP_REGISTRY = ' + JSON.stringify(apps) + ';'));
   raw(admin, '<Route path="history" element={<AdminPage />} />');
   const owner = '__capabilities/iam';
   const permission = { id: 'admin.enter', serviceId: 'iam', resourceType: 'app', scope: 'household', defaultRoles: ['admin', 'owner'],
@@ -124,6 +106,100 @@ function checkout(onTestFinished, registered = false) {
   return { cwd, push, commit, frontend, review, write, raw, base: commit() };
 }
 
+function registrationCheckout(onTestFinished) {
+  const fixture = checkout(onTestFinished);
+  const { raw, write, commit } = fixture;
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const inputs = new Set([main, admin, generated, registry, launches, 'frontend/api.contract.yml',
+    '__capabilities/iam/api.contract.yml']);
+  const [backend] = loadContractManifests(['__backend']);
+  write('__backend/api.contract.yml', { owner: backend.owner, version: 1,
+    operations: backend.operations.filter(row => row.action === 'access.sessions.self'),
+    permissions: backend.permissions.filter(row => row.id === 'access.sessions.self') });
+  const records = discover(root);
+  for (const { path } of records) inputs.add(path);
+  const [browser] = loadContractManifests(['frontend']);
+  // Collect the compiler's entry inputs. The fixture's generated outputs are
+  // the checked-in files copied below, independent of the compiler result.
+  compileRegistrations(records, path => {
+    inputs.add(path);
+    return sourceFile(path);
+  }, sourceFile(main), browser.operations);
+  for (const path of inputs) raw(path, sourceFile(path));
+  write(BASELINE_DIR + '/iam.json', []);
+  write(BASELINE_DIR + '/browser.json', readBaseline().permissions);
+  return { ...fixture, base: commit() };
+}
+
+it('candidate integrity: rejects an ungenerated /study/extra registration after checkout repair', ({ onTestFinished }) => {
+  const { raw, commit, push, base } = registrationCheckout(onTestFinished);
+  const original = sourceFile(studyManifest);
+  const changed = original.replace('      - path: /study', '      - path: /study/extra\n      - path: /study');
+  expect(changed).not.toEqual(original);
+  raw(studyManifest, changed);
+  const broken = commit();
+  raw(studyManifest, original.replace('activityId: study', 'activityId: other'));
+  const stale = commit();
+  raw(studyManifest, original + '\nprivateField: hidden\n');
+  const invalid = commit();
+  raw(studyManifest, original);
+  const repaired = commit();
+  raw(studyManifest, changed);
+  const accepted = push(ref(base));
+  expect(accepted.status, accepted.stderr).toBe(0);
+  raw(studyManifest, original);
+  const rejected = push(ref(broken, base));
+  expect(rejected.status).toBe(1);
+  expect(rejected.stderr).toContain('/study/extra');
+  expect(rejected.stderr).toContain('frontend/api.contract.yml');
+  const outdated = push(ref(stale, base));
+  expect(outdated.status).toBe(1);
+  expect(outdated.stderr).toContain('Registration output stale: ' + generated);
+  const malformed = push(ref(invalid, base));
+  expect(malformed.status).toBe(1);
+  expect(malformed.stderr).toContain(studyManifest);
+  expect(malformed.stderr).not.toContain('privateField');
+  expect(malformed.stderr).not.toContain('hidden');
+  raw(studyManifest, changed);
+  const fixed = push(ref(repaired, invalid));
+  expect(fixed.status, fixed.stderr).toBe(0);
+}, 30000);
+
+it.for([
+  ['a local Admin route alias', admin, text => `
+    import { Route } from 'react-router-dom';
+    const PageRoute = Route;
+    export const pages = <>${text}<PageRoute path="economy/extra" element={<EconomyGems />} /></>;
+  `],
+  ['a substituted screen ID binding', registry, text => text.replace(
+    "import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';",
+    'const SCREEN_APP_IDS = [];')],
+])('candidate integrity: rejects %s after checkout repair', ([, path, edit], { onTestFinished }) => {
+  const { cwd, raw, commit, push, base } = checkout(onTestFinished);
+  const original = readFileSync(join(cwd, path), 'utf8');
+  const changed = edit(original);
+  expect(changed).not.toEqual(original);
+  raw(path, changed);
+  const broken = commit();
+  raw(path, original);
+  const rejected = push(ref(broken, base));
+  expect(rejected.status).toBe(1);
+  expect(rejected.stderr).toContain(path);
+}, 15000);
+
+it.for([false, true])('candidate integrity: deleting the checker with policy drift %s fails', (changePolicy, { onTestFinished }) => {
+  const { cwd, raw, commit, push, base } = checkout(onTestFinished);
+  const policy = '__backend/src/5_composition/access/contractCatalog.mjs';
+  rmSync(join(cwd, checker));
+  if (changePolicy) raw(policy, 'export {};');
+  const broken = commit();
+  for (const path of [checker, policy]) raw(path, sourceFile(path));
+  const rejected = push(ref(broken, base));
+  expect(rejected.status).toBe(1);
+  expect(rejected.stderr).toContain('contract inputs');
+  expect(rejected.stderr).toContain(checker);
+}, 15000);
+
 it('checks the browser entries at each pushed tip even with a different checkout and no capture', ({ onTestFinished }) => {
   const { push, commit, frontend, review, base, raw } = checkout(onTestFinished);
   raw(admin, `
@@ -147,11 +223,19 @@ it('checks the browser entries at each pushed tip even with a different checkout
 
 it.for([[main, routes], [generated, generatedRoutes]])(
 'checks /study in %s at each pushed tip even after the current checkout has been repaired', ([path, source], { onTestFinished }) => {
-  const { push, commit, frontend, review, base, raw } = checkout(onTestFinished, path === generated);
-  raw(path, source(true));
+  const fixture = path === generated ? registrationCheckout(onTestFinished) : checkout(onTestFinished);
+  const { push, commit, frontend, review, base, raw, write } = fixture;
+  if (path === generated) {
+    const [browser] = loadContractManifests(['frontend']);
+    browser.operations = browser.operations.filter(row => row.operation !== '/study');
+    write('frontend/api.contract.yml', browser);
+  } else raw(path, source(true));
   const broken = commit();
-  frontend(['history'], true);
-  review(['history'], true);
+  if (path === generated) raw('frontend/api.contract.yml', sourceFile('frontend/api.contract.yml'));
+  else {
+    frontend(['history'], true);
+    review(['history'], true);
+  }
   const repaired = commit();
   for (const input of [ref(broken, base), ref(repaired, base) + ref(broken, base)]) {
     const rejected = push(input);
@@ -174,7 +258,8 @@ it.for([
   [admin, text => '<>' + text + '<Route path="economy/gems" element={<EconomyGems />} /></>',
     'Missing browser declaration for /admin/economy/gems'],
 ])('checks the committed %s despite a repaired checkout (%#)', ([path, edit, expected], { onTestFinished }) => {
-  const { cwd, push, commit, base, raw } = checkout(onTestFinished, true);
+  const fixture = path === admin ? checkout(onTestFinished) : registrationCheckout(onTestFinished);
+  const { cwd, push, commit, base, raw } = fixture;
   const original = readFileSync(join(cwd, path), 'utf8');
   if (edit) {
     const changed = edit(original);
@@ -338,7 +423,8 @@ it('rejects a local policy import override against an unchanged candidate', ({ o
   // import map changes between invocations, never the candidate or policy file.
   const local = mkdtempSync(join(tmpdir(), 'contract-hook-'));
   onTestFinished(() => rmSync(local, { recursive: true, force: true }));
-  for (const path of ['scripts/access', 'frontend/scripts', 'frontend/vite.config.js', '__backend/src', ...packages]) {
+  for (const path of ['scripts/access', 'frontend/scripts', 'frontend/vite.config.js', '__backend/src',
+    'tools/scripts/registration', 'tools/scripts/owner-entry-policy.mjs', ...packages]) {
     cpSync(join(root, path), join(local, path), { recursive: true });
   }
   for (const path of ['node_modules', 'frontend/node_modules', 'shared', '__app_modules', '__capabilities',

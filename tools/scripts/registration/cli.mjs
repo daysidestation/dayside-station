@@ -10,6 +10,7 @@ import { resolve, shellTarget } from './resolve.mjs';
 import { emit, fitnessFacade } from './emit.mjs';
 import { publish } from './write.mjs';
 
+const traverse = typeof babelTraverse === 'function' ? babelTraverse : babelTraverse.default;
 const cli = fileURLToPath(import.meta.url);
 const repository = join(dirname(cli), '../../..');
 const icons = '@tabler/icons-react';
@@ -26,8 +27,8 @@ const participantExports = new Map([
   ['__app_modules/games/party-games/portable/participantConsumer.mjs', 'PARTY_GAMES_PARTICIPANT_KEY'],
 ]);
 
-function exportedNames(file) {
-  const {program} = parse(readFileSync(file, 'utf8'), {sourceFilename:file, sourceType:'module', plugins:['jsx']});
+function exportedNames(source, file) {
+  const {program} = parse(source, {sourceFilename:file, sourceType:'module', plugins:['jsx']});
   const names = [];
   for (const node of program.body) {
     if (node.type === 'ExportDefaultDeclaration') names.push('default');
@@ -41,7 +42,7 @@ function exportedNames(file) {
   return names;
 }
 
-function entryExports(root, records) {
+function entryExports(records, read) {
   const allowed = new Map();
   for (const {path, manifest} of records) {
     for (const app of manifest.experiences) {
@@ -55,7 +56,8 @@ function entryExports(root, records) {
           if (!allowed.has(icons)) {
             const dir = join(repository, 'frontend/node_modules', icons);
             const {module} = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-            allowed.set(icons, exportedNames(join(dir, module)));
+            const file = join(dir, module);
+            allowed.set(icons, exportedNames(readFileSync(file, 'utf8'), file));
           }
           continue;
         }
@@ -74,9 +76,8 @@ function entryExports(root, records) {
             throw new Error(path + ' unapproved entry for Fitness facade');
         } else if (!adapter && (!PUBLIC_OWNER_ENTRIES.has(target) || !/\/(browser|portable)\//.test(target))) continue;
         if (allowed.has(target)) continue;
-        const file = join(root, target);
-        if (realpathSync(file) !== file) throw new Error(path + ' unexpected entry symlink ' + target);
-        allowed.set(target, adapter && file.endsWith('.svg') ? ['default'] : exportedNames(file));
+        const source = read(target);
+        allowed.set(target, adapter && target.endsWith('.svg') ? ['default'] : exportedNames(source, target));
       }
     }
   }
@@ -84,10 +85,10 @@ function entryExports(root, records) {
 }
 
 // Reserve only routes still owned by the shell, never last generation's fragments.
-function reservedRoutes(file) {
+function reservedRoutes(source) {
   const routes = [{path: '/pair'}];
-  const ast = parse(readFileSync(file, 'utf8'), {sourceType:'module', plugins:['jsx']});
-  babelTraverse.default(ast, {
+  const ast = parse(source, {sourceType:'module', plugins:['jsx']});
+  traverse(ast, {
     JSXOpeningElement(node) {
       if (node.node.name.name !== 'Route') return;
       const path = node.node.attributes.find(a => a.name?.name === 'path')?.value;
@@ -97,7 +98,7 @@ function reservedRoutes(file) {
         const map = node.findParent(p => p.isCallExpression())?.node;
         const paths = map?.callee?.object?.elements;
         if (map?.callee.property?.name !== 'map' || !paths?.every(p => p?.type === 'StringLiteral'))
-          throw new Error('Unsupported shell route in ' + file);
+          throw new Error('Unsupported shell route in frontend/src/main.jsx');
         routes.push(...paths.map(p => ({path:p.value})));
       }
     },
@@ -105,15 +106,27 @@ function reservedRoutes(file) {
   return routes;
 }
 
+// Compile only data supplied by the caller. The push checker supplies Git blobs
+// and never invokes the publisher or imports a candidate entry.
+export function compileRegistrations(records, read, shell, operations) {
+  const reserved = shell === undefined ? [] : reservedRoutes(shell);
+  const model = resolve(records, {reserved, exports: entryExports(records, read)});
+  return emit(model, operations);
+}
+
 export async function main(root, {check}) {
   root = realpathSync(root);
   const records = discover(root);
   const shell = join(root, 'frontend/src/main.jsx');
   const contract = join(root, 'frontend/api.contract.yml');
-  const reserved = existsSync(shell) ? reservedRoutes(shell) : [];
+  const source = existsSync(shell) ? readFileSync(shell, 'utf8') : undefined;
   const operations = existsSync(shell) || existsSync(contract) ? load(readFileSync(contract, 'utf8')).operations ?? [] : undefined;
-  const model = resolve(records, {reserved, exports: entryExports(root, records)});
-  await publish(root, emit(model, operations), {check});
+  function read(target) {
+    const file = join(root, target);
+    if (realpathSync(file) !== file) throw new Error('Unexpected entry symlink ' + target);
+    return readFileSync(file, 'utf8');
+  }
+  await publish(root, compileRegistrations(records, read, source, operations), {check});
 }
 
 if (process.argv[1] === cli) await main(repository, {check: process.argv.includes('--check')});
