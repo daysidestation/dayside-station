@@ -1,6 +1,7 @@
 import {contentRequiresCamera} from '../../../../__backend/src/5_composition/policies/contentRequiresCamera.mjs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { WakeAndLoadService, resolveCastEndOfQueue } from '#apps/devices/services/WakeAndLoadService.mjs';
+import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
+import { resolveCastEndOfQueue } from '#apps/devices/services/wakeAndLoadQuery.mjs';
 import { WaitingDeviceGateway } from '../../../_lib/waitingDeviceGateway.mjs';
 import { WebSocketContentAdapter } from '#adapters/devices/WebSocketContentAdapter.mjs';
 import { DeviceContentDispatchService } from '#apps/devices/services/DeviceContentDispatchService.mjs';
