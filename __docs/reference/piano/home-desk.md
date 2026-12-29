@@ -66,25 +66,25 @@ or long-pressed out of the card.
   piece is played through (`pieceSilver`), then the Polish goal once Polish is open
   (`polishReady`: every passage and every join below the top is Gold): **Polish next** (gold),
   and **Diamond** once the diamond is earned (`cardBadge`). Pinned at the bottom of the column: the passage map in score
-  order (a tomato, a flower, a bronze coin or a gold coin; the next passage ringed, the ring
-  drawn inside its cell with the coin a little smaller, so no card edge cuts it) with
-  the Bronze count (and the Gold count once there is one, `PieceCount`). The coins'
-  arrangement (`coinLayout`): one row with the count stacked beside it (at least 40px),
+  order (a tomato, a flower, a bronze medallion or a gold medallion; the next passage ringed, the ring
+  drawn inside its cell with the medallion a little smaller, so no card edge cuts it) with
+  the Bronze count (and the Gold count once there is one, `PieceCount`). The medallions'
+  arrangement (`medallionLayout`): one row with the count stacked beside it (at least 40px),
   filling the 128px left, up to 36px (1–5 passages: 2–3 get 36px, 4 get 30px); one row
   under the count line across the whole 176px column, up to 24px (6–8 passages); two
   rows under the count, up to 22px (9–24 passages); or three rows, up to 14px (25 and
-  more). Among one-row arrangements the biggest coin wins; more rows win only when their
-  coin is at least 3px bigger, since they make every card tall. A coin is never bigger
-  than a piece with one passage fewer gets, so a longer piece never gets bigger coins
-  (nine passages on two rows keep eight's 20px). Three rows keep coins at 12px or more up
+  more). Among one-row arrangements the biggest medallion wins; more rows win only when their
+  medallion is at least 3px bigger, since they make every card tall. A medallion is never bigger
+  than a piece with one passage fewer gets, so a longer piece never gets bigger medallions
+  (nine passages on two rows keep eight's 20px). Three rows keep medallions at 12px or more up
   to 36 passages; a longer piece shrinks them further rather than hiding passages behind
   a "+N" (no piece in the library comes close, and every passage stays visible and
-  counted). A narrower card shrinks the coins further.
+  counted). A narrower card shrinks the medallions further.
   A tomato nobody has started sits back at
   30% opacity; a started tomato and the one up next are full colour (`passageFaded`).
-  A piece holding its Polish diamond ends the coin row with
-  a coin-sized diamond (`#cfe8f7`; `polishStone` in `modes/SheetMusic/polishAwards.js`). The stone
-  takes one more column of the row, so the coins size for it (`coinSize(count, 1)`)
+  A piece holding its Polish diamond ends the medallion row with
+  a medallion-sized diamond (`#cfe8f7`; `polishStone` in `modes/SheetMusic/polishAwards.js`). The stone
+  takes one more column of the row, so the medallions size for it (`medallionSize(count, 1)`)
   and the card never grows; on a two-row map it stands centred beside both rows. The
   card's accessible name adds ", Polish diamond" (`pieceLabel`).
   Tapping opens that child's next passage in Learn; an all-Gold piece opens in Polish
@@ -103,9 +103,9 @@ or long-pressed out of the card.
 
 ### Due reviews
 
-A passage whose freshness review is due ([sheet-music-player.md](sheet-music-player.md#freshness-a-due-units-coin-is-drawn-dull))
-draws its coin **dull** on the passage map, the same dulled metal as the Learn rail (`passage.due` from the desk,
-`PassageCoin` `dull`; no filter or opacity). The office piece picker's coins do the same.
+A passage whose freshness review is due ([sheet-music-player.md](sheet-music-player.md#freshness-a-due-units-medallion-is-drawn-dull))
+draws its medallion **dull** on the passage map, the same dulled metal as the Learn rail (`passage.due` from the desk,
+`PassageMedallion` `dull`; no filter or opacity). The office piece picker's medallions do the same.
 
 A child's due reviews are one line across their pieces (`players[].reviews`): each piece's queue oldest due day first,
 the pieces in order of their oldest due day, taken one from each in turn (round robin, `reviewLine` in
@@ -149,7 +149,7 @@ A child's piece card is, in order (`GetPianoDesk#card`, `application/deskAssignm
 
 An assigned piece, or a track's first score, that the child has not practised yet comes
 **fresh**: `fresh: true`, no passages, `total: 0`, `practicedAt: null`. Its card reads
-**Start here** with no coins or count, and a tap opens the score. An assigned piece not in
+**Start here** with no medallions or count, and a tap opens the score. An assigned piece not in
 the library is ignored (`piano.desk.assigned-piece-missing`, warn) and the rule goes on.
 
 `sheetmusic.learners` entries are **one learner's each** and never apply to anyone else.
@@ -220,8 +220,8 @@ the owed lesson) is centred in the rest; the pending and curfew captions float; 
 connection banner floats at the foot of the screen, over the on-screen keyboard.
 It is 208px tall: the 32px header, a 6px gap and a card. A card is 150px: 2px of
 border, 16px of padding and 132px of content (the poster, and the right column: badge,
-two title lines, bars, skill, and one row of coins with the count beside it). When any child's piece
-needs two or three coin rows, every card grows to 170px together (`data-tall`; the
+two title lines, bars, skill, and one row of medallions with the count beside it). When any child's piece
+needs two or three medallion rows, every card grows to 170px together (`data-tall`; the
 posters grow with it at 2:3) so the row stays even. A piece behind a child's other card
 counts too, so switching a card never changes the row's height. `PianoHomeDesk.layout.test.jsx` renders the strip in Chromium at
 1280x800 (two and four children, short and long titles (two-line piece titles with a skill line at 150px), 2, 3, 4, 7 and 20 passages, a missing

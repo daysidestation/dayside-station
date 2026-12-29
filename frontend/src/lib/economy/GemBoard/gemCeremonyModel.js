@@ -28,6 +28,8 @@
  * either way: the snapshot keeps what it knew of that rule, so a gem that
  * comes back readable on the next look is the same gem, not a new one.
  */
+import { rewardChanges } from '../rewardCeremony.js';
+
 const HELD = new Set(['earned', 'won']);
 const VERSION = 2;
 
@@ -43,6 +45,7 @@ const partsOf = (categoryId, cell) => (Array.isArray(cell?.parts) && cell.parts.
  *   a rule (`unknown`), a same-week `previous` entry for it is carried over
  */
 export function gemSnapshot(board, previous = null) {
+  if (board?.rewards) return rewardChanges(previous, board).snapshot;
   const week = board?.week ?? null;
   const known = previous?.v === VERSION && previous.week === week ? previous.parts ?? {} : {};
   const parts = {};
@@ -63,6 +66,10 @@ export function gemSnapshot(board, previous = null) {
  *   awards in row order, then roster order, then the row's rule order
  */
 export function gemAwards(previous, board) {
+  if (board?.rewards) {
+    const result = rewardChanges(previous, board);
+    return board.mode === 'live' ? result : { awards: [], snapshot: result.snapshot };
+  }
   const snapshot = gemSnapshot(board, previous);
   if (!board || board.mode === 'off' || !previous || previous.v !== VERSION || previous.week !== snapshot.week) return { awards: [], snapshot };
   const names = Object.fromEntries((board.learners ?? []).map((l) => [l.learnerId, l.name ?? l.learnerId]));

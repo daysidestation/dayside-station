@@ -160,19 +160,19 @@ describe('adjust in a currency', () => {
     const rows = new YamlEconomyDatastore({ configService }).readAllTransactions(USER).filter((t) => t.kind === 'adjust');
     expect(rows.map((t) => [t.currency, t.delta])).toEqual([['gold', 0.6], ['gold', 4.7]]);
   });
-  it('refuses an unknown currency, a sub-grid gold delta, a non-number and part of a pearl', async () => {
+  it('refuses an unknown currency, a sub-grid gold delta, a non-number and part of a gem', async () => {
     const svc = makeService();
     await expect(svc.adjust(USER, { currency: 'bronze', delta: 1, source: 'admin', ref: 'a' })).rejects.toBeInstanceOf(ValidationError);
     await expect(svc.adjust(USER, { currency: 'gold', delta: 1e-8, source: 'admin', ref: 'b' })).rejects.toBeInstanceOf(ValidationError);
     await expect(svc.adjust(USER, { currency: 'gold', delta: '1', source: 'admin', ref: 'c' })).rejects.toBeInstanceOf(ValidationError);
-    await expect(svc.adjust(USER, { currency: 'pearls', delta: 1.5, source: 'admin', ref: 'd' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(svc.adjust(USER, { currency: 'gems', delta: 1.5, source: 'admin', ref: 'd' })).rejects.toBeInstanceOf(ValidationError);
   });
-  it('takes a fractional gem delta, and says which currencies may be fractional', async () => {
+  it('takes a fractional pearl delta, and says which currencies may be fractional', async () => {
     const svc = makeService();
-    const out = await svc.adjust(USER, { currency: 'gems', delta: 0.5, source: 'admin', ref: 'adj:gem' });
-    expect(out).toMatchObject({ currency: 'gems', adjusted: 0.5, balances: { gems: 0.5 } });
-    await expect(svc.adjust(USER, { currency: 'gems', delta: 1e-8, source: 'admin', ref: 'e' })).rejects.toThrow('adjust delta must be a number');
-    await expect(svc.adjust(USER, { currency: 'pearls', delta: 0.5, source: 'admin', ref: 'f' })).rejects.toThrow('adjust delta must be an integer');
+    const out = await svc.adjust(USER, { currency: 'pearls', delta: 0.5, source: 'admin', ref: 'adj:pearl' });
+    expect(out).toMatchObject({ currency: 'pearls', adjusted: 0.5, balances: { pearls: 0.5 } });
+    await expect(svc.adjust(USER, { currency: 'pearls', delta: 1e-8, source: 'admin', ref: 'e' })).rejects.toThrow('adjust delta must be a number');
+    await expect(svc.adjust(USER, { currency: 'gems', delta: 0.5, source: 'admin', ref: 'f' })).rejects.toThrow('adjust delta must be an integer');
   });
   it('a ref replayed in another currency is refused, in the same currency is a duplicate', async () => {
     const svc = makeService();
@@ -411,28 +411,28 @@ describe('mint (payouts)', () => {
     expect(silver).toMatchObject({ minted: 4, balances: { silver: 4, gems: 1 } });
   });
 
-  it.each([[0.5, 0.5], [1 / 3, 0.333333]])('a shared gem of %s mints once', async (amount, minted) => {
+  it.each([[0.5, 0.5], [1 / 3, 0.333333]])('a fractional pearl of %s mints once', async (amount, minted) => {
     const svc = makeService();
-    const args = { currency: 'gems', amount, kind: 'prize', ref: 'earn:kid-a:gem-chess:2027-01-04:on-time:gems' };
-    expect(await svc.mint(USER, args)).toMatchObject({ minted, duplicate: false, balances: { gems: minted } });
-    expect(await svc.mint(USER, args)).toMatchObject({ minted: 0, duplicate: true, paid: minted, balances: { gems: minted } });
+    const args = { currency: 'pearls', amount, kind: 'prize', ref: 'earn:kid-a:pearl-chess:2027-01-04:on-time:pearls' };
+    expect(await svc.mint(USER, args)).toMatchObject({ minted, duplicate: false, balances: { pearls: minted } });
+    expect(await svc.mint(USER, args)).toMatchObject({ minted: 0, duplicate: true, paid: minted, balances: { pearls: minted } });
     expect(new YamlEconomyDatastore({ configService }).readAllTransactions(USER)).toHaveLength(1);
   });
 
-  it('a gem share that grew pays only the difference, exactly', async () => {
+  it('a pearl share that grew pays only the difference, exactly', async () => {
     const svc = makeService();
-    const args = { currency: 'gems', kind: 'prize', ref: 'earn:kid-a:gem-chess:2027-01-04:on-time:gems' };
+    const args = { currency: 'pearls', kind: 'prize', ref: 'earn:kid-a:pearl-chess:2027-01-04:on-time:pearls' };
     await svc.mint(USER, { ...args, amount: 1 / 3 });
-    expect(await svc.mint(USER, { ...args, amount: 0.5 })).toMatchObject({ minted: 0.166667, paid: 0.333333, balances: { gems: 0.5 } });
-    expect(await svc.mint(USER, { ...args, amount: 1 })).toMatchObject({ minted: 0.5, paid: 0.5, balances: { gems: 1 } });
+    expect(await svc.mint(USER, { ...args, amount: 0.5 })).toMatchObject({ minted: 0.166667, paid: 0.333333, balances: { pearls: 0.5 } });
+    expect(await svc.mint(USER, { ...args, amount: 1 })).toMatchObject({ minted: 0.5, paid: 0.5, balances: { pearls: 1 } });
   });
 
-  it('pearls mint whole, once', async () => {
+  it('a whole pearl mints once', async () => {
     const svc = makeService();
     const args = { currency: 'pearls', amount: 1, ref: 'earn:kid-a:pearl-book:2027-01-04:on-time:pearls' };
     expect(await svc.mint(USER, args)).toMatchObject({ minted: 1, balances: { pearls: 1 } });
     expect(await svc.mint(USER, args)).toMatchObject({ minted: 0, duplicate: true });
-    await expect(svc.mint(USER, { ...args, amount: 1.5 })).rejects.toThrow(/amount/);
+    await expect(svc.mint(USER, { ...args, currency: 'gems', amount: 1.5 })).rejects.toThrow(/amount/);
   });
 
   it('a prize is its own kind', async () => {
@@ -643,7 +643,7 @@ describe('convert', () => {
     const svc = makeService();
     expect((await svc.convert(USER, args())).status).toBe('nothing');
     await fund(svc, 3);
-    expect(await svc.convert(USER, args({ rate: 0.25, to: 'pearls' }))).toMatchObject({ status: 'below-rate', balance: 3 });
+    expect(await svc.convert(USER, args({ rate: 0.25, to: 'gems' }))).toMatchObject({ status: 'below-rate', balance: 3 });
     expect(converts()).toEqual([]);
   });
   it('would-convert (dry run) writes nothing', async () => {
@@ -742,7 +742,7 @@ describe('convert', () => {
     ['a positive from half', outHalf({}, 12)],
     ['no meta', half({ currency: 'silver', delta: -12, ref: REF })],
     ['got above what the rate gives', outHalf({ got: 13 })],
-    ['a fractional got into a whole-coin currency', outHalf({ to: 'pearls', got: 1.5 })],
+    ['a fractional got into a whole-coin currency', outHalf({ to: 'gems', got: 1.5 })],
     ['a fractional got above what the rate gives', outHalf({ rate: 0.1, got: 1.3 })],
     ['a zero got', outHalf({ got: 0 })],
     ['a meta.from that is not the call\'s from', outHalf({ from: 'gems' })],

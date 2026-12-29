@@ -3,14 +3,14 @@ import { useMemo } from 'react';
 import { rimStaffExtent } from '../../../../../../../../__capabilities/music-notation/browser/renderers/RimStaffRenderer.jsx';
 import { PIECE_NOTES, SHELF_NOTES, pickerGrid } from './officeKeys.js';
 import KeyCard from './KeyCard.jsx';
-import PassageCoin from '../PassageCoin.jsx';
+import PassageMedallion from '../PassageMedallion.jsx';
 import { usePrintedTitle } from '../../../desk/PianoHomeDesk.jsx';
 import { cardBadge, pieceFocus, piecePolishing } from '../../../desk/deskModel.js';
 import { shelfTitle } from './shelfTitle.js';
 
 // One staff size for the whole list (C4 to C5), so every key's card matches.
 const ROW_EXTENT = rimStaffExtent([...PIECE_NOTES, ...SHELF_NOTES]);
-/** Up to this many passages a piece shows one coin each; past it, one coin and a count. */
+/** Up to this many passages a piece shows one medallion each; past it, one medallion and a count. */
 export const MAP_MOST = 6;
 
 /** The key that picks this card: its staff card, with the note name under it. */
@@ -29,18 +29,18 @@ const Poster = ({ src }) => (
 );
 
 /**
- * Where a started piece stands, on one line: a coin per passage (the next one
- * ringed) when it has few enough to read from the bench, else the coin of the
+ * Where a started piece stands, on one line: a medallion per passage (the next one
+ * ringed) when it has few enough to read from the bench, else the medallion of the
  * level in play and how many passages carry it.
  */
 function PieceProgress({ piece, level }) {
   const focus = piecePolishing(piece) ? null : pieceFocus(piece);
   if (piece.passages.length <= MAP_MOST) {
     return (
-      <span className="office-piece-key__progress" data-coins="">
+      <span className="office-piece-key__progress" data-medallions="">
         {piece.passages.map((passage) => (
           <i key={passage.id} data-passage={passage.state} data-current={passage.id === focus?.id || undefined}>
-            <PassageCoin state={passage.state} size="100%" dull={passage.due === true} />
+            <PassageMedallion state={passage.state} size="100%" dull={passage.due === true} />
           </i>
         ))}
       </span>
@@ -50,7 +50,7 @@ function PieceProgress({ piece, level }) {
   const done = gold ? piece.gold : piece.silver;
   return (
     <span className="office-piece-key__progress" data-count="">
-      <i><PassageCoin state={gold ? 'gold' : 'silver'} size="100%" /></i>
+      <i><PassageMedallion state={gold ? 'gold' : 'silver'} size="100%" /></i>
       <span className="office-piece-key__tally">{`${done ?? 0} of ${piece.total ?? piece.passages.length} ${gold ? 'Gold' : 'Bronze'}`}</span>
     </span>
   );

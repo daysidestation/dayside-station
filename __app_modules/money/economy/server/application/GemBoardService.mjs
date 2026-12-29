@@ -26,6 +26,7 @@
  * Payouts, credit and the bank never read it: they price through
  * EarningsPreviewService themselves.
  */
+import { weeklyRewards } from '../domain/earnings/rewards.mjs';
 import { buildGemBoard, gemCategories, lifetimeGemsByRule } from "../domain/earnings/index.mjs";
 import { isPayoutEntry, paidRefOf } from "../domain/index.mjs";
 
@@ -77,7 +78,7 @@ export class GemBoardService {
     try {
       const history = await this.#economy.getHistory(learnerId);
       const wallet = await this.#economy.peekBalance(learnerId);
-      return { byRule: lifetimeGemsByRule(history, { isPayoutEntry, paidRefOf }), total: wallet?.gems ?? null };
+      return { byRule: lifetimeGemsByRule(history, { isPayoutEntry, paidRefOf }), total: wallet?.gems ?? null, gold: wallet?.gold ?? null };
     } catch (err) {
       this.#logger.warn?.('economy.gems.lifetime-unavailable', { learnerId, error: err?.message ?? String(err) });
       return { byRule: {}, total: null };
@@ -181,6 +182,7 @@ export class GemBoardService {
       }
     }
     const board = buildGemBoard({ ruleset, week: roster, lifetime, mode });
+    board.rewards = weeklyRewards({ roster, board, lifetime });
     return { board, stages: { lifetimeMs: t1 - t0, buildMs: Date.now() - t1 } };
   }
 

@@ -29,41 +29,42 @@ function build(currencies) {
   return { ledger, datastore, service };
 }
 const gems = (amount) => ({ currency: 'gems', amount, kind: 'prize', ref: REF });
-const pearl = { currency: 'pearls', amount: 1, ref: 'earn:kid-a:pearl-book:2027-01-04:on-time:pearls' };
+const pearls = (amount) => ({ currency: 'pearls', amount, kind: 'earn', ref: REF.replace(':gems', ':pearls') });
+const gem = { currency: 'gems', amount: 1, ref: 'earn:kid-a:gem-book:2027-01-04:on-time:gems' };
 
 describe('JournalEconomyDatastore currency precision', () => {
-  it('a shared gem and a pearl land exactly when both are configured', async () => {
-    const { ledger, service } = build({ gems: { precision: 6 }, pearls: { precision: 0 } });
-    expect(await service.mint(KID, gems(1 / 3))).toMatchObject({ minted: 0.333333 });
-    expect(await service.mint(KID, gems(1 / 3))).toMatchObject({ minted: 0, duplicate: true });
-    expect(await service.mint(KID, pearl)).toMatchObject({ minted: 1 });
-    expect(ledger.balance('acct:kid-a:wallet:gems')).toBe(0.333333);
-    expect(ledger.balance('acct:kid-a:wallet:pearls')).toBe(1);
-    expect(await service.peekBalance(KID)).toEqual({ silver: 0, gold: 0, gems: 0.333333, pearls: 1 });
+  it('a fractional pearl and a gem land exactly when both are configured', async () => {
+    const { ledger, service } = build({ pearls: { precision: 6 }, gems: { precision: 0 } });
+    expect(await service.mint(KID, pearls(1 / 3))).toMatchObject({ minted: 0.333333 });
+    expect(await service.mint(KID, pearls(1 / 3))).toMatchObject({ minted: 0, duplicate: true });
+    expect(await service.mint(KID, gem)).toMatchObject({ minted: 1 });
+    expect(ledger.balance('acct:kid-a:wallet:pearls')).toBe(0.333333);
+    expect(ledger.balance('acct:kid-a:wallet:gems')).toBe(1);
+    expect(await service.peekBalance(KID)).toEqual({ silver: 0, gold: 0, pearls: 0.333333, gems: 1 });
   });
 
-  // 2/3 would otherwise round to a whole gem in the journal while the entry
+  // 2/3 would otherwise round to a whole pearl in the journal while the entry
   // read back says 0.666667.
-  it.each([1 / 3, 0.5, 2 / 3, 1.5])('refuses %s gems while gems are configured whole, and writes nothing', async (amount) => {
-    const { ledger, service } = build({ gems: { precision: 0 }, pearls: { precision: 0 } });
-    await expect(service.mint(KID, gems(amount))).rejects.toMatchObject({ code: 'OFF_GRID', details: { currency: 'gems', precision: 0 } });
+  it.each([1 / 3, 0.5, 2 / 3, 1.5])('refuses %s pearls while pearls are configured whole, and writes nothing', async (amount) => {
+    const { ledger, service } = build({ pearls: { precision: 0 }, gems: { precision: 0 } });
+    await expect(service.mint(KID, pearls(amount))).rejects.toMatchObject({ code: 'OFF_GRID', details: { currency: 'pearls', precision: 0 } });
     expect(ledger.transactions()).toEqual([]);
-    expect(await service.mint(KID, gems(1))).toMatchObject({ minted: 1 });
+    expect(await service.mint(KID, pearls(1))).toMatchObject({ minted: 1 });
   });
 
   it('refuses a pearl when pearls are not configured, and writes nothing', async () => {
-    const { ledger, service } = build({ gems: { precision: 6 } });
-    await expect(service.mint(KID, pearl)).rejects.toMatchObject({ code: 'UNKNOWN_CURRENCY' });
+    const { ledger, service } = build({ gems: { precision: 0 } });
+    await expect(service.mint(KID, { currency: 'pearls', amount: 1, ref: REF })).rejects.toMatchObject({ code: 'UNKNOWN_CURRENCY' });
     expect(ledger.transactions()).toEqual([]);
   });
 
   it('a reversed third pays again up to a half, exactly', async () => {
-    const { ledger, service } = build({ gems: { precision: 6 }, pearls: { precision: 0 } });
-    await service.mint(KID, gems(1 / 3));
-    await service.adjust(KID, { currency: 'gems', delta: -1 / 3, source: 'admin', ref: `reverse:${REF}` });
-    expect((await service.peekBalance(KID)).gems).toBe(0);
-    expect(await service.mint(KID, gems(0.5))).toMatchObject({ minted: 0.5, paid: 0, balances: { gems: 0.5 } });
-    expect(ledger.balance('acct:kid-a:wallet:gems')).toBe(0.5);
+    const { ledger, service } = build({ pearls: { precision: 6 }, gems: { precision: 0 } });
+    await service.mint(KID, pearls(1 / 3));
+    await service.adjust(KID, { currency: 'pearls', delta: -1 / 3, source: 'admin', ref: `reverse:${pearls(1).ref}` });
+    expect((await service.peekBalance(KID)).pearls).toBe(0);
+    expect(await service.mint(KID, pearls(0.5))).toMatchObject({ minted: 0.5, paid: 0, balances: { pearls: 0.5 } });
+    expect(ledger.balance('acct:kid-a:wallet:pearls')).toBe(0.5);
   });
 });
 
@@ -92,10 +93,10 @@ describe('a household config that has not been updated yet', () => {
   });
 
   it.each([
-    ['part of a gem', 'gems', 'OFF_GRID'],
+    ['a fractional pearl', 'pearls', 'OFF_GRID', { ...old, pearls: { precision: 0 } }],
     ['pearls', 'pearls', 'UNKNOWN_CURRENCY'],
-  ])('a conversion into %s is refused before the silver is touched, dry run or not', async (_label, to, code) => {
-    const { ledger, service } = build(old);
+  ])('a conversion into %s is refused before the silver is touched, dry run or not', async (_label, to, code, config = old) => {
+    const { ledger, service } = build(config);
     await service.mint(KID, { amount: 25, ref: 'earn:kid-a:korean:2027-01-04:on-time' });
     const before = { history: await service.getHistory(KID), wallet: await service.getBalance(KID), journal: structuredClone(ledger.transactions()) };
     for (const dryRun of [true, false]) {
@@ -108,11 +109,11 @@ describe('a household config that has not been updated yet', () => {
   });
 
   it('a dry-run repair into a refused currency is refused like the real one', async () => {
-    const { datastore, service } = build(old);
+    const { datastore, service } = build({ ...old, pearls: { precision: 0 } });
     await datastore.appendTransaction(KID, createTransaction({ id: 'txn_half', kind: 'convert', delta: -25, action: 'week-close', source: 'week-close',
-      ref: 'week-close:kid-a:2027-01-04', at: '2027-01-10T23:30:00.000Z', meta: { from: 'silver', to: 'gems', rate: 0.1, spent: 25, got: 2.5 } }));
+      ref: 'week-close:kid-a:2027-01-04', at: '2027-01-10T23:30:00.000Z', meta: { from: 'silver', to: 'pearls', rate: 0.1, spent: 25, got: 2.5 } }));
     for (const dryRun of [true, false]) {
-      await expect(service.convert(KID, convert('gems', 0.1, { dryRun }))).rejects.toMatchObject({ code: 'OFF_GRID' });
+      await expect(service.convert(KID, convert('pearls', 0.1, { dryRun }))).rejects.toMatchObject({ code: 'OFF_GRID' });
     }
   });
 });

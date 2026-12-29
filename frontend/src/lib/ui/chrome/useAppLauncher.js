@@ -77,6 +77,10 @@ export function useAppLauncher(app) {
     adminScope: directory.some(app => app.id === 'admin')
       ? (scoped ? scopedSessionKey(access) : access.adminScope)
       : null,
+    // Keep browser preferences across session renewals without persisting a session identifier.
+    preferenceOwner: sessionState === 'signed-in'
+      ? (scoped ? JSON.stringify([householdId, access.accountId, access.personId]) : owner)
+      : null,
     sessionState,
   };
 }

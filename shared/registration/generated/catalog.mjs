@@ -89,6 +89,7 @@ export const stationTypes = {
     "label": "Piano",
     "feature": "piano",
     "home": "/piano",
+    "description": "Practice with a MIDI keyboard.",
     "widget": {
       "key": "piano",
       "requires": [
@@ -103,6 +104,7 @@ export const stationTypes = {
     "label": "School",
     "feature": "school",
     "home": "/school",
+    "description": "Start a school session.",
     "launch": {
       "key": "school",
       "requires": [],
@@ -126,6 +128,7 @@ export const stationTypes = {
     "label": "Fitness",
     "feature": "fitness",
     "home": "/fitness",
+    "description": "Start a workout.",
     "provides": [
       "workout",
       "playback",
@@ -140,11 +143,6 @@ export const stationTypes = {
     "description": "Open a screen in this browser",
     "configuration": "screenId"
   }
-};
-
-export const stationPreviews = {
-  "weekly-review": "Reflect on the past week.",
-  "school": "Start a school session."
 };
 
 export const capabilities = {

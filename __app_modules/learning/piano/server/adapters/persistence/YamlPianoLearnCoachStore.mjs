@@ -17,7 +17,18 @@ export class YamlPianoLearnCoachStore {
     if (!ID.test(String(id))) throw new Error('Invalid coaching event identity');
     return path.join(this.#root(userId, scoreKey), 'events', `${id}.yml`);
   }
-  loadPending(userId, scoreKey) { return this.#read(path.join(this.#root(userId, scoreKey), 'pending.yml')); }
+  loadPending(userId, scoreKey) {
+    const pending = this.#read(path.join(this.#root(userId, scoreKey), 'pending.yml'));
+    // Finish a take saved just before the medallion cutover using its original evidence.
+    for (const take of pending?.earned ?? []) {
+      if (Object.hasOwn(take, 'coins')) {
+        if (Object.hasOwn(take, 'medallions')) throw new Error('Conflicting pending piano awards');
+        take.medallions = take.coins;
+        delete take.coins;
+      }
+    }
+    return pending;
+  }
   /** The score keys of one player's saves that are not finished. */
   listPending(userId) {
     if (!ID.test(String(userId))) throw new Error('Invalid coaching scope');

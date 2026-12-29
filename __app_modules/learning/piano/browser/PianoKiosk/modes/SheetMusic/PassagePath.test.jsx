@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: api.call }));
 
 import PassagePath from './PassagePath.jsx';
-import { LetterCoin } from './PassageCoin.jsx';
+import { LetterMedallion } from './PassageMedallion.jsx';
 import PassageBoard from './PassageBoard.jsx';
 import usePieceGemOffer from './usePieceGemOffer.js';
 import { railModel } from './passageRail.js';
@@ -38,8 +38,8 @@ describe('PassagePath', () => {
     render(<PassagePath model={modelOf(four, 'p2')} />);
     const tokens = tokensOf();
     expect(tokens.map((token) => [token.textContent.replace(/\n/g, ''), token.dataset.state])).toEqual([['A', 'gold'], ['B', 'silver'], ['Cbars 9–12', 'learning'], ['D', 'todo']]);
-    // No tomato on the path: a plain disc is a passage not started; Bronze is the bronze coin.
-    expect(tokens.map((token) => token.querySelector('svg.piano-letter-coin').dataset.state)).toEqual(['gold', 'silver', 'learning', 'todo']);
+    // No tomato on the path: a plain disc is a passage not started; Bronze is the bronze medallion.
+    expect(tokens.map((token) => token.querySelector('svg.piano-letter-medallion').dataset.state)).toEqual(['gold', 'silver', 'learning', 'todo']);
     expect(screen.getByRole('navigation').querySelector('.tomato-icon')).toBeNull();
     expect(tokens[2]).toHaveAttribute('aria-current', 'step');
     expect(tokens[2]).toHaveAttribute('data-next', 'true');
@@ -103,7 +103,7 @@ describe('PassagePath', () => {
     expect(onOpenBoard).toHaveBeenCalledWith(null);
   });
 
-  it('shows the next join as a socket between its halves, and an earned join as one silver coin', () => {
+  it('shows the next join as a socket between its halves, and an earned join as one silver medallion', () => {
     widthOf(900);
     const a = segment(0, 'silver'); const b = segment(1, 'silver'); const c = segment(2, 'todo');
     const join = { id: 'join:p0:p1', kind: 'join', final: false, inMeasure: 0, outMeasure: 7, barLabel: 'Bars 1–8', members: ['p0', 'p1'], memberPassages: ['p0', 'p1'],
@@ -158,65 +158,65 @@ describe('PassagePath', () => {
 
   it('passes the tomato to the passages not yet started, and only to them; none without a learner', () => {
     const { container, unmount } = render(<PassagePath model={modelOf(four, 'p2')} tomatoes />);
-    const tomatoes = [...container.querySelectorAll('.piano-letter-coin__tomato')];
+    const tomatoes = [...container.querySelectorAll('.piano-letter-medallion__tomato')];
     expect(tomatoes).toHaveLength(1);
-    expect(tomatoes[0].closest('.piano-letter-coin').getAttribute('data-state')).toBe('todo');
+    expect(tomatoes[0].closest('.piano-letter-medallion').getAttribute('data-state')).toBe('todo');
     unmount();
-    expect(render(<PassagePath model={modelOf(four, 'p2')} />).container.querySelector('.piano-letter-coin__tomato')).toBeNull();
+    expect(render(<PassagePath model={modelOf(four, 'p2')} />).container.querySelector('.piano-letter-medallion__tomato')).toBeNull();
   });
 
   it('writes the turn delay into the animation itself, so a later rule cannot reset it', () => {
-    const source = readFileSync(resolve(__dirname, 'PassageCoin.scss'), 'utf8');
+    const source = readFileSync(resolve(__dirname, 'PassageMedallion.scss'), 'utf8');
     expect(source.match(/animation: piano-passage-turn-(out|in) [^;]*var\(--turn-delay, 0ms\)[^;]*;/g)).toHaveLength(2);
     expect(source).not.toMatch(/animation-delay/);
   });
 
   it('carries state without opacity, and draws it with the one passage mark', () => {
-    for (const file of ['PassagePath.scss', 'PassageCoin.scss']) {
+    for (const file of ['PassagePath.scss', 'PassageMedallion.scss']) {
       const source = readFileSync(resolve(__dirname, file), 'utf8');
       expect(source).not.toMatch(/opacity\s*:/);
       expect(source).not.toMatch(/transparent|rgba\(|filter\s*:/);
     }
-    for (const file of ['PassagePath.jsx', 'PassageBoard.jsx']) expect(readFileSync(resolve(__dirname, file), 'utf8')).toMatch(/PassageCoin/);
+    for (const file of ['PassagePath.jsx', 'PassageBoard.jsx']) expect(readFileSync(resolve(__dirname, file), 'utf8')).toMatch(/PassageMedallion/);
   });
 });
 
-describe('a dull coin (freshness, Stage 3)', () => {
+describe('a dull medallion (freshness, Stage 3)', () => {
   const two = [segment(0, 'gold'), segment(1, 'silver')];
   const dullModel = () => railModel({ segments: two, projection: { ...projectionOf(two, null), freshness: { p0: { due: true }, p1: { due: false } } } });
-  it('marks a due unit\'s coin dull on the path, the rail and the board, with its state unchanged', () => {
+  it('marks a due unit\'s medallion dull on the path, the rail and the board, with its state unchanged', () => {
     for (const variant of ['path', 'rail']) {
       const { container, unmount } = render(<PassagePath variant={variant} model={dullModel()} />);
-      const coins = [...container.querySelectorAll('svg.piano-letter-coin')];
-      expect(coins.map((coin) => [coin.getAttribute('data-state'), coin.classList.contains('is-dull')])).toEqual([['gold', true], ['silver', false]]);
+      const medallions = [...container.querySelectorAll('svg.piano-letter-medallion')];
+      expect(medallions.map((medallion) => [medallion.getAttribute('data-state'), medallion.classList.contains('is-dull')])).toEqual([['gold', true], ['silver', false]]);
       unmount();
     }
     render(<PassageBoard title="Minuet in G" model={dullModel()} onClose={vi.fn()} />);
     const board = screen.getByRole('dialog', { name: 'Passage board' });
-    expect(within(board).getByRole('button', { name: 'A, bars 1–4, Gold' }).querySelector('svg.piano-letter-coin.is-dull[data-state="gold"]')).not.toBeNull();
+    expect(within(board).getByRole('button', { name: 'A, bars 1–4, Gold' }).querySelector('svg.piano-letter-medallion.is-dull[data-state="gold"]')).not.toBeNull();
     expect(within(board).getByRole('button', { name: 'B, bars 5–8, Bronze' }).querySelector('svg.is-dull')).toBeNull();
   });
   it('dulls the metal itself (about 35% less saturated) without opacity or a filter', async () => {
-    const { dulled } = await import('./PassageCoin.jsx');
+    const { dulled } = await import('./PassageMedallion.jsx');
     expect(dulled('#808080')).toBe('#808080');
     const [r, g, b] = dulled('#ff0000').slice(1).match(/../g).map((hex) => parseInt(hex, 16));
     expect(r).toBeLessThan(255); expect(g).toBeGreaterThan(0); expect(g).toBe(b);
     const { container } = render(<PassagePath model={dullModel()} />);
-    const dullFill = container.querySelector('svg.piano-letter-coin.is-dull circle').getAttribute('fill');
+    const dullFill = container.querySelector('svg.piano-letter-medallion.is-dull circle').getAttribute('fill');
     const shiny = render(<PassagePath model={railModel({ segments: two, projection: projectionOf(two, null) })} />).container;
-    const shinyFill = shiny.querySelector('svg.piano-letter-coin[data-state="gold"] circle').getAttribute('fill');
+    const shinyFill = shiny.querySelector('svg.piano-letter-medallion[data-state="gold"] circle').getAttribute('fill');
     expect(dullFill).not.toBe(shinyFill);
     expect(dullFill).toBe(dulled(shinyFill));
   });
 });
 
-describe('a dull silver coin reads matte (Stage 3 review)', () => {
-  // Silver is nearly achromatic, so desaturating it alone changes nothing a child can see: the dull coin is darker too.
+describe('a dull silver medallion reads matte (Stage 3 review)', () => {
+  // Silver is nearly achromatic, so desaturating it alone changes nothing a child can see: the dull medallion is darker too.
   const luminance = (hex) => { const [r, g, b] = hex.slice(1).match(/../g).map((pair) => parseInt(pair, 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const coin = (dull) => render(<LetterCoin state="joined" letter="A" dull={dull} />).container.querySelectorAll('svg.piano-letter-coin circle');
+  const medallion = (dull) => render(<LetterMedallion state="joined" letter="A" dull={dull} />).container.querySelectorAll('svg.piano-letter-medallion circle');
   it('darkens the face by a clear step, and draws the sheen ring in the face colour', () => {
-    const [, freshLight, freshFace] = [...coin(false)].map((circle) => circle.getAttribute('fill'));
-    const [, dullLight, dullFace] = [...coin(true)].map((circle) => circle.getAttribute('fill'));
+    const [, freshLight, freshFace] = [...medallion(false)].map((circle) => circle.getAttribute('fill'));
+    const [, dullLight, dullFace] = [...medallion(true)].map((circle) => circle.getAttribute('fill'));
     // Relative luminance on the 0-255 scale.
     expect(luminance(freshFace) - luminance(dullFace)).toBeGreaterThanOrEqual(8);
     expect(freshLight).not.toBe(freshFace);
@@ -236,7 +236,7 @@ describe('PassageBoard', () => {
     expect(within(board).queryByText(/earn a gem/)).not.toBeInTheDocument();
     const partway = within(board).getByRole('button', { name: 'C, bars 9–12, Partway, 2 of 4 steps' });
     expect(partway).toHaveTextContent(/^C\s*Bars 9–12$/);
-    expect(partway.querySelector('svg.piano-letter-coin[data-state="learning"]')).not.toBeNull();
+    expect(partway.querySelector('svg.piano-letter-medallion[data-state="learning"]')).not.toBeNull();
     expect(partway.querySelectorAll('i[data-done="true"]')).toHaveLength(2);
     expect(partway).toHaveAttribute('aria-current', 'step');
     expect(board.querySelectorAll('.piano-passage-board__play')).toHaveLength(1);

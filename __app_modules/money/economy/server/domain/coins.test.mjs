@@ -9,22 +9,22 @@ describe('coins', () => {
     expect(convertedAmount(0, 0.1, 'gold')).toBe(0);
   });
   it('a whole-coin target still floors (and absorbs 0.29 × 100)', () => {
-    expect(convertedAmount(56, 0.1, 'pearls')).toBe(5);
+    expect(convertedAmount(56, 0.1, 'gems')).toBe(5);
     expect(convertedAmount(100, 0.29)).toBe(29);
   });
-  it('quantize snaps gold and gems to 6 places and leaves silver alone', () => {
-    expect(quantize('gems', 1 / 3)).toBe(0.333333);
+  it('quantize snaps gold and pearls to 6 places and leaves silver alone', () => {
+    expect(quantize('pearls', 1 / 3)).toBe(0.333333);
     expect(quantize('gold', 5.6 + 4.7)).toBe(10.3);
     expect(quantize('gold', -0.0000001)).toBe(0);
     expect(quantize('silver', 3)).toBe(3);
   });
   it('shareOf never hands out more than the whole, and a whole result stays whole', () => {
-    expect([2, 3, 6].map((n) => shareOf('gems', 1, n))).toEqual([0.5, 0.333333, 0.166666]);
+    expect([2, 3, 6].map((n) => shareOf('pearls', 1, n))).toEqual([0.5, 0.333333, 0.166666]);
     for (let n = 2; n <= 15; n += 1) {
-      const total = sumCoins('gems', Array(n).fill(shareOf('gems', 1, n)));
+      const total = sumCoins('pearls', Array(n).fill(shareOf('pearls', 1, n)));
       expect(total, `${n} shares`).toBeLessThanOrEqual(1);
       expect(total, `${n} shares`).toBeGreaterThan(1 - n * 1e-6);
-      for (const each of [1, 7, 0.29]) expect(shareOf('gems', quantize('gems', each * n), n)).toBe(each);
+      for (const each of [1, 7, 0.29]) expect(shareOf('pearls', quantize('pearls', each * n), n)).toBe(each);
       expect(shareOf('silver', 7 * n + 1, n)).toBe(7);
     }
   });
@@ -33,13 +33,13 @@ describe('coins', () => {
     expect(sumCoins('gold', Array(10).fill(0.1))).toBe(1);
     expect(sumCoins('silver', [1, 2])).toBe(3);
   });
-  it('isCoinDelta: whole for silver/pearls, any non-zero grid figure for gold/gems', () => {
+  it('isCoinDelta: whole for silver/gems, any non-zero grid figure for gold/pearls', () => {
     expect(isCoinDelta('gold', 0.7)).toBe(true);
     expect(isCoinDelta('silver', 0.7)).toBe(false);
-    expect(isCoinDelta('gems', 2)).toBe(true);
-    expect(isCoinDelta('gems', 0.5)).toBe(true);
-    expect(isCoinDelta('pearls', 1)).toBe(true);
-    expect(isCoinDelta('pearls', 0.5)).toBe(false);
+    expect(isCoinDelta('pearls', 2)).toBe(true);
+    expect(isCoinDelta('pearls', 0.5)).toBe(true);
+    expect(isCoinDelta('gems', 1)).toBe(true);
+    expect(isCoinDelta('gems', 0.5)).toBe(false);
   });
   it('display floors, server and browser alike', () => {
     for (const [n, shown] of [[5.6, 5], [10.3, 10], [0.7, 0], [12, 12], [NaN, 0]]) {

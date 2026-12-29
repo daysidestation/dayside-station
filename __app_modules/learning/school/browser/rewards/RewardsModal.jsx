@@ -5,6 +5,7 @@ import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AppThemeProvider } from '#frontend/lib/ui/AppThemeProvider.jsx';
+import RewardCollection from '../../../../../frontend/src/lib/economy/RewardCollection.jsx';
 import CoinIcon from '../../../../../frontend/src/lib/icons/CoinIcon.jsx';
 import RingIcon from '../../../../../frontend/src/lib/icons/RingIcon.jsx';
 import ProfileAvatar from '../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
@@ -76,7 +77,7 @@ export default function RewardsModal({ learner, snapshot, onClose, onOpenBank = 
 
   const groups = (view.groups ?? []).filter(group => view.gems.some(row => row.group === group.id));
   const content = (
-    <SchoolActivityFrame className="school-rewards-modal__frame" contentLabel="Reward totals and gems" header={<header className="school-rewards-modal__header">
+    <SchoolActivityFrame className="school-rewards-modal__frame" contentLabel="Weekly rewards" header={<header className="school-rewards-modal__header">
       <ProfileAvatar id={learner.id} name={learner.name} size={192} />
       <div className="school-rewards-modal__heading">
         <h2 id={titleId}>{learner.name}'s rewards</h2>
@@ -89,6 +90,11 @@ export default function RewardsModal({ learner, snapshot, onClose, onOpenBank = 
       dialogRef.current?.close();
       onOpenBank(learner.id);
     })}>Bank log <span aria-hidden="true">›</span></SchoolButton>}>
+      {view.rewards ? <>
+        {view.stale && <p role="status">Showing the last available rewards.</p>}
+        {view.mode === 'dry-run' && <p role="status">Preview only</p>}
+        <RewardCollection profile={{ ...view.rewards, silver: view.silver, gold: view.gold }} rings={view.rings} />
+      </> : <>
       <div className="school-rewards-modal__totals">
         <RewardTotal label="Silver" description="Silver earned this week"
           value={view.mode === 'live' && Number.isFinite(view.silver) ? coinFigure(view.silver) : null}><CoinIcon metal="silver" /></RewardTotal>
@@ -113,6 +119,7 @@ export default function RewardsModal({ learner, snapshot, onClose, onOpenBank = 
           </div>
         ) : <p className="school-rewards-modal__empty">{view.mode === 'off' || view.mode === 'dry-run' ? 'Rewards start soon.' : view.mode === 'unknown' ? 'Gems are unavailable.' : 'No gems to show yet.'}</p>}
       </div>
+      </>}
     </SchoolActivityFrame>
   );
 

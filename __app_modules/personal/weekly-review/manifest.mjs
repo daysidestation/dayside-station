@@ -6,7 +6,6 @@ export default {
       key: 'weekly-review', order: 10, param: null, appContainer: true,
       entry: { file: './browser/widget.mjs', exported: 'default' },
       modes: ['standalone', 'agenda', 'layout', 'remote'], requires: [], optional: [],
-      stationPreview: 'Reflect on the past week.',
     },
     widget: {
       key: 'weekly-review', entry: { file: './browser/widget.mjs', exported: 'default' },

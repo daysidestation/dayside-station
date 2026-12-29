@@ -32,8 +32,8 @@ describe('validation', () => {
     expect(rs.rules[0]).toMatchObject({ days: 4, match: { activity: 'card-goal' } });
     expect(rs.rules[1].cap).toEqual({ per: 'week', count: 2 });
   });
-  it('knows the score, level and coin contests, and a whole piano piece', () => {
-    const contests = ['race', 'ring-improved', 'reflex-streak', 'glider-score', 'invaders-score', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'coins-bronze', 'coins-silver', 'coins-gold', 'tetris-score', 'space-invaders-score', 'hero-score', 'side-scroller-score', 'flashcards-score'];
+  it('knows the score, level and medallion contests, and a whole piano piece', () => {
+    const contests = ['race', 'ring-improved', 'reflex-streak', 'glider-score', 'invaders-score', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'tetris-score', 'space-invaders-score', 'hero-score', 'side-scroller-score', 'flashcards-score'];
     for (const activity of contests) expect(() => ruleset([{ id: 'x', kind: 'activity-contest', match: { activity }, reward: 1 }]), activity).not.toThrow();
     expect(() => ruleset([{ id: 'x', kind: 'milestone', match: { activity: 'piano-whole-piece' }, reward: 1 }])).not.toThrow();
   });
@@ -208,7 +208,7 @@ describe('an activity contest that is tied or decided', () => {
   const decided = { race: { winners: ['kid-a'] } };
 
   it('shares the gem and names the winners in standings order', () => {
-    expect(raceLine('kid-a')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0.5, pearls: 0 }, winners: ['kid-b', 'kid-a'], decided: false });
+    expect(raceLine('kid-a')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0, pearls: 0 }, winners: ['kid-b', 'kid-a'], decided: false });
     expect(raceLine('kid-c')).toMatchObject({ status: 'none', winners: ['kid-b', 'kid-a'], decided: false });
     expect(raceLine('kid-a', { contests: { race: { closed: true, standings: [] } } })).toMatchObject({ status: 'none', winners: [] });
     expect(raceLine('kid-a', { contests: null })).toMatchObject({ status: 'indeterminate', winners: [], decided: false });
@@ -217,9 +217,9 @@ describe('an activity contest that is tied or decided', () => {
   it('a closed contest pays the recorded winners, whatever the standings say now', () => {
     expect(raceLine('kid-a', { decided })).toMatchObject({ status: 'earned', leader: true, amount: { silver: 2, gems: 1 }, winners: ['kid-a'], decided: true, note: null });
     expect(raceLine('kid-b', { decided })).toMatchObject({ status: 'none', leader: false, amount: { silver: 0, gems: 0 }, winners: ['kid-a'], decided: true, evidence: [{ score: 9, best: 9 }] });
-    expect(raceLine('kid-c', { decided: { race: { winners: ['kid-c', 'kid-a'] } } })).toMatchObject({ status: 'earned', amount: { gems: 0.5 }, evidence: [{ score: 1, best: 9 }] });
+    expect(raceLine('kid-c', { decided: { race: { winners: ['kid-c', 'kid-a'] } } })).toMatchObject({ status: 'earned', amount: { gems: 0 }, evidence: [{ score: 1, best: 9 }] });
     expect(raceLine('kid-a', { decided: { race: { winners: [] } } })).toMatchObject({ status: 'none', winners: [], decided: true });
-    expect(raceLine('kid-a', { decided: { other: { winners: ['kid-b'] } } })).toMatchObject({ amount: { gems: 0.5 }, decided: false });
+    expect(raceLine('kid-a', { decided: { other: { winners: ['kid-b'] } } })).toMatchObject({ amount: { gems: 0 }, decided: false });
   });
 
   it('closed, undecided and still in its grace period: pending for everyone, with a note; the ring grace is not this contest\'s', () => {
@@ -240,7 +240,7 @@ describe('an activity contest that is tied or decided', () => {
   });
 
   it('an open contest ignores the record', () => {
-    expect(raceLine('kid-b', { contests: tied(false), decided })).toMatchObject({ status: 'pending', leader: true, amount: { gems: 0.5 }, decided: false });
+    expect(raceLine('kid-b', { contests: tied(false), decided })).toMatchObject({ status: 'pending', leader: true, amount: { gems: 0 }, decided: false });
   });
 
   it('pays the record with no evidence once the contest must have closed', () => {

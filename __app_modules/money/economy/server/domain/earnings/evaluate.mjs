@@ -285,17 +285,13 @@ function ringThreshold(rule, facts) {
   return { status: paid(amount) ? 'earned' : 'none', count: rings, amount, evidence, note, sessions: facts.ringSessions ?? [] };
 }
 
-/**
- * One leader's part of a contest's reward in one currency, `leaders` sharing
- * the lead. A split gem is a fraction only in a week under the award rules
- * (`ctx.awardWeek`): an older week was paid the floor, and a settle would
- * mint the difference.
- */
+// Shared gems belong to the contest record. Private balances only receive outright wins.
 function contestShare(rule, currency, leaders, ctx) {
   const whole = rule.reward[currency] ?? 0;
   const mode = leaders > 1 ? tieOf(rule, currency) : 'all';
   if (mode === 'none') return 0;
   if (mode !== 'split') return whole;
+  if (ctx.awardWeek && currency === 'gems') return 0;
   return ctx.awardWeek ? shareOf(currency, whole, leaders) : Math.floor(whole / leaders);
 }
 
@@ -357,8 +353,9 @@ function ringContest(rule, facts, ctx) {
   if (!leader) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: waiting };
   if (leaders.length > 1 && paysNoTie(rule)) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: 'Tied — this contest pays no tie' };
   const amount = contestAmount(rule, leaders.length, ctx);
+  const sharedGem = ctx.awardWeek && rule.reward.gems && leaders.length > 1 ? { sharedGem: true } : null;
   if (!closed) return { ...base, status: 'pending', amount, note: waiting ?? (ctx.contestClosed ? 'Leading — waiting for a workout to finish' : 'Leading — decided Saturday noon') };
-  return { ...base, status: paid(amount) ? 'earned' : 'none', amount, note: leaders.length > 1 ? 'Tied for the most rings' : null };
+  return { ...base, status: paid(amount) || sharedGem ? 'earned' : 'none', ...sharedGem, amount, note: leaders.length > 1 ? 'Tied for the most rings' : null };
 }
 
 /**
@@ -490,8 +487,9 @@ function activityContest(rule, facts, ctx) {
   if (!leader) return { ...base, status: closed ? 'none' : 'pending', count: 0, amount: ZERO, note: waiting };
   if (leaders.length > 1 && paysNoTie(rule)) return { ...base, status: closed ? 'none' : 'pending', count: 0, amount: ZERO, note: 'Tied — this contest pays no tie' };
   const amount = contestAmount(rule, leaders.length, ctx);
+  const sharedGem = ctx.awardWeek && rule.reward.gems && leaders.length > 1 ? { sharedGem: true } : null;
   if (!closed) return { ...base, status: 'pending', count: 1, amount, note: waiting ?? 'Leading' };
-  return { ...base, status: paid(amount) ? 'earned' : 'none', count: 1, amount, note: leaders.length > 1 ? 'Tied for the best' : null };
+  return { ...base, status: paid(amount) || sharedGem ? 'earned' : 'none', ...sharedGem, count: 1, amount, note: leaders.length > 1 ? 'Tied for the best' : null };
 }
 
 const DEBRIEF_PASS = {

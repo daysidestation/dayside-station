@@ -19,13 +19,13 @@ it('keeps configured screens and menu sources out of compiled registrations', ()
     expect(readFileSync(file, 'utf8')).not.toMatch(/synthetic-(east|west|books|films)/);
 });
 
-it('shows the trial and parameterless previews in order, respecting disabled launches', () => {
+it('shows standalone stations in order, respecting disabled launches', () => {
   expect(screenLinks().map(({href, description}) => [href, description])).toEqual([
     ['/screen', 'Open a screen in this browser'],
-    ['/app/gratitude', 'Share what you’re grateful for and hoping for.'],
-    ['/app/weekly-review', 'Reflect on the past week.'],
-    ['/app/school', 'Start a school session.'],
+    ['/fitness', 'Start a workout.'],
+    ['/piano', 'Practice with a MIDI keyboard.'],
+    ['/school', 'Start a school session.'],
   ]);
   expect(screenLinks([{pages:['/screen'], screenApps:['school']}]).map(link => link.id))
-    .toEqual(['gratitude', 'weekly-review']);
+    .toEqual(['fitness', 'piano']);
 });

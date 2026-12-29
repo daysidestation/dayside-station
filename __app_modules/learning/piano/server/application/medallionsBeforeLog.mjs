@@ -1,5 +1,5 @@
 /**
- * What a child already held when their coin log was started, read from the
+ * What a child already held when their medallion log was started, read from the
  * saved practice records: units with a certificate, and whole-piece levels.
  * None of it has a date, so it can never win a week. It is written down so
  * that cutting a piece again cannot earn the same music a second time.
@@ -59,7 +59,7 @@ function levelsHeld({ total, silver, gold, pieceSilver, joins }) {
  * What the practice record from before the coach (`record.learn`) says was finished: Bronze and Gold for the bars its
  * passage ids name (`m0-3`), as the coach itself reads it when a passage still has that id.
  */
-export function coinsInOlderRecord(record) {
+export function medallionsInOlderRecord(record) {
   return Object.entries(record?.learn?.passages ?? {}).flatMap(([id, passage]) => {
     const bars = /^m(\d+)-(\d+)$/.exec(id);
     if (!bars || !(passage?.complete === true || passage?.testedOut === true)) return [];
@@ -69,17 +69,17 @@ export function coinsInOlderRecord(record) {
 
 /**
  * @param {Array<{record: object}>} records  every practice record of one child
- * @returns {{coins: Array<{scoreId, unitId, metal, start, end, fingerprint}>, levels: Array<{scoreId, level, passages, fingerprint}>}}
+ * @returns {{medallions: Array<{scoreId, unitId, metal, start, end, fingerprint}>, levels: Array<{scoreId, level, passages, fingerprint}>}}
  */
-export function coinsBeforeLog(records) {
-  const coins = [];
+export function medallionsBeforeLog(records) {
+  const medallions = [];
   const levels = [];
   const states = records.flatMap(({ record }) => [record?.learnCoach, ...Object.values(record?.learnCoachArchive ?? {})]);
   for (const state of states) {
     if (!state?.scoreId || !Array.isArray(state.summary?.passages)) continue;
     const { scoreId, fingerprint = null, summary } = state;
     const passages = summary.passages.filter((passage) => passage?.id && Number.isInteger(passage.start) && Number.isInteger(passage.end));
-    const add = (unit, metal) => coins.push({ scoreId, unitId: unit.id, metal, start: unit.start, end: unit.end, fingerprint });
+    const add = (unit, metal) => medallions.push({ scoreId, unitId: unit.id, metal, start: unit.start, end: unit.end, fingerprint });
     for (const passage of passages) {
       if (passage.silver) add(passage, 'bronze');
       if (passage.gold) add(passage, 'gold');
@@ -90,5 +90,5 @@ export function coinsBeforeLog(records) {
     }
     for (const level of levelsHeld(summary)) levels.push({ scoreId, level, passages: summary.total, fingerprint });
   }
-  return { coins, levels };
+  return { medallions, levels };
 }

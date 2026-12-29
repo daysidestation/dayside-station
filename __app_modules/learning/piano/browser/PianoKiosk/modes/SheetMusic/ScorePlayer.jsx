@@ -1419,7 +1419,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   // it is owed, before the right one; it is green once played with none. The cursor
   // still waits for the right key. At the end the marks stay on the score, red and green
   // only (no circled counts, no card, no score); the next key starts a new run and
-  // clears them. Practice only: nothing is saved toward coins or mastery.
+  // clears them. Practice only: nothing is saved toward medallions or mastery.
   const [guidedWrongs, setGuidedWrongs] = useState(NO_GUIDED_WRONGS); // step index → wrong keys this run
   const [guidedEnded, setGuidedEnded] = useState(false); // the last run finished; its marks are up
   const guidedWrongsRef = useRef(guidedWrongs); guidedWrongsRef.current = guidedWrongs;

@@ -9,7 +9,7 @@ export const PIECE_LOG_SCHEMA = 'piano.piece-log/v1';
  * The dated whole-piece certification log: `users/{id}/apps/piano/piece-log.yml`.
  *
  *   schema: piano.piece-log/v1
- *   seeded: ISO        # when the levels from before coins were dated were written (absent until then)
+ *   seeded: ISO        # when the levels from before medallions were dated were written (absent until then)
  *   entries:
  *     - { at: ISO|null, scoreId: 'files:…', level: bronze|silver|gold, passages: 12, fingerprint: '…' }
  *     - { at: ISO, scoreId: 'files:…', level: polish-mark-50|polish-mark-75|polish-diamond, passages: null, fingerprint: '…', tempoPercent: 92, score: 97 }

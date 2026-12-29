@@ -2444,8 +2444,8 @@
 .piano-score-tile--builtin { background: transparent; border: none; }
 
 // A started piece's progress rail, along the bottom of its poster (ScoreGrid, a player picked): the home
-// strip's passage map and Bronze/Gold count (PieceProgress), on a solid charcoal band so the coins read on
-// any cover. The desk sizes its coins for a 176px column; the 12.75rem poster less this padding is wider.
+// strip's passage map and Bronze/Gold count (PieceProgress), on a solid charcoal band so the medallions read on
+// any cover. The desk sizes its medallions for a 176px column; the 12.75rem poster less this padding is wider.
 .piano-score-rail {
   position: absolute;
   left: 0; right: 0; bottom: 0;
@@ -2839,7 +2839,7 @@
   // The settings (speed, click volume): buttons that open sheets, removed during a take, slot kept.
   &__settings { flex: 0 0 11.5rem; min-width: 0; height: var(--learn-control); display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; }
   &__back { flex: 0 0 var(--learn-control); box-sizing: border-box; display: grid; place-items: center; width: var(--learn-control); height: var(--learn-control); padding: 0; color: inherit; background: transparent; border: 1px solid var(--piano-border); border-radius: var(--r-md); font: inherit; font-size: 1.5rem; cursor: pointer; }
-  // THE COACH RAIL: the coins | the steps (or the docked result) | the ladder. Three fixed zones; the ladder's grows past its
+  // THE COACH RAIL: the medallions | the steps (or the docked result) | the ladder. Three fixed zones; the ladder's grows past its
   // 10.5rem only for a longer word ("Bronze done · Gold tomorrow", the office screen's way forward under it).
   &__rail { z-index: 20; flex: 0 0 var(--learn-rail-h); box-sizing: border-box; height: var(--learn-rail-h); display: grid; grid-template-columns: 22rem minmax(0, 1fr) minmax(10.5rem, max-content); align-items: center; gap: 0.75rem; padding: 0 0.75rem; overflow: hidden; color: var(--piano-fg); background: var(--piano-surface-1); border-top: 1px solid var(--piano-border); }
   &__rail-start, &__rail-middle, &__rail-end { box-sizing: border-box; height: 100%; min-width: 0; display: flex; align-items: center; overflow: hidden; }

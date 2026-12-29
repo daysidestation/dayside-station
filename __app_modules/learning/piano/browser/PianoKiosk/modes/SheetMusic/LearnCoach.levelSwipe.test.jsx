@@ -6,7 +6,7 @@ import { applyCoachEvent, createCoachPlan, projectCoach } from '../../../../../.
 import { OLD_SILVER_POLICY } from '../../../../../../../shared/music/__fixtures__/oldSilverPolicy.mjs';
 
 // THE LEVEL LADDER GOES BACK (Task 8, owner 2026-12-02): on a unit that holds its first certificate, a sideways swipe on the coach
-// rail's ladder (or a tap on the unit's first coin) goes back to its earlier practice, and forward again to the coach's task.
+// rail's ladder (or a tap on the unit's first medallion) goes back to its earlier practice, and forward again to the coach's task.
 const h = vi.hoisted(() => ({ lab: null, log: null }));
 h.log = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn(), sampled: vi.fn() };
 vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => h.log }) }));
@@ -28,7 +28,7 @@ if (typeof window.PointerEvent === 'undefined') {
 const seg = (id, a, b) => ({ id, label: `Passage ${id}`, barLabel: `Bars ${a + 1}–${b + 1}`, inMeasure: a, outMeasure: b, playableParts: ['rh', 'lh'] });
 const clean = (id) => ({ assessmentId: id, status: 'completed', diagnostics: { expected_notes: 8, matched_notes: 8, wrong_notes: 0, missed_notes: 0 }, criteria: { completeness: 1, cleanliness: 1, placement: 1 } });
 const messy = (id) => ({ ...clean(id), diagnostics: { expected_notes: 8, matched_notes: 8, wrong_notes: 8, missed_notes: 0 }, criteria: { completeness: 1, cleanliness: 0.5, placement: 1 } });
-// The status line's button (the ladder's coin of the same name sits after it, on the rail).
+// The status line's button (the ladder's medallion of the same name sits after it, on the rail).
 const button = (name) => screen.getAllByRole('button', { name })[0];
 const DAY = '2026-12-01';
 const apply = (state, plan, task, result, dayKey = DAY) => applyCoachEvent(state, { id: result.assessmentId, type: 'outcome', task, result }, { plan, now: `${dayKey}T12:00:00Z`, dayKey });
@@ -141,7 +141,7 @@ describe('the drill\'s level ladder goes back a level', () => {
     expect(h.lab.coachingTask).toMatchObject({ reason: 'silver-bar' });
   });
 
-  it('no swipe, coin button or hint on a unit without its first certificate', async () => {
+  it('no swipe, medallion button or hint on a unit without its first certificate', async () => {
     const plan = createCoachPlan({ scoreId: 'score', fingerprint: 'fp', segments: [seg('a', 0, 3)], tempoMap: [], certification: { testOutFirst: false, ...OLD_SILVER_POLICY } });
     render(<LearnCoach score={{ id: 'score', musicXml: '<x />' }} plan={plan} segment={plan.segments[0]} onBack={vi.fn()} />);
     const before = h.lab.coachingTask.key;
@@ -160,12 +160,12 @@ describe('the drill\'s level ladder goes back a level', () => {
     expect(swipes()).toEqual([]);
   });
 
-  it('tapping the earned Bronze coin goes back; tapping it again while replaying returns to the check', async () => {
+  it('tapping the earned Bronze medallion goes back; tapping it again while replaying returns to the check', async () => {
     heldCheck();
     // The piece is on its Bronze lap, so the Bronze rung is the ringed one; this unit holds Bronze, so it is the way back.
-    const coin = ladder().querySelector('.piano-level-ladder__rungs [data-level="bronze"] button');
-    expect(coin).toHaveAttribute('aria-label', 'Practice Bronze');
-    await act(async () => { fireEvent.click(coin); });
+    const medallion = ladder().querySelector('.piano-level-ladder__rungs [data-level="bronze"] button');
+    expect(medallion).toHaveAttribute('aria-label', 'Practice Bronze');
+    await act(async () => { fireEvent.click(medallion); });
     expect(h.lab.coachingTask).toMatchObject({ skill: 'together' });
     expect(swipes()).toEqual([{ scoreId: 'score', passageId: 'a', direction: 'back', via: 'tap', from: 'silver', to: 'together', atEnd: false }]);
     expect(h.log.info.mock.calls.some(([event]) => event === 'piano.learn.board.open')).toBe(false);
@@ -181,7 +181,7 @@ describe('the drill\'s level ladder goes back a level', () => {
     await act(async () => { fireEvent.click(ladder().querySelector('[data-level="gold"] button')); });
     expect(h.lab.coachingTask.track).toBe('gold');
     expect(swipes().at(-1)).toMatchObject({ direction: 'forward', via: 'tap' });
-    // At the coach's task only the unit's first coin is a button; a click elsewhere on the ladder opens the board.
+    // At the coach's task only the unit's first medallion is a button; a click elsewhere on the ladder opens the board.
     expect([...ladder().querySelectorAll('.piano-level-ladder__rungs button')].map((item) => item.closest('li').dataset.level)).toEqual(['bronze']);
     await act(async () => { fireEvent.click(ladder().querySelector('[data-level="silver"]')); });
     expect(h.log.info.mock.calls.some(([event]) => event === 'piano.learn.board.open')).toBe(true);
@@ -204,7 +204,7 @@ describe('the drill\'s level ladder goes back a level', () => {
     expect(h.lab.readyHint ?? null).toBeNull();
   });
 
-  it('a hands warm-up (R5) on a certified unit offers explicit practice without a swipe or coin shortcut', async () => {
+  it('a hands warm-up (R5) on a certified unit offers explicit practice without a swipe or medallion shortcut', async () => {
     // The coach hands this certified unit its R5 warm-up (one take of a hand before rejoining the hands).
     heldCheck((projection, plan) => {
       const right = plan.tasks.find((t) => t.passageId === 'a' && t.skill === 'right');

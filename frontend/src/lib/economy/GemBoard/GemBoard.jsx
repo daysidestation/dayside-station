@@ -27,6 +27,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import RewardCollection from '../RewardCollection.jsx';
+import { personalRewards } from '../rewardModel.js';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
 import GemGlyph, { glyphLook, glyphWords } from './GemGlyph.jsx';
 import AreaIcon, { AREAS } from './AreaIcon.jsx';
@@ -249,6 +251,7 @@ export default function GemBoardOverlay({
 }) {
   const [weekOffset, setWeekOffset] = useState(0); // 0 this week, -1 last week
   const [state, setState] = useState({ board: null, error: null, loading: false });
+  const [expanded, setExpanded] = useState(null);
   const [focus, setFocus] = useState(focusLearnerId);
   const [rowCursor, setRowCursor] = useState(null); // the gem row under ←/→; with `focus`, one cell
   const [picked, setPicked] = useState(null); // {rowId, learnerId} of the open detail
@@ -284,6 +287,7 @@ export default function GemBoardOverlay({
     }
     openedAt.current = Date.now();
     setWeekOffset(0);
+    setExpanded(null);
     setFocus(focusLearnerId);
     setRowCursor(null);
     setPicked(null);
@@ -359,6 +363,7 @@ export default function GemBoardOverlay({
     if (offset !== 0 && !thisWeek.current) return;
     if (picked) closeDetail('week');
     setRowCursor(null);
+    setExpanded(null);
     setWeekOffset(offset);
     logger().debug('gem-board.week-step', { surface, offset });
   }, [closeDetail, picked, poke, surface]);
@@ -367,6 +372,18 @@ export default function GemBoardOverlay({
     poke();
     const board = state.board;
     const ids = (board?.learners ?? []).map((l) => l.learnerId);
+    if (board?.rewards) {
+      if (key === 'PageDown' || key === 'PageUp') {
+        const body = panelRef.current?.querySelector('.gem-board__body');
+        if (body) body.scrollTop += (key === 'PageDown' ? 1 : -1) * body.clientHeight * 0.8;
+        return true;
+      }
+      if (key === 'Escape' && expanded) { setExpanded(null); return true; }
+      if (key === 'Enter' && rowCursor) {
+        setExpanded(current => current === rowCursor ? null : rowCursor);
+        return true;
+      }
+    }
     if (detail) {
       // The detail is on top: Escape and Enter close it, arrows are swallowed.
       if (key === 'Escape') { closeDetail('back'); return true; }
@@ -380,7 +397,7 @@ export default function GemBoardOverlay({
       return true;
     }
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      const rows = board && board.mode !== 'off' ? boardRowIds(board) : [];
+      const rows = board?.rewards ? board.rewards.gems.map(g => g.id) : board && board.mode !== 'off' ? boardRowIds(board) : [];
       if (!rows.length) return false;
       setRowCursor((cur) => {
         const at = rows.indexOf(cur);
@@ -401,7 +418,7 @@ export default function GemBoardOverlay({
       return true;
     }
     return false;
-  }, [close, closeDetail, detail, focus, openDetail, poke, rowCursor, state.board, step, weekOffset]);
+  }, [close, closeDetail, detail, expanded, focus, openDetail, poke, rowCursor, state.board, step, weekOffset]);
 
   // Keys go through the latest handler, read at press time. Registering handleKey
   // itself in an effect leaves a gap between a render (the board landing) and the
@@ -420,15 +437,17 @@ export default function GemBoardOverlay({
   useEffect(() => {
     if (!open) return undefined;
     // Capture phase, and swallowed: the board is on top, so its keys are its own.
-    const onKey = (e) => { if (pressKey(e.key)) { e.preventDefault(); e.stopPropagation(); } };
+    const onKey = (e) => {
+      if (state.board?.rewards && e.key === 'Enter' && e.target?.closest?.('button') && !rowCursor) return;
+      if (pressKey(e.key)) { e.preventDefault(); e.stopPropagation(); } };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [open, pressKey]);
+  }, [open, pressKey, rowCursor, state.board]);
 
   // The panel's font size and the name row's height, from the board's measured size (useBoardFit.js).
   const drawn = state.board && state.board.mode !== 'off' ? state.board : shape;
   // Locked for this opening per shape (useBoardFit.js): the outline and the loaded board are one size.
-  const signature = open && drawn ? shapeSignature(drawn) : null;
+  const signature = open && drawn && !drawn.rewards ? shapeSignature(drawn) : null;
   const fit = useBoardFit(panelRef, `${open ? 1 : 0}|${state.board ? 'board' : 'outline'}|${weekOffset}`, signature);
   const fitStyle = {
     ...(fit.fontPx ? { fontSize: `${fit.fontPx}px` } : null),
@@ -441,17 +460,19 @@ export default function GemBoardOverlay({
   // The heading names the week whose cells are on screen: while the other tab's read is
   // out, the board still shows the previous week, and so does its heading.
   const weekLabel = board?.week && thisWeek.current && board.week !== thisWeek.current ? 'Last week' : 'This week';
+  const rewards = board?.rewards;
+  const selected = board?.learners?.find(l => l.learnerId === focus) ?? board?.learners?.[0];
   const body = (
-    <div className={`gem-board gem-board--${surface}`} role="dialog" aria-modal="true" aria-label="Gem board" onPointerDown={poke}>
+    <div className={`gem-board gem-board--${surface}`} role="dialog" aria-modal="true" aria-label={rewards ? "Weekly rewards" : "Gem board"} onPointerDown={poke}>
       <div className="gem-board__backdrop" onClick={() => close('tap')} />
-      <div className="gem-board__panel" ref={panelRef} style={fitStyle}>
+      <div className="gem-board__panel" ref={panelRef} data-rewards={Boolean(rewards)} style={rewards ? undefined : fitStyle}>
         <div className="gem-board__header">
           <GemIcon size="1.4em" />
-          <span className="gem-board__title">Gems</span>
-          <div className="gem-board__legend" aria-hidden="true">
+          <span className="gem-board__title">{rewards ? "Rewards" : "Gems"}</span>
+          {!rewards && <div className="gem-board__legend" aria-hidden="true">
             <span><GemGlyph cell={LEGEND_GOT} color={LEGEND_GREY} />Got it</span>
             <span><GemGlyph cell={LEGEND_ON_THE_WAY} color={LEGEND_GREY} />On the way</span>
-          </div>
+          </div>}
           <div className="gem-board__weeks" role="group" aria-label="Week">
             <button type="button" className={`gem-board__week${weekOffset === -1 ? ' is-on' : ''}`} disabled={!thisWeek.current} onClick={() => step(-1)}>Last week</button>
             <button type="button" className={`gem-board__week${weekOffset === 0 ? ' is-on' : ''}`} onClick={() => step(0)}>This week</button>
@@ -468,7 +489,19 @@ export default function GemBoardOverlay({
         {board && board.mode === 'off' && <div className="gem-board__empty">Gems are switched off.</div>}
         {board && board.mode !== 'off' && (
           <div className={`gem-board__body${loading ? ' is-loading' : ''}`} inert={detail ? '' : undefined}>
-            <GemBoardGrid board={board} focusLearnerId={focus} weekLabel={weekLabel} cursorRowId={rowCursor} onOpen={(rowId, learnerId) => openDetail(rowId, learnerId, 'tap')} />
+            {rewards ? <>
+              {error && <p role="status">Couldn’t update rewards. Showing the last available week.</p>}
+              {board.mode === 'dry-run' && <p role="status">Preview only</p>}
+              <div className="gem-board__people" role="group" aria-label="Choose a learner">
+                {board.learners.map(l => <button key={l.learnerId} type="button"
+                  aria-pressed={selected === l} onClick={() => setFocus(l.learnerId)}>
+                  <Avatar id={l.learnerId} name={l.name} />{l.name}
+                </button>)}
+              </div>
+              <RewardCollection profile={personalRewards(rewards, selected?.learnerId)}
+                contests={rewards.gems} names={Object.fromEntries(board.learners.map(l => [l.learnerId, l.name]))}
+                cursor={rowCursor} expanded={expanded} onToggle={id => { setRowCursor(null); setExpanded(current => current === id ? null : id); }} />
+            </> : <GemBoardGrid board={board} focusLearnerId={focus} weekLabel={weekLabel} cursorRowId={rowCursor} onOpen={(rowId, learnerId) => openDetail(rowId, learnerId, 'tap')} />}
           </div>
         )}
         {detail && (

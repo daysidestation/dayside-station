@@ -15,11 +15,11 @@ import { createPianoRouter } from './piano.mjs';
 const headers = { Cookie: 'proof', 'X-Piano-Instance': 'page', 'X-Piano-Generation': 'first', 'X-Piano-Session': 'pair' };
 const path = '/paired-practice/result';
 const score = '/users/learner4/practice/files-test-musicxml';
-let root, fixture, store, practice, api, generation, result, authority, coinLog, attempts, warn;
+let root, fixture, store, practice, api, generation, result, authority, medallionLog, attempts, warn;
 
 function open() {
   attempts = new YamlPianoAttemptStore({ usersDir: root, clock: fixture.clock });
-  const coach = new PianoLearnCoachService({ ...fixture, attemptStore: attempts, coinLog });
+  const coach = new PianoLearnCoachService({ ...fixture, attemptStore: attempts, medallionLog });
   store = new PairedPracticeStore({ root });
   practice = new PairedPractice({ store, coach,
     current: a => a.generation === generation && a.sessionId === 'pair',
@@ -45,7 +45,7 @@ beforeEach(async () => {
   generation = 'first';
   authority = { householdId: 'home', deviceId: 'tv', instanceId: 'page', generation, sessionId: 'pair' };
   warn = vi.fn();
-  coinLog = { note: vi.fn() };
+  medallionLog = { note: vi.fn() };
   open();
   const task = fixture.plan.tasks.find(t => t.skill === 'silver');
   const attemptId = 'attempt-one';
@@ -75,7 +75,7 @@ async function recoverAndReplay() {
   expect(next.sequence).toBe(2);
   expect(await practice.finish({ ...authority, generation }, result)).toEqual(next);
   expect(fixture.receipts.size).toBe(1);
-  return { attempts: attempts.list('learner4').length, awards: coinLog.note.mock.calls.length,
+  return { attempts: attempts.list('learner4').length, awards: medallionLog.note.mock.calls.length,
     step: next.drill && next.drill.rung !== 'silver' ? 'next' : 'same' };
 }
 async function unguardedPairedWrites() {
@@ -94,7 +94,7 @@ it('recovers on successor read even when the attempt was never written', async (
   open();
   expect((await practice.snapshot({ ...authority, generation })).checkpoint.sequence).toBe(2);
   expect(attempts.list('learner4')).toHaveLength(1);
-  expect(coinLog.note).toHaveBeenCalledTimes(1);
+  expect(medallionLog.note).toHaveBeenCalledTimes(1);
 });
 it('rejects stale sequences, wrong profiles and malformed tasks before acceptance', async () => {
   await api.post(path).set(headers).send({ ...result, sequence: 0 }).expect(409);
@@ -129,13 +129,13 @@ it('rechecks the generation after projection and before durable acceptance', asy
   expect(fixture.receipts.size).toBe(0);
 });
 it('blocks a snapshot until credit is durable', async () => {
-  coinLog.note.mockImplementation(() => { throw new Error('offline'); });
+  medallionLog.note.mockImplementation(() => { throw new Error('offline'); });
   await expect(practice.finish(authority, result)).rejects.toMatchObject({ status: 503 });
   open();
   await expect(practice.read(authority)).rejects.toMatchObject({ status: 503 });
-  coinLog.note.mockReset();
+  medallionLog.note.mockReset();
   expect((await practice.read(authority)).sequence).toBe(2);
-  expect(coinLog.note).toHaveBeenCalledTimes(1);
+  expect(medallionLog.note).toHaveBeenCalledTimes(1);
   expect(attempts.list('learner4')).toHaveLength(1);
 });
 it('accepts concurrent duplicates once and rejects conflicting replays', async () => {
@@ -143,7 +143,7 @@ it('accepts concurrent duplicates once and rejects conflicting replays', async (
   const [one, two] = await Promise.all([post(result).expect(200), post(result).expect(200)]);
   expect(one.body).toEqual(two.body);
   expect(one.body.sequence).toBe(2);
-  expect(coinLog.note).toHaveBeenCalledTimes(1);
+  expect(medallionLog.note).toHaveBeenCalledTimes(1);
   await post({ ...result, attempt: { ...result.attempt, score: 0 } }).expect(409);
 });
 it('retains personal practice and the host guest challenge policy', async () => {
@@ -163,7 +163,7 @@ it('replays the immutable attempt when interrupted before coaching persistence',
   fixture.receiptStore.savePending = savePending;
   open();
   expect((await practice.read(authority)).sequence).toBe(2);
-  expect(coinLog.note).toHaveBeenCalledTimes(1);
+  expect(medallionLog.note).toHaveBeenCalledTimes(1);
   expect(attempts.list('learner4')).toHaveLength(1);
 });
 it('requires learner confirmation before a replacement can resume on a new study day', async () => {
@@ -176,7 +176,7 @@ it('requires learner confirmation before a replacement can resume on a new study
   await api.post(path).set(replacement).send(result).expect(409);
   const snapshot = await api.get('/paired-practice').set(replacement).expect(200);
   expect(snapshot.body).toMatchObject({ studyDay, checkpoint: saved.body });
-  expect(coinLog.note).toHaveBeenCalledTimes(1);
+  expect(medallionLog.note).toHaveBeenCalledTimes(1);
 
   const sequence = saved.body.sequence + 1;
   await api.put('/paired-practice').set(replacement).send({ ...initial, sequence, studyDay }).expect(204);
@@ -214,7 +214,7 @@ it('accepts an equivalent replay with reordered fields', async () => {
   const saved = await practice.finish(authority, result);
   const attempt = Object.fromEntries(Object.entries(result.attempt).reverse());
   expect(await practice.finish(authority, { ...result, attempt })).toEqual(saved);
-  expect(coinLog.note).toHaveBeenCalledTimes(1);
+  expect(medallionLog.note).toHaveBeenCalledTimes(1);
 });
 
 it('transfers the smaller practice offered after a second miss', async () => {

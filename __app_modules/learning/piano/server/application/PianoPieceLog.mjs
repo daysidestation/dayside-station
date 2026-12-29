@@ -69,7 +69,7 @@ export class PianoPieceLog {
   }
 
   /**
-   * Levels a player held before their coins were dated, undated. A piece already here at any higher level gets an
+   * Levels a player held before their medallions were dated, undated. A piece already here at any higher level gets an
    * undated Bronze too: its passages may have been cut again since. Marks it done, also with nothing to add. Throws when it cannot write.
    */
   seed(userId, levels) {
@@ -87,7 +87,7 @@ export class PianoPieceLog {
     if (this.#store.seed(String(userId), added, this.#clock().toISOString()) === false) throw new Error('write returned false');
   }
 
-  /** Whether the levels from before coins were dated are written down. Throws as `list` does. */
+  /** Whether the levels from before medallions were dated are written down. Throws as `list` does. */
   isSeeded(userId) {
     return this.#store.isSeeded(String(userId));
   }

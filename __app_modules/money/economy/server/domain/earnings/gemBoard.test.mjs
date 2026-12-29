@@ -477,3 +477,17 @@ describe('default row labels are gem names, in title case', () => {
     expect(rows.map((r) => [r.id, r.label])).toEqual([['racing', 'Cycle Race'], ['ring-contests', 'Most Rings']]);
   });
 });
+
+it('shows a single joint award to both winners without adding private gems', () => {
+  const rs = validateRuleset({ awardsFrom: WEEK.from, rules: [
+    { id: 'contest', kind: 'ring-contest', reward: { gems: 1 }, tie: 'split', effective: { from: WEEK.from }, gem: { category: 'rings' } },
+  ] });
+  const standings = ['a', 'b'].map(learnerId => ({ learnerId, rings: 42 }));
+  const windows = { school: WEEK, rings: RINGS_WEEK };
+  const learners = standings.map(({ learnerId }) => evaluateEarnings({
+    ruleset: rs, learnerId, facts: { rings: 42 }, windows, standings, contestClosed: true, graceOver: { rings: true },
+  }));
+  const board = buildGemBoard({ ruleset: rs, week: { windows, learners } });
+  expect(board.cells.rings.a).toMatchObject({ state: 'won', sharedWith: ['b'], week: 0 });
+  expect(board.cells.rings.b).toMatchObject({ state: 'won', sharedWith: ['a'], week: 0 });
+});

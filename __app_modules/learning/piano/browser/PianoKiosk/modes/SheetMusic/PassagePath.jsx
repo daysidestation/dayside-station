@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { LINK_PX, NEXT_BUMP_PX, RAIL_LINK_PX, pathLayout, railLayout } from './passageRail.js';
-import PassageCoin, { PassageTurn } from './PassageCoin.jsx';
+import PassageMedallion, { PassageTurn } from './PassageMedallion.jsx';
 import LevelLadder from './LevelLadder.jsx';
 import usePassageTomatoes from './usePassageTomatoes.js';
 import Icon from '../../../ui/icons/Icon.jsx';
@@ -27,19 +27,19 @@ const before = (token, level) => (level === 'gold' ? (token.kind === 'passage' ?
 
 /**
  * The Learn path under the score and under the drill: the piece's passages as lettered tokens read
- * left to right (A, B, C…), the next join as a socket between its halves, earned joins as one coin.
+ * left to right (A, B, C…), the next join as a socket between its halves, earned joins as one medallion.
  * The coach's next unit is drawn larger. The practice mark (the Learn target, never a ▶: a ▶ read as "play
  * the music", 2026-11-30) sits on the target; tapping the target or the
  * next opens it (`onOpen(id)`), tapping any other token selects it (`onSelect(id)`). The caption at
  * the left names the task; the right end is the level ladder (Bronze → Silver → Gold → Diamond), the All button that opens the
  * board and, when the host passes `onListen`, **Listen**: the whole piece played from the top in one tap. When a long piece cannot give every token a 44px target the path is a lettered strip, and a
- * tap opens the board at that unit. `flips` names the units turning into a coin right now;
+ * tap opens the board at that unit. `flips` names the units turning into a medallion right now;
  * `flipDelayMs` holds the turn until the host's ceremony announces it, and `wave` staggers it along
  * a finished piece. A passage not yet started wears a tomato for a learner (`tomatoes`, else
  * `sheetmusic.learn.tomatoes` for whoever is playing).
  *
- * `variant="rail"` is the drill's coach rail (2026-11-24, two rails): the coins only, at about 44px, the
- * unit being drilled ringed. No caption, no bars under a coin, no play disc, no ladder and no All button:
+ * `variant="rail"` is the drill's coach rail (2026-11-24, two rails): the medallions only, at about 44px, the
+ * unit being drilled ringed. No caption, no bars under a medallion, no play disc, no ladder and no All button:
  * the status line names the task and its bars, and the rail's right end is the ladder.
  */
 export default function PassagePath({ model, variant = 'path', flips = {}, flipDelayMs = 0, wave = false, boardOpen = false, tomatoes: tomatoesProp, onSelect, onOpen, onOpenBoard, onListen = null }) {
@@ -77,7 +77,7 @@ export default function PassagePath({ model, variant = 'path', flips = {}, flipD
             {compact ? <span className="piano-passage-path__pill">{token.letter}</span> : <>
               <span className="piano-passage-path__disc">
                 {flip ? <PassageTurn from={before(token, flip)} to={token.state} letter={token.letter} ring={token.ring} tomato={tomatoes} size="100%" />
-                  : <PassageCoin state={token.state} letter={token.letter} ring={token.ring} tomato={tomatoes} dull={token.dull} size="100%" />}
+                  : <PassageMedallion state={token.state} letter={token.letter} ring={token.ring} tomato={tomatoes} dull={token.dull} size="100%" />}
                 {token.isTarget && !onRail && <i className="piano-passage-path__play" aria-hidden="true"><Icon name="mode-learn" /></i>}
               </span>
               {!onRail && <span className="piano-passage-path__bars" aria-hidden="true">{token.isTarget || token.isNext ? lowerBars(token.bars) : ''}</span>}

@@ -35,3 +35,9 @@ describe('market config', () => {
     ]));
   });
 });
+
+it('accepts fractional pearls but rejects fractional gem precision', () => {
+  const valid = precision => resolveMarketConfig({ currencies: { gems: { precision }, pearls: { precision: 6 } } }).valid;
+  expect(valid(0)).toBe(true);
+  expect(valid(6)).toBe(false);
+});

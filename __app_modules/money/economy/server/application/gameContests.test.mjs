@@ -107,7 +107,7 @@ describe('game contests from records to gems', () => {
     const lines = await price([provider], [contest('glider-score'), contest('invaders-score'), variety(3)]);
     expect(lines['kid-a']['glider-score']).toMatchObject({ status: 'earned', amount: { gems: 1 }, winners: ['kid-a'] });
     expect(lines['kid-b']['glider-score']).toMatchObject({ status: 'none' });
-    for (const kid of KIDS) expect(lines[kid]['invaders-score']).toMatchObject({ status: 'earned', amount: { gems: 0.5 }, winners: KIDS });
+    for (const kid of KIDS) expect(lines[kid]['invaders-score']).toMatchObject({ status: 'earned', sharedGem: true, amount: { gems: 0 }, winners: KIDS });
     expect(lines['kid-a'].explorer).toMatchObject({ status: 'earned', amount: { pearls: 1 }, progress: { have: 3, need: 3 } });
     expect(lines['kid-b'].explorer).toMatchObject({ status: 'none', progress: { have: 2, need: 3 } });
   });

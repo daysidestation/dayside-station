@@ -12,7 +12,9 @@ export default {
       },
     },
     {
-      id: 'school', order: 14, label: 'School', kind: 'station', feature: 'school',
+      id: 'school', order: 14, label: 'School', kind: 'station', stationOrder: 3, feature: 'school',
+      icon: {file: '@tabler/icons-react', exported: 'IconSchool'},
+      description: 'Start a school session.',
       home: '/school', routes: [
         {path: '/school'}, {path: '/school/teacher'}, {path: '/school/teacher/*'},
         {path: '/school/teacher-next'}, {path: '/school/teacher-next/*'}, {path: '/school/*'},
@@ -21,7 +23,6 @@ export default {
         key: 'school', order: 13, appContainer: true, param: null,
         entry: {file: './browser/kiosk.mjs', exported: 'default'},
         modes: ['standalone', 'agenda', 'layout', 'remote'], requires: [], optional: [],
-        stationPreview: 'Start a school session.',
       },
       widget: {
         key: 'school', entry: {file: './browser/kiosk.mjs', exported: 'default'},

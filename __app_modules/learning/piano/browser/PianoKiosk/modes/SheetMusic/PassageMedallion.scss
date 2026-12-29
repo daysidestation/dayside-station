@@ -1,17 +1,17 @@
-// A passage's mark: the lettered coin or disc of the Learn path, and the turn
+// A passage's mark: the lettered medallion or disc of the Learn path, and the turn
 // from one state to the next. Opacity never shows state.
-.piano-letter-coin {
+.piano-letter-medallion {
   display: block; flex: 0 0 auto; overflow: visible;
   &__disc { fill: var(--piano-surface-2, #26262f); stroke: var(--piano-border); stroke-width: 1.5; }
   &__letter { fill: var(--piano-fg); font-family: inherit; font-weight: 900; letter-spacing: -0.02em; }
-  // On a coin the letter is struck in the medal ink.
+  // On a medallion the letter is struck in the medal ink.
   &[data-state='silver'] &__letter, &[data-state='joined'] &__letter, &[data-state='gold'] &__letter { fill: var(--piano-medal-ink); }
   // A passage partway there: its disc is ringed in the flower's pink.
   &[data-state='learning'] &__disc { stroke: #ec5564; stroke-width: 2.5; }
   // A join not yet played through: a socket ringed in the metal it is reaching for.
   &[data-state='socket'] &__disc { fill: var(--piano-bg); stroke: var(--piano-silver); stroke-width: 3; }
   &[data-ring='gold'] &__disc { stroke: var(--piano-gold); }
-  // A due unit (freshness): the same coin, its metal dulled in its own fills (LetterCoin `dull`), and no shine.
+  // A due unit (freshness): the same medallion, its metal dulled in its own fills (LetterMedallion `dull`), and no shine.
   &.is-dull, &.is-dull * { animation: none; }
 }
 

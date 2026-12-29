@@ -44,7 +44,7 @@ export function glyphWords(cell) {
   if (glyphLook(cell) === 'lit') {
     const gems = gemCount(cell) > 1 ? `, ${gemCount(cell)} gems` : '';
     // A lit cell whose own state is not a win (a gem earned, a day-count still open) reads "earned".
-    const won = state === 'won' ? 'won' : 'earned';
+    const won = cell?.sharedWith?.length ? 'shared win' : state === 'won' ? 'won' : 'earned';
     return `${won}${gems}${run ? `, and ${run}` : ''}`;
   }
   // A lead held in a row that also counts days: the gem is drawn whole, the days are still said.

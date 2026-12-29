@@ -71,6 +71,7 @@ describe('GemDetail formatting', () => {
   });
 
   it('says what the cell holds in words', () => {
+    expect(gemsLine({ week: 0, held: 0, sharedWith: ['kid-b'] })).toBe('Shared 1 gem this week');
     expect(gemsLine({ week: 2, held: 2 })).toBe('2 gems this week');
     expect(gemsLine({ week: 0, held: 1 })).toBe('Holding 1 gem while leading');
     expect(gemsLine({ week: 1, held: 2 })).toBe('1 gem this week, and 1 more while leading');

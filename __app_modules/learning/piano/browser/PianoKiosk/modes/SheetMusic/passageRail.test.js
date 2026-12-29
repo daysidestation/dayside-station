@@ -75,7 +75,7 @@ describe('the path', () => {
     expect(rail.ladder.text).toBe('Bronze · 2 of 3');
   });
 
-  it('folds an earned join into one silver coin named for its span, and climbs the tree', () => {
+  it('folds an earned join into one silver medallion named for its span, and climbs the tree', () => {
     const plan = planOf(6);
     let state = bronze(plan, null, ['m0-3', 'm4-7', 'm8-11', 'm12-15', 'm16-19', 'm20-23']);
     state = earn(plan, state, 'join:m0-3:m4-7', 'silver', 'j1');
@@ -87,7 +87,7 @@ describe('the path', () => {
     expect(path(rail)).toBe('A–B:joined C–D:joined E:silver E+F:socket*> F:silver');
     state = earn(plan, state, 'join:m16-19:m20-23', 'silver', 'j4');
     rail = model(plan, state);
-    // A higher join's socket is named for its span; its halves are the two silver coins.
+    // A higher join's socket is named for its span; its halves are the two silver medallions.
     expect(path(rail)).toBe('A–B:joined A–D:socket*> C–D:joined E–F:joined');
     expect(rail.caption).toBe('Play A–B and C–D together');
     expect(rail.ladder.text).toBe('Silver · 3 of 5');
@@ -139,7 +139,7 @@ describe('the path', () => {
     expect(links(rail)).toEqual(['joined']);
     expect(rail).toMatchObject({ caption: 'A in time', target: { passageId: 'm0-3', kind: 'next' } });
     expect(rail.ladder).toMatchObject({ current: 'gold', text: 'Gold · 0 of 2' });
-    // While a join's Silver lands the host holds the Silver drawing: the whole piece is one coin.
+    // While a join's Silver lands the host holds the Silver drawing: the whole piece is one medallion.
     expect(path(railModel({ segments: projection.segments, projection, selectedId: 'join:m0-3:m4-7', lap: 'silver' }))).toBe('A–B:joined*>');
     for (const [passage, ids] of [['m0-3', ['c', 'd']], ['m4-7', ['e', 'f']]]) for (const id of ids) state = earn(plan, state, passage, 'mastery', id);
     const gold = model(plan, state, null, { polish: { gem: true, diamond: true } });

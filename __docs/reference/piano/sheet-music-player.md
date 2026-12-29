@@ -103,10 +103,10 @@ left off.
 With a player picked, each poster of a piece that player has started carries a
 **progress rail** along its bottom, on a solid charcoal band: the same passage map
 and count as the home strip's piece card (`PieceProgress` in `desk/PianoHomeDesk.jsx`,
-see [home-desk.md](home-desk.md#cards)): a tomato, a flower, a Bronze coin or a Gold
-coin per passage in score order (an untouched tomato faded, a due review dull), the
+see [home-desk.md](home-desk.md#cards)): a tomato, a flower, a Bronze medallion or a Gold
+medallion per passage in score order (an untouched tomato faded, a due review dull), the
 Polish diamond at the end of the row, and the Bronze count (plus Gold once
-there is one). The coins are laid out by the strip's `coinLayout`, so a short piece
+there is one). The medallions are laid out by the strip's `medallionLayout`, so a short piece
 has one row with the count beside it and a long one two or three rows under it.
 
 The grid reads `GET /api/v1/piano/activity/desk/:userId` (every piece with
@@ -441,7 +441,7 @@ under five bands):
 |------|--------|------|
 | **Status line** (`.piano-learn-lab__toolbar`) | 64 CSS px tablet, 56 office | the piece's poster (2:3, the line's height); `<title> · <bars> · <step instruction>` on one line; the **prompt slot** (content-sized, up to `--learn-prompt-w`: ready, the start prompt; counting, the count; during a take, empty; after a take, the way on); tablet only, the speed, the click volume and Back (‹, an icon) at 48px; then, at the far right, the player's avatar and name |
 | **The score** (`.piano-exercise-run__stage`) | the rest | the engraving, edge to edge between the rails; nothing of the run's own is drawn over it |
-| **Coach rail** (`.piano-learn-lab__rail`) | 72 CSS px | three fixed zones: the passage coins (`PassagePath variant="rail"`, about 44px, the unit being drilled ringed, tomatoes and flowers as on the path) · this passage's step dots, or after a take the docked result · the level ladder with its word (`LevelLadder variant="word"`: `Bronze`, no count) |
+| **Coach rail** (`.piano-learn-lab__rail`) | 72 CSS px | three fixed zones: the passage medallions (`PassagePath variant="rail"`, about 44px, the unit being drilled ringed, tomatoes and flowers as on the path) · this passage's step dots, or after a take the docked result · the level ladder with its word (`LevelLadder variant="word"`: `Bronze`, no count) |
 
 The status line **replaces the app's top bar** while a drill is open: on the tablet the drill claims
 the kiosk's full screen (`useBoardGameFullscreen('sheet-music-learn')`, its toggle hosted and not drawn,
@@ -451,8 +451,8 @@ the office the launcher's `SHEET MUSIC` bar is hidden while the stage holds a dr
 The run draws into the rails through `ExerciseRun slots={{ prompt, rail }}` (portals): its count-in
 and its way on into the prompt slot, its step pills, live Right/Wrong count and docked result into the
 rail's middle zone; its own grid is then the score alone (`data-rails="host"`). **No fact twice:** the
-passage letter is only its coin, the bars only the status line, the level only the ladder's word.
-Gone: `Learn <letter>`, the bars caption under the coin, the step strip's coin and
+passage letter is only its medallion, the bars only the status line, the level only the ladder's word.
+Gone: `Learn <letter>`, the bars caption under the medallion, the step strip's medallion and
 `<letter> · steps to <level>`, `N of M`, the uncoached lab's `Set n of m · Rep n of m` line (the pills
 say it), and the `SHEET MUSIC` bar while drilling. **Nothing moves between states**: every rail and
 zone keeps its height and width in ready, counting, running, paused, listening and result (checked box
@@ -487,17 +487,17 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   instead of a dot (2026-12-03: `right`, `left`, a timed rung for one hand, a
   hand warm-up; `display.pill` from `passageDrill`, drawn by DrillProgress's
   `GlyphPill`): grey to do, bright while played and filling gold from the
-  bottom with the take's notes, gold once banked. A circle is always both hands. The row has no head of its own (the coin beside
+  bottom with the take's notes, gold once banked. A circle is always both hands. The row has no head of its own (the medallion beside
   it is the unit's). The skipping modes still decide which of the shown steps can
   be started.
 - **Sets and reps.** Every step shown is one set in the
   drill's progress row, and the clean takes it needs are its reps. A set is named
   by a picture, not a word: the two hands with the resting one unlit (right hand,
-  left hand, together), the **silver coin** over the Silver check, `Rhythm`, each
+  left hand, together), the **silver medallion** over the Silver check, `Rhythm`, each
   hand with the first speed (`50%`, the hand that rests unlit), then every timed
   step as the metronome with its speed (`50%`, `70%`, `85%` by default, read from
-  the plan, never a fixed list), and the **gold coin** over the step at score tempo. So the row
-  reads as the way to each coin. A step with no picture (an authored ladder)
+  the plan, never a fixed list), and the **gold medallion** over the step at score tempo. So the row
+  reads as the way to each medallion. A step with no picture (an authored ladder)
   keeps its words. The words stay as each set's accessible name. A Gold step
   with no fixed count (two good takes out of the last three) shows two reps.
   `passageDrill()` in `LearnCoach.jsx` builds this projection; `DrillProgress`
@@ -507,8 +507,8 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   a step was chosen (`selection`) when the take begins, not when the passage opens.
 - **Choosing a step.** Tapping a set runs that step, and it is the only chooser:
   each set is a full touch target. This is how a child goes straight to "together"
-  or the Silver check (the silver coin), and after Silver to the full passage at
-  score tempo (the gold coin). There is no separate "change practice" screen.
+  or the Silver check (the silver medallion), and after Silver to the full passage at
+  score tempo (the gold medallion). There is no separate "change practice" screen.
   Which sets can be tapped depends on the [skipping mode](#skipping-steps); a set
   that cannot be started yet is a disabled button, and outside `strict` its picture
   is dimmed under a small lock (the piano `lock` icon).
@@ -594,13 +594,13 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   clear`, the score, `Next: On your own`. The next step is already mounted under it.
 - **Silver and Gold.** The take that certifies the passage closes the drill's
   curtain (`GateCeremony`, the game gate's) over the stage. On the closed curtain
-  the passage's icon turns over into its silver or gold coin above `Silver!` or
+  the passage's icon turns over into its silver or gold medallion above `Silver!` or
   `Gold!`, a short chime sounds and the passage's token on the path turns at the same
   moment. The curtain then parts onto what is next (`Next`, the next passage's
   icon and bars) and the screen moves there. It lasts five seconds
   (`PASSAGE_CEREMONY_MS`), with the verdict held for about two.
 - **The whole piece.** When that take finishes the piece, the curtain carries
-  every passage instead: one coin per passage, turning in a wave above
+  every passage instead: one medallion per passage, turning in a wave above
   `All Silver!` or `All Gold!`, with the longer chime, while every token on the path
   turns with it. It lasts 7.6 seconds (`PIECE_CEREMONY_MS`). Silver parts onto
   `Next: Go for Gold`; Gold parts onto the piece's title. The screen then returns
@@ -714,11 +714,11 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   `bridge-pulse` (the bridge's keep-awake swipe is not a touch of the take; mixed in with real touches it is
   counted in `bySource` as usual).
   `_msg:"piano.learn.touch" AND _time:7d | stats by (data.source, data.zone) count()`
-- **Coins and board.** The coach rail's left zone is the piece's passages as coins
+- **Medallions and board.** The coach rail's left zone is the piece's passages as medallions
   (the path's tokens, without its caption, bars, practice mark, ladder, Listen or All), this unit
-  ringed; a coin opens its unit (`piano.learn.path.open`). On the tablet a tap on the ladder at
+  ringed; a medallion opens its unit (`piano.learn.path.open`). On the tablet a tap on the ladder at
   the right end opens the board between the rails, and a card opens its unit. On a unit that holds
-  its first certificate the ladder also swipes back and forward a level, and the unit's coin on it
+  its first certificate the ladder also swipes back and forward a level, and the unit's medallion on it
   goes back (see [Practice Bronze / Practice Silver](#practice-bronze--practice-silver-manual-door-and-the-ladders-swipe)).
 
 **Verdict marks** (◂ ▸ ○ ×) hang off the noteheads, on the side away from
@@ -895,14 +895,14 @@ notes in `result.spans`), the coach **steps down** to that half: the smaller joi
 passage, played at the join's mode, tempo and parts (`reason: 'smaller-join'`, `stepDown:
 <half id>`, depth + 1, parent the join's task). Passing it (two of the last three of the visit) steps back
 up to the join; a step down that keeps missing can step down again, and inside a passage the
-bar ladder takes over. It is practice, never a demotion: no coin is taken, the half's
+bar ladder takes over. It is practice, never a demotion: no medallion is taken, the half's
 certificate is not asked for again, and the drill has its own key (tagged `step-down`) and
 proves none of the half's steps (no counts, evidence or achievements; `carryGold` ignores
 it). A review of a join (see **Review** below) steps down the same way when it is missed twice
 (a drill under a review is offered even though the unit is certified). The server accepts
 a step down only when its bars are exactly the named half's. Words: the result card says
 **Play C–D** (the half's name on the path), the drill's title is `Play C–D`, the path's
-caption `Play C–D first` with the half's token ringed (on the drill's coach rail, the half's coin
+caption `Play C–D first` with the half's token ringed (on the drill's coach rail, the half's medallion
 ringed). Then the generic bar-then-hand ladder.
 
 **Piece Silver** is the final join's check: the large ceremony, the `piano-piece`
@@ -981,14 +981,14 @@ Trouble-spot badges). Logged as `piano.learn.silver-bar` `{ unit, kind, cleanlin
 met, allowanceOpen }` when a check is judged. A unit's check keeps its key whatever its bar, so earned
 certificates are kept.
 
-**Certificates earned under an older bar** keep their coin, but Gold on that unit does not open until the
+**Certificates earned under an older bar** keep their medallion, but Gold on that unit does not open until the
 unit's bar is met. The Gold lap routes through it: the coach recommends the unit's Silver check with
 `reason: 'silver-bar'` (see Gold lap above; `projection.recommended`), worded "Play it with no wrong notes to open Gold" for a
 passage or pair and "Play it once more to open Gold" for a wide join. Only units that have Gold are gated (the
 final join has none), and units with no check of their own (Gold or legacy certificates) are not gated. A gated
 unit's Gold steps are locked in every skipping mode, so a Gold step cannot be picked around the bar; it offers
 "Come back later" after two checks missed in a row today, so the child is never walled on a check. When the unit
-meets its bar again the card says "Gold is open" and there is no coin ceremony.
+meets its bar again the card says "Gold is open" and there is no medallion ceremony.
 
 Policy comes from `sheetmusic.learn.certification` and resolves through the same
 household, category, piece, user and user-piece layers as other Learn settings (the per-unit blocks merge
@@ -1147,7 +1147,7 @@ the rhythm step stays dark as always.
 
 **Learner standards** (2026-12-04, young learners). `sheetmusic.learners.<id>.standards.rhythmStep: false` leaves the
 rhythm step out for that learner. It changes which practice steps are offered, never a criterion, a Silver bar, mastery
-or a coin; task keys and achievements are the same with or without it. Anything but a boolean is ignored and logged
+or a medallion; task keys and achievements are the same with or without it. Anything but a boolean is ignored and logged
 (`piano.learn.standards.invalid`). `learnerStandards` (`shared/music/learnCoach.mjs`) reads it by the same id matching as
 `testOutFirst`; the kiosk puts it in the coach plan through `resolveLearnPlan`, the server gets it in the posted plan
 recipe (`serializeCoachPlan`), and the home desk reads it from the same config (`GetPianoDesk`). With it off:
@@ -1220,7 +1220,7 @@ path's target unit, and turns to the next one when that changes after a drill or
 when Learn is entered from another mode.
 
 **The path** (`PassagePath.jsx`, view model `railModel` in `passageRail.js`) is one
-100px row under the score (the drill draws its coins only, on the coach rail), read left to right like a board-game
+100px row under the score (the drill draws its medallions only, on the coach rail), read left to right like a board-game
 path (108px, `PATH_REM` 6.75rem: room above and below each disc for its selection
 ring, and a line of its own for the bars caption):
 
@@ -1228,10 +1228,10 @@ ring, and a line of its own for the bars caption):
 
 - **Passages are letters.** Passage index to letter: A, B, C… (AA, AB… after Z,
   `letterOf`). Every token is the same size (56px, the letter about 1.6rem heavy) and
-  its state is the disc (`LetterCoin` in `PassageCoin.jsx`): a plain dark disc (not
+  its state is the disc (`LetterMedallion` in `PassageMedallion.jsx`): a plain dark disc (not
   started), wearing a small **tomato** at its shoulder for a learner (below), the disc ringed in pink with a flower at
-  its shoulder (partway), a **bronze coin** with the letter (Bronze, stored
-  `silver`) and a **gold coin** with the letter (Gold). The coins are `CoinIcon`'s
+  its shoulder (partway), a **bronze medallion** with the letter (Bronze, stored
+  `silver`) and a **gold medallion** with the letter (Gold). The medallions are `CoinIcon`'s
   palettes (bronze through its `color` hatch) drawn as a plain face so the letter
   reads at arm's length. Bar numbers appear only as a small caption (`bars 5–8`)
   under the target and next tokens. Opacity never shows state.
@@ -1249,16 +1249,16 @@ ring, and a line of its own for the bars caption):
   its two halves, labelled with letters (`A+B`; a higher join by its span, `A–D`;
   the final join of a piece longer than two passages `All`), with silver links
   either side. There is never a second row.
-- **An earned join folds its members** into one silver coin labelled with its span
+- **An earned join folds its members** into one silver medallion labelled with its span
   (`A–B`, `A–D`; the whole piece `All`). A join around the target or the socket is
   not folded, so the unit being worked on is always visible.
 - **After Silver the path opens out for Gold.** Once the piece is played through
   (`piece.pieceSilver`) the passages stand on their own again, the seam of every
   join played through drawn as a thick silver link, and the target is the next Gold
-  unit (the coach's `recommended`). A Gold join folds its halves into a gold coin; the
+  unit (the coach's `recommended`). A Gold join folds its halves into a gold medallion; the
   next Gold join is a gold-ringed socket. A one-passage piece never opens out. While
   a join's Silver lands on the drill screen the host holds the Silver drawing
-  (`railModel({ lap: 'silver' })`) so the coin turns where it was earned.
+  (`railModel({ lap: 'silver' })`) so the medallion turns where it was earned.
 - **The primary action is on the token.** The coach's next unit (recommended
   passage or join, else the next Gold unit) is drawn larger (68px) and lifted. The
   **target** carries a small round practice mark (the Learn icon, `mode-learn`; never a ▶, which
@@ -1267,14 +1267,14 @@ ring, and a line of its own for the bars caption):
   `practiceRailPassage(id)`; on the drill screen `onPassageChange`). Tapping any
   other token selects it: the score turns to the page that holds its bars and boxes
   them (`paging.showMeasures`), and the practice mark moves to it. Selection is a ring
-  in the neutral ink, never the "done" green; done is only the coin. Opening Learn
+  in the neutral ink, never the "done" green; done is only the medallion. Opening Learn
   clears the selection. On the drill screen every token opens its unit.
 - **The caption** at the left names the target's task in child words:
   `Learn A`, `Play A and B together` (`Play A–B and C–D together` higher up),
   `Play it all` (the final join), `A in time` (Gold), `Play A again`.
 - **The level ladder** at the right end (`LevelLadder.jsx`, model `levelLadder` in
   `passageRail.js`): Bronze → Silver → Gold → Diamond. Earned levels show their
-  coin (the Diamond its `GemIcon`, filled from `polish.diamond`), the lap the child
+  medallion (the Diamond its `GemIcon`, filled from `polish.diamond`), the lap the child
   is on is its outline in its metal, ringed in the neutral ink, with its count under
   the row (`Bronze · 2 of 3`, `Silver · 0 of 2`, `Gold · 0 of 4`, `Diamond · in
   Polish`), and later levels are muted outlines. A piece with no joins has no Silver
@@ -1298,12 +1298,12 @@ ring, and a line of its own for the bars caption):
 
 **The board** slides up from the path and covers the whole stage above it, without
 moving the music underneath; no staff is left sliced behind it. It mirrors the
-path: one **lettered card** per passage (its coin or disc, its bars and, while it is
+path: one **lettered card** per passage (its medallion or disc, its bars and, while it is
 under way, one mark per Bronze step), a **silver card** for every join played
 through (named for its span, in play order after its halves), and the socket card
 of the join on offer. The same single practice mark marks the target. Its cards fill
 it: they are shared evenly between the rows (`boardColumns`: twelve cards are six
-and six), the rows share the height, and each card's coin is half the card. Its
+and six), the rows share the height, and each card's medallion is half the card. Its
 header is the piece's title and the same level ladder as the path. Tapping a card selects that unit as a token tap does and
 closes the board. Otherwise it closes with **Close** (or Escape). **Review a
 passage** appears in its header when a review is due.
@@ -1384,15 +1384,15 @@ can be played before every passage is Bronze, so `silver` does not rule a later 
   changed does not pay again.
 - It is append-only, and a failed append never fails the take. A level the coach could not
   write stays with the pending take and is written later with the take's date (see
-  [Coin log](#coin-log)); a lost Polish append loses that level and can never pay twice.
+  [Medallion log](#medallion-log)); a lost Polish append loses that level and can never pay twice.
   Guests have no log.
 - A file that is not YAML or has no `entries` list is an error, never an empty log, and is not
   written over. While it is damaged, or a level is owed, `piano-piece` and `piano-whole-piece`
   are unknown for that child alone, who never reads "not earned"; the other children are judged as
-  usual, and the coin contests do not wait for it. (A damaged log hides that child's Polish
+  usual, and the medallion contests do not wait for it. (A damaged log hides that child's Polish
   milestones too.)
-- `seeded` in the header says when the levels from before coins were dated were written. They
-  are kept in the coin log too (`levels`, as they were when it was seeded), so a piece log
+- `seeded` in the header says when the levels from before medallions were dated were written. They
+  are kept in the medallion log too (`levels`, as they were when it was seeded), so a piece log
   damaged at the time gets them once it is repaired. `bronze` waits for them.
 - A take that earns Gold on the last passage of a piece with no Silver yet notes
   both levels.
@@ -1400,16 +1400,16 @@ can be played before every passage is Bronze, so `silver` does not rule a later 
 Logs: `piano.learn.piece-certified` (`level`, `passages`), `piano.piece-log.appended`,
 `piano.piece-log.already-noted`, `piano.piece-log.append-failed`.
 
-### Coin log
+### Medallion log
 
-Coins have no dates of their own, so the coach service also appends each coin a
-saved take earns to a dated log. The weekly contests `coins-bronze`,
-`coins-silver` and `coins-gold` count it (see
+Medallions have no dates of their own, so the coach service also appends each medallion a
+saved take earns to a dated log. The weekly contests `medallions-bronze`,
+`medallions-silver` and `medallions-gold` count it (see
 [economy](../economy/economy.md#earn-rules)).
 
 ```yaml
-# users/{id}/apps/piano/coin-log.yml
-schema: piano.coin-log/v1
+# users/{id}/apps/piano/medallion-log.yml
+schema: piano.medallion-log/v1
 created: "2026-11-16T20:00:00.000Z"
 seeded: "2026-11-16T20:00:00.000Z"
 count: 2
@@ -1421,21 +1421,21 @@ entries:
 The metal is the one the child sees: a passage's stored `silver` is **bronze**, a
 join's stored `silver` is **silver**, and `gold` is **gold** on either. A one-passage
 piece's own certificate is bronze. A take that earns Gold on a unit with no first
-certificate earns both coins. `at` is when the server recorded the take.
+certificate earns both medallions. `at` is when the server recorded the take.
 
-- **Only a saved take adds coins**, judged like the piece log: units certified
+- **Only a saved take adds medallions**, judged like the piece log: units certified
   after the take and not before it, under one plan and one legacy record.
-- **Coins from before the log** are written once per child with `at: null`, at the
+- **Medallions from before the log** are written once per child with `at: null`, at the
   child's first coaching event and before it is saved (the save replaces the
   summaries they are read from): every saved state's summary, archived ones too
-  (`coinsBeforeLog.mjs`). Passages come straight from the summary; joins are rebuilt from
+  (`medallionsBeforeLog.mjs`). Passages come straight from the summary; joins are rebuilt from
   its passages and matched to the state by bars (passages with an
   authored ladder are in no join, and stand last in the summary). Piece levels the summary proves are
   kept in the same write (`levels`) and go from there to the piece log, under its own `seeded`, and a piece already in that log gets an undated `bronze`.
-  Undated entries block a second coin for the same music and count in no week. `seeded`
+  Undated entries block a second medallion for the same music and count in no week. `seeded`
   marks it done. A practice file that is not YAML is left out with a warning
   (`piano.practice.unreadable`). A read or write error is tried once more before the take is
-  saved. If that fails too, the take is saved, its coins and `bronze` are not dated, the next
+  saved. If that fails too, the take is saved, its medallions and `bronze` are not dated, the next
   event tries again, and until then the contests treat the log as unreadable (an empty log
   without `seeded` says so after a restart). Credit from the older `learn` record (before the coach)
   is not in a summary and is not written.
@@ -1446,34 +1446,34 @@ certificate earns both coins. `at` is when the server recorded the take.
   piece covered that way is new at no level.
 - **One entry per score, unit, bars and metal, for ever.**
 - **An edited plan.** Passage ids and bars come from the plan, so a passage that is
-  split, merged or renamed loses its certificate and is drawn as new. Its coin is
+  split, merged or renamed loses its certificate and is drawn as new. Its medallion is
   earned again on screen, but adds no entry when its bars are already logged under
   a unit the plan no longer has: covered together by several such units for a
   passage, inside a single one for a join. A unit still in the plan never blocks another.
   An id dealt again to other bars is a new unit and pays.
 - **A failed append never fails the take**, and neither it nor a stop of the server loses
-  a coin: the pending take carries what it earned and its time, and stays until both logs are
+  a medallion: the pending take carries what it earned and its time, and stays until both logs are
   written (`PianoLearnCoachService`): at the child's next event on any piece, or when the
-  piece is next opened. Later takes of the piece carry along what is still missing. Coins are
+  piece is next opened. Later takes of the piece carry along what is still missing. Medallions are
   written in order, so a later take's wait for an earlier one's; a missing piece level stops no
-  coin. While a coin is missing the contests treat the log as unreadable, also after a restart
+  medallion. While a medallion is missing the contests treat the log as unreadable, also after a restart
   (the pending takes are looked through before the first read, and again while one of them will
   not open, is damaged or is empty: it counts as owing both until it reads or is gone, and is
-  reported once as `piano.learn.owed-unreadable`). A coin known to be owed stays owed when its
+  reported once as `piano.learn.owed-unreadable`). A medallion known to be owed stays owed when its
   pending take disappears, until the child plays that piece again or the server restarts. After a restart
   nothing can tell that such a take was ever there, so nothing waits for it.
 - The parsed log is kept in memory until the file changes.
 - **A log that has gone is an error, not an empty log.** The store remembers each log
   this server has read and how many entries it had. While one is missing, has no
   entries list or has fewer entries than before (cut short, or an older copy), nothing is
-  appended (that would replace the child's history) and the coin contests wait for
+  appended (that would replace the child's history) and the medallion contests wait for
   up to 6 hours after the week. A log whose `created` falls in the judged week or later
   makes them wait the same way, since a restart forgets what was there and the real log
   may be missing. After a log is deleted or shortened on purpose, restart the server.
 
-Logs: `piano.coin-log.appended`, `piano.coin-log.already-noted`, `piano.coin-log.seeded`, `piano.learn.coins-not-seeded`,
-`piano.coin-log.append-failed`, `piano.learn.coins-not-noted`,
-`piano.achievements.coin-log-unreadable`, `piano.achievements.coin-ignored`.
+Logs: `piano.medallion-log.appended`, `piano.medallion-log.already-noted`, `piano.medallion-log.seeded`, `piano.learn.medallions-not-seeded`,
+`piano.medallion-log.append-failed`, `piano.learn.medallions-not-noted`,
+`piano.achievements.medallion-log-unreadable`, `piano.achievements.medallion-ignored`.
 
 The standard path is:
 
@@ -2447,8 +2447,8 @@ columns, so keys, posters and titles line up whatever the art's shape:
 | Poster | a fixed 2:3 box, the picture cover-fit from the top (covers print their titles there); no poster: the sheet-music mark on a solid stand-in |
 | Text | the title in headline case (`office/shelfTitle.js`: files often print sentence case; it only ever raises a letter), clamped to two lines; under it on one line the desk's level badge and progress |
 
-Progress is one coin per passage (the next one ringed) up to six passages; past six it is the coin
-of the level in play and a count, `5 of 12 Bronze` / `1 of 8 Gold`, never rows of tiny coins. A
+Progress is one medallion per passage (the next one ringed) up to six passages; past six it is the medallion
+of the level in play and a count, `5 of 12 Bronze` / `1 of 8 Gold`, never rows of tiny medallions. A
 shelf card shows its first cover, its name and how many pieces open here; eight shelves a page in
 two columns of four. Cards are solid dark (`#24242c`), so the staff cards are the one light thing
 on the page. The footer is a rule with the browse keys from the left, the page (`2 of 3`) between
@@ -2517,7 +2517,7 @@ piece, a result, the "who is practising" row. A hold ring says the hold is count
   SHEET MUSIC` (`officeMenu.js` `menuHold`, logged `office-sheet-music.menu-hold-leave`). It used to
   close only the menu, under a ring reading `HOLD TO CLOSE`, so a player trying to get out landed back
   in the same drill each time. Close / Resume stays on C4.
-- **In a piece it carries the passage map**: the coach rail's coins at full length, the current
+- **In a piece it carries the passage map**: the coach rail's medallions at full length, the current
   passage ringed, the picker that Previous and Next move along (they name the passage they open:
   `Previous · E`). Learn draws it into the menu's map row (`KeyboardOnlyContext` `menuMapTarget`, a
   portal from `LearnCoach`); the drill's own rail shows where you are, the menu the way.
@@ -2548,7 +2548,7 @@ way out on a keyboard-only screen is the launcher's hold-to-quit). Every other g
 `Play any key to try again`, and the player's avatar and name at the far right), the score, the keyboard row (for every learner: it mirrors the keys
 played), the 72px coach rail; the launcher's `SHEET MUSIC` bar is
 hidden while a drill is open and comes back in the picker. **What is not drawn:** the result's buttons, Back, the tempo track and click volume (both keep their
-defaults), the run's Pause/Listen buttons, the step dots as choices; the coins and ladder are a map,
+defaults), the run's Pause/Listen buttons, the step dots as choices; the medallions and ladder are a map,
 not controls. The office screen's recorder has **no note
 output**, so Listen is not offered and the click is the browser's WebAudio blip plus the run's visual beat
 marker and count.
@@ -2943,9 +2943,9 @@ and false on return. Active takes, ceremonies and exits keep their controls.
   commits, the click after a swipe is swallowed). Finger right = back to the earlier practice; finger left = forward to
   the coach's task. At either end nothing moves. Ignored during a take, on the result card, in a ceremony, and on a unit
   without its first certificate.
-- **The unit's coins.** The rungs are read by *this unit's* certificates, not by the piece ladder's state (the piece may
-  still be on its Bronze lap, so the passage's Bronze rung is the ringed one). At the coach's task the unit's first coin
-  (Bronze for a passage, Silver for a join) is a button that goes back; while replaying, that coin and every rung above
+- **The unit's medallions.** The rungs are read by *this unit's* certificates, not by the piece ladder's state (the piece may
+  still be on its Bronze lap, so the passage's Bronze rung is the ringed one). At the coach's task the unit's first medallion
+  (Bronze for a passage, Silver for a join) is a button that goes back; while replaying, that medallion and every rung above
   it go forward. Each has an `aria-label` (`Practice Bronze`, `Back to the check`, …) and a 44px hit area.
 - **A tap anywhere else** on the ladder (another rung, the word) opens the passage board, as before.
 - While replaying, the ladder's word reads the replayed level (`Bronze` / `Silver`) with a small chevron at its right
@@ -3133,23 +3133,23 @@ passes, the pass card reads "Warmed up", it is drawn as a one-take set leading t
 Gold lane. Logs: `reason` / `taskReason` `hands-warm-up`. Tests: `shared/music/learnCoach.handsWarmup.test.mjs` and
 `LearnCoach.silver.test.jsx`.
 
-### Freshness: a due unit's coin is drawn dull
+### Freshness: a due unit's medallion is drawn dull
 
-A certified unit comes due to be played again on an expanding schedule. A due unit's coin is drawn dull, and the
+A certified unit comes due to be played again on an expanding schedule. A due unit's medallion is drawn dull, and the
 unit joins the review queue (**Review** below); freshness gates nothing and pays nothing. It never removes a
-coin and never changes a coin's state, shape or words (`STATE_WORDS` is untouched; nothing says "expired").
+medallion and never changes a medallion's state, shape or words (`STATE_WORDS` is untouched; nothing says "expired").
 
 **The schedule.** Intervals are **1, 3, 7, 16 and 35 days** (`FRESH_INTERVALS` in `shared/music/learnFreshness.mjs`).
-A unit's freshness is read from its newest coin: Gold if it has one, else Silver (a passage's Bronze). With no saved
-entry it is level 0, due the household day after that coin was earned (the achievement's `dayKey`). A passing proof
+A unit's freshness is read from its newest medallion: Gold if it has one, else Silver (a passage's Bronze). With no saved
+entry it is level 0, due the household day after that medallion was earned (the achievement's `dayKey`). A passing proof
 on or after the due day moves it up one level and due again after that level's interval (the top level stays at 35
 days). A missed review take on a due unit (a task flagged `review`) puts it back to level 0, due tomorrow, and counts a
-lapse; the coin stays. A review missed on a unit that is not due (early, or before the rollout day) changes nothing. A
+lapse; the medallion stays. A review missed on a unit that is not due (early, or before the rollout day) changes nothing. A
 lapse is that day's one write for the unit, so the unit stays at level 0 for the rest of that household day, even if a
 later take passes. Once a unit has a saved entry its schedule runs from that entry: a Gold certificate earned after it does
 not restart the schedule (the entry keeps its level and due day). Saved per unit in additive state:
 `state.retention[unitId] = { level, lapses, lastDay, dueDay }` (read with `?.`; no `COACH_VERSION` change). The
-projection carries `projection.freshness[unitId] = { level, lapses, dueDay, due }`, or null for a unit with no coin.
+projection carries `projection.freshness[unitId] = { level, lapses, dueDay, due }`, or null for a unit with no medallion.
 
 **What refreshes a unit** (`freshnessUpdate` in `learnCoach.mjs`): only a unit already certified before the take, only
 when it is due, and at most one write per unit per household day (`lastDay`). It takes either a hints-off check
@@ -3160,24 +3160,24 @@ A pass before the due day changes nothing. Any proof take on a due unit counts t
 it was played as the queued review or not (a **Practice Silver** check that counts, a passing mastery take): it writes the
 unit's `lastDay`, which is what the cap counts.
 
-**What the dull coin means.** The unit is due to be played again. On the score's path, the drill's coach rail (also
+**What the dull medallion means.** The unit is due to be played again. On the score's path, the drill's coach rail (also
 the office keyboard-only screen's menu map, which draws the same rail) and the passage board, a due unit's token
-carries `dull: true` (`railModel`, from `projection.freshness`) and its lettered coin is drawn with class `is-dull`:
-the same coin and letter, its metal about 35% less saturated and 12% of the way toward a mid grey, so dark rims come out a
+carries `dull: true` (`railModel`, from `projection.freshness`) and its lettered medallion is drawn with class `is-dull`:
+the same medallion and letter, its metal about 35% less saturated and 12% of the way toward a mid grey, so dark rims come out a
 little lighter and light metals a little darker (`dulled` /
-`DULL_SATURATION` / `DULL_DARKEN` in `PassageCoin.jsx`), its light sheen ring drawn in the face colour so it reads
+`DULL_SATURATION` / `DULL_DARKEN` in `PassageMedallion.jsx`), its light sheen ring drawn in the face colour so it reads
 matte, and no shine animation. Silver is nearly achromatic, so the darkening and the missing sheen are what show on a
-joined coin. All of it is mixed into the coin's own fills, since state is never carried by opacity or a CSS filter. The
-home strip and the office piece picker draw letterless coins from the desk's passages, which carry `due`
-(`GetPianoDesk`, from `projection.freshness`); `PassageCoin` with `dull` passes the same dulled metal to `CoinIcon` as its
+joined medallion. All of it is mixed into the medallion's own fills, since state is never carried by opacity or a CSS filter. The
+home strip and the office piece picker draw letterless medallions from the desk's passages, which carry `due`
+(`GetPianoDesk`, from `projection.freshness`); `PassageMedallion` with `dull` passes the same dulled metal to `CoinIcon` as its
 `palette`, with class `is-dull`, so the rail and the desk agree ([home-desk.md](home-desk.md#due-reviews)).
 
-**Rollout seeding.** A coin earned before freshness existed would otherwise all come due on day one. Any certificate
+**Rollout seeding.** A medallion earned before freshness existed would otherwise all come due on day one. Any certificate
 whose natural first due day falls before the rollout day (or that has no date, such as a legacy one) is spread over
 the seven days from the rollout day, by a stable hash of the unit id, so its due day never moves: an undated
-certificate (legacy, or a coin with no achievement behind it) comes due somewhere from the rollout day to six days
+certificate (legacy, or a medallion with no achievement behind it) comes due somewhere from the rollout day to six days
 after it. The rollout day is household config only (`sheetmusic.learn.freshness`; a category, piece or learner layer
-is ignored, because it seeds every piece's old coins), normalised like the certification policy (`normalizeFreshness`,
+is ignored, because it seeds every piece's old medallions), normalised like the certification policy (`normalizeFreshness`,
 which also reads a YAML date or a full timestamp as its day) and carried on the coach plan, so the kiosk, the posted
 plan the server rebuilds and the home desk agree:
 
@@ -3188,11 +3188,11 @@ sheetmusic:
       rolloutDay: '2026-12-08'   # YYYY-MM-DD, quoted; anything invalid falls back to this default
 ```
 
-**Logs.** `piano.learn.freshness` (sampled), once per passage open as soon as the unit has a coin:
+**Logs.** `piano.learn.freshness` (sampled), once per passage open as soon as the unit has a medallion:
 `{ scoreId, passageId, level, lapses, dueDay, due }`; and `piano.learn.freshness.piece` (sampled), once per piece open
 once the learner's state has loaded, with every certified unit: `{ scoreId, units: { <unitId>: { dueDay, level, lapses } } }`. Read the spread of seeded due days in the log store after the rollout day. Tests: `shared/music/learnFreshness.test.mjs`, `shared/music/learnCoach.freshness.test.mjs`,
 `passageRail.test.js`, `PassagePath.test.jsx`, `LearnCoach.test.jsx` and the real-Chromium journey in
-`LearnCoach.journey.test.jsx` (a coin earned yesterday is dull, one earned today is bright, both `data-state="silver"`).
+`LearnCoach.journey.test.jsx` (a medallion earned yesterday is dull, one earned today is bright, both `data-state="silver"`).
 
 ### Review: due units first, at most two a day
 
@@ -3214,7 +3214,7 @@ whenever the page comes back into view (`useLearnCoach`, `visibilitychange`), so
 meanwhile count. Known limits: a take still waiting in the kiosk's offline outbox has not reached the server, so other
 screens (and this one after a reload) do not count it until it is saved, and with the server unreachable the cap is per
 piece. Each coach `GET` reads every practice record of the learner once to count (`#reviewsToday`), a cost that grows
-with the number of pieces the learner has opened. With the rollout spread of old coins
+with the number of pieces the learner has opened. With the rollout spread of old medallions
 over seven days, no sitting gets more.
 Each entry is the unit's proof task flagged `review: true, reason: 'freshness'`, with the same key as the step:
 
@@ -3245,7 +3245,7 @@ it and logs `piano.learn.review.skip`; the kiosk logs the same event with the ta
 `projection.recommended`. This can be another due review or the next unit. While the card closes, the current
 unit stays on a free check. A saved Gold drill waits for Gold or an explicit choice to practise Gold.
 `projectCoach` sets `automaticGold` for the kiosk, rail and review queue. An available step in a unit's
-Gold ladder alone does not make it eligible for automatic practice. A timed review of an early Gold coin
+Gold ladder alone does not make it eligible for automatic practice. A timed review of an early Gold medallion
 waits until the piece reaches Gold and any overnight hold ends.
 
 **A pass** refreshes the unit (`freshnessUpdate`: up one level) and the result card says **Still sharp!** A review check
@@ -3255,10 +3255,10 @@ board's Review on the current unit) plays the review again, never Silver practic
 **Go for Gold** keeps the Gold lane through the day's warm-up: the step after the warm-up is the Gold step, not the
 review. On the day a piece got Silver, a due unit still opens on its review, ahead of the Silver practice that day
 otherwise opens on; only a Silver replay the child chose comes first.
-(`coachFeedback` reason `still-sharp`), with no coin, no ceremony and no chime. A review check played whole but not clean
+(`coachFeedback` reason `still-sharp`), with no medallion, no ceremony and no chime. A review check played whole but not clean
 enough for the bar says **Almost: one more clean run keeps it sharp** (`review-close`), never the Silver check's words.
 
-**A miss** lapses a due unit (level 0, due tomorrow, one more lapse; the coin stays) and the normal recovery follows
+**A miss** lapses a due unit (level 0, due tomorrow, one more lapse; the medallion stays) and the normal recovery follows
 on the second miss: a Gold unit's score-tempo review steps back to **Without the beat** (R1, a notes miss) or the slower
 beat, a Silver unit's check to the usual smaller drills. A lapse is that day's write for the unit, so it does not
 refresh again that day.
@@ -3285,7 +3285,7 @@ click still play. It is judged as the mastery step is (its criteria, the placeme
 - **A pass** writes `state.memory[unitId] = { at, dayKey }` (additive; no `COACH_VERSION` change) and nothing else that
   pays: no achievement, count, evidence or resume slot. When the unit's freshness is due it is that unit's proof: one
   refresh per household day (`retention[unitId].lastDay`) and only while the reviews played today in this piece are under
-  `REVIEWS_PER_SITTING` (the coach event has no count of other pieces). The card says **From memory!** with no coin.
+  `REVIEWS_PER_SITTING` (the coach event has no count of other pieces). The card says **From memory!** with no medallion.
 - **A miss** writes nothing: no evidence, no step-back (R1), no R3 count, no lapse. The result card says **Not from memory
   yet** and offers only **Back** (any key takes it), which returns to the coach's own step. Choosing the step (a
   `selection`) writes nothing either, so it is never resumed.
@@ -3465,11 +3465,11 @@ during an active run so the judge and falling highway cannot jump timelines.
 | `learnRange.js` | pure auto-range heuristic for the Learn landing (frontier → section → density → fallback) |
 | `passageRail.js` | pure rules for the passage path and board: letters, tokens (folded joins, the one socket), the target and next, the caption, the level ladder (`levelLadder`), `pathLayout`, board cards, the gem offer |
 | `PassagePath.jsx` / `PassageBoard.jsx` / `PassagePath.scss` | the path under the score and the drill, and the board that slides over it |
-| `PassageCoin.jsx` / `PassageCoin.scss` | a passage's mark: tomato, flower, bronze/silver/gold coin; `LetterCoin` (the path's lettered coins and discs); the turn animation |
+| `PassageMedallion.jsx` / `PassageMedallion.scss` | a passage's mark: tomato, flower, bronze/silver/gold medallion; `LetterMedallion` (the path's lettered medallions and discs); the turn animation |
 | `passageChime.js` | the chime for a passage or a whole piece turning Silver or Gold, played by the drill's ceremony |
 | `usePieceGemOffer.js` | asks the Gem Board whether a piece gem is on offer |
 | `server/application/PianoPieceLog.mjs` | dated whole-piece Bronze, Silver and Gold, and the Polish marks and diamond (and old, retired Polish gems), read by the `piano-whole-piece`, `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones |
-| `server/application/PianoCoinLog.mjs` | every coin with its date, read by the `coins-*` contests |
+| `server/application/PianoMedallionLog.mjs` | every medallion with its date, read by the `medallions-*` contests |
 | `server/application/PianoPolishReward.mjs` | judges a reported Polish run for the tempo marks and the diamond and notes them in the piece log |
 | `usePracticeRecord.js` / `practiceKey.js` | per-user practice-history hook + score-key/hands-bucket helpers |
 | `assessmentProjections.js` | Sheet-only Polish tally and worst-range display projections |

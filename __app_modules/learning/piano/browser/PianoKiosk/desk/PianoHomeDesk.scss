@@ -55,7 +55,7 @@
 
   // Both cards, the panel's width by 150: a full-height 2:3 poster on the left
   // (88x132 inside 2px of border and 16px of padding), the right column beside
-  // it (176px wide at four children). A piece whose coins are biggest on two or
+  // it (176px wide at four children). A piece whose medallions are biggest on two or
   // three rows (eight passages or more) takes 170px; when any shown piece needs two rows, every card
   // grows together so the row stays even, and the posters grow with it (2:3).
   &[data-tall] &__card { height: 170px; }
@@ -159,11 +159,11 @@
     b { font-size: 24px; font-weight: 800; line-height: 28px; font-variant-numeric: tabular-nums; }
   }
 
-  // Pinned to the bottom of the right column: a piece's count over its coins, or a course's bar and percent.
+  // Pinned to the bottom of the right column: a piece's count over its medallions, or a course's bar and percent.
   &__progress { flex: none; margin-top: auto; padding-top: 2px; display: flex; min-width: 0; }
-  // A piece's progress (coinLayout in deskModel.js): a short piece's one row of
-  // coins with the count stacked at its right (Silver over Gold, 40px or more),
-  // or the count over one, two or three rows of coins across the whole column.
+  // A piece's progress (medallionLayout in deskModel.js): a short piece's one row of
+  // medallions with the count stacked at its right (Silver over Gold, 40px or more),
+  // or the count over one, two or three rows of medallions across the whole column.
   &__progress[data-kind='piece'] { flex-direction: row; align-items: center; gap: 8px; }
   &__progress[data-count='above'] { flex-direction: column-reverse; align-items: stretch; gap: 2px; }
   &__progress[data-kind='course'] { align-items: center; gap: 8px; height: 18px; }
@@ -181,9 +181,9 @@
   &__pct { flex: none; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
   &__map {
-    // One coin per passage: a tomato, a flower, a silver coin or a gold coin.
-    // The gap matches GAP in deskModel.js, which sizes the coins to fill the column.
-    // Coins shrink with a crowded card rather than spill past its edge.
+    // One medallion per passage: a tomato, a flower, a silver medallion or a gold medallion.
+    // The gap matches GAP in deskModel.js, which sizes the medallions to fill the column.
+    // Medallions shrink with a crowded card rather than spill past its edge.
     display: grid;
     flex: 1 1 auto;
     min-width: 0;
@@ -192,12 +192,12 @@
     justify-content: start;
     i { display: grid; aspect-ratio: 1; border-radius: 50%; }
     i svg { display: block; }
-    // The ring round the next passage is drawn INSIDE its cell, the coin a little smaller within it: a
+    // The ring round the next passage is drawn INSIDE its cell, the medallion a little smaller within it: a
     // ring drawn outward was cut by the card's edge on the bottom row (2026-11-23).
     i[data-current] { box-sizing: border-box; padding: 3px; box-shadow: inset 0 0 0 2px var(--piano-accent); }
     // A tomato nobody has started sits back; started ones and the one up next stay bright.
     i[data-faded] { opacity: 0.3; }
-    // The piece's Polish diamond ends the row, a coin's size, centred beside both rows.
+    // The piece's Polish diamond ends the row, a medallion's size, centred beside both rows.
     i[data-stone] { align-self: center; border-radius: 0; }
   }
 

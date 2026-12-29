@@ -263,7 +263,7 @@ describe('WeekCloseService.close', () => {
   });
 
   it('a fractional rate into a whole-coin currency floors; too little for one converts nothing', async () => {
-    const { service, economy, ledger, log } = setup({ convert: [{ from: 'silver', to: 'pearls', rate: 0.1 }] });
+    const { service, economy, ledger, log } = setup({ convert: [{ from: 'silver', to: 'gems', rate: 0.1 }] });
     await fund(economy, 'learner-a', 25);
     await fund(economy, 'learner-b', 7);
     await service.close({ weekId: WEEK });

@@ -100,7 +100,7 @@ describe('the projection\'s household day', () => {
 
 describe('the piece\'s freshness log', () => {
   const check = plan.tasks.find((task) => task.assist === 'none');
-  it('logs the whole freshness map once when the piece opens, and nothing for a piece with no coin', async () => {
+  it('logs the whole freshness map once when the piece opens, and nothing for a piece with no medallion', async () => {
     const certified = [1, 2].reduce((state, n) => applyCoachEvent(state, { id: `c${n}`, type: 'outcome', task: check, result: good }, { plan, now: '2026-10-26T18:00:00Z', dayKey: '2026-10-26' }), undefined);
     h.states.set('learner4', certified);
     const { result, rerender } = renderHook(() => useLearnCoach({ plan }));

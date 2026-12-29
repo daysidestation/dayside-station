@@ -15,8 +15,9 @@ export default {
       entry: {file: '@shell/Apps/AdminApp.jsx', exported: 'default'},
     },
     {
-      id: 'screen', label: 'Screen', kind: 'station', feature: null,
+      id: 'screen', label: 'Screen', kind: 'station', stationOrder: 0, feature: null,
       description: 'Open a screen in this browser',
+      icon: {file: '@tabler/icons-react', exported: 'IconDeviceDesktop'},
       home: '/screen', configuration: 'screenId',
       routes: [
         {path: '/screen/:screenId/*'}, {path: '/screens/:screenId/*'},

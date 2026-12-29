@@ -1,4 +1,5 @@
 import { isRestartFailure } from '../../../../../frontend/src/lib/backendAvailability.mjs';
+import { personalRewards } from '../../../../../frontend/src/lib/economy/rewardModel.js';
 import { schoolApi } from '../schoolApi.js';
 import { schoolLog } from '../schoolLog.js';
 import { earningsByLearner, ringProgressByLearner } from '../status/agendaStatusModel.js';
@@ -22,6 +23,7 @@ function bounded(read, resource) {
 }
 
 function personalGems(board, learnerId) {
+  if (board?.rewards) return [];
   return (board?.categories ?? []).map(category => ({ ...category, cell: board.cells?.[category.id]?.[learnerId] }))
     .filter(row => row.cell && row.cell.state !== 'disabled')
     .sort((a, b) => {
@@ -108,6 +110,7 @@ export function createRewardsCache(api = schoolApi, { readGates = () => api.stat
           silver: number(priced[id]?.silver) ?? (sameWeek ? old?.silver : null) ?? null,
           gold: number(good(coins[index])?.gold) ?? old?.gold ?? null,
           rings: gatesReady ? number(rings[id]?.current) : sameWeek ? old?.rings ?? null : null,
+          rewards: gemReady ? personalRewards(board.rewards, id) : sameWeek ? old?.rewards ?? null : null,
           gems: gemReady ? personalGems(board, id) : sameWeek ? old?.gems ?? [] : [],
           groups: gemReady ? (Array.isArray(board.groups) ? board.groups : []) : sameWeek ? old?.groups ?? [] : [],
           fields, stale, error: stale ? { kind: 'partial-read' } : null,

@@ -1,0 +1,85 @@
+.reward-collection {
+  --line: var(--ds-border, #394358);
+  --muted: var(--ds-text-mid, #b6c5d8);
+  --card: var(--ds-surface, #222937);
+  --aqua: var(--ds-accent, #79dace);
+  container-type: inline-size;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  h3 { font-size: 1.08em; letter-spacing: .01em; margin: 1em 0 .55em; }
+  small { display: block; color: var(--muted); font-size: .84em; }
+  svg { flex: none; }
+  &__totals, &__metals, &__races, &__goals { display: grid; gap: .55em; }
+  &__totals {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    > div {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: .2em .45em;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: .85em;
+      padding: .8em;
+      background: linear-gradient(140deg, color-mix(in srgb, var(--tone, #aecce6) 14%, var(--card)), var(--card));
+    }
+    [data-type='gold'], [data-type='trophies'] { --tone: #f7bd57; }
+    [data-type='gems'] { --tone: #488bff; }
+    [data-type='pearls'] { --tone: #e9baff; }
+    [data-type='medallions'] { --tone: #f9875a; }
+    strong { font-size: 1.6em; }
+    b, small { grid-column: 1 / -1; }
+  }
+  &__legacy { margin-top: .65em; }
+  &__races { grid-template-columns: repeat(auto-fit,minmax(min(100%,14em),1fr)); align-items: start; }
+  &__contest {
+    border: 1px solid var(--line);
+    border-radius: .75em;
+    background: var(--card);
+    &[data-mine=true] { border-color: var(--aqua); }
+    &[data-cursor=true], &:focus-within { outline: .13em solid currentColor; outline-offset: .1em; }
+    > button, > div {
+      display: flex; gap: .6em; align-items: center;
+      color: inherit; font: inherit; width: 100%; padding: .75em; background: transparent;
+      text-align: start; box-sizing: border-box; border: none;
+      span:first-of-type { flex: 1; }
+    }
+    > button { cursor: pointer; }
+    ol { list-style: none; padding: 0 .8em; margin: 0; }
+    li { display: flex; justify-content: space-between; gap: .5em; padding: .45em 0; border-top: 1px solid var(--line); }
+  }
+  &__columns { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1.4em; }
+  &__goals {
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,13em),1fr));
+    > div { display: flex; gap: .65em; padding: .55em 0; align-items: center; border-top: 1px solid var(--line); }
+    > div > div { flex: 1; min-width: 0; }
+    [data-state]:not([data-state=earned]) svg { opacity: .42; }
+    progress { display: block; width: 100%; height: .4em; margin-top: .38em; accent-color: var(--aqua); }
+  }
+  &__metals {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    > div { padding: .6em .25em; background: var(--card); border-radius: .6em; text-align: center; }
+    svg { vertical-align: middle; margin-right: .25em; }
+    small { text-transform: capitalize; margin-top: .2em; }
+  }
+  &__trophy { display: flex; align-items: center; gap: .65em; margin-bottom: .6em; }
+  &__rings { color: var(--muted); font-size: .9em; }
+  @container (max-width: 50em) {
+    &__totals { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    &__totals > div { padding: .55em; }
+  }
+  @container (max-width: 36em) {
+    &__columns { display: block; }
+    &__totals > div { display: flex; flex-direction: column; text-align: center; }
+    &__totals strong { font-size: 1.25em; max-width: 100%; }
+  }
+}
+
+@media (max-height: 650px) and (min-width: 900px) {
+  .reward-collection {
+    h3 { margin: .5em 0 .3em; }
+    &__totals > div { padding: .55em; }
+    &__goals > div { padding: .35em 0; }
+  }
+}

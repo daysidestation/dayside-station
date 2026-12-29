@@ -38,7 +38,7 @@ const stubs = [
  [/PianoKiosk\/usePianoPlayback\.js$/, `export const usePianoPlayback=()=>({setPlaying:()=>{}});`],
  [/PianoKiosk\/useReloadGuard\.js$/, `export default ()=>{};`],
  [/SheetMusic\/useMetronomeClick\.js$/, `export const useMetronomeClick=()=>{}; export default useMetronomeClick;`],
- [/lib\/api\.mjs$/, `export const DaysideAPI=(url,body={},method='GET')=>window.__request({url,body,method});export const DaysideAPIText=async()=>window.__xml;export const DaysideMediaPath=p=>p;export const DaysideImagePath=p=>p;export const ContentDisplayUrl=p=>p;export const DaysideHostPath=()=>'';export const DaysideStatusCheck=async()=>({});export const DaysideWebsocketSubscribe=()=>{};export const DaysideWebsocketUnsubscribe=()=>{};export const normalizeImageUrl=u=>u;`],
+ [/lib\/api\.mjs$/, `export const daysideApiResponse=(url,init)=>fetch(url,init);export const DaysideAPI=(url,body={},method='GET')=>window.__request({url,body,method});export const DaysideAPIText=async()=>window.__xml;export const DaysideMediaPath=p=>p;export const DaysideImagePath=p=>p;export const ContentDisplayUrl=p=>p;export const DaysideHostPath=()=>'';export const DaysideStatusCheck=async()=>({});export const DaysideWebsocketSubscribe=()=>{};export const DaysideWebsocketUnsubscribe=()=>{};export const normalizeImageUrl=u=>u;`],
 ];
 let browser, js, css;
 beforeAll(async () => {
@@ -190,7 +190,7 @@ describe('the extras drawn on the engraving stay whole',()=>{
    if(await page.locator('.piano-exercise-run[data-listening]').count()){await page.getByRole('button',{name:'Stop',exact:true}).click();await page.locator('.piano-exercise-run:not([data-listening])').waitFor();await page.waitForTimeout(800);}
    // The drill screen's path: the open unit is selected (ringed) and, on the first passage, also the larger next token.
    expect(await pathOverlaps(page)).toEqual([]);
-   // Two rails (2026-11-24): the coach rail rings the open unit's own coin and names the level once (the ladder's word);
+   // Two rails (2026-11-24): the coach rail rings the open unit's own medallion and names the level once (the ladder's word);
    // the steps have no head of their own, and show only their lap's steps.
    expect(await page.locator('.drill-progress__head').count()).toBe(0);
    expect(await page.locator('.piano-passage-path--rail .piano-passage-path__token[aria-pressed="true"]').textContent()).toBe(tile ? 'F' : 'A');

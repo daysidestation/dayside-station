@@ -91,13 +91,13 @@ function setup({ rules = RULES, rings = {}, mode = 'live', results, ringEvidence
 const lineOf = (week, ruleId) => week.lines.find((l) => l.ruleId === ruleId);
 
 describe('gems and pearls pay once', () => {
-  it('two tied learners get half a gem each, in either order of settling, from one record; settling again pays nothing', async () => {
+  it('two tied learners share one recorded gem, in either order of settling, from one record; settling again pays nothing', async () => {
     for (const order of [['kid-a', 'kid-b'], ['kid-b', 'kid-a']]) {
       const t = setup({ rings: { 'kid-a': 300, 'kid-b': 300, 'kid-c': 10 } });
       for (const id of order) await t.settle(id);
       expect(await t.record()).toEqual(['kid-a', 'kid-b']);
-      expect(await t.held('kid-a')).toEqual({ silver: 2, gems: 0.5, pearls: 1 });
-      expect(await t.held('kid-b')).toEqual({ silver: 2, gems: 0.5, pearls: 1 });
+      expect(await t.held('kid-a')).toEqual({ silver: 2, gems: 0, pearls: 1 });
+      expect(await t.held('kid-b')).toEqual({ silver: 2, gems: 0, pearls: 1 });
       const before = t.ledger('kid-a').length;
       expect((await t.settle('kid-a')).minted).toEqual([]);
       await t.payout.settleAll({ week: WEEK });
@@ -190,20 +190,19 @@ describe('gems and pearls pay once', () => {
     expect(await now()).toEqual([kind === 'status' ? ['none', 0] : ['earned', 1], ['earned', 1], none]);
   });
 
-  it('a pearl is paid under its own ref, a shared gem says who it is shared with', async () => {
+  it('a pearl is paid under its own ref, a shared gem has no private payout', async () => {
     const t = setup({ rings: { 'kid-a': 300, 'kid-b': 300 } });
     await t.settle('kid-a');
     expect(t.ledger('kid-a').find((e) => e.currency === 'pearls')).toMatchObject({ ref: `earn:kid-a:pearl-green:${WEEK}:on-time:pearls`, delta: 1, kind: 'earn' });
-    expect(t.ledger('kid-a').find((e) => e.currency === 'gems')).toMatchObject({
-      ref: `earn:kid-a:gem-rings:${WEEK}:on-time:gems`, delta: 0.5, kind: 'prize', meta: { kind: 'ring-contest', share: { of: 2, with: ['kid-b'] } },
-    });
+    expect(t.ledger('kid-a').find((e) => e.currency === 'gems')).toBeUndefined();
   });
 
-  it('a third of a gem already paid is not short: nothing to mint, live or dry', async () => {
+  it('a three-way tie has one record: nothing to mint, live or dry', async () => {
     const t = setup({ rings: { 'kid-a': 300, 'kid-b': 300, 'kid-c': 300 } });
     await t.payout.settleAll({ week: WEEK });
-    expect((await t.held('kid-a')).gems).toBe(0.333333);
-    expect(await t.settle('kid-a', { dryRun: true })).toMatchObject({ wouldMint: [], skipped: 3 });
+    expect(await t.record()).toEqual(['kid-a', 'kid-b', 'kid-c']);
+    expect((await t.held('kid-a')).gems).toBe(0);
+    expect(await t.settle('kid-a', { dryRun: true })).toMatchObject({ wouldMint: [], skipped: 2 });
     expect((await t.settle('kid-a')).minted).toEqual([]);
   });
 

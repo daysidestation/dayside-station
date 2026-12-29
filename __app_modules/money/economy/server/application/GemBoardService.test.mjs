@@ -76,6 +76,9 @@ describe('GemBoardService', () => {
     expect(board.cells.exercise.b).toMatchObject({ state: 'pending', progress: { have: 1, need: 2 } });
     expect(board.cells['ring-contests'].a.state).toBe('leading');
     // Lifetime from the ledger only for a household user; the wallet's gems are the total.
+    expect(board.rewards.gems).toMatchObject([{ id: 'contest', state: 'leading', holders: ['a'] }]);
+    expect(board.rewards.personal.a).toMatchObject({ gold: 0, gems: [], goals: [{ id: 'moved', state: 'earned' }] });
+    expect(board.rewards.personal.b.gold).toBeNull();
     expect(board.cells.exercise.a.lifetime).toBe(1);
     expect(board.totals).toEqual({ a: { week: 2, earned: 1, lifetime: 4 }, b: { week: 0, earned: 0, lifetime: 0 } });
   });

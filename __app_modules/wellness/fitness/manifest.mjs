@@ -2,7 +2,9 @@ export default {
   owner: 'fitness',
   experiences: [
     {
-      id: 'fitness', label: 'Fitness', feature: 'fitness', kind: 'station',
+      id: 'fitness', label: 'Fitness', feature: 'fitness', kind: 'station', stationOrder: 1,
+      icon: {file: '@tabler/icons-react', exported: 'IconBarbell'},
+      description: 'Start a workout.',
       home: '/fitness', routes: [{ path: '/fitness/*' }],
       entry: { file: './browser/kiosk.mjs', exported: 'default' },
       provides: ['workout', 'playback', 'data'],

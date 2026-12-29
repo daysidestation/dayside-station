@@ -69,14 +69,14 @@ describe('fractional gold', () => {
     expect(t({ currency: 'gold', delta: 5.6 }).delta).toBe(5.6);
     expect(t({ currency: 'gold', delta: 56 * 0.1 }).delta).toBe(5.6); // 5.6000000000000005 snapped
   });
-  it('gems may be shared: a half and a third are stored on the 6-place grid', () => {
-    expect(t({ currency: 'gems', delta: 0.5 }).delta).toBe(0.5);
-    expect(t({ currency: 'gems', delta: 1 / 3 }).delta).toBe(0.333333);
-    expect(foldBalances([{ currency: 'gems', delta: 0.5 }, { currency: 'gems', delta: 0.333333 }]).gems).toBe(0.833333);
+  it('pearls may be fractional: a half and a third are stored on the 6-place grid', () => {
+    expect(t({ currency: 'pearls', delta: 0.5 }).delta).toBe(0.5);
+    expect(t({ currency: 'pearls', delta: 1 / 3 }).delta).toBe(0.333333);
+    expect(foldBalances([{ currency: 'pearls', delta: 0.5 }, { currency: 'pearls', delta: 0.333333 }]).pearls).toBe(0.833333);
   });
-  it('silver and pearls stay whole', () => {
+  it('silver and gems stay whole', () => {
     expect(() => t({ currency: 'silver', delta: -5.6 })).toThrow(ValidationError);
-    expect(() => t({ currency: 'pearls', delta: 0.5 })).toThrow(ValidationError);
+    expect(() => t({ currency: 'gems', delta: 0.5 })).toThrow(ValidationError);
   });
   it('a gold figure that rounds to zero on the grid is refused', () => {
     expect(() => t({ currency: 'gold', delta: 1e-9 })).toThrow(ValidationError);
