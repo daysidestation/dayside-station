@@ -1,7 +1,8 @@
-import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, ConfirmModal, EmptyState, FieldRow, Select, useKeyedSubmission } from '@/lib/ui';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
+import { useRouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx';
 import { instructLocation, teacherLink } from './teacherLocation.js';
 import { CueEditor, Order } from './CueEditor.jsx';
 import { Status } from './Progress.jsx';
@@ -17,6 +18,18 @@ const optional = (row, key, value) => {
   else delete next[key];
   return next;
 };
+// One spelling of a definition for comparison: sorted keys, no empty slots,
+// and no stored revision stamps. Publishing strips a cue's Favorite mark.
+function canonical(value, published = false, top = true) {
+  if (Array.isArray(value)) return value.map(item => canonical(item, published, false));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort()
+    .filter(key => value[key] != null && !(published && key === 'favorite') && !(key === 'revision' && (top || 'activities' in value)))
+    .map(key => [key, canonical(value[key], published, key === 'plans' ? true : false)]));
+}
+const same = (a, b, published) => Boolean(a && b)
+  && JSON.stringify(canonical(a, published)) === JSON.stringify(canonical(b, published));
+
 const materialIndex = (materials, ref) => materials.findIndex(item =>
   item.id === ref?.id && item.owner === ref.owner && item.revision === ref.revision);
 
@@ -78,58 +91,127 @@ function Editor({ api, id, row, kind, materials, programs, deny }) {
   const [version, setVersion] = useState(row?.retired ? row.versions.length : 0);
   const [preview, setPreview] = useState(null);
   const [feedback, setFeedback] = useState({});
+  // The copy on the server differs from anything this editor sent.
+  const [conflict, setConflict] = useState(null);
+  const [released, release] = useState(false);
+  const [opened] = useState(draft);
+  const sent = useRef(null);
   const { run, pending } = useKeyedSubmission();
   const active = useRef(null);
   useLayoutEffect(() => () => active.current?.abort(), []);
   const busy = pending.size > 0;
+  const dirty = !retired && !same(draft, saved ?? opened);
+  const { leaving, stay } = useRouteLeaveGuard(dirty && !released);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = event => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const favorites = [...programs.filter(item => item.id !== id).map(item => item.draft), saved]
     .filter(Boolean).flatMap(plans).flatMap(plan =>
     plan.activities.flatMap(item => (item.cues ?? []).filter(cue => cue.favorite)));
   const source = version ? versions[version - 1] : draft;
-  const change = next => { setDraft(next); setFeedback({}); setPreview(null); };
+  const change = next => { setDraft(next); setFeedback({}); setPreview(null); release(false); };
 
-  const submit = operation => run('library', async () => {
-    setFeedback({});
+  const follow = row => { setRevision(row.revision); setVersions(row.versions); setAdopted(row.adoptedRevision); };
+  const published = count => 'Published revision ' + count + '. Existing work stays on its pinned revision.';
+
+  // `at` is what this attempt believes the server holds.
+  async function attempt(operation, at, signal, retried = false) {
     const ref = { id, revision: version };
-    const input = operation === 'preview' ? { ...(version ? { ref } : { draft }), mode }
-      : { expectedRevision: revision, ...(operation === 'adopt' ? { ref } : operation === 'retire' ? { id } : { draft }) };
+    const input = operation === 'preview' ? { ...(version ? { ref } : { draft: at.draft }), mode }
+      : { expectedRevision: at.revision, ...(operation === 'adopt' ? { ref } : operation === 'retire' ? { id } : { draft: at.draft }) };
+    if (operation === 'draft' || operation === 'publish') sent.current = at.draft;
+    const result = await api.libraryAction(operation, input, signal);
+    if (signal.aborted) return;
+    if (result === null) return deny();
+    if (result.error) {
+      if (result.status === 409 && operation !== 'preview' && !retried) return reconcile(operation, at, signal, result.error);
+      return setFeedback({ error: result.error });
+    }
+    if (operation === 'preview') {
+      if (!Array.isArray(result.plans)) throw new Error('Preview unavailable');
+      setPreview(result.plans);
+      return;
+    }
+    if (result.id !== id || result.revision !== at.revision + 1) throw new Error('Unexpected receipt');
+    if (operation === 'publish') {
+      const next = result.programRef;
+      if (next?.id !== id || next.revision !== at.versions.length + 1) throw new Error('Unexpected publication');
+      setVersions([...at.versions, at.draft]);
+      setVersion(next.revision);
+      setFeedback({ message: published(next.revision) });
+    } else if (operation === 'adopt') {
+      setAdopted(version);
+      setFeedback({ message: 'Revision ' + version + ' adopted for new work.' });
+    } else if (operation === 'retire') {
+      setDraft(saved);
+      setPreview(null);
+      setRetired(true);
+      setFeedback({ message: 'Retired. Previous revisions are preserved.' });
+    } else setFeedback({ message: 'Draft saved.' });
+    if (operation === 'draft' || operation === 'publish') setSaved(at.draft);
+    setRevision(result.revision);
+    if (!at.revision) navigate(instructLocation(location, { libraryNew: null }), { state: location.state, replace: true });
+  }
+
+  // The server refused our revision. Read what it holds. When that is this
+  // editor's own work (a lost reply) or its unchanged starting point, follow
+  // the revision and carry on. Otherwise the user decides.
+  async function reconcile(operation, at, signal, message) {
+    const current = await api.library(signal);
+    if (signal.aborted) return;
+    if (current === null) return deny();
+    const row = current?.programs?.find(item => item.id === id);
+    if (!row || row.revision === at.revision) return setFeedback({ error: message });
+    if (row.retired) {
+      return setFeedback({ error: 'This was retired somewhere else, so it can no longer be saved. Your edits are still on screen.' });
+    }
+    if (![sent.current, saved, at.draft].some(mine => same(row.draft, mine))) return setConflict({ row });
+    follow(row);
+    if (same(row.draft, at.draft)) {
+      setSaved(at.draft);
+      if (operation === 'draft') return setFeedback({ message: 'Draft saved.' });
+      if (operation === 'publish' && row.versions.length > at.versions.length && same(row.versions.at(-1), at.draft, true)) {
+        setVersion(row.versions.length);
+        return setFeedback({ message: published(row.versions.length) });
+      }
+    }
+    return attempt(operation, { ...at, revision: row.revision, versions: row.versions }, signal, true);
+  }
+
+  const submit = (operation, at = { revision, versions, draft }) => run('library', async () => {
+    setFeedback({});
     const controller = new AbortController();
     active.current = controller;
     try {
-      const result = await api.libraryAction(operation, input, controller.signal);
-      if (controller.signal.aborted) return;
-      if (result === null) return deny();
-      if (result.error) return setFeedback({ error: result.error });
-      if (operation === 'preview') {
-        if (!Array.isArray(result.plans)) throw new Error('Preview unavailable');
-        setPreview(result.plans);
-        return;
-      }
-      if (result.id !== id || result.revision !== revision + 1) throw new Error('Unexpected receipt');
-      if (operation === 'publish') {
-        const next = result.programRef;
-        if (next?.id !== id || next.revision !== versions.length + 1) throw new Error('Unexpected publication');
-        setVersions([...versions, draft]);
-        setVersion(next.revision);
-        setFeedback({ message: 'Published revision ' + next.revision + '. Existing work stays on its pinned revision.' });
-      } else if (operation === 'adopt') {
-        setAdopted(version);
-        setFeedback({ message: 'Revision ' + version + ' adopted for new work.' });
-      } else if (operation === 'retire') {
-        setDraft(saved);
-        setPreview(null);
-        setRetired(true);
-        setFeedback({ message: 'Retired. Previous revisions are preserved.' });
-      } else setFeedback({ message: 'Draft saved.' });
-      if (operation === 'draft' || operation === 'publish') setSaved(draft);
-      setRevision(result.revision);
-      if (!revision) navigate(instructLocation(location, { libraryNew: null }), { state: location.state, replace: true });
+      await attempt(operation, at, controller.signal);
     } catch {
-      if (!controller.signal.aborted) setFeedback({ error: 'Library unavailable. Your edits are still here. Check the Library before retrying.' });
+      if (!controller.signal.aborted) setFeedback({ error: 'The Library did not answer, so this may not have gone through. Your edits are still here. Try again.' });
     } finally {
       setRetiring(false);
     }
   });
+
+  function keepMine() {
+    const { row } = conflict;
+    follow(row);
+    setConflict(null);
+    return submit('draft', { revision: row.revision, versions: row.versions, draft });
+  }
+  function loadNewer() {
+    const { row } = conflict;
+    follow(row);
+    setRetired(row.retired);
+    setDraft(row.draft);
+    setSaved(row.draft);
+    setPreview(null);
+    setVersion(0);
+    sent.current = null;
+    setConflict(null);
+    setFeedback({ message: 'Loaded the newer version.' });
+  }
 
   return <div className="instruct-library">
     <fieldset disabled={busy}>
@@ -167,6 +249,16 @@ function Editor({ api, id, row, kind, materials, programs, deny }) {
     </fieldset>
     <p role="status">{busy ? 'Working…' : feedback.message}</p>
     {feedback.error && <p role="alert">{feedback.error}</p>}
+    {conflict && <div role="alert">
+      <p>This {draft.plans ? 'program' : 'lesson'} was changed somewhere else after you opened it. Your edits are still here and are not saved yet.</p>
+      <nav aria-label="Choose a version">
+        <Button density="compact" disabled={busy} onClick={keepMine}>Keep my edits</Button>
+        <Button density="compact" variant="secondary" disabled={busy} onClick={loadNewer}>Load the newer version</Button>
+      </nav>
+    </div>}
+    <ConfirmModal opened={Boolean(leaving) && dirty && !released} title="Leave without saving?"
+      message="Your edits to this lesson are not saved. Leaving now discards them."
+      confirmLabel="Leave and discard" cancelLabel="Keep editing" onConfirm={() => release(true)} onClose={stay} />
     <ConfirmModal opened={retiring} title="Retire this item?" message="This stops new use and preserves published revisions. Unsaved edits will be lost."
       confirmLabel="Retire" onConfirm={() => submit('retire')} onClose={() => setRetiring(false)} loading={busy} />
   </div>;
@@ -322,17 +414,45 @@ function Selection({ native, item, materials, update }) {
   </>;
 }
 
-// Compare stable slot identities, including when the lesson order changes.
-// Only summarize differences. Cue contents come from the mode-specific preview.
-function Changes({ prior, next }) {
-  const index = value => new Map(plans(value).flatMap(plan => plan.activities.map((activity, order) =>
-    [plan.id + '/' + activity.slotId, JSON.stringify([order, activity])])));
+// Compare stable slot identities. A lesson or activity that only changed
+// place counts as moved: one count for each item the author dragged, found as
+// the fewest items that must move to turn the old order into the new one.
+// Publishing strips a cue's Favorite mark, so that never counts as a change.
+function displaced(before, after) {
+  const kept = after.filter(key => before.includes(key));
+  const rank = new Map(before.filter(key => kept.includes(key)).map((key, order) => [key, order]));
+  const runs = [];
+  for (const key of kept) {
+    const order = rank.get(key);
+    const at = runs.findIndex(last => last > order);
+    if (at < 0) runs.push(order);
+    else runs[at] = order;
+  }
+  return kept.length - runs.length;
+}
+
+export function summarizeChanges(prior, next) {
+  const index = value => new Map(plans(value).flatMap(plan => plan.activities.map(activity =>
+    [plan.id + '/' + activity.slotId, JSON.stringify(canonical(activity, true))])));
   const before = index(prior);
   const after = index(next);
-  const added = [...after.keys()].filter(key => !before.has(key)).length;
-  const removed = [...before.keys()].filter(key => !after.has(key)).length;
-  const edited = [...after.keys()].filter(key => before.has(key) && before.get(key) !== after.get(key)).length;
-  return <p>Compared with the adopted activities · {added} added · {edited} changed · {removed} removed</p>;
+  const lessons = value => plans(value).map(plan => plan.id);
+  const slots = plan => plan.activities.map(activity => activity.slotId);
+  const moved = displaced(lessons(prior), lessons(next)) + plans(next).reduce((sum, plan) => {
+    const earlier = plans(prior).find(item => item.id === plan.id);
+    return sum + (earlier ? displaced(slots(earlier), slots(plan)) : 0);
+  }, 0);
+  return {
+    added: [...after.keys()].filter(key => !before.has(key)).length,
+    changed: [...after.keys()].filter(key => before.has(key) && before.get(key) !== after.get(key)).length,
+    moved,
+    removed: [...before.keys()].filter(key => !after.has(key)).length,
+  };
+}
+
+function Changes({ prior, next }) {
+  const { added, changed, moved, removed } = summarizeChanges(prior, next);
+  return <p>Compared with the adopted activities · {added} added · {changed} changed · {moved} moved · {removed} removed</p>;
 }
 
 function Preview({ providers, value, lessons, materials, adopted }) {

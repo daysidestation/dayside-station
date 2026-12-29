@@ -23,7 +23,8 @@ async function submit(path, input, signal) {
   if ([401, 403].includes(response.status)) return null;
   if ([400, 409, 422].includes(response.status)) {
     const { error } = await response.json();
-    return { error: typeof error === 'string' ? error : 'Check your changes.' };
+    // The status tells a stale revision (409) from input the server refused.
+    return { error: typeof error === 'string' ? error : 'Check your changes.', status: response.status };
   }
   if (!response.ok) throw new Error('Instruct unavailable');
   return response.json();

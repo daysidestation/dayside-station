@@ -152,13 +152,14 @@ function describe(config, materials) {
     ?? config.instructions ?? 'Material unavailable';
 }
 
-function Grid({ preview: { plans, occurrences }, materials, edit }) {
+export function Grid({ preview: { plans, occurrences }, materials, edit }) {
   const byPlan = new Map(plans.map(plan => [plan.id, plan]));
   const rows = new Map();
   for (const item of occurrences) {
-    for (const activity of byPlan.get(item.planId)?.activities ?? []) {
-      if (!rows.has(activity.slotId)) rows.set(activity.slotId, activity.section || 'Activity ' + (rows.size + 1));
-    }
+    // An unnamed activity takes its number from its place in its own lesson, as in the Library.
+    (byPlan.get(item.planId)?.activities ?? []).forEach((activity, index) => {
+      if (!rows.has(activity.slotId)) rows.set(activity.slotId, activity.section || 'Activity ' + (index + 1));
+    });
   }
   return <div className="instruct-grid" tabIndex={0} role="region" aria-label="Schedule choices">
     <table>

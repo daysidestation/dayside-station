@@ -1,6 +1,7 @@
 import { afterEach, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { RouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx';
 import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { registeredRoutes } from '@/composition/generated/Routes.jsx';
@@ -42,16 +43,19 @@ function mount(apps, read, initial = '/instruct' + suffix, school, controls) {
     throw new Error('Unexpected request');
   });
   vi.stubGlobal('fetch', fetch);
+  // As in main.jsx: the leave guard sits between the router and the routes.
   render(<MemoryRouter initialEntries={[initial]}>
-    <MantineProvider>
-      <PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'home' } }}>
-        <Routes>
-          {registeredRoutes({ InstructApp: InstalledInstruct, StationEntry: Destination })}
+    <RouteLeaveGuard>
+      <MantineProvider>
+        <PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'home' } }}>
+          <Routes>
+            {registeredRoutes({ InstructApp: InstalledInstruct, StationEntry: Destination })}
 
-        </Routes>
-        {controls}
-      </PublicAuthContext.Provider>
-    </MantineProvider>
+          </Routes>
+          {controls}
+        </PublicAuthContext.Provider>
+      </MantineProvider>
+    </RouteLeaveGuard>
   </MemoryRouter>);
 }
 
