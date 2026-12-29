@@ -15,7 +15,7 @@ const route = {path: str, 'redirectTo?': str, 'activityId?': str, 'feature?': nu
 const experience = {
   id: str, label: str, feature: nullable(str), 'description?': str, 'icon?': entry, 'order?': num,
   'home?': str, 'routes?': [route], 'kind?': str, 'entry?': entry, 'provides?': strings,
-  'configuration?': str, 'launch?': launch, 'widget?': {...presentation, key: str, inputs: strings},
+  'configuration?': str, 'launch?': launch, 'widget?': {...presentation, key: str, inputs: strings, 'dataSources?': strings},
 };
 const feature = {
   id: str, title: str, group: str, description: str, order: num, 'api?': strings,

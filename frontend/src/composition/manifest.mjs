@@ -80,14 +80,14 @@ export default {
       id: 'weather', order: 2, label: 'Weather', feature: null,
       widget: {
         key: 'weather', entry: {file: '@shell/modules/Weather/Weather.jsx', exported: 'default'},
-        requires: [], optional: [], inputs: [],
+        dataSources: ['weather'], requires: [], optional: [], inputs: [],
       },
     },
     {
       id: 'weather-forecast', order: 3, label: 'Weather Forecast', feature: null,
       widget: {
         key: 'weather-forecast', entry: {file: '@shell/modules/Weather/WeatherForecast.jsx', exported: 'default'},
-        requires: [], optional: [], inputs: [],
+        dataSources: ['weather'], requires: [], optional: [], inputs: [],
       },
     },
     {

@@ -12,6 +12,15 @@ export function useFeatureOff(matches) {
   return useContext(PublicAuthContext)?.featuresOff?.find(matches) ?? null;
 }
 
+export function useWidgetHost() {
+  const auth = useContext(PublicAuthContext);
+  return {
+    featureOff: (id, name) => auth?.featuresOff?.find(feature =>
+      id === undefined ? feature.screenApps?.includes(name) : feature.id === id),
+    recovery: feature => <FeatureOff feature={feature} />,
+  };
+}
+
 /** Shown in place of an app the household switched off. Comes back by itself once it is on. */
 export function FeatureOff({ feature }) {
   const reload = useContext(PublicAuthContext)?.reload;

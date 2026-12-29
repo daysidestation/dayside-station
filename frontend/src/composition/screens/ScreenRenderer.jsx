@@ -1,7 +1,8 @@
-import { RoomContext } from './RoomContext.js';
+import { useWidgetHost } from '../../modules/Features/FeatureOff.jsx';
+import { RoomContext, useRoomApp } from './RoomContext.js';
 import {menuSourceHost,screenOwnership} from './menuSourceHosts.js';
 import {focusUidFromSearch} from '../../../../__capabilities/screen-host/browser/return-navigation.mjs';
-import {useActivityStop} from '../../../../__app_modules/household/supervision/browser/index.js';
+import {useActivityStop, useActivityScope} from '../../../../__app_modules/household/supervision/browser/index.js';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
@@ -322,6 +323,17 @@ export function ScreenRenderer({ screenId: propScreenId, captureBack = true }) {
   return <ScreenSurface screenId={screenId} configLoad={configLoad} captureBack={captureBack} />;
 }
 
+// Only dual presentations have an app access contract in the room API.
+function RoomPlacement({app, children}) {
+  const room = useRoomApp(app);
+  const supervision = useActivityScope();
+  const activity = app === 'school' ? 'school:workspace' : `app:${app}`;
+  if (!room || (supervision?.restricted && supervision.activityId !== activity)) {
+    return <span role="status">Unavailable</span>;
+  }
+  return children;
+}
+
 function ScreenSurface({ screenId, configLoad, captureBack }) {
   useDocumentTitle('Screen');
   // `$browser` (an ad-hoc screen) becomes this browser's own id before anything
@@ -340,6 +352,12 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
   const pairDevice = browserScreen ? null : config?.websocket?.guardrails?.device ?? null;
   const pair = useScreenPair(pairDevice);
   const piano = usePianoGrant(pairDevice, pair);
+  const widgetHost = {
+    ...useWidgetHost(),
+    RoomPlacement,
+    sources: config?.data ?? {},
+    bindings: piano.isCurrent() ? {midi: {isCurrent: piano.isCurrent}} : {},
+  };
   const beside = pair.paired && !pair.lead;
   const [companionView, setCompanionView] = useState('own');
   const besideRef = React.useRef(beside);
@@ -615,7 +633,7 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
                   <IdleRefresh enabled={config.refreshWhenIdle === true && !browserScreen && !inPreviewFrame(window)}
                     deviceId={config.websocket?.guardrails?.device ?? null} companionView={companionView} />
                   <ScreenProvider config={config.layout}>
-                    {suppressLayout ? <ActionLoadingShell /> : <PanelRenderer />}
+                    {suppressLayout ? <ActionLoadingShell /> : <PanelRenderer host={widgetHost} />}
                   </ScreenProvider>
                   <ScreenCompanion pair={pair} follow={scoreFollow} live={LIVE_VIEWS} onView={setCompanionView} />
                 </PipManager>

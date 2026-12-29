@@ -1,4 +1,6 @@
 import React, { Suspense, useState, useEffect, useCallback } from 'react';
+import { WidgetPlacement } from '../runtime/Placement.jsx';
+import { usePresentation } from '../runtime/Presentation.jsx';
 import { getActionBus } from '../input/ActionBus.js';
 import { getDataManager } from '../data/DataManager.js';
 import { getWidgetRegistry } from './registry.js';
@@ -15,14 +17,23 @@ import { getWidgetRegistry } from './registry.js';
 export function WidgetWrapper({
   name,
   config = {},
-  position = {}
+  position = {},
+  host,
 }) {
+  const registry = getWidgetRegistry();
+  const metadata = registry.getMeta(name);
+  return <WidgetPlacement name={name} meta={metadata} host={host} dismiss={config.dismiss}>
+    <LoadedWidget {...{name, config, position, registry, metadata}} />
+  </WidgetPlacement>;
+}
+
+function LoadedWidget({name, config, position, registry, metadata}) {
+  const {lifecycle} = usePresentation();
   const [WidgetComponent, setWidgetComponent] = useState(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const registry = getWidgetRegistry();
   const dataManager = getDataManager();
   const actionBus = getActionBus();
 
@@ -53,15 +64,20 @@ export function WidgetWrapper({
 
   // Subscribe to data source
   useEffect(() => {
-    const metadata = registry.getMeta(name);
     const source = config.source || metadata?.defaultSource;
     const refreshInterval = config.refresh || metadata?.refreshInterval;
 
     if (!source) return;
 
-    const unsubscribe = dataManager.subscribe(source, setData, { refreshInterval });
-    return unsubscribe;
-  }, [name, config.source, config.refresh, registry, dataManager]);
+    let active = true;
+    const unsubscribe = dataManager.subscribe(source, value => {
+      if (active) setData(value);
+    }, { refreshInterval });
+    return lifecycle.own(() => {
+      active = false;
+      unsubscribe();
+    });
+  }, [name, config.source, config.refresh, metadata, dataManager, lifecycle]);
 
   // Dispatch action helper
   const dispatch = useCallback((action, payload) => {

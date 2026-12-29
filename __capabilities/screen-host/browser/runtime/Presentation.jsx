@@ -6,12 +6,12 @@ export function usePresentation() {
   return useContext(Context);
 }
 
-export function Presentation({scope, needs, bindings, mode, children}) {
+export function Presentation({scope, needs, bindings, mode, dismissible = false, children}) {
   const services = useMemo(() => select(needs, bindings), [needs, bindings]);
   const lifecycle = useMemo(() => {
     const {signal, own, guard, close} = scope;
-    return Object.freeze(mode === 'layout' ? {signal, own} : {signal, own, guard, close});
-  }, [scope, mode]);
+    return Object.freeze(mode === 'layout' ? {signal, own, ...(dismissible ? {close} : {})} : {signal, own, guard, close});
+  }, [scope, mode, dismissible]);
   // The scope owns cleanup across effect replay. Release a replaced binding
   // immediately, while retaining unchanged services through rerenders.
   const owned = useRef(new Map());

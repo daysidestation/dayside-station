@@ -4,6 +4,7 @@ import { getWidgetRegistry } from '../widgets/registry.js';
 import { useScreen } from '../providers/useScreen.js';
 import { usePip } from '../pip/usePip.js';
 import { WidgetBoundary } from './WidgetBoundary.jsx';
+import { WidgetPlacement } from '../runtime/Placement.jsx';
 import './PanelRenderer.css';
 
 function themeVars(theme) {
@@ -44,7 +45,7 @@ function classifyNode(node, depth) {
  * @param {Object} node - Layout node with a `widget` key
  * @param {boolean} fullPanel - Whether this widget is the sole child of its parent
  */
-function WidgetNode({ node, fullPanel }) {
+function WidgetNode({ node, fullPanel, host, sole }) {
   const registry = getWidgetRegistry();
   const Component = registry.get(node.widget);
   if (!Component) {
@@ -60,7 +61,10 @@ function WidgetNode({ node, fullPanel }) {
   return (
     <div className={className} style={{ ...flexItemStyle(node), ...theme }}>
       <WidgetBoundary widget={node.widget} content={node.props}>
-        <Component {...(node.props || {})} />
+        <WidgetPlacement name={node.widget} meta={registry.getMeta?.(node.widget)}
+          host={host} sole={sole} dismiss={node.props?.dismiss}>
+          <Component {...(node.props || {})} />
+        </WidgetPlacement>
       </WidgetBoundary>
     </div>
   );
@@ -69,7 +73,7 @@ function WidgetNode({ node, fullPanel }) {
 /**
  * Render a container node (area or panel) and recurse into its children.
  */
-function ContainerNode({ node, depth, nodeType }) {
+function ContainerNode({ node, depth, nodeType, host, sole }) {
   const theme = themeVars(node.theme);
   const className = nodeType === 'area' ? 'screen-area' : 'screen-panel';
 
@@ -110,9 +114,10 @@ function ContainerNode({ node, depth, nodeType }) {
     >
       {(node.children || []).map((child, i) => (
         <PanelRenderer
-          key={child.id || child.widget || `panel-${i}`}
+          key={child.id || `panel-${i}`}
           node={child}
           depth={depth + 1}
+          host={host} sole={sole && childCount === 1}
           parentChildCount={childCount}
           parentAllowsFullPanel={allowFullPanel}
         />
@@ -131,20 +136,22 @@ function ContainerNode({ node, depth, nodeType }) {
  *   2. Node mode (internal recursion) — renders a specific child node at
  *      the given depth.
  */
-function RootPanelRenderer() {
+function RootPanelRenderer({host}) {
   const { mergedConfig } = useScreen();
-  return <PanelRenderer node={mergedConfig} depth={0} />;
+  return <PanelRenderer node={mergedConfig} depth={0} host={host} />;
 }
 
 export function PanelRenderer({
   node,
   depth = 0,
+  host,
+  sole = depth === 0,
   parentChildCount = 0,
   parentAllowsFullPanel = true,
 } = {}) {
   // Context mode: no node prop → delegate to RootPanelRenderer which
   // calls useScreen() unconditionally (satisfying the rules of hooks).
-  if (!node) return <RootPanelRenderer />;
+  if (!node) return <RootPanelRenderer host={host} />;
 
   // --- Root node (depth 0) ---
   if (depth === 0) {
@@ -153,7 +160,7 @@ export function PanelRenderer({
     // node shape. The real screen layout always passes a container at root,
     // so production behavior is unaffected.
     if (node.widget) {
-      return <WidgetNode node={node} fullPanel={false} />;
+      return <WidgetNode node={node} host={host} sole={sole} fullPanel={false} />;
     }
     const theme = themeVars(node.theme);
     return (
@@ -174,9 +181,10 @@ export function PanelRenderer({
       >
         {(node.children || []).map((child, i) => (
           <PanelRenderer
-            key={child.id || child.widget || `panel-${i}`}
+            key={child.id || `panel-${i}`}
             node={child}
             depth={1}
+            host={host} sole={sole && node.children.length === 1}
             parentChildCount={(node.children || []).length}
             parentAllowsFullPanel={node.fullPanel !== false}
           />
@@ -191,9 +199,9 @@ export function PanelRenderer({
   // --- Widget leaf ---
   if (nodeType === 'widget') {
     const fullPanel = parentAllowsFullPanel && parentChildCount === 1;
-    return <WidgetNode node={node} fullPanel={fullPanel} />;
+    return <WidgetNode node={node} host={host} sole={sole} fullPanel={fullPanel} />;
   }
 
   // --- Container (area or panel) ---
-  return <ContainerNode node={node} depth={depth} nodeType={nodeType} />;
+  return <ContainerNode node={node} depth={depth} nodeType={nodeType} host={host} sole={sole} />;
 }

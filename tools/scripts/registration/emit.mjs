@@ -81,13 +81,15 @@ function launchEntries(launches) {
 
 function widgetEntries(experiences) {
   const imports = [], rows = [];
-  for (const {widget} of experiences) {
+  for (const {widget, feature, launch} of experiences) {
     if (!widget || widget.entry.file === fitnessFacade) continue;
     const name = 'Widget' + imports.length;
     const entry = browserEntry(widget.entry);
     imports.push('import { ' + JSON.stringify(entry.exported) + ' as ' + name + ' } from ' +
       JSON.stringify(entry.file) + ';');
-    rows.push('  [' + JSON.stringify(widget.key) + ', ' + name + ', null],');
+    const {requires, optional, dataSources} = widget;
+    const meta = JSON.stringify({feature, requires, optional, dataSources, launchKey: launch?.key});
+    rows.push('  [' + JSON.stringify(widget.key) + ', ' + name + ', ' + meta + '],');
   }
   return [warning.trim(), ...imports,
     "import { bindWidgets } from './widgetGroups.mjs';",
