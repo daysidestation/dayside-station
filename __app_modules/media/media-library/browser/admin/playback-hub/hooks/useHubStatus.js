@@ -11,7 +11,8 @@ import { useWebSocketSubscription } from "../../../../../../../frontend/src/hook
  *   WS message    → { data: { devices: SlotStatus[], fetchedAt: Date } }
  *
  * Race guard: GET (~100-500 ms) can land AFTER a WS tick. `accept()` only
- * applies payloads strictly newer than the current snapshot.
+ * applies payloads strictly newer than the current snapshot, and none whose
+ * time cannot be read.
  *
  * @returns {{ devices: Map<string, object>, fetchedAt: Date | null }}
  */
@@ -23,6 +24,8 @@ export function useHubStatus() {
     const t = data.fetchedAt instanceof Date
       ? data.fetchedAt
       : new Date(data.fetchedAt);
+    // An unreadable time compares as neither older nor newer, so it would win over everything.
+    if (Number.isNaN(t.getTime())) return;
     setSnapshot((prev) => {
       if (prev?.fetchedAt && prev.fetchedAt >= t) return prev;
       const list = data.devices ?? data.slots ?? [];

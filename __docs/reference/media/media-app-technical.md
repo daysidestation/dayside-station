@@ -2339,6 +2339,10 @@ position was read. The queue is read at most every 15 s and again whenever the
 playlist position changes; the track id comes from the hub status
 (`track_id`, the playing cache file's name) without waiting for it.
 
+**Admin page.** It reads the status once over HTTP and then follows
+`playback-hub:status`. The newest `fetchedAt` wins whichever arrives first, and a
+status whose time is missing or cannot be read is ignored (`useHubStatus`).
+
 **Log events:** `playback-hub.session.command` (info on success, warn on
 failure with `error` and the hub's `cause`): `deviceId`, `kind`, `action`, `ok`,
 `code`, `ms`.
