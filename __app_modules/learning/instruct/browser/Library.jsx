@@ -38,6 +38,7 @@ export function Library({ api }) {
     return <ReadingPosition>
       <header>
         <h2 tabIndex={-1}>Library</h2>
+        <Link to={instructLocation(location, { view: 'schedule', libraryId: null, libraryNew: null })} state={location.state}>Schedule</Link>
         {id ? <Link to={target()} state={location.state}>All lessons and programs</Link>
           : <nav aria-label="Create">
             <Link to={target(newId(), 'lesson')} state={location.state}>New lesson</Link>
@@ -238,7 +239,8 @@ function Activity({ item, materials, favorites, update }) {
       <label>Section<input className="ds-input" value={item.section ?? ''} onChange={event => update(optional(item, 'section', event.target.value))} /></label>
       <label>Material<Select density="compact" value={config.material ? selected : ''}
         onChange={event => {
-          if (!event.target.value) return update({ ...item, provider: 'instruct.prompt', config: optional(config, 'material', null) });
+          if (!event.target.value) return update({ ...item, provider: 'instruct.prompt', config: optional(config, 'material', null),
+            alternatives: item.alternatives?.map(choice => optional(choice, 'material', null)) });
           const { owner, id, revision } = materials[Number(event.target.value)];
           update({ ...item, provider: 'school.lesson', config: { ...config, material: { owner, id, revision } } });
         }}>
@@ -261,6 +263,7 @@ function Activity({ item, materials, favorites, update }) {
         {Array.from({ length: 10 }, (_, i) => <option key={i}>{i + 1}</option>)}
       </Select></label>
     </FieldRow>
+    <Selection {...{ item, materials, update }} />
     {cues.map((cue, i) => {
       const put = next => setCues(replace(cues, i, next));
       return <div key={i}>
@@ -298,6 +301,47 @@ function Activity({ item, materials, favorites, update }) {
   </>;
 }
 
+function Selection({ item, materials, update }) {
+  const { alternatives = [], selection = 'repeat', fallback = 'request' } = item;
+  const setOptions = next => update({ ...item, alternatives: next });
+  return <>
+    <FieldRow>
+      <label>Selection<Select density="compact" value={selection} onChange={event => update({ ...item, selection: event.target.value })}>
+        <option value="repeat">Repeat</option><option value="next">Next in order</option>
+        <option value="rotate">Rotate</option><option value="pick">Pick</option>
+      </Select></label>
+      {selection === 'pick' && <label>Without a pick<Select density="compact" value={fallback}
+        onChange={event => update({ ...item, fallback: event.target.value })}>
+        <option value="request">Request input</option><option value="hold">Hold previous</option><option value="omit">Omit</option>
+      </Select></label>}
+    </FieldRow>
+    <p>The activity above is choice 1. Additional choices use the same activity provider.</p>
+    {alternatives.map((config, i) => {
+      const set = next => setOptions(replace(alternatives, i, next));
+      const index = materialIndex(materials, config.material);
+      return <div key={i}>
+        <div className="instruct-line">
+          <strong>Choice {i + 2}</strong>
+          <Order rows={alternatives} index={i} change={setOptions} name="choice" />
+        </div>
+        {item.config.material && <label>Choice {i + 2} material<Select density="compact" value={index}
+          onChange={event => {
+            const { owner, id, revision } = materials[Number(event.target.value)];
+            set({ ...config, material: { owner, id, revision } });
+          }}>
+          <option value={-1} disabled>Choose a published lesson</option>
+          {materials.map((row, n) => <option key={row.id} value={n}>{row.title}</option>)}
+        </Select></label>}
+        <label>Choice {i + 2} instructions<textarea className="ds-input" value={config.instructions ?? ''}
+          onChange={event => set(optional(config, 'instructions', event.target.value))} /></label>
+        <label>Choice {i + 2} tempo (bpm)<input className="ds-input" type="number" min={20} max={400} value={config.tempo ?? ''}
+          onChange={event => set(optional(config, 'tempo', event.target.value && Number(event.target.value)))} /></label>
+      </div>;
+    })}
+    <Button density="compact" variant="secondary" onClick={() => setOptions([...alternatives, {}])}>Add choice</Button>
+  </>;
+}
+
 // Compare stable slot identities, including when the lesson order changes.
 // Only summarize differences. Cue contents come from the mode-specific preview.
 function Changes({ prior, next }) {
@@ -323,6 +367,7 @@ function Preview({ value, lessons, materials, adopted }) {
       <ol>{plan.activities.map(item => <li key={item.slotId}>
         <strong>{item.section} {materials[materialIndex(materials, item.config.material)]?.title}</strong>
         <p>{item.config.instructions} {item.config.tempo && item.config.tempo + ' bpm'}</p>
+        {item.alternatives?.map((choice, index) => <p key={index}>Choice {index + 2} · {materials[materialIndex(materials, choice.material)]?.title} {choice.instructions} {choice.tempo && choice.tempo + ' bpm'}</p>)}
         {item.cues?.map((cue, i) => <p key={i}>{cue.args?.text || cue.operation}{cue.waitFor && ' · ' + cue.waitFor}</p>)}
         <p>Advance on {item.progression ?? 'completion'}{item.retry && ' · Review after ' + item.retry.maxAttempts + ' attempts'}</p>
       </li>)}</ol>

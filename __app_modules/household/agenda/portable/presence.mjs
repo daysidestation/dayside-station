@@ -1,30 +1,4 @@
-/**
- * Whether a row or a person takes part on a meeting date.
- * A row is 'on' (it plays), 'off' (listed unchecked) or 'absent'
- * (not in that date's list at all).
- */
-export function rowState(row, date) {
-  if (row.on?.includes(date)) {
-    return 'on';
-  }
-  const span = row.span;
-  if (!span) {
-    return 'absent';
-  }
-  if (date < span.from) {
-    return 'absent';
-  }
-  if (span.until && date > span.until) {
-    return 'absent';
-  }
-  if (row.off?.includes(date)) {
-    return 'off';
-  }
-  if (row.off_from && date >= row.off_from) {
-    return 'off';
-  }
-  return 'on';
-}
+export { rowState } from '../../../../__capabilities/series-planning/portable/planner.mjs';
 
 /** People with no one-date list are the standing people a rotation walks. */
 export function standingPeople(program) {

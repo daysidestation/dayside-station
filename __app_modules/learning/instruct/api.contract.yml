@@ -440,7 +440,7 @@ operations:
                                     properties:
                                       maxAttempts: {type: integer, minimum: 1, maximum: 10}
                                       fallback: {enum: [review]}
-                                  config:
+                                  config: &activityConfig
                                     type: object
                                     additionalProperties: false
                                     properties:
@@ -454,6 +454,8 @@ operations:
                                           owner: {type: string}
                                           id: {type: string}
                                           revision: {type: string}
+                                  alternatives: {type: array, maxItems: 200, items: *activityConfig}
+                                  fallback: {enum: [hold, omit, request]}
                                   cues:
                                     type: array
                                     items:
@@ -523,10 +525,55 @@ operations:
           schema:
             type: object
             additionalProperties: false
-            oneOf: [{required: [draft]}, {required: [ref]}]
+            oneOf: [{required: [draft], not: {required: [term]}}, {required: [ref], not: {required: [draft]}}]
             properties:
               mode: {enum: [independent, supervised, instructor-led]}
               draft: *definition
+              term:
+                type: object
+                additionalProperties: false
+                required: [calendar, range]
+                properties:
+                  planId: {type: string}
+                  range:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      count: {type: integer, minimum: 1, maximum: 52}
+                      from: {type: string, format: date}
+                  calendar:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, timezone, rollover]
+                    properties:
+                      kind: {enum: [weekly, explicit, on-demand]}
+                      timezone: {type: string}
+                      rollover: {type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$'}
+                      meeting_day: {enum: [sunday, monday, tuesday, wednesday, thursday, friday, saturday]}
+                      dates: {type: array, minItems: 1, maxItems: 52, items: {type: string, format: date}}
+                  exceptions:
+                    type: array
+                    maxItems: 52
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key]
+                      properties:
+                        key: {type: string}
+                        skipped: {type: boolean}
+                        absent: {type: boolean}
+                        move: {type: string, format: date}
+                        cells:
+                          type: array
+                          maxItems: 200
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [slotId, kind]
+                            properties:
+                              slotId: {type: string}
+                              kind: {enum: [once, carry, omit]}
+                              input: {type: integer, minimum: 0, maximum: 200}
               ref: &ref
                 type: object
                 additionalProperties: false
@@ -548,6 +595,40 @@ operations:
               required: [plans]
               properties:
                 plans: {type: array, items: *lesson}
+                term:
+                  type: object
+                  additionalProperties: false
+                  required: [asOf, today, occurrences]
+                  properties:
+                    asOf: {type: integer}
+                    today: {type: string, format: date}
+                    occurrences:
+                      type: array
+                      maxItems: 52
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [key, runId, position, originalDate, effectiveDate, skipped, absent, collision, planId, rows]
+                        properties:
+                          key: {type: string}
+                          runId: {type: string}
+                          position: {type: integer, minimum: 1}
+                          originalDate: {type: [string, 'null'], format: date}
+                          effectiveDate: {type: [string, 'null'], format: date}
+                          skipped: {type: boolean}
+                          absent: {type: boolean}
+                          collision: {type: boolean}
+                          planId: {type: [string, 'null']}
+                          rows:
+                            type: array
+                            items:
+                              type: object
+                              additionalProperties: false
+                              required: [slotId, selection, reason]
+                              properties:
+                                slotId: {type: string}
+                                selection: {type: [integer, 'null']}
+                                reason: {type: string}
             examples:
               sample:
                 value:

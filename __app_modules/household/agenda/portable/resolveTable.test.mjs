@@ -325,3 +325,20 @@ describe('repeats_last', () => {
     expect(table[1].rows[0].item.input).toBe('x:2');
   });
 });
+
+it('keeps held sequence and people turns after a one-time pick, absence, skip and move across fall rollover', () => {
+  const sundays = ['2026-10-25', '2026-11-01', '2026-11-08', '2026-11-15', '2026-11-22'];
+  const program = base({
+    drill: { span, rule: { kind: 'next' }, cells: { [sundays[0]]: { input: 'X', once: true } }, off: [sundays[2]] },
+    turn: { span, rule: { kind: 'rotate', value: '{person.id}' } },
+  });
+  program.people = [{ id: 'one', away: [sundays[0]] }, { id: 'two' }];
+  program.occurrences = { [sundays[1]]: { skipped: true }, [sundays[2]]: { held_on: '2026-11-09' } };
+  const before = structuredClone(program);
+  const table = resolveTable({ program, dates: sundays, sequences: { drill: ['A', 'B', 'C'] }, held: { drill: 'A' } });
+  expect(table.map(column => column.rows.map(row => row.item.input))).toEqual([
+    ['X', 'two'], [], ['B', 'one'], ['B', 'two'], ['C', 'one'],
+  ]);
+  expect(table[2].heldOn).toBe('2026-11-09');
+  expect(program).toEqual(before);
+});

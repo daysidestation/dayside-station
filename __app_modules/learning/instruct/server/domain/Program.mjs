@@ -55,12 +55,17 @@ function config(value) {
 }
 
 function validateActivity(activity, slots) {
-  fields(activity, ['slotId', 'section', 'provider', 'config', 'cues', 'selection', 'progression', 'retry']);
+  fields(activity, ['slotId', 'section', 'provider', 'config', 'cues', 'selection', 'progression', 'retry', 'alternatives', 'fallback']);
   checkId(activity.slotId);
   requireValue(!slots.has(activity.slotId), 'Duplicate slot');
   slots.add(activity.slotId);
   text(activity.provider, 'provider');
   config(activity.config);
+  if ('alternatives' in activity) {
+    collection(activity.alternatives);
+    activity.alternatives.forEach(config);
+  }
+  if ('fallback' in activity) requireValue(['hold', 'omit', 'request'].includes(activity.fallback), 'Unknown fallback');
   if ('section' in activity) text(activity.section, 'section');
   if ('selection' in activity) requireValue(['repeat', 'rotate', 'next', 'pick'].includes(activity.selection), 'Unknown selection');
   if ('progression' in activity) requireValue(['calendar', 'attendance', 'completion', 'mastery', 'instructor'].includes(activity.progression), 'Unknown progression');

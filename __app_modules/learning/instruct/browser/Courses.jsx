@@ -70,6 +70,7 @@ function Catalog({ courses, api, onDenied }) {
       <h2 tabIndex={-1}>Courses</h2>
       <nav aria-label="Course actions">
         <Link to={instructLocation(location, { view: 'library' })} state={location.state}>Library<IconChevronRight size={16} aria-hidden /></Link>
+        <Link to={instructLocation(location, { view: 'schedule' })} state={location.state}>Schedule<IconChevronRight size={16} aria-hidden /></Link>
         <Link to={teacherLink(location, { section: 'curriculum' })}>Manage curriculum<IconChevronRight size={16} aria-hidden /></Link>
       </nav>
     </header>

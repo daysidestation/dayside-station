@@ -1,3 +1,5 @@
+import { ValidationError } from '#domains/core/errors/index.mjs';
+import { choices, forecast } from '../../../portable/term.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { mayAccess } from '../access.mjs';
 import { changeProgram, checkId, fields, pinned, plansOf, resolvePlan, validateDefinition } from '../../domain/Program.mjs';
@@ -26,7 +28,8 @@ export class PublishProgram {
       }
     };
     const check = async plans => {
-      const activities = plans.flatMap(plan => plan.activities);
+      const activities = plans.flatMap(plan => plan.activities.flatMap(activity =>
+        choices(activity).map(config => ({ provider: activity.provider, config }))));
       const materials = activities.some(item => item.config.material) ? await this.school.materials({ householdId }) : [];
       for (const { provider, config } of activities) {
         const ref = config.material;
@@ -73,15 +76,25 @@ export class PublishProgram {
       },
       preview: async input => {
         await access();
-        fields(input, ['draft', 'ref', 'mode']);
+        fields(input, ['draft', 'ref', 'mode', 'term']);
+        if (input.term !== undefined && !input.ref) throw new ValidationError('Choose a published revision', { code: 'invalid_program' });
         const { draft, ref, mode } = input;
         if (ref !== undefined && draft !== undefined) throw new ApplicationError('Choose one lesson', { code: 'invalid_program' });
         if (ref === undefined) validateDefinition(draft);
         const value = ref === undefined ? draft : await load(ref);
         const plans = plansOf(value).map(({ id }) => resolvePlan(value, { planId: id, mode }));
         await check(plans);
+        let term;
+        if (input.term !== undefined) {
+          try {
+            term = forecast(plans, input.term, { now: this.clock() });
+          } catch (error) {
+            if (!(error instanceof RangeError)) throw error;
+            throw new ValidationError(error.message, { code: 'invalid_program' });
+          }
+        }
         await access();
-        return { plans };
+        return { plans, term };
       },
     };
   }

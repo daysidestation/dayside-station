@@ -333,7 +333,7 @@ it('closes admission if School rejects the roster after a successful access chec
   expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
 });
 
-it('authors and independently previews a standalone lesson through the installed Library under Courses', async ({ onTestFinished }) => {
+async function mountLibrary(onTestFinished) {
   const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
   const { tmpdir } = await import('node:os');
   const dir = await createTempDir(tmpdir() + '/instruct-editor-');
@@ -363,6 +363,11 @@ it('authors and independently previews a standalone lesson through the installed
       : await request(app).get(url);
     return Response.json(response.body, { status: response.status });
   }, '/instruct' + suffix, null, <Back />);
+  return posts;
+}
+
+it('authors and independently previews a standalone lesson through the installed Library under Courses', async ({ onTestFinished }) => {
+  const posts = await mountLibrary(onTestFinished);
   const click = async (name, role = 'button') => fireEvent.click(await screen.findByRole(role, { name }));
   const input = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   expect((await screen.findByRole('link', { name: 'Library' })).getAttribute('href')).toContain('studyDay=2026-12-28&view=library#work');
@@ -441,3 +446,45 @@ it('keeps edits across a stale submission and clears private data on denial', as
   await screen.findByText('Household administrator access required.');
   expect(screen.queryByDisplayValue('Draft lesson')).toBeNull();
 });
+
+
+it('publishes ordered choices and previews the same term in the installed Schedule and server', async ({ onTestFinished }) => {
+  const posts = await mountLibrary(onTestFinished);
+  const click = async (name, role = 'button') => fireEvent.click(await screen.findByRole(role, { name }));
+  const input = async (label, value) => fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+  await click('Library', 'link');
+  await click('New lesson', 'link');
+  await input('Title', 'Sketching');
+  await input('Instructions', 'Draw a box');
+  await input('Selection', 'next');
+  await click('Add choice');
+  await input('Choice 2 instructions', 'Draw a ball');
+  await click('Preview');
+  await click('Publish');
+  await screen.findByText(/Published revision 1/);
+  await click('Schedule', 'link');
+  await input('Time zone', 'America/Los_Angeles');
+  await input('Starting on', '2026-10-25');
+  await input('Weekday', 'sunday');
+  await click('Preview term');
+  const table = await screen.findByRole('table', { name: 'Predicted choices' });
+  expect(within(table).getAllByRole('columnheader')).toHaveLength(13);
+  await click('2026-11-01');
+  await input('Move to', '2026-11-03');
+  await click('Apply to preview');
+  await click('2026-11-03');
+  await click('Skip');
+  await screen.findByText('Skipped');
+  expect(within(table).getByRole('button', { name: /2026-11-08.*Draw a ball/ })).toBeTruthy();
+  await click(/2026-10-25.*Draw a box/);
+  await input('Change', 'once');
+  await input('Choice', '1');
+  await click('Apply to preview');
+  await within(table).findByText('One time');
+  expect(within(table).getByRole('button', { name: /2026-11-08.*Draw a box/ })).toBeTruthy();
+  const previews = posts.filter(post => post.body.term);
+  expect(previews).toHaveLength(4);
+  expect(previews.at(-1).body.ref.revision).toBe(1);
+  expect(previews.at(-1).body.term.exceptions).toHaveLength(2);
+  expect(previews.at(-1).body.term.calendar.rollover).toBe('03:00');
+}, 20000);

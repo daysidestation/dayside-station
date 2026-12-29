@@ -152,3 +152,33 @@ it('refuses a policy revision change across the material grant and a revocation 
   await expect(service.publish(lesson(), 0)).rejects.toMatchObject({ code: 'instruct_denied' });
   expect(store.save).not.toHaveBeenCalled();
 });
+
+it('previews a pinned term without writes, skips absences and keeps the original sequence after a substitution', async () => {
+  const { service, store, school } = fixture();
+  const draft = lesson();
+  const second = { ...material, id: 'two' };
+  const alternatives = [{ material: second }, { material: { ...material, id: 'three' } }];
+  Object.assign(draft.activities[0], { selection: 'next', alternatives, progression: 'attendance' });
+  await expect(service.publish(draft, 0)).rejects.toMatchObject({ code: 'material_unavailable' });
+  school.materials.mockResolvedValue([material, ...alternatives.map(option => option.material)]);
+  const ref = await service.publish(draft, 0);
+  store.save.mockClear();
+  const term = { calendar: { kind: 'weekly', meeting_day: 'sunday', timezone: 'America/Los_Angeles', rollover: '03:00' },
+    range: { from: '2026-10-25', count: 12 } };
+  const baseline = await service.preview({ ref, term });
+  const [, once, absent, skip] = baseline.term.occurrences;
+  const exceptions = [{ key: once.key, move: '2026-11-02', cells: [{ slotId: 'scale', kind: 'once', input: 2 }] },
+    { key: absent.key, absent: true }, { key: skip.key, skipped: true }];
+  const preview = await service.preview({ ref, term: { ...term, exceptions } });
+  expect(preview.term.today).toBe('1969-12-31');
+  expect(preview.term.occurrences.map(item => item.rows[0]?.selection).slice(0, 7)).toEqual([0, 2, null, undefined, 1, 2, null]);
+  expect(preview.term.occurrences[1]).toMatchObject({ key: once.key, effectiveDate: '2026-11-02' });
+  expect(preview.term.occurrences[4].rows).toEqual(once.rows);
+  expect(preview.term.occurrences[6].rows[0].reason).toBe('exhausted');
+  const invalid = input => expect(service.preview(input)).rejects.toMatchObject({ code: 'invalid_program' });
+  await invalid({ draft, term });
+  await invalid({ ref, term: { ...term, range: { count: 0 } } });
+  await invalid({ ref, term: { ...term, calendar: { ...term.calendar, timezone: 'bad' } } });
+  await invalid({ ref, term: { ...term, exceptions: [{ key: once.key, cells: [{ slotId: 'scale', kind: 'once', input: 3 }] }] } });
+  expect(store.save).not.toHaveBeenCalled();
+});

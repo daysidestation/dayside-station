@@ -32,13 +32,26 @@ function projectPerson({ participantId, studyDay, week, instructors, appointment
   };
 }
 
+function projectConfig({ instructions, tempo, material }) {
+  return { instructions, tempo, material: material && { owner: material.owner, id: material.id, revision: material.revision } };
+}
+
+function projectTerm({ asOf, today, occurrences }) {
+  return {
+    asOf, today,
+    occurrences: occurrences.map(({ key, runId, position, originalDate, effectiveDate, skipped, absent, collision, planId, rows }) => ({
+      key, runId, position, originalDate, effectiveDate, skipped, absent, collision, planId,
+      rows: rows.map(({ slotId, selection, reason }) => ({ slotId, selection, reason })),
+    })),
+  };
+}
+
 function projectLesson({ id, title, goals, prerequisites, revision, activities }) {
   return { id, title, goals, prerequisites, revision, activities: activities.map(activity => {
     const { slotId, section, provider, config, selection, progression, cues, retry } = activity;
-    const { instructions, tempo, material } = config;
     return {
       slotId, section, provider, selection, progression,
-      config: { instructions, tempo, material: material && { owner: material.owner, id: material.id, revision: material.revision } },
+      config: projectConfig(config), alternatives: activity.alternatives?.map(projectConfig), fallback: activity.fallback,
       retry: retry && { maxAttempts: retry.maxAttempts, fallback: retry.fallback },
       cues: cues?.map(({ operation, waitFor, args, favorite }) => ({
         operation, waitFor, favorite, args: args && { text: args.text, source: args.source },
@@ -103,9 +116,10 @@ export function instructRouter({ readCourses, readToday, readPerson, programs, l
     }
   };
   router.get('/library', library(async (service, _, head) => projectLibrary(await service.library(head))));
-  router.post('/library/preview', library(async (service, input) => ({
-    plans: (await service.preview(input)).plans.map(projectLesson),
-  }), ['draft', 'ref', 'mode']));
+  router.post('/library/preview', library(async (service, input) => {
+    const { plans, term } = await service.preview(input);
+    return { plans: plans.map(projectLesson), term: term && projectTerm(term) };
+  }, ['draft', 'ref', 'mode', 'term']));
   const receipt = ({ id, revision }) => ({ id, revision });
   router.post('/library/draft', library(async (service, { draft, expectedRevision }) =>
     receipt(await service.saveDraft(draft, expectedRevision)), ['draft', 'expectedRevision']));

@@ -219,6 +219,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
     { slotId: 'sketch', provider: 'school.lesson', config: { material, tempo: 80 },
       cues: [{ operation: 'prompt', waitFor: 'instructor', args: { text: 'Model the technique' } }] },
   ] };
+  Object.assign(draft.activities[0], { selection: 'next', alternatives: [{ material, tempo: 120 }] });
   const input = { draft, expectedRevision: 0 };
   for (const name of ['draft', 'publish', 'adopt', 'retire']) {
     await post(name, input).expect(403);
@@ -238,6 +239,18 @@ it('requires distinct current grants and same-origin writes, pins School materia
   expect(await accepted('publish', { draft, expectedRevision: 1 })).toEqual({ id: 'one', revision: 2, programRef: ref });
   const preview = await accepted('preview', { ref, mode: 'independent' });
   expect(preview.plans[0].activities[0].cues).toEqual([]);
+  const term = { calendar: { kind: 'weekly', timezone: 'America/Los_Angeles', rollover: '03:00', meeting_day: 'sunday' },
+    range: { from: '2026-10-25', count: 12 }, exceptions: [{ key: 'preview:2026-11-01:1', move: '2026-11-03' }] };
+  await post('preview', { ref, term }, 'member').expect(403);
+  await post('preview', { ref, term: { ...term, actor: 'admin' } }).expect(400);
+  await post('preview', { draft, term }).expect(400);
+  const result = await accepted('preview', { ref, term, mode: 'independent' });
+  expect(result.term.occurrences).toHaveLength(12);
+  expect(result.term.occurrences[1]).toMatchObject({
+    effectiveDate: '2026-11-03', rows: [{ slotId: 'sketch', selection: 1, reason: 'next' }],
+  });
+  expect(result.plans[0].activities[0].alternatives).toEqual([{ material, tempo: 120 }]);
+  expect(result.plans[0].activities[0].cues).toEqual([]);
   expect((await get()).programs[0].adoptedRevision).toBeNull();
   expect(await accepted('adopt', { ref, expectedRevision: 2 })).toEqual({ id: 'one', revision: 3 });
   draft.activities[0].config.tempo = 120;
@@ -253,6 +266,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
   expect((await get()).programs[0].retired).toBe(true);
   revoke('instruct.library.read', 'admin');
   await post('preview', { ref }).expect(403);
+  await post('preview', { ref, term }).expect(403);
   state.current = false;
   await post('publish', input).expect(403);
 });
