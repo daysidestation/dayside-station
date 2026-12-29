@@ -216,7 +216,8 @@ def load():
     if not isinstance(known, dict) or any(not PORT.fullmatch(port) for port in known):
         raise ValueError
     if state.get('boot') != boot:
-        return {'boot': boot, 'known': known, 'tried_empty': state.get('tried_empty', [])}
+        return {'boot': boot, 'known': known, 'tried_empty': state.get('tried_empty', []),
+                **({'attach_at': state['attach_at']} if 'attach_at' in state else {})}
     return state
 
 
@@ -241,10 +242,116 @@ def restore_port(state, immediate=False):
     save(state)
 
 
+HEALTH = Path('/run/dayside-health/hardware')
+SELECTION = Path(__file__).resolve().parents[1] / 'selection.json'
+
+
+def publish(name, payload):
+    tmp = HEALTH / (name + '.tmp')
+    tmp.write_text(json.dumps(payload))
+    tmp.chmod(0o600)
+    tmp.replace(HEALTH / name)
+
+
+def binding(role, slot, hubs, inventory):
+    # Only a declared, unambiguous physical port and product can trigger
+    # automatic attachment. Never infer authority from last-seen inventory.
+    chain = hubs.get(slot.get('hub'))
+    parents = [p for p in inventory if chain and (p == chain or p.endswith('-' + chain))]
+    if len(parents) != 1 or role.get('kind') != 'ant-receiver':
+        return None
+    port = parents[0] + '.' + str(slot['port'])
+    identity, node = inventory.get(port, (None, None))
+    if identity not in ANT or identity != slot.get('usbId'):
+        return None
+    if slot.get('serial') and (USB / port / 'serial').read_text().strip() != slot['serial']:
+        return None
+    return node, identity
+
+
+def coordinate(state, sample, hardware):
+    from datetime import datetime, timezone
+    now = time.time()
+    pending = HEALTH / 'request.json'
+    request = {}
+    if pending.exists():
+        try:
+            request = json.loads(pending.read_text())
+        finally:
+            pending.unlink(missing_ok=True)
+        if not 0 <= now - datetime.fromisoformat(request['at'].replace('Z', '+00:00')).timestamp() < 25:
+            return False
+    if not sample:
+        return False
+    pid, inventory, receivers, live, _ = sample
+    hubs = {h['id']: h['chain'] for h in hardware.get('hubs', [])}
+    timers = state.setdefault('attach_since', {})
+    attempts = state.setdefault('attach_at', {})
+    # A failed enumeration is not a candidate for a bridge restart. Report
+    # the hub's actual power capability separately from the USB error.
+    shared = []
+    for hub in hardware.get('hubs', []):
+        chain = hub['chain']
+        for port, (_, node) in inventory.items():
+            if port != chain and not port.endswith('-' + chain):
+                continue
+            try:
+                if (USB / port / 'bDeviceClass').read_text().strip() != '09':
+                    continue
+                descriptor = hub_descriptor(node)
+            except OSError:
+                continue
+            if descriptor and len(descriptor) == 7 and descriptor[1] == 0x29 and descriptor[3] & 3 == 0:
+                shared.append(port)
+    state['shared'] = shared
+    state['observed'] = int(now // 20) * 20
+    missing = set(receivers.values()) - live
+    for key in list(timers):
+        if key not in missing:
+            del timers[key]
+    for role in hardware.get('roles', []):
+        policy = role.get('recovery', {})
+        if 'attach' not in policy.get('actions', []):
+            continue
+        for slot in role['slots']:
+            key = slot['id']
+            if request and (request['slot'] != key or 'rescan' not in policy['actions']):
+                continue
+            target = binding(role, slot, hubs, inventory)
+            if not target:
+                continue
+            node, identity = target
+            if node not in missing or (request and request['node'] != node):
+                continue
+            if now - timers.setdefault(node, now) < 10 and not request:
+                continue
+            if now - attempts.get(key, 0) < policy['cooldownSeconds']:
+                continue
+            if observe({}) != sample:
+                return False
+            attempts[key] = now
+            save(state)
+            publish('attach.json', dict(time=int(now * 1000), node=node, usbId=identity))
+            publish('result.json', dict(at=datetime.now(timezone.utc).isoformat(), slot=key,
+                                        revision=request.get('revision'), state='requested', reason='attach'))
+            return True
+    return False
+
+
 def tick(state):
     if 'reenable' in state:
         # Finish our own interrupted write even if the bridge has since stopped.
         restore_port(state)
+        return True
+    if SELECTION.exists():
+        # Packaged stations use only build-authorized attachment. This path
+        # never restarts a live peer or powers a hub, including shared ports.
+        hardware = json.loads(SELECTION.read_text()).get('hardware') or {}
+        before = json.dumps(state)
+        sample = observe({})
+        coordinate(state, sample, hardware)
+        if json.dumps(state) != before:
+            save(state)
         return True
     sample = observe(state.get('known', {}))
     if not sample:

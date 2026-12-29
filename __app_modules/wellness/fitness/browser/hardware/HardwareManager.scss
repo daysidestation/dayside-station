@@ -1,0 +1,78 @@
+.hw-widget, .hw-warning button, .hw-panel button {
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  width: 100%;
+  min-height: 48px;
+  background: #1c3042;
+  border: 0;
+  border-radius: .55em;
+  padding: .55em .7em;
+  color: #f1f7ff;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.2;
+  &:focus { outline: 4px solid #7cdeff; outline-offset: -4px; }
+  &:disabled { opacity: .55; }
+}
+.hw-widget {
+  font-weight: 650;
+  small { margin-left: auto; }
+  &[data-fault=true] { color: #ffcf72; background: #432e18; }
+  &.hw-compact {
+    flex-direction: column;
+    font-size: 11px;
+    padding: 5px 0;
+    gap: 0;
+    span { font-size: 24px; }
+  }
+}
+.hw-warning {
+  flex: 0 0 50px;
+  margin: 0 8px;
+  button { background: #432e18; color: #ffcf72; font-size: 18px; font-weight: 700; justify-content: center; }
+}
+.hw-loss {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #ffdb92;
+  font-size: clamp(13px, 5cqw, 18px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hw-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 2250;
+  display: flex;
+  flex-direction: column;
+  width: min(100vw, max(43vw, 640px));
+  background: #0b1621;
+  box-shadow: -14px 0 48px #0008;
+  color: #edf6ff;
+  font: 500 clamp(18px, 1.17vw, 30px)/1.35 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  padding: 1em;
+  box-sizing: border-box;
+  header, footer, h3 { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
+  header { padding-bottom: .7em; border-bottom: 1px solid #31445b; }
+  header span, small, dt, th, section div { color: #b6cbdf; font-size: .86em; }
+  section { padding: .34em 0; }
+  footer { padding-top: .6em; }
+  .hw-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: .4em; }
+  h2, h3, dd { margin: 0; }
+  h3 { font-size: 1em; margin-bottom: .2em; }
+  h3 span, [role=status] { color: #ffd08a; }
+  h3[data-state=ready] span { color: #71dec6; }
+  button { min-height: 2.5em; padding-block: .27em; margin-bottom: .18em; text-align: left; }
+  button[data-recent=true] { background: #164c4a; }
+  button:hover { background: #284761; }
+  button span:nth-last-child(1) { margin-left: auto; text-align: right; }
+  small { display: block; }
+  footer button { justify-content: center; }
+  dl { display: grid; grid-template-columns: 35% 1fr; gap: .5em; }
+  table { width: 100%; text-align: right; font-size: .9em; }
+  td { border-top: 1px solid #31445b; padding-block: .3em; }
+}

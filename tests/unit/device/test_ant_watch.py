@@ -393,5 +393,26 @@ class Watch(unittest.TestCase):
             self.assertIn(line, timer)
 
 
+class Packaged(unittest.TestCase):
+    def test_attach_only_missing_declared_node_and_keep_peer(self):
+        role = dict(kind='ant-receiver', slots=[dict(id='second', hub='desk', port=3, usbId='0fcf:1009')],
+                    recovery=dict(actions=['attach'], cooldownSeconds=300))
+        policy = dict(hubs=[dict(id='desk', chain='3-9')], roles=[role])
+        inventory = {'3-9': ('1234:0001', 'hub'), '3-9.3': ('0fcf:1009', NODE)}
+        sample = (10, inventory, {'3-9.3': NODE, '3-9.4': PEER}, {PEER}, {})
+        state = {}
+        with patch.object(watch, 'observe', return_value=sample), patch.object(watch, 'save'), \
+                patch.object(watch, 'publish') as publish, patch.object(watch.time, 'time') as clock:
+            for now, expected in [(1000, False), (1010, True), (1100, False)]:
+                clock.return_value = now
+                self.assertEqual(watch.coordinate(state, sample, policy), expected)
+            publish.assert_any_call('attach.json', dict(time=1010000, node=NODE, usbId='0fcf:1009'))
+            inventory['3-9.3'] = ('0fcf:1008', NODE)
+            clock.return_value = 1400
+            self.assertFalse(watch.coordinate(state, sample, policy))
+            self.assertFalse(watch.coordinate(state, sample, {}))
+            self.assertFalse(watch.coordinate(state, None, policy))
+
+
 if __name__ == '__main__':
     unittest.main()

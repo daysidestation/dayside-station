@@ -1,0 +1,23 @@
+[Unit]
+Description=Observe Dayside hardware and service ownership
+After=systemd-udevd.service
+
+[Service]
+ExecStart=/usr/bin/python3 -B @RELEASE@/sensor-bridge/hardware_collector.py @DEVICE_USER@
+RuntimeDirectory=dayside-health/hardware
+RuntimeDirectoryPreserve=yes
+StateDirectory=dayside-hardware
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+DevicePolicy=closed
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

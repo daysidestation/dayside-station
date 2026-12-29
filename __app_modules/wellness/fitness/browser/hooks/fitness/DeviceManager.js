@@ -287,6 +287,14 @@ export class DeviceManager {
     // Read (and cleared) by FitnessSession: a held packet carries no reading
     // for the rider, so it must not be processed as one.
     if (device) device._hrHeld = hrHeld;
+    // Presentation evidence only. Keep the existing scoring and slew gates independent.
+    if (device && isHrPacket) {
+      const count = rawData?.BeatCount;
+      if (!Number.isFinite(count) || count !== device.lastBeatCount) {
+        device.beatAdvancedAt = Number.isFinite(count) ? normalized.lastSeen : null;
+        device.lastBeatCount = count;
+      }
+    }
     return device;
   }
 

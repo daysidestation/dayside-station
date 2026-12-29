@@ -132,3 +132,27 @@ A part that checks something says what it found in `/run/dayside-health/<name>.j
 Settings from the build file are in `<module>/build.env`, named after the module: `scale` of `kiosk` is `KIOSK_SCALE`. Allow each one under `overrides` in the profile, and load the file in the service.
 
 Services can use `@RELEASE@`, `@DEVICE_USER@`, `@DEVICE_UID@` and `@DEVICE_HOME@`.
+
+## Hardware in Fitness
+
+The sensor bridge includes an inventory collector. For a commissioned screen add
+a private `hardware` section beside `profiles` in the Linux build YAML. See the
+[example and evidence model](../../docs/superpowers/specs/2026-12-28-fitness-hardware-manager.md).
+Only the private package contains the selectors. Keep it in a restricted directory.
+The public registration carries a digest. Without expectations the collector
+reports topology only. A release without a collector omits the capability.
+
+Use `required` for the expected count and `minimumUsable` for the threshold
+below which that role is unavailable. Label physical hub chains and ports before
+commissioning. Rebuild after moving a device. For automatic ANT+ attachment
+declare `actions: [attach]` and `cooldownSeconds` of 300 or longer. Adding
+`rescan` also allows a request through the paired station, subject to a separate
+backend role grant. Leave public stations with Check again only. The packaged
+watcher never restarts a peer or switches hub power. Exact recording is isolated.
+
+Check the primary display's Hardware drawer and the status of
+`dayside-hardware.service`, `dayside-ant-watch.timer` and
+`dayside-sensor-bridge.service`. A missing protocol reply, frame or stream
+measurement remains unknown. The collector never initiates capture. During an
+idle maintenance window use the normal package rollback command or reinstall the
+prior artifact. The terminal ignores snapshots from another release.

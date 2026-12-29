@@ -954,6 +954,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       return scope;
     },
   });
+  const stationOptions = { reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
+    recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) };
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
       leaseDays: deviceId => configService.getDeviceConfig?.(deviceId)?.offline_lease_days,
@@ -965,12 +967,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runAuthorized: scopedAuthRuntime.accessService.runAuthorized.bind(scopedAuthRuntime.accessService),
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads, { reports: deviceReports, pairs: screenPairs }));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads, stationOptions));
     app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
   } else if (pairAhead) {
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, { reports: deviceReports, pairs: screenPairs }));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, stationOptions));
     app.use('/api/v1/device', pairAhead.activities());
   }
 

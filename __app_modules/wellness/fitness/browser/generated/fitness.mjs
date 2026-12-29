@@ -18,7 +18,8 @@ export const fitnessKeys = {
   "fitness:fingerprint-manager": "FingerprintManager",
   "fitness:emulator": "EmulatorGame",
   "fitness:instruction": "FitnessInstruction",
-  "fitness:bank": "Bank"
+  "fitness:bank": "Bank",
+  "fitness:hardware-manager": "HardwareManager"
 };
 
 export const aliases = {
@@ -40,7 +41,8 @@ export const aliases = {
   "fingerprint_manager": "fitness:fingerprint-manager",
   "emulator": "fitness:emulator",
   "fitness_instruction": "fitness:instruction",
-  "bank": "fitness:bank"
+  "bank": "fitness:bank",
+  "hardware_manager": "fitness:hardware-manager"
 };
 
 export const dashboard = {
@@ -53,5 +55,6 @@ export const dashboard = {
   "fitness:calendar": "FitnessCalendarWidget",
   "fitness:longitudinal": "FitnessLongitudinalWidget",
   "fitness:suggestions": "FitnessSuggestionsWidget",
-  "fitness:momentum": "FitnessMomentumWidget"
+  "fitness:momentum": "FitnessMomentumWidget",
+  "fitness:hardware-manager": "HardwareWidget"
 };

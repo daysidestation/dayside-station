@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
+import { BrokenRadio, ReceiverWarning, useHardware } from '../../hardware/HardwareManager.jsx';
+import { riderSignal } from '../../hardware/evidence.js';
+import { DEFAULT_HR_STALE_MS } from '../../hooks/fitness/DeviceManager.js';
 import { Badge } from '@mantine/core';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import getLogger from '@/lib/logging/Logger.js';
@@ -137,6 +140,7 @@ const paletteZoneColor = (zoneId, configured) => {
 const FitnessUsersList = ({ onRequestGuestAssignment }) => {
   // Use the fitness context
   const fitnessContext = useFitnessContext();
+  const { report } = useHardware();
   
   const {
     connected,
@@ -842,6 +846,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     <>
       <div className={`connection-indicator ${connected ? 'connected' : 'disconnected'}`}></div>
       
+      <ReceiverWarning />
       <div className="fitness-devices" ref={containerRef}>
         <div ref={contentRef} className="fitness-devices-content" style={{ zoom: riderLayout.zoom }}>
         {sortedDevices.length > 0 ? (
@@ -998,7 +1003,10 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
               const deviceValue = Number.isFinite(liveHeartRate) && liveHeartRate > 0
                 ? `${Math.round(liveHeartRate)}`
                 : getDeviceValue(device, { canonicalUserName, vitals: userVitalsEntry });
-              const noSignal = isHeartRate && deviceValue === '';
+              const evidence = fitnessDevices?.get?.(deviceIdStr) || device;
+              const loss = isHeartRate && report && riderSignal(evidence, Date.now(),
+                deviceConfiguration?.timeout?.hrStaleMs ?? DEFAULT_HR_STALE_MS, report.suppressLoss);
+              const noSignal = isHeartRate && (!!loss || deviceValue === '');
               if (zoneIdForGrouping) seenZones.add(zoneIdForGrouping);
               if (!zoneIdForGrouping && device.type === 'heart_rate' && !noZoneShown) noZoneShown = true;
 
@@ -1131,8 +1139,15 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
                         {deviceName}
                       </div>
                       <div className="device-stats">
-                        <span className="device-icon" title={strapColourLabel || undefined}>{getDeviceIcon(device, strapColor, strapColourLabel)}</span>
-                        {noSignal ? (
+                        {!loss && <span className="device-icon" title={strapColourLabel || undefined}>{getDeviceIcon(device, strapColor, strapColourLabel)}</span>}
+                        {loss ? (
+                          <span className="hw-loss" role="status">
+                            <span aria-hidden="true">—</span>
+                            {loss.seconds != null && <BrokenRadio />}
+                            {loss.label}
+                            {loss.seconds != null && <span aria-hidden="true"> · {loss.seconds}s</span>}
+                          </span>
+                        ) : noSignal ? (
                           <span className="device-value device-value--no-signal">{UI_LABELS.NO_SIGNAL}</span>
                         ) : (
                           <>

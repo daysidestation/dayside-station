@@ -35,7 +35,7 @@ it('asks the host only for what the selected features need', () => {
   expect(host.units).toEqual(['dayside-keypad.service'])
   expect(host.packages).toEqual(['python3-evdev', 'python3-yaml'])
   expect(host.usb).toEqual([])
-  expect(planned(all).host.units).toHaveLength(6)
+  expect(planned(all).host.units).toHaveLength(7)
 })
 
 it.each([
@@ -64,7 +64,7 @@ it('needs exactly one module in each used slot', () => {
 
 it('builds one kiosk for X11 or for Sway, never without a display or with both', () => {
   expect(planned(all).host.units).toEqual(['dayside-ant-watch.service', 'dayside-ant-watch.timer',
-    'dayside-display-guard.service', 'dayside-keypad.service', 'dayside-kiosk.service', 'dayside-sensor-bridge.service'])
+    'dayside-display-guard.service', 'dayside-hardware.service', 'dayside-keypad.service', 'dayside-kiosk.service', 'dayside-sensor-bridge.service'])
   const { host } = planned(office)
   expect(host.units).toEqual(['dayside-display-guard.service', 'dayside-kiosk.service', 'dayside-mirror.service',
     'dayside-playback-check.service', 'dayside-playback-check.timer', 'dayside-tv-link.service', 'dayside-tv-link.timer'])
@@ -190,4 +190,24 @@ it('refuses a damaged package and leaves nothing behind', ctx => {
   const result = run('install', path)
   expect(result.stderr).toContain('damaged package')
   expect(readdirSync(join(root, 'opt/dayside/releases'))).toEqual([])
+})
+
+it('compiles private hardware expectations only with a selected provider', () => {
+  const slot = { id: 'a', hub: 'wall', port: 2, usbId: '0fcf:1008', serial: 'private-radio' }
+  const ant = { id: 'ant', kind: 'ant-receiver', required: 1, slots: [slot] }
+  const build = (role, profiles = all) => {
+    const hardware = { version: 1, hubs: [{ id: 'wall', label: 'Wall', chain: '2.1' }], roles: [role] }
+    const manifest = resolve({ id: 'gym', platform: 'linux', buildable: true, profiles, record: {hardware},
+      include: [], exclude: [], settings: {} }, discover('.', 'linux'), new Map(), [])
+    expect(JSON.stringify(manifest)).not.toContain('private-radio')
+    expect(manifest.digests.hardware).toHaveLength(64)
+    return plan(manifest, readYaml).host.hardware
+  }
+  expect(build(ant).roles[0]).toMatchObject({ provider: 'fitness/sensor-bridge', minimumUsable: 1, slots: [slot] })
+  expect(() => build(ant, office)).toThrow()
+  for (const change of [{required: 2}, {minimumUsable: 2}, {provider: 'wrong'}, {password: 'no'},
+    {slots: [{...slot, hub: 'missing'}]}, {slots: [{...slot, usbId: '1234:0000'}]},
+    {required: 2, slots: [slot, {...slot, id: 'b'}]}, {recovery: {actions: ['reset'], cooldownSeconds: 300}}]) {
+    expect(() => build({...ant, ...change})).toThrow('Invalid Linux hardware')
+  }
 })

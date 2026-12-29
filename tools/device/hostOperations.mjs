@@ -80,7 +80,7 @@ export const operations = new Map([
     ],
   }],
   ['__app_modules/learning/piano/browser/PianoKiosk/desk/PianoHomeDesk.layout.test.jsx', {
-    digest: '446e6f9ec9d02b1e62546d88e700fe23fcf66273067a3a75d037920c2ac855b7',
+    digest: '7a7748021adc25ffa80e2769dae5d82268b4c904e93fa0565f31f977de4145b0',
     type: 'host-source', purpose: 'esbuild loads the piano icon module with raw SVG and styles',
     sites: ['read:86', 'read:87', 'read:97'],
     targets: [
