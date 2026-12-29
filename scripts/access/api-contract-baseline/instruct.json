@@ -1,0 +1,480 @@
+[
+  {
+    "id": "instruct.activity.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe instruct.activity.v1","variant":"","operationId":"socket.subscribe.instruct.activity"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver instruct.activity.v1","variant":"","operationId":"socket.deliver.instruct.activity"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.adjust.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/adjust","variant":"","operationId":"instruct.enrollments.adjust.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.adopt.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/adopt","variant":"","operationId":"instruct.library.adopt.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.assessment.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/assessment","variant":"","operationId":"instruct.assessment.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/assessment","variant":"","operationId":"instruct.assessment.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.assigned.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/assigned","variant":"","operationId":"instruct.assigned.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/assigned","variant":"","operationId":"instruct.assigned.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.assignments.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/assignments","variant":"","operationId":"instruct.assignments.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/assignments","variant":"","operationId":"instruct.assignments.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.consent.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/relationships/consent","variant":"","operationId":"instruct.consent.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.courses.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/courses","variant":"","operationId":"instruct.courses.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/courses","variant":"","operationId":"instruct.courses.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.direct.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"publish instruct.v1","variant":"","operationId":"socket.publish.instruct"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.draft.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/draft","variant":"","operationId":"instruct.library.draft.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.edit.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/edit","variant":"","operationId":"instruct.enrollments.edit.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.enroll.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/enroll","variant":"","operationId":"instruct.enrollments.enroll.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.enrollments.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/enrollments","variant":"","operationId":"instruct.enrollments.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/enrollments","variant":"","operationId":"instruct.enrollments.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.enter",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"instruct","channel":"spa","operation":"/instruct","variant":"","operationId":"browser.instruct"},
+      {"surfaceId":"instruct","channel":"spa","operation":"/school/teacher-next","variant":"","operationId":"browser.school.teacher.next"},
+      {"surfaceId":"instruct","channel":"spa","operation":"/school/teacher-next/*","variant":"","operationId":"browser.school.teacher.next.splat"},
+      {"surfaceId":"instruct","channel":"spa","operation":"/school/teacher","variant":"","operationId":"browser.school.teacher"},
+      {"surfaceId":"instruct","channel":"spa","operation":"/school/teacher/*","variant":"","operationId":"browser.school.teacher.splat"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.guidance.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"publish instruct.activity.v1","variant":"","operationId":"socket.publish.instruct.activity"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.launch.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/launch","variant":"","operationId":"instruct.enrollments.launch.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.library.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/library","variant":"","operationId":"instruct.library.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/library","variant":"","operationId":"instruct.library.head"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/library/clip","variant":"","operationId":"instruct.library.clip.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/library/clip","variant":"","operationId":"instruct.library.clip.head"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/preview","variant":"","operationId":"instruct.library.preview.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.media.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe instruct.media.v1","variant":"","operationId":"socket.subscribe.instruct.media"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver instruct.media.v1","variant":"","operationId":"socket.deliver.instruct.media"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.media.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"publish instruct.media.v1","variant":"","operationId":"socket.publish.instruct.media"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.observe.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe instruct.v1","variant":"","operationId":"socket.subscribe.instruct"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver instruct.v1","variant":"","operationId":"socket.deliver.instruct"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.participant.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe instruct.participant.v1","variant":"","operationId":"socket.subscribe.instruct.participant"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver instruct.participant.v1","variant":"","operationId":"socket.deliver.instruct.participant"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.participant.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"publish instruct.participant.v1","variant":"","operationId":"socket.publish.instruct.participant"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.people.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/people","variant":"","operationId":"instruct.people.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/people","variant":"","operationId":"instruct.people.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.publish.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/publish","variant":"","operationId":"instruct.library.publish.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.relationships.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/relationships","variant":"","operationId":"instruct.relationships.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/relationships","variant":"","operationId":"instruct.relationships.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.release.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/enrollments/release","variant":"","operationId":"instruct.enrollments.release.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.resolve.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/reviews/resolve","variant":"","operationId":"instruct.reviews.resolve.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.retire.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/retire","variant":"","operationId":"instruct.library.retire.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.reviews.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/reviews","variant":"","operationId":"instruct.reviews.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/reviews","variant":"","operationId":"instruct.reviews.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.revoke.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/relationships/revoke","variant":"","operationId":"instruct.revoke.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.scores.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/scores","variant":"","operationId":"instruct.scores.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/scores","variant":"","operationId":"instruct.scores.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.scores.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/scores","variant":"","operationId":"instruct.scores.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.sessions.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/sessions","variant":"","operationId":"instruct.sessions.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/sessions","variant":"","operationId":"instruct.sessions.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.sessions.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/sessions","variant":"","operationId":"instruct.sessions.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.today.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/today","variant":"","operationId":"instruct.today.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/today","variant":"","operationId":"instruct.today.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  }
+]

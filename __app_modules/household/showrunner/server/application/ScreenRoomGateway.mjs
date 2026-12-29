@@ -1,6 +1,6 @@
 import { sameContent } from '../domain/itemEnd.mjs';
 import { cancelled, commandFailure, failed, on, screenName, sent, unanswered } from './outcomes.mjs';
-import { follow, waitFor } from './waits.mjs';
+import { follow, mayDispatch, waitFor } from './waits.mjs';
 
 const POWER_MS = 4000;
 const HOME_MS = 10_000;
@@ -61,8 +61,10 @@ export class ScreenRoomGateway {
   /** The show is over here: the picture that lay under it goes, and the TV is at its own menu. */
   async leave(room, { signal, until } = {}) {
     const end = this.#end(until);
-    const busy = await this.#clearLoads(room, signal, end);
-    if (busy) return busy;
+    if (this.#loads.has(room.device)) {
+      const busy = await this.#clearLoads(room, signal, end);
+      if (busy) return busy;
+    }
     // A page behind a dark panel still holds the picture; one that is not there holds nothing.
     return this.#receivers.isFresh(room.device) ? await this.#goHome(room, signal, end) ?? on() : on();
   }
@@ -72,7 +74,7 @@ export class ScreenRoomGateway {
    * already then, so neither a menu nor the network comes in between.
    */
   async layUnder(room, look) {
-    if (!look || !this.#receivers.isFresh(room.device)) return;
+    if (!look || !this.#receivers.isFresh(room.device) || this.#hasActiveCall(room.device)) return;
     const result = await this.#sendDisplay(room.device, look, this.#newId(), { stay: 'under' });
     if (!result?.ok) this.#logger.warn?.('showrunner.screen.not-laid-under', { deviceId: room.device, look, code: result?.code ?? null });
   }
@@ -88,7 +90,10 @@ export class ScreenRoomGateway {
   }
 
   /** The app open on this TV, by the TV's own word: `{ id, sessionId?, title? }`. Undefined when the TV says nothing. */
-  app(room) { const now = this.#scene(room); return now ? now.scene?.app ?? null : undefined; }
+  app(room, since = 0) {
+    const now = this.#scene(room);
+    return now && !(now.lastSeen < since) ? now.scene?.app ?? null : undefined;
+  }
 
   async run(room, trigger, { signal, until, under, silent } = {}) {
     const end = this.#end(until);
@@ -101,8 +106,9 @@ export class ScreenRoomGateway {
   /** One of the show's own cards: its title card, its background, or a black screen. */
   card(room, { ref }, { signal, until, silent } = {}) { return this.#showLook(room, ref, signal, this.#end(until), silent); }
 
-  async control(room, action, value) {
-    if (action === 'volume') return this.#setVolume(room, value);
+  async control(room, action, value, signal) {
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
+    if (action === 'volume') return this.#setVolume(room, value, signal);
     if (PRESSES[action]) return this.#answer(room, await this.#sessions.input(room.device, { ...PRESSES[action], commandId: this.#newId() }));
     if (action !== 'pause' && action !== 'play') return failed('UNSUPPORTED', 'This TV does not have that control.');
     const result = await this.#sessions.transport(room.device, { action, commandId: this.#newId() });
@@ -150,7 +156,8 @@ export class ScreenRoomGateway {
   #load(room, query, options, signal) {
     const id = this.#newId();
     const load = follow(this.#wakeAndLoad.execute(room.device, query, {
-      ...options, dispatchId: id, deferredRetry: false, origin: ORIGIN, isCancelled: () => signal?.cancelled === true,
+      ...options, dispatchId: id, deferredRetry: false, origin: ORIGIN,
+      authorizeDispatch: signal?.authorized, isCancelled: () => signal?.cancelled === true || this.#hasActiveCall(room.device),
     }), this.#clock);
     Object.assign(load, { id, startedAt: this.#clock.now() });
     this.#loads.set(room.device, load);
@@ -178,6 +185,9 @@ export class ScreenRoomGateway {
 
   /** Back to the TV's own root view, closing what is on it. Null when it is there; otherwise the failure. */
   async #goHome(room, signal, end) {
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
+    const call = this.#busy(room);
+    if (call) return call;
     const before = this.#scene(room)?.scene;
     if (before?.kind === 'home') return null;
     const pressedAt = this.#clock.now();
@@ -202,7 +212,7 @@ export class ScreenRoomGateway {
     const busy = await this.#clearLoads(room, signal, end);
     if (busy) return busy;
     const power = await this.#power(room);
-    if (signal?.cancelled) return cancelled();
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
     const already = power !== 'off' && showing(0);
     if (already && !this.#receivers.isFresh(room.device)) return on();
     const call = this.#busy(room);
@@ -247,12 +257,14 @@ export class ScreenRoomGateway {
     if (last && sameContent(last.content, content)) {
       await waitFor(this.#clock, () => this.#clock.now() >= last.load.settledAt + REPEAT_MS, REPEAT_MS, signal);
     }
-    if (signal?.cancelled) return cancelled();
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
+    const call = this.#busy(room);
+    if (call) return call;
     const load = this.#load(room, { play: content, endOfQueue: 'stop', startSeconds: 0 }, {}, signal);
     this.#lastPlayed.set(room.device, { content, load });
     const outcome = await waitFor(this.#clock, () => {
       if (!load.settled) return null;
-      const problem = this.#loadProblem(room, load);
+      const problem = this.#loadProblem(room, load) ?? this.#notOurs(room, load);
       if (problem) return problem;
       const screen = this.observe(room);
       return screen.online && screen.seenAt >= load.startedAt && screen.state === 'playing' && sameContent(screen.content, content) ? on() : null;
@@ -265,6 +277,9 @@ export class ScreenRoomGateway {
 
   /** Closes what plays by showing the picture under it. Null when it is closed; otherwise the failure. */
   async #uncover(room, look, signal, end) {
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
+    const call = this.#busy(room);
+    if (call) return call;
     const result = await this.#sendDisplay(room.device, look, this.#newId(), { stay: 'show' });
     if (!result?.ok && !unanswered(result)) return commandFailure(room, result);
     const closed = () => { const now = this.#scene(room); return Boolean(now) && now.scene?.kind !== 'media'; };
@@ -276,6 +291,9 @@ export class ScreenRoomGateway {
   async #open(room, app, signal, end) {
     const busy = await this.#clearLoads(room, signal, end) ?? this.#busy(room);
     if (busy) return busy;
+    if (!await mayDispatch(signal) || signal?.cancelled) return cancelled();
+    const call = this.#busy(room);
+    if (call) return call;
     const load = this.#load(room, { open: app }, {}, signal);
     await waitFor(this.#clock, () => load.settled, this.#left(end), signal);
     if (signal?.cancelled) return cancelled();
@@ -304,9 +322,10 @@ export class ScreenRoomGateway {
     return failed('LOAD_FAILED', `${screenName(room)} did not open it. Tap to try again.`);
   }
 
-  async #setVolume(room, level) {
+  async #setVolume(room, level, signal) {
     const answer = await this.#fleet.volume(room.device, level, { viaLegacyRoute: false });
     if (answer?.kind !== 'ok' || answer.result?.ok === false) return failed('VOLUME_FAILED', `${screenName(room)} did not change its volume.`);
+    if (signal?.cancelled) return cancelled();
     this.#volumes.set(room.device, { level: answer.level ?? level, at: this.#clock.now(), reading: false });
     return on();
   }

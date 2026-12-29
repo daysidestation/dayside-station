@@ -1,3 +1,4 @@
+import { PresentationControls } from '../../../../__capabilities/presentation/browser/public.mjs';
 import { useEffect } from 'react';
 import { IconArrowRight, IconPlayerStopFilled, IconPlayerTrackNextFilled } from '@tabler/icons-react';
 import { useArmedAction } from '@/lib/identity/useArmedAction.js';
@@ -75,31 +76,37 @@ export function NowNextBar({ show, viewed }) {
     ...rows.map(({ stopTap }) => (stopTap?.status === 'failed' ? stopTap.reason : null)),
   ].find(Boolean);
 
-  return <footer className="sr-bar">
-    {reason && <Reason>{reason}</Reason>}
-    <div aria-live="polite">
-      {rows.map(({ id, room, item, unsure, stopScene, stoppable }) => {
-        const state = item?.status ?? room.now?.status;
-        const title = item?.title ?? room.now?.title;
-        return <div key={id} className="sr-now" data-state={state}>
-          <div className="sr-now__words">
-            <span className="sr-now__title">{title || 'Nothing on yet'}</span>
-            <span className="sr-now__state">
-              {state === 'sending' ? <Spinner size={16} /> : isRunning({ status: state }) && <span className={`sr-dot sr-dot--${state}`} aria-hidden="true" />}
-              {state ? <><b>{room.media?.state === 'paused' && state === 'on' ? 'Paused' : STATE_WORDS[state] ?? 'On'}</b> <span>{room.label}</span></> : <span>{room.label}</span>}
-            </span>
-          </div>
-          {stoppable && <StopButton sceneId={stopScene} now={room.now} unsure={unsure} show={show} taps={taps} disabled={offline} />}
-        </div>;
-      })}
-      {!rows.length && <div className="sr-now"><div className="sr-now__words"><span className="sr-now__title">Nothing on yet</span></div></div>}
-    </div>
-    {next && moves && <Moves live={live} rooms={nextRooms} title={nextScene.title} />}
-    {next ? <ActionButton className="sr-next" icon={IconPlayerTrackNextFilled} label={`Next: ${nextLabel}`} state={nextState}
-      disabled={offline || Boolean(next.problem)} onPress={() => show.fire(scene.id, next.id)}>
+  const now = <>
+    {rows.map(({ id, room, item, unsure, stopScene, stoppable }) => {
+      const state = item?.status ?? room.now?.status;
+      const title = item?.title ?? room.now?.title;
+      return <div key={id} className="sr-now" data-state={state}>
+        <div className="sr-now__words">
+          <span className="sr-now__title">{title || 'Nothing on yet'}</span>
+          <span className="sr-now__state">
+            {state === 'sending' ? <Spinner size={16} /> : isRunning({ status: state }) && <span className={`sr-dot sr-dot--${state}`} aria-hidden="true" />}
+            {state ? <><b>{room.media?.state === 'paused' && state === 'on' ? 'Paused' : STATE_WORDS[state] ?? 'On'}</b> <span>{room.label}</span></> : <span>{room.label}</span>}
+          </span>
+        </div>
+        {stoppable && <StopButton sceneId={stopScene} now={room.now} unsure={unsure} show={show} taps={taps} disabled={offline} />}
+      </div>;
+    })}
+    {!rows.length && <div className="sr-now"><div className="sr-now__words"><span className="sr-now__title">Nothing on yet</span></div></div>}
+  </>;
+  const render = advance => next
+    ? <ActionButton className="sr-next" icon={IconPlayerTrackNextFilled} label={`Next: ${nextLabel}`} state={nextState}
+      disabled={offline || Boolean(next.problem)} onPress={advance}>
       {nextWho && <span className="sr-next__who">{nextWho}</span>}
     </ActionButton>
-      : <p className="sr-after">{nextScene ? <><span>{scene ? 'Next scene' : 'First scene'}</span> {nextScene.title}{!moves && nextRooms.length > 0 && <span>{roomWords(live, nextRooms)}</span>}</> : <span>This is the last scene</span>}</p>}
+    : <p className="sr-after">{nextScene ? <>
+      <span>{scene ? 'Next scene' : 'First scene'}</span> {nextScene.title}
+      {!moves && nextRooms.length > 0 && <span>{roomWords(live, nextRooms)}</span>}
+    </> : <span>This is the last scene</span>}</p>;
+  return <footer className="sr-bar">
+    {reason && <Reason>{reason}</Reason>}
+    <PresentationControls live={{ now, next: { render } }}
+      preview={next && moves && <Moves live={live} rooms={nextRooms} title={nextScene.title} />}
+      onCommand={() => show.fire(scene.id, next.id)} />
     {!next && moves && <Moves live={live} rooms={nextRooms} />}
   </footer>;
 }

@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Select, FieldRow } from '@/lib/ui';
+import { prescription, readWorkout } from '../../../shared/coaching.mjs';
 import PropTypes from 'prop-types';
 import getLogger from '@/lib/logging/Logger.js';
 import { DaysideAPI } from '@/lib/api.mjs';
 import GroupEditor from "./GroupEditor.jsx";
 import { groupKind } from "./groupKindModel.js";
 import {
-  WORKOUTS_PATH, RUN_PATH,
+  WORKOUTS_PATH, RUN_PATH, workoutBuilderPath, clamp,
   defaultWorkoutTitle, makeGroup, effectivePasses, mergeGroups,
   splitGroup, moveItem, toPayload, totalWorkSteps, parseSaveError, toDisplayList,
 } from "./workoutBuilderModel.js";
@@ -500,3 +502,56 @@ WorkoutBuilder.propTypes = {
   /** Backs out to Browse, discarding the draft (the container's `cancelBuild`). */
   onCancel: PropTypes.func
 };
+
+// A coach edits the prescription for one lesson. Saving a lesson never
+// rewrites the source workout on the shared Fitness shelf.
+export function CoachBuilder({ material, library, change }) {
+  // Preserve the last valid prescription while someone clears a number to
+  // retype it. An incomplete revision would unmount these fields mid-edit.
+  const [empty, setEmpty] = useState(null);
+  const [rows, setRows] = useState([]);
+  const [status, setStatus] = useState('Loading workouts…');
+  useEffect(() => {
+    const controller = new AbortController();
+    library(controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      if (!result) return setStatus('Workout access denied.');
+      setRows(result.materials);
+      setStatus(result.materials.length ? '' : 'No workouts available.');
+    }).catch(() => { if (!controller.signal.aborted) setStatus('Workouts unavailable.'); });
+    return () => controller.abort();
+  }, [library]);
+  if (status) return <p role="status">{status}</p>;
+  const item = readWorkout(material);
+  const workouts = rows.filter(row => row.owner === 'fitness');
+  const playlists = rows.filter(row => row.owner === 'playlist');
+  const selected = item && workouts.find(row => row.id === item.id && readWorkout(row)?.source === item.source);
+  const set = patch => change({ ...material, revision: prescription({ ...item, ...patch }) });
+  return <>
+    <label>Workout<Select density="compact" value={selected?.id ?? ''} onChange={event => {
+      const { owner, id, revision } = workouts.find(row => row.id === event.target.value);
+      change({ owner, id, revision });
+    }}>
+      <option value="" disabled>{material ? 'Changed · choose again' : 'Choose a workout'}</option>
+      {workouts.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
+    </Select></label>
+    {selected && <>
+      {item.sets && <FieldRow>
+        {[['sets', 'Sets', 1, 50], ['reps', 'Reps', 1, 500], ['restSeconds', 'Rest (seconds)', 0, 3600]].map(([key, name, min, max]) =>
+          <label key={key}>{name}<input type="number" className="ds-input" min={min} max={max} value={empty === key ? '' : item[key]}
+            onBlur={() => setEmpty(null)} onChange={event => {
+              const value = event.target.value;
+              setEmpty(value === '' ? key : null);
+              if (value !== '') set({ [key]: clamp(value, min, max) });
+            }} /></label>)}
+      </FieldRow>}
+      <label>Playlist<Select density="compact" value={item.playlist} onChange={event => set({ playlist: event.target.value })}>
+        <option value="">No music</option>
+        {playlists.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
+      </Select></label>
+      <p>{item.id === '@video' ? 'Add exactly one full clip without trimming or repeat. Loop or trim any extra demonstrations.' :
+        'Add a demonstration with Add clip. Choose Repeat clip to loop it.'} Capture stays off.</p>
+    </>}
+    <a href={workoutBuilderPath} target="_blank" rel="noreferrer">Build a workout in Fitness</a>
+  </>;
+}

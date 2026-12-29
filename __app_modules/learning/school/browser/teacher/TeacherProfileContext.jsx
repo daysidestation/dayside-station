@@ -3,7 +3,7 @@ import { useSchoolApi } from '../runtime/useSchoolApi.js';
  * Teacher identity container.
  *
  * The selected teacher is a localStorage-backed claim — remembered across
- * reloads and tabs so a grown-up picks once, forgotten only by Sign out or
+ * reloads and tabs so a grown-up picks once, forgotten only by Clear instructor or
  * when the id leaves the teacher roster. Writes carry the picked teacher's id;
  * the server checks that id against the listed teachers.
  */
@@ -22,7 +22,7 @@ const claimStore = {
 };
 const TeacherProfileContext = createContext(null);
 
-export function TeacherProfileProvider({ children }) {
+export function TeacherProfileProvider({ children, verifyActor }) {
   const schoolApi = useSchoolApi();
   const [status, setStatus] = useState('loading');
   const [configured, setConfigured] = useState(false);
@@ -79,14 +79,14 @@ export function TeacherProfileProvider({ children }) {
     status,
     configured,
     notSetUp,
-    teachers,
+    teachers, verifyActor,
     currentTeacher: teachers.find((teacher) => teacher.id === currentId) ?? null,
     claim,
     release,
     pickerOpen,
     openPicker,
     closePicker,
-  }), [status, configured, notSetUp, teachers, currentId, claim, release, pickerOpen, openPicker, closePicker]);
+  }), [verifyActor, status, configured, notSetUp, teachers, currentId, claim, release, pickerOpen, openPicker, closePicker]);
 
   return <TeacherProfileContext.Provider value={value}>{children}</TeacherProfileContext.Provider>;
 }

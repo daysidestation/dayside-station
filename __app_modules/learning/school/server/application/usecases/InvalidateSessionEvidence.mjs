@@ -15,7 +15,7 @@ function stableInvalidationId({ sessionId, baseSeq, invalidatedBy, reason, attem
   })).slice(0, 16)}`;
 }
 
-function tombstoneFor(attempt, { invalidationId, invalidatedBy, reason, invalidatedAt }) {
+function tombstoneFor(attempt, { invalidationId, invalidatedBy, verifiedActorId, reason, invalidatedAt }) {
   return createAttempt({
     ...attempt,
     id: `att_inv_${sha256Text(`${invalidationId}:${attempt.id}`).slice(0, 16)}`,
@@ -26,7 +26,7 @@ function tombstoneFor(attempt, { invalidationId, invalidatedBy, reason, invalida
     processedAt: invalidatedAt,
     provenance: {
       kind: 'invalidation', of: attempt.id, invalidationId,
-      by: invalidatedBy, reason, invalidatedAt,
+      by: invalidatedBy, ...(verifiedActorId && { verifiedActorId }), reason, invalidatedAt,
       source: attempt.provenance ?? null,
     },
   });
@@ -53,7 +53,7 @@ export class InvalidateSessionEvidence {
   }
 
   async execute({
-    sessionId, reason, invalidatedBy = null, baseSeq,
+    sessionId, reason, invalidatedBy = null, verifiedActorId, baseSeq,
     invalidationId = null, apply = false,
   } = {}, { authority = null } = {}) {
     const trusted = this.#trustedAuthority !== null && authority === this.#trustedAuthority;
@@ -104,7 +104,7 @@ export class InvalidateSessionEvidence {
     }
     const built = createEvent({
       type: 'evidence_invalidated', at: this.#clock().toISOString(), sessionId,
-      invalidationId: id, attemptIds, reason: reason.trim(), invalidatedBy: invalidatedBy.trim(),
+      invalidationId: id, attemptIds, reason: reason.trim(), invalidatedBy: invalidatedBy.trim(), verifiedActorId,
       baseSeq: currentSeq, seq: currentSeq + 1,
     });
     if (built.errors.length) throw new ValidationError(built.errors.join('; '));
@@ -119,7 +119,7 @@ export class InvalidateSessionEvidence {
       const existingIds = new Set(rawAttempts.map((attempt) => attempt.id));
       for (const attempt of attempts) {
         const tombstone = tombstoneFor(attempt, {
-          invalidationId: id, invalidatedBy: invalidatedBy.trim(), reason: reason.trim(),
+          invalidationId: id, invalidatedBy: invalidatedBy.trim(), verifiedActorId, reason: reason.trim(),
           invalidatedAt: built.event.at,
         });
         if (!existingIds.has(tombstone.id)) this.#datastore.appendAttempt(state.learnerId, tombstone);

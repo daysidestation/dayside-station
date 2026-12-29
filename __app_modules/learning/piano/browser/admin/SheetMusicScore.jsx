@@ -156,6 +156,10 @@ function SegmentOverlay({ segments, measures, bounds, variant }) {
   return <>{boxes}</>;
 }
 
+export function PassageStrip({ measures, segments, title, variant = 'draft' }) {
+  return <MeasureStrip {...{ measures, segments, title, variant }} />;
+}
+
 /**
  * One score's admin page: engraves the score with the kiosk's own renderer and
  * indexing, overlays its Learn segments, and edits, saves and approves a draft.
@@ -794,7 +798,7 @@ export default function SheetMusicScore() {
               {hasApproved ? <MeasureStrip measures={measures} segments={approved} variant="approved" title="Approved" /> : null}
             </>
           ) : (
-            <MeasureStrip
+            <PassageStrip
               measures={measures}
               segments={viewSegments}
               variant={hasApproved ? 'approved' : 'generated'}

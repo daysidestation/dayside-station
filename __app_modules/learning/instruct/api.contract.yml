@@ -1,0 +1,2040 @@
+version: 1
+owner: __app_modules/learning/instruct
+permissions:
+- {"id": "instruct.relationships.read", "label": "Review instructional relationships", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.revoke.write", "label": "Revoke instructional access", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.consent.write", "label": "Approve or stop live instruction", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.assessment.read", "label": "Check assigned grading eligibility", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
+- {"id": "instruct.assigned.read", "label": "See assigned learners and courses", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
+- {"id": "instruct.scores.read", "label": "Read Piano scores for lesson preparation", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.scores.write", "label": "Upload MusicXML for lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.sessions.read", "label": "See unfinished lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.sessions.write", "label": "Prepare a live lesson", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- id: instruct.courses.read
+  label: See School courses, enrollment and lesson completion
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.today.read
+  label: See today's learners and completion
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.people.read
+  label: See School learner weeks, instructors and feedback
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.library.read
+  label: View Instruct drafts and published lessons
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.draft.write
+  label: Save an Instruct draft
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.publish.write
+  label: Publish a new lesson or program revision
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.adopt.write
+  label: Adopt a published revision for new work
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.retire.write
+  label: Retire a lesson or program
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.enrollments.read
+  label: See enrollments and planned lessons
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.assignments.read
+  label: See released work for a learner
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.enroll.write
+  label: Enroll a learner in an adopted program
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.release.write
+  label: Release an assignment early
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.launch.write
+  label: Launch or resume an assignment
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.adjust.write
+  label: Adjust a launched lesson choice
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.edit.write
+  label: Change an enrollment schedule
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.reviews.read
+  label: See activity reviews
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.resolve.write
+  label: Resolve activity reviews
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+operations:
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/courses
+  variant: ""
+  operationId: instruct.courses.get
+  action: instruct.courses.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.courses.read.response}
+  http:
+    description: View School courses, enrolled learners and lesson progress.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Household course overview
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [courses]
+              properties:
+                courses:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [courseId, title, subject, posterUrl, learners]
+                    properties:
+                      courseId: {type: string}
+                      title: {type: string}
+                      subject: {type: [string, 'null']}
+                      posterUrl: {type: string}
+                      learners:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [id, name, completed, total]
+                          properties:
+                            id: {type: string}
+                            name: {type: string}
+                            completed: {type: [integer, 'null'], minimum: 0}
+                            total: {type: [integer, 'null'], minimum: 0}
+            examples:
+              sample:
+                value: {courses: []}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/courses
+  variant: ""
+  operationId: instruct.courses.head
+  action: instruct.courses.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.courses.read.response}
+  http:
+    description: Check access to the School course overview.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Course access allowed}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/today
+  variant: ""
+  operationId: instruct.today.get
+  action: instruct.today.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.today.read.response}
+  http:
+    description: View School completion for the current study day.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Household learners and their current School states
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [studyDay, roster, appointments]
+              properties:
+                studyDay: {type: string, format: date}
+                appointments:
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, time, title, participantName, instructorName]
+                    properties:
+                      day: {type: string, format: date}
+                      time: {type: string}
+                      participantName: {type: string}
+                      instructorName: {type: string}
+                      title: {type: string}
+                roster:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, name, state, reviewCount, stuck, subjects]
+                    properties:
+                      id: {type: string}
+                      completed: {type: integer, minimum: 0}
+                      total: {type: integer, minimum: 1}
+                      subjects: {type: array, items: {type: string}}
+                      reviewCount: {type: [integer, 'null'], minimum: 0}
+                      stuck:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [sessionId, title]
+                          properties:
+                            sessionId: {type: string}
+                            posterUrl: {type: string}
+                            title: {type: string}
+                      name: {type: string}
+                      state: {enum: [complete, incomplete, indeterminate, no_work_today, null]}
+            examples:
+              sample:
+                value: {studyDay: '2026-12-28', appointments: null, roster: [{id: sample, name: Sam, state: complete, subjects: [], reviewCount: 0, stuck: []}]}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/today
+  variant: ""
+  operationId: instruct.today.head
+  action: instruct.today.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.today.read.response}
+  http:
+    description: Check access to the current School study day.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Study day available}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/people
+  variant: ""
+  operationId: instruct.people.get
+  action: instruct.people.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.people.read.response}
+  http:
+    description: View a School learner’s week, instructors, feedback and changes.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {in: query, name: participantId, required: true, schema: {type: string}}
+    - {in: query, name: studyDay, required: true, schema: {type: string, format: date}}
+    responses:
+      '400': {description: Invalid learner or day}
+      '404': {description: Learner not enrolled}
+      '200':
+        description: School learner oversight
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [participantId, studyDay, week, instructors, appointments, feedback, interventions]
+              properties:
+                participantId: {type: string}
+                studyDay: {type: string, format: date}
+                instructors:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, name]
+                    properties:
+                      id: {type: string}
+                      name: {type: string}
+                week:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, state]
+                    properties:
+                      day: {type: string, format: date}
+                      state: {enum: [complete, incomplete, indeterminate, no_work_today, null]}
+                appointments:
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, time, title, participantName, instructorName]
+                    properties:
+                      day: {type: string, format: date}
+                      time: {type: string}
+                      participantName: {type: string}
+                      instructorName: {type: string}
+                      title: {type: string}
+                feedback:
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, by, text]
+                    properties:
+                      day: {type: [string, 'null'], format: date}
+                      by: {type: string}
+                      text: {type: string}
+                interventions:
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [day, by, text]
+                    properties:
+                      day: {type: [string, 'null'], format: date}
+                      by: {type: string}
+                      text: {type: string}
+            examples:
+              sample:
+                value: {participantId: sample, studyDay: '2026-12-28', week: [{day: '2026-12-28', state: complete}], appointments: null, instructors: [{id: adult, name: Jordan}], feedback: [], interventions: []}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/people
+  variant: ""
+  operationId: instruct.people.head
+  action: instruct.people.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.people.read.response}
+  http:
+    description: Check access to the School learner record.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {in: query, name: participantId, required: true, schema: {type: string}}
+    - {in: query, name: studyDay, required: true, schema: {type: string, format: date}}
+    responses:
+      '400': {description: Invalid learner or day}
+      '404': {description: Learner not enrolled}
+      '200': {description: Learner record available}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: School unavailable}
+
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/library
+  variant: ""
+  operationId: instruct.library.get
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Read the household authoring Library and available School lessons. The workout catalog requires current Fitness and shared workout read access. A clip filename returns only matching catalog videos allowed for playback by the caller.
+    parameters:
+      - {in: query, name: provider, required: false, schema: {enum: [fitness.workout]}}
+      - {in: query, name: clip, required: false, schema: {type: string, maxLength: 400}}
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Reusable definitions, version history and published materials
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [programs, materials]
+              properties:
+                clips:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, revision, title, duration]
+                    properties:
+                      id: {type: string}
+                      revision: {type: string}
+                      title: {type: string}
+                      duration: {type: [number, 'null']}
+                      study: {type: boolean}
+                      captureDisabled: {type: boolean}
+                materials:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [owner, id, revision, title]
+                    properties:
+                      owner: {type: string}
+                      id: {type: string}
+                      revision: {type: string}
+                      title: {type: string}
+                programs:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, revision, adoptedRevision, retired, draft, versions]
+                    properties:
+                      id: {type: string}
+                      revision: {type: integer, minimum: 1}
+                      adoptedRevision: {type: [integer, 'null']}
+                      retired: {type: boolean}
+                      draft: &definition
+                        oneOf:
+                        - &lesson
+                          type: object
+                          additionalProperties: false
+                          required: [id, title, activities]
+                          properties:
+                            id: {type: string}
+                            title: {type: string}
+                            revision: {type: integer, minimum: 1}
+                            goals: {type: array, items: {type: string}}
+                            prerequisites: {type: array, items: {type: string}}
+                            activities:
+                              type: array
+                              minItems: 1
+                              items:
+                                type: object
+                                additionalProperties: false
+                                required: [slotId, provider, config]
+                                properties:
+                                  slotId: {type: string}
+                                  provider: {type: string}
+                                  section: {type: string}
+                                  selection: {enum: [repeat, next, rotate, pick]}
+                                  progression: {enum: [calendar, attendance, completion, mastery, instructor]}
+                                  retry:
+                                    type: object
+                                    additionalProperties: false
+                                    required: [maxAttempts, fallback]
+                                    properties:
+                                      maxAttempts: {type: integer, minimum: 1, maximum: 10}
+                                      fallback: {enum: [review]}
+                                  config: &activityConfig
+                                    type: object
+                                    additionalProperties: false
+                                    properties:
+                                      instructions: {type: string}
+                                      tempo: {type: integer, minimum: 20, maximum: 400}
+                                      material:
+                                        type: object
+                                        additionalProperties: false
+                                        required: [owner, id, revision]
+                                        properties:
+                                          owner: {type: string}
+                                          id: {type: string}
+                                          revision: {type: string}
+                                  alternatives: {type: array, maxItems: 200, items: *activityConfig}
+                                  fallback: {enum: [hold, omit, request]}
+                                  cues:
+                                    type: array
+                                    items:
+                                      type: object
+                                      additionalProperties: false
+                                      required: [operation]
+                                      properties:
+                                        operation: {enum: [prompt, demonstrate, practice, clip]}
+                                        privateNotes: {type: string, maxLength: 2000}
+                                        display: {enum: [overlay, screen]}
+                                        waitFor: {enum: [instructor, participant, outcome]}
+                                        favorite: {type: boolean}
+                                        args:
+                                          type: object
+                                          additionalProperties: false
+                                          properties:
+                                            text: {type: string}
+                                            source: {enum: [instructor]}
+                                            resource:
+                                              type: object
+                                              required: [id, revision]
+                                              additionalProperties: false
+                                              properties:
+                                                id: {type: string, pattern: '^files:video/clips/'}
+                                                revision: {type: string}
+                                            start: {type: number, minimum: 0}
+                                            end: {type: number, exclusiveMinimum: 0}
+                                            speed: {enum: [0.5, 0.75, 1, 1.25, 1.5, 2]}
+                                            loop: {type: boolean}
+                                            mix: {enum: [muted, quiet, original]}
+                        - type: object
+                          additionalProperties: false
+                          required: [id, title, plans]
+                          properties:
+                            id: {type: string}
+                            title: {type: string}
+                            revision: {type: integer, minimum: 1}
+                            goals: {type: array, items: {type: string}}
+                            pacing: {enum: [daily, weekly, self-paced]}
+                            plans: {type: array, minItems: 1, items: *lesson}
+                      versions: {type: array, items: *definition}
+            examples:
+              sample:
+                value: {programs: [], materials: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/library
+  variant: ""
+  operationId: instruct.library.head
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Check permission to view the Library or the scoped workout catalog.
+    parameters:
+      - {in: query, name: provider, required: false, schema: {enum: [fitness.workout]}}
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Library access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/library/clip
+  variant: ""
+  operationId: instruct.library.clip.get
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Read a pinned clip after checking current access and playback permission.
+    parameters:
+      - {in: query, name: id, required: true, schema: {type: string, maxLength: 400}}
+      - {in: query, name: revision, required: true, schema: {type: string, maxLength: 400}}
+      - {in: header, name: Range, required: false, schema: {type: string}}
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Pinned video
+        content:
+          video/*: {schema: {type: string, format: binary}}
+      '206':
+        description: Requested bytes
+        content:
+          video/*: {schema: {type: string, format: binary}}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Clip access denied}
+      '404': {description: Clip unavailable or changed}
+      '416': {description: Range out of bounds}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/library/clip
+  variant: ""
+  operationId: instruct.library.clip.head
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Read a pinned clip after checking current access and playback permission.
+    parameters:
+      - {in: query, name: id, required: true, schema: {type: string, maxLength: 400}}
+      - {in: query, name: revision, required: true, schema: {type: string, maxLength: 400}}
+      - {in: header, name: Range, required: false, schema: {type: string}}
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Pinned video
+      '206':
+        description: Requested bytes
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Clip access denied}
+      '404': {description: Clip unavailable or changed}
+      '416': {description: Range out of bounds}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/preview
+  variant: ""
+  operationId: instruct.library.preview.post
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Preview a draft or a pinned revision without changing it.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            oneOf: [{required: [draft], not: {required: [term]}}, {required: [ref], not: {required: [draft]}}]
+            properties:
+              mode: {enum: [independent, supervised, instructor-led]}
+              draft: *definition
+              term: &term
+                type: object
+                additionalProperties: false
+                required: [calendar, range]
+                properties:
+                  planId: {type: string}
+                  range:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      count: {type: integer, minimum: 1, maximum: 52}
+                      from: {type: string, format: date}
+                  calendar:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, timezone, rollover]
+                    properties:
+                      kind: {enum: [weekly, explicit, on-demand]}
+                      timezone: {type: string}
+                      rollover: {type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$'}
+                      meeting_day: {enum: [sunday, monday, tuesday, wednesday, thursday, friday, saturday]}
+                      dates: {type: array, minItems: 1, maxItems: 52, items: {type: string, format: date}}
+                  exceptions:
+                    type: array
+                    maxItems: 52
+                    items: &exception
+                      type: object
+                      additionalProperties: false
+                      required: [key]
+                      properties:
+                        key: {type: string}
+                        skipped: {type: boolean}
+                        absent: {type: boolean}
+                        move: {type: string, format: date}
+                        cells:
+                          type: array
+                          maxItems: 200
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [planId, slotId, kind]
+                            properties:
+                              planId: {type: string}
+                              slotId: {type: string}
+                              kind: {enum: [once, carry, omit]}
+                              input: {type: integer, minimum: 0, maximum: 200}
+              ref: &ref
+                type: object
+                additionalProperties: false
+                required: [id, revision]
+                properties:
+                  id: {type: string}
+                  revision: {type: integer, minimum: 1}
+          examples:
+            sample:
+              value: {mode: independent, ref: {id: drawing, revision: 1}}
+    responses:
+      '200':
+        description: Lessons with cues for the selected mode
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plans]
+              properties:
+                plans: {type: array, items: *lesson}
+                term:
+                  type: object
+                  additionalProperties: false
+                  required: [asOf, today, occurrences]
+                  properties:
+                    asOf: {type: integer}
+                    today: {type: string, format: date}
+                    occurrences:
+                      type: array
+                      maxItems: 52
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [key, runId, position, originalDate, effectiveDate, skipped, absent, collision, planId, rows]
+                        properties:
+                          key: {type: string}
+                          runId: {type: string}
+                          position: {type: integer, minimum: 1}
+                          originalDate: {type: [string, 'null'], format: date}
+                          effectiveDate: {type: [string, 'null'], format: date}
+                          skipped: {type: boolean}
+                          absent: {type: boolean}
+                          collision: {type: boolean}
+                          planId: {type: [string, 'null']}
+                          rows:
+                            type: array
+                            items:
+                              type: object
+                              additionalProperties: false
+                              required: [slotId, selection, reason]
+                              properties:
+                                slotId: {type: string}
+                                selection: {type: [integer, 'null']}
+                                reason: {type: string}
+            examples:
+              sample:
+                value:
+                  plans:
+                  - &sampleLesson
+                    id: drawing
+                    title: Drawing
+                    activities: [{slotId: sketch, provider: instruct.prompt, config: {instructions: Draw a tree}}]
+      '400': {description: Invalid lesson or revision}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/draft
+  variant: ""
+  operationId: instruct.library.draft.post
+  action: instruct.draft.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.draft.write}
+  http:
+    description: Save an Instruct draft.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [draft, expectedRevision]
+            properties:
+              draft: *definition
+              expectedRevision: {type: integer, minimum: 0}
+          examples:
+            sample:
+              value: {draft: *sampleLesson, expectedRevision: 0}
+    responses:
+      '200':
+        description: Confirmed edit revision
+        content:
+          application/json:
+            schema: *ref
+            examples:
+              sample:
+                value: {id: drawing, revision: 1}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and same origin required}
+      '409': {description: Retired or stale revision}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/publish
+  variant: ""
+  operationId: instruct.library.publish.post
+  action: instruct.publish.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.publish.write}
+  http:
+    description: Publish a new lesson or program revision.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [draft, expectedRevision]
+            properties:
+              draft: *definition
+              expectedRevision: {type: integer, minimum: 0}
+          examples:
+            sample:
+              value: {draft: *sampleLesson, expectedRevision: 0}
+    responses:
+      '200':
+        description: Confirmed edit revision and pinned program reference
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, revision, programRef]
+              properties:
+                id: {type: string}
+                revision: {type: integer, minimum: 1}
+                programRef: *ref
+            examples:
+              sample:
+                value: {id: drawing, revision: 1, programRef: {id: drawing, revision: 1}}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and same origin required}
+      '409': {description: Retired or stale revision}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/adopt
+  variant: ""
+  operationId: instruct.library.adopt.post
+  action: instruct.adopt.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.adopt.write}
+  http:
+    description: Adopt a published revision for new work.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [ref, expectedRevision]
+            properties:
+              ref: *ref
+              expectedRevision: {type: integer, minimum: 0}
+          examples:
+            sample:
+              value: {ref: {id: drawing, revision: 1}, expectedRevision: 1}
+    responses:
+      '200':
+        description: Confirmed edit revision
+        content:
+          application/json:
+            schema: *ref
+            examples:
+              sample:
+                value: {id: drawing, revision: 2}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and same origin required}
+      '409': {description: Retired or stale revision}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/library/retire
+  variant: ""
+  operationId: instruct.library.retire.post
+  action: instruct.retire.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.retire.write}
+  http:
+    description: Retire a lesson or program.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [id, expectedRevision]
+            properties:
+              id: {type: string}
+              expectedRevision: {type: integer, minimum: 0}
+          examples:
+            sample:
+              value: {id: drawing, expectedRevision: 1}
+    responses:
+      '200':
+        description: Confirmed edit revision
+        content:
+          application/json:
+            schema: *ref
+            examples:
+              sample:
+                value: {id: drawing, revision: 2}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and same origin required}
+      '409': {description: Retired or stale revision}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/enrollments
+  variant: ""
+  operationId: instruct.enrollments.get
+  action: instruct.enrollments.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.enrollments.read.response}
+  http:
+    description: See enrollments and planned lessons.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Enrollment schedules and choices
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [learners, runs]
+              properties:
+                learners:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, name]
+                    properties:
+                      id: {type: string}
+                      name: {type: string}
+                runs:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [runId, participantId, revision, ref, title, term, entries, unallocated]
+                    properties:
+                      runId: {type: string}
+                      participantId: {type: string}
+                      revision: {type: integer}
+                      ref: *ref
+                      title: {type: string}
+                      term: *term
+                      unallocated:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [planId, title]
+                          properties:
+                            planId: {type: string}
+                            title: {type: string}
+                      entries:
+                        type: array
+                        items: &entry
+                          type: object
+                          additionalProperties: false
+                          required: [key, effectiveDate, originalDate, position, planId, title, state, rows]
+                          properties:
+                            key: {type: string}
+                            assignmentId: {type: string}
+                            continuation:
+                              type: object
+                              additionalProperties: false
+                              required: [sessionId, state, provider, handoff]
+                              properties:
+                                sessionId: {type: string}
+                                state: {enum: [ready, active, paused]}
+                                provider: {type: string}
+                                handoff: {type: boolean}
+                            makeup: {type: boolean}
+                            runId: {type: string}
+                            revision: {type: integer}
+                            effectiveDate: {type: [string, 'null'], format: date}
+                            originalDate: {type: [string, 'null'], format: date}
+                            position: {type: integer}
+                            planId: {type: [string, 'null']}
+                            title: {type: string}
+                            state: {enum: [waiting, ready, launched, completed]}
+                            reason: {type: string}
+                            rows:
+                              type: array
+                              items:
+                                type: object
+                                additionalProperties: false
+                                required: [slotId, selection, reason, stepKey, config]
+                                properties:
+                                  slotId: {type: string}
+                                  reason: {type: string}
+                                  stepKey: {type: string}
+                                  successor: {type: integer, minimum: 0}
+                                  selection: {type: [integer, 'null']}
+                                  config:
+                                    oneOf: [*activityConfig, {type: 'null'}]
+            examples:
+              sample:
+                value: {learners: [], runs: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/assignments
+  variant: ""
+  operationId: instruct.assignments.get
+  action: instruct.assignments.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
+  http:
+    description: Select one learner by participantId or request the signed-in participant's released work by host.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {in: query, name: participantId, schema: {type: string}}
+    - {in: query, name: host, schema: {enum: [school, piano, fitness]}}
+    responses:
+      '200':
+        description: Released assignments for this learner
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [participantId, assignments]
+              properties:
+                participantId: {type: string}
+                assignments: {type: array, items: *entry}
+            examples:
+              sample:
+                value: {participantId: sample, assignments: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/enrollments
+  variant: ""
+  operationId: instruct.enrollments.head
+  action: instruct.enrollments.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.enrollments.read.response}
+  http:
+    description: See enrollments and planned lessons.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/assignments
+  variant: ""
+  operationId: instruct.assignments.head
+  action: instruct.assignments.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
+  http:
+    description: Select one learner by participantId or request the signed-in participant's released work by host.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {in: query, name: participantId, schema: {type: string}}
+    - {in: query, name: host, schema: {enum: [school, piano, fitness]}}
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/enroll
+  variant: ""
+  operationId: instruct.enrollments.enroll.post
+  action: instruct.enroll.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.enroll.write}
+  http:
+    description: Enroll a learner in an adopted program.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [participantId, ref, term]
+            properties:
+              participantId: {type: string}
+              ref: *ref
+              term: *term
+          examples:
+            sample:
+              value: {participantId: sample, ref: {id: drawing, revision: 1}, term: {calendar: {kind: on-demand, timezone: UTC, rollover: '03:00'}, range: {count: 1}}}
+    responses:
+      '200': &runReceipt
+        description: Saved enrollment revision
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runId, revision]
+              properties:
+                runId: {type: string}
+                revision: {type: integer, minimum: 1}
+            examples:
+              sample:
+                value: {runId: run, revision: 1}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/release
+  variant: ""
+  operationId: instruct.enrollments.release.post
+  action: instruct.release.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.release.write}
+  http:
+    description: Release an assignment early.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, expectedRevision]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+          examples:
+            sample:
+              value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1}
+    responses:
+      '200': *runReceipt
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/launch
+  variant: ""
+  operationId: instruct.enrollments.launch.post
+  action: instruct.launch.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.launch.write}
+  http:
+    description: Launch or resume an assignment.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, expectedRevision]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+          examples:
+            sample:
+              value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1}
+    responses:
+      '200': *runReceipt
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/adjust
+  variant: ""
+  operationId: instruct.enrollments.adjust.post
+  action: instruct.adjust.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.adjust.write}
+  http:
+    description: Fill a missing choice or switch to the next confirmed step.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, expectedRevision, slotId, input]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+              slotId: {type: string}
+              input: {type: integer, minimum: 0, maximum: 200}
+          examples:
+            sample:
+              value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1, slotId: color, input: 0}
+    responses:
+      '200': *runReceipt
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/enrollments/edit
+  variant: ""
+  operationId: instruct.enrollments.edit.post
+  action: instruct.edit.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.edit.write}
+  http:
+    description: Change an enrollment schedule.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, expectedRevision, scope, edit]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+              scope: {enum: [one, future, makeup]}
+              edit: *exception
+          examples:
+            sample:
+              value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1, scope: one, edit: {key: run:2026-11-01:1, skipped: true}}
+    responses:
+      '200': *runReceipt
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Enrollment or assignment conflict}
+      '422': {description: Material or provider unavailable}
+      '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/reviews
+  variant: ""
+  operationId: instruct.reviews.get
+  action: instruct.reviews.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.reviews.read.response}
+  http:
+    description: Review launched activities and elapsed opportunities for verified learners.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Pending evidence and available decisions
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                corrections:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [participantId, name, sessionId, unitId, studyDay]
+                    properties:
+                      participantId: {type: string}
+                      name: {type: string}
+                      sessionId: {type: string}
+                      unitId: {type: [string, 'null']}
+                      studyDay: {type: [string, 'null']}
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [runId, revision, participantId, name, key, slotId, stepKey, title, activity, makeup, policy, reason, actions]
+                    properties:
+                      runId: {type: string}
+                      revision: {type: integer}
+                      participantId: {type: string}
+                      name: {type: string}
+                      key: {type: string}
+                      slotId: {type: string}
+                      stepKey: {type: string}
+                      title: {type: string}
+                      activity: {type: string}
+                      effectiveDate: {type: [string, 'null']}
+                      position: {type: integer}
+                      makeup: {type: boolean}
+                      policy: {type: string}
+                      reason: {type: string}
+                      actions:
+                        type: array
+                        items: &reviewAction {enum: [attended, complete, elapsed, advance, missing, hold, accept, acknowledge]}
+            examples:
+              sample:
+                value: {items: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Reviews unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/reviews
+  variant: ""
+  operationId: instruct.reviews.head
+  action: instruct.reviews.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.reviews.read.response}
+  http:
+    description: Check access to activity reviews.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Reviews unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/reviews/resolve
+  variant: ""
+  operationId: instruct.reviews.resolve.post
+  action: instruct.resolve.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.resolve.write}
+  http:
+    description: Record a human decision for an eligible activity.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, slotId, stepKey, expectedRevision, action]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              slotId: {type: string}
+              stepKey: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+              action: *reviewAction
+          examples:
+            sample:
+              value: {runId: run, key: 'run:step:1', slotId: color, stepKey: 'drawing:color:0', expectedRevision: 2, action: complete}
+    responses:
+      '200':
+        description: Recorded decision
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runId, revision, action, reason]
+              properties:
+                runId: {type: string}
+                revision: {type: integer}
+                action: {enum: [hold, advance, review]}
+                reason: {type: string}
+            examples:
+              sample:
+                value: {runId: run, revision: 3, action: advance, reason: completion}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Stale or ineligible decision}
+      '500': {description: Reviews unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/sessions
+  variant: ""
+  operationId: instruct.sessions.get
+  action: instruct.sessions.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.sessions.read.response}
+  http:
+    description: Resume or observe an unfinished lesson.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Unfinished lessons
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sessions]
+              properties:
+                sessions:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [sessionId, title, mode, state, participantId, name]
+                    properties:
+                      sessionId: {type: string}
+                      title: {type: string}
+                      participantId: {type: string}
+                      assignmentId: {type: string}
+                      name: {type: string}
+                      provider: {type: string}
+                      handoff: {type: boolean, description: Pending participant continuation. Tokens are scoped to private lesson endpoints.}
+                      mode: &lessonMode {enum: [independent, supervised, instructor-led]}
+                      state: {enum: [ready, active, paused]}
+            examples:
+              sample:
+                value: {sessions: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Sessions unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/sessions
+  variant: ""
+  operationId: instruct.sessions.head
+  action: instruct.sessions.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.sessions.read.response}
+  http:
+    description: Verify lesson access.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Sessions unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/sessions
+  variant: ""
+  operationId: instruct.sessions.post
+  action: instruct.sessions.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.sessions.write}
+  http:
+    description: Freeze a manual lesson or launch an authorized assignment.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [mode]
+            oneOf:
+              - required: [instructions]
+                not: {anyOf: [{required: [assignmentId]}, {required: [expectedRevision]}, {required: [participant]}]}
+              - required: [assignmentId, expectedRevision]
+                not: {required: [instructions]}
+            properties:
+              mode: *lessonMode
+              participant: {const: true, description: Open the current account's own supervised assignment.}
+              instructions: {type: string, minLength: 1, maxLength: 2000}
+              assignmentId: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+          examples:
+            sample:
+              value: {mode: instructor-led, instructions: Count to ten}
+    responses:
+      '200':
+        description: Prepared lesson
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sessionId]
+              properties:
+                sessionId: {type: string}
+            examples:
+              sample:
+                value: {sessionId: sample}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '409': {description: Assignment changed or already in use}
+      '422': {description: Activity unavailable}
+      '500': {description: Session unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/scores
+  variant: ""
+  operationId: instruct.scores.get
+  action: instruct.scores.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.scores.read.response}
+  http:
+    description: List score names and upload folders or read a library score by id.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+      - {in: query, name: id, required: false, schema: {type: string}}
+    responses:
+      '200':
+        description: Score catalog or one MusicXML source with revision
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [scores, folders]
+                  properties:
+                    scores:
+                      type: array
+                      items:
+                        type: object
+                        required: [id, title]
+                        additionalProperties: false
+                        properties: {id: {type: string}, title: {type: string}}
+                    folders: {type: array, items: {type: string}}
+                - type: object
+                  additionalProperties: false
+                  required: [id, revision, xml]
+                  properties: {id: {type: string}, revision: {type: string}, xml: {type: string}}
+            examples:
+              sample: {value: {scores: [], folders: [studies]}}
+      '400': {description: Unexpected query}
+      '401': {description: Current session required}
+      '403': {description: Household administrator and Library access required}
+      '413': {description: Score too large}
+      '422': {description: Missing or invalid score}
+      '500': {description: Scores unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/scores
+  variant: ""
+  operationId: instruct.scores.head
+  action: instruct.scores.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.scores.read.response}
+  http:
+    description: Verify score access.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Unexpected query}
+      '401': {description: Current session required}
+      '403': {description: Household administrator and Library access required}
+      '500': {description: Scores unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/scores
+  variant: ""
+  operationId: instruct.scores.post
+  action: instruct.scores.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.scores.write}
+  http:
+    description: Add one MusicXML file to an allowed folder through Piano.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [file, folder]
+            properties:
+              file: {type: string, format: binary}
+              folder: {type: string}
+              filename: {type: string}
+          examples:
+            sample: {value: {file: sample.musicxml, folder: studies}}
+    responses:
+      '201':
+        description: Added score
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, filename]
+              properties: {id: {type: string}, title: {type: [string, 'null']}, filename: {type: string}}
+            examples:
+              sample: {value: {id: 'files:docs/sheet-music/studies/sample.musicxml', filename: sample.musicxml}}
+      '400': {description: Invalid upload}
+      '401': {description: Current session required}
+      '403': {description: Household administrator and score upload access required}
+      '413': {description: Score too large}
+      '422': {description: Invalid score or unavailable folder}
+      '500': {description: Scores unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/assigned
+  variant: ""
+  operationId: instruct.assigned.get
+  action: instruct.assigned.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assigned.read.response}
+  http:
+    description: Read a designated instructor's assigned courses. Each optional field requires its own scope on that course.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, schema: {type: string}, example: sample}
+    - {name: runId, in: query, schema: {type: string}, example: course}
+    responses:
+      '200':
+        description: Only authorized courses with separately authorized schedule, progress and current lesson
+        content:
+          application/json:
+            example: {courses: [{runId: course, participantId: sample, name: Sam, discipline: piano, title: Scales}]}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [courses]
+              properties:
+                courses:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [runId, participantId, name, discipline, title]
+                    properties:
+                      runId: {type: string}
+                      participantId: {type: string}
+                      name: {type: string}
+                      discipline: {type: string}
+                      title: {type: string}
+                      sessionId: {type: string}
+                      entries:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [title, date]
+                          properties:
+                            title: {type: string}
+                            date: {type: [string, 'null']}
+                      progress:
+                        type: object
+                        additionalProperties: false
+                        required: [completed, total]
+                        properties:
+                          completed: {type: integer}
+                          total: {type: integer}
+      '400': {description: Invalid filter}
+      '401': {description: Current session required}
+      '403': {description: Course access denied}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/assigned
+  variant: ""
+  operationId: instruct.assigned.head
+  action: instruct.assigned.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assigned.read.response}
+  http:
+    description: Check designated access to assigned courses.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, schema: {type: string}, example: sample}
+    - {name: runId, in: query, schema: {type: string}, example: course}
+    responses:
+      '200': {description: Course access allowed}
+      '400': {description: Invalid filter}
+      '401': {description: Current session required}
+      '403': {description: Course access denied}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/assessment
+  variant: ""
+  operationId: instruct.assessment.get
+  action: instruct.assessment.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assessment.read.response}
+  http:
+    description: Check grade eligibility for one assigned learner and course. No submissions or grades are returned or written.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, required: true, schema: {type: string}, example: sample}
+    - {name: runId, in: query, required: true, schema: {type: string}, example: course}
+    responses:
+      '200':
+        description: Grade eligibility confirmed
+        content:
+          application/json:
+            example: {canGrade: true}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [canGrade]
+              properties:
+                canGrade: {type: boolean, enum: [true]}
+      '400': {description: Invalid target}
+      '401': {description: Current session required}
+      '403': {description: Grading unavailable}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/assessment
+  variant: ""
+  operationId: instruct.assessment.head
+  action: instruct.assessment.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assessment.read.response}
+  http:
+    description: Check grade eligibility for one assigned learner and course. No submissions or grades are returned or written.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, required: true, schema: {type: string}, example: sample}
+    - {name: runId, in: query, required: true, schema: {type: string}, example: course}
+    responses:
+      '200':
+        description: Grade eligibility confirmed
+      '400': {description: Invalid target}
+      '401': {description: Current session required}
+      '403': {description: Grading unavailable}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/relationships
+  variant: ""
+  operationId: instruct.relationships.get
+  action: instruct.relationships.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.relationships.read.response}
+  http:
+    description: Show one learner's grant conditions to an authorized household administrator.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, required: true, schema: {type: string}, example: sample}
+    responses:
+      '200':
+        description: Relationship scope and participant approvals
+        content:
+          application/json:
+            example: {relationships: []}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [relationships]
+              properties:
+                relationships:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, personId, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active, approved, observationApproved, directionApproved, directorPresent, unsupportedObservation, effective, canAccept, canRevoke]
+                    properties:
+                      id: {type: string}
+                      personId: {type: string}
+                      instructorId: {type: string}
+                      name: {type: string}
+                      title: {type: string}
+                      canStop: {type: boolean}
+                      resourceId: {type: string}
+                      discipline: {type: string}
+                      condition: {type: string}
+                      actions: {type: array, items: {type: string}}
+                      effect: {type: string}
+                      startsAt: {type: integer}
+                      expiresAt: {type: integer}
+                      active: {type: boolean}
+                      approved: {type: boolean}
+                      observationApproved: {type: boolean}
+                      directionApproved: {type: boolean}
+                      directorPresent: {type: boolean}
+                      calling: {type: boolean}
+                      unsupportedObservation: {type: boolean}
+                      effective: {type: array, items: {type: string}}
+                      sessionId: {type: string}
+                      canAccept: {type: boolean}
+                      canRevoke: {type: boolean}
+                      state: {type: string}
+      '400': {description: Invalid participant}
+      '401': {description: Current session required}
+      '403': {description: Oversight denied}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/relationships
+  variant: ""
+  operationId: instruct.relationships.head
+  action: instruct.relationships.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.relationships.read.response}
+  http:
+    description: Check relationship oversight authority.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, required: true, schema: {type: string}, example: sample}
+    responses:
+      '200': {description: Oversight allowed}
+      '400': {description: Invalid participant}
+      '401': {description: Current session required}
+      '403': {description: Oversight denied}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/relationships/revoke
+  variant: ""
+  operationId: instruct.revoke.post
+  action: instruct.revoke.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.revoke.write}
+  http:
+    description: Revoke an allowed relationship and retire current access.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          example: {grantId: sample}
+          schema:
+            type: object
+            additionalProperties: false
+            required: [grantId]
+            properties:
+              grantId: {type: string}
+    responses:
+      '200':
+        description: Revocation receipt
+        content:
+          application/json:
+            example: {grantId: sample, revokedAt: 100}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [grantId, revokedAt]
+              properties:
+                grantId: {type: string}
+                revokedAt: {type: integer}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Revocation denied}
+      '409': {description: Relationship changed}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/relationships/consent
+  variant: ""
+  operationId: instruct.consent.post
+  action: instruct.consent.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.consent.write}
+  http:
+    description: Accept on a present participant connection or withdraw approval.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          example: {grantId: sample, sessionId: lesson, decision: stop}
+          schema:
+            type: object
+            additionalProperties: false
+            required: [grantId, sessionId, decision]
+            properties:
+              grantId: {type: string}
+              sessionId: {type: string}
+              decision: {type: string, enum: [accept, initiate, stop]}
+              token: {type: string}
+    responses:
+      '200':
+        description: Local decision recorded
+        content:
+          application/json:
+            example: {grantId: sample, decision: stop}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [grantId, decision]
+              properties:
+                grantId: {type: string}
+                decision: {type: string}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Consent denied}
+      '500': {description: Instruct unavailable}

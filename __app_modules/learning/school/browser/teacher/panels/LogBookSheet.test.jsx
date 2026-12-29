@@ -237,7 +237,7 @@ describe('LogBookSheet — the book and the readers', () => {
     teacherWorkspaceApi.bookReaders.mockResolvedValueOnce({ ok: false, status: 403, data: {} });
     const { rerender } = render(sheet());
     await scan();
-    fireEvent.click(await screen.findByRole('button', { name: 'Choose teacher' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose instructor' }));
     expect(profile.openPicker).toHaveBeenCalled();
     await act(async () => {});
     expect(teacherWorkspaceApi.bookReaders).toHaveBeenCalledTimes(1);
@@ -253,7 +253,7 @@ describe('LogBookSheet — the book and the readers', () => {
     render(sheet());
     await scan();
     expect(await screen.findByText('test-user can’t log books here.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Choose teacher' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Choose instructor' })).toBeNull();
   });
 });
 

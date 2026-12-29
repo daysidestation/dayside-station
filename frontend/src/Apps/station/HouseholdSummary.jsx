@@ -68,7 +68,7 @@ function Members({ items, enabled }) {
       const id = username && encodeURIComponent(username);
       const to = id && `${destinations.members}/${id}`;
       return <Detail key={id || index} to={to && enabled(to) ? to : null}>
-        <span aria-hidden="true"><ProfileAvatar id={id} name={name} size={80} showInitialsWhileLoading /></span>
+        <span aria-hidden="true"><ProfileAvatar id={id} name={name} size={80} /></span>
         {name}
       </Detail>;
     })}

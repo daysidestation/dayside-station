@@ -418,7 +418,7 @@ function Activity(props) {
   );
 }
 
-function Session({ sitting, dispatch, registry = standard, learnerId, courseId, grant, onExit, onComplete }) {
+function Session({ sitting, direct, dispatch, registry = standard, learnerId, courseId, grant, onExit, onComplete }) {
   const client = useMemo(
     () => guidedLessonClient({ learnerId, courseId, grant }),
     [learnerId, courseId, grant],
@@ -522,6 +522,9 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
   }
   function send(type, value, audio, playlist) {
     if (type !== 'close' && !view.allowed.includes(type)) return;
+    // The live host supplies each acknowledged sitting. Keep the local
+    // input mounted while a reference is open and never open a second client.
+    if (direct) return direct({ type: 'guided', operation: type, value });
     const { sittingId, revision, target } = view;
     run(
       {
@@ -570,12 +573,12 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
     };
   }, []);
   useEffect(() => {
-    if (!view || (!view.restrictions?.free && !view.restrictions?.progression) || failure || dispatch) return;
+    if (!view || (!view.restrictions?.free && !view.restrictions?.progression) || failure || dispatch || direct) return;
     const timer = setInterval(() => {
       if (!document.hidden) run({ type: 'read' });
     }, 1500);
     return () => clearInterval(timer);
-  }, [view, failure, dispatch]);
+  }, [view, failure, dispatch, direct]);
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
     const resize = () => {

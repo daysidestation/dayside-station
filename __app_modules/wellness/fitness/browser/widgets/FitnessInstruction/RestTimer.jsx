@@ -51,6 +51,7 @@ const CUE_FROM_SECONDS = 3;
 
 export default function RestTimer({
   seconds,
+  compact = false,
   nextLabel = null,
   afterLabel = null,
   onDone = null,
@@ -133,6 +134,8 @@ export default function RestTimer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total, logger, kind]);
 
+  if (compact) return <p role="timer">Rest · {remaining} seconds left</p>;
+
   const urgent = remaining > 0 && remaining <= CUE_FROM_SECONDS;
 
   return (
@@ -170,6 +173,7 @@ export default function RestTimer({
 
 RestTimer.propTypes = {
   seconds: PropTypes.number.isRequired,
+  compact: PropTypes.bool,
   nextLabel: PropTypes.string,
   afterLabel: PropTypes.string,
   onDone: PropTypes.func,

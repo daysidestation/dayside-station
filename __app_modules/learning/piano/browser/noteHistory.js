@@ -5,7 +5,8 @@
 // functions — one note model, two transports. Pure: no React, no refs.
 
 export const MAX_HISTORY_SIZE = 500;
-export const STALE_NOTE_MS = 10000;
+import { STALE_NOTE_MS } from '../portable/music/noteLifetime.mjs';
+export { STALE_NOTE_MS };
 export const DISPLAY_DURATION = 8000;
 
 /**

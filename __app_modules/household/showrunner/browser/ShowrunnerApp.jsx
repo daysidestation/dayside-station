@@ -1,3 +1,4 @@
+import { usePresentationPreview } from '../../../../__capabilities/presentation/browser/public.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { IconAlertTriangle, IconChevronLeft, IconDotsVertical, IconFlag, IconRefresh, IconWifiOff } from '@tabler/icons-react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -68,31 +69,23 @@ function ShowMenu({ show }) {
 
 function RunningShow({ show, onBrowse }) {
   const { live, taps, offline } = show;
-  // null follows the live scene; an id is a scene being looked at.
-  const [lookingAt, setLookingAt] = useState(null);
   const { scenes } = live;
-  const liveIndex = scenes.findIndex(scene => scene.id === live.sceneId);
-  const lookIndex = scenes.findIndex(scene => scene.id === lookingAt);
-  const index = lookIndex >= 0 ? lookIndex : Math.max(0, liveIndex);
-  const scene = scenes[index] ?? null;
+  const { index, preview: scene, live: liveScene, inspect } = usePresentationPreview(scenes, live.sceneId, item => item.id);
   const isLive = Boolean(scene) && scene.id === live.sceneId;
 
   const look = id => {
     logger.debug('showrunner.look', { sceneId: id });
-    setLookingAt(id === live.sceneId ? null : id);
+    inspect(id);
   };
   const touch = useBodyTouch(direction => {
     const target = scenes[index + direction];
     if (target) look(target.id);
   });
-  // The scene being looked at went live: follow it from here on.
-  useEffect(() => { if (lookingAt && lookingAt === live.sceneId) setLookingAt(null); }, [lookingAt, live.sceneId]);
   const bodyRef = useRef(null);
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [live.show.id]);
 
   const startState = scene && sceneStartState({ live, taps, sceneId: scene.id });
   const problems = (live.problems ?? []).filter(problem => (!problem.scene || problem.scene === scene?.id) && !problem.trigger);
-  const liveScene = scenes[liveIndex];
   // What the live scene's room has to say, and a room left behind that still has something on.
   const messages = isLive ? Object.entries(live.rooms ?? {})
     .filter(([id, item]) => item.message && (scene.rooms.includes(id) || canStop(item.now))).map(([, item]) => item.message) : [];

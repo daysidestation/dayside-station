@@ -157,13 +157,13 @@ function reviewedDevelopmentRoute(path) {
     && alternate.openingElement?.name.name === 'Blank';
 }
 
-function reviewedAdminLoader(path, sourceFile, adminSource) {
-  const lazy = localInitializer(path, 'AdminApp');
+function reviewedLoader(path, name, sourceFile, expectedSource) {
+  const lazy = localInitializer(path, name);
   if (lazy?.type !== 'CallExpression' || lazy.callee.type !== 'MemberExpression'
       || lazy.callee.computed || lazy.callee.object.name !== 'React' || lazy.callee.property.name !== 'lazy'
       || lazy.arguments.length !== 1) return false;
   // Resolve the loader where React.lazy is declared, outside the JSX scope.
-  const declaration = path.scope.getBinding('AdminApp').path;
+  const declaration = path.scope.getBinding(name).path;
   if (!imported(declaration, 'React', null, null, 'react')) return false;
   const argument = lazy.arguments[0];
   const loader = argument.type === 'Identifier' ? localInitializer(declaration, argument.name) : argument;
@@ -171,12 +171,12 @@ function reviewedAdminLoader(path, sourceFile, adminSource) {
   const load = loader.body;
   const target = load.type === 'ImportExpression' ? literal(load.source) : literal(load.arguments?.[0]);
   if (load.type !== 'ImportExpression' && (load.callee?.type !== 'Import' || load.arguments.length !== 1)) return false;
-  return Boolean(target && /^\.\.?\//.test(target) && resolve(dirname(sourceFile), target) === adminSource);
+  return Boolean(target && /^\.\.?\//.test(target) && resolve(dirname(sourceFile), target) === expectedSource);
 }
 
 function reviewedRenderer(path, sourceFile, adminSource) {
   const name = path.node.name.name;
-  if (name === 'AdminApp') return reviewedAdminLoader(path, sourceFile ?? browserRouteSources.sourceFile, adminSource);
+  if (name === 'AdminApp') return reviewedLoader(path, name, sourceFile ?? browserRouteSources.sourceFile, adminSource);
   if (name === 'PhoneServiceAuth') {
     return imported(path, name, sourceFile, phoneModule, './modules/Auth/PhoneServiceAuth.jsx');
   }
@@ -260,14 +260,17 @@ function mountedUnderRoutes(path, name) {
   return null;
 }
 
-function validAdapter(path, name) {
+function validAdapter(path, name, sourceFile) {
   if (!name) return false;
   const binding = path.scope.getBinding(name);
   if (!binding?.scope.path.isProgram() || !binding.constant) return false;
-  if (['SchoolDeepLinkRedirect', 'TeacherNextRedirect'].includes(name))
+  if (name === 'SchoolDeepLinkRedirect')
     return imported(path, name, null, null, './routeRedirects.jsx', name);
   if (['StationEntry', 'ScreenRoute'].includes(name)) return binding.path.isFunctionDeclaration();
-  return ['PersonalSessions', 'TeacherConsoleRoute'].includes(name) && binding.path.isVariableDeclarator();
+  if (name === 'InstructApp') {
+    return reviewedLoader(path, name, sourceFile, resolve(dirname(sourceFile), 'composition/instruct.jsx'));
+  }
+  return name === 'PersonalSessions' && binding.path.isVariableDeclarator();
 }
 
 function shorthand(node) {
@@ -312,7 +315,7 @@ function inspectFactories(source, mounts, sourceFile, adminSource) {
       bindings.set(path.node, {
         // The shell checks adapter bindings at the call site. Generated gates
         // have their own relative imports, including in a relocated source tree.
-        reviewed: path.node.name.name !== 'AdminApp' || reviewedAdminLoader(path, sourceFile, adminSource),
+        reviewed: path.node.name.name !== 'AdminApp' || reviewedLoader(path, 'AdminApp', sourceFile, adminSource),
         authGate: imported(path, 'AuthGate', null, null, '../../modules/Auth/AuthGate.jsx'),
         react: imported(path, 'React', null, null, 'react'),
         routeActivity: imported(path, 'RouteActivity', null, null,
@@ -422,7 +425,7 @@ export function browserRoutesFromSource(source, sourceFile, nested = browserRout
       const adapters = shorthand(args);
       if (!parent || !imported(path, name, null, null, generatedImport, name)
           || mounts.has(name) || path.node.arguments.length !== 1 || args?.type !== 'ObjectExpression'
-          || adapters.some(key => !validAdapter(path, key))) {
+          || adapters.some(key => !validAdapter(path, key, sourceFile ?? browserRouteSources.sourceFile))) {
         reject('invalid_route_mount');
       } else mounts.set(name, {call:path.node, adapters, parent});
     },

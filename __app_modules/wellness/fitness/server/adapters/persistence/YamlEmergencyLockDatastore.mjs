@@ -1,5 +1,5 @@
 // __backend/src/1_adapters/persistence/yaml/YamlEmergencyLockDatastore.mjs
-import { loadYamlFromPath, saveYamlToPath, deleteFile } from '#system/utils/FileIO.mjs';
+import { loadYaml, resolveYamlPath, loadYamlFromPath, saveYamlToPath, deleteFile } from '#system/utils/FileIO.mjs';
 import { IEmergencyLockRepository } from "../../application/ports/IEmergencyLockRepository.mjs";
 import { LockdownState } from "../../domain/value-objects/LockdownState.mjs";
 
@@ -42,6 +42,12 @@ export class YamlEmergencyLockDatastore extends IEmergencyLockRepository {
   }
 
   /** @returns {Promise<LockdownState|null>} */
+  // A coach cannot assume an unreadable lock means the room is safe.
+  activeAt(now) {
+    const file = resolveYamlPath(this.#path());
+    return file ? new LockdownState(loadYaml(file)).isActive(now / 1000) : false;
+  }
+
   async load() {
     const raw = this.#load(this.#path());
     if (!raw || typeof raw !== 'object') return null;

@@ -36,10 +36,6 @@ experiences:
     home: /school
     routes:
       - path: /school
-      - path: /school/teacher
-      - path: /school/teacher/*
-      - path: /school/teacher-next
-      - path: /school/teacher-next/*
       - path: /school/*
     launch:
       key: school
@@ -93,7 +89,7 @@ features:
     id: school
     title: School
     group: Learning
-    description: Lessons, quizzes, worksheets and the teacher console
+    description: Lessons, quizzes, worksheets and instructor tools
     api:
       - school
     admin:

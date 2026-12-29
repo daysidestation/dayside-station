@@ -119,3 +119,17 @@ describe('useTeacherWrite — a claimed teacher', () => {
     expect(teacherLog.writeRefused).toHaveBeenCalledWith('refused', expect.objectContaining({ panel: 'test', key: 'k', status: 403 }));
   });
 });
+
+it('checks the current signed-in actor again after a profile pick before a native write', async () => {
+  const call = vi.fn();
+  const verifyActor = vi.fn(async () => false);
+  profile.verifyActor = verifyActor;
+  try {
+    const { result, rerender } = renderHook(() => useTeacherWrite({ panel: 'grade' }));
+    await act(async () => { await result.current.run('save', call); });
+    profile.currentTeacher = TEACHER;
+    await act(async () => rerender());
+    expect(verifyActor).toHaveBeenCalledOnce();
+    expect(call).not.toHaveBeenCalled();
+  } finally { delete profile.verifyActor; }
+});

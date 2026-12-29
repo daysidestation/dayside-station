@@ -217,8 +217,8 @@ it('encodes detail paths, keeps display-only names plain and honors individual e
   expect(avatar.closest('[aria-hidden="true"]')).toBeTruthy();
   fireEvent.error(avatar);
   const member = screen.getByRole('link', { name: 'Sam' });
-  expect(member.querySelector('[data-initials="S"]')).toBeVisible();
-  expect(member.querySelector('img')).toBeNull();
+  expect(member.querySelector('img')).toHaveAttribute('src', '/api/v1/static/img/users/user?w=80');
+  expect(member.querySelector('[aria-hidden="true"]').textContent).toBe('');
   expect(screen.getByText('Alex')).toBeVisible();
   expect(screen.queryByRole('link', { name: /Alex|Jo|OpenAI|Plex/ })).toBeNull();
   expect(screen.getByRole('link', { name: '3 integrations' })).toBeVisible();

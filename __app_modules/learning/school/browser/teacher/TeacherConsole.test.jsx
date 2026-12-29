@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { BrowserRouter } from 'react-router-dom';
 import TeacherConsoleView from "./TeacherConsole.jsx";
 import PianoProgramsPanel from "../../../piano/browser/teacher-programs.mjs";
 import { localDay, shiftDay } from "./teacherDates.js";
 
-const TeacherConsole = () => <MantineProvider><TeacherConsoleView PianoProgramsPanel={PianoProgramsPanel} /></MantineProvider>;
+const TeacherConsole = () => <BrowserRouter><MantineProvider><TeacherConsoleView PianoProgramsPanel={PianoProgramsPanel} /></MantineProvider></BrowserRouter>;
 
 vi.mock("../schoolApi.js", () => {
   const okEmpty = async () => ({ ok: true, status: 200, data: [] });
@@ -29,6 +29,7 @@ vi.mock("../schoolApi.js", () => {
     reportCard: vi.fn(async () => ({ ok: true, status: 200, data: null })), reportCardFrozen: vi.fn(okEmpty),
     instructionalInsights: vi.fn(async () => ({ ok: true, status: 200, data: null })), reviewLearner: vi.fn(okEmpty),
     agendaPreview: vi.fn(async () => ({ ok: true, status: 200, data: { sections: [] } })), materials: vi.fn(async () => ({ ok: true, status: 200, data: { materials: [] } })),
+    attemptsSummary: vi.fn(async () => ({ ok: true, data: { assessments: [] } })),
     attemptDays: vi.fn(async () => ({ ok: true, status: 200, data: { days: [] } })), attestations: vi.fn(async () => ({ ok: true, status: 200, data: { entries: [] } })),
     passOverrides: vi.fn(async () => ({ ok: true, status: 200, data: { overrides: {} } })), milestones: vi.fn(async () => ({ ok: true, status: 200, data: { milestones: [] } })),
     enrichment: vi.fn(async () => ({ ok: true, status: 200, data: { entries: [] } })),
@@ -41,6 +42,8 @@ vi.mock("../schoolApi.js", () => {
   } }; return { ...endpoints, createSchoolApi: () => ({ ...endpoints.schoolApi }) };
 });
 vi.mock("./teacherWorkspaceApi.js", () => { const endpoints = { teacherWorkspaceApi: {
+  learnerCourse: vi.fn(),
+  course: vi.fn(),
   timeline: vi.fn(async () => ({ ok: true, status: 200, data: { items: [] } })),
   session: vi.fn(async () => ({ ok: false, status: 404, data: null })),
   curriculumExceptions: vi.fn(async () => ({ ok: true, status: 200, data: { active: [] } })),
@@ -112,14 +115,10 @@ describe('TeacherConsole workspace', () => {
     beforeEach(() => { matchMedia = window.matchMedia; });
     afterEach(() => { window.matchMedia = matchMedia; });
 
-    it('is on the rail and on the phone bar, and opens over any page', async () => {
-      stubPhone(true);
+    it.each([true, false])('opens Log book and restores focus on close (phone %s)', async phone => {
+      stubPhone(phone);
       await ready();
-      const rail = screen.getByRole('complementary', { name: 'Teacher workspace navigation' });
-      expect(within(rail).getByRole('button', { name: 'Log a book' })).toBeTruthy();
-      // The tab's visible word and its name agree.
-      const tab = within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', { name: 'Log book' });
-      expect(tab.textContent).toBe('Log book');
+      const tab = screen.getByRole('button', { name: 'Log book' });
       fireEvent.click(tab);
       const sheet = await screen.findByRole('dialog', { name: 'Log a book' });
       expect(await within(sheet).findByLabelText('ISBN')).toBeTruthy();
@@ -130,50 +129,13 @@ describe('TeacherConsole workspace', () => {
       expect(document.activeElement).toBe(tab);
     });
 
-    it('opened from the phone rail, closes the rail first, and gives focus to the menu button it came through', async () => {
-      stubPhone(true);
+    it('restores focus when dismissed with Escape', async () => {
       await ready();
-      fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
-      const rail = screen.getByRole('complementary', { name: 'Teacher workspace navigation' });
-      expect(rail.className).toMatch(/is-open/);
-      const entry = within(rail).getByRole('button', { name: 'Log a book' });
-      fireEvent.click(entry);
-      expect(rail.className).not.toMatch(/is-open/);
-      expect(screen.queryByRole('button', { name: 'Close navigation' })).toBeNull();
-      const sheet = await screen.findByRole('dialog', { name: 'Log a book' });
-      fireEvent.keyDown(sheet, { key: 'Escape' });
-      expect(screen.queryByRole('dialog', { name: 'Log a book' })).toBeNull();
-      // The rail is closed off-screen; the menu button is what is on screen.
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open navigation' }));
-    });
-
-    it('opened from the desk rail, gives focus back to the rail control', async () => {
-      stubPhone(false);
-      await ready();
-      const rail = screen.getByRole('complementary', { name: 'Teacher workspace navigation' });
-      const entry = within(rail).getByRole('button', { name: 'Log a book' });
+      const entry = screen.getByRole('button', { name: 'Log book' });
       fireEvent.click(entry);
       fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Log a book' }), { key: 'Escape' });
       expect(document.activeElement).toBe(entry);
     });
-  });
-
-  it('sizes the phone tab bar to its item count rather than a fixed four', () => {
-    const scss = readFileSync(new URL('./Teacher.scss', import.meta.url), 'utf8');
-    const start = scss.indexOf('.teacher-workspace__mobile-nav {');
-    expect(start).toBeGreaterThan(-1);
-    // The whole rule, to its matching brace.
-    let depth = 0;
-    let end = start;
-    for (let i = scss.indexOf('{', start); i < scss.length; i += 1) {
-      if (scss[i] === '{') depth += 1;
-      if (scss[i] === '}') depth -= 1;
-      if (depth === 0) { end = i + 1; break; }
-    }
-    const rule = scss.slice(start, end);
-    expect(rule.endsWith('}')).toBe(true);
-    expect(rule).not.toMatch(/repeat\(\d+,\s*1fr\)/);
-    expect(rule).toMatch(/grid-auto-flow: column/);
   });
 
   it('routes an in-console anchor through the shell instead of reloading', async () => {
@@ -231,11 +193,11 @@ describe('TeacherConsole workspace', () => {
 
   it('renders global navigation and dashboard at the root', async () => {
     await ready();
-    // Rail + labeled mobile tab both answer to the full name since the
-    // truthful-abbreviation wave — at least one each.
-    // Three sections (owner ruling 2026-10-29); Queue and Coins are off the menu.
-    for (const label of ['Home', 'Manage', 'Fix']) expect(screen.getAllByRole('button', { name: label }).length).toBeGreaterThan(0);
-    for (const gone of ['Action queue', 'Coins', 'Dashboard']) expect(screen.queryAllByRole('button', { name: gone })).toHaveLength(0);
+    const tools = within(screen.getByRole('navigation', { name: 'Workspace' }));
+    for (const name of ['Dashboard', 'Queue', 'Manage', 'Coins', 'Fix', 'Log book']) {
+      expect(tools.getByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole('main')).toBeNull();
     // No hero: Home opens on what needs a grown-up.
     expect(screen.queryByText('Today at a glance')).toBeNull();
     expect(await screen.findByRole('region', { name: 'Needs you' })).toBeTruthy();
@@ -243,16 +205,23 @@ describe('TeacherConsole workspace', () => {
 
   it('surfaces shell read failures instead of silently showing an empty school', async () => {
     schoolApi.roster.mockResolvedValueOnce({ ok: false, status: 503, data: null });
+    render(<TeacherConsole />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Student roster unavailable');
+    expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByRole('navigation', { name: 'Workspace' });
+  });
+
+  it('reports missing queue totals after the roster succeeds', async () => {
     // Once: a cold load reads the backlog ONE time (the dashboard asks; the
     // shell's own first read sees it fresh and skips — useBacklog). This file
     // never resets its mocks, so a spare one-shot would leak into the next test.
     schoolApi.lifecycleReview.mockResolvedValueOnce({ ok: false, status: 503, data: null });
     await ready();
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Student roster unavailable'));
-    expect(screen.getByRole('status').textContent).toContain('Action-queue totals unavailable');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Action-queue totals unavailable'));
   });
 
-  it('the rail badge, the phone tab bar and the dashboard strip show one backlog count', async () => {
+  it('the queue badge and dashboard strip show one backlog count', async () => {
     // One read per cold load (see the test above); one-shots, because this
     // file never resets its mocks. A second read would fall back to empty
     // and the counts below would go to zero — which is the regression check.
@@ -262,8 +231,6 @@ describe('TeacherConsole workspace', () => {
     await ready();
     // Quiz requests count too — the badge used to leave them out.
     await waitFor(() => expect(screen.getByLabelText('4 items waiting').textContent).toBe('4'));
-    const tabBar = document.querySelector('.teacher-workspace__mobile-nav');
-    expect(within(tabBar).getByRole('button', { name: 'Home' }).querySelector('b').textContent).toBe('4');
     expect(screen.getByTestId('backlog-strip')).toHaveTextContent('1 to review · 1 print · 2 requests →');
   });
 
@@ -458,7 +425,7 @@ describe('TeacherConsole workspace', () => {
       render(<TeacherConsole />);
       fireEvent.click(await screen.findByRole('button', { name: 'See the marked sheet' }));
       await waitFor(() => expect(resolve).toEqual(expect.any(Function)));
-      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear instructor' }));
       await act(async () => resolve({ ok: true, status: 200, data: new Blob(['%PDF']) }));
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:actor-discard');
       expect(screen.queryByRole('link', { name: 'Open the marked sheet (PDF)' })).toBeNull();
@@ -584,6 +551,32 @@ describe('TeacherConsole workspace', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('retains the return link, study day and fragment through an old section bookmark', async () => {
+    window.history.pushState({}, '', '/school/teacher/students/user_4/history?studyDay=2026-10-27&return=%2Finstruct#work');
+    render(<TeacherConsole />);
+    await waitFor(() => expect(foldHead('history').getAttribute('aria-expanded')).toBe('true'));
+    expect(screen.getByLabelText('Jump to').value).toBe('2026-10-27');
+    fireEvent.click(foldHead('history'));
+    expect(window.location.pathname).toBe('/school/teacher/students/user_4/day/2026-10-27');
+    expect(window.location.search).toBe('?studyDay=2026-10-27&return=%2Finstruct');
+    expect(window.location.hash).toBe('#work');
+  });
+
+  it('steps and refreshes a legacy section with repeated query fields, nested return and fragment intact', async () => {
+    const query = '?return=%2Finstruct%3Fx%3D1%26y%3Da%2520b&tag=one%20two&tag=three&empty=&day=2026-10-27&studyDay=2026-10-27';
+    window.history.pushState({}, '', '/school/teacher/students/user_4/history' + query + '#work');
+    const view = render(<TeacherConsole />);
+    await waitFor(() => expect(foldHead('history').getAttribute('aria-expanded')).toBe('true'));
+    fireEvent.change(screen.getByLabelText('Jump to'), { target: { value: '2026-10-26' } });
+    expect(window.location.pathname).toBe('/school/teacher/students/user_4/day/2026-10-26');
+    expect(window.location.search).toBe(query.replaceAll('2026-10-27', '2026-10-26') + '&fold=history');
+    expect(window.location.hash).toBe('#work');
+    view.unmount();
+    render(<TeacherConsole />);
+    await waitFor(() => expect(foldHead('history').getAttribute('aria-expanded')).toBe('true'));
+    expect(screen.getByLabelText('Jump to').value).toBe('2026-10-26');
+  });
+
   it('carries the open fold to another day when the day is stepped', async () => {
     window.history.pushState({}, '', '/school/teacher/students/user_4/day/2026-10-27?fold=history');
     render(<TeacherConsole />);
@@ -592,6 +585,33 @@ describe('TeacherConsole workspace', () => {
     expect(window.location.pathname).toBe('/school/teacher/students/user_4/day/2026-10-26');
     expect(window.location.search).toBe('?fold=history');
   });
+
+  it.each([
+    ['operations', 'operations'],
+    ['day/2026-10-27?fold=operations&studyDay=2026-10-27', 'operations'],
+    ['operations', 'courses'],
+  ])(
+    'keeps the selected repair and original evidence day while stepping the displayed day from %s with %s active',
+    async (path, activeFold) => {
+      schoolApi.attemptsSummary.mockClear();
+      const separator = path.includes('?') ? '&' : '?';
+      window.history.pushState({}, '', '/school/teacher/students/user_4/' + path + separator + 'day=2026-10-20#fix-credit');
+      render(<TeacherConsole />);
+      const target = await screen.findByLabelText('Move to');
+      fireEvent.change(target, { target: { value: 'user_2' } });
+      if (activeFold === 'courses') fireEvent.click(foldHead('courses'));
+      fireEvent.change(screen.getByLabelText('Jump to'), { target: { value: '2026-10-26' } });
+      expect(screen.getByLabelText('Move to').value).toBe('user_2');
+      expect(screen.getByLabelText('Day').value).toBe('2026-10-20');
+      expect(screen.getByLabelText('Jump to').value).toBe('2026-10-26');
+      expect(schoolApi.attemptsSummary.mock.calls).toEqual([['user_4', '2026-10-20']]);
+      const query = new URLSearchParams(window.location.search);
+      expect(query.get('day')).toBe('2026-10-20');
+      expect(query.get('fold')).toBe(activeFold);
+      if (path.includes('studyDay')) expect(query.get('studyDay')).toBe('2026-10-26');
+      expect(window.location.hash).toBe('#fix-credit');
+    },
+  );
 
   it('keeps a preselected repair while another fold is opened (review 2026-10-29)', async () => {
     const units = schoolApi.curriculumUnits.getMockImplementation();
@@ -743,6 +763,51 @@ describe('TeacherConsole workspace', () => {
     expect(teacherWorkspaceApi.agendaDispatch).not.toHaveBeenCalled();
   });
 
+  it.each(['teacher', 'teacher-next'])('keeps the selected learner and study day across global panels from %s', async base => {
+    window.history.pushState({}, '', '/school/' + base + '/students/user_2/day/2026-12-20?participantId=user_4&studyDay=2026-12-19&day=2026-12-18#work');
+    await ready();
+    for (const name of ['Dashboard', 'Manage']) {
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Workspace' })).getByRole('button', { name }));
+      const query = new URLSearchParams(window.location.search);
+      expect(query.getAll('participantId')).toEqual(['user_2']);
+      expect(query.getAll('studyDay')).toEqual(['2026-12-20']);
+      expect(query.get('day')).toBe('2026-12-18');
+      expect(window.location.hash).toBe('#work');
+    }
+  });
+
+  it.each([true, false])('loads catalog metadata only for missing progress titles (has title %s)', async hasTitle => {
+    teacherWorkspaceApi.course.mockClear().mockResolvedValue({ ok: true, status: 200, data: { course: { title: 'Catalog title' } } });
+    teacherWorkspaceApi.learnerCourse.mockResolvedValueOnce({ ok: true, status: 200, data: {
+      total: 1, completed: 1, units: [{ unitId: 'u', title: 'Lines', courseTitle: hasTitle ? 'Progress title' : undefined }],
+    } });
+    window.history.pushState({}, '', '/school/teacher/students/user_2/courses/art');
+    await ready();
+    await screen.findByRole('heading', { name: 'User_2 · ' + (hasTitle ? 'Progress title' : 'Catalog title') });
+    expect(screen.getByText('1 of 1')).toBeTruthy();
+    expect(teacherWorkspaceApi.course).toHaveBeenCalledTimes(hasTitle ? 0 : 1);
+  });
+
+  it('retains progress if the title lookup is unavailable', async () => {
+    teacherWorkspaceApi.course.mockResolvedValueOnce({ ok: false, status: 503, data: null });
+    teacherWorkspaceApi.learnerCourse.mockResolvedValueOnce({ ok: true, status: 200, data: {
+      total: 1, completed: 1, units: [{ unitId: 'u', title: 'Lines' }],
+    } });
+    window.history.pushState({}, '', '/school/teacher/students/user_2/courses/art');
+    await ready();
+    await screen.findByRole('heading', { name: 'User_2 · Course' });
+    expect(screen.getByText('1 of 1')).toBeTruthy();
+  });
+
+  it('keeps failed progress unavailable without requesting the catalog', async () => {
+    teacherWorkspaceApi.course.mockClear();
+    teacherWorkspaceApi.learnerCourse.mockResolvedValueOnce({ ok: false, status: 404, data: null });
+    window.history.pushState({}, '', '/school/teacher/students/user_2/courses/art');
+    await ready();
+    await screen.findByText('This course context is unavailable.');
+    expect(teacherWorkspaceApi.course).not.toHaveBeenCalled();
+  });
+
   it('lands a learner on their day record and keeps the URL in step with the day', async () => {
     window.history.pushState({}, '', '/school/teacher/students/user_4/day/2026-08-25');
     render(<TeacherConsole />);
@@ -819,4 +884,24 @@ describe('TeacherConsole workspace', () => {
     const enroll = (await screen.findByRole('heading', { name: 'Student enrollment' })).closest('section');
     expect(within(enroll).getByRole('link', { name: 'User_4' })).toHaveAttribute('href', '/school/teacher/students/user_4/courses');
   });
+});
+
+it.each([401, 403])('never exposes workspace controls when roster access returns %s', async status => {
+  schoolApi.roster.mockResolvedValueOnce({ ok: false, status, data: null });
+  render(<TeacherConsole />);
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
+  expect(screen.queryByText('Choose instructor')).toBeNull();
+});
+
+it('retains course filters and repeated parameters on lesson drill-in', async () => {
+  const params = '?courseLearner=user_2&tag=one&tag=two&return=%2Finstruct%3Fa%3D1';
+  window.history.pushState({}, '', '/school/teacher/curriculum/art' + params + '#work');
+  await ready();
+  const link = document.createElement('a');
+  link.href = '/school/teacher/curriculum/art/lessons/line';
+  document.querySelector('.teacher-workspace__main').appendChild(link);
+  fireEvent.click(link);
+  expect(window.location.pathname).toBe('/school/teacher/curriculum/art/lessons/line');
+  expect(window.location.search + window.location.hash).toBe(params + '#work');
 });

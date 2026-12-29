@@ -325,3 +325,57 @@ describe('repeats_last', () => {
     expect(table[1].rows[0].item.input).toBe('x:2');
   });
 });
+
+it('keeps held sequence and people turns after a one-time pick, absence, skip and move across fall rollover', () => {
+  const sundays = ['2026-10-25', '2026-11-01', '2026-11-08', '2026-11-15', '2026-11-22'];
+  const program = base({
+    drill: { span, rule: { kind: 'next' }, cells: { [sundays[0]]: { input: 'X', once: true } }, off: [sundays[2]] },
+    turn: { span, rule: { kind: 'rotate', value: '{person.id}' } },
+  });
+  program.people = [{ id: 'one', away: [sundays[0]] }, { id: 'two' }];
+  program.occurrences = { [sundays[1]]: { skipped: true }, [sundays[2]]: { held_on: '2026-11-09' } };
+  const before = structuredClone(program);
+  const table = resolveTable({ program, dates: sundays, sequences: { drill: ['A', 'B', 'C'] }, held: { drill: 'A' } });
+  expect(table.map(column => column.rows.map(row => row.item.input))).toEqual([
+    ['X', 'two'], [], ['B', 'one'], ['B', 'two'], ['C', 'one'],
+  ]);
+  expect(table[2].heldOn).toBe('2026-11-09');
+  expect(program).toEqual(before);
+});
+
+// A `once` cell that sets no input (a one-date title, say) plays the rule's
+// value without moving the rule along: the next date gives that value again,
+// so no item and no person's turn is passed over.
+describe('a once cell without an input', () => {
+  const fourDates = ['2026-01-04', '2026-01-11', '2026-01-18', '2026-01-25'];
+  const cells = { '2026-01-11': { once: true, title: 'Guest night' } };
+  const people = ['ann', 'ben', 'cat'].map((id) => ({ id, span }));
+  const table = () => resolveTable({
+    program: {
+      ...base({
+        n: { item: { action: 'Play' }, rule: { kind: 'next' }, span, cells },
+        r: { item: { action: 'Open' }, rule: { kind: 'rotate', values: ['a', 'b', 'c'] }, span, cells },
+        p: { item: { action: 'Open' }, rule: { kind: 'rotate', value: 'person:{person.id}' }, span, cells },
+      }),
+      people,
+    },
+    dates: fourDates,
+    held: { n: 's:1', r: 'a', p: 'person:ann' },
+    sequences: { n: ['s:1', 's:2', 's:3', 's:4', 's:5'] },
+  });
+  const row = (rowId) => table().map((column) => column.rows.find((entry) => entry.rowId === rowId));
+
+  it('does not move a next row along', () => {
+    expect(row('n').map((entry) => entry.item.input)).toEqual(['s:2', 's:3', 's:3', 's:4']);
+    expect(row('n')[1]).toMatchObject({ source: 'rule', item: { title: 'Guest night' }, flags: [] });
+    expect(row('n')[2].flags).toEqual(['repeats_last']);
+  });
+  it('does not take a turn from a rotation over values', () => {
+    expect(row('r').map((entry) => entry.item.input)).toEqual(['b', 'c', 'c', 'a']);
+    expect(row('r')[2].flags).toEqual(['repeats_last']);
+  });
+  it('does not take a turn from a rotation over people', () => {
+    expect(row('p').map((entry) => entry.item.input))
+      .toEqual(['person:ben', 'person:cat', 'person:cat', 'person:ann']);
+  });
+});

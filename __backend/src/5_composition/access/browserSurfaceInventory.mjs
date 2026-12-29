@@ -1,3 +1,4 @@
+import { authorize as authorizeInstruct } from '../../../../__app_modules/learning/instruct/server/composition.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { adminBrowserRender, browserRenderPolicy } from './browserEntryContract.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
@@ -5,12 +6,16 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
-export async function browserAccess(identity, foundation) {
+export async function browserAccess(identity, foundation, instructTarget) {
   const { householdId } = identity;
   const context = { ...identity, surface: 'browser' };
   const policyRevision = foundation.policies.read(householdId).revision;
   const apps = [];
   const stepUpApps = [];
+  if (identity.membership?.roles?.includes('instruct-only')) {
+    if (instructTarget?.householdId === householdId && await instructTarget.access?.enter(identity, policyRevision)) apps.push('instruct');
+    return { apps, stepUpApps, revision: policyRevision };
+  }
   const entries = [['admin', 'admin.enter'], ['finance', 'finance.enter']];
   if (identity.membership?.personId) entries.push(['settings', 'access.sessions.self']);
   for (const [id, action] of entries) {
@@ -22,6 +27,14 @@ export async function browserAccess(identity, foundation) {
     if (decision.policyRevision !== policyRevision) throw new ApplicationError('App access changed', { code: 'stale_revision' });
     if (decision.effect === 'allow') apps.push(id);
     if (decision.reason === 'strong_sign_in_required') stepUpApps.push(id);
+  }
+  // A delegated admin.enter grant alone cannot admit an instructor.
+  if (authorizeInstruct(identity, 'instruct.today.read', instructTarget) === 'allow') {
+    if (apps.includes('admin')) {
+      const entry = await foundation.accessService.authorize(context, 'instruct.enter', { type: 'app', id: 'instruct', householdId });
+      if (entry.effect === 'allow' && entry.policyRevision === policyRevision) apps.push('instruct');
+    }
+    if (stepUpApps.includes('admin')) stepUpApps.push('instruct');
   }
   return { apps, stepUpApps, revision: policyRevision };
 }

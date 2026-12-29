@@ -72,7 +72,9 @@ const schoolDatastore = new YamlSchoolDatastore({ configService });
       logger: rootLogger.child({ module: 'school-generated-banks' })
     })] : []
   });
-  const schoolLearningEvidence = new YamlLearningEvidenceRepository({ configService });
+  const schoolLearningEvidence = new YamlLearningEvidenceRepository({
+    configService, logger: rootLogger.child({ module: 'school-learning-evidence' }),
+  });
   const schoolEvidenceSources = [
     new YamlSchoolAttemptEvidenceSource({ datastore: schoolDatastore }),
     schoolLearningEvidence,

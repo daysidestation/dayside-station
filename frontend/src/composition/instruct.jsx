@@ -1,0 +1,72 @@
+import { useInstructionMedia } from '../../../__app_modules/household/homeline/browser/instructionMedia.mjs';
+import { createFitnessProvider } from '../../../__app_modules/wellness/fitness/browser/instruction.mjs';
+import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
+import { lazy } from 'react';
+import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
+import { InstructApp, activityProtocol, lessonProtocol, participantProtocol, mediaProtocol, NativeAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
+
+const SchoolWorkspace = lazy(() => import('./school/teacher.jsx'));
+
+async function read(path, signal, method = 'GET') {
+  // Match AuthGate's cookie session even when a legacy bearer is still stored.
+  const response = await fetch('/api/v1/instruct/' + path, { signal, method, credentials: 'same-origin', cache: 'no-store' });
+  if ([401, 403].includes(response.status)) return null;
+  if (!response.ok) throw new Error('School unavailable');
+  return method === 'HEAD' ? true : response.json();
+}
+
+async function submit(path, input, signal) {
+  const response = await fetch('/api/v1/instruct/' + path, {
+    signal, method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
+  if ([401, 403].includes(response.status)) return null;
+  if ([400, 409, 422].includes(response.status)) {
+    const { error } = await response.json();
+    // The status tells a stale revision (409) from input the server refused.
+    return { error: typeof error === 'string' ? error : 'Check your changes.', status: response.status };
+  }
+  if (!response.ok) throw new Error('Instruct unavailable');
+  return response.json();
+}
+
+const api = {
+  activities: new Map([
+    ['school.lesson', createSchoolProvider()],
+    ['fitness.workout', createFitnessProvider({ library: signal => read('library?provider=fitness.workout', signal) })],
+    ['piano.exercise', createPianoProvider()],
+    ['piano.passage', createPianoProvider({ passage: true })],
+  ]),
+  relationships: (participantId, signal) => read('relationships?' + new URLSearchParams({ participantId }), signal),
+  revoke: input => submit('relationships/revoke', input),
+  consent: input => submit('relationships/consent', input),
+  assigned: signal => read('assigned', signal),
+  useInstructionMedia,
+  mediaSocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', mediaProtocol),
+  participantSocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', participantProtocol),
+  activitySocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', activityProtocol),
+  sessions: signal => read('sessions', signal),
+  openSession: (input, signal) => submit('sessions', input, signal),
+  lessonSocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', lessonProtocol),
+  library: signal => read('library', signal),
+  findClips: (clip, signal) => read('library?' + new URLSearchParams({ clip }), signal),
+  libraryAction: (operation, input, signal) => submit('library/' + operation, input, signal),
+  enrollments: signal => read('enrollments', signal),
+  hostAssignments: (host, signal) => read('assignments?' + new URLSearchParams({ host }), signal),
+  assignments: (participantId, signal) => read('assignments?' + new URLSearchParams({ participantId }), signal),
+  enrollmentAction: (operation, input, signal) => submit('enrollments/' + operation, input, signal),
+  courses: signal => read('courses', signal),
+  checkAccess: signal => read('courses', signal, 'HEAD'),
+  reviews: signal => read('reviews', signal),
+  resolveReview: (input, signal) => submit('reviews/resolve', input, signal),
+  today: signal => read('today', signal),
+  person: (participantId, studyDay, signal) => read('people?' + new URLSearchParams({ participantId, studyDay }), signal),
+};
+
+export default function Instruct() {
+  return <InstructApp api={api} SchoolWorkspace={SchoolWorkspace} />;
+}
+
+export function Assignments({ host }) {
+  return <NativeAssignments key={host} host={host} api={api} />;
+}

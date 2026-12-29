@@ -549,3 +549,78 @@ describe('AdjustSessionGrade with a key-alignment-suspected queue entry (no work
     expect(result.effectiveGrade.missedItemIds).not.toContain('key-alignment');
   });
 });
+
+it('retains the selected profile and verified account on the native correction and retraction', async () => {
+  const f = fixture();
+  const args = { sessionId: 'ses_1', percent: 100, reason: 'reading', adjustedBy: 'profile',
+    verifiedActorId: 'account', apply: true };
+  const { adjustmentId } = await f.adjust.execute(args);
+  expect(f.events.at(-1)).toMatchObject({ adjustedBy: 'profile', verifiedActorId: 'account' });
+  await expect(f.adjust.execute({ ...args, adjustmentId, verifiedActorId: 'other' })).rejects.toThrow(/already used/);
+  await f.retract.execute({ sessionId: 'ses_1', adjustmentId, reason: 'mistake', retractedBy: 'profile',
+    verifiedActorId: 'account', apply: true });
+  expect(f.events.at(-1)).toMatchObject({ retractedBy: 'profile', verifiedActorId: 'account' });
+});
+
+/**
+ * Corrections written before the verified account was recorded carry no
+ * `verifiedActorId`. Retrying one after the upgrade is the same correction:
+ * it must answer "already applied" and repeat the reward reconciliation.
+ */
+describe('a correction stored before verifiedActorId existed', () => {
+  function legacyFixture() {
+    const f = fixture();
+    const economy = { adjust: vi.fn(async (_learnerId, args) => ({ txnId: `txn:${args.ref}` })) };
+    const deps = { sessions: f.sessions, teacherGate: f.teacherGate, economy,
+      curriculum: { getUnit: vi.fn(async () => ({ reward: { amount: 5 } })) },
+      economyEnabled: true, clock: () => new Date('2026-08-02T12:00:00.000Z'), logger: { info() {}, warn() {} } };
+    return { ...f, economy, adjust: new AdjustSessionGrade(deps), retract: new RetractSessionGradeAdjustment(deps) };
+  }
+  const correction = { sessionId: 'ses_1', adjustmentId: 'adj_legacy', percent: 100,
+    reason: 'OMR false negative', adjustedBy: 'parent', apply: true };
+  const retraction = { sessionId: 'ses_1', adjustmentId: 'adj_legacy',
+    reason: 'correction was mistaken', retractedBy: 'parent', apply: true };
+
+  it('answers a signed-in retry as already applied and still reconciles the reward', async () => {
+    const f = legacyFixture();
+    // As the older build wrote it: no verified account, and the reward never landed.
+    f.events.push({ type: 'grade_adjusted', at: '2026-08-02T11:00:00.000Z', sessionId: 'ses_1', seq: 7,
+      adjustmentId: 'adj_legacy', percent: 100, reason: 'OMR false negative', adjustedBy: 'parent', baseSeq: 6 });
+
+    const retry = await f.adjust.execute({ ...correction, verifiedActorId: 'account' });
+
+    expect(retry).toMatchObject({ applied: true, idempotent: true,
+      rewardReconciliation: { status: 'applied', delta: 5 } });
+    expect(f.economy.adjust).toHaveBeenCalledWith('kid', expect.objectContaining({ delta: 5, ref: 'grade-adjustment:adj_legacy' }));
+    expect(f.events.filter((event) => event.type === 'grade_adjusted')).toHaveLength(1);
+    expect(f.events.find((event) => event.type === 'grade_adjusted')).not.toHaveProperty('verifiedActorId');
+  });
+
+  it('answers a signed-in retry of a retraction as already applied and still reconciles the reward', async () => {
+    const f = legacyFixture();
+    await f.adjust.execute(correction);
+    f.events.push({ type: 'grade_adjustment_retracted', at: '2026-08-02T11:30:00.000Z', sessionId: 'ses_1',
+      seq: f.events.length + 1, adjustmentId: 'adj_legacy', reason: 'correction was mistaken',
+      retractedBy: 'parent', baseSeq: f.events.length });
+    f.economy.adjust.mockClear();
+
+    const retry = await f.retract.execute({ ...retraction, verifiedActorId: 'account' });
+
+    expect(retry).toMatchObject({ applied: true, idempotent: true,
+      rewardReconciliation: { status: 'applied', delta: -5 } });
+    expect(f.economy.adjust).toHaveBeenCalledWith('kid', expect.objectContaining({
+      delta: -5, ref: 'grade-adjustment-retraction:adj_legacy' }));
+    expect(f.events.filter((event) => event.type === 'grade_adjustment_retracted')).toHaveLength(1);
+  });
+
+  it('still refuses a retry by a different verified account when the stored one names its own', async () => {
+    const f = legacyFixture();
+    await f.adjust.execute({ ...correction, verifiedActorId: 'account' });
+    await expect(f.adjust.execute({ ...correction, verifiedActorId: 'other' }))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    await expect(f.adjust.execute(correction)).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    await f.retract.execute({ ...retraction, verifiedActorId: 'account' });
+    await expect(f.retract.execute({ ...retraction, verifiedActorId: 'other' }))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+  });
+});

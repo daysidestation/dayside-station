@@ -32,7 +32,8 @@ it('M3 composition: sessions changed reaches the producer installed after API co
     hardwareAdapters: { printerRegistry: null },
   };
 
-  await createFitnessApiRuntime(dependencies);
+  const runtime = await createFitnessApiRuntime(dependencies);
+  expect(runtime.fitnessInstruction).toBeNull();
   const notify = routerArgs.current?.onSessionsChanged;
   expect(notify).toBeTypeOf('function');
 
@@ -49,7 +50,9 @@ it('M3 composition: sessions changed reaches the producer installed after API co
 
 it('threads the State Gates module into the Fitness API router (reward episodes)', async () => {
   const stateGatesModule = { container: { getCurrentEntitlements: async () => ({ items: [] }) } };
-  await createFitnessApiRuntime({
+  const sessionStore = { readCoached: vi.fn(), saveCoached: vi.fn() };
+  const exerciseLibrary = { getExercise: vi.fn() };
+  const runtime = await createFitnessApiRuntime({
     configService: {
       getSystemAuth: () => null,
       getHouseholdPath: (p) => `/nonexistent/${p}`,
@@ -61,11 +64,15 @@ it('threads the State Gates module into the Fitness API router (reward episodes)
     eventBus: { publish() {}, broadcast() {}, subscribe() { return () => {}; }, on() {}, onClientMessage() { return () => {}; } },
     loadFitnessConfig: () => ({}),
     householdId: 'home',
-    exerciseLibrary: {},
+    exerciseLibrary,
     contentServices: { contentQueryService: {} },
     hardwareAdapters: { printerRegistry: null },
+    fitnessServices: { sessionStore },
     stateGatesModule,
   });
+  expect(runtime.fitnessInstruction.sessionStore).toBe(sessionStore);
+  expect(runtime.fitnessInstruction.exerciseLibrary).toBe(exerciseLibrary);
+  expect(runtime.fitnessInstruction.onSessionsChanged).toBe(routerArgs.current.onSessionsChanged);
   expect(routerArgs.current.stateGatesModule).toBe(stateGatesModule);
   expect(typeof routerArgs.current.identityRelay?.onMatched).toBe('function');
 });

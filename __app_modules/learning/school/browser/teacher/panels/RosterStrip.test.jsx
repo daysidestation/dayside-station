@@ -1,5 +1,7 @@
+import { BrowserRouter } from 'react-router-dom';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { render as renderView, screen, fireEvent, within, waitFor } from '@testing-library/react';
+const render = ui => renderView(ui, { wrapper: BrowserRouter });
 import RosterStrip, { grownUpHref } from "./RosterStrip.jsx";
 import { teacherLog } from "../teacherLog.js";
 

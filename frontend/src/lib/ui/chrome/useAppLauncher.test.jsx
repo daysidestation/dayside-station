@@ -130,6 +130,14 @@ it('labels aliases immediately and leaves separate utilities to their own header
   expect(launcherLabelForPath('/')).toBe('Station');
 });
 
+it('requires the scoped Instruct decision even when admin access is delegated', () => {
+  const session = { state: 'signed-in', householdId: 'house', accountId: 'adult', personId: 'person', sessionId: 's' };
+  const available = (apps, stepUpApps = []) => ids(launcher('Station', { data: scoped }, { ...session, apps, stepUpApps }).result);
+  expect(available(['admin'])).not.toContain('instruct');
+  expect(available(['admin', 'instruct'])).toContain('instruct');
+  expect(available(['admin'], ['instruct'])).not.toContain('instruct');
+});
+
 it('describes the job of each destination', () => {
   const { result } = launcher('Station', { data: { browserAccess: { signedIn: true, apps: ['admin','finance'] } } });
   expect(Object.fromEntries(result.current.apps.map(a => [a.id, a.description]))).toMatchObject({
@@ -146,4 +154,13 @@ it('describes the job of each destination', () => {
     showrunner: 'Host and run a live show.',
     study: 'Plan what to learn and track your progress.'
   });
+});
+
+it('keeps a designated instructor in the assigned workspace', () => {
+  const { result } = launcher('Instruct', { data: scoped }, {
+    state: 'signed-in', accountId: 't', personId: 'p', sessionId: 's', householdId: 'house', apps: ['instruct'],
+  });
+  expect(ids(result)).toEqual(['instruct']);
+  expect(result.current.switcher.map(app => app.id)).toEqual(['instruct']);
+  expect(result.current.adminScope).toBeNull();
 });

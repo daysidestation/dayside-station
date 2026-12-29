@@ -1,4 +1,6 @@
 import { matchesRegisteredDispatch, registeredBindingDTO } from './registeredDispatch.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { permissionRecord } from './contractCatalog.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 
 import { mqttDeliveryTopics, registerMqttProjections } from './householdMqttInputs.mjs';
@@ -20,7 +22,7 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
   const installed = new Map();
   function register(operation, action, socketPolicy, socketResourceType, projectionId, effectTarget = null) {
     const binding = catalog.registerSurface({ ...keyFor(operation), action, projectionId, effectTarget,
-      owner: effectTarget ? 'media' : 'eventbus', kind: effectTarget ? 'command' : 'data' });
+      owner: socketPolicy.startsWith('lesson-') ? 'instruct' : effectTarget ? 'media' : 'eventbus', kind: effectTarget ? 'command' : 'data' });
     installed.set(operation, { binding, socketPolicy, socketResourceType });
   }
   if (media) {
@@ -117,6 +119,45 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
     // Asked by the bus before each decision, so the switch works without a restart.
     enforced: () => live?.enforced() !== false,
     canDeliver, deliveryCurrent, revisionFor,
+    installProtocol(protocol) {
+      const [manifest] = loadContractManifests(['__backend']);
+      const participant = protocol === 'instruct.participant.v1';
+      const conversation = protocol === 'instruct.media.v1';
+      if (conversation || participant || protocol === 'instruct.activity.v1') {
+        const action = conversation ? 'instruct.media.read' : participant ? 'instruct.participant.read' : 'instruct.activity.read';
+        const projection = conversation ? 'instruct.media.signaling' : participant ? 'instruct.participant.assignments' : 'instruct.activity.status';
+        const permission = manifest.permissions.find(item => item.id === action);
+        if (!permission || permission.authority || permission.defaultRoles.length) throw new Error('Invalid lesson status permission');
+        if (!catalog.action(action)) catalog.registerAction(permission);
+        catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, null));
+        catalog.registerProjection({ id: projection, action, audience: 'actor' });
+        register('subscribe ' + protocol, action, 'lesson-interest', 'router', projection);
+        register('deliver ' + protocol, action, 'lesson-delivery', 'router', projection);
+        const command = conversation ? 'instruct.media.write' : participant ? 'instruct.participant.write' : 'instruct.guidance.write';
+        const guidance = manifest.permissions.find(item => item.id === command);
+        if (!guidance || guidance.authority || guidance.defaultRoles.length) throw new Error('Invalid guidance permission');
+        if (!catalog.action(command)) catalog.registerAction(guidance);
+        catalog.registerRolePermission(permissionRecord({ ...guidance, operations: [] }, null));
+        register('publish ' + protocol, command, 'lesson-command', 'router', null, command);
+        return;
+      }
+      if (protocol !== 'instruct.v1') throw new Error('Unknown private protocol');
+      for (const action of ['instruct.observe.read', 'instruct.direct.write']) {
+        const permission = manifest.permissions.find(item => item.id === action);
+        if (permission?.authority !== 'admin') throw new Error('Missing live lesson permission');
+        if (!catalog.action(action)) catalog.registerAction(permission);
+        catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, permission.authority));
+      }
+      const read = 'instruct.observe.read';
+      catalog.registerProjection({ id: 'instruct.live.snapshot', action: read, audience: 'actor' });
+      register('subscribe instruct.v1', read, 'lesson-interest', 'router', 'instruct.live.snapshot');
+      register('deliver instruct.v1', read, 'lesson-delivery', 'router', 'instruct.live.snapshot');
+      register('publish instruct.v1', 'instruct.direct.write', 'lesson-command', 'router', null, 'instruct.direct.write');
+    },
+    protocolCurrent: name => ['instruct.activity.v1', 'instruct.participant.v1', 'instruct.media.v1'].includes(name)
+      ? current('subscribe ' + name) && current('deliver ' + name) && current('publish ' + name) && live?.enforced() !== false
+      : name === 'instruct.v1' && current('subscribe instruct.v1')
+      && current('deliver instruct.v1') && current('publish instruct.v1'),
     async publish(actor, message, live) {
       if (!media || message.topic !== 'media:command' || !current('publish media:command') || actor.householdId !== media.ownerId
           || !active(actor) || !live()) return;
@@ -130,6 +171,13 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       if (!stillCurrent()) return;
       return media.execute({ action, contentId, householdId:actor.householdId }, guard);
     },
+    restricted({ headers }) {
+      const householdId = hosts.get(headers.host?.toLowerCase());
+      if (!householdId) return false;
+      const req = { headers, householdId, householdBinding: { mapped: true, ingressKind: 'browser' } };
+      authenticate(req, null, () => {});
+      return req.authIdentity?.membership?.roles?.includes('instruct-only') === true;
+    },
     async connect({ headers }) {
       const host = headers.host?.toLowerCase();
       const householdId = hosts.get(host);
@@ -139,6 +187,16 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       authenticate(req, null, () => {});
       if (!req.authIdentity) return null;
       const identity = { ...req.authIdentity, surface: 'browser' };
+      const designated = identity.membership?.roles?.includes('instruct-only') === true;
+      // The same reading as the socket server, which selects the first offered protocol.
+      const protocol = headers['sec-websocket-protocol']?.split(',')[0].trim();
+      const observer = protocol === 'instruct.activity.v1';
+      if (protocol === 'instruct.media.v1') {
+        if (live?.enforced() !== true || !await routes.instructionAccess?.mediaEndpoint(identity)) return null;
+      } else if (observer !== designated || (observer && (live?.enforced() === false
+          || !await routes.instructionAccess?.enter(identity)))) return null;
+      if (protocol === 'instruct.participant.v1'
+          && (live?.enforced() === false || !await routes.instructionAccess?.participant(identity))) return null;
       bindings.set(identity, { householdId, householdBinding:req.householdBinding,
         policyRevision:revisionFor(householdId), headers:{host, origin:headers.origin} });
       if (!active(identity)) return null;

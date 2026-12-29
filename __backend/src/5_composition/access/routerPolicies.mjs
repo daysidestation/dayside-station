@@ -167,6 +167,32 @@ export function policyForHttp(method, path) {
   if (!path.startsWith('/api/v1/')) return null;
   const [, , , family, group, route, detail] = path.split('/');
 
+  if (read && ['/api/v1/instruct/assigned', '/api/v1/instruct/assessment'].includes(path)) {
+    return policy(family, kind, { action: 'instruct.' + group });
+  }
+  if (method === 'POST' && path === '/api/v1/instruct/relationships/' + route && ['consent', 'revoke'].includes(route)) {
+    return policy(family, 'command', { action: 'instruct.' + route, authority: 'admin' });
+  }
+  if (read && ['/api/v1/instruct/relationships', '/api/v1/instruct/courses', '/api/v1/instruct/today', '/api/v1/instruct/people', '/api/v1/instruct/library',
+    '/api/v1/instruct/library/clip', '/api/v1/instruct/enrollments', '/api/v1/instruct/assignments', '/api/v1/instruct/reviews', '/api/v1/instruct/sessions', '/api/v1/instruct/scores'].includes(path)) {
+    return policy(family, kind, { action: 'instruct.' + group, authority: 'admin' });
+  }
+  if (method === 'POST' && ['/api/v1/instruct/sessions', '/api/v1/instruct/scores'].includes(path)) {
+    return policy(family, 'command', { action: 'instruct.' + group, authority: 'admin' });
+  }
+  if (method === 'POST' && path === '/api/v1/instruct/reviews/resolve') {
+    return policy(family, 'command', { action: 'instruct.resolve', authority: 'admin' });
+  }
+  if (method === 'POST' && path === '/api/v1/instruct/enrollments/' + route
+    && ['enroll', 'release', 'launch', 'adjust', 'edit'].includes(route)) {
+    return policy(family, 'command', { action: 'instruct.' + route, authority: 'admin' });
+  }
+  if (method === 'POST' && path === '/api/v1/instruct/library/preview') {
+    return policy(family, 'data', { action: 'instruct.library', authority: 'admin' });
+  }
+  if (method === 'POST' && path === '/api/v1/instruct/library/' + route && ['draft', 'publish', 'adopt', 'retire'].includes(route)) {
+    return policy(family, 'command', { action: 'instruct.' + route, authority: 'admin' });
+  }
   if (method === 'POST' && ['piano', 'fitness', 'school'].includes(family) && path === '/api/v1/' + family + '/activity') {
     return policy(family, 'command', { action: family + '.station-activity', credential: device, delegated: true });
   }

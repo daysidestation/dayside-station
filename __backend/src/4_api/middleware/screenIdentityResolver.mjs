@@ -1,4 +1,3 @@
-import { sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { matchesAdmittedTarget } from '../utils/admittedTarget.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
@@ -146,7 +145,8 @@ export async function currentSharedScreen(req, operations) {
 
 /** Resolve only verified station evidence. A LAN device header alone also
  * sets req.screen, so it can never establish authority here. */
-export function pianoStationResolver(pagesScreen) {
+export function pianoStationResolver(pagesScreen, sharedScreenAreas) {
+  if (pagesScreen && typeof sharedScreenAreas !== 'function') throw new Error('sharedScreenAreas is required');
   return async req => {
     const operation = req.method + ' /api/v1/piano' + req.route.path;
     const station = pagesScreen ? await pagesScreen(req)

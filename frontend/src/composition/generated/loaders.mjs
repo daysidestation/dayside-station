@@ -13,9 +13,10 @@ const load10 = () => import("../../../../__app_modules/learning/piano/browser/ki
 const load11 = () => import("../../../../__app_modules/personal/notes/browser/NotesApp.jsx");
 const load12 = () => import("../../../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx");
 const load13 = () => import("../../../../__app_modules/learning/study/browser/StudyApp.jsx");
-const load14 = () => import("../../../../__app_modules/wellness/fitness/browser/kiosk.mjs");
-const load15 = () => import("../screens/index.js").then(m => ({ default: m["ScreenRenderer"] }));
-const load16 = () => import("../../Apps/LauncherApp.jsx");
+const load14 = () => import("../instruct.jsx");
+const load15 = () => import("../../../../__app_modules/wellness/fitness/browser/kiosk.mjs");
+const load16 = () => import("../screens/index.js").then(m => ({ default: m["ScreenRenderer"] }));
+const load17 = () => import("../../Apps/LauncherApp.jsx");
 const routes = [
   { path: "/home", load: load1 },
   { path: "/admin/*", load: load2 },
@@ -38,17 +39,18 @@ const routes = [
   { path: "/showrunner", load: load12 },
   { path: "/showtime", load: load12 },
   { path: "/study", load: load13 },
+  { path: "/instruct", load: load14 },
+  { path: "/school/teacher", load: load14 },
+  { path: "/school/teacher/*", load: load14 },
+  { path: "/school/teacher-next", load: load14 },
+  { path: "/school/teacher-next/*", load: load14 },
   { path: "/school", load: undefined },
-  { path: "/school/teacher", load: undefined },
-  { path: "/school/teacher/*", load: undefined },
-  { path: "/school/teacher-next", load: undefined },
-  { path: "/school/teacher-next/*", load: undefined },
   { path: "/school/*", load: undefined },
-  { path: "/fitness/*", load: load14 },
-  { path: "/screen/:screenId/*", load: load15 },
-  { path: "/screens/:screenId/*", load: load15 },
-  { path: "/screen", load: load15 },
-  { path: "/screens", load: load15 },
-  { path: "/", load: load16 },
+  { path: "/fitness/*", load: load15 },
+  { path: "/screen/:screenId/*", load: load16 },
+  { path: "/screens/:screenId/*", load: load16 },
+  { path: "/screen", load: load16 },
+  { path: "/screens", load: load16 },
+  { path: "/", load: load17 },
 ];
 export const loadForPath = path => matchRoutes(routes, path)?.[0].route.load;

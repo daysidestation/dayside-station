@@ -122,13 +122,26 @@ export function createAssignedRooms({ repository, evidence, clock, newId, openRe
     };
   }
   return {
-    start(launch) {
-      const id = newId();
+    // Installed hosts may supply a stable attempt identity so that a lost
+    // start acknowledgement cannot allocate a second room.
+    start(launch, id = newId()) {
       return repository.serialized(id, async (tx) =>
         present(launch, await runner(tx).start({ ...launch, id }, 'presenter')),
       );
     },
-    access(id, authorize, command) {
+    // A committed command may still have evidence awaiting delivery. Settle
+    // that outbox before acknowledging it, without repeating the transition.
+    receipt(id, authorize, commandId) {
+      return repository.serialized(id, async (tx) => {
+        const room = await tx.load();
+        if (!room) return null;
+        await authorize(room.policy, room.roster);
+        const applied = room.commandIds.includes(commandId);
+        if (applied) await runner(tx).deliver(room);
+        return { applied, revision: room.revision, ended: room.ended };
+      });
+    },
+    access(id, authorize, command, options) {
       return repository.serialized(id, async (tx) => {
         const room = await tx.load();
         await authorize(room?.policy, room?.roster);
@@ -142,7 +155,7 @@ export function createAssignedRooms({ repository, evidence, clock, newId, openRe
         }
         const service = runner(tx);
         const view = command
-          ? await service.execute(id, command, 'presenter')
+          ? await service.execute(id, command, 'presenter', options)
           : await service.read(id, 'presenter');
         return present(room, view);
       });

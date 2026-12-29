@@ -457,7 +457,7 @@ function BookStep({ isbn, onAnother, onSaving, renderFrame }) {
       ) : (
         <div className="teacher-logbook__actions">
           <p className="teacher-logbook__note">Choose who is logging to see this book’s readers.</p>
-          <SchoolButton variant="plain" type="button" onClick={openPicker}>Choose teacher</SchoolButton>
+          <SchoolButton variant="plain" type="button" onClick={openPicker}>Choose instructor</SchoolButton>
         </div>
       ))}
       {facts.readersStatus === 'error' && (

@@ -59,3 +59,9 @@ it('links NFC tags beside Devices', () => {
   const items = navSections.flatMap(section => section.items);
   expect(items[items.findIndex(item => item.label === 'Devices') + 1].to).toBe('/admin/household/nfc');
 });
+
+it('names the School link after the app it opens', () => {
+  const school = navSections.find(section => section.label === 'SCHOOL').items;
+  expect(school[0]).toMatchObject({ label: 'Instruct', to: '/instruct' });
+  expect(navSections.flatMap(section => section.items).map(item => item.label)).not.toContain('Teacher Console');
+});

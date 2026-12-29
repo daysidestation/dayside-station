@@ -24,7 +24,15 @@ export class SyllabusManagementService {
       error.status = 400;
       throw error;
     }
-    return this.store.put({ ...syllabus, editedBy, updatedAt: this.clock().toISOString() });
+    // Preserve native and future fields from storage, never arbitrary request
+    // metadata. A title edit must not normalize away planner-specific values.
+    const current = await this.store.get(syllabus.syllabusId);
+    const retained = { ...current };
+    for (const key of ['schedule', 'timingTemplate', 'weekend', 'weekendFrom']) {
+      delete retained[key];
+      if (current?.[key] && JSON.stringify(raw[key]) === JSON.stringify(current[key])) syllabus[key] = current[key];
+    }
+    return this.store.put({ ...retained, ...syllabus, editedBy, updatedAt: this.clock().toISOString() });
   }
 
   archiveGuarded({ syllabusId, archivedBy }) {

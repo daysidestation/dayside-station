@@ -1,5 +1,3 @@
-import { sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
-import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { currentSharedScreen, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
@@ -1577,7 +1575,7 @@ const stationKeeper = req => {
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
 /** `reports` keeps what paired screens say about themselves (DeviceReportService). */
 /** `pairs` says which of two screens is in charge (ScreenPairService). */
-export function stationRouter(registry, { reports = null, pairs = null, screens, recoveryRoles, logger } = {}) {
+export function stationRouter(registry, { reports = null, pairs = null, screens, recoveryRoles, logger, hardware, sharedScreenAreas } = {}) {
   const corrected = new Map();
   /** Whether a screen was last told something else. Answered at once, and once only, so no screen can ask in a loop. */
   const outdated = (id, seen) => {
@@ -1624,7 +1622,8 @@ export function stationRouter(registry, { reports = null, pairs = null, screens,
     return gone ? undefined : res.json({ commands, ...(pair && { lead: pair.lead, displays: pair.displays }) });
   })));
   if (reports) {
-    const hardware = new StationHardwareService({ reports, logger });
+    if (typeof hardware?.request !== 'function') throw new Error('hardware.request is required');
+    if (typeof sharedScreenAreas !== 'function') throw new Error('sharedScreenAreas is required');
     const route = (suffix, action) => checkedHandler('station/hardware' + suffix, asyncHandler(async (req, res) => {
       res.set('Cache-Control', 'private, no-store');
       const post = req.method === 'POST';

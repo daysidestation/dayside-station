@@ -26,7 +26,19 @@ const problemOf = error => ({
 
 const id = prefix => `${prefix}-${crypto.randomUUID()}`;
 
+// Browser permission prompts cannot be dismissed by script. A late choice
+// must release the device without starting a sender or reserving a screen.
+export function useDisplayPicker() {
+  return useCallback(async (current, audio = false) => {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ ...CAPTURE, audio });
+    if (current()) return stream;
+    stream.getTracks().forEach(track => track.stop());
+    return null;
+  }, []);
+}
+
 export function useScreenShare() {
+  const pickDisplay = useDisplayPicker();
   const logger = useMemo(() => getLogger().child({ component: 'ScreenShare' }), []);
   const [state, setState] = useState({ phase: 'idle', target: null, problem: null, sound: false });
   // Chrome's window closed with nothing picked: how often, and whether the computer itself refused.
@@ -69,8 +81,10 @@ export function useScreenShare() {
     const current = run.current = { ended: false };
     setState({ phase: 'choosing', target, problem: null, sound: false, ended: false });
     try {
-      current.stream = await navigator.mediaDevices.getDisplayMedia(CAPTURE);
+      current.stream = await pickDisplay(() => !current.ended, true);
+      if (!current.stream) return;
     } catch (error) {
+      if (current.ended) return;
       current.ended = true;
       // Cancel is NotAllowedError. AbortError is the computer not starting the picture that was picked.
       // Chrome names the system when the computer's own setting refused it.
@@ -105,7 +119,7 @@ export function useScreenShare() {
       logger.warn('screen-share.failed', { deviceId: target.id, status: error.status ?? null, reason: error.message });
       finish('failed', problemOf(error));
     }
-  }, [finish, logger]);
+  }, [finish, logger, pickDisplay]);
 
   useEffect(() => {
     if (state.phase !== 'opening') return undefined;

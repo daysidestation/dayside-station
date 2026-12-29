@@ -3,21 +3,18 @@
  * files the window can touch, and answers exactly what reading every file
  * and filtering rows answered before.
  */
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const reads = [];
-vi.mock('#system/utils/FileIO.mjs', async () => {
-  const actual = await vi.importActual('#system/utils/FileIO.mjs');
-  return {
-    ...actual,
-    // Day files are opened through School's parse cache, which resolves each one's path
-    // on every read, cached or not. That is the one call per file opened.
-    resolveYamlPath: (file) => { reads.push(path.basename(file)); return actual.resolveYamlPath(file); },
-  };
-});
+import { schoolYamlParseCache } from '../../../../__app_modules/learning/school/server/adapters/persistence/yamlParseCache.mjs';
+
+// Count strict day-file requests, including cache hits. Keep the real parser and errors.
+let reads;
+beforeEach(() => { reads = vi.spyOn(schoolYamlParseCache, 'readSync'); });
+afterEach(() => reads.mockRestore());
+const daysRead = () => reads.mock.calls.map(([file]) => path.basename(file, '.yml')).sort();
 
 const { YamlLearningEvidenceRepository } = await import(
   '../../../../__app_modules/learning/school/server/adapters/progress/YamlLearningEvidenceRepository.mjs'
@@ -65,7 +62,6 @@ beforeAll(() => {
   });
 });
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
-beforeEach(() => { reads.length = 0; });
 
 // The old behavior: every day file read, then rows kept by string comparison.
 function oracle(learnerIds, from, to) {
@@ -94,23 +90,26 @@ describe('YamlLearningEvidenceRepository.listEvidence — windowed reads', () =>
 
   it('reads only the day files whose name is in [from day, to day]', () => {
     repo.listEvidence({ learnerIds: ['kid-a', 'kid-b'], from: '2026-11-15T00:00:00.000Z', to: '2026-11-23T12:00:00.000Z' });
-    expect(reads.sort()).toEqual(['2026-11-15', '2026-11-16', '2026-11-18', '2026-11-23']);
+    expect(daysRead()).toEqual(['2026-11-15', '2026-11-16', '2026-11-18', '2026-11-23']);
   });
 
   it('still reads everything on a side with no date bound', () => {
     repo.listEvidence({ learnerIds: ['kid-a'], from: null, to: '2026-11-15T00:00:00.000Z' });
-    expect(reads.sort()).toEqual(['2026-11-14', '2026-11-15']);
-    reads.length = 0;
+    expect(daysRead()).toEqual(['2026-11-14', '2026-11-15']);
+    reads.mockClear();
     repo.listEvidence({ learnerIds: ['kid-a'] });
-    expect(reads).toHaveLength(Object.keys(FIXTURE['kid-a']).length);
+    expect(daysRead()).toHaveLength(Object.keys(FIXTURE['kid-a']).length);
   });
 
   it('never reads a corrupt file outside the window', () => {
     const dir = path.join(root, 'kid-b', 'apps', 'school', 'learning-evidence');
     fs.writeFileSync(path.join(dir, '2026-10-01.yml'), 'not: a list\n');
     try {
-      expect(() => repo.listEvidence({ learnerIds: ['kid-b'], from: '2026-11-01T00:00:00.000Z', to: null })).not.toThrow();
-      expect(() => repo.listEvidence({ learnerIds: ['kid-b'] })).toThrow(/corrupt/);
+      const windowed = repo.listEvidence({ learnerIds: ['kid-b'], from: '2026-11-01T00:00:00.000Z', to: null });
+      expect(daysRead()).not.toContain('2026-10-01');
+      // An unbounded read does reach it, skips it, and still answers the good days.
+      expect(repo.listEvidence({ learnerIds: ['kid-b'] })).toEqual(windowed);
+      expect(daysRead()).toContain('2026-10-01');
     } finally {
       fs.rmSync(path.join(dir, '2026-10-01.yml'));
     }

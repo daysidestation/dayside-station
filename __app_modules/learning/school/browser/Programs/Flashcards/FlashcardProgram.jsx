@@ -218,7 +218,7 @@ function FlashcardStudy({ descriptor, onEvent = async () => ({ ok: true }), stud
   </section>;
 }
 
-function CardFace({ face, resolveAssetUrl, cue }) {
+export function CardFace({ face, resolveAssetUrl, cue }) {
   return (
     <article className="flashcard-program__card">
       {cue && <p className="flashcard-program__cue">{cue}</p>}

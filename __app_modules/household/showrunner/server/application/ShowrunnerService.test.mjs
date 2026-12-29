@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AcquireTarget } from '../../../../../__capabilities/presentation/server/public.mjs';
+import { TargetGateway } from './TargetGateway.mjs';
 import { ShowrunnerNotFound, ShowrunnerService } from './ShowrunnerService.mjs';
 import { ShowContent } from './ShowContent.mjs';
 
@@ -42,6 +44,7 @@ function home({ saved = null, shows = { winter: { raw: file() } } } = {}) {
   };
   const content = new ShowContent({ catalog, looks: { getPreset: async () => ({ kind: 'found', value: {} }) }, clock, scheduler, logger });
   const make = () => new ShowrunnerService({
+    presentation: new AcquireTarget({ gateway: new TargetGateway(gateways, logger), resolveTarget: id => id, clock, logger }),
     store: { listShows: () => Object.keys(shows), readShow: (id) => shows[id] ?? null, readState: () => structuredClone(disk.state), writeState: (state) => { disk.state = structuredClone(state); disk.writes += 1; } },
     content, gateways, people: (id) => (id === 'test-learner' ? { id, name: 'Test Learner' } : null), deviceKnown: () => true, clock, scheduler, publish, logger,
   });
@@ -544,6 +547,23 @@ describe('scenes in several rooms', () => {
     await h.control('welcome', 'black');
     await flush();
     expect(h.gateways.piano.card).toHaveBeenCalledTimes(1);
+  });
+
+  it('contains a rejected authorization for a detached room without losing the main room', async () => {
+    const h = both();
+    await h.service.open('winter');
+    const denied = Promise.withResolvers();
+    let primaryReady = false;
+    h.gateways.screen.rest.mockImplementationOnce(async () => { primaryReady = true; return on; });
+    const guard = { current: () => true, authorized: () => primaryReady ? denied.promise : true };
+    expect((await h.scene('welcome', { guard })).ok).toBe(true);
+    denied.reject(new Error('IAM unavailable'));
+    await flush();
+    const { rooms } = await h.service.live();
+    expect(rooms.hall.now.sceneId).toBe('welcome');
+    expect(rooms.piano.now).toBeNull();
+    expect(h.gateways.piano.rest).not.toHaveBeenCalled();
+    expect((await h.scene('concert')).ok).toBe(true);
   });
 
   it('goes on when the second room does not answer, and says so', async () => {

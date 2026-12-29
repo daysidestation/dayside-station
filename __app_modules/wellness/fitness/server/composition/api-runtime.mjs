@@ -245,6 +245,14 @@ let providerWebhookAdapters = {};
 
 
 
+  const onSessionsChanged = change => createSessionsChangedFanout({
+    stateGatesProducer: dependencies.fitnessStateGatesProducer, onEvidenceChanged: dependencies.onEvidenceChanged ?? null,
+  })(change);
+  const sessionStore = fitnessServices?.sessionStore;
+  const fitnessInstruction = typeof sessionStore?.readCoached === 'function'
+    && typeof sessionStore.saveCoached === 'function' && typeof exerciseLibrary?.getExercise === 'function'
+    ? { workoutRepository, exerciseLibrary, sessionStore, loadFitnessConfig, onSessionsChanged, emergencyLock: emergencyLockRepo }
+    : null;
   // Fitness domain router
   // Note: contentRegistry passed for /show endpoint - playlist thumbnail enrichment is household-specific
   v1Routers.fitness = createFitnessApiRouter({
@@ -280,11 +288,9 @@ let providerWebhookAdapters = {};
     exerciseLibrary,
     fitnessPlayableModule,
     // A getter: the State Gates producer is wired after this runtime.
-    onSessionsChanged: (change) => createSessionsChangedFanout({
-      stateGatesProducer: dependencies.fitnessStateGatesProducer, onEvidenceChanged: dependencies.onEvidenceChanged ?? null,
-    })(change),
+    onSessionsChanged,
     logger: rootLogger.child({ module: 'fitness-api' })
   });
   const saveRecordedWorkout = createRecordedWorkoutSaver({ fitnessRouter: v1Routers.fitness, fitnessServices, configService, loadFitnessConfig, householdId });
-  return { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention: parentalIntervention?.authority, identityRelay, saveRecordedWorkout };
+  return { fitnessInstruction, stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention: parentalIntervention?.authority, identityRelay, saveRecordedWorkout };
 }

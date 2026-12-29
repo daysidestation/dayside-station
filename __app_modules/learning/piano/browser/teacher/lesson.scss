@@ -1,0 +1,25 @@
+.piano-lesson {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+
+  :is(label, input, select, video, audio, .instruct-line, .ds-field-row) {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  :is(input, select, button) { min-height: 44px; }
+  &__paper {
+    overflow: auto;
+    max-height: 25rem;
+    background: white;
+    color: #1d2733;
+  }
+  &__keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-xs);
+    button { min-width: 44px; }
+  }
+  progress { accent-color: var(--ds-positive, #26805f); max-width: 100%; }
+}

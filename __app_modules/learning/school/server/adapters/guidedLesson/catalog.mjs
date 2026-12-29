@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { load, JSON_SCHEMA } from 'js-yaml';
 import {
+  readDirectory,
   readTextFromPath,
   resolveRealPathStrict,
   fileExists,
@@ -24,6 +25,15 @@ export function guidedCatalog(dataDir) {
   }
   const yaml = (folder, id) => load(readTextFromPath(file(folder, id, '.yml')), { schema: JSON_SCHEMA });
   return {
+    listCourseIds() {
+      try {
+        return readDirectory(path.join(base, 'guided-courses')).filter(name => /^[a-zA-Z0-9_-]+\.yml$/.test(name))
+          .map(name => name.slice(0, -4));
+      } catch (error) {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+      }
+    },
     readCourse(id) {
       const course = yaml('guided-courses', id);
       if (course.id !== id) throw Error('Invalid course');
