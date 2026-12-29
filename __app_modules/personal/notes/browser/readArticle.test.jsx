@@ -25,16 +25,16 @@ it('writes every table as a plain grid, whatever is merged or nested in it', () 
   const { body } = readArticle(page([1, 2, 3, 4].map(para).join('') + table + '<p>See <a href="#castes">above</a>.</p>'), 'https://example.org/a');
   expect(body).not.toMatch(/<\/?(table|div|td|p)/);
   expect(body).toContain('Castes');
-  expect(body.replace(/ +/g, ' ')).toContain('| Honey bee | |\n| --- | --- |\n| Female | Queen Worker |\n| | 42 days |');
+  expect(body.replace(/ +/g, ' ')).toMatch(/\nHoney bee\n\n\| +\| +\|\n\| --- \| --- \|\n\| Female \| Queen Worker \|\n\| \| 42 days \|/);
   expect(body).toMatch(/^Only a frame round these words\.$/m);
   expect(body).toContain('See above.');
 });
 
 it('carries nothing that could run, or act on the station', () => {
-  const bad = `<script>window.ran = 1</script><p onclick="x()">Press <a href="javascript:alert(1)">here</a> or <a href="${location.origin}/api/v1/off">there</a>.</p><img src="${location.origin}/api/v1/off" alt="x"><img src="data:image/png;base64,AA" alt="y"><iframe src="https://evil.example/"></iframe>`;
+  const bad = `<script>window.ran = 1</script><p onclick="x()">Press <a href="javascript:alert(1)">here</a> or <a href="${location.origin}/api/v1/off">there</a>.</p><img src="${location.origin}/api/v1/off" alt="x"><img src="data:image/png;base64,AA" alt="y"><iframe src="https://evil.example/"></iframe><a href="/edit"><img src="/pencil.png" width="20" alt="Edit"></a>`;
   const { body } = readArticle(page([1, 2, 3, 4].map(para).join('') + bad), 'https://example.org/a');
   expect(body).toContain('Press here or there.');
-  expect(body).not.toMatch(/javascript:|<script|onclick|<iframe|\/api\/v1|data:/);
+  expect(body).not.toMatch(/javascript:|<script|onclick|<iframe|\/api\/v1|data:|pencil|\/edit/);
   expect(window.ran).toBeUndefined();
 });
 

@@ -12,7 +12,8 @@ function outside(value, base) {
 }
 
 const BLOCKS = 'p, div, ul, ol, li, dl, dt, dd, blockquote, pre, figure, figcaption, section, article, details, summary, center, h1, h2, h3, h4, h5, h6, br, hr';
-const MAX_COLUMNS = 40;
+const MAX_COLUMNS = 40, A_FEW_LINES = 300;
+const onOneLine = part => { for (const block of [...part.querySelectorAll(BLOCKS)].reverse()) block.replaceWith(' ', ...block.childNodes, ' '); };
 
 /**
  * A Markdown table is a plain grid of lines; anything else would be kept as raw HTML, which Notes does not show. So
@@ -34,18 +35,31 @@ function plainTable(table, page) {
     const parts = rows.flatMap(row => [...row.cells]).map(cell => { const part = page.createElement('div'); part.append(...cell.childNodes); return part; });
     return table.replaceWith(caption, ...parts);
   }
-  const plain = page.createElement('table');
-  grid.filter(row => row.some(cell => cell?.textContent.trim() || cell?.querySelector('img'))).forEach((row, y) => {
+  const parts = [caption];
+  let plain = null;
+  for (const row of grid.filter(cells => cells.some(cell => cell?.textContent.trim() || cell?.querySelector('img')))) {
+    // One cell across the whole width is a heading or a picture between the lines, not a line of the grid.
+    if (row.length === width && row[0]?.colSpan >= width) {
+      const part = page.createElement('div');
+      part.append(...row[0].childNodes);
+      if (line(part.textContent).length < A_FEW_LINES) onOneLine(part);
+      parts.push(part);
+      plain = null;
+      continue;
+    }
+    if (!plain) parts.push(plain = page.createElement('table'));
+    const heads = !plain.rows.length && row.every(cell => !cell || cell.tagName === 'TH');
     const added = plain.insertRow();
     for (let x = 0; x < width; x += 1) {
-      const cell = page.createElement(y === 0 && row.every(one => !one || one.tagName === 'TH') ? 'th' : 'td');
+      const cell = page.createElement(heads ? 'th' : 'td');
       cell.append(...(row[x]?.childNodes ?? []));
-      for (const block of [...cell.querySelectorAll(BLOCKS)].reverse()) block.replaceWith(' ', ...block.childNodes, ' ');
+      onOneLine(cell);
       added.append(cell);
     }
-  });
+  }
   // Inside another table's cell there is room for its words only.
-  table.replaceWith(caption, table.parentElement.closest('table') ? ` ${[...plain.querySelectorAll('th, td')].map(cell => line(cell.textContent)).filter(Boolean).join(' ')} ` : plain);
+  const words = () => parts.flatMap(part => (part.tagName === 'TABLE' ? [...part.querySelectorAll('th, td')] : [part])).map(part => line(part.textContent)).filter(Boolean).join(' ');
+  table.replaceWith(...(table.parentElement.closest('table') ? [` ${words()} `] : parts));
 }
 
 const withoutHash = address => address.split('#')[0];
@@ -53,14 +67,16 @@ const withoutHash = address => address.split('#')[0];
 function toMarkdown(html, base) {
   const page = new DOMParser().parseFromString(html, 'text/html');
   for (const one of page.querySelectorAll('[title]')) one.removeAttribute('title');
+  for (const image of page.querySelectorAll('img')) {
+    const src = outside(image.getAttribute('src'), base);
+    // A picture this small is an icon of the site's, or counts its visitors.
+    const small = ['width', 'height'].some(side => image.hasAttribute(side) && parseInt(image.getAttribute(side), 10) <= 32);
+    if (src && !small) image.setAttribute('src', src); else image.remove();
+  }
   for (const link of page.querySelectorAll('a')) {
     const href = outside(link.getAttribute('href'), base);
     // A link around nothing, one that leads nowhere and one to another part of this same page is its words.
     if (href && !(href.includes('#') && withoutHash(href) === withoutHash(base)) && (link.textContent.trim() || link.querySelector('img'))) link.setAttribute('href', href); else link.replaceWith(...link.childNodes);
-  }
-  for (const image of page.querySelectorAll('img')) {
-    const src = outside(image.getAttribute('src'), base);
-    if (src) image.setAttribute('src', src); else image.remove();
   }
   // From the innermost out.
   for (const table of [...page.querySelectorAll('table')].reverse()) plainTable(table, page);

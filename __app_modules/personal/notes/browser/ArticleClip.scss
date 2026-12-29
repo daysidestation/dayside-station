@@ -13,7 +13,8 @@
     blockquote { padding-left: .75rem; border-left: 2px solid color-mix(in srgb, currentColor 20%, transparent); }
     pre { overflow-x: auto; }
     img { display: block; max-width: 100%; max-height: 7rem; border-radius: .25rem; }
-    td, th { padding: .125rem .75rem .125rem 0; text-align: left; vertical-align: top; }
+    table { display: block; overflow-x: auto; }
+    td, th { overflow-wrap: break-word; padding: .125rem .75rem .125rem 0; text-align: left; vertical-align: top; }
   }
   &__link { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: .2em; }
 }
