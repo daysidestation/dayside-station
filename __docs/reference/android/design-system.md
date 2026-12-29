@@ -571,7 +571,8 @@ the shapes are the three radii, and Space, Motion and the window-class margins m
   top row first. Dots
   (5 dp, 6 dp apart, the current one at 70 % of the text colour, the rest at 25 %) in a 16 dp
   strip under the grid, only for 2 or more pages; decorative. The grid opens on page 1 (the
-  newest) whenever the Play tab is built. No cap but paging: every row home sends is shown.
+  newest) whenever the Play tab is built. The phone
+  asks home for at most six videos; the audio has no cap but paging.
   The card is the whole thing: the picture fills it, rounded; a scrim over the whole card
   (35 % black at the top, 60 % a third down, 85 % at the foot: white words are at least
   4.5:1 over a white sky wherever the title starts), the words sitting 4 dp above

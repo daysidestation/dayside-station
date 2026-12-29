@@ -34,7 +34,7 @@ follows the window, and sheets that become centred dialogs on a wide screen.
 The app icon opens setup. The app's name where Android shows it (the launcher,
 Settings, the share sheet, the notification group, Android Auto) is the device
 file's `label:` (default **Home**); the app's own screens never name a brand (see
-**Polish, shell 180**). Choose Health, Home, Lifelog, Media or
+**Page details**). Choose Health, Home, Lifelog, Media or
 Call to add its own shortcut to Android Home. Journal and Meal capture shortcuts
 open the recorder, text form or camera directly from Android Home. **Meal
 barcode** opens the Health quick scanner: scan after scan, each one logged with a toast
@@ -767,8 +767,7 @@ queue-add event's `kind` follows the same rule. What it changes:
   (`QueueModel.sourceLong`) but is not one (`sourceBook()`): its other episodes show as rows
   under "Next from <season>"; only a book collapses into one row. A season followed by items you
   queued pauses at its end when the "Then" choice for video is Stop (`pausesAt` counts a video
-  leaving its source), and the choice is read and stored per kind (`end.video`, `end.spoken`),
-  with the line "The video has finished. Your queued are next" (`QueueModel.finishedLine`).
+  leaving its source), and the choice is read and stored per kind (`end.video`, `end.spoken`).
   Home is never asked to shuffle a video (`Resolver`), and a keep of a container that holds only
   video answers `not_found` with `video: true`, which the phone words as "Video plays from home
   and is not kept on this phone"; a mixed list keeps only its audio. A carried Repeat All set on
@@ -1009,7 +1008,7 @@ infers a text kind). `ScreenPlayer` puts the `text` extra (and `picture` for a t
 never `video`, and knows it by its canonical id (`Entry.mediaId()`), so a legacy id on a screen asks
 and warms its text under the same id as everywhere else. Now playing then shows the text stage in Read (no picture, no surface),
 the mark following the screen's position through `PositionClock`; a tap on a block is
-`controller.seekTo`, which `ScreenPlayer` sends as `seekAbs`, with the same snackbar and Undo, and
+`controller.seekTo`, which `ScreenPlayer` sends as `seekAbs`, with the same notice and Undo, and
 `text.seek` carries `target: screen | local`. `Preloader.screenAhead` warms the next screen
 items' detail (a text item's text first, as spoken, `Preloader.screenKind`) with wanted sets of
 its own, so this phone's queue and a screen's never drop each other's warms (`stop()` clears both). **Play on** builds
@@ -1094,7 +1093,8 @@ indent, and the column is no wider than `WindowClass.READABLE_MAX_DP`.
   setting for every text item on the device, `text.size` (1 to 5) in `dayside.playback`. The
   reflow keeps the marked block where it was on the screen.
 - **Which stage opens** (`TextStage.Rules.opening`, `TextPrefs`). A text item opened from
-  anywhere opens on the text stage unless the person last left that kind on the cover:
+  anywhere opens on its cover, with the text one tap away in its slot. A hymn or song, and a
+  talk, open on the text stage unless the person last left that kind on the cover:
   `stage.text.<kind>` in `dayside.playback`, `text` or `cover` (a talk: `both`, `read` or
   `cover`; Watch is never saved). It is saved when the person switches with the Text button, the
   badge or the compact transport's cover corner; Back goes to the cover without saving. An item
@@ -1303,9 +1303,8 @@ lyrics, the queue) clips to its own box. A hand-off from this phone to a screen 
 playback here** after a Switch pick, or the queue's **Move to…**) shows the handed item starting there until the screen reports an
 item, or until the command's budget (`PlayBudget.SCREEN_MS` + 1 s) runs out; a refusal says why
 in the status line. A Move (the bottom row's WHERE) holds that frame by its own rule instead: see **A Move in
-progress**. The queue snackbar on Now playing sits above the transport (deck, strip
-or the text stage's compact transport: `QueueSnackbar.Anchor`), its Undo takes a tap only
-(a swipe across it does nothing), and a new source that replaced the item just handed to a
+progress**. The queue's notice on Now playing (`QueueSnackbar`) is the app's one Notice
+([design system](design-system.md)), and a new source that replaced the item just handed to a
 screen offers no Undo. Shuffle on a hub speaker (`config.locked` has `shuffle`) stays dimmed,
 and a tap says why in the status line: the hub cannot reshuffle what it plays; start the
 playlist again with Shuffle.
@@ -1508,23 +1507,15 @@ header's) and never moves (the bottom row's Move); each action has one place
 
 #### The order, top to bottom
 
-The header; the media, straight under it with no gap; the leftover; the context block; the bar and its
-times; the transport; the bottom row. The stack from the block down is anchored to the bottom of the
-screen for thumb reach; the leftover height goes between the media and the block, never between the
-block and the bar (`NowPlayingFrame.rows`). The rows of each kind:
-
-- a film: header, media, leftover (status at its foot), +16 title, detail, +8 bar, times, +16
-  transport, +24 bottom row;
-- an episode or a course: header, media, leftover (status), +16 course, title, episode line, +8 bar,
-  times, +16 transport, +24 bottom row;
-- music: header, media, leftover (status), +16 title, artist, album, quality, +8 bar, times, +16
-  transport, +24 icon row;
-- a talk or a book: header, media, leftover (status), +16 title, book, author, chapter line, +8 bar,
-  times, chapter rail, +16 transport, +24 bottom row.
+The header; the media, straight under it with no gap; the context block, 12 dp under the media; the
+leftover height (the status line at its foot); then the group anchored to the bottom of the screen for
+thumb reach: the bar 8 dp down and its times (a talk or a book: its chapter rail too), the transport
+16 dp under, and the bottom row (music: the icon row) 24 dp under that. `NowPlayingFrame.rows` is the
+order and `NowPlayingFrame.context` the lines of each kind's block. An audio item in one column is the
+centred stack of **One audio layout** instead.
 
 The status line is not a row of the stack: it sits over the foot of the leftover, start-aligned,
-8 dp above the block, so it speaks without moving anything. `NowPlayingFrameTest.noBandBetweenTheBlockAndTheBar`
-asserts the block meets the bar at 8 dp with no row between. The text stage in one column (a read-along) has its
+8 dp above the bar, so it speaks without moving anything (`NowPlayingFrameTest.noBandBetweenTheMediaAndTheWords`). The text stage in one column (a read-along) has its
 own compact transport at the stage's foot and no leftover, so there the line is the compact transport's: one 13 sp
 line straight under the text's times, taking room only while it has words (`NowPlayingFrame.statusPlace`,
 `CompactTransport.setStatus`). The line never
@@ -1590,7 +1581,7 @@ and How This Course Will Help
   (`NowPlayingFrame.describes`). `np.frame` logs "description" and its lines.
 - **The bottom row's WHERE chip** does not repeat the header. The header is the VIEW (whose session
   this is), so on a screen's view the chip reads **Move ▾** with the cast icon and opens the grouped
-  where picker (`NowPlayingFrame.whereChipName`). This phone's own player keeps "This phone" there.
+  where picker. This phone's own player keeps "This phone" there.
 
 A line opens its page when the block says so (`ContextBlock.contextTap`). A line left over
 from the last item while the next one starts loses its " ›" (`ContextBlock.unmarked`), so no " ›" is
@@ -1696,9 +1687,7 @@ Music, as built:
   II. Romance. Larghetto" is the work over "II. Romance. Larghetto". "Song: Remix" splits only when a
   sibling shares "Song".
 - The format line (MP3 · kbps · kHz) is out of the stack: it is ⋮'s "Format" row.
-- The icon row (`NowPlayingFrame.iconRow`): Queue · Shuffle · Repeat, then Lyrics only when there are lyrics
-  (or a text item's Text). No device button on this phone's own player: the header is its WHERE. A screen's
-  view has Move as the fourth when there are no lyrics, else ⋮'s "Move to another device". Shuffle and
+- The icon row: Queue · Shuffle · Repeat · Move; lyrics are a ⋮ row (**One audio layout**, below). Shuffle and
   repeat that are on are tinted and carry a 4 dp dot.
 - **Centred, with the largest cover that fits.** Audio in one column is a fixed stack with no leftover anywhere: the
   cover 12 dp under the header, centred; 16 dp to the context line, 4 to the work, 2 to the title, 4 to the
@@ -1717,8 +1706,7 @@ Music, as built:
 
 ### One audio layout
 
-The
-**presentation** decides the layout: every item without a moving picture (`!isVideo()`) has the same
+The **presentation** decides the layout: every item without a moving picture (`!isVideo()`) has the same
 centred fixed stack, the same cover box (`fitCover`, `NowPlayingFrame.coverSide`), the same reserved block (by
 place: context, section, title, person, from the lines' real heights), the same waveform bar and the same
 icon row with **Move** always in it. The kind (`NowPlayingFrame.AudioKind`, from the face and the Lexicon) picks
@@ -1734,8 +1722,7 @@ only the slots and the words. `AudioLayoutTest` is the table; an unmapped kind f
 | audio-only episode | Queue · Speed · Move | yes | show or course · section · episode · none |
 
 - No pill over the art: Text is its slot, lyrics a ⋮ row.
-- A text item opens on its cover (`TextStage.Rules.opening`); the text is opened from its slot. A talk keeps
-  its own mode. A recreate with the text up still reopens it.
+- A text item opens on its cover, except a hymn, a song or a talk (**Which stage opens**, above). A recreate with the text up still reopens it.
 - Art: the cover box shows the item's art when it has one, fitted, with a blurred fill when it is not square
   (a tall book poster sits inside the same box); the kind's glyph only when there is none. A
   poem's art has to come with the item from home.
@@ -2070,9 +2057,9 @@ of your queued items, so queued music never plays inside a book. Spec:
   behind a 900-track playlist). An added album is one group ("Snakes & Arrows · 13 tracks",
   opened with a tap). A book's menu has neither. **A new source** (any tap, Play, Shuffle,
   a shortcut, the car) replaces Now playing and the source; your queued stay.
-- **Feedback.** One snackbar, drawn in the tap's frame, naming the place: "Plays next",
+- **Feedback.** One notice at the top of the screen, drawn in the tap's frame, naming the place: "Plays next",
   "Added to the queue · 3rd", "Playing Snakes & Arrows · your 4 queued stay" (shown when
-  Now playing opens). Each has Undo for 6 s; Undo of a new source puts the previous one
+  Now playing opens). Each has Undo while it shows (4 s); Undo of a new source puts the previous one
   back at its place (an Undo pressed before the new list arrived is applied when it does).
 - **The queue has the whole stage** (`QueueChrome`). Opening it hides the player's deck
   (seek bar, names, quality, transport, icon row); the list runs from under the top bar
@@ -3267,10 +3254,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
   text and no others, so a search after the first reads no file. The
   `search.query` event carries `video`, the count of film and show results. "&" and "and" are the same word
   everywhere a search compares titles: home's relevance filter (`RelevanceScoringService`
-  `normalizeText`, which used to drop "&" and score "Snakes & Arrows" 0 for "snakes and
-  arrows" although Plex returned it), Plex playlist titles (`PlexAdapter` `andFold`) and the
+  `normalizeText`), Plex playlist titles (`PlexAdapter` `andFold`) and the
   phone's offline search (`Lookup.foldWords`).
-- **Library** (Play tab → Browse library; owner, phone 395): a page of library tiles from
+- **Library** (Play tab → Browse library): a page of library tiles from
   home's `GET /api/v1/library?surface=phone` (the payload's `library` op with `shelves: true`,
   read by `LibraryShelves`; drawn by `LibraryTiles` and `LibraryViews`). A small heading over
   each group (Watch, Listen, Read, Learn, Photos & home video, and a last Other for every
@@ -3280,7 +3266,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   asked at the tile's pixel width with `?w=`), else a mosaic of up to four of its newest covers
   (4 a 2 x 2 grid, 3 a full-height half and two quarters, 2 two halves, 1 the whole square,
   each centre-cropped, never stretched), else its kind's glyph; under the square the title
-  (label, ink, one line) and the word (caption, muted, one line; an Other tile has none).
+  (up to two lines) and the word (an Other tile has none).
   TalkBack reads "Films, Evenings". When the tile names a poem book in `opens`,
   the phone opens that series and uses its `text:poem/<book>` queue for playback,
   Play on and Keep. A browse-only shelf with shared cover art keeps the album
@@ -3290,14 +3276,13 @@ One screen, `BrowseActivity` (not exported), in three modes:
   (the `shelf` op answers the same); its items keep their own source ids, so going deeper is
   each source's own browse, and paging is as any level's. The ripple keeps to the tile's
   rounded shape. Household lists (playlists, programs, watchlists, custom lists) are ordinary
-  shelves in home's groups; the old "Your lists" band of chips is gone, and a `lists` field an
-  older home still sends is not passed on. No header line over the
+  shelves in home's groups. No header line over the
   page: the groups say what it holds. The last answer is kept and drawn at once on the next
   open. A home without the route (404) or a failure gets the old rows, unchanged: every audio
   Plex library, Movies and Shows, Read along, then the household's list sources. Offline:
   what is kept, "Offline · showing what's on this phone". Logged as `browse.library {source:
   shelves|legacy, groups, shelves}` and `browse.shelf_open {shelf}`.
-- **Places** (owner, 2026-12-11): devices.yml carries `preposition: "in" | "on"` beside
+- **Places**: devices.yml carries `preposition: "in" | "on"` beside
   `short_name`, and the phone says a device's place with one function,
   `shellkit.PlaceLabel`: the capitalized preposition and the short name (the configured one,
   else the name less a trailing Screen / TV / Display), lowercased after it ("In office",
@@ -3310,7 +3295,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   office"), Now playing's More sheet header for a screen ("In office") and its volume line
   ("Volume 12 in office"). Not yet: the mini player's "On <screen>", the widget's target chip
   and `DeviceSurface.volumeLine` (the Devices tab) still say "on <name>".
-- **Where a Continue row was left** (2026-12-11): home's Continue rows (`/household/continue`)
+- **Where a Continue row was left**: home's Continue rows (`/household/continue`)
   and carry-on rows (Continue watching) name the device the item last played on when it is not
   this phone: `device: {id, name, shortName, preposition}` and, when home knows, `deviceState`
   (`playing` | `paused` | `idle`: that device and this item). The payload copies them onto
@@ -3323,11 +3308,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
   moves it here (`Act.PULL`: the device paused, this phone at its place); another item there,
   or no answer in 8 s, is a note and nothing moves. When the device is idle it is a plain
   resume here from home's place; a row with no device resumes here.
-- **A Continue tap opens the page** (owner, phone 369, 2026-12-11: "i pressed remedy course, and it
-  opened the readalong. fail!"). A tap on a Continue listening card or a Continue watching row
-  ALWAYS opens the item's course or collection page (`ContinueRow.page`), never a device's Now
-  playing (the old tap to the device view, `continue.show_device`, is gone; the event is now
-  `continue.open_page` / `watching.open_page`). The page:
+- **A Continue tap opens the page.** A tap on a Continue card, audio or video,
+  always opens the item's course or collection page (`ContinueRow.page`), never a device's Now
+  playing (logged as `continue.open_page` / `watching.open_page`). The page:
   a text collection's level (`c:text:poem/remedy`, kind `series`; a scripture book
   `scripture-book`, its chapter grid); an audiobook's book (`c:<book>`, kind `book`); a single
   long item with no book of its own, its album, asked of home first (`parents`); an episode its
@@ -3342,7 +3325,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   changes it first. The arming lasts the page it was opened for (a swipe to a neighbour leaves it).
   Offline, a card with no book of its own that is kept here resumes here. **Press and hold** keeps
   **Resume on this phone** on every row.
-- **Continue watching** (Play tab, under Continue listening): the films and episodes this
+- **Continue watching** (the video cards of the Play tab's Continue grid): the films and episodes this
   household started and did not finish, from `GET /api/v1/media/household/carry-on` (the
   payload's `continue-watching`; `/household/continue` is long audio only). Carry-on mixes
   long-audio rows (they carry a `playContentId` and a part) and next-episode offers
@@ -3357,7 +3340,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   plays inside its season when home names it) · **Play from the start** · **Play on…** (the film's or episode's page with the screen picker
   up) · **Mark watched** (`POST /api/v1/media/household/watched`; the row leaves at once and
   comes back with a note if home did not take it) · **Remove from list** (the household's
-  removed list, `continue-hide`, with Undo for 6 s; the phone keeps a hide home has not heard
+  removed list, `continue-hide`, with Undo for 4 s; the phone keeps a hide home has not heard
   and the row stays gone). The rules differ from Continue listening on purpose: no listened
   time and no 20-minute minimum; video never appears in Continue listening and audio never
   here. Details that matter: home sends an episode's season as a bare key (`parentId: 900`, maybe a
@@ -3383,9 +3366,8 @@ One screen, `BrowseActivity` (not exported), in three modes:
   place). A conference talk is the exception: an item with `metadata.picture: true` passes through
   the audio-only profile whole (`mediaType: video`, its mp4 `mediaUrl`, `resumable` and its resume
   position kept), and the phone maps it as a spoken item with a picture, never `video` (see
-  **Read along**). A request that did not say "video" (Play next, a Starting retry, a first tap) took that
-  answer: the episode played as music at the audiobook speed (23 minutes counts as long-form), Next
-  became a 10 s jump (`CarControls.longForm`), and its place was lost. Now the payload remembers every
+  **Read along**). A video taken from that answer would play as music at the audiobook speed and lose
+  its place, and not every request says "video" (Play next, a Starting retry, a first tap). So the payload remembers every
   id it listed as video (a Movies or Shows level, Continue watching rows and their seasons, search
   results; `VideoIds`) and a request for one is video whatever it says; a Starting retry and the Browse
   Play hand-off carry the flag as well. A video queue has real Next and Previous (a long video is not
@@ -3442,7 +3424,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   goes back to the queue's own address (`QualityRequests`). The next video is pre-swapped in the
   queue from the cache, so it usually starts at the right quality with no swap. A metered link sends
   `network=metered` on the settings GET and home's `ceilings.metered` caps the quality there; the
-  payload no longer rewrites any address. Audio is never given a quality request.
+  payload rewrites no address. Audio is never given a quality request.
 - **The Quality sheet.** Now playing's ⋮ sheet has a **Quality** row for this phone's video when it
   announced a rung or audio only ("720p · cellular limit"). The sheet lists **Auto** ("Best: 1080p"),
   each announced rung high to low (a 720p item shows no 1080) and **Audio only**; the current pick is
@@ -3499,7 +3481,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   a title wrapped to two lines. A share this phone started keeps what it knew of it: its cover (the
   snapshot's thumbnail route may not serve it) and its by-line "channel · Provider" (`ScreenShareHint`;
   the sheet's hand-off carries the provider), and a snapshot's own `channel`/`provider` are used when
-  present. A screen that reports `position: 0` while it plays no longer freezes the bar or is read as
+  present. A screen that reports `position: 0` while it plays does not freeze the bar and is not read as
   stalled: it counts on from when playing was first seen (`RemoteProgress`). The backend's "Replaced by
   Automation" note for a share reads "Shared from this phone" (`ScreenSnapshot.noteWords`).
 - **A share to a screen shows the screen's ceremony.** The share is not landed while the screen shows
@@ -3531,15 +3513,14 @@ One screen, `BrowseActivity` (not exported), in three modes:
   to Now playing); an id that is not ours or a screen that is gone shows the full sheet. A screen that is
   off is published too (a share wakes it), after the ones that are on when use is equal; only a target
   the backend does not list for sharing is left out.
-- **Video fullscreen (landscape; spec ops:docs/superpowers/specs/2026-11-28-phone-video-fullscreen-redesign.md).**
+- **Video fullscreen (landscape).**
   Fullscreen is a real edge-to-edge layer (`FullscreenLayer`), not the portrait column stretched: the player's
   `SurfaceView` moves into it while it lasts and the column steps aside. The picture's box comes from `VideoFit.place`
   from the decoded `VideoSize` (pixel aspect ratio and unapplied rotation included; 16:9 when unknown) and is recomputed
-  on every size, rotation, fold and PiP-exit change. **Fit** (default) keeps the whole frame centred and out of the
-  display cutout (`layoutInDisplayCutoutMode` short edges while fullscreen, safe insets from the window); pinch out is
-  **Fill** (crop, centred, may go under the cutout), pinch in is Fit; a 1 s chip says "Zoomed to fill" / "Original"; the
-  choice is remembered per kind (`VideoFit.prefKey`: library films and shows, or shared clips), not per video. The
-  overlay is light: a top scrim (20%) and a bottom scrim (25%) only; back, title and subtitle, Play on and settings
+  on every size, rotation, fold and PiP-exit change. The scale modes (Fit, Fill, Original), the cutout, the file's own
+  bars, the pan and what is remembered are in the
+  [design system](design-system.md#full-screen-video-the-window-the-scale-and-the-pan-fullscreenlayer-videofit-fullscreenwindow).
+  The overlay is light: a top scrim (20%) and a bottom scrim (25%) only; back, title and subtitle, Play on and settings
   (`⋮`, the existing sheet) on top; back 10, play/pause, forward 10 in the middle; the seek bar with buffered range, a
   scrub time bubble, elapsed and remaining, and the exit icon at the bottom; the status line is a small pill at the top
   centre. `OverlayTimer` hides it 3 s after the last touch, never while paused, scrubbing, a sheet is open, or TalkBack
@@ -3554,7 +3535,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   answers 422 `not-castable`. While the preview loads the skeleton stays; a failed preview with no YouTube link offers
   the Journal too. Direct Share never sends text to a screen on its own: it falls back to the sheet. The hand-off
   cover for a share is the preview's thumbnail, else the one derived from the shared link.
-- **Share failover wiring and thumbnails (shell 254).** The payload asks the backend's `GET /api/v1/share/preview` with
+- **Share failover wiring and thumbnails.** The payload asks the backend's `GET /api/v1/share/preview` with
   `?url=` for a link and `?text=` for plain text; a `castable:false` answer is passed on with its `destination`
   (none named: the sheet says "Can't play this on a screen" and offers no Save). A journal send goes to
   `POST /api/v1/share/to/journal/text` (`Destinations.journal()`, the id `journal`); a 200 whose `share.kind` is
@@ -3565,10 +3546,10 @@ One screen, `BrowseActivity` (not exported), in three modes:
   centre 16:9 (the sheet and `PlaylistArtwork`). `TimeScale.restLabels` gives a bar with no chapters up to five small
   dim time labels under it at round times (30 s up to 2 min, 2 min to 10, 5 min to 30, 10 min to an hour, 30 min to 3
   h, then hours), clear of the elapsed and remaining labels; chapter marks replace them.
-- **Fullscreen details (shell 255).** The surface is handed to the player only once the window's layout is decided
+- **Fullscreen details.** The surface is handed to the player only once the window's layout is decided
   (`VideoLayout.surfaceMayAttach`), so it is attached once, in the layer. A black picture on the emulator was the
   emulator's HEVC decoder failing (`c2.goldfish.hevc.decoder`) and the service's heal ladder re-preparing with a
-  software decoder (about ten seconds); the fullscreen status pill now says what is happening (the heal notice, or
+  software decoder (about ten seconds); the fullscreen status pill says what is happening (the heal notice, or
   "Couldn't play this video"), because the error overlay lives in the portrait column. The fullscreen seek bar has the
   same labelled time marks as the portrait bar (`TimeScale.restLabels`); the scrub bubble sits above the thumb.
   Share failover: preview is asked only for a link (shared text never goes into a URL; plain text decides from itself),
@@ -3576,12 +3557,12 @@ One screen, `BrowseActivity` (not exported), in three modes:
   later", a 403 `device_not_allowed` reads "This phone can't save to the Journal". Speed on a screen: the snapshot's
   `config.playbackRate`, steps of 0.05, locked for a live item or an embed (`isLive`), `RATE_UNSUPPORTED` shown as the
   backend words it, `PLAYBACK_OWNER_UNAVAILABLE` as "<screen> isn't playing anything".
-- **Speed reaches the screen (shell 267).** The payload's `ScreenRemote` whitelists the transport actions it sends; `rate`
-  was missing, so a speed change was refused as a bad request before any call. `rate` is now a transport action with its
+- **Speed reaches the screen.** The payload's `ScreenRemote` whitelists the transport actions it sends (an action that is not on the list is
+  refused as a bad request before any call). `rate` is a transport action with its
   value checked (0.5 to 3.0 in steps of 0.05) and goes out as `POST /api/v1/device/<id>/session/transport`
   `{action:'rate', value, commandId, origin}`; a value outside the range or step is refused before any call. Tested at the
   HTTP call (method, path, body), with every other transport action (play, pause, skips, seeks) checked to still go out.
-- **Later playlist items on this phone, rate limits, queued shares (shell 266).** The player's data source is wrapped in a
+- **Later playlist items on this phone, rate limits, queued shares.** The player's data source is wrapped in a
   `ResolvingDataSource` scoped to playlist item media addresses (`PlaylistItemGate`): a request for
   `/api/v1/share/playlists/<pl>/items/<i>/media` is held while the gate asks home to play the item (`share-item-play`: it
   creates the item's job and the next one's) and polls the job through `share-status`; it opens the address only when the job
@@ -3591,30 +3572,28 @@ One screen, `BrowseActivity` (not exported), in three modes:
   playlist ask is `result: "limited"` with `retryAfterMs` (Retry-After, a minute when absent): not an error answer; the
   share poll and the item frame pause for it. The share request headers come from one builder
   (`ShareClient.withFeatures`), used by the preview, the send and the queued send.
-- **Playlist backend contract (shell 265).** The share preview and the share send carry
+- **Playlist backend contract.** The share preview and the share send carry
   `X-Dayside-Share-Features: playlist` (without it the backend reads a playlist link as the single video for the phone, or
   refuses a bare playlist link for it: the sheet says "This playlist can't be played here" or the backend's words). A
   playlist item's media route is read-only and 404s until its job is ready, so the item `/play` answered (it creates that
   item's job and the next) is the first track of a playlist queue (`Resolver`), and the service asks home to play each
   playlist item it reaches (`share-item-play`, fire and forget). A screen's snapshot thumbnail that is a backend path
-  (`/api/v1/share/playlists/<pl>/items/<i>/thumbnail`) is made absolute in the payload (`ScreenThumbs`). Queued share
-  sends (the drafts queue) do not carry the header yet.
-- **The playlist item frame (shell 264, display only).** `ItemStartingFrame` is driven by what the player reports (a screen's
+  (`/api/v1/share/playlists/<pl>/items/<i>/thumbnail`) is made absolute in the payload (`ScreenThumbs`).
+- **The playlist item frame (display only).** `ItemStartingFrame` is driven by what the player reports (a screen's
   snapshot or this phone's controller): the current item `share:pl-<id>:<i>`, whether it plays, its position. It shows
   while the item is not playing yet and drops when the position advances past 1.5 s while playing; a different item
   starts a new frame, a landed item's frame does not return on a pause. While it shows it asks the playlist status op (with
   the item as `held`) about once a second, one question at a time, and reads the item's job: "Getting the video · 40%" with
   the bar, or "Starting on <screen>…" for a quickstart, then "3 of 24 · <playlist>". It never sends a command (no play, no
   seek, nothing to a screen), unlike `beginShare`.
-- **Playlists on screens and on this phone (shell 263).** On This phone a playlist plays through the generic container
+- **Playlists on screens and on this phone.** On This phone a playlist plays through the generic container
   path, no new resolver: the play request `p:share:pl-<id>` makes the play route answer the playlist's first item, so
   `Resolver` queues the whole container from `GET /api/v1/queue/share:pl-<id>` (every item `share:pl-<id>:<i>`, video,
   each with its own `/share/playlists/<pl>/items/<i>/media` URL that the backend resolves when reached; a share is
   ephemeral by its id). A screen's queue entry carries `playlist:{id,index,count,title}`: the remote's second line reads
   "3 of 24 · <playlist title>" (`ScreenShareHint.byline`), and a skip to an item whose job is still loading reads
-  "Starting “<title>” · 3 of 24" on the status line (`ScreenSnapshot.playlistStarting`). Not done: a full Starting frame
-  (progress bar, landing on the position advancing) for a skip: the status line only.
-- **Following a playlist share (shell 262).** A playlist is `pl-` and eight hex digits; the send answer's
+  "Starting “<title>” · 3 of 24" on the status line (`ScreenSnapshot.playlistStarting`), with the item frame above.
+- **Following a playlist share.** A playlist is `pl-` and eight hex digits; the send answer's
   `share:{kind:'playlist', playlistId}` is the hand-off's id (`ShareStart` and `ShareHandoff` accept both `s<12hex>` and
   `pl-<8hex>`, and `share:pl-<8hex>` as a content id). The payload's `share-status` op takes a playlist id (and `held`,
   the content id the screen's player holds): `GET /api/v1/share/playlists/<pl>` picks the CURRENT item
@@ -3622,18 +3601,15 @@ One screen, `BrowseActivity` (not exported), in three modes:
   item's own `/share/jobs/<jobId>`, and answers it with a `playlist:{index, count, title}` place; an item whose job the
   screen has not created yet reads as starting (quickstart wording, no download); `supersededBy` reads as a failed job
   "Replaced by a newer share on <screen>". The Starting frame shows "1 of 24 · <playlist title>" on a second line.
-  Not built: the per-item Starting frame on a skip, and "This phone" playing `share:pl-<id>` as the local queue.
-- **YouTube playlist shares, the sheet (shell 261).** The preview's `kind: playlist` (count, `capped`, the backend's
+- **YouTube playlist shares, the sheet.** The preview's `kind: playlist` (count, `capped`, the backend's
   note) or a video's `playlist:{title, count}` reaches the sheet. A playlist link's card reads "Playlist · 24 videos"
   (and the note when capped); a video inside a playlist reads "From <playlist> · 24 videos" under its own card, with a
   two-way switch, "Whole playlist" (the default) or "Just this video". "Just this video" sends the link with `list=` and
   `index=` stripped (`PlaylistLink.strip`: every YouTube host form, other parameters and the fragment kept, only the first
-  link changed); the backend has no scope field. The switch is locked once sent. The remote queue, the per-item Starting
-  frame and "This phone" playing `share:pl-<id>` are not built yet: a playlist share to a screen is sent and the
-  hand-off falls back to the "Sent to <screen>" toast.
-- **Share sheet title follows the route (shell 257).** The sheet's question reads "Play on…" for a video and "Save to
+  link changed); the backend has no scope field. The switch is locked once sent.
+- **Share sheet title follows the route.** The sheet's question reads "Play on…" for a video and "Save to
   Journal" for text no screen can play (`ShareDecision.saveWords`); a link shows as its host.
-- **Heal words, quickstart, plain-text preview (shell 256).** The heal ladder counts a decoder swap and a network
+- **Heal words, quickstart, plain-text preview.** The heal ladder counts a decoder swap and a network
   retry as working (`VideoErrorLadder.notice()` reads "Fixing this video… · m:ss"), and the fullscreen pill
   (`FullscreenPill`) shows that notice; "Couldn't play this video" only once the ladder has given up. A quickstart
   share (`job.quickstart`, kept once seen) reads "Starting on <screen>…" with no download percentage and no bar progress,
@@ -3658,7 +3634,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   shown in the shape home gave it ("Home's shape" above), else in a box of its own measured shape. A landscape still
   taller than 16:9 is cropped above and below; one more than 5 % wider than its box is whole over the blurred fill. Before the bitmap is measured the frame is a placeholder of the expected
   shape (portrait for a film without a backdrop, 16:9 for a share). Square art stays square. The screen note for a pause says nothing when this
-  phone paused it (the play button shows the pause; a screen's view never says "this phone", phone 369) and names
+  phone paused it (the play button shows the pause; a screen's view never says "this phone") and names
   the screen with PlaceLabel otherwise ("Paused in office": the screens list's short name and preposition,
   `ScreenSnapshot.pausedWords`, `ScreenPlayer.setPlace`).
 - **A video's transport row** (local and on a screen, `TransportRow`): Previous (the item again, or
@@ -3691,8 +3667,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   share's landing (the Starting frame stays while its intent is open; `ScreenShareLanding` decides the
   boolean it is fed). The screen's command reply (200 = the screen took it, `ScreenCommands.acked`) is fed
   to the control's `acknowledged()`, so a settled report that differs 4 s later is a contradiction. The
-  local player's seek bar holds its place too (a scrub on this phone). Speed has its intent and words but no
-  command: the device session API has none to send, so a screen's speed is read, not set, from the phone.
+  local player's seek bar holds its place too (a scrub on this phone). Speed is in **Speed on a screen** above.
   Web remote controls outside the Library app follow the same rule through
   `shared/contracts/intent/settle.mjs` (`createSettle`: open/accepted/reading/view, the 15 s and 30 s
   windows, 4 s of words, readings stamped at their request's start). Their commands go through
@@ -3740,15 +3715,15 @@ One screen, `BrowseActivity` (not exported), in three modes:
   is asked with the `expand` modifier (`GET /api/v1/list/<source>/<id>/expand?take=&skip=`, as
   the media web app does; `BackendMediaApi.list`): without it the list route wraps a Plex season
   or a playlist as one show item of itself (`__capabilities/content-catalog/server/api/list.mjs`,
-  kept for the TV menus), and a season reached from any level, not only the Shows pages, listed
-  itself and drilled into itself for ever (2026-12-15, Slow TV). As a guard, a level's child with
+  kept for the TV menus), and the season lists
+  itself for ever. As a guard, a level's child with
   the level's own id is never a row (`BrowseTree.listsItself`). A movie is a
   leaf with no container (playing it never queues its library); an episode is a leaf inside
   its season (`p:<episode>|<season>`), so Play queues the season and starts at the episode.
   Paging is the audio levels' (50 a page, **More**, the A–Z rail), read from
   `take`/`skip`; the order is home's (Plex's). The first time a level is opened it shows the
   fixed placeholders and "Loading <title>…", never an empty list.
-- **A film's or an episode's own page** (`ItemPage`, 2026-12-11; `MediaKind` `movie`, `episode`).
+- **A film's or an episode's own page** (`ItemPage`; `MediaKind` `movie`, `episode`).
   One column in one 20 dp margin (the window's 16 dp plus `ItemPage.insetDp`), measures in
   `ItemPage` only, type 22/15/13/12 sp. Top to bottom:
   1. **The bar**: Back, the course (the series' name, else the show's) muted at 15 sp, and ⋮
@@ -3830,7 +3805,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   overrides what it says. Mark watched is optimistic: the page changes at once and goes back,
   with the place, if home did not take the mark; the mark goes back to the level the page was
   opened from. No Shuffle, Keep, speed or chapters controls on it.
-- **A season or show page** (`MediaKind` `season`, `show`; two regions, 2026-12-11). The bar's
+- **A season or show page** (`MediaKind` `season`, `show`; two regions). The bar's
   Back arrow and the muted words beside it are **one target**: the whole bar left of ⋮, 56 dp
   tall, one ripple; TalkBack "Back to <the page it was opened from>" (`ItemPage.backSpoken`,
   the title passed with the tap as `fromTitle`). ⋮ keeps its own 48 dp target. Under the bar:
@@ -3849,7 +3824,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
     `viewedLeafCount` (≥ 90 % watched), `inProgressCount`, `remainingSeconds`, carried by the
     payload as `episodes`, `watchedEpisodes`, `startedEpisodes`, `leftSec`, and only when home
     sent `remainingSeconds`; an hour and up is said to the hour); "All watched"; "Not started ·
-    40 h". From a home without the counts, "2 finished" / "All watched" as before. A season row's
+    40 h". From a home without the counts, "2 finished" / "All watched". A season row's
     progress line is its share watched and its badge "✓ 8 ep" once every episode is. On open the
     show's button arms the season to resume (`ItemPage.resumeSeason`: the last with an episode
     under way, else the first begun, else the first not finished) and reads "Resume Season 3 ·
@@ -3863,7 +3838,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
     "✓ 32 min"; a season: "8 ep", "✓ 8 ep") bottom-right, a 2 dp place line. Beside it, top-aligned
     with the picture, the title (15 sp ink, 2 lines at most) and under it the description (13 sp
     secondary) in the lines left in the box (`RowWords`, `ItemPage.RowFit`), both ending in an
-    ellipsis. **Every row is one height** (phone 370): the picture and 4 dp above and below
+    ellipsis. **Every row is one height**: the picture and 4 dp above and below
     (`ItemPage.rowHeightDp`: 62 dp for an episode, 74 dp for a season), armed or not, one word or
     forty. Lines are cut by count from the box height, and the row never grows. The
     description is the list route's `summary` (`episodeDescription` when that is empty). TalkBack:
@@ -3891,7 +3866,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   5 min left"). Shuffle on: "Shuffle <title>". After it, 13 sp, only what is not the default:
   "2×", "Audio", "480p" (`PlayButton.indicators`); the time goes first, then the number, never
   an indicator. **⋮** (48 dp, the action's fill, 1 dp dividers) and a long-press on the left part
-  open **How**, the **Playback options** sheet (`HowSheet`; phone 370). It is one compact sheet,
+  open **How**, the **Playback options** sheet (`HowSheet`). It is one compact sheet,
   about 40% of the screen, with nothing to scroll: 48 dp rows, 12 dp between sections, 16 dp
   side margins. Its sections, top to bottom:
   - **Order**, one row. A shuffleable collection gets a Shuffle switch. One that plays in order
@@ -3910,7 +3885,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
     offers audio. When it is on, the Auto switch and the slider are dimmed and keep their
     values, so turning it off restores them.
 
-  The state is `{audioOnly, auto, fixed}` (`HowSheet.Quality`), stored as before: "audio",
+  The state is `{audioOnly, auto, fixed}` (`HowSheet.Quality`), stored as "audio",
   "auto" or a rung. Each slider is 48 dp tall, snaps to notches with a haptic tick, and reads to
   TalkBack as an adjustable control ("Speed, 2 times", "Quality, Auto, 720p"). After the sheet
   opens, `sheet.frame` logs each section's top and height in dp. For a course these are 44, 48,
@@ -3958,7 +3933,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   replays it, so reopening one offline says Needs a connection. A level already drawn in this
   visit stays under "Offline · showing the last answer · Retry". A mark (Mark watched) makes the
   payload's held video levels stale at once.
-- **A level**: a grid shaped by its rows (`LevelShape`, owner 2026-12-15): posters three
+- **A level**: a grid shaped by its rows (`LevelShape`): posters three
   across for films, shows and seasons (or home's `art.shape` "tall", which the payload passes
   as `artShape`), square covers three across for rows with their own art, two columns of
   compact text cells for people and plain lists; a detail page, a text page and search keep
@@ -3971,8 +3946,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   author on the Audiobooks shelf) or when every row of the level has the same one
   ("Documentary Series"; `RowLine.shown`, `RowLine.same`), so an author is one line. A
   playlist is read through the list catalog (`a:0|<id>`), as the car reads it.
-- **The A–Z rail** (owner, 2026-12-15: "a vertical drag slider on the right would probably be
-  better than a hard-to-scroll horizontal bar on the top"; `LetterRail`, `LetterIndex`): a 24 dp
+- **The A–Z rail** (`LetterRail`, `LetterIndex`): a 24 dp
   column of the letters # and A to Z on the list's right edge. A press or a drag lands on the
   letter under the finger, with a 64 dp bubble of the letter beside it while the finger is
   down (a tick on each new letter). A level that reads in title order (`LetterIndex.sorted`:
@@ -3984,10 +3958,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
   it (read as the list is scrolled up near it, the rows on screen kept in place), its page, its
   More. Any other level of 40 rows or more (a text page too) has the letters its loaded rows
   start with. None on a detail page or the Hymns page. TalkBack offers "Jump to A" and the rest
-  as actions on the rail. The horizontal strip of letters over the list is gone. Logged as
+  as actions on the rail. Logged as
   `browse.az_seek {letter, skip}`.
-- **Searching one level** (owner, 2026-12-15: "enter hymns and songs, search for something,
-  then see results"; `LevelSearch`): a browse level and a songbook have a search field at the
+- **Searching one level** (`LevelSearch`): a browse level and a songbook have a search field at the
   top ("Search Audiobooks"; a songbook's says "Hymn number or title", or "Song number or title", by the page's words). Words find titles of this
   level only, every word anywhere in the title, accents and "&" folded, 250 ms after typing
   stops. A level all loaded is searched as it is; one of up to 1,000 titles (the size rides
@@ -3997,10 +3970,10 @@ One screen, `BrowseActivity` (not exported), in three modes:
   lands and keeping the titles that start with the words ("tolk" finds Tolkien among 11,000
   authors). The results are the level's own cells; the status says "12 found", "Nothing here
   matches “x”" or "No title starts with “x”". On a songbook a number scrolls to that song at
-  once (the old Hymn number field). Clearing the field puts the level back as it was (a fresh
+  once. Clearing the field puts the level back as it was (a fresh
   answer from home that came meanwhile included). The rail hides while a search is shown.
   Logged as `browse.level_search {way: loaded|whole|prefix, found}`.
-- **A shelf in panels** (owner, 2026-12-15; `ShelfPanels`): home's shelf route answers a Plex
+- **A shelf in panels** (`ShelfPanels`): home's shelf route answers a Plex
   library's shelf with `panels: [{key, title, count}]` (Collections 188, Movies 3652, Genres 35,
   Decades 14) and pages one with `&panel=<key>` (none: home's first). The payload makes each
   panel its own level, `c:shelf:<key>/<panel>` (`LibraryShelves.panels`, `panelOf`), and every
@@ -4135,8 +4108,7 @@ as soon as that answer lands: with one album or none, or a failed fetch, no blan
 stays above the list), and one row
 over the list that carries the loading or failure words on the left, one line and
 ellipsized, and the count on the right ("1 part · 4 h 11 min"). The words never take a
-line of their own over the rows (2026-11-27: opening Inferno, "Loading Inferno -
-Benedict Flynn translation…" went away and the rows jumped up). With no remembered answer
+line of their own over the rows, so the rows do not jump when they go. With no remembered answer
 the list shows 8 placeholders, each the real row's height (48 dp for a part or track
 row, 64 dp for a cover row), replaced in place. In Now playing a book's line keeps its
 place when the part and the book share a name, as the Starting frame reserved it.
@@ -4163,7 +4135,7 @@ and covers are fetched as a page opens, so a swipe lands on a drawn page. At an 
 rubber-band pull and "First book" / "Last book". Back returns to the list (one step),
 scrolled to the entry shown.
 
-**Row swipes drill down and up** (phone 370, `RowSwipe`, `RowDrag`). A season's or an
+**Row swipes drill down and up** (`RowSwipe`, `RowDrag`). A season's or an
 episode's row (a season page's episodes, a show's seasons, an episode page's course list)
 follows the finger sideways, with a 13 sp hint under it at the edge it uncovers.
 - **Left** ("Open ›") drills down to the row's own page: the season, or the episode (the same
@@ -4227,7 +4199,7 @@ argument, so only the first word arrives.
 
 **Continue listening's long-press** (the item sheet; the tap itself is Open, the book's page armed):
 Resume on this phone · Keep on this phone (or its state) · Mark finished · Remove from Continue listening. Remove takes the card away at
-once with "Removed from Continue listening · Undo" (6 s). The hide is home's: the
+once with "Removed from Continue listening · Undo" (4 s). The hide is home's: the
 household's removed list (`POST /api/v1/media/household/continue/hide {contentId}`,
 Undo `DELETE …/continue/hide/<contentId>`), so it is gone from every device's Continue and
 the web's, and comes back by itself when it is played again after the hide. Offline it is
@@ -4248,8 +4220,7 @@ on that screen until the next item (playback goes on). It reads `NowPlayingNote`
 the two media services write: one connection to the player for the app, no polling. It
 slides away when nothing is loaded and never says "Nothing playing". A paused item shows
 it like a playing one. Android stops a paused media service about a minute after the app
-goes to the background, which cleared the note (2026-11-27: back from another app, an
-album page had no bar while a song sat paused): so each screen, as it shows with no entry
+goes to the background, which clears the note: so each screen, as it shows with no entry
 for this phone and a saved queue, starts the media service (`MiniPlayerState.wake`,
 `ShellStart.wakeSavedQueue`), which restores the queue paused, or, already running,
 reports its item again (`onStartCommand`), and the bar comes back.
@@ -4282,7 +4253,7 @@ never the words), `browse.action` (verb, kind), `browse.swipe` (kind, direction,
 
 ### Lexicon: what a collection and its items are called
 
-Owner, 2026-12-11: "for this course" was said of things that are not courses. What an item is called is home's to
+What an item is called is home's to
 say: it resolves the kind and sends the words (`terms`) with every item and container, from the one table in
 `__capabilities/content-catalog/server/domain/media/mediaTerms.mjs`. The phone never works a kind out from an id, a
 title or a library. `shell-kit`'s `Lexicon` reads the words (`Lexicon.of(terms)`), and `MediaFacts` is the block they
@@ -4356,15 +4327,14 @@ block has no line. Home's block is built by the content adapter (Plex: `index`, 
 `parentTitle`, `grandparentTitle`, the season's `leafCount` and the show's `seasonCount`, else
 `childCount`, so Specials are not counted); see `shared/contracts/media/series.mjs`.
 
-An episode with no number has no block; its page still names the show and, as before, the season
+An episode with no number has no block; its page still names the show and the season
 ("<show> · S2"): `VideoAbout` answers `show` for every episode and `season` when there is no block.
 
 ### The seek bar's time scale
 
 At rest, an item of a minute or more without chapters has faint **ticks** on the line at up to
 five round clock times (`TimeScale.restLabels`' places, drawn by `WaveformBar`), with no labels:
-the one row of times under the bar says where it is (the axis of labels under the line was
-removed on 2026-12-11). The fullscreen layer still labels its ticks. With
+the one row of times under the bar says where it is. The fullscreen layer still labels its ticks. With
 chapters it has short, faint notches on the line by the length of the span shown, in one row
 (§12c): 6 h or more, one each hour; 1 to 6 h, one each 30 min (the hours a little taller);
 20 to 60 min, one each 10 min; under 20 min, none. While a finger is on the bar the scale
@@ -4416,12 +4386,12 @@ offers itself and its book, conference or collection instead: see **Read along**
 track is a manual keep scoped to that track: the payload's `keep` op takes `only` for a
 manual keep too (`KeptCollections.saveManual` writes `only` without `auto`), a refresh
 keeps the scope, a later one-track keep adds to it, and **Keep the album** widens it to the
-whole (2026-11-27: Keep on one track kept its whole two-track album). On mobile data with
+whole. On mobile data with
 keeps held to Wi-Fi, the keep sheet says so in its header and offers **Download now on
 mobile data (this time)** (the same once-flag as Use mobile data once), beside keeping it
 for Wi-Fi; any other Keep shows the same two choices first. The once-flag outlives the sync it
-starts by 90 s (`KeepChoices.mobileOnceDone`): that sync sees every older keep ready and used
-to end the "this time" before the new keep was listed, leaving it waiting for Wi-Fi. The time
+starts by 90 s (`KeepChoices.mobileOnceDone`): that sync can see every older keep ready
+before the new keep is listed, and ending the "this time" there would leave it waiting for Wi-Fi. The time
 is `elapsedRealtime`, so a restart (a "now" before the time it was asked) ends the once at
 once (`mobileOnceOn`). Its limit: the flag is the phone's, not one album's ("what is waiting
 now goes on mobile data"), so an unrelated download that starts inside the 90 s also rides it.
@@ -4447,7 +4417,7 @@ come from shell-kit's `KeptIndex` (`files/kept-index.json`), written by `KeepSto
 | Not available | "On the SD card — not inserted" | card back: as before |
 | Damaged | "1 track needs downloading again" | re-downloaded on an allowed network |
 
-**Live progress and stalls** (shell 200). While a keep downloads, the row's words and a thin bar
+**Live progress and stalls.** While a keep downloads, the row's words and a thin bar
 inside the row move every second: "Track 1 of 2 · 12.4 of 40.1 MB · 1.2 MB/s" ("Part" for a
 book, no count for a single item). The bytes come from `DownloadManager.getCurrentDownloads()`
 (in memory, current), never from the download index, which Media3 1.1.1 writes about every 5 s.
@@ -4471,7 +4441,7 @@ item is stalled; all of them restart the transfer at once (home goes through the
 `restart` action). The Downloads screen, the home page, the Browse header and Now playing's
 sheet read `LiveDownloads` (a subscription, not a poll of the index); the keep notification is
 re-posted from the same one-second tick, only while it is the foreground notification. A Pause or a Remove during a stall always wins (`StallGuard`): the remedy is dropped, a stop of ours is replaced by the person's Pause, and a re-add acts only on a live download of an item still kept. A manual Retry always starts a new remedy (`StallRemedy.restart`). Bytes
-past the most seen end the stall; a count that dips and climbs back does not. The old 30-minute stall check is gone.
+past the most seen end the stall; a count that dips and climbs back does not.
 
 Failure reasons, one set everywhere: Gone from the library (404, permanent only after a
 fresh URL also got one), Home refused it (401/403), Home had a problem (5xx, retried), Home
@@ -4548,8 +4518,8 @@ removed.
   (7300–7399, one id per action and item).
 - **Never stuck.** A failed track is tried again after 1 min, 10 min, 1 h, then daily, each
   time with a fresh URL from the payload's `keep` op in `refresh` mode; a 404 gets one fresh
-  URL at once and is permanent only if that fails too. Bytes that have not moved for 30
-  minutes while allowed restart the download once (`keep.stalled`). Times are wall-clock but
+  URL at once and is permanent only if that fails too. A download that stops moving is under
+  **Live progress and stalls** above. Times are wall-clock but
   never trusted when they lie in the future (a clock set back); stalls are measured on the
   uptime clock.
 - **Whole, or not ready.** A track is ready only when its length is known, every byte of it
@@ -4567,8 +4537,7 @@ removed.
   it all (`release_refused`).
 - **Keeping it current.** Kept playlists and household lists are resolved again daily on
   Wi-Fi and when the Play tab opens online (at most hourly): new tracks are added under the
-  same rules, tracks the list itself dropped are removed. Books and albums do not change. A
-  changed file at home is not detected (the stream URL names the item, not its file).
+  same rules, tracks the list itself dropped are removed. Books and albums do not change.
 - **Room.** On this phone shows "1.2 GB kept · 4.1 GB limit · 15.0 GB free on phone". The
   limit that applies is the smaller of `media.downloadCapMb` and the free space minus 2 GB.
   A limit lowered below what is kept deletes nothing: "Over the limit by 600 MB: new keeps
@@ -4601,8 +4570,7 @@ removed.
   and a `c:<book>` at the queue's `startIndex` (`QueueMapper.startIndex`, the item found
   by id among the audio tracks), at that part's saved place. Home answers a book in its
   own order and names the start; shuffle is ignored for a book, so a shuffled `c:<book>`
-  starts there too. A queue with no `startIndex` (a show, music, a backend before
-  2026-11-26, which put the part in progress first) starts at its first item, at that
+  starts there too. A queue with no `startIndex` (a show, music) starts at its first item, at that
   item's saved place unless shuffled. See `__docs/reference/content/content-playback.md`
   ("Order and `startIndex`"). Each track's `longForm` (home's `resumable`) travels to the
   shell, so a book whose chapters are short never crossfades. The car
@@ -4639,43 +4607,38 @@ removed.
     rest follows on Wi-Fi (job 7213, unmetered). Automatic keeps share a quarter of the limit
     between them and never push out a manual keep; with no room the keep is skipped and On
     this phone (and the book's page) say "Not kept automatically: needs room".
-    **Waiting for Wi-Fi is shown (shell 215).** On mobile data with keeps held to Wi-Fi the ask is
+    **Waiting for Wi-Fi is shown.** On mobile data with keeps held to Wi-Fi the ask is
     kept (`autoPending.<track id>` in the keep prefs, with the book's title and cover) and drawn as
     a row in On this phone: "Waiting for Wi-Fi · Kept automatically", with "Use mobile data once"
-    and "Remove" ("Won't be kept automatically": it is not asked again) in its menu; it was
-    invisible before (acceptance 214: asked at 10 minutes, nothing shown). It goes by itself when
+    and "Remove" ("Won't be kept automatically": it is not asked again) in its menu. It goes by itself when
     the network allows it (Wi-Fi, or mobile data allowed or chosen this time), by the sync and the
     Wi-Fi job. An ask that could not be made for a transient reason (offline, home not answering,
     a refused keep) stays waiting ("Waiting for home" once the network allows) instead of
     vanishing; only a settled outcome (kept, declined, music, a manual keep, needs room) clears it.
     Every outcome is in the log: `keep: automatic keep not made: <reason>`. To check it on a
     debug build, `files/autokeep-debug.json` `{"afterMin": 1}` shortens the minutes.
-    **Shell 216.** A book kept in part on mobile data keeps its waiting record for the rest
+    A book kept in part on mobile data keeps its waiting record for the rest
     (the record is removed only when the outcome is settled: `AutoKeepRules.keepsPending`).
     "Use mobile data once" on a waiting row lets that item's automatic keep go on mobile data and
     no other (`cellularOnceFor`, `mobileOnceAppliesTo`); a manual keep's "this time" opens no
     automatic keep. A waiting record older than 14 days is dropped, and with automatic keep off no
     waiting row is drawn (no retry is coming). A manual keep clears `autoPendingDeclined` for its
     tracks, and Remove on a row that a kept item holds removes the kept item for real.
-    **Shell 217.** The record for the rest of a book kept in part on mobile data now survives until
+    The record for the rest of a book kept in part on mobile data survives until
     an unmetered link: on a metered link a record whose track a keep already holds is skipped
     (`skipRestOnMetered`), and finding the part already kept returns "part" again on mobile data
-    (`keptOutcome`), so the re-entrant sync after the keep no longer settles it away. The kept row
+    (`keptOutcome`), so the re-entrant sync after the keep does not settle it away. The kept row
     says "Rest waiting for Wi-Fi" (`restWaiting` in the kept index, `KeptIndex.describe`). A manual
     keep's "this time" never overwrites the row chosen for mobile data (`onceFor`). The mobile-data
     window is global for the downloads themselves (the download manager's network requirement, as
-    for a manual keep) and per item for automatic keeps; scoping the requirement to the chosen
-    item's downloads was not done.
-    **Shell 218.** Waiting rows used to come and go. The kept index has one writer (`refreshOnce`),
-    but it decided "a kept item holds this track" from the index file written before, and that file
-    held the previous waiting row, whose `contentId` is the track's own id: so every other write
-    found the row "kept" and left it out, and the next wrote it again (a keep job's refresh, then
-    a restart's). Now the rows come only from the `autoPending.*` records and the kept items of the
-    pass being written (`AutoKeepRules.pendingRows`, pure); waiting rows carry `pendingAuto` and
+    for a manual keep) and per item for automatic keeps.
+    Waiting rows come only from the `autoPending.*` records and the kept items of the
+    pass being written (`AutoKeepRules.pendingRows`, pure), never from the index file written before
+    (a row read back from there would count itself as kept, and come and go); they carry `pendingAuto` and
     `KeptIndex.holding` (used by `keptHolding`) never counts one as a kept item. A write, a keep
     job's rewrite and a restart give the same rows. A keep removed for any reason (the person's, the
-    stale sweep, a series window) now takes the waiting record for its rest with it
-    (`pendingKeysFor`): nothing is left to complete, so a stale-removed part no longer comes back
+    stale sweep, a series window) takes the waiting record for its rest with it
+    (`pendingKeysFor`), so a stale-removed part does not come back
     as a waiting row for the whole book. Automatic
     keeps have no notification of their own; while their bytes move Android still requires
     the downloads notification, which then reads "Keeping <title> for offline".
@@ -4698,7 +4661,7 @@ removed.
     key is `track:<content id>`, the download's too), and the next part plays from the copy.
     Offline, a part of a kept item whose copy is not complete holds the player (it never
     skips past the place) and Now playing says "Not on this phone yet: needs a connection"
-    (`PlaybackRecovery.KEPT_NOT_YET`; before, a kept part still downloading was skipped).
+    (`PlaybackRecovery.KEPT_NOT_YET`).
   - **Reported.** Each automatic keep goes to home in the keeps report with `auto: true`; the
     web's phone page and item menus say "Kept automatically". Automatic keeps are per install.
   - **Checking it quickly.** A debuggable build reads `files/autokeep-debug.json`
@@ -4716,8 +4679,8 @@ removed.
     `kept/groups.keep` (`{id, title, kind, follow, removeFinished, keptAt, excluded}`),
     mirrored by the shell (`kept-groups-mirror.json`) like the kept list. Keeping a group
     turns any automatic keep in it manual.
-  - **The sheet.** "Keep all…" is in the ⋮ of an artist's or author's page (the flat Keep is
-    gone there), and a Keep or a preview that lands on an artist (search, the web) opens the
+  - **The sheet.** "Keep all…" is in the ⋮ of an artist's or author's page (there is no flat Keep
+    there), and a Keep or a preview that lands on an artist (search, the web) opens the
     same sheet. It is a modal bottom sheet: the units with size and a check (finished books
     unchecked, "Include finished (n)"; units past the 5000-track cap unchecked and disabled,
     with "Over 5000 tracks (n): the first N books can be kept"), the total and the room left
@@ -4757,7 +4720,7 @@ removed.
 - **Location.** `media.downloadLocation: sd` keeps downloads on a removable card when the
   phone has one (takes effect on the next start; the kept items download again there). A
   card that is out makes every item Not available: nothing is reconciled, nothing deleted,
-  downloads paused until it is back. The owner's phone has no card slot.
+  downloads paused until it is back.
 - **Not in the backup.** The app has `allowBackup="false"` and its extraction rules exclude
   every domain: a new or restored phone starts with nothing kept.
 - **Notifications.** The grouped download notification, the Undo notification and a keep's
@@ -4814,11 +4777,10 @@ install (`PlayInbox`): `GET /api/v1/device/<id>/commands?wait=20&installId=&mode
   and hardware) polls as `<device id>-emulator`, never as the phone, so a web "Play on
   Phone" can only reach the real phone. The start note in logcat says which:
   `MEDIA: inbox: polling as phone, token present` (never the token).
-- **The token.** The build compiles the device's token from the private tokens file as
-  `BuildConfig.INBOX_TOKEN`, only for a device with no control API (`control.bind: none`):
-  it is readable by apps on the phone itself and grants only this device's inbox (its Play
-  on and Keep commands), never a control API. The payload reads it through
-  `ShellServices.inboxToken()` (empty on an older shell). A refused token (401) records the
+- **The token.** The payload reads the phone's credential from the shell for each request
+  (`Backend.phoneCredential` over `ShellServices.phoneCredential`, given only for the pinned home origin;
+  empty on an unprovisioned phone: see the credential section above). It grants only this device's
+  inbox (its Play on and Keep commands), never a control API. A refused token (401) records the
   backend's reason (`no_token`, `wrong_token`, …) and polls again after 5 minutes; a 4xx
   other than that means home has no inbox for this id and is not "home down".
 - **Commands.** A play command starts the content here (`c:<content id>`, the queue
@@ -5001,9 +4963,8 @@ on a phone or in a car.
 
 **Library.** `androidx.car.app:app` 1.3.0-rc01, in this capability's shell half
 only, so only a device that lists `car-actions` gets it (the kiosk APKs contain no
-`androidx/car` classes). It was chosen as the newest version whose AAR metadata accepted
-compileSdk 33 (`minCompileSdk=33`; 1.2.0 needs 31, 1.4.0 and later need 34). The build
-is now compileSdk 35 and the Android Gradle Plugin 8.7.3, so 1.4.0 and later also build. Read from its classes: the IOT category
+`androidx/car` classes). The build is compileSdk 35, so 1.4.0 and later (which need 34) would
+also build. Read from its classes: the IOT category
 constant (`CarAppService.CATEGORY_IOT_APP`, `androidx.car.app.category.IOT`) is
 already in this version; `ListTemplate`, `GridTemplate`, `MessageTemplate`,
 `PaneTemplate`, `CarToast` and `HostValidator` are there; Car API levels 1 to 6.
@@ -5014,8 +4975,7 @@ listed (the media app is, and the car list is not), record what Android Auto sho
 and try in this order: confirm the unknown-sources setting is on; the head unit's
 own app list rather than the launcher row; `adb logcat | grep -i CarApp` for a
 refusal on the handshake. If it is still not listed, the remaining step is a newer
-library (1.4.0 or later). The build compiles against 35, so it builds; switching is the
-owner's decision.
+library (1.4.0 or later).
 
 **The list.** The setting `car.actions` is a comma list of ids of configured
 one-tap actions, at most six. The phone's is `journal,omw` (the Journal voice memo
@@ -5219,9 +5179,9 @@ service that does not list `car-actions`, and one that lists it without the serv
 ## `quick-input`
 
 One capability for everything the owner sends to a household bot from the phone
-with one touch: a recording, typed text or a photo. It was `voice-memo`; the
-recorder, the queue on disk, the retry rules and the notices are the same code,
-now for three kinds and any number of destinations. Each bot answers in the
+with one touch: a recording, typed text or a photo. The recorder, the queue on disk, the
+retry rules and the notices are the same code for all three kinds and any number of
+destinations. Each bot answers in the
 owner's Telegram conversation as it does for a Telegram message of that kind;
 Telegram stays a full interface and this is another way in. A voice memo recorded
 in the car (`car-actions`) is written to the same inbox by the same rules and goes
@@ -5378,7 +5338,7 @@ for admission, sign-in or host approval prompts.
 
 The app is in Android's share sheet for plain text (`SEND`, `text/plain`): a link
 from YouTube, a browser or any other app, often with a title around it.
-`ShareActivity` opens over the sending app as a bottom sheet (task C5):
+`ShareActivity` opens over the sending app as a bottom sheet:
 
 1. **The preview.** The shared video's thumbnail, title, channel and length, from the
    backend (`GET /api/v1/share/preview?url=`, through the payload's `share-preview` op).
@@ -5448,7 +5408,7 @@ With neither a job (an older ledger record answers without `share`) nor Now play
 build, the sheet toasts "Sent to <label>" instead. An activity that does not know the extras
 opens as it always does.
 
-**A shared video in Now playing** (task C6). `NowPlayingActivity` reads the hand-off in `onCreate`
+**A shared video in Now playing.** `NowPlayingActivity` reads the hand-off in `onCreate`
 (only when it was not restored) and `onNewIntent`, checks it (`ShareStart`: a job id is `s` and
 twelve hex digits, a target is a short lowercase id or `phone`, a cover must be a web address;
 anything else is no hand-off and the screen opens as always), removes the extras so a reopen
@@ -5517,7 +5477,7 @@ play", and with no retry route Try again says "Can't retry from here".
   state:'failed', reason:'phone_unsupported'}`. `destinationId` must be a share destination
   (`phone`, `share`, `share-<target>`); anything else is `bad_request`.
 
-**Share to this phone** (task C7). When the job reads ready or streaming and the target is this
+**Share to this phone.** When the job reads ready or streaming and the target is this
 phone, Now playing asks the normal start path to play `p:share:<job>` (the Starting frame it
 already shows lands when the player reports that item). The payload resolves it like any leaf
 (`GET /api/v1/play/share/<job>`; it is asked for only once the status says ready or streaming):
@@ -5538,7 +5498,7 @@ home, no recent list (`RecentLists`), no Continue hide or card (`ContinueHides`,
 never offered as "Resume what played last". The server marks the item `ephemeral` too, so the
 household watched list does not take it.
 
-**Shares play the video's own id (shell 277).** A screen now plays a shared video as itself
+**Shares play the video's own id.** A screen plays a shared video as itself
 (`youtube:<id>`, a playlist as `youtube:list/<id>` whose items are `youtube:<videoId>`), with the
 share as metadata: the session's `currentItem.share = { jobId|null, playlist?: {id, index}, state?,
 progress?, upgrade? }` (`__docs/reference/core/share.md`, "Shares play the video's own id"). The
@@ -5582,9 +5542,8 @@ phone follows the screen by that, and keeps the old ids working:
   `Resolver` asks `/play <its own id>` (home's `youtube:` source: the fetched file when its file index
   has it, else the stream) and keeps the track under the share's id.
 
-**The HD upgrade mark (shell 277).** A long share starts from the service's stream (often 360p)
-while its 1080p file downloads (`quickstart` and not `fileReady`), then swaps to the file
-(ops:docs/superpowers/specs/2026-11-28-share-upgrade-indicator.md, requirement 6). Now playing
+**The HD upgrade mark.** A long share starts from the service's stream (often 360p)
+while its 1080p file downloads (`quickstart` and not `fileReady`), then swaps to the file. Now playing
 says the picture is provisional (`ShareUpgrade`, pure; drawn by `NowPlayingActivity.drawUpgrade`):
 
 - **The look.** A small dark pill at the bottom-start of the picture: "HD 42%" (Roboto Condensed
@@ -5597,17 +5556,17 @@ says the picture is provisional (`ShareUpgrade`, pure; drawn by `NowPlayingActiv
   the screen drops `upgrade` (its swap, or a fetch given up), or the item changes. The screen player
   carries it in the item's extras and, because Media3 compares metadata without extras, also as the
   metadata `station` (`ScreenPlayer.upgradeStamp`: `hd:<percent>`, none without an upgrade), so the drop
-  reaches Now playing; before that the mark stayed on after the screen's swap (seen 2026-11-30).
+  reaches Now playing.
 - **On this phone.** The job is asked every 3 s (`share-status`, the same `/share/jobs/<job>`) while
   it could show. The picture is inset (`UpgradeInset`): scaled to 88% (6% of the width each side) on
   black, lifted so most of the freed height is under the picture, where the mark sits. When the job
-  reads `fileReady`, the swap is seamless (shell 278, below); the picture grows back to full-bleed in
+  reads `fileReady`, the swap is seamless (below); the picture grows back to full-bleed in
   300 ms as the file takes over and the mark fades. A stream that failed to play (an error on the
   stream) is replaced by the file the same way. The phone never swaps a playlist item (its media route
   hands it the stream or the file once), so a playlist item on this phone shows no mark. In fullscreen
   the mark moves into the fullscreen layer with the picture; the small window shows neither mark nor
   inset.
-- **The seamless swap (shell 278; the owner: "should be seamless, no spinner").** No reload, no new
+- **The seamless swap.** No reload, no new
   item (`SeamlessUpgrade`, in the media service; reached from Now playing through
   `DaysideMediaService.upgradeShare`):
   1. The share's own item is resolved again (`p:share:<job>`: home answers the file now) and the file
@@ -5655,12 +5614,11 @@ says the picture is provisional (`ShareUpgrade`, pure; drawn by `NowPlayingActiv
   job, or `<playlist>:<index>`.
 
 **What the phone needs from the server**: the status route with `channel`, `thumbnail`,
-`failure`, `target` and `stage` (task C1/C2), the retry route (C2) and the `share:` play item
-(C3). Against an older server the phone still works: missing status fields read as absent, a
+`failure`, `target` and `stage`, the retry route and the `share:` play item. Against an older server the phone still works: missing status fields read as absent, a
 failure is "That didn't play", the stage is unknown so a screen is watched for 45 s after ready,
 and Try again says "Can't retry from here".
 
-**The send does not depend on the sheet** (review of C4/C5). `ShareActivity` has `configChanges`
+**The send does not depend on the sheet.** `ShareActivity` has `configChanges`
 like its siblings, so a rotation does not recreate it. The send itself is `ShareSender` (pure:
 draft, the payload's `share-send`, settle the draft) run on a send-only executor that is never
 interrupted, and its ending (remember the destination, open Now playing, or a toast) runs on the
@@ -5683,7 +5641,7 @@ pixels (any shape) is refused.
 **Not built (deferred).** **Play next** and **Add to queue** for a shared video: the backend's
 share route plays; queue verbs would need device-session queue operations first.
 
-- **Share destinations are live, not a settings list** (task C4). The screen asks the
+- **Share destinations are live, not a settings list.** The screen asks the
   payload (port op `share-destinations`) once the payload has started. A cold start shows
   "Starting up…" and waits as long as the loader gives the payload (`PayloadReady`), then
   up to 8 s for the account and the answer (`READY_WAIT_MS`). The payload builds the list
@@ -5903,7 +5861,7 @@ The payload decides and sends:
 | `Profiles` | The sampling table (pure) |
 | `LocationQueue` | The on-disk queue, `files/payloads/state/location-queue/` |
 | `LocationUploader` | One batch to `POST /points` and what its answer means |
-| `PlaceSync` | `GET /api/v1/location/places?user=` with the device credentials and the last ETag. This phase registers the home place only, when it has `geofence: true`. Asked again at most every 6 hours; an unreachable home keeps the last fence |
+| `PlaceSync` | `GET /api/v1/location/places?user=` with the device credentials and the last ETag. It registers the home place only, when it has `geofence: true`. Asked again at most every 6 hours; an unreachable home keeps the last fence |
 
 `stop()` leaves the Play services requests in place: on the phone the payload stops
 whenever the app's service is not needed, and the trail goes on without it. Only
@@ -6143,7 +6101,7 @@ already answered.", "This request has closed." for a closed or expired request,
 "This needs a fingerprint.", "Home did not accept this phone's signature (REASON).",
 and so on; any other code reads "Not accepted (CODE)."); a press that never reached home leaves the card
 for another try. An installed shell from before approvals has no `ApprovalActivity`
-or `TermsActivity`, and the push then shows without answers. Phone versionCode 313.
+or `TermsActivity`, and the push then shows without answers.
 
 **Channels, one group per family.** A push's family is its producer's
 `presentation.channel` (slugged; "General" without one), and each family is a
@@ -6216,7 +6174,7 @@ budget 30; ...`, `economy off: under every budget again; 3 shown smaller meanwhi
 battery since 2:05 PM: wake-ups over budget, 3 notifications shown smaller"; a tap shows the
 last sample against each budget and the last 20 pushes shown smaller (time, title, the level
 asked). The row reads the payload's port `push-battery` (`{"op":"status"}`); `GET
-/push/status` carries the same under `battery`. Phone versionCode 314.
+/push/status` carries the same under `battery`.
 
 Location keeps its own sampling (`location.profile`); economy does not change it.
 
@@ -6315,7 +6273,7 @@ link activity opens `PrivacyActivity` in a task of its own; a focus that is not 
 card's name is dropped.
 
 An entry with `switch: true` (`location`, `location-background`, `activity`, `nfc`,
-`biometric`) has a payload setting `feature.<id>.on`, declared by the notifications
+`biometric`, `usage-log`) has a payload setting `feature.<id>.on`, declared by the notifications
 capability, default true. While it is false the doctor does not check or ask for the
 grant (its notice is removed, `permission.check <id> off` is logged) and
 `GET /notify/status` shows the id as `"off"` instead of true or false. An entry may
@@ -6338,10 +6296,16 @@ switches the fingerprint back on.
 | `activity` | `location` | Physical activity (always on before Android 10) | The app's page: Permissions, Physical activity |
 | `location-on` | `location` | The location switch | Location settings |
 | `biometric` | `biometric` | A Class 3 (strong) biometric enrolled | Security settings, to add a fingerprint |
+| `nfc` | `nfc-tap` | NFC on | NFC settings |
+| `microphone`, `camera` | `quick-input` | The grant | The app's page |
+| `nearby-devices` | `widgets` | `BLUETOOTH_CONNECT` (always on before Android 12) | The app's page |
+| `install-apps` | `one-tap-actions` | May install unknown apps | Install unknown apps for this app |
+| `usage-log` | `notifications` | None (`appOnly`: only the app's own switch) | The app's page |
 
 The checks the build knows: `postNotifications`, `fullScreenIntent`,
 `batteryUnrestricted`, `nfcOn`, `biometricEnrolled`, `fineLocation`,
-`backgroundLocation`, `activityRecognition`, `locationOn`. A phone without the
+`backgroundLocation`, `activityRecognition`, `locationOn`, `microphone`, `camera`,
+`nearbyDevices`, `installApps`, `appOnly`. A phone without the
 named screen opens the app's own page instead.
 
 ### Permissions & data
@@ -6582,6 +6546,8 @@ Each event carries an `id`, its own timestamp, and `context` `{app: "phone", com
 <screen>, sessionId}`. Controls whose labels would carry a title (queue rows, lyric
 lines) are tagged, so titles stay out.
 
+With **Usage log** switched off on This device the batches are dropped, not sent.
+
 **Offline first.** An event is appended to `files/telemetry/open.jsonl` the moment it
 happens; at 40 events, or when sending, the file is sealed as `batch-<n>.jsonl`.
 Batches go oldest first through the payload's `telemetry` port (`core`
@@ -6598,9 +6564,8 @@ service's 15-minute inbox job (`KeepJob` 7211), which sends whatever waits after
 check. Both hold the shell up by **binding** it (`ShellStart.hold`); `TelemetryJob` never calls
 `ShellStart.ensure` (a visible screen does, and `KeepJob` and `UploadJob` fall back to it only when the bind
 is refused): from Android 12 a job
-in a background process may not start a service, which is why, before shell 194, held
-batches sat on the phone until a screen next opened (`BackgroundServiceStartNotAllowedException`
-from `ShellStart.ensure`, and the inbox job never flushed). Every sender uses the same
+in a background process may not start a service (`BackgroundServiceStartNotAllowedException`
+from `ShellStart.ensure`), and held batches would sit until a screen next opened. Every sender uses the same
 `TelemetryDrain`: oldest first, deleted only once accepted, stopped at the first "later",
 a batch refused for good dropped. Batches are tiny, so any network will do. The store holds at most 1 MB; past that the oldest batches go
 and the next batch reports how many events were lost. Logcat: `adb logcat -s
@@ -6618,14 +6583,12 @@ Reading it: `context.source:android AND _msg:"ui.tap" | stats by ("data.control"
   answers every command for `phone` with how it is debugged instead.
 - **No debug tools**: no `debug-tools`, no `app-launcher`, no remote script, shell
   or screenshot.
-- **No heartbeats and no log shipping.** Nothing about what is played or captured
-  leaves the phone except the progress reports and the quick inputs' own uploads.
+- **No heartbeats.** What leaves the phone is what this page names: requests to home, progress
+  reports, the kept list, quick inputs, the location trail and the telemetry events, which carry no titles.
 - **No lockdown**, and it is never offered as the home app.
-- **No self-update** and no settings change at run time: a new build is installed.
-- **No playback resumption** after the media service is gone: a headset button does
-  not restart the last queue.
-- **No queue for progress reports or `api:` actions**: with no connection they are
-  dropped.
+- **No self-update**: a new build is installed.
+- **No queue for `api:` actions**: with no connection they are dropped. (Progress reports are
+  kept and sent later: see Downloads, "Where you were".)
 
 Debugging: `adb logcat --pid=$(adb shell pidof -s dev.daysidestation.dayside.phone)` (tags
 `Dayside`, `Dayside-Link`, `Dayside-Media`, `Dayside-Memo`, `Dayside-Input`,
@@ -6647,7 +6610,7 @@ file.
 
 ### Permissions
 
-Twelve:
+Twenty-seven (`tools/phone-list.test.mjs`):
 
 | Permission | From | Why |
 |---|---|---|
@@ -6670,15 +6633,18 @@ Twelve:
 | `USE_FULL_SCREEN_INTENT` | `push-receiver` | Approval requests and alarms over the lock screen. A special permission: the person can revoke it in Settings, and the permission doctor asks for it back |
 | `VIBRATE` | `push-receiver` | A push's vibration (a normal permission) |
 | `USE_BIOMETRIC` | `biometric` | The platform BiometricPrompt for the biometric key (a normal permission) |
+| `NFC` | `nfc-tap` | Reading a tag's id when one is tapped (a normal permission) |
+| `BLUETOOTH` (up to Android 11), `BLUETOOTH_CONNECT` | `widgets` | The Freematics setup screen |
+| `KILL_BACKGROUND_PROCESSES` | `one-tap-actions` | A game's shortcut ends another game's RetroArch first (a normal permission) |
+| `REQUEST_INSTALL_PACKAGES` | `one-tap-actions` | The emulator install screen hands an APK to the system installer |
 
 `location` also lists `RECEIVE_BOOT_COMPLETED`, `ACCESS_WIFI_STATE`,
 `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE` and
 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, which the base already declares, and
-`push-receiver` lists `FOREGROUND_SERVICE` and `RECEIVE_BOOT_COMPLETED`. The full
-list is 26 (`tools/phone-list.test.mjs`). The phone keeps meal photos in its own
+`push-receiver` lists `FOREGROUND_SERVICE` and `RECEIVE_BOOT_COMPLETED`. The phone keeps meal photos in its own
 files and requires no media-library or storage permission; the location
 permissions come from `location` alone. Kiosk-only permissions include
-`SYSTEM_ALERT_WINDOW`, `REQUEST_INSTALL_PACKAGES` and `WRITE_SECURE_SETTINGS`.
+`SYSTEM_ALERT_WINDOW` and `WRITE_SECURE_SETTINGS`.
 
 ### Application settings
 
@@ -6707,7 +6673,7 @@ permissions come from `location` alone. Kiosk-only permissions include
 Android debug key. A debuggable build lets `adb shell run-as` read the app's
 private data: the link key, the settings and queued memo audio. That needs ADB
 enabled on the phone, which it is not by default, and the owner's unlock to
-authorize the workstation. It is an accepted limit on the owner's own phone, and
+authorize the workstation. It is an accepted limit on a personal phone, and
 it is the reason the debugging notes on this page work at all.
 
 `./gradlew :shell:assemblePhoneRelease` builds a release APK that is not
@@ -6763,29 +6729,13 @@ What another app on the phone can reach, and what stands in the way.
 | `GoogleApiActivity` (Play services) | Not exported | Merged in by `play-services-base`; named in `location`'s `libraryComponents:` and the verifier's table |
 | `ShellService`, `InstallReceiver` | Not exported | |
 
-Thirteen components are exported: `LinkActivity`, `ShareActivity`, `KioskActivity`,
+Fifteen components are exported: `LinkActivity`, `ShareActivity`, `KioskActivity`,
 the four tile services (which the system alone can bind), `DaysideMediaService`,
 `MediaButtonReceiver`, `CarHostGateService`, `ButtonWidgetConfigActivity`,
-`PhoneHomeActivity` and `BootReceiver` (`tools/phone-list.test.mjs`). A fourteenth,
-or one of these no longer exported, fails the build. Sharing from other apps added
-one component, `ShareActivity`, which is exported, and no permission; the verifier
-counts 33 components in the build (shell 114). The car screen added
-five components (the exported gate, the closed car service behind it and the
-library's three closed ones) and no permission to the list: it declares `RECORD_AUDIO`
-for the car's microphone, which `quick-input` already brings, so the list is still
-twelve. The quick inputs added three components (two
-activities and a provider) and none of them is exported. The one-action button
-added two: its provider, which is not exported, and its chooser, which is. It
-added no permission. Playing with no window added one, the play service, which is
-not exported, and no permission (it is a `mediaPlayback` foreground service, and
-`FOREGROUND_SERVICE_MEDIA_PLAYBACK` was already declared). Recording a pin only on
-the owner's confirmation added one, its receiver, which is not exported. In all, 27
-components. The trail (`location`) added seven, none exported: six of its own and
-Play services' `GoogleApiActivity`. The push link (`push-receiver`) added two, its
-service and its boot receiver, neither exported, and later its full-screen view.
-Device trust (`biometric`) added one, `ConfirmActivity`, not exported, and one
-permission, `USE_BIOMETRIC`. `tools/verify-build.mjs phone` counts 53 in the build
-and 26 permissions.
+`PhoneHomeActivity`, `TapActivity`, `CardTap` (an alias in `nfc-tap` that only the NFC service can
+start: `DISPATCH_NFC_MESSAGE`) and `BootReceiver` (`tools/phone-list.test.mjs`). One more,
+or one of these no longer exported, fails the build. `tools/verify-build.mjs phone` checks every
+component in the build, exported or not, against its table.
 
 ## Not covered by JVM tests
 
@@ -6864,10 +6814,7 @@ and 26 permissions.
 
 Launcher shortcuts and tiles draw one glyph per action on a tile coloured by kind (`ActionTint`): journal blue (notebook, mic), meals orange (fork, camera, barcode), health rose, media purple, anything else the app green. The icon name is the third field of each `actions.N` line in `devices/phone.yml`. The default tiles are journal voice, meal voice, meal photo and meal barcode. The launcher draws its own small app badge on every pinned shortcut; an app cannot remove it.
 
-## Polish, shell 180 (2026-11-26)
-
-From screenshot review of build 150 and the design sweep
-(ops:docs/_wip/audits/2026-11-26-phone-design-sweep.md).
+## Page details
 
 - **Book page.** A book's or series' parts show their number in a quiet 48 dp square
   ("1", "2" …) instead of the book's cover on every row; a part with its own picture keeps
@@ -6889,7 +6836,7 @@ From screenshot review of build 150 and the design sweep
 - **Home.** Browse library, the Player rows (Now playing, Drive playlists, Driving Radio,
   Widget on Home) and the Devices rows (Freematics, Battery) are flat 64 dp
   rows: a muted glyph, the name, what it does, a chevron. **Continue listening** is one row
-  per book (above). **Review N older items**: entries home has no listened time for are
+  per book. **Review N older items**: entries home has no listened time for are
   not guessed; a one-time row at the top of Continue opens a sheet of them, each with Keep
   and Clear, and Clear all. Once the sheet has been opened the row does not come back;
   undecided entries stay listed as they are.
@@ -6909,8 +6856,7 @@ From screenshot review of build 150 and the design sweep
   aren't set up on this phone", "That link has expired. Try it again from the app",
   "Sharing isn't set up on this phone yet". Tiles and widget fallbacks are "Action 1–4",
   "Playlist" and "Open"; the widgets are "Actions" and "Playlist"; the notification channel
-  is "General". The device file's `label:` (default "Home", at most 30 characters, the phone's is "Dayside" by the
-  owner's choice, for the application label only; buildSrc
+  is "General". The device file's `label:` (default "Home", at most 30 characters, the phone's is "Dayside", for the application label only; buildSrc
   `DeviceSpec.label`) is the manifest's `${appLabel}`: the application, the share target and
   the kiosk activity. At run time the notification channel group, the shell's notice and the
   car's title read the installed app's label. Code identifiers, `X-Dayside-*` headers, log
@@ -6925,7 +6871,7 @@ From screenshot review of build 150 and the design sweep
   report at once. Two at once means two installs (lookup spec §13; the backend side is in
   `__docs/reference/media/media-app-technical.md`).
 
-## Continue offline, one-track queue adds, and a contained Media3 failure (shell 213)
+## Continue offline, one-track queue adds, and a contained Media3 failure
 
 - **Continue offline.** With no home, the payload's `continue` op answers from the phone
   (`OfflineContinue`): the kept books this phone started and did not finish, newest first, with
@@ -6937,8 +6883,8 @@ From screenshot review of build 150 and the design sweep
 - **Keep one track** names the track in "Keeping X on this phone" (`KeepRules.keepingName`).
 - **`MainLoopGuard` (a stopgap; the cause is not known).** A Media3 1.1.1 controller assertion
   (`PlayerInfo.Builder.build` through `MediaUtils.mergePlayerInfo`: a position past the end of the
-  timeline it merged with) killed the process once in the 212 acceptance run (a tap pending, network
-  restored); it did not repeat in about forty tries. That one failure is contained: logged, sent as the
+  timeline it merged with) has killed the process once (a tap pending, network
+  restored) and did not repeat in about forty tries. That one failure is contained: logged, sent as the
   `media.controller.contained` telemetry event, the screens' controllers (Now playing, Browse) rebuilt
   through `MainLoopGuard.onContained`, and the main loop resumed. More than three in ten seconds is
   rethrown, so the process crashes and restarts clean. Any other exception crashes as before.
@@ -6946,4 +6892,4 @@ From screenshot review of build 150 and the design sweep
   source, a remove, a move, an add) and the queue does something else; with no timeline change in the
   player, no update carries the timeline, and the next update's position is past that copy's end.
   Hardening: `QueuePlayer.resyncControllers` re-sends the real timeline after a controller edit and when
-  a tapped start is pending. A Media3 1.2.x upgrade changed this merge; worth a separate task.
+  a tapped start is pending. Media3 1.2 changed this merge.
