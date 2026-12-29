@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { hold, lock, mayUse, pageScale, policy, watchdog } from '../../../__platforms/linux/terminal/policy.mjs'
+import { touch, hold, lock, mayUse, pageScale, policy, watchdog } from '../../../__platforms/linux/terminal/policy.mjs'
 
 const url = 'https://station.test/fitness?device=fixture-1'
 
@@ -41,6 +41,11 @@ it('blocks new windows, other pages and browser shortcuts, and leaves typing alo
   for (const input of [{ key: 'f' }, { key: 'Enter' }, { key: 'ArrowLeft' }, { key: 'v', control: true }]) {
     expect(stopped('before-input-event', input)).toBe(false)
   }
+})
+
+it('takes for a touch what somebody does, and nothing that a window does by itself', () => {
+  for (const type of ['rawKeyDown', 'keyDown', 'char', 'mouseDown', 'mouseWheel', 'touchStart', 'gestureTap']) expect([type, touch(type)]).toEqual([type, true])
+  for (const type of ['mouseMove', 'mouseEnter', 'mouseLeave', 'pointerRawUpdate', 'undefined']) expect([type, touch(type)]).toEqual([type, false])
 })
 
 it('refuses to close, minimise or leave full screen until the app lets go', () => {
