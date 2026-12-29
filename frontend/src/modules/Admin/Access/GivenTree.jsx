@@ -226,8 +226,10 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
       const later = patterns.some(entry => entry?.narrowed) ? ACTIONS.matchingLater : ROLE_EDIT.later;
       const held = pick && under.filter(id => ticked.has(id)).length;
       const actionPicker = pick && outline;
+      const figureLabel = outline ? (under.length === 1 ? ACTIONS.action.toLowerCase() : ACTIONS.actions)
+        : TREE.figure.permissions(under.length);
       return <>
-        <span className="access-tree__figure" data-label={actionPicker ? undefined : pick ? ROLE_EDIT.held : TREE.figure.permissions(under.length)}>
+        <span className="access-tree__figure" data-label={actionPicker ? undefined : pick ? ROLE_EDIT.held : figureLabel}>
           {actionPicker ? (pick.actions == null ? ACTIONS.statuses.unknown : ACTIONS.pickerCount(held, under.length))
             : pick ? TREE.some(held, under.length) : under.length.toLocaleString()}</span>
         <span className="access-tree__through">{pick ? (own ? <><span className="access__id">{own}</span>, {later}</> : null) : wordsOfNode(node)}</span>

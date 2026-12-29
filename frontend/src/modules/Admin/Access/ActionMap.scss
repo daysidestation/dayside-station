@@ -649,7 +649,7 @@
   .access.access-map .access-tree--given .access-tree__row--group {
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content minmax(95px, min(24%, 196px));
-    gap: 0;
+    gap: 0 8px;
     padding-inline: 0;
     align-items: start;
     > .access-tree__name { margin-left: 0; align-self: start; }

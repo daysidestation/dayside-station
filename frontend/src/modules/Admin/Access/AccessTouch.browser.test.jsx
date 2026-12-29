@@ -1822,6 +1822,23 @@ async function expectRolePreview(tree, names) {
   }
 }
 
+async function expectSavedGroupCount(figure, expected) {
+  const layout = await figure.evaluate(el => {
+    const source = el.parentElement.querySelector('.access-tree__through');
+    const range = document.createRange();
+    range.selectNodeContents(source);
+    const label = getComputedStyle(el, '::after').content;
+    return {
+      count: el.innerText + label.slice(1, -1),
+      source: source.innerText,
+      gap: range.getBoundingClientRect().left - el.getBoundingClientRect().right,
+    };
+  });
+  expect.soft(layout.count).toBe(expected);
+  expect.soft(layout.source).toBe('Named directly');
+  expect.soft(layout.gap).toBeGreaterThanOrEqual(8);
+}
+
 it.each([1440, 900, 390])('Actions role preview shows complete names and a separate count at %i px', async width => {
   const page = await open('/role/tutor', width, false, 'wideRoleTree', true);
   try {
@@ -1855,8 +1872,13 @@ it.each([1440, 900, 390])('Actions role preview shows complete names and a separ
       expect(await links.allTextContents()).toEqual(matches.map(service => service + '.read'));
       await collapse.click();
       await expectRolePreview(tree, matches.map(service => service + (picker ? '.*' : '.read')));
+      if (!picker && width === 900) await expectSavedGroupCount(figure, '3 actions');
       await filter.fill('weather');
       expect(await links.allTextContents()).toEqual(['weather.read']);
+      if (!picker && width === 900) {
+        await collapse.click();
+        await expectSavedGroupCount(figure, '1 action');
+      }
       await filter.fill('');
     }
   } finally { await page.close(); }
