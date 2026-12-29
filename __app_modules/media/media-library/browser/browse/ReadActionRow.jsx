@@ -1,8 +1,10 @@
-// Row 1 for something to read: Read opens it on the screen it names, or here with none; Read on… asks which. Nothing here plays,
-// queues or shuffles. A series has only its list, and an ebook in a kind of file nothing here opens says so.
+// Row 1 for something to read: Read opens it on the screen it names, or here with none; the arrow beside it has the
+// other ways. Nothing here plays, queues or shuffles. A series has only its list, and an ebook in a kind of file nothing here opens says so.
 import React from 'react';
-import { Button, Group, Text } from '@mantine/core';
-import { IconBook, IconCast, IconHeart, IconHeartFilled } from '@tabler/icons-react';
+import { Text } from '@mantine/core';
+import { ActionRow, MainAction } from '@/lib/ui/ActionRow.jsx';
+import { Button } from '@/lib/ui/Button.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import { useItemVerbs } from '../household/useItemVerbs.jsx';
 import { useFavourites } from '../household/useHousehold.js';
@@ -20,32 +22,21 @@ export function ReadActionRow({ item, contentId, playRef = null, children = null
   return (
     <>
       {reading === 'closed' && <Text size="sm" data-testid="detail-closed-book">{closedReason(item)}</Text>}
-      <Group className="detail-actions" gap="sm" data-testid="detail-read-row">
-        {reading === 'pages' && (
-          <>
-            <Button ref={playRef} data-testid="detail-read" className="detail-play-primary" leftSection={elsewhere ? <IconCast size={18} /> : <IconBook size={18} />}
-              onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
-              onClick={() => (elsewhere ? send({ contentId }, item.title) : here())}>
-              {label}
-            </Button>
-            {elsewhere && (
-              <Button variant="default" data-testid="detail-read-here" leftSection={<IconBook size={18} />}
-                onClick={() => { choseHere(); here(); }}>
-                Read here
-              </Button>
-            )}
-            <Button variant="default" data-testid="detail-read-on" aria-haspopup="dialog" leftSection={elsewhere ? null : <IconCast size={18} />}
-              onClick={() => run('playOn', { ...item, id: contentId })}>
-              {MENU_LABELS.readOn}
-            </Button>
-          </>
-        )}
-        <Button variant="subtle" color="gray" data-testid="detail-favourite"
-          leftSection={favourite ? <IconHeartFilled size={16} /> : <IconHeart size={16} />}
+      <ActionRow className="detail-actions" data-testid="detail-read-row"
+        main={reading === 'pages' && (
+          <MainAction ref={playRef} data-testid="detail-read" label={label} icon={elsewhere ? 'cast' : 'notebook'}
+            onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
+            onClick={() => (elsewhere ? send({ contentId }, item.title) : here())}
+            othersLabel="Other ways to read" others={[
+              elsewhere && { label: 'Read here', icon: 'notebook', onSelect: () => { choseHere(); here(); } },
+              { label: 'Another screen…', icon: 'cast', onSelect: () => run('playOn', { ...item, id: contentId }) },
+            ]} />
+        )}>
+        <Button variant="plain" density="compact" tone="muted" wrapLabel={false} data-testid="detail-favourite" aria-pressed={favourite}
           onClick={() => run(favourite ? 'unfavourite' : 'favourite', { ...item, id: contentId })}>
-          {favourite ? MENU_LABELS.unfavourite : MENU_LABELS.favourite}
+          <UiIcon name="heart" size={18} />{favourite ? MENU_LABELS.unfavourite : MENU_LABELS.favourite}
         </Button>
-      </Group>
+      </ActionRow>
       {children}
       {overlays}
     </>

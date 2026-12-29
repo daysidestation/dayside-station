@@ -1,7 +1,7 @@
-// Where Read opens something, by the rule every play follows (playDestination.js): the screen that is chosen, else the
-// one this browser usually reads on, else the signed-in person's own computer (a device with their name as `owner`),
-// else here. A chosen screen that shows no pages is passed over, and so is a usual
-// one that is not connected. A document sent to a screen opens there as a film does: the screen decides how it shows.
+// Where Read opens something. A person at their own computer (a device with their name as `owner`, whose app shows pages)
+// reads on it, whatever was chosen before: a screen picked for one article, or for films, never moves the button. With
+// that app not running, Read opens here. Anyone else follows the rule every play follows (playDestination.js): the
+// chosen screen, else the one this browser usually reads on, else here; one that shows no pages is passed over.
 import { useCallback, useContext, useMemo } from 'react';
 import { getUser } from '@/lib/auth.js';
 import { CastTargetContext } from '../cast/CastTargetProvider.jsx';
@@ -17,12 +17,14 @@ const NO_AIM = Object.freeze([]);
 /** A phone or tablet in the hand is read on; its owner's computer is not where they are. */
 const isComputer = () => !!window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches;
 
-/** The connected screen of this person's own computer, when its app shows pages. */
-function ownScreen(devices, person, connected) {
-  if (!person || !isComputer()) return HERE;
-  const mine = (devices ?? []).filter((device) => device.type === 'browser' && device.owner === person && connected(device));
-  return mine.length === 1 ? { targetIds: [mine[0].id], source: 'own', devices: mine } : HERE;
+/** This person's own computer, when they are at one: the device, or null. */
+function ownComputer(devices, person) {
+  if (!person || !isComputer()) return null;
+  const mine = (devices ?? []).filter((device) => device.type === 'browser' && device.owner === person);
+  return mine.length === 1 ? mine[0] : null;
 }
+
+const onMac = () => /Mac/.test(window.navigator?.platform ?? '');
 
 export function useReadDestination() {
   const { dispatchToTarget } = useDispatch();
@@ -31,24 +33,25 @@ export function useReadDestination() {
   // `here: false`: a new browser starts on This device, which is no choice about reading.
   const aimed = usePlayDestination({ here: false });
   const usual = usePlayDestination({ aimIds: NO_AIM, here: false });
-  const { store, snapshot } = useHabits();
+  const { snapshot } = useHabits();
   const { recordPlay } = aimed;
 
   const where = useMemo(() => {
     const shows = ({ devices, targetIds }) => targetIds.length > 0 && devices.length === targetIds.length
       && devices.every((device) => canPlayOn(device, 'document') && readsDocuments(device, fleet?.registry?.byId));
+    const isAway = (id) => { const entry = fleet?.entries?.get?.(id); return !entry || entry.offline === true; };
+    const own = ownComputer(fleet?.devices, getUser()?.username ?? getUser()?.sub);
+    if (own) {
+      const there = { targetIds: [own.id], source: 'own', devices: [own] };
+      return shows(there) && !isAway(own.id) ? there : HERE;
+    }
     const chosen = aimIds.length > 0 ? aimed.destinationFor(DOCUMENT) : HERE;
     if (shows(chosen)) return chosen;
-    const entryOf = (id) => fleet?.entries?.get?.(id);
-    if (store.screenFor('document')) {
-      const learned = usual.destinationFor(DOCUMENT);
-      return shows(learned) && !learned.targetIds.some((id) => entryOf(id)?.offline === true) ? learned : HERE;
-    }
-    const own = ownScreen(fleet?.devices, getUser()?.username ?? getUser()?.sub, ({ id }) => !!entryOf(id) && entryOf(id).offline !== true);
-    return shows(own) ? own : HERE;
+    const learned = usual.destinationFor(DOCUMENT);
+    return shows(learned) && !learned.targetIds.some((id) => fleet?.entries?.get?.(id)?.offline === true) ? learned : HERE;
   // `snapshot`: decide again when something new is learned.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aimIds, aimed, usual, store, snapshot, fleet?.devices, fleet?.registry?.byId, fleet?.entries]);
+  }, [aimIds, aimed, usual, snapshot, fleet?.devices, fleet?.registry?.byId, fleet?.entries]);
 
   const elsewhere = where.targetIds.length > 0;
   /** Sends it to the screen Read names. Resolves to the screens it was sent to. */
@@ -60,7 +63,9 @@ export function useReadDestination() {
   /** Reading here on purpose, with a screen on offer, counts as a choice too. */
   const choseHere = useCallback(() => recordPlay(DOCUMENT, []), [recordPlay]);
 
-  return { elsewhere, label: elsewhere ? destinationLabels(where, { verb: 'Read' }).sentence : 'Read', send, choseHere };
+  const label = !elsewhere ? 'Read'
+    : where.source === 'own' && onMac() ? 'Read on your Mac' : destinationLabels(where, { verb: 'Read' }).sentence;
+  return { elsewhere, label, send, choseHere };
 }
 
 export default useReadDestination;
