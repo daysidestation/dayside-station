@@ -250,6 +250,12 @@ Two older store methods, `loadActivityData` and `loadFitnessData`, still return 
 - `data/users/{username}/health/` — per-user health timeline files: aggregated daily summaries, weight, fitness, nutrition, reconciliation, adjusted nutrition.
 - `data/users/{username}/health_coaching.yml` — per-user coaching history folded into daily summaries.
 - `data/users/{username}/lifelog/nutrition/` — per-user food log entries by date.
+  `YamlFoodLogDatastore` is the only reader and writer of the food log (`nutrilog.yml` and its monthly archives).
+  The rows its predecessor wrote stay in those files. It keeps their item UUIDs, accepted dates and deleted
+  rows; an accepted `food_data` row with no accept date takes its updated date, else its created date. A row it cannot
+  read (an ID that is neither ten base62 characters nor a UUID) is warned of
+  (`YamlFoodLogDatastore.hydrate.failed`), left out of the answer, and stays in the file as it was. A save that
+  cannot be written fails.
 - `data/users/{username}/food_catalog.yml` — per-user food catalog.
 - `data/users/{username}/lifeplan.yml` — per-user goals consumed for daily-summary goal progress.
 

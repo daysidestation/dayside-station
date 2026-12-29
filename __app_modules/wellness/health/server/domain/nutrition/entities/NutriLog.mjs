@@ -540,6 +540,8 @@ export class NutriLog {
     });
 
     const fallbackTimestamp = formatLocalTimestamp(currentTimestamp, timezone);
+    // A row missing a later date takes the day it was made, so its dates do not move with each read.
+    const createdAt = legacy.createdAt || fallbackTimestamp;
     return new NutriLog({
       id: legacy.id || legacy.uuid, // Fallback to uuid if id missing during migration
       userId,
@@ -559,9 +561,9 @@ export class NutriLog {
         timezone,
       },
       timezone,
-      createdAt: legacy.createdAt || fallbackTimestamp,
-      updatedAt: legacy.updatedAt || fallbackTimestamp,
-      acceptedAt: legacy.status === 'accepted' ? (legacy.acceptedAt || legacy.updatedAt || fallbackTimestamp) : null,
+      createdAt,
+      updatedAt: legacy.updatedAt || createdAt,
+      acceptedAt: legacy.status === 'accepted' ? (legacy.acceptedAt || legacy.updatedAt || createdAt) : null,
     });
   }
 }
