@@ -73,3 +73,27 @@ it('fingerprints the normalized Zoom href including the query', async () => {
   await service.join({ ...request, url: 'https://ZOOM.US:443/j/123456789?pwd=example' });
   expect(run.mock.calls[0][1].fingerprint).toBe('267f22c50418f10acb038f4e9403ee544ee68d9ddcfcbb5c19b9f7f936923ac2');
 });
+
+it('gives up on a display that never wakes, on the injected clock (C03.7)', async () => {
+  let now = 0;
+  const queue = [];
+  const timers = {
+    set: (fn, ms) => { const entry = { fn, at: now + ms }; queue.push(entry); return entry; },
+    clear: entry => { const at = queue.indexOf(entry); if (at >= 0) queue.splice(at, 1); },
+  };
+  const openZoom = vi.fn();
+  const service = new JoinMeetingService({ now: () => now, timers, launcher: { openZoom },
+    fleet: { powerOn: async () => ({ kind: 'ok' }) }, idempotency: new DispatchIdempotencyService({ clock: Date }),
+    inspect: async () => ({ allowed: true, busy: false, power: 'off', wakeable: true }) });
+  let receipt;
+  void service.join({ deviceId: 'room', principalId: 'actor', dispatchId: crypto.randomUUID(),
+    url: 'https://zoom.us/j/123456789', authorize: async () => true }).then(value => { receipt = value; });
+  for (let step = 0; step < 200 && !receipt; step += 1) {
+    await new Promise(resolve => { setImmediate(resolve); });
+    const next = [...queue].sort((a, b) => a.at - b.at)[0];
+    if (next) { queue.splice(queue.indexOf(next), 1); now = next.at; next.fn(); }
+  }
+  expect(receipt).toMatchObject({ status: 'unavailable' });
+  expect(now).toBe(45_000);
+  expect(openZoom).not.toHaveBeenCalled();
+});

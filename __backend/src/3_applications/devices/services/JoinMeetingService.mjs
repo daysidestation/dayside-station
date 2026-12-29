@@ -1,7 +1,10 @@
 import { sha256Text } from '#system/utils/sha256.mjs';
-import { setTimeout as delay } from 'node:timers/promises';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { parseZoomUrl } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
+
+const WAKE_WAIT_MS = 45_000;
+const WAKE_POLL_MS = 500;
+const realTimers = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 function blocked(state) {
@@ -13,8 +16,8 @@ function blocked(state) {
 export class JoinMeetingService {
   #pending = new Map();
   #rooms = new Set();
-  constructor({ fleet, launcher, idempotency, inspect, waitReady }) {
-    Object.assign(this, { fleet, launcher, idempotency, inspect, waitReady });
+  constructor({ fleet, launcher, idempotency, inspect, waitReady, now = Date.now, timers = realTimers }) {
+    Object.assign(this, { fleet, launcher, idempotency, inspect, waitReady, now, timers });
   }
 
   async join({ deviceId, url, dispatchId, principalId, authorize }) {
@@ -56,23 +59,23 @@ export class JoinMeetingService {
   }
 
   async #waitForWake(deviceId, displayId) {
-    const deadline = Date.now() + 45000;
+    const deadline = this.now() + WAKE_WAIT_MS;
     const poll = async () => {
-      if (this.waitReady) return (await this.waitReady(deviceId, 45000)) === true ? null : 'unavailable';
-      while (Date.now() < deadline) {
+      if (this.waitReady) return (await this.waitReady(deviceId, WAKE_WAIT_MS)) === true ? null : 'unavailable';
+      while (this.now() < deadline) {
         const state = await this.inspect(deviceId, displayId);
         const refusal = blocked(state);
         if (refusal) return refusal;
         if (state.power === 'on') return null;
-        await delay(500);
+        await new Promise(resolve => { this.timers.set(resolve, WAKE_POLL_MS); });
       }
       return 'unavailable';
     };
     let timer;
     try {
       return await Promise.race([poll(), new Promise(resolve => {
-        timer = setTimeout(() => resolve('unavailable'), 45000);
+        timer = this.timers.set(() => resolve('unavailable'), WAKE_WAIT_MS);
       })]);
-    } finally { clearTimeout(timer); }
+    } finally { this.timers.clear(timer); }
   }
 }

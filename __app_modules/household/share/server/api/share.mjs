@@ -27,7 +27,6 @@
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
-import { sharedExtras } from '../application/sharedDetails.mjs';
 import { quickInputRoute, quickInputPreflight, parseClientFeatures } from '../../../../../__capabilities/quick-input/server/api.mjs';
 
 /** A device id the site's own requests carry (`X-Dayside-Device`), as the screen's note may name it. */
@@ -49,10 +48,12 @@ function siteOrigin(req) {
 /**
  * @param {Array<{ id, label, device }>} [deps.targets] - the targets as `/targets` lists them, each with
  *   its household device (the composition builds it: sharePolicy's shareTargetsView); default: no device
+ * @param {(body: object) => { play: string[], details: object|null }} deps.sharedExtras - what a client sent beside its link, cleaned
  */
-export function createShareRouter({ endpoints, policy, router: shareRouter, targets = null, sorter = null, logger = console }) {
+export function createShareRouter({ endpoints, policy, router: shareRouter, targets = null, sorter = null, sharedExtras, logger = console }) {
   const listed = targets ?? policy.targets.map((t) => ({ id: t.id, label: t.label, device: null }));
   if (!endpoints?.byTarget || !shareRouter) throw new Error('createShareRouter requires endpoints and the share router');
+  if (typeof sharedExtras !== 'function') throw new Error('createShareRouter requires sharedExtras');
   const router = express.Router();
   const route = (target) => ({ kind: 'text', logger, naming: { logContext: { bot: 'share', kind: 'text', target } } });
 

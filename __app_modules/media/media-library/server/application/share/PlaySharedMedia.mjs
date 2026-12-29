@@ -1009,10 +1009,9 @@ export class PlaySharedMedia {
   async #sceneOf(job) {
     const source = this.#sourceOf.get(job.id);
     if (typeof source?.site !== 'function' || !job.page) return this.#presentation(job.provider);
-    let timer;
     // The name alone after a moment: a slow site never holds the video up.
-    const late = new Promise((done) => { timer = setTimeout(done, Math.max(0, SITE_WAIT_MS - (this.#clock() - job.createdAt)), null); });
-    const site = await Promise.race([this.#siteOf(job, source), late]).finally(() => clearTimeout(timer));
+    const late = new Promise((done) => { this.#schedule(() => done(null), Math.max(0, SITE_WAIT_MS - (this.#clock() - job.createdAt))); });
+    const site = await Promise.race([this.#siteOf(job, source), late]);
     let host = null;
     try { host = new URL(String(job.page).replace(/^url:(?=https?:)/i, '')).hostname.replace(/^www\./, ''); } catch { /* no name to show */ }
     const siteName = site?.name ?? host;

@@ -882,6 +882,7 @@ import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
 import { checkApiContracts } from '../scripts/access/check-api-contracts.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
+import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 
 const stationBase = '/api/v1/device/station';
 const stationPaths = ['challenge', 'pair', 'redeem', 'session', 'report'];
@@ -1239,7 +1240,7 @@ it('limits station hardware to the current paired Fitness host in mounted contra
   const reports = new DeviceReportService({ scheduler: { after: () => () => {} } });
   const registry = { verifyStation: async id => ['gym', 'side', 'other', 'denied'].includes(id)
     ? { kind: 'device', householdId: 'home', id, grants: id === 'denied' ? [] : sharedScreenGrants(id, [{ id: 'fitness', act: true }]) } : null };
-  const f = await stationContractFixture(registry, { options: { reports, screens: { deviceOf: id => id === 'side' ? 'gym' : id } } });
+  const f = await stationContractFixture(registry, { options: { reports, hardware: new StationHardwareService({ reports }), screens: { deviceOf: id => id === 'side' ? 'gym' : id } } });
   const compiled = f.compile();
   expect(compiled.issues).toEqual([]);
   expect(compiled.operations).toHaveLength(stationPaths.length + 8);

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkSurfaceCoverage, inventoryCatalog } from '../../__backend/src/5_composition/access/surfaceCatalog.mjs';
+import { distinctCounts, withAssemblies } from './preflight/assemblies.mjs';
 import { PUBLIC_OWNER_ENTRIES } from '../../tools/scripts/owner-entry-policy.mjs';
 
 const channels = ['http', 'ws', 'mqtt', 'job', 'cli', 'spa'];
@@ -65,9 +66,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!values.capture || !values.out) throw new Error('Usage: api:inventory -- --capture <path> --out <file>');
     const capture = JSON.parse(readFileSync(values.capture, 'utf8'));
     const result = inventory({ ...capture, sourceAudit: capture.sourceAudit ?? sourceAudit() });
+    result.rows = withAssemblies(result.rows, capture.assemblies);
     const catalog = inventoryCatalog(capture.registrations);
     const coverage = checkSurfaceCoverage({ catalog, mounted: capture.mounted, opaque: capture.opaque });
-    writeFileSync(values.out, JSON.stringify({ ...result, ownerIndex: inventoryOwnerIndex(result.rows), counts: counts(result.rows),
+    writeFileSync(values.out, JSON.stringify({ ...result, ownerIndex: inventoryOwnerIndex(result.rows), counts: { ...counts(result.rows), distinct: distinctCounts(result.rows) },
       bindings: capture.registrations.contracts ?? [], actions: capture.registrations.actions,
       registeredSurfaces: capture.registrations.surfaces, projections: capture.registrations.projections, coverage }, null, 2) + '\n');
   } catch (error) {

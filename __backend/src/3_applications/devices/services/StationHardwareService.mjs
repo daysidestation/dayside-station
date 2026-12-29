@@ -1,4 +1,5 @@
 import { uuid } from '#system/utils/id.mjs';
+import { sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { hardwareId, hardwareRevision } from '#shared-contracts/devices/deviceReport.mjs';
 
 const ok = body => ({ status: 200, body });
@@ -19,6 +20,15 @@ export class StationHardwareService {
     this.#reports = reports;
     this.#logger = logger;
     this.#clock = clock;
+  }
+
+  /**
+   * What a screen's grants let it do with the station's equipment, or null.
+   * Seeing it needs the Fitness area. Recovering needs that area with acting.
+   */
+  access(grants, action) {
+    const fitness = sharedScreenAreas(grants ?? []).find(area => area.id === 'fitness');
+    return fitness && (action !== 'recover' || fitness.act) ? { recover: fitness.act === true } : null;
   }
 
   request({ host, householdId, caller, recoveryRoles, currentAccess }, action, input) {

@@ -629,6 +629,7 @@ import { YamlDayLogDatastore } from '#adapters/persistence/yaml/YamlDayLogDatast
 import { YamlConfigFileStore } from '#adapters/persistence/yaml/YamlConfigFileStore.mjs';
 import { YamlAdminConfigStore } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
+import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
 const __dirname = path.dirname(new URL(import.meta.url).pathname);
@@ -951,8 +952,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       return scope;
     },
   });
+  const stationLogger = rootLogger.child({ module: 'station-hardware' });
   const stationOptions = { reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
-    recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) };
+    hardware: deviceReports ? new StationHardwareService({ reports: deviceReports, logger: stationLogger }) : null,
+    recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: stationLogger };
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
       leaseDays: deviceId => configService.getDeviceConfig?.(deviceId)?.offline_lease_days,
@@ -3280,7 +3283,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
   const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoMedallionLog } = await createPianoModule({
-    pianoStation: pianoStationResolver(pairAhead?.pagesScreen),
+    pianoStation: pianoStationResolver({ pagesScreen: pairAhead?.pagesScreen, sharedScreen: sharedScreenPolicy }),
     practiceAuthority: {
       current: authority => screenGrants.current(authority),
       contactFor: deviceId => screenGrants.contactFor(deviceId),
