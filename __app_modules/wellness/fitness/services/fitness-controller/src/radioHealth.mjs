@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { serialNode } from './serialDevice.mjs';
 
 const iso = ms => new Date(ms).toISOString();
 const pad = n => String(n).padStart(3, '0');
@@ -56,20 +57,75 @@ export function radio(node, channel, device) {
   };
 }
 
-// Closes only this stick's USB handle. The driver's own close() waits for
-// answers a missing stick cannot give, and renumbers the sticks still in use.
-function closeHandle({ device: raw, inEp }) {
-  const close = () => {
-    try { raw.close(); } catch (error) { console.warn('ANT handle not closed', error.message); }
-  };
-  if (!raw) return;
-  if (!inEp?.pollPending) return close();
-  inEp.once('end', close);
-  if (inEp.pollActive) inEp.stopPoll();
+// Handles that could not be closed yet, because a read was still pending.
+const closing = new Map();
+
+function tryClose(raw, entry) {
+  try {
+    if (entry.inEp?.pollActive) entry.inEp.stopPoll();
+  } catch { /* the stick is already gone */ }
+  try {
+    raw.close();
+    closing.delete(raw);
+  } catch (error) {
+    if (++entry.tries < 30) return;
+    closing.delete(raw);
+    console.warn('ANT handle not closed', error.message);
+  }
+}
+
+/**
+ * Closes only this stick's USB handle. The driver's own close() waits for
+ * answers a missing stick cannot give, and renumbers the sticks still in use.
+ * Its `end` event never comes if a read finishes just as the stick leaves, so
+ * a handle that is still busy is tried again on every pass.
+ */
+export function closeHandle({ device: raw, inEp }) {
+  if (!raw || closing.has(raw)) return;
+  const entry = { inEp, tries: 0 };
+  closing.set(raw, entry);
+  tryClose(raw, entry);
+}
+
+/** Opens one place of the driver's list. Returns null, with nothing left open, when it fails. */
+export async function openStick(AntDevice, list, index, limit = 8000) {
+  const row = list?.[index];
+  if (!row?.device || row.inUse || closing.has(row.device)) return null;
+  const device = new AntDevice({ startupTimeout: 5000, deviceNo: index });
+  let timer, opened = false;
+  try {
+    const opening = device.open();
+    // Taken before the first answer. The driver only marks it once it is open.
+    Object.assign(row, { inUse: true, opening: true });
+    opened = await Promise.race([opening, new Promise(resolve => { timer = setTimeout(resolve, limit, false); })]) === true;
+  } catch (error) {
+    console.warn(`⚠️  ANT+ device ${index} did not open: ${error.message}`);
+  }
+  clearTimeout(timer);
+  delete row.opening;
+  if (opened) return device;
+  row.inUse = false;
+  device.write = () => {}; // a late step of the failed start has nowhere to go
+  closeHandle(device);
+  return null;
+}
+
+/** Lets go of a stick that opened but does not scan, so that it can be tried again. */
+export function releaseStick(index, radios, devices, list) {
+  const device = devices.get(index);
+  if (!device) return;
+  radios.get(index)?.unplug();
+  radios.delete(index);
+  devices.delete(index);
+  const row = list?.[index];
+  if (row) row.inUse = false;
+  closeHandle(device);
+  console.warn(`⚠️  ANT+ device ${index} opened but did not start scanning, so it was closed`);
 }
 
 /** Forgets every stick whose USB node is gone, so a dead radio is never reported as scanning. */
 export function dropUnplugged(radios, devices, list, present = existsSync) {
+  for (const [raw, entry] of [...closing]) tryClose(raw, entry);
   for (const [index, r] of radios) {
     if (present(r.node)) continue;
     const device = devices.get(index);
@@ -82,55 +138,77 @@ export function dropUnplugged(radios, devices, list, present = existsSync) {
     if (device) closeHandle(device);
     console.log(`🔌 ANT+ device ${index} was unplugged`);
   }
+  // Sticks that left before they were ever in use also give their place back.
+  for (const [index, row] of (list ?? []).entries()) {
+    const node = usbNode(row.device);
+    if (node && !row.opening && !devices.has(index) && !present(node)) Object.assign(row, { device: null, inUse: true });
+  }
 }
 
-// The watcher writes one short-lived instruction to a root-only file. It owns
+/**
+ * The sticks the watcher asks for, or none. Reading takes the file away: the
+ * watcher repeats what is still there, so no request is lost or done twice.
+ */
+export async function takeRequest(file, since, now = Date.now()) {
+  try {
+    await rename(file, file + '.taken');
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const request = JSON.parse(await readFile(file + '.taken', 'utf8'));
+  // An earlier process may have been asked, and this one opens its own sticks at the start.
+  const fresh = request.time >= since && request.time <= now && now - request.time < 25000;
+  return fresh && Array.isArray(request.sticks) ? request.sticks.slice(0, 32) : [];
+}
+
+// The watcher writes short-lived instructions to a root-only file. It owns
 // the lock and cooldown. The bridge independently checks physical identity.
-export function publishRadios(file, radios, attach, prune) {
-  let busy = false, previous;
+export function publishRadios(file, radios, attach, prune, { ready = () => true, every = 2000,
+  since = Date.now() - process.uptime() * 1000 } = {}) {
+  let busy = false;
+  const failed = error => console.warn('ANT health update failed', error.code || error.message || 'unavailable');
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
       prune?.();
-      const body = { at: iso(Date.now()), serialDevice: process.env.SERIAL_DEVICE || '/dev/ttyUSB0',
+      const body = { at: iso(Date.now()), serialDevice: serialNode(),
         receivers: [...radios.values()].map(r => r.snapshot()) };
       await writeFile(file + '.tmp', JSON.stringify(body), { mode: 0o600 });
       await rename(file + '.tmp', file);
-      const request = JSON.parse(await readFile(join(dirname(file), 'attach.json'), 'utf8'));
-      const age = Date.now() - request.time;
-      if (request.time !== previous && age >= 0 && age < 10000) {
-        previous = request.time;
-        await attach(request);
-      }
+      // Opening takes seconds. The health report goes on meanwhile.
+      if (ready()) for (const stick of await takeRequest(join(dirname(file), 'attach.json'), since)) attach(stick).catch(failed);
     } catch (error) {
-      if (error.code !== 'ENOENT') console.warn('ANT health update failed', error.code || 'unavailable');
+      failed(error);
     } finally { busy = false; }
-  }, 2000);
+  }, every);
   timer.unref();
   return () => clearInterval(timer);
 }
 
-export async function attachRadio({ node, usbId }, AntDevice, usb, devices, scan) {
+export async function attachRadio({ node, usbId }, AntDevice, usb, radios, devices, scan) {
+  const refuse = why => console.warn(`⚠️  ANT+ stick at ${node} not opened: ${why}`);
   const candidate = usb.getDeviceList().find(d => usbNode(d) === node);
-  if (!candidate || !['0fcf:1008', '0fcf:1009'].includes(usbId)) return;
+  if (!candidate) return refuse('it is gone');
   const { idVendor, idProduct } = candidate.deviceDescriptor;
-  if (idVendor !== 0x0fcf || idProduct !== parseInt(usbId.slice(5), 16)) return;
+  if (!['0fcf:1008', '0fcf:1009'].includes(usbId) || idVendor !== 0x0fcf || idProduct !== parseInt(usbId.slice(5), 16)) {
+    return refuse('it is another device now');
+  }
   // incyclist-ant-plus caches the first enumeration. Keep every live index
   // stable. Never release or reuse a peer channel, even after an unplug.
   const list = new AntDevice({}).getDevices();
-  if (!Array.isArray(list)) return;
+  if (!Array.isArray(list)) return refuse('the driver lists no sticks');
   let index = list.findIndex(row => row.device === candidate);
   if (index < 0) {
     index = list.findIndex(row => row.device === null);
-    if (index < 0 && list.length >= 32) return;
+    if (index < 0 && list.length >= 32) return refuse('the driver list is full');
     if (index < 0) index = list.length;
     list[index] = { device: candidate, inUse: false };
   }
-  if (devices.has(index) || list[index].inUse) return;
-  const device = new AntDevice({ startupTimeout: 5000, deviceNo: index });
-  if (await device.open() === true) {
-    devices.set(index, device);
-    await scan(device, index);
-  }
+  if (devices.has(index) || list[index].inUse) return refuse('it is already open or opening');
+  const device = await openStick(AntDevice, list, index);
+  if (!device) return refuse('it did not start');
+  devices.set(index, device);
+  if (await scan(device, index) === false && devices.get(index) === device) releaseStick(index, radios, devices, list);
 }

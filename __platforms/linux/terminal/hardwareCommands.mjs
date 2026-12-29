@@ -32,12 +32,13 @@ export function hardwareCommands(release, read = readHardware, recover = request
       // collector and give the watcher time to do it.
       await recover({ check: true })
       const idle = s => s.presence === 'present' && ['not_open', 'deleted_handle'].includes(s.reason)
-      const until = Date.now() + 20000
+      const until = Date.now() + 25000
       let next = current.revision !== revision && current.ageMs < 30000 ? current : await read({ release, check: true })
       while (next?.slots.some(idle) && Date.now() < until) {
         await sleep(1000)
         next = await read({ release }) ?? next
       }
+      if (next?.slots.some(idle)) return { state: 'failed', reason: 'not_open', revision: next.revision }
       return next && next.revision !== revision ? { state: 'verified', revision: next.revision } : { state: 'unknown' }
     },
     async 'hardware-recover'({ slot, revision }) {

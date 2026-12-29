@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
-import { attachRadio, dropUnplugged, radio } from '../../../__app_modules/wellness/fitness/services/fitness-controller/src/radioHealth.mjs'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { attachRadio, dropUnplugged, openStick, publishRadios, radio, takeRequest } from '../../../__app_modules/wellness/fitness/services/fitness-controller/src/radioHealth.mjs'
+import { serialDevice } from '../../../__app_modules/wellness/fitness/services/fitness-controller/src/serialDevice.mjs'
 import { hardwareCommands } from '../../../__platforms/linux/terminal/hardwareCommands.mjs'
 
 it('counts gaps before deduplication and drops sticky measurements and source identifiers', () => {
@@ -38,7 +42,7 @@ it('only attaches an authorized new USB target without disturbing a peer', async
   const usb = { getDeviceList: () => [candidate] }
   const candidate = { busNumber: 3, deviceAddress: 7, deviceDescriptor: { idVendor: 0x0fcf, idProduct: 0x1009 } }
   for (const usbId of ['0fcf:1008', '0fcf:1009', '0fcf:1009']) {
-    await attachRadio({ node: '/dev/bus/usb/003/007', usbId }, Device, usb, devices, scan)
+    await attachRadio({ node: '/dev/bus/usb/003/007', usbId }, Device, usb, new Map(), devices, scan)
   }
   expect(scan).toHaveBeenCalledTimes(1)
   expect(devices.get(0)).toBe('peer')
@@ -47,7 +51,7 @@ it('only attaches an authorized new USB target without disturbing a peer', async
 
 it('lets go of an unplugged stick, and only that one', async () => {
   const stick = (node, { polling = true, fails = false } = {}) => {
-    const channel = new EventEmitter(), inEp = new EventEmitter(), raw = { close: vi.fn(() => { if (fails) throw new Error('busy') }) }
+    const channel = new EventEmitter(), inEp = new EventEmitter(), raw = { close: vi.fn(() => { if (fails || inEp.pollPending) throw new Error('busy') }) }
     Object.assign(inEp, { pollActive: polling, pollPending: polling ? 3 : 0, stopPoll: vi.fn(() => { inEp.pollActive = false }) })
     const device = { device: raw, inEp, close: vi.fn() }
     const r = radio(node, channel, device)
@@ -65,9 +69,13 @@ it('lets go of an unplugged stick, and only that one', async () => {
   expect([...devices.keys()]).toEqual([1])
   expect(closed).toHaveBeenCalledTimes(1)
   expect(gone.r.snapshot().scanning).toBe(false)
-  expect(gone.raw.close).not.toHaveBeenCalled() // reads are still being cancelled
-  gone.inEp.emit('end')
-  expect(gone.raw.close).toHaveBeenCalledTimes(1)
+  // Reads are still being cancelled. The next pass closes it, and `end` is never needed.
+  expect(gone.raw.close.mock.results[0].type).toBe('throw')
+  gone.inEp.pollPending = 0
+  dropUnplugged(radios, devices, list, node => node === '/kept')
+  const tries = gone.raw.close.mock.calls.length
+  dropUnplugged(radios, devices, list, node => node === '/kept')
+  expect(gone.raw.close).toHaveBeenCalledTimes(tries)
   // The driver's own close waits for answers from the stick, and renumbers the others.
   for (const s of [gone, kept, idle]) expect(s.device.close).not.toHaveBeenCalled()
   expect(kept.raw.close).not.toHaveBeenCalled()
@@ -79,7 +87,7 @@ it('lets go of an unplugged stick, and only that one', async () => {
     getDevices() { return list }
     async open() { return true }
   }
-  await attachRadio({ node: '/dev/bus/usb/003/009', usbId: '0fcf:1009' }, Device, { getDeviceList: () => [candidate] }, devices, vi.fn())
+  await attachRadio({ node: '/dev/bus/usb/003/009', usbId: '0fcf:1009' }, Device, { getDeviceList: () => [candidate] }, new Map(), devices, vi.fn())
   expect(list).toHaveLength(3) // the freed place is used again
   expect(list[0].device).toBe(candidate)
   expect(devices.get(1)).toBe(kept.device)
@@ -107,7 +115,130 @@ it('waits for a plugged-in stick to be opened before a check is done', async () 
     await vi.advanceTimersByTimeAsync(10_000)
     expect(await answer).toEqual({ state: 'verified', revision: 'boot.5' })
     const stuck = hardwareCommands('release', async () => ({ revision: 'boot.9', ageMs: 0, slots: slot('not_open') }), vi.fn())['hardware-check']({ revision: 'boot.0' })
-    await vi.advanceTimersByTimeAsync(25_000)
-    expect(await stuck).toEqual({ state: 'verified', revision: 'boot.9' })
+    await vi.advanceTimersByTimeAsync(27_000)
+    expect(await stuck).toEqual({ state: 'failed', reason: 'not_open', revision: 'boot.9' })
   } finally { vi.useRealTimers() }
+})
+
+// Behaves like the driver and the USB library where it matters: a stick that
+// leaves makes open() reject, and a handle cannot close while a read is pending.
+function bench() {
+  const list = [], plugged = [], opens = []
+  class Device {
+    static devices = list
+    constructor({ deviceNo } = {}) { this.deviceNo = deviceNo }
+    getDevices() { return list }
+    async open() {
+      const row = list[this.deviceNo]
+      if (row.inUse) return false
+      const raw = this.device = row.device
+      opens.push(raw)
+      raw.handle++
+      this.inEp = { pollActive: true, pollPending: 1, stopPoll() {
+        if (!this.pollActive) throw new Error('Polling is not active.')
+        this.pollActive = false
+      } }
+      raw.inEp = this.inEp
+      return raw.answer
+    }
+  }
+  const stick = (number, answer = Promise.resolve(true)) => {
+    const raw = { busNumber: 3, deviceAddress: number, deviceDescriptor: { idVendor: 0x0fcf, idProduct: 0x1008 }, handle: 0, answer,
+      close() { if (raw.inEp.pollPending) throw new Error('pending request'); raw.handle-- } }
+    plugged.push(raw)
+    return raw
+  }
+  const radios = new Map(), devices = new Map(), node = raw => '/dev/bus/usb/003/' + String(raw.deviceAddress).padStart(3, '0')
+  const usb = { getDeviceList: () => plugged }
+  return { list, opens, stick, radios, devices, Device, node,
+    attach: (raw, scan = vi.fn()) => attachRadio({ node: node(raw), usbId: '0fcf:1008' }, Device, usb, radios, devices, scan),
+    leave: raw => plugged.splice(plugged.indexOf(raw), 1),
+    prune: () => dropUnplugged(radios, devices, list, n => plugged.some(raw => node(raw) === n)) }
+}
+
+it('closes a stick that was pulled while opening and gives its place back', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const b = bench()
+  for (let n = 1; n <= 40; n++) {
+    let reject
+    const raw = b.stick(n, new Promise((_, no) => { reject = no }))
+    const attached = b.attach(raw)
+    b.leave(raw)
+    b.prune() // must not touch a place that is still opening
+    raw.inEp.pollActive = false
+    reject(new Error('Polling is not active.'))
+    await attached
+    expect(raw.handle).toBe(1)
+    raw.inEp.pollPending = 0
+    b.prune()
+    expect(raw.handle).toBe(0)
+  }
+  expect(b.list).toHaveLength(1)
+  expect(warn.mock.calls.flat().join()).toContain('did not start')
+  // A full list is reported.
+  while (b.list.length < 32) b.list.push({ device: {}, inUse: true })
+  b.list[0] = { device: {}, inUse: true }
+  await b.attach(b.stick(50))
+  expect(warn.mock.lastCall[0]).toContain('list is full')
+  warn.mockRestore()
+})
+
+it('never opens one stick twice', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const b = bench(), raw = b.stick(7)
+  b.list.push({ device: raw, inUse: false })
+  const start = openStick(b.Device, b.list, 0)
+  await b.attach(raw)
+  expect(await start).toBeInstanceOf(b.Device)
+  expect(b.opens).toHaveLength(1)
+  warn.mockRestore()
+})
+
+it('gives up on a stick that never answers, and on one that opens but does not scan', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const b = bench(), mute = b.stick(8, new Promise(() => {})), deaf = b.stick(9)
+  b.list.push({ device: mute, inUse: false })
+  expect(await openStick(b.Device, b.list, 0, 5)).toBe(null)
+  await b.attach(deaf, async () => false)
+  expect(b.devices.size).toBe(0)
+  for (const raw of [mute, deaf]) {
+    raw.inEp.pollPending = 0
+    b.prune()
+    expect(raw.handle).toBe(0)
+  }
+  deaf.answer = Promise.resolve(true)
+  await b.attach(deaf, async () => true) // free to be tried again
+  expect(b.devices.size).toBe(1)
+  warn.mockRestore()
+})
+
+it('takes each request once, and none from before the process or before it is ready', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'attach-')), file = join(dir, 'attach.json')
+  const write = time => writeFile(file, JSON.stringify({ time, sticks: [{ node: 'a' }, { node: 'b' }] }))
+  expect(await takeRequest(file, 0)).toEqual([])
+  await write(1000)
+  expect(await takeRequest(file, 900, 2000)).toHaveLength(2)
+  expect(await takeRequest(file, 900, 2000)).toEqual([])
+  await write(1000)
+  expect(await takeRequest(file, 1001, 2000)).toEqual([])
+  await write(1000)
+  expect(await takeRequest(file, 0, 60_000)).toEqual([])
+
+  let ready = false
+  const asked = []
+  await write(Date.now())
+  const stop = publishRadios(join(dir, 'ant.json'), new Map(), async s => { asked.push(s.node) }, null, { ready: () => ready, every: 10 })
+  await vi.waitFor(async () => expect(JSON.parse(await readFile(join(dir, 'ant.json'), 'utf8')).receivers).toEqual([]))
+  expect(asked).toEqual([])
+  ready = true
+  await vi.waitFor(() => expect(asked).toEqual(['a', 'b']))
+  stop()
+})
+
+it('finds the TV adapter again when its port or number changed', () => {
+  const io = (paths, ids) => ({ exists: p => paths.includes(p), list: () => ids })
+  expect(serialDevice('/dev/ttyUSB0', io(['/dev/ttyUSB0'], ['x', 'y']))).toBe('/dev/ttyUSB0')
+  expect(serialDevice('/dev/serial/by-path/old', io([], ['usb-adapter']))).toBe('/dev/serial/by-id/usb-adapter')
+  expect(serialDevice('/dev/ttyUSB0', io([], ['x', 'y']))).toBe('/dev/ttyUSB0')
+  expect(serialDevice('/dev/ttyUSB0', { exists: () => false, list: () => { throw new Error('ENOENT') } })).toBe('/dev/ttyUSB0')
 })

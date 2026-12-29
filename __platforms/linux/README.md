@@ -68,7 +68,7 @@ These live in `/etc/dayside`. `check` names any that are missing.
 | `second-screen.env` | `KIOSK_SECOND_URL` and `KIOSK_SECOND_OUTPUT`, the page and output of the second screen. `TV_OUTPUT` and `TV_DISPLAY`, the television's output and its id in the station's device list. Optionally `KIOSK_SECOND_READY`. `KIOSK_OUTPUT` is then the television's output |
 | `tv-link.env` | `TV_OUTPUT`, `HOME_URL` (Home Assistant), `TV_WANTED` (the entity that is `on` when the television should be), `TV_POWER_SENSOR` (watts). Optionally `TV_ON_WATTS` (above standby, 100), `TV_ON_SCRIPT`, `TV_INPUT` (passed to it as `input`), `TV_OFF_SCRIPT`, `TV_PLUG`, `TV_NAME`. A repair whose names are missing is skipped |
 | `home-assistant.key` | One line, `Authorization: Bearer <token>`, readable only by root |
-| `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, optionally `DAYSIDE_ADDRESS` (the station's home address, for a first start with no DNS), `SERIAL_DEVICE`, `DISPLAY_DEVICE` (the Station id of the screen on that serial port), `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
+| `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, optionally `DAYSIDE_ADDRESS` (the station's home address, for a first start with no DNS), `SERIAL_DEVICE` (use the adapter's `/dev/serial/by-id/` name, which stays the same in any USB port. If the path is gone and one adapter is plugged in, that one is used), `DISPLAY_DEVICE` (the Station id of the screen on that serial port), `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
 | `sensor-bridge/` | Optional local `ble-devices.json` |
 | `playback-hub.env` | See [the playback hub](../../__capabilities/playback/services/playback-hub/README.md#deployment) |
 | `keypad.yml` | Which pads have bindings, what each key does, and whether the keyboard guard is on. See [the keypad runbook](../../__docs/runbooks/fitness-keypad-remap.md) |
@@ -152,7 +152,9 @@ and the label stays with that stick: a spare shows as “ANT+ receiver”. For a
 declare `actions: [attach]` and `cooldownSeconds` of 300 or longer. Adding
 `rescan` also allows a request through the paired station, subject to a separate
 backend role grant. Leave public stations with Check again only. It
-also retries a receiver that is plugged in but not open. The packaged
+also tries every receiver that is plugged in but not open once, and says so if
+one stays closed. A stick that drops out three times in two minutes on one port
+is left alone until that has passed or somebody presses Check again. The packaged
 watcher never restarts a peer or switches hub power. Exact recording is isolated.
 
 Check the primary display's Hardware drawer and the status of

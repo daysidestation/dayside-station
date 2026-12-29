@@ -1,4 +1,5 @@
 import hashlib
+from io import StringIO
 import json
 from pathlib import Path
 import sys
@@ -50,7 +51,7 @@ class Hardware(unittest.TestCase):
             (Path(root) / '3-9/maxchild').write_text('4')
             (Path(root) / '3-9/speed').write_text('480')
             (port / 'peer').symlink_to(Path(root) / '2-9-port2')
-            observed = hw.usb_devices({'3-9.2': 'usb_descriptor_timeout'})
+            observed = hw.usb_devices({'3-9.2': ('usb_descriptor_timeout', NOW)})
             self.assertEqual(observed['3-9.1']['node'], A)
             self.assertEqual(observed['3-9']['parent'], 'usb3')
             self.assertEqual((observed['3-9']['portCount'], observed['3-9']['speed']), (4, 480))
@@ -59,7 +60,8 @@ class Hardware(unittest.TestCase):
             self.assertEqual(result['roles'][0]['usable'], 1)
             self.assertNotIn('private', json.dumps(result))
             self.assertIn('peer 2-9-port2', json.dumps(result))
-            self.assertEqual(result['slots'][1]['reason'], 'usb_descriptor_timeout')
+            port = next(t for t in result['topology'] if t['id'] == 'port-3-9.2')
+            self.assertEqual((port['state'], port['condition']), ('usb_descriptor_timeout', 'unidentified'))
 
     def test_first_boot_inventory_never_sets_denominator(self):
         first = self.read()
@@ -74,7 +76,8 @@ class Hardware(unittest.TestCase):
 
     def test_descriptor_and_deleted_handles_independent_of_open_socket(self):
         errors = hw.port_errors('usb 3-9.2: device descriptor read/64, error -110')
-        self.devices['3-9']['ports']['3-9.2'] = dict(state='unidentified', peer='', error=errors['3-9.2'])
+        self.devices['3-9']['ports']['3-9.2'] = dict(state='unidentified', peer='', error=errors['3-9.2'][0])
+        self.slots[1].pop('usbId') # known by its port alone, so the port can speak for it
         self.observation['bridge'] = ({A + ' (deleted)', B + ' (deleted)'}, None)
         first = self.read()
         self.assertEqual([s['reason'] for s in first['slots']], ['deleted_handle', 'usb_descriptor_timeout'])
@@ -162,6 +165,7 @@ class Hardware(unittest.TestCase):
         spare = self.read(good, NOW + 1)
         self.assertEqual(spare['roles'][0]['state'], 'ready')
         self.assertEqual(sorted(r['label'] for r in spare['slots']), ['ANT+ receiver', 'CooSpo receiver'])
+        self.assertEqual([r['label'] for r in spare['slots'] if r['location'] == 'TV stand · port 2'], ['CooSpo receiver'])
         self.devices.pop('3-9.1'), self.devices.pop('3-9.2')
         gone = self.read(spare, NOW + 2)['slots'][1]
         self.assertEqual((gone['label'], gone['location'], gone['lastGoodAt']), ('Garmin receiver', 'TV stand · port 1', hw.iso(NOW)))
@@ -230,6 +234,8 @@ class Hardware(unittest.TestCase):
             return [r['condition'] for r in self.read()['slots']]
         self.assertEqual(condition(), ['ok', 'missing'])
         self.devices['3-9']['ports'] = {'3-9.2': dict(state='empty', peer='', error='usb_identification_failed')}
+        self.assertEqual(condition(), ['ok', 'missing']) # nothing says it is this stick
+        self.slots[1].pop('usbId')
         self.assertEqual(condition(), ['ok', 'unidentified'])
         self.feed['receivers'][0]['scanning'] = False
         self.assertEqual(condition()[0], 'fault')
@@ -254,9 +260,21 @@ class Hardware(unittest.TestCase):
         self.assertEqual(hw.idle_sticks(self.observation), set())
         self.observation['bridge'] = (None, 'service_inactive')
         self.assertEqual(hw.idle_sticks(self.observation), set())
-        with patch.object(hw, 'command') as run:
+        with patch.object(hw.subprocess, 'run') as run:
             hw.wake_watcher()
         self.assertEqual(run.call_args[0][0][1:], ['start', '--no-block', 'dayside-ant-watch.service'])
+        self.assertTrue(run.call_args[1]['check'])
+        with patch.object(hw.subprocess, 'run', side_effect=hw.subprocess.CalledProcessError(1, 'x', stderr='denied')), \
+                patch.object(hw.sys, 'stderr', new_callable=StringIO) as log:
+            hw.wake_watcher()
+        self.assertIn('denied', log.getvalue())
+
+    def test_an_idle_stick_is_untried_until_the_watcher_records_it(self):
+        self.devices['3-9.2'] = device('3-9.2', B)
+        self.observation['bridge'] = (set(), None)
+        self.assertEqual(hw.untried(self.observation), {A, B})
+        self.observation['attach_at'] = {A: NOW}
+        self.assertEqual(hw.untried(self.observation), {B})
 
     def test_receivers_work_in_any_port(self):
         for ports in (dict(a=1, b=2), dict(a=2, b=1), dict(a=3, b=4), dict(a=4, b=1)):
@@ -279,14 +297,60 @@ class Hardware(unittest.TestCase):
         self.slots[0].pop('hub'), self.slots[0].pop('port')
         self.assertEqual(self.read()['roles'][0]['state'], 'ready')
 
-    def test_missing_receiver_names_the_port_that_failed(self):
-        self.swap(b=1)
-        self.build['roles'].append(role('video-input', dict(id='cam', hub='hub', port=4)))
-        self.devices['3-9']['ports'] = {
-            '3-9.4': dict(state='empty', peer='', error='usb_identification_failed'),
-            '3-9.2': dict(state='empty', peer='', error='usb_identification_failed')}
-        row = self.read()['slots'][0]
-        self.assertEqual((row['location'], row['reason']), ('TV stand · port 2', 'usb_identification_failed'))
+    def test_a_failed_port_is_not_blamed_on_a_named_stick(self):
+        self.swap(a=2, b=1)
+        good = self.read()
+        self.assertEqual((good['slots'][1]['portId'], good['slots'][1]['lastPortId']), ('3-9.1', '3-9.1'))
+        def look(now, **ports):
+            self.devices['3-9']['ports'] = {'3-9.' + k[1:]: dict(state='empty', peer='', error='usb_identification_failed', errorAt=at)
+                                            for k, at in ports.items()}
+            result = self.read(good, now)
+            return result['slots'][1], [t['id'] for t in result['topology'] if t.get('condition')]
+        self.devices.pop('3-9.1')
+        row, failed = look(NOW + 9, p1=NOW + 5)
+        self.assertEqual((row['reason'], row['condition'], row['location'], row['lastPortId']),
+                         ('disconnected', 'missing', 'TV stand · port 1', '3-9.1'))
+        self.assertNotIn('portId', row)
+        self.assertEqual(failed, ['port-3-9.1'])
+        # An error from while everything worked is only history.
+        self.assertEqual(look(NOW + 9, p4=NOW - 3600)[1], [])
+        # So is one from a port that names no missing device.
+        self.devices['3-9.3'] = dict(device('3-9.3', B), usbId='0fcf:1009')
+        self.assertEqual(look(NOW + 9, p4=NOW + 5)[1], [])
+
+    def test_old_errors_go_with_the_hub_they_were_on(self):
+        lines = '10.5 box kernel: usb 3-9-port4: unable to enumerate USB device\n11 box kernel: usb 3-9: USB disconnect, device number 5\n'
+        self.assertEqual(hw.port_errors(lines), {})
+        self.assertEqual(hw.port_errors(lines + lines.split('\n')[0]), {'3-9.4': ('usb_identification_failed', 10.5)})
+
+    def names(self, result):
+        return [(r['label'], r['location']) for r in result['slots']]
+
+    def test_a_spare_never_takes_the_name_of_the_stick_in_use(self):
+        self.slots[:] = [dict(id='coo', label='CooSpo receiver', usbId='0fcf:1008'), dict(id='gar', label='Garmin receiver', usbId='0fcf:1009')]
+        self.build['roles'] = [role(hw.ANT, *self.slots)]
+        self.swap(a=2, b=1)
+        good = self.read()
+        self.devices['3-9.1']['usbId'] = '0fcf:1008'
+        self.assertEqual(self.names(self.read(good, NOW + 1)), [('CooSpo receiver', 'TV stand · port 2'), ('ANT+ receiver', 'TV stand · port 1')])
+        # With no history and two alike there is no telling which is which.
+        self.assertEqual([n for n, _ in self.names(self.read())], ['ANT+ receiver', 'ANT+ receiver'])
+
+    def test_twins_and_an_unknown_stick(self):
+        self.slots[:] = [dict(id=i, label=name, usbId='0fcf:1008', hub='hub', port=port) for i, name, port in (('b', 'Blue', 2), ('y', 'Yellow', 3))]
+        self.build['roles'] = [role(hw.ANT, *self.slots)]
+        self.devices.pop('3-9.1')
+        self.devices.update({'3-9.3': device('3-9.3', B), '3-9.4': device('3-9.4', A)})
+        self.assertEqual(self.names(self.read()), [('ANT+ receiver', 'TV stand · port 4'), ('Yellow', 'TV stand · port 3')])
+        # Serials of their own let the names follow the sticks, even when swapped.
+        self.devices.pop('3-9.4')
+        self.devices['3-9.3']['serial'] = 'one'
+        self.devices['3-9.2'] = dict(device('3-9.2', A), serial='two')
+        good = self.read()
+        self.devices['3-9.2']['serial'], self.devices['3-9.3']['serial'] = 'one', 'two'
+        self.assertEqual(self.names(self.read(good, NOW + 1)), [('Blue', 'TV stand · port 3'), ('Yellow', 'TV stand · port 2')])
+        self.devices['3-9.2']['serial'] = 'three'
+        self.assertEqual(self.names(self.read(good, NOW + 1)), [('Blue', 'TV stand · port 3'), ('ANT+ receiver', 'TV stand · port 2')])
 
     def test_missing_receiver_keeps_where_it_last_worked(self):
         self.swap(a=3, b=1)
@@ -301,10 +365,11 @@ class Hardware(unittest.TestCase):
                           'usb 3-9.2: device descriptor read/64, error -110\n') as run:
             self.assertEqual(hw.port_errors(hw.kernel_lines()), {})
             self.assertIn('--reverse', run.call_args[0][0])
+            self.assertIn('short-unix', run.call_args[0][0])
 
     def test_port_that_cannot_be_enabled_is_an_error(self):
         lines = 'usb 3-9.2-port3: Cannot enable. Maybe the USB cable is bad?\nusb usb3-port4: unable to enumerate USB device'
-        self.assertEqual(hw.port_errors(lines), {'3-9.2.3': 'usb_identification_failed', '3-4': 'usb_identification_failed'})
+        self.assertEqual(hw.port_errors(lines), {'3-9.2.3': ('usb_identification_failed', None), '3-4': ('usb_identification_failed', None)})
         self.assertEqual(hw.port_errors(lines + '\nusb 3-9.2.3: New USB device found\nusb 3-4: USB disconnect'), {})
 
     def test_check_is_passed_to_the_watcher(self):
@@ -318,7 +383,7 @@ class Hardware(unittest.TestCase):
         self.swap(a=2, b=1)
         self.observation['bridge'] = ({A}, None)
         self.build['roles'][0]['recovery'] = dict(actions=['rescan', 'attach'], cooldownSeconds=300)
-        self.observation.update(attach_at={B: NOW - 10}, result=dict(node=B, at=hw.iso(NOW), state='requested', reason='attach'))
+        self.observation.update(attach_at={B: NOW - 10}, result=dict(nodes=[B], at=hw.iso(NOW), state='requested', reason='attach'))
         result = self.read()
         self.assertEqual(result['slots'][1]['nextRetryAt'], hw.iso(NOW + 290))
         self.assertEqual(result['events'], [dict(slot='b', at=hw.iso(NOW), outcome='requested', reason='attach')])

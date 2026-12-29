@@ -16,7 +16,9 @@ SERVICE = 'dayside-sensor-bridge.service'
 PORT = re.compile(r'[0-9]+-[0-9]+(?:\.[0-9]+)*')
 ANT = {'0fcf:1008', '0fcf:1009'}
 COOLDOWN = 300
-CHECK_COOLDOWN = 30
+CHECK_COOLDOWN = 10
+FLAP_WINDOW = 120
+FLAP_LIMIT = 3
 
 
 def decide(state, pid, nodes, handles, now):
@@ -269,11 +271,25 @@ def fresh(name, now):
     return note if 0 <= now - at < 25 else None
 
 
+def undelivered(idle):
+    """Sticks already handed over that the bridge has not read yet. It removes
+    the file when it does, so whatever is still here must not be lost."""
+    try:
+        note = json.loads((HEALTH / 'attach.json').read_text())
+        return [s for s in note['sticks'] if s['node'] in idle]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
 def coordinate(state, sample, hardware):
     from datetime import datetime, timezone
     now = time.time()
-    checked = fresh('check.json', now)
-    request = fresh('request.json', now)
+    note = fresh('check.json', now)
+    if note:
+        state['check'] = note['at']
+    # Recover asks for a stick that is idle and past its cooldown, which the
+    # rules below attach by themselves. The note only wakes this check early.
+    fresh('request.json', now)
     if not sample:
         return False
     pid, inventory, receivers, live, _ = sample
@@ -282,9 +298,12 @@ def coordinate(state, sample, hardware):
     attempts = {node: at for node, at in state.get('attach_at', {}).items() if node in receivers.values()}
     state['attach_at'] = attempts
     state.pop('attach_since', None)
-    # A bridge that has just started is still opening its own receivers.
     if state.get('bridge', [None])[0] != pid:
+        # Another process knows nothing of what the last one was asked.
         state['bridge'] = [pid, now]
+        attempts.clear()
+        (HEALTH / 'attach.json').unlink(missing_ok=True)
+    # A bridge that has just started is still opening its own receivers.
     settled = now - state['bridge'][1] >= 10
     # A failed enumeration is not a candidate for a bridge restart. Report
     # the hub's actual power capability separately from the USB error.
@@ -307,23 +326,48 @@ def coordinate(state, sample, hardware):
     missing = set(receivers.values()) - live
     policy = next((r['recovery'] for r in hardware.get('roles', []) if r.get('kind') == 'ant-receiver'
                    and 'attach' in r.get('recovery', {}).get('actions', [])), None)
-    if not policy or not (settled or request):
+    if not policy or not settled:
         return False
-    cooldown = CHECK_COOLDOWN if checked else policy['cooldownSeconds']
+    plugged = {key: recent for key, times in state.get('plugged', {}).items()
+               if (recent := [at for at in times if now - at < FLAP_WINDOW])}
+    state['plugged'] = plugged
+    checked = state.get('check', 0)
+    waiting = undelivered(missing)
+    carried = {s['node'] for s in waiting}
+    chosen = []
     for port, node in sorted(receivers.items()):
-        if node not in missing or (request and request['node'] != node):
+        if node not in missing or node in carried:
             continue
-        if now - attempts.get(node, 0) < cooldown:
-            continue
-        if observe({}) != sample:
-            return False
+        last = attempts.get(node)
+        # A loose stick gets a new address each time it drops out. Give up on
+        # that port for a while, unless somebody asks.
+        socket = port + ' ' + inventory[port][0]
+        times = plugged.get(socket, [])
+        if last is None:
+            ready = len(times) < FLAP_LIMIT or checked > times[-1]
+        else:
+            ready = (now - last >= policy['cooldownSeconds']
+                     or checked > last and now - last >= CHECK_COOLDOWN)
+        if ready:
+            chosen.append((node, inventory[port][0], socket if last is None else None))
+    if chosen and observe({}) != sample:
+        return False
+    for node, _, socket in chosen:
         attempts[node] = now
-        save(state)
-        publish('attach.json', dict(time=int(now * 1000), node=node, usbId=inventory[port][0]))
-        publish('result.json', dict(at=datetime.now(timezone.utc).isoformat(), node=node,
+        if socket:
+            plugged.setdefault(socket, []).append(now)
+    # Done once every idle stick has had a try since somebody pressed the button.
+    if checked and (now - checked >= 60 or all(attempts.get(node, 0) >= checked for node in missing)):
+        state.pop('check')
+    if not chosen and not waiting:
+        return False
+    save(state)
+    publish('attach.json', dict(time=int(now * 1000),
+                                sticks=waiting + [dict(node=node, usbId=usb) for node, usb, _ in chosen]))
+    if chosen:
+        publish('result.json', dict(at=datetime.now(timezone.utc).isoformat(), nodes=[c[0] for c in chosen],
                                     state='requested', reason='attach'))
-        return True
-    return False
+    return bool(chosen)
 
 
 def tick(state):
