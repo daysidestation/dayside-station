@@ -13,7 +13,7 @@ const json = (route, items, total = items.length) => route.fulfill({
 });
 
 async function openBrowse(page) {
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByTestId('app-nav-browse').click();
   await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 15000 });
 }

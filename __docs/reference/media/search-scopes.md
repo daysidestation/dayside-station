@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Search in the Media App is catalog-wide by default, but a user can narrow it
+Search in the Library app is catalog-wide by default, but a user can narrow it
 to a **scope** — a named slice of the catalog ("Movies", "Music", "Books") —
 directly from the search affordance. Scopes are household configuration, not
 code: adding or reshaping them is a config edit.

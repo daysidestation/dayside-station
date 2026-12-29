@@ -15,7 +15,7 @@ audio:
 ```
 
 Only `true` turns it on (`levelingFromScreenConfig`); a screen without it, and
-every app (piano, fitness, the Media app), is off and its media element is never
+every app (piano, fitness, the Library app), is off and its media element is never
 touched. The office and living-room screens have it on.
 
 `ScreenRenderer` passes it to the Player as `PlaybackSurfaceProvider leveling`;

@@ -7,13 +7,13 @@ import {ScreenOverlayProvider,useScreenOverlay} from '../../../../../__capabilit
 import {getActionBus} from '../../../../../__capabilities/screen-host/browser/input.mjs';
 import {ScreenActionHandler} from './ScreenActionHandler.jsx';
 import MenuWidget from '../widgets/MenuWidget.jsx';
-import MenuStack from '../../../../../__app_modules/media/media/browser/menu.mjs';
+import MenuStack from '../../../../../__app_modules/media/media-library/browser/menu.mjs';
 import * as api from '../../../lib/api.mjs';
 vi.mock('../../../lib/api.mjs',async original=>({...await original(),DaysideAPI:vi.fn()}));
 vi.mock('../../../../../__app_modules/household/agenda/browser/screen.mjs',()=>({default:({contentId})=><div>Agenda host: {contentId}</div>,createAgendaMenuController:vi.fn()}));
-vi.mock('../../../../../__app_modules/media/media/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
-vi.mock('../../../../../__app_modules/media/media/browser/surround-host.mjs',()=>({default:({children})=>children}));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs',()=>({default:()=>null,PlayerOverlayLoading:()=>null}));
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
+vi.mock('../../../../../__app_modules/media/media-library/browser/surround-host.mjs',()=>({default:({children})=>children}));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs',()=>({default:()=>null,PlayerOverlayLoading:()=>null}));
 function Driver(){const {showOverlay}=useScreenOverlay();const {push,depth}=useMenuNavigationContext();return <><button onClick={()=>showOverlay(MenuStack,{rootMenu:{title:'Overlay',items:[]}},{priority:'high',ownsNavStack:true})}>Open overlay</button><button onClick={()=>push({type:'menu',props:{list:{title:'Nested',items:[{label:'Nested item'}]}}})}>Push nested</button><output data-testid="depth">{depth}</output></>;}
 it('retries an ownership error without remounting the real widget or resetting the owning overlay stack',async()=>{
  api.DaysideAPI.mockImplementation(async url=>url.includes('_ownership/menu/') ? Promise.reject(new Error('offline')) : {title:'Widget',items:[{label:'Widget item'}]});

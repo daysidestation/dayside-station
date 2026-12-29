@@ -7,7 +7,7 @@ import { resolveReturn } from '../../../shared/contracts/device-activity/merge.m
 import CameraOverlay from '../../../__app_modules/household/camera/browser/CameraOverlay.jsx';
 import { useCallActivity } from '../../../__app_modules/household/homeline/browser/call/useCallController.js';
 import { callReducer, initialCallState } from '../../../__app_modules/household/homeline/browser/call/callMachine.js';
-import { TVMenu, KeypadMenu } from '../../../__app_modules/media/media/browser/menu/Menu.jsx';
+import { TVMenu, KeypadMenu } from '../../../__app_modules/media/media-library/browser/menu/Menu.jsx';
 import { DeviceStartStatusService } from '../../../__backend/src/3_applications/devices/services/DeviceStartStatusService.mjs';
 import { ActivityPublisher } from '../../../__backend/src/3_applications/devices/services/ActivityPublisher.mjs';
 import { GarageSpeakerHealthService } from '../../../__app_modules/wellness/fitness/server/application/services/GarageSpeakerHealthService.mjs';
@@ -108,7 +108,7 @@ it('projects startup without displacing the current activity',async()=>{
 
 vi.mock('../../../__app_modules/learning/piano/browser/ask/AskSession.jsx',()=>({default:()=>null}));
 
-vi.mock('../../../__app_modules/media/media/browser/playback.mjs',async orig=>({...await orig(),Player:()=>null}));
+vi.mock('../../../__app_modules/media/media-library/browser/playback.mjs',async orig=>({...await orig(),Player:()=>null}));
 vi.mock('../../../frontend/src/modules/Input/Webcam.jsx',()=>({default:()=>null}));
 vi.mock('../../../__app_modules/household/camera/browser/useDetections.js',()=>({default:()=>null}));
 vi.mock('../../../frontend/src/lib/api.mjs',async orig=>({...await orig(),DaysideAPI:vi.fn(async()=>({id:'films',items:[]}))}));

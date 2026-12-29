@@ -21,7 +21,7 @@
  * Reference: __docs/reference/core/share.md (Shares play the video's own id)
  */
 import { loadYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
-import { IShareFileIndex } from '../../../../__app_modules/media/media/server/application/share/ports/IShareFileIndex.mjs';
+import { IShareFileIndex } from '../../../../__app_modules/media/media-library/server/application/share/ports/IShareFileIndex.mjs';
 
 const NAME = /^s[0-9a-f]{12}$/;
 const KEY_PART = /^[A-Za-z0-9_-]{1,64}$/;

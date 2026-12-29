@@ -1,4 +1,4 @@
-// __app_modules/media/media/browser/surround/modules/ClipBand.measure.test.jsx
+// __app_modules/media/media-library/browser/surround/modules/ClipBand.measure.test.jsx
 //
 // THE CLIP BAND, MEASURED in headless Chromium against the shipped stylesheet
 // and the shipped fit (`clipBandFit.js`, injected into the page and run there).

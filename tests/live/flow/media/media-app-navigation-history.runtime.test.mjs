@@ -57,7 +57,7 @@ for (const [surface, viewport] of surfaces) {
   test(`[RELY.9a/10a] ${surface}: primary ownership, truthful Back, and reselect history`, async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
     await page.setViewportSize(viewport);
-    await page.goto('/media');
+    await page.goto('/library');
 
     await openDetail(page, surface);
     await expect(primary(page, surface, 'browse')).toHaveAttribute('aria-current', 'page');
@@ -98,7 +98,7 @@ for (const [surface, viewport] of surfaces) {
 test('[RELY.10a] phone: SearchMode consumes one browser Back and sheet Escape keeps it open', async ({ page }) => {
   await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/media');
+  await page.goto('/library');
   await primary(page, 'phone', 'browse').click();
   await expect(page.getByTestId('browse-view')).toBeVisible();
   await page.getByTestId('media-search-launcher').click();
@@ -124,7 +124,7 @@ for (const [surface, viewport] of surfaces.filter(([surface]) => surface !== 'ph
   test(`[RELY.10a] ${surface}: search popup consumes one Escape before route Back`, async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
     await page.setViewportSize(viewport);
-    await page.goto('/media');
+    await page.goto('/library');
     await primary(page, surface, 'browse').click();
     await expect(page.getByTestId('browse-view')).toBeVisible();
 
@@ -146,13 +146,13 @@ for (const [surface, viewport] of surfaces) {
   test(`[RELY.10a] ${surface}: depth-one and unknown URLs normalize to Home`, async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
     await page.setViewportSize(viewport);
-    await page.goto('/media?view=detail&contentId=plex:55854');
+    await page.goto('/library?view=detail&contentId=plex:55854');
     await expect(page.getByTestId('detail-back')).toBeVisible({ timeout: 30000 });
     await page.getByTestId('detail-back').click();
     await expect(page.getByTestId('home-view')).toBeVisible();
     await expect(page).toHaveURL(/\/media$/);
 
-    await page.goto('/media?view=nope');
+    await page.goto('/library?view=nope');
     await expect(page.getByTestId('home-view')).toBeVisible();
     await expect(page).toHaveURL(/\/media$/);
   });

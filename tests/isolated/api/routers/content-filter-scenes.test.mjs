@@ -5,10 +5,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os';
 import path from 'path';
 import yaml from 'js-yaml';
-import { createContentFilterRouter } from "../../../../__app_modules/media/media/server/api/contentFilter.mjs";
-import { GetContentFilter } from "../../../../__app_modules/media/media/server/application/content-filter/usecases/GetContentFilter.mjs";
-import { ContentFilterScenes } from "../../../../__app_modules/media/media/server/application/content-filter/usecases/ContentFilterScenes.mjs";
-import { FilesystemContentFilterRepository } from "../../../../__app_modules/media/media/server/adapters/persistence/FilesystemContentFilterRepository.mjs";
+import { createContentFilterRouter } from "../../../../__app_modules/media/media-library/server/api/contentFilter.mjs";
+import { GetContentFilter } from "../../../../__app_modules/media/media-library/server/application/content-filter/usecases/GetContentFilter.mjs";
+import { ContentFilterScenes } from "../../../../__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterScenes.mjs";
+import { FilesystemContentFilterRepository } from "../../../../__app_modules/media/media-library/server/adapters/persistence/FilesystemContentFilterRepository.mjs";
 
 /** Scene review routes over the real filesystem repository: list, draft cards, rule. */
 describe('content-filter scenes routes', () => {

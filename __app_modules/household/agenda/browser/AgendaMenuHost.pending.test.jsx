@@ -5,10 +5,10 @@ import {MenuNavigationProvider} from '../../../../__capabilities/screen-host/bro
 import {ScreenOverlayProvider} from '../../../../__capabilities/screen-host/browser/overlays/ScreenOverlayProvider.jsx';
 import {AgendaMenuHost} from './AgendaMenuHost.jsx';
 vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({...(await original()),DaysideAPI:vi.fn().mockResolvedValue({})}));
-vi.mock('../../../media/media/browser/menu/LaunchCard.jsx',()=>({default:()=> <div>External activity</div>}));
-vi.mock('../../../media/media/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
-vi.mock('../../../media/media/browser/surround-host.mjs',()=>({default:({children})=>children}));
-vi.mock('../../../media/media/browser/playback.mjs',()=>({default:({clear})=><button onClick={clear}>Close player</button>,PlayerOverlayLoading:()=>null}));
+vi.mock('../../../media/media-library/browser/menu/LaunchCard.jsx',()=>({default:()=> <div>External activity</div>}));
+vi.mock('../../../media/media-library/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
+vi.mock('../../../media/media-library/browser/surround-host.mjs',()=>({default:({children})=>children}));
+vi.mock('../../../media/media-library/browser/playback.mjs',()=>({default:({clear})=><button onClick={clear}>Close player</button>,PlayerOverlayLoading:()=>null}));
 
 // A screen opened on a series whose current list is still being written gets
 // a fallback (`pendingList`) and asks again until the list arrives. These run

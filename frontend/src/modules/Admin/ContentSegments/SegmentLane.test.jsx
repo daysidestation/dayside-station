@@ -3,7 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { render, fireEvent } from '@testing-library/react';
 import fixture from '../../../../../shared/contracts/content-segments/__fixtures__/1995.model.json';
 import { SegmentLane } from './SegmentLane.jsx';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 
 // The test DOM has no PointerEvent: without one, fireEvent drops clientX (as ReviewTimeline.test.jsx).
 if (!window.PointerEvent) window.PointerEvent = class PointerEvent extends MouseEvent { constructor(type, init = {}) { super(type, init); this.pointerId = init.pointerId ?? 1; } };

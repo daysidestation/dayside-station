@@ -28,7 +28,7 @@ test('[STEER.1b/AC2] an offline retained session cannot seek or change its queue
       await route.abort('blockedbyclient');
     } else await route.continue();
   });
-  await page.goto('/media');
+  await page.goto('/library');
   const nav = page.getByRole('navigation', { name: 'Primary' });
   await expect(nav).toBeVisible({ timeout: 30000 });
   await expect.poll(() => sockets.length).toBeGreaterThan(0);

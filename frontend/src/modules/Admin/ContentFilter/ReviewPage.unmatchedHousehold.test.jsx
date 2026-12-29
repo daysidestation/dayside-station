@@ -12,7 +12,7 @@ const payload = {
   match: 'unmatched', unmatched: { reason: 'duplicate', text: 'another entry has this film' },
 };
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: () => ({ data: payload, loading: false, error: null, reload: () => {} }) }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
 
 describe('Content filter review page, household key not matched to Plex', () => {

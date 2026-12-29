@@ -257,7 +257,7 @@ A Komga card is one article of a magazine issue. Its id is `komga:<bookId>:<pdfP
 
 **Read.** With a `reading` target the detail view offers **Read** first. It opens the shared Player over the feed with that content id, page and range, so the whole issue can be paged with the article marked (see [Paged documents](../content/content-playback.md#paged-documents)). **Open in browser** stays as the second choice.
 
-**Read on….** Beside **Read**, it sends the same content id, page and range to a screen, through the Media app's picker. The picker lists screens that say they show documents and screens that say nothing about it; it leaves out speakers, phones and browser tabs. A Mac running the reader is in the list. Once sent, the feed's remote strip shows that screen's page, zoom, fit and close controls while the document is open there.
+**Read on….** Beside **Read**, it sends the same content id, page and range to a screen, through the Library app's picker. The picker lists screens that say they show documents and screens that say nothing about it; it leaves out speakers, phones and browser tabs. A Mac running the reader is in the list. Once sent, the feed's remote strip shows that screen's page, zoom, fit and close controls while the document is open there.
 
 ---
 
@@ -444,7 +444,7 @@ Offline editions are a separate device concern. `feedOfflineStore.js` stores up 
 | `frontend/src/modules/Feed/Scroll/Scroll.jsx` | Finite-session scroll feed — bounded rendering, caught-up state, route-driven detail, swipe navigation |
 | `frontend/src/modules/Feed/Scroll/Scroll.scss` | Scroll styles — masonry layout on desktop (>900px), mini player bar |
 | `frontend/src/modules/Feed/Scroll/hooks/useMasonryLayout.js` | JS-driven absolute-positioned masonry layout — greedy shortest-column placement, ResizeObserver measurement |
-| `__app_modules/media/media/browser/embedded.mjs` | Public playback, device selection and remote controls for embedded surfaces |
+| `__app_modules/media/media-library/browser/embedded.mjs` | Public playback, device selection and remote controls for embedded surfaces |
 | `__app_modules/media/feed/browser/players/FeedPlayerContext.jsx` | Feed metadata, previous item, settings and selected screen |
 | `__app_modules/media/feed/browser/players/useFeedPlayback.js` | Session clock and transport bindings |
 | `frontend/src/modules/Feed/Scroll/cards/FeedCard.jsx` | Feed card — hero image, source bar, body module, direct-play button for media items |

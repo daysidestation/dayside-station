@@ -7,15 +7,15 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { listenWith } from '../../_lib/memory-http/playback-hub-memory-transport.mjs';
 import { HubSpeakerLoad } from '../../../__backend/src/3_applications/devices/services/HubSpeakerLoad.mjs';
-import { SendHubCommand } from '../../../__app_modules/media/media/server/application/playback-hub/usecases/SendHubCommand.mjs';
-import { HttpPlaybackHubAdapter } from '../../../__app_modules/media/media/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs';
-import { FakeHubConfigRepository } from '../../../__app_modules/media/media/server/application/playback-hub/test/FakeHubConfigRepository.mjs';
-import { HubConfig } from '../../../__app_modules/media/media/server/domain/playback-hub/entities/HubConfig.mjs';
-import { HubDevice } from '../../../__app_modules/media/media/server/domain/playback-hub/entities/HubDevice.mjs';
-import { SlotPosition } from '../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotPosition.mjs';
-import { SlotColor } from '../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotColor.mjs';
-import { SlotClass } from '../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotClass.mjs';
-import { VolumeBounds } from '../../../__app_modules/media/media/server/domain/playback-hub/value-objects/VolumeBounds.mjs';
+import { SendHubCommand } from '../../../__app_modules/media/media-library/server/application/playback-hub/usecases/SendHubCommand.mjs';
+import { HttpPlaybackHubAdapter } from '../../../__app_modules/media/media-library/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs';
+import { FakeHubConfigRepository } from '../../../__app_modules/media/media-library/server/application/playback-hub/test/FakeHubConfigRepository.mjs';
+import { HubConfig } from '../../../__app_modules/media/media-library/server/domain/playback-hub/entities/HubConfig.mjs';
+import { HubDevice } from '../../../__app_modules/media/media-library/server/domain/playback-hub/entities/HubDevice.mjs';
+import { SlotPosition } from '../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/SlotPosition.mjs';
+import { SlotColor } from '../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/SlotColor.mjs';
+import { SlotClass } from '../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/SlotClass.mjs';
+import { VolumeBounds } from '../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/VolumeBounds.mjs';
 
 const DEVICE = { type: 'speaker' };
 const DEVICE_ID = 'speaker-test-a';

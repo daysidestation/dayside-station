@@ -21,19 +21,19 @@ async function contentIdOf(option) {
 test.describe('LibraryApp — P2 discovery', () => {
   test.beforeEach(async ({ page, context }) => {
     await markFirstUseDone(context);
-    await page.goto('/media');
+    await page.goto('/library');
     await page.evaluate(() => {
       localStorage.clear();
     });
   });
 
   test('renders Home view with browse cards', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await expect(page.getByTestId('home-view')).toBeVisible({ timeout: 10000 });
   });
 
   test('search returns results and Play Now starts playback', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await searchFor(page, TITLE);
     const option = resultOption(page);
     await expect(option).toHaveCount(1, { timeout: 15000 });
@@ -55,7 +55,7 @@ test.describe('LibraryApp — P2 discovery', () => {
   });
 
   test('Open detail on a search result shows its detail without starting playback', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await searchFor(page, TITLE);
     const option = resultOption(page);
     await expect(option).toHaveCount(1, { timeout: 15000 });

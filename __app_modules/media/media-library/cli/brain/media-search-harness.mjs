@@ -110,7 +110,7 @@ function resolveScenarioPath() {
     process.env.DAYSIDE_BASE_PATH && join(process.env.DAYSIDE_BASE_PATH, 'data/household/eval/media-scenarios.yml'),
     '/usr/src/app/data/household/eval/media-scenarios.yml',
     join(process.cwd(), 'data/household/eval/media-scenarios.yml'),
-    join(process.cwd(), '__app_modules/media/media/cli/brain/media-scenarios.example.yml'),
+    join(process.cwd(), '__app_modules/media/media-library/cli/brain/media-scenarios.example.yml'),
   ].filter(Boolean);
   for (const p of candidates) if (existsSync(p)) return p;
   return candidates[candidates.length - 1];

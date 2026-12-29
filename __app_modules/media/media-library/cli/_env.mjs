@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 
-// __app_modules/media/media/cli/ -> repo root
+// __app_modules/media/media-library/cli/ -> repo root
 const ENV_FILE = fileURLToPath(new URL('../../../../.env', import.meta.url));
 
 export function readDotEnv(key) {

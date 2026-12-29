@@ -78,7 +78,7 @@ returns directly.
    [DeviceLivenessService](../../../__backend/src/3_applications/devices/services/DeviceLivenessService.mjs)
    keeps the latest report and online status per device in memory. After a
    backend restart, allow time for screens to reconnect and report again.
-3. LibraryApp's [FleetProvider](../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx)
+3. LibraryApp's [FleetProvider](../../../__app_modules/media/media-library/browser/fleet/FleetProvider.jsx)
    subscribes to the `device-state` topic family and updates its store by
    `deviceId`. It handles offline events and uses `ageMs` on replay so an old
    snapshot retains its age. The store marks reports stale after 15 seconds.

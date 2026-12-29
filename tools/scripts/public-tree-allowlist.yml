@@ -90,7 +90,7 @@ largeText:
   - __app_modules/household/home/api.contract.yml
   - __app_modules/learning/piano/api.contract.yml
   - __app_modules/learning/school/api.contract.yml
-  - __app_modules/media/media/api.contract.yml
+  - __app_modules/media/media-library/api.contract.yml
   - __app_modules/money/economy/api.contract.yml
   - __app_modules/personal/life/api.contract.yml
   - __app_modules/wellness/fitness/api.contract.yml
@@ -128,8 +128,8 @@ largeText:
   # Authored teacher-console styles; source is retained, not a generated/data blob.
   - __app_modules/learning/school/browser/teacher/Teacher.scss
   - __app_modules/learning/school/server/adapters/schoolcalc/ti86/Ti86SchoolCalcCodec.mjs
-  - __app_modules/media/media/browser/surround/modules/SegmentMap.jsx
-  - __app_modules/media/media/browser/surround/modules/SegmentMap.test.jsx
+  - __app_modules/media/media-library/browser/surround/modules/SegmentMap.jsx
+  - __app_modules/media/media-library/browser/surround/modules/SegmentMap.test.jsx
   - __app_modules/wellness/fitness/browser/context/FitnessContext.jsx
   - __app_modules/wellness/fitness/browser/hooks/fitness/FitnessSession.js
   - __app_modules/wellness/fitness/browser/hooks/fitness/GovernanceEngine.js

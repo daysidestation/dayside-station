@@ -29,7 +29,7 @@ for (const [device, viewport] of [
         await route.abort('timedout').catch(() => {});
       });
       try {
-        await page.goto('/media');
+        await page.goto('/library');
         if (device === 'phone') {
           await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
           await page.getByTestId('media-search-launcher').click();

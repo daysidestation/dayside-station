@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, cleanup, act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 
 const seen = [];
 const clipsAskedFor = [];
@@ -11,7 +11,7 @@ let playback = { mode: 'transcode', reason: 'browser-cannot-play', startSeconds:
 const watchArgs = [];
 vi.mock('./useReviewPlayback.js', () => ({ useReviewPlayback: () => ({ ...playback, fallBack }) }));
 vi.mock('./useDirectPlayWatch.js', () => ({ useDirectPlayWatch: (args) => { watchArgs.push(args); } }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: (props) => { seen.push({ maxResolution: props.maxResolution, maxVideoBitrate: props.maxVideoBitrate, play: props.play, forced: previewStore.isForced('77'), auxiliary: props.auxiliary, suppressPauseOverlay: props.suppressPauseOverlay }); return <div data-testid="player" />; } }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: (props) => { seen.push({ maxResolution: props.maxResolution, maxVideoBitrate: props.maxVideoBitrate, play: props.play, forced: previewStore.isForced('77'), auxiliary: props.auxiliary, suppressPauseOverlay: props.suppressPauseOverlay }); return <div data-testid="player" />; } }));
 const { ReviewPlayer } = await import('./ReviewPlayer.jsx');
 
 describe('ReviewPlayer', () => {

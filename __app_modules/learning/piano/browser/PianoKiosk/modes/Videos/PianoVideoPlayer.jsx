@@ -39,7 +39,7 @@ import { isPersistentUser } from '../../pianoUser.js';
 import { SkeletonStage } from '../../Skeleton.jsx';
 
 // Player is heavy — code-split it so the menu/other modes don't pay for it.
-const Player = lazy(() => import("../../../../../../media/media/browser/playback.mjs"));
+const Player = lazy(() => import("../../../../../../media/media-library/browser/playback.mjs"));
 
 const EMPTY_NOTES = new Map();
 /** How long the end of a lesson waits for the credit answer before ending as before. */

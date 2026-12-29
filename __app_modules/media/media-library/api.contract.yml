@@ -1,6 +1,6 @@
 # Reviewed Media router declarations. Household dispatch and handler checks remain mandatory.
 version: 1
-owner: __app_modules/media/media
+owner: __app_modules/media/media-library
 permissions:
 - {"id": "content-filter.read", "label": "See film filters and their review clips", "serviceId": "content-filter", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
 - {"id": "content-filter.write", "label": "Make, edit and approve film filters", "serviceId": "content-filter", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}

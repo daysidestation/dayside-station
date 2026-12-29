@@ -12,12 +12,12 @@ vi.mock('../../../lib/logging/Logger.js', () => ({ default: () => log }));
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: () => ({ data: payload, loading: false, error: null, reload: () => {}, refresh: async () => {} }), invalidateApiResources: vi.fn() }));
 // The review clips (useReviewClips: GET clips, POST clips/want) are not writes these tests are about.
 vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { if (!/\/clips(\/|$|\?)/.test(path)) calls.push({ path, body, method }); return {}; } }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div /> }));
 vi.mock('./useReviewPlayback.js', () => ({ useReviewPlayback: () => ({ mode: 'transcode', reason: 'browser-cannot-play', startSeconds: null, fallBack: () => {} }) }));
 const { railStages, defaultStage } = await import('./railStages.js');
 const { ReviewRail } = await import('./ReviewRail.jsx');
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
-const { previewStore } = await import('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');
+const { previewStore } = await import('../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs');
 
 const row = (id, label, o = {}) => ({ id, peekId: id.split(':')[1], members: [id.split(':')[1]], kind: 'words', group: 'profanity', label, modality: 'said', in: 10, out: 11, effect: 'mute', card: null, handFixed: false, unsure: [], reviewed: null, verdict: null, timing: 'refined', ...o });
 const done = { verdict: { verdict: 'approve' }, reviewed: { by: 'p' } };

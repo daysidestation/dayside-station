@@ -9,7 +9,7 @@ test.beforeEach(async ({ request, baseURL }) => { await resetHouseholdAt(request
 test.describe('LibraryApp — Resume and Recents on Home', () => {
   test('Home has no duplicate Resume card; the handle is the one place to resume', async ({ page }) => {
     await page.addInitScript(() => { if (!sessionStorage.getItem('cleared')) { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); sessionStorage.setItem('cleared', '1'); } });
-    await page.goto('/media');
+    await page.goto('/library');
     // Play, then pause, to leave a paused session (ordinary input only).
     const search = page.getByRole('textbox', { name: 'Search media…' });
     await expect(search).toBeVisible({ timeout: 30000 });
@@ -40,7 +40,7 @@ test.describe('LibraryApp — paused restore after reload', () => {
   test.setTimeout(150000);
 
   test('[RELY.7a] a reload restores what was playing, its spot, queue, repeat, shuffle, aim and area — paused', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     const search = page.getByRole('textbox', { name: 'Search media…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('Arrival');
@@ -124,7 +124,7 @@ test.describe('LibraryApp — paused restore after reload', () => {
           sessionStorage.setItem('seeded', '1');
         }
       }, stored);
-      await page.goto('/media');
+      await page.goto('/library');
       await expect(page.getByTestId('media-dock')).toBeVisible({ timeout: 30000 });
       await expect(page.getByTestId('media-mini-player')).toHaveCount(0);
       await expect(page.locator('video')).toHaveCount(0);

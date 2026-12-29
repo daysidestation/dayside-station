@@ -31,7 +31,7 @@ import { SchoolActivityFrame } from "../portal/SchoolActivityFrame.jsx";
 import SchoolPlayerChrome from "./SchoolPlayerChrome.jsx";
 
 // Player is heavy — code-split it so the grid/detail views don't pay for it.
-const Player = lazy(() => import("../../../../media/media/browser/playback.mjs"));
+const Player = lazy(() => import("../../../../media/media-library/browser/playback.mjs"));
 
 const PROGRESS_THROTTLE_MS = 10000;
 // CD-player rule for the leftmost transport button: past this point into the

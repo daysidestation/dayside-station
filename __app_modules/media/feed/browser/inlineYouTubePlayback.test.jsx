@@ -1,8 +1,8 @@
 import { MantineProvider } from '@mantine/core';
-import { LocalSessionContext } from '../../media/browser/session/LocalSessionContext.js';
-import { createLocalSessionController } from '../../media/browser/session/LocalSessionController.js';
-import { FleetContext } from '../../media/browser/fleet/FleetProvider.jsx';
-import { DispatchContext } from '../../media/browser/cast/DispatchProvider.jsx';
+import { LocalSessionContext } from '../../media-library/browser/session/LocalSessionContext.js';
+import { createLocalSessionController } from '../../media-library/browser/session/LocalSessionController.js';
+import { FleetContext } from '../../media-library/browser/fleet/FleetProvider.jsx';
+import { DispatchContext } from '../../media-library/browser/cast/DispatchProvider.jsx';
 import FeedPlayerMiniBar from './players/FeedPlayerMiniBar.jsx';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -27,8 +27,8 @@ const secondVideo = {
   meta: { ...cardVideo.meta, videoId: 'second12345' },
 };
 const handOff = vi.hoisted(() => vi.fn());
-vi.mock('../../media/browser/cast/useHandOff.js', () => ({ useHandOff: () => handOff }));
-vi.mock('../../media/browser/cast/DispatchTargetPicker.jsx', () => ({
+vi.mock('../../media-library/browser/cast/useHandOff.js', () => ({ useHandOff: () => handOff }));
+vi.mock('../../media-library/browser/cast/DispatchTargetPicker.jsx', () => ({
   DispatchTargetPicker: ({ source, onComplete }) => (
     <button onClick={() => onComplete({ targetIds: ['den'] })}>{source.play} on Den</button>
   ),

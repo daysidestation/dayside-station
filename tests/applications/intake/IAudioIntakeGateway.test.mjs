@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { IAudioIntakeGateway, isAudioIntakeGateway } from "../../../__app_modules/media/media/server/application/intake/ports/IAudioIntakeGateway.mjs";
-import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media/server/application/intake/test/FakeAudioIntakeGateway.mjs";
+import { IAudioIntakeGateway, isAudioIntakeGateway } from "../../../__app_modules/media/media-library/server/application/intake/ports/IAudioIntakeGateway.mjs";
+import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media-library/server/application/intake/test/FakeAudioIntakeGateway.mjs";
 
 describe('IAudioIntakeGateway', () => {
   it('base methods reject until implemented', async () => {

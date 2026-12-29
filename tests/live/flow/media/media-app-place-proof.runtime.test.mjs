@@ -53,7 +53,7 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
     await page.locator('[data-testid^="browse-open-plex:library/sections/6/"]').first().click();
     await expect(page.locator('[data-testid^="result-play-all-plex:"]').first()).toBeVisible({ timeout: 40000 });
     await expectAim('a browsed list');
-    await gotoMedia(page, `/media?view=detail&contentId=${encodeURIComponent(ITEM.ARRIVAL)}`);
+    await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.ARRIVAL)}`);
     await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
     await expectAim('details');
     const input = await openSearch(page, vp);
@@ -150,7 +150,7 @@ test('[PLACE.3a/AC1][PLACE.3a/AC2][PLACE.3a/AC3] Play on… is offered on items 
   await expect(page.getByRole('menuitem', { name: 'Play on…', exact: true })).toBeHidden();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))));
   await expect(leaf).toBeVisible();
-  await gotoMedia(page, `/media?view=detail&contentId=${encodeURIComponent(ITEM.ARRIVAL)}`);
+  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.ARRIVAL)}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await openDetailMore(page);
   await expect(page.getByTestId('detail-add-on')).toBeVisible();
@@ -195,7 +195,7 @@ test('[PLACE.5a/AC1][PLACE.5a/AC2] each screen choice shows name, room and wheth
   // The picker used by Play on… carries the same status lines.
   await page.keyboard.press('Escape');
   // A song, so every kind of screen is offered (a film's picker lists only screens that show video).
-  await gotoMedia(page, `/media?view=detail&contentId=${encodeURIComponent(ITEM.FAITH)}`);
+  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.FAITH)}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await detailVerb(page, 'detail-add-on');
   await expect(page.getByTestId('dispatch-target-picker')).toBeVisible();

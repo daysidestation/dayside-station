@@ -52,10 +52,10 @@ import { installFeedApi } from "../../__app_modules/media/feed/server/compositio
 import { createNutribotReportRenderer } from "../../__app_modules/wellness/nutribot/server/composition/report-renderer.mjs";
 import { createPartyGamesCatalogRuntime, createPartyGamesSessionRuntime, createPartyGamesHttpRuntime } from "../../__app_modules/games/party-games/server/composition/installed-runtime.mjs";
 import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/server/maintenance.mjs";
-import {createMediaPlayLedger} from "../../__app_modules/media/media/server/composition/play-ledger.mjs";
-import {createMediaJobsRuntime} from "../../__app_modules/media/media/server/composition/jobs-runtime.mjs";
-import {createMediaMemoryValidator} from "../../__app_modules/media/media/server/composition/memory-validation.mjs";
-import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy, playbackRuleFor } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
+import {createMediaPlayLedger} from "../../__app_modules/media/media-library/server/composition/play-ledger.mjs";
+import {createMediaJobsRuntime} from "../../__app_modules/media/media-library/server/composition/jobs-runtime.mjs";
+import {createMediaMemoryValidator} from "../../__app_modules/media/media-library/server/composition/memory-validation.mjs";
+import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy, playbackRuleFor } from "../../__app_modules/media/media-library/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
@@ -145,8 +145,8 @@ import { initializeIntegrations, loadHouseholdIntegrations, loadSystemBots, getM
 import { bootstrapLifeplan } from "../../__app_modules/personal/life/server/composition.mjs";
 import { createPushSender, createNotifyServiceRecipientResolver, bootstrapNotifications } from '#composition/modules/notifications.mjs';
 import { createPlaybackStallDetector } from '#composition/modules/playbackStall.mjs';
-import { createHubFleetBridge, getHubFleetBridge, hubTrackCredits, hubTrackWords, hubTrackTitles } from "../../__app_modules/media/media/server/composition/hubFleetBridge.mjs";
-import { createPlexHubSessions } from "../../__app_modules/media/media/server/composition/plexHubSessions.mjs";
+import { createHubFleetBridge, getHubFleetBridge, hubTrackCredits, hubTrackWords, hubTrackTitles } from "../../__app_modules/media/media-library/server/composition/hubFleetBridge.mjs";
+import { createPlexHubSessions } from "../../__app_modules/media/media-library/server/composition/plexHubSessions.mjs";
 import { createArcadeBluetoothRuntime } from "../../__app_modules/games/arcade/server/composition/arcadeBluetooth.mjs";
 import { createArcadeGameSessionTracking, createArcadeGameAuthorization } from "../../__app_modules/games/arcade/server/composition/arcadeGameSessions.mjs";
 import { createArcadeGameSessionsRouter } from "../../__app_modules/games/arcade/server/api/arcadeGameSessions.mjs";
@@ -260,7 +260,7 @@ import { installLearning } from './5_composition/learning.mjs';
 import { createApiExplorerRouter } from "./4_api/v1/routers/apiExplorer.mjs";
 import { createAdminRouter } from "./4_api/v1/routers/admin/index.mjs";
 import { createStudyRouter, createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
-import { PlexRecordingPeaks } from "../../__app_modules/media/media/server/composition/content-api.mjs";
+import { PlexRecordingPeaks } from "../../__app_modules/media/media-library/server/composition/content-api.mjs";
 import { createOAuthRouter } from "./4_api/v1/routers/admin/oauth.mjs";
 // Admin app-services (constructed HERE at the composition root and injected into
 // the admin router; keeps 4_api/**/admin/* free of #apps imports).
@@ -586,8 +586,8 @@ import { ROLE_SEVERITY } from "../../__app_modules/learning/school/server/domain
 
 
 
-import { createContentFilterRuntime } from "../../__app_modules/media/media/server/composition/content-filter.mjs";
-import { createProvenanceRuntime } from "../../__app_modules/media/media/server/composition/provenance.mjs";
+import { createContentFilterRuntime } from "../../__app_modules/media/media-library/server/composition/content-filter.mjs";
+import { createProvenanceRuntime } from "../../__app_modules/media/media-library/server/composition/provenance.mjs";
 import { shareSelfGuardedPaths } from "../../__app_modules/household/share/server/composition/share.mjs";
 import { FeedbackService } from "./3_applications/common/feedback/FeedbackService.mjs";
 import { NotificationConfigService } from "./3_applications/notification/NotificationConfigService.mjs";
@@ -3845,7 +3845,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // ==========================================================================
   let shareTargets = [];
   try {
-    const { createMediaShare, createShareScreens } = await import("../../__app_modules/media/media/server/composition/share.mjs");
+    const { createMediaShare, createShareScreens } = await import("../../__app_modules/media/media-library/server/composition/share.mjs");
     const { createShare } = await import("../../__app_modules/household/share/server/composition/share.mjs");
     const mediaShare = createMediaShare({
       configService,
@@ -5700,7 +5700,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // calls the decision gateway, and a dev backend must not.
   let occasionsJob = null;
   if (mediaOccasions && enableScheduler && (process.env.NODE_ENV === 'production' || process.env.ENABLE_CRON === 'true')) {
-    const { registerOccasionsJob } = await import("../../__app_modules/media/media/server/composition/occasions-job.mjs");
+    const { registerOccasionsJob } = await import("../../__app_modules/media/media-library/server/composition/occasions-job.mjs");
     occasionsJob = registerOccasionsJob({ occasions: mediaOccasions, mediaExecutor, householdId, logger: rootLogger.child({ module: 'media-occasions' }) });
   }
 

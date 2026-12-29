@@ -1,8 +1,11 @@
-# Media App Documentation
+# Library app Documentation
 
-The doc set for the Media App (`/media`) — the household's universal content
+The doc set for the Library app (`/library`) — the household's universal content
 front door and universal remote. Together these documents are the design
 source-of-truth: sufficient to rebuild the app from scratch.
+
+It was the Media app at `/media` until 2026-12-28. That address still opens the Library, on the same page. The app's ID,
+permissions, API paths, saved data and logs keep the name `media`; its code is in `__app_modules/media/media-library`.
 
 | Doc | Layer | Contents |
 |-----|-------|----------|
@@ -20,14 +23,14 @@ source-of-truth: sufficient to rebuild the app from scratch.
 
 Related: the content paradigm (`__docs/reference/content/`) defines content IDs,
 formats, the Playable Contract, and the Play/Queue/Info/Display/List APIs the
-Media App is a thin client over.
+Library app is a thin client over.
 
 ### Patterns that live in other docs
 
-The Media App plays these, but their rules are documented with the feature that
+The Library app plays these, but their rules are documented with the feature that
 owns them:
 
-| Pattern | What the Media App sees | Reference |
+| Pattern | What the Library app sees | Reference |
 |---|---|---|
 | **Radio-station playlists** (a pinned head, station IDs between songs, breaks every N items or M minutes) | A playlist with a station sequence is marked `station: true` in `/catalog/audio-lists`; the queue the screen or phone plays is already sequenced | [`../player/surround/sequences.md`](../player/surround/sequences.md) |
 | **One-tap playlist playback on the phone** (the 1×1 Dayside Station playlist widget, four-button and one-action widgets, tiles, launcher shortcuts) | A `media:<contentId>` one-tap action plays natively through `PlayActionService` with no window; progress lands in the same household memory | [`../android/phone.md`](../android/phone.md) (`one-tap-actions`, `widgets`, `media-service`) |

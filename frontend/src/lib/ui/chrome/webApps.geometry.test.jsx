@@ -7,7 +7,7 @@ import { build } from 'vite';
 // Render the production entry points, including their own styles. Intercept all
 // network requests so the tests never depend on a real household or login.
 const apps = {
-  Media: ['media/media', '.media-shell-body'],
+  Media: ['media/media-library', '.media-shell-body'],
   Feed: ['media/feed', '.reader-view'],
   Auto: ['household/auto', '.ds-chrome__tab'],
   Finance: ['money/finance', '.finance-year'],

@@ -9,7 +9,7 @@ test.setTimeout(120000);
 test('[PLACE.2a/AC4] sender aim is sticky: it survives two idle hours (no expiry), playing or not', async ({ context, page: sender }) => {
   const receiver = await context.newPage();
   await sender.clock.install();
-  await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+  await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await receiver.goto('/screen/living-room', { waitUntil: 'domcontentloaded' });
 
   await expect.poll(async () => sender.evaluate(async () => {

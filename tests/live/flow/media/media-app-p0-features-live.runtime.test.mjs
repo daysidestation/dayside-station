@@ -66,7 +66,7 @@ const gapBehindLive = (page) => page.evaluate(() => {
 for (const [size, viewport] of Object.entries(VIEWPORTS)) {
   test(`[STEER.4a/AC3] ${size}: live content shows LIVE and Go to live brings it back to the live edge`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await openMedia(page, `/media?play=${LIVE}`, 'mini-player-open-nowplaying');
+    await openMedia(page, `/library?play=${LIVE}`, 'mini-player-open-nowplaying');
     await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Acceptance live channel', { timeout: 40000 });
     await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -114,7 +114,7 @@ test('[STEER.4a/AC3] a steered screen showing live content offers Go to live in 
       return (await state(request))?.state === 'playing' && (await gapBehindLive(receiver))?.paused === false;
     }, { timeout: 120000 }).toBe(true);
 
-    await openMedia(sender, '/media', 'media-shell');
+    await openMedia(sender, '/library', 'media-shell');
     await sender.getByTestId('app-nav-fleet').click();
     await sender.getByTestId(`fleet-peek-${DEVICE}`).click();
     const panel = sender.getByTestId('peek-panel');

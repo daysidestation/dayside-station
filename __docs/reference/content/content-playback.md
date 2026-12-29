@@ -732,7 +732,7 @@ Readalong content types (talks, scriptures) support ambient background audio —
 
 ## Presentation contract and the intro slot
 
-An app can dress the shared video player without changing it. It installs a contract once, before the first player renders, through `configurePlaybackPresentation` (`__capabilities/playback/browser/presentation.mjs`). The Media app installs one in `__app_modules/media/media/browser/playback.mjs`; apps that install nothing get the plain player.
+An app can dress the shared video player without changing it. It installs a contract once, before the first player renders, through `configurePlaybackPresentation` (`__capabilities/playback/browser/presentation.mjs`). The Library app installs one in `__app_modules/media/media-library/browser/playback.mjs`; apps that install nothing get the plain player.
 
 | Hook | Called with | Returns |
 |---|---|---|
@@ -768,4 +768,4 @@ An app can dress the shared video player without changing it. It installs a cont
 - **A media handoff** (`player-support/mediaHandoff.js`): a seamless source swap without reloading. An app stages a second, hidden, muted `<video>` in the Player's shell (`stageHandoffElement(playingElement)`: the `.player` root, which a SinglePlayer remount keeps; styled `.player-handoff-element`, `--visible`, `--inset`), brings it in sync itself, shows it, then offers it (`offerMediaHandoff(url, element)`) and re-adopts the item. The next `VideoPlayer` mount whose `mediaUrl` names the same resource (path compared, origin and query ignored; not DASH or HLS) takes it (`takeMediaHandoff`) instead of rendering a `<video>`: it moves the node into a `.video-element-host` in its box (a media element moved within the document keeps playing), binds it as its media element, counts it display-ready, and wraps `beginMountedPlaybackOperation` so the adopt's renderer operation targets the element's own `currentTime` (`useCommonMediaController` `beginMountedPlaybackOperation(token, { targetSeconds })`). Only the mount's first element: a hard reset (a new `elementKey`) renders a fresh `<video>`. Unmounting disposes it; an offer nobody takes is disposed after 10 s. Log: `media-handoff.taken`. Used by the share's seamless stream-to-file swap.
 - Logs: component `intro-host`, event `intro.early-cover` (`knownStartSec`); component `intro-gate`, events `intro.covering` (`earlyMs`: how long the host had already covered), `intro.holding`, `intro.playing` (`by`, `waitedMs`), `intro.off` (`reason`: `none`, `resume`, `late`, `resumed-elsewhere`, `cover-timeout`), `intro.resume-refused`.
 
-The Media app's intro is the provenance bumper: see `__docs/reference/media/provenance.md`.
+The Library app's intro is the provenance bumper: see `__docs/reference/media/provenance.md`.

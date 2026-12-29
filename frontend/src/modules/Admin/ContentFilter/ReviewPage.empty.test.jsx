@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 // A film with no parts listed yet says why, instead of "change the filters" (2026-11-12 render).
 let payload;
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: () => ({ data: payload, loading: false, error: null, reload: () => {} }) }));
-vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
 const base = { title: 'The Terminator', certification: { level: 'none' }, audit: null, rows: [], reviewed: 0, total: 0, job: null, signOff: { ready: false, missing: [], parent: null } };
 const show = () => render(<MantineProvider><MemoryRouter initialEntries={['/admin/content/filter/700804']}><Routes>

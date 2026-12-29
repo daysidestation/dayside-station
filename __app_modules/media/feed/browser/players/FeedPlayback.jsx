@@ -1,6 +1,6 @@
 import { useContext, useRef } from 'react';
 import { useFeedPlayer } from './FeedPlayerContext.jsx';
-import { LocalSessionContext, EmbeddedQueue, EmbeddedPlaybackStatus, PlayOnButton, ReadOnButton, usePlayerHost } from '../../../media/browser/embedded.mjs';
+import { LocalSessionContext, EmbeddedQueue, EmbeddedPlaybackStatus, PlayOnButton, ReadOnButton, usePlayerHost } from '../../../media-library/browser/embedded.mjs';
 
 export function FeedVideo({ active, priority = 2 }) {
   const ref = useRef(null);

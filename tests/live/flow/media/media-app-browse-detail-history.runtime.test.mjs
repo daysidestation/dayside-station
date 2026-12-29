@@ -22,7 +22,7 @@ for (const entrypoint of ['Details', 'More → Open detail']) {
     });
     await page.route('**/api/v1/info/**', route => route.fulfill({ json: items[39] }));
 
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByTestId('app-nav-browse').click();
     await page.getByTestId('browse-open-demo:season-2').click();
     await expect(page.locator('.browse-crumb--current')).toHaveText('Season 2');

@@ -10,7 +10,7 @@ test.describe('LibraryApp — Stop flow', () => {
   });
 
   test('Stop on the bar clears the item at once, and Undo in the toast brings it back paused (owner ruling 2026-11-27)', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     const search = page.getByRole('textbox', { name: 'Search media…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('lonesome');

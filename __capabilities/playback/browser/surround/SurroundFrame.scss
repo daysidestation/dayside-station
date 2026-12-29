@@ -13,9 +13,9 @@
  * none gets `neutral` — the plain dark room below. Themes live with the hosts
  * that own them, never here:
  *   - `classical` (the concert hall: velvet curtain, programme stock, mahogany,
- *     the Garamonds) — `__app_modules/media/media/browser/surround/themes/`,
+ *     the Garamonds) — `__app_modules/media/media-library/browser/surround/themes/`,
  *     loaded by the media module's `surround-classical.mjs` entry.
- *   - `content-filter` — `__app_modules/media/media/browser/content-filter/preview/contentFilterTheme.scss`.
+ *   - `content-filter` — `__app_modules/media/media-library/browser/content-filter/preview/contentFilterTheme.scss`.
  *
  * No rule here shares a selector-and-property with a theme rule at equal
  * specificity, and the neutral ground is wrapped in `:where()` (zero

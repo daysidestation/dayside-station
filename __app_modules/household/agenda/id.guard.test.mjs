@@ -141,7 +141,7 @@ describe('the id patterns', () => {
     const text = `fetcher(\`/api/v1/list/\${id.replace(${q}:${q},${q}/${q})}\`)`;
     expect(matches(text, '__app_modules/household/agenda/browser/x.js')).toEqual(['content id picked apart into a route']);
     expect(matches('id.replace(":", "/")', 'tests/live/flow/agenda/x.mjs')).toEqual(['content id picked apart into a route']);
-    expect(matches(text, '__app_modules/media/media/browser/x.js')).toEqual([]);
+    expect(matches(text, '__app_modules/media/media-library/browser/x.js')).toEqual([]);
     expect(matches(`id.replace(${q}:${q}, ${q}-${q})`, '__app_modules/household/agenda/browser/x.js')).toEqual([]);
   });
   it('pass ids written out whole and unrelated event names', () => {

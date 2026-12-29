@@ -3,7 +3,7 @@ import {
   IconLoader2, IconMessage, IconMinus, IconPlayerPlay, IconPlayerSkipForward, IconRefresh, IconTarget, IconVolumeOff, IconWaveSine,
   IconFlag,
 } from '@tabler/icons-react';
-import { effectChip } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { effectChip } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { plays, triedRefine } from './reviewScope.js';
 
 /**

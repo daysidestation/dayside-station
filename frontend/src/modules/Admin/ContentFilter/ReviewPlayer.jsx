@@ -1,12 +1,12 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { LoadingState } from '../../../lib/ui/index.js';
-import { previewStore, useFilterPreview } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore, useFilterPreview } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { useReviewClips } from './useReviewClips.js';
 import { useReviewPlayback } from './useReviewPlayback.js';
 import { useDirectPlayWatch } from './useDirectPlayWatch.js';
 
 // The Media Player is heavy: load it with the review page only.
-const Player = lazy(() => import('../../../../../__app_modules/media/media/browser/playback.mjs'));
+const Player = lazy(() => import('../../../../../__app_modules/media/media-library/browser/playback.mjs'));
 
 /**
  * Review is for timing, not viewing (owner, 2026-11-23: "quality isn't a consideration"): the film

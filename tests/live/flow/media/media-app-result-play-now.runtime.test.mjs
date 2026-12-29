@@ -43,7 +43,7 @@ async function assertDockInputGeometry(page, input) {
 }
 
 async function openSearch(page, isPhone) {
-  await page.goto('/media', { waitUntil: 'domcontentloaded' });
+  await page.goto('/library', { waitUntil: 'domcontentloaded' });
   if (isPhone) {
     await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
     await page.getByTestId('media-search-launcher').click();
@@ -122,7 +122,7 @@ async function runResultPlayNowJourney({ context, page: sender }, chooseExplicit
     if (request.url().includes('/api/v1/device/acceptance-media/load')) loads.push(request);
   });
 
-  await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+  await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await receiver.goto('/screen/living-room', { waitUntil: 'domcontentloaded' });
   await expect.poll(async () => sender.evaluate(async () => {
     const response = await fetch('/api/v1/device/acceptance-media/receiver-ready');

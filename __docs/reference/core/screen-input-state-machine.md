@@ -185,6 +185,6 @@ it advances the selection by one item.
 | `frontend/src/composition/screens/ScreenRenderer.jsx` | Focus retention probe (`document.hasFocus`) and fallback focus recovery |
 | `frontend/src/composition/screens/actions/ScreenActionHandler.jsx` | ActionBus → overlay/effect dispatch |
 | `__capabilities/screen-host/browser/overlays/ScreenOverlayProvider.jsx` | Overlay state management |
-| `__app_modules/media/media/browser/menu/Menu.jsx:618-663` | Menu keydown handler + window listener |
-| `__app_modules/media/media/browser/menu/MenuStack.jsx` | Menu navigation stack (push/pop) |
+| `__app_modules/media/media-library/browser/menu/Menu.jsx:618-663` | Menu keydown handler + window listener |
+| `__app_modules/media/media-library/browser/menu/MenuStack.jsx` | Menu navigation stack (push/pop) |
 | `data/household/screens/office.yml` | YAML config for actions.menu.duplicate, escape chain, etc. |

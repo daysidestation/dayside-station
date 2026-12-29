@@ -1,10 +1,10 @@
 import { Suspense, lazy, useEffect, useMemo } from 'react';
 import { LoadingState } from '../../../lib/ui/index.js';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { REVIEW_QUALITY } from '../ContentFilter/ReviewPlayer.jsx';
 
 // The Media Player is heavy: load it with the editor only.
-const Player = lazy(() => import('../../../../../__app_modules/media/media/browser/playback.mjs'));
+const Player = lazy(() => import('../../../../../__app_modules/media/media-library/browser/playback.mjs'));
 
 /**
  * The recording in the Media Player as an auxiliary preview: it binds previewStore (the page's

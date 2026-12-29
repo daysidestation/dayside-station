@@ -7,7 +7,7 @@
  *
  * Reference: __docs/reference/core/share.md
  */
-import { ISharedMediaSource } from "../../../../../../__app_modules/media/media/server/application/share/ports/ISharedMediaSource.mjs";
+import { ISharedMediaSource } from "../../../../../../__app_modules/media/media-library/server/application/share/ports/ISharedMediaSource.mjs";
 
 const CONTENT_ID = /^([a-z][a-z0-9-]{1,40}):[^\s]{1,2048}$/;
 /** An address, or a share that already runs: neither names an item of the catalog. */

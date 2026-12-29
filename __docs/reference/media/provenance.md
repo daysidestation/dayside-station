@@ -79,7 +79,7 @@ and docked. Netflix and Kanopy red do not need one. A newly added dark logo gets
 plate without any change; to avoid the plate, add a `<id>.white.svg` variant (Disney+'s
 navy wordmark, about 2.5:1, has one: white wordmark, azure arc).
 
-**The Player gates it.** The scene is the Media app's *intro* in the shared Player's
+**The Player gates it.** The scene is the Library app's *intro* in the shared Player's
 intro slot (`useVideoIntro` in the playback presentation contract): `useProvenanceIntro`
 reports `pending` while the provider is looked up, `ready` once the logo has loaded,
 `none` otherwise (including a lookup that failed or did not answer within 8 s,
@@ -357,7 +357,7 @@ to 1.5 s and the scene still appears if the answer is in before the film has rol
 
 ## Code
 
-| Layer | Path (under `__app_modules/media/media/`) |
+| Layer | Path (under `__app_modules/media/media-library/`) |
 |---|---|
 | Domain rules | `server/domain/provenance/provenance.mjs` (offers, the services map, freshness), `rules.mjs` (the household's rules) |
 | Use cases | `server/application/provenance/GetTitleProvenance.mjs`, `DescribePlayStart.mjs`, ports in `ports/` |

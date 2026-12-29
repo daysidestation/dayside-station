@@ -1,6 +1,6 @@
-# Media App — Intent & Design
+# Library app — Intent & Design
 
-This is the design source-of-truth for the Media App: why it exists, what a user
+This is the design source-of-truth for the Library app: why it exists, what a user
 can accomplish with it, and the high-level shape of the experience. It is written
 to be sufficient to rebuild the app from scratch. Normative capability
 requirements live in [`media-app-requirements.md`](./media-app-requirements.md);
@@ -1096,7 +1096,7 @@ that origin rides the progress report too, so "started by" and the ledger know.
 
 ## Looking and watching
 
-> Media App treats looking and watching as different acts: searching,
+> Library app treats looking and watching as different acts: searching,
 > clicking and previewing never commit, and playing on a screen takes one
 > deliberate action, aimed at the item and screen it has learned this person
 > usually wants.
@@ -1566,7 +1566,7 @@ whether the aim, learning or a one-off choice decided it), `habit.pick-recorded`
   null, as an 11-letter word gets) shows nothing extra, and normal search runs
   alongside. Logs carry the link's host or the bare id, never the link
   (`search-link`: `search.link.previewed | preview-failed | targets-failed | play |
-  played | play-failed`). Code: `__app_modules/media/media/browser/search/link/`.
+  played | play-failed`). Code: `__app_modules/media/media-library/browser/search/link/`.
   Details: `__docs/reference/core/share.md` ("Played from Media's search").
 
 ## Browse pages: headers and navigation (2026-11-27)
@@ -1592,7 +1592,7 @@ remain generic filesystem media.
   gets that page's table as the root, with no line to open. On a phone the
   root has no breadcrumb (it would be the one word "Home", which the tab bar
   has).
-- **Other sources is a page of its own** (`/media?view=browse&path=sources`;
+- **Other sources is a page of its own** (`/library?view=browse&path=sources`;
   `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under Home /
   Library, titled "Other sources" with how many there are. It reads the root's
   list and leaves the featured source out. It is one table in bands by what a
@@ -1862,8 +1862,8 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 ## Visual system
 
 The app's look is one small system, defined in the Media pack
-(`__app_modules/media/media/browser/theme/mediaTheme.js`) and surfaced
-as `--media-*` custom properties on `<html>` (`__app_modules/media/media/browser/LibraryApp.scss`)
+(`__app_modules/media/media-library/browser/theme/mediaTheme.js`) and surfaced
+as `--media-*` custom properties on `<html>` (`__app_modules/media/media-library/browser/LibraryApp.scss`)
 so portaled popovers and menus read the same values. It is a daily-use control
 surface: the art is the interface, the chrome stays out of its way.
 
@@ -1985,8 +1985,8 @@ item is text colour with a 3 px accent left marker, the others muted.
 
 ## What This App Is
 
-The Media App is the household's **universal content front door and universal
-remote**. It is one surface — opened in any browser at `/media` — where a person
+The Library app is the household's **universal content front door and universal
+remote**. It is one surface — opened in any browser at `/library` — where a person
 can:
 
 - find **anything** the system knows how to play (movies, shows, music, hymns,
@@ -2484,7 +2484,7 @@ contexts plays come from are the things the start page offers to start.
   "Phone · 7 songs"), app plays named as their activity.
 - *Interface.* Its own page. The start page carries a link to it.
 - *Built* (2026-12-01): `browse/HistoryView.jsx`, `browse/historyModel.js`,
-  `browse/History.scss`, at `/media?view=history` (a Home-area view, so Back
+  `browse/History.scss`, at `/library?view=history` (a Home-area view, so Back
   names Home). It reads `GET /api/v1/media/household/history?days=14&limit=60`
   (technical doc §2.4): two weeks of plays, grouped into sittings and named
   on the server (`sittingLabel` in `server/domain/playReading.mjs`).
@@ -2743,7 +2743,7 @@ with no sideways rows. What still differs from the standard above:
   recorded `audience`, so a screen whose app sends none shows no faces.
 - Recent was a flat list in which most entries were single songs and station
   idents. Since 2026-12-01 History has its own page of sittings
-  ([History](#the-start-page-section-by-section), job 6, `/media?view=history`), and the
+  ([History](#the-start-page-section-by-section), job 6, `/library?view=history`), and the
   start page links to it in place of the Recent row.
 - The destination used to sit inside the search box as a chip that changed
   on each click (and on Tab). In the week to 2026-12-01 all 22 destination
@@ -2762,7 +2762,7 @@ with no sideways rows. What still differs from the standard above:
   report: their surface, `initiation: 'app'`, the course (Piano) or launch
   context (Fitness: the show, season or playlist the episode was launched
   from) as launched-from, and the pupil or the household riders as audience
-  where known. The Media app sends one on every play it starts, here or on
+  where known. The Library app sends one on every play it starts, here or on
   another screen: `surface: media`; `initiation` `picked`, `resumed` (a saved
   spot), `sent` (another screen) or `queue` (reached by the queue, not the
   tap); the entry point (home with its section and place in it: `now-on`,
@@ -2772,7 +2772,7 @@ with no sideways rows. What still differs from the standard above:
   sends one yet, so household-list, phone, car and development plays are
   still indistinguishable from untagged plays; outcome is not recorded, and
   time actually played is unknown.
-- A Media app play records the section it started from (`context.entry`, and
+- A Library app play records the section it started from (`context.entry`, and
   `entry` on the `play.sent` log line), so a section's use can be counted from
   here on. Plays before this, and plays from other surfaces, have none.
 
@@ -2896,7 +2896,7 @@ A session that was persisted as **ended** (the queue played out, or an end was
 held) replays from the start of that item when you press Play after a restore.
 
 ### J9. External trigger
-An external system opens `/media?play=<contentId>` (plus optional shuffle/
+An external system opens `/library?play=<contentId>` (plus optional shuffle/
 shader/volume) and the content autoplays locally — exactly once, idempotent
 across refreshes. A course or a book opened with `shuffle=1` still plays in its
 order. Remote dispatch from external systems goes through the Device API, never
@@ -3146,7 +3146,7 @@ NF-A11Y, NF-DEV):
   target.
 - **Keyboard.** Tab reaches every enabled control in reading order with a
   visible focus ring; `/` focuses search (or opens it on a phone); Esc closes a
-  menu, dialog or search and returns focus to what opened it. /media has no
+  menu, dialog or search and returns focus to what opened it. /library has no
   gamepad layer — that requirement belongs to the arcade menu only.
 - **Announcements.** Each outcome is announced once through one polite live
   region (the outcome tray's announcer); ticking values (a sleep time left, a
@@ -3202,22 +3202,22 @@ convenience.
 
 ### Navigation model and paths
 
-The app owns a single route, `/media`. Views are addressed by **URL query
+The app owns a single route, `/library`. Views are addressed by **URL query
 state**, not by sub-routes, so navigation state and playback deep-link
 parameters coexist in one URL:
 
 | URL | Shows |
 |---|---|
-| `/media` | Home |
-| `/media?view=browse&path=<source/segment>` | Browse at a catalog path |
-| `/media?view=detail&contentId=<source:id>` | Item detail |
-| `/media?view=nowPlaying` | Now Playing |
-| `/media?view=fleet` | Fleet |
-| `/media?view=history` | History |
-| `/media?view=home-section&section=<carry-on\|picks\|favourites>` | One Home section opened whole (its See all) |
-| `/media?view=peek&deviceId=<id>` | Remote control for a device |
-| `/media?play=<contentId>&shuffle=1&shader=<s>&volume=<v>` | Deep-link autoplay (J9) |
-| `/media?queue=<contentId>` | Deep-link queue append, no autostart |
+| `/library` | Home |
+| `/library?view=browse&path=<source/segment>` | Browse at a catalog path |
+| `/library?view=detail&contentId=<source:id>` | Item detail |
+| `/library?view=nowPlaying` | Now Playing |
+| `/library?view=fleet` | Fleet |
+| `/library?view=history` | History |
+| `/library?view=home-section&section=<carry-on\|picks\|favourites>` | One Home section opened whole (its See all) |
+| `/library?view=peek&deviceId=<id>` | Remote control for a device |
+| `/library?play=<contentId>&shuffle=1&shader=<s>&volume=<v>` | Deep-link autoplay (J9) |
+| `/library?queue=<contentId>` | Deep-link queue append, no autostart |
 
 Rules of the navigation model:
 
@@ -3320,7 +3320,7 @@ screen. Look-only except for the flag. The screen publishes `snapshot.filter`
 panel shows only while `filter.on` is true and `filter.contentId` is the same title as `currentItem.contentId`.
 
 - **Jump.** A part row or **Next** seeks the TV to 4 s before the part. **Replay** goes back to the part in hand.
-  **Start over** forgets what this browser checked. Keys, only while focus is inside the panel (the Media app has
+  **Start over** forgets what this browser checked. Keys, only while focus is inside the panel (the Library app has
   keys of its own): Enter jump, N next, R replay, F flag.
 - **Checked.** A part is checked once the live position passes its end, counted only after the position has been seen
   at or just before the jump target (the seek itself is not a pass; checks read the live position). Checks are kept per film in this browser (`media.cf-rehearsal.<ratingKey>` in local
@@ -3422,8 +3422,8 @@ channel through `usePlaybackPosition`.
 
 ## Code & Doc Pointers
 
-- App entry: `__app_modules/media/media/browser/LibraryApp.jsx` (route `/media`)
-- Modules: `__app_modules/media/media/browser/` — `shell/` (dock, nav, canvas,
+- App entry: `__app_modules/media/media-library/browser/LibraryApp.jsx` (route `/library`)
+- Modules: `__app_modules/media/media-library/browser/` — `shell/` (dock, nav, canvas,
   views), `session/` (local session), `fleet/`, `peek/`, `cast/`, `search/`,
   `browse/`, `externalControl/`, `logging/`, `house/` (house view rows,
   house-wide actions, screen admin, routine history; events `house.*`),

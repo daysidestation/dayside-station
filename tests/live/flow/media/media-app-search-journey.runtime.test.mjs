@@ -16,7 +16,7 @@ test.afterEach(async ({ page }) => {
 test('[FIND.1a/AC5] phone a row opens the info view (nothing plays) and only PLAY starts actual media', async ({ page }) => {
   const title = process.env.MEDIA_ACCEPTANCE_TITLE || 'Disclosure Day';
   await markFirstUseDone(page);
-  await page.goto('/media');
+  await page.goto('/library');
   await aimHere(page); // PLAY then reads "Play here"
   await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
   await page.getByTestId('media-search-launcher').click();

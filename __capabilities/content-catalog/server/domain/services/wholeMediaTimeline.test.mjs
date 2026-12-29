@@ -3,7 +3,7 @@ import { wholeMediaTimeline } from './wholeMediaTimeline.mjs';
 import { FileAdapter } from '../../../../../__backend/src/1_adapters/content/media/files/FileAdapter.mjs';
 import { ImmichAdapter } from '../../adapters/providers/gallery/immich/ImmichAdapter.mjs';
 import { YouTubeContentSource } from '../../../../../__backend/src/1_adapters/content/media/youtube/YouTubeContentSource.mjs';
-import { FreshVideoAdapter } from '../../../../../__app_modules/media/media/server/adapters/providers/freshvideo/FreshVideoAdapter.mjs';
+import { FreshVideoAdapter } from '../../../../../__app_modules/media/media-library/server/adapters/providers/freshvideo/FreshVideoAdapter.mjs';
 import { ReadalongAdapter } from '../../adapters/providers/readalong/ReadalongAdapter.mjs';
 import { LocalContentAdapter } from '../../adapters/providers/local-content/LocalContentAdapter.mjs';
 import { StreamAdapter } from '../../../../playback/server/adapters/stream/StreamAdapter.mjs';

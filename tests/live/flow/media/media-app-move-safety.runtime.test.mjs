@@ -82,7 +82,7 @@ test.describe('Media M0 Move safety', () => {
 
   test('idle Arrival offers no Move, and the tile tap sends it (device call guarded)', async ({ page }) => {
     const deviceAttempts = await guardDeviceMutations(page);
-    await page.goto('/media');
+    await page.goto('/library');
 
     // Desktop Media's result path is search → ⋯ → Play on… (Detail no longer carries a Cast button).
     const { contentId } = await findArrivalOption(page);
@@ -101,7 +101,7 @@ test.describe('Media M0 Move safety', () => {
 
   test('current Arrival keeps its native node and time through handoff picker cancellation, then stops locally', async ({ page }) => {
     const deviceAttempts = await guardDeviceMutations(page);
-    await page.goto('/media');
+    await page.goto('/library');
 
     const { option } = await findArrivalOption(page);
     await playResultHere(page, option); // a row only opens the info view; PLAY plays
@@ -179,7 +179,7 @@ test.describe('Media M0 Move safety', () => {
       await expect.poll(() => seededNative.evaluate(node => !node.paused && node.readyState >= 2 && node.currentTime > 0),
         { timeout: 30000 }).toBe(true);
 
-      await page.goto('/media');
+      await page.goto('/library');
       const { option } = await findArrivalOption(page);
       await playResultHere(page, option); // a row only opens the info view; PLAY plays
       await expect(page.getByTestId('mini-player-open-nowplaying')).toBeVisible({ timeout: 30000 });

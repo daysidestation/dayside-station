@@ -58,7 +58,7 @@ test.afterEach(async ({ page }) => {
 
 test('[FIND.1a/AC5] keyboard opens row actions and adds without clearing search or starting playback', async ({ page }) => {
   const requests = observePlaybackRequests(page);
-  await page.goto('/media');
+  await page.goto('/library');
   const search = page.getByRole('textbox', { name: 'Search media…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   await search.fill(title);
@@ -84,7 +84,7 @@ test('[FIND.1a/AC5] keyboard opens row actions and adds without clearing search 
 });
 
 test('[RELY.4a/AC1][RELY.4a/AC2] Undo restores the previous paused native position and queue generation', async ({ page }) => {
-  await page.goto('/media');
+  await page.goto('/library');
   const search = page.getByRole('textbox', { name: 'Search media…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   await search.fill(title);
@@ -153,7 +153,7 @@ test('[RELY.4a/AC1][RELY.4a/AC2] Undo restores the previous paused native positi
 // needs no decoder, and the page's clock is faked so nothing waits 10 real seconds.
 test('[RELY.4a/AC1] the undo offered after Remove and after Clear lasts 10 seconds, then is gone', async ({ page }) => {
   const clock = await installFakeClock(page);
-  await page.goto('/media');
+  await page.goto('/library');
   const search = page.getByRole('textbox', { name: 'Search media…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   const addToQueue = async (text, kind) => {
@@ -197,7 +197,7 @@ test('[RELY.4a/AC1] the undo offered after Remove and after Clear lasts 10 secon
 
 test('[FIND.1a/AC5] pointer Add retains search, then the first nonfocus outside click dismisses results', async ({ page }) => {
   const requests = observePlaybackRequests(page);
-  await page.goto('/media');
+  await page.goto('/library');
   const search = page.getByRole('textbox', { name: 'Search media…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   await search.fill(title);
@@ -225,7 +225,7 @@ test('[FIND.1a/AC5] pointer Add retains search, then the first nonfocus outside 
 });
 
 test('[PLAY.6a/AC1][STEER.8a/AC2] add without interrupting, then jump to a same-title queue entry at zero', async ({ page }) => {
-  await page.goto('/media');
+  await page.goto('/library');
   const search = page.getByRole('textbox', { name: 'Search media…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   await search.fill(title);
@@ -289,7 +289,7 @@ test('[PLAY.6a/AC1][STEER.8a/AC2] add without interrupting, then jump to a same-
 });
 
 test('[PLAY.6a/AC2] Add keeps the actual playing video advancing without pause or reload', async ({ page }) => {
-  await page.goto('/media');
+  await page.goto('/library');
   const search = page.getByRole('textbox', { name: 'Search media…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   await search.fill(title);

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SendIntakeCommand } from "../../../__app_modules/media/media/server/application/intake/usecases/SendIntakeCommand.mjs";
-import { OpenIntakeStream } from "../../../__app_modules/media/media/server/application/intake/usecases/OpenIntakeStream.mjs";
-import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media/server/application/intake/test/FakeAudioIntakeGateway.mjs";
+import { SendIntakeCommand } from "../../../__app_modules/media/media-library/server/application/intake/usecases/SendIntakeCommand.mjs";
+import { OpenIntakeStream } from "../../../__app_modules/media/media-library/server/application/intake/usecases/OpenIntakeStream.mjs";
+import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media-library/server/application/intake/test/FakeAudioIntakeGateway.mjs";
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
 
 const pixel = { id: 'pixel', name: 'Pixel', connected: true, observation: null };

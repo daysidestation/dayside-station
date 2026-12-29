@@ -23,7 +23,7 @@
 //
 // The NODES do not move, so they are placed with `left` and cost nothing.
 
-@use "../../../../../media/media/browser/surround/themes/classical-tokens" as *;
+@use "../../../../../media/media-library/browser/surround/themes/classical-tokens" as *;
 
 /** The band's ramp, shared with the concert frame's playhead. */
 $ramp: 120ms linear;

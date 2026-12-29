@@ -6,7 +6,7 @@ import { createAdminContentRouter } from "../../../../../../__capabilities/conte
 import { createAdminConfigRouter } from './config.mjs';
 import { createAdminImagesRouter } from './images.mjs';
 import { createEventBusRouter } from './eventbus.mjs';
-import { createAdminMediaRouter } from "../../../../../../__app_modules/media/media/server/api/admin/media.mjs";
+import { createAdminMediaRouter } from "../../../../../../__app_modules/media/media-library/server/api/admin/media.mjs";
 import { createAdminSchedulerRouter } from './scheduler.mjs';
 import { createAdminHouseholdRouter } from './household.mjs';
 import { createAdminIntegrationsRouter } from './integrations.mjs';
@@ -235,7 +235,7 @@ export function createAdminRouter(config) {
 export { createAdminContentRouter } from "../../../../../../__capabilities/content-catalog/server/api/admin/content.mjs";
 export { createAdminConfigRouter } from './config.mjs';
 export { createAdminImagesRouter } from './images.mjs';
-export { createAdminMediaRouter } from "../../../../../../__app_modules/media/media/server/api/admin/media.mjs";
+export { createAdminMediaRouter } from "../../../../../../__app_modules/media/media-library/server/api/admin/media.mjs";
 export { createEventBusRouter } from './eventbus.mjs';
 export { createAdminSchedulerRouter } from './scheduler.mjs';
 export { createAdminHouseholdRouter } from './household.mjs';

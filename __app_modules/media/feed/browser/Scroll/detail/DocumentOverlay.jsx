@@ -6,7 +6,7 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import "./DocumentOverlay.scss";
 
-const Player = lazy(() => import("../../../../media/browser/playback.mjs"));
+const Player = lazy(() => import("../../../../media-library/browser/playback.mjs"));
 
 /**
  * A page-based document over the whole feed, on this device: the shared Player

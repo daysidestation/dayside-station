@@ -65,7 +65,7 @@ const loadAppContainer = () => import('./modules/AppContainer/AppContainer.jsx')
 const StandaloneApp = React.lazy(() => loadAppContainer().then(module => ({default:module.StandaloneApp})));
 const Blank = React.lazy(() => import('./modules/Blank/Blank.jsx'));
 const NotFound = React.lazy(() => import('./modules/NotFound/NotFound.jsx'));
-const FilterPoc = React.lazy(() => import('../../__app_modules/media/media/browser/debug.mjs'));
+const FilterPoc = React.lazy(() => import('../../__app_modules/media/media-library/browser/debug.mjs'));
 const PairPage = React.lazy(() => import('./modules/Station/PairPage.jsx'));
 const SetupPage = React.lazy(() => import('./modules/Auth/SetupPage.jsx'));
 const InviteAccept = React.lazy(() => import('./modules/Auth/InviteAccept.jsx'));

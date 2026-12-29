@@ -7,7 +7,7 @@ test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 test('NowPlaying hand-off shows truthful aim plus an explicit move/keep choice', async ({ page }) => {
   await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
-  await page.goto('/media');
+  await page.goto('/library');
 
   const search = page.getByRole('textbox', { name: 'Search media…' });
   await expect(search).toBeVisible({ timeout: 30000 });

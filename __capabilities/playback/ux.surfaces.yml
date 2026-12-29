@@ -15,43 +15,43 @@ web.keys:
 media.now:
   profile: full
   targets: [local]
-  source: __app_modules/media/media/browser/shell/NowPlayingView.jsx
+  source: __app_modules/media/media-library/browser/shell/NowPlayingView.jsx
 media.expanded:
   profile: full
   targets: [local]
-  source: __app_modules/media/media/browser/shell/NowPlayingView.jsx
+  source: __app_modules/media/media-library/browser/shell/NowPlayingView.jsx
 media.mini:
   profile: mini
   targets: [local]
-  source: __app_modules/media/media/browser/shell/MiniPlayer.jsx
+  source: __app_modules/media/media-library/browser/shell/MiniPlayer.jsx
 media.remote:
   profile: full
   targets: [screen, browser, speaker]
-  source: __app_modules/media/media/browser/shell/PeekPanel.jsx
+  source: __app_modules/media/media-library/browser/shell/PeekPanel.jsx
 media.handle:
   profile: mini
   targets: [screen, browser, speaker]
-  source: __app_modules/media/media/browser/shell/ScreenHandle.jsx
+  source: __app_modules/media/media-library/browser/shell/ScreenHandle.jsx
 media.playing-now:
   profile: compact
   targets: [screen, browser, speaker]
-  source: __app_modules/media/media/browser/browse/PlayingNow.jsx
+  source: __app_modules/media/media-library/browser/browse/PlayingNow.jsx
 media.fleet:
   profile: compact
   targets: [screen, browser, speaker]
-  source: __app_modules/media/media/browser/shell/FleetView.jsx
+  source: __app_modules/media/media-library/browser/shell/FleetView.jsx
 media.tile:
   profile: inline
   targets: [screen]
-  source: __app_modules/media/media/browser/browse/HomeTile.jsx
+  source: __app_modules/media/media-library/browser/browse/HomeTile.jsx
 media.detail:
   profile: inline
   targets: [screen]
-  source: __app_modules/media/media/browser/browse/DetailView.jsx
+  source: __app_modules/media/media-library/browser/browse/DetailView.jsx
 media.item:
   profile: inline
   targets: [screen]
-  source: __app_modules/media/media/browser/browse/ItemActionRow.jsx
+  source: __app_modules/media/media-library/browser/browse/ItemActionRow.jsx
 feed.mini:
   profile: mini
   targets: [local]
@@ -67,7 +67,7 @@ feed.detail:
 feed.remote:
   profile: standard
   targets: [screen]
-  source: __app_modules/media/media/browser/EmbeddedPlaybackStatus.jsx
+  source: __app_modules/media/media-library/browser/EmbeddedPlaybackStatus.jsx
 school.audio:
   policy: schoolMaterial
   profile: standard
@@ -150,4 +150,4 @@ mac.playing-now:
 admin.speaker:
   profile: standard
   targets: [speaker]
-  source: __app_modules/media/media/browser/admin/playback-hub/components/TransportRow.jsx
+  source: __app_modules/media/media-library/browser/admin/playback-hub/components/TransportRow.jsx

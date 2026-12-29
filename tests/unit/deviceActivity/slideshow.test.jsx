@@ -6,10 +6,10 @@ import {DeviceStatePublisher,RouteActivity} from '../../../__capabilities/screen
 import {createPlayerSessionBridge} from '../../../__capabilities/playback/browser/sessions/playerSessionBridge.js';
 import {AudioLayer} from '../../../__capabilities/playback/browser/player/components/AudioLayer.jsx';
 import {MusicBehindLayer} from '../../../__capabilities/playback/browser/player/components/MusicBehindLayer.jsx';
-import {MusicBehindHost} from '../../../__app_modules/media/media/browser/session/MusicBehindHost.jsx';
-import {getLocalPlayerFeatures} from '../../../__app_modules/media/media/browser/session/localPlayerFeatures.js';
-import {LocalSessionContext} from '../../../__app_modules/media/media/browser/session/LocalSessionContext.js';
-import {createLocalSessionController} from '../../../__app_modules/media/media/browser/session/LocalSessionController.js';
+import {MusicBehindHost} from '../../../__app_modules/media/media-library/browser/session/MusicBehindHost.jsx';
+import {getLocalPlayerFeatures} from '../../../__app_modules/media/media-library/browser/session/localPlayerFeatures.js';
+import {LocalSessionContext} from '../../../__app_modules/media/media-library/browser/session/LocalSessionContext.js';
+import {createLocalSessionController} from '../../../__app_modules/media/media-library/browser/session/LocalSessionController.js';
 import {keepsScreen} from '../../../shared/contracts/device-activity/moving.mjs';
 import {render,act} from '@testing-library/react';
 import {ImageFrame} from '../../../__capabilities/playback/browser/player/renderers/ImageFrame.jsx';

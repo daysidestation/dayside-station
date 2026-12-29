@@ -43,7 +43,7 @@ no ack. One press is one request and is never retried.
 
 ## What the screens accept
 
-- **Menu** (`__app_modules/media/media/browser/menu/Menu.jsx`): one keydown handler
+- **Menu** (`__app_modules/media/media-library/browser/menu/Menu.jsx`): one keydown handler
   for `ArrowUp`/`ArrowDown` (by columns in a grid), `Enter` or space to select, and
   Escape through `onEscape`.
 - **Charades** (`__app_modules/games/party-games/browser/experiences/charades/Charades.jsx`):

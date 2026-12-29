@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import getLogger from '../../../lib/logging/Logger.js';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 
 let _logger;
 const logger = () => (_logger ||= getLogger().child({ component: 'content-filter-review-playback' }));

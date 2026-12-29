@@ -1,4 +1,4 @@
-import { useSessionController, usePlaybackPosition } from '../../../media/browser/embedded.mjs';
+import { useSessionController, usePlaybackPosition } from '../../../media-library/browser/embedded.mjs';
 
 export function useFeedPlayback() {
   const { controller, snapshot, transport } = useSessionController('local');

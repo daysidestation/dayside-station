@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { createLocalSessionController } from '../../../media/browser/session/LocalSessionController.js';
-import { LocalSessionContext } from '../../../media/browser/session/LocalSessionContext.js';
+import { createLocalSessionController } from '../../../media-library/browser/session/LocalSessionController.js';
+import { LocalSessionContext } from '../../../media-library/browser/session/LocalSessionContext.js';
 import { FeedPlayerProvider, useFeedPlayer } from './FeedPlayerContext.jsx';
 
 function playingAudio(options = {}) {

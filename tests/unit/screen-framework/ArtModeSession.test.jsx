@@ -9,7 +9,7 @@ import { DaysideAPI } from '../../../frontend/src/lib/api.mjs';
 import ArtMode from '../../../frontend/src/composition/screens/widgets/ArtMode.jsx';
 import { getActionBus } from '../../../__capabilities/screen-host/browser/input/ActionBus.js';
 import { createRegistrySessionSource, getPlayerSessionRegistry } from '../../../__capabilities/playback/browser/sessions.mjs';
-import { moveScreenPlayback } from '../../../__app_modules/media/media/browser/cast/screenMove.js';
+import { moveScreenPlayback } from '../../../__app_modules/media/media-library/browser/cast/screenMove.js';
 import { validateSessionSnapshot } from '../../../shared/contracts/media/shapes.mjs';
 
 const songs = [

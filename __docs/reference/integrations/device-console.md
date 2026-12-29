@@ -179,7 +179,7 @@ household configuration for every request, and sends the call to
 A managed tablet (the `tablet`) is locked by default. A parent starts a
 session: one experience (a game or a video) for one household member from this console, and
 ends it on demand. There is no login and no user picker on the tablet; the
-session carries who it is for. A cast from the Media app is not a session: it
+session carries who it is for. A cast from the Library app is not a session: it
 plays on the tablet's web screen like on any kiosk.
 
 ### Console panel

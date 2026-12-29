@@ -188,6 +188,6 @@ test('media and dispatch consumers can use the reviewed invitation, timeline and
   for (const entry of [
     '__capabilities/device-dispatch/shared/zoomInvite.mjs',
     '__capabilities/playback/browser/timeline.mjs',
-    '__app_modules/media/media/browser/share/SharePage.jsx',
+    '__app_modules/media/media-library/browser/share/SharePage.jsx',
   ]) assert.ok(PUBLIC_OWNER_ENTRIES.has(entry), entry);
 });

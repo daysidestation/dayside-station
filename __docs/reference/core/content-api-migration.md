@@ -39,7 +39,7 @@ This document guides frontend developers through migrating from legacy endpoints
 
 ### Menu Module
 
-**File:** `__app_modules/media/media/browser/menu/Menu.jsx`
+**File:** `__app_modules/media/media-library/browser/menu/Menu.jsx`
 
 | Old | New |
 |-----|-----|

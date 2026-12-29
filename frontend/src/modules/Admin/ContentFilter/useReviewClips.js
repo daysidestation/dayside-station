@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import getLogger from '../../../lib/logging/Logger.js';
 import { reviewPeaks } from './reviewPeaks.js';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 
 /** While the worker is still cutting, look for new clips this often; afterwards, now and then. */
 export const CLIPS_PENDING_POLL_MS = 5000;

@@ -197,16 +197,16 @@ it('reconciles Media routes and checks mounted queue, filter worker, media sourc
   const operation = compiled.openApi.paths[queuePath].post;
   expect(validateApiPayload(operation.requestBody.content['application/json'].schema, { items: 'bad' }, compiled.openApi)).not.toEqual([]);
   expect(validateApiPayload(operation.responses['200'].content['application/json'].schema, { added: [] }, compiled.openApi)).not.toEqual([]);
-  const mediaPermissions = compiled.permissions.filter(p => p.operations.some(op => op.owner === '__app_modules/media/media' || op.operationId.startsWith('media.')));
+  const mediaPermissions = compiled.permissions.filter(p => p.operations.some(op => op.owner === '__app_modules/media/media-library' || op.operationId.startsWith('media.')));
   expect(mediaPermissions).toHaveLength(10);
   expect(mediaPermissions.filter(p => p.defaultRoles.length).map(p => p.id).sort()).toEqual(['content-filter.read', 'content-filter.write',
     'local.read', 'local.write', 'media-source.write', 'media.read', 'media.write', 'provenance.read', 'track.read']);
-  expect(compiled.permissions.find(p => p.id === 'stream.read').sharedWith).toEqual(['__app_modules/media/media']);
+  expect(compiled.permissions.find(p => p.id === 'stream.read').sharedWith).toEqual(['__app_modules/media/media-library']);
   expect(compiled.openApi.paths['/api/v1/stream/ambient/{id}'].get['x-dayside-iam'].variants[''].permissionRef)
     .toEqual({ owner: '__capabilities/content-catalog', action: 'stream.read' });
 }, 90000);
 
-const owner = '__app_modules/media/media';
+const owner = '__app_modules/media/media-library';
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 const port = answer => ({ execute: vi.fn(async () => answer) });
 

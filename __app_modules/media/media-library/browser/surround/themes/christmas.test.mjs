@@ -1,4 +1,4 @@
-// __app_modules/media/media/browser/surround/themes/christmas.test.mjs
+// __app_modules/media/media-library/browser/surround/themes/christmas.test.mjs
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';

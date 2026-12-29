@@ -8,7 +8,7 @@ const load5 = () => import("../../../../__app_modules/media/feed/browser/kiosk.m
 const load6 = () => import("../../../../__app_modules/money/finance/browser/kiosk.mjs");
 const load7 = () => import("../../../../__app_modules/wellness/health/browser/kiosk.mjs");
 const load8 = () => import("../../../../__app_modules/personal/life/browser/kiosk.mjs");
-const load9 = () => import("../../../../__app_modules/media/media/browser/kiosk.mjs");
+const load9 = () => import("../../../../__app_modules/media/media-library/browser/kiosk.mjs");
 const load10 = () => import("../../../../__app_modules/learning/piano/browser/kiosk.mjs");
 const load11 = () => import("../../../../__app_modules/personal/notes/browser/NotesApp.jsx");
 const load12 = () => import("../../../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx");

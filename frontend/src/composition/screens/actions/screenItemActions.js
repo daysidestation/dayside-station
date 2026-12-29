@@ -1,4 +1,4 @@
-import { createItemActionOwner } from "../../../../../__app_modules/media/media/browser/item-actions.mjs";
+import { createItemActionOwner } from "../../../../../__app_modules/media/media-library/browser/item-actions.mjs";
 
 const isStoppedOwner = (snapshot) => !!snapshot && (!snapshot.currentItem || ['ready', 'idle', 'ended'].includes(snapshot.state));
 

@@ -1,4 +1,4 @@
-// __app_modules/media/media/cli/concert-index.cli.test.mjs
+// __app_modules/media/media-library/cli/concert-index.cli.test.mjs
 //
 // Finding the music and the talk inside a concert video. Every function here
 // is pure; the ffmpeg and model I/O live in the CLI shell, so none of this
@@ -309,7 +309,7 @@ describe('entry points', () => {
   const cli = (args) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
 
   it('the shim and the module both run from a relative path', () => {
-    for (const entry of ['tools/cli/concert-index.cli.mjs', '__app_modules/media/media/cli/concert-index.cli.mjs']) {
+    for (const entry of ['tools/cli/concert-index.cli.mjs', '__app_modules/media/media-library/cli/concert-index.cli.mjs']) {
       const r = cli([entry, '--help']);
       expect(r.status).toBe(0);
       expect(r.stdout).toContain('clips <media>');

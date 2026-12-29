@@ -186,7 +186,7 @@ fetch passes them.
 
 ## The fetch service
 
-`__app_modules/media/media/services/ytdlp-fetch/` (`server.mjs`, `Dockerfile`, `docker-compose.yml`) is
+`__app_modules/media/media-library/services/ytdlp-fetch/` (`server.mjs`, `Dockerfile`, `docker-compose.yml`) is
 yt-dlp as a small HTTP service in the `ytdlp` sidecar. The sidecar shares the
 `vpn` container's network namespace, so every fetch leaves through the VPN, with
 PO tokens from `ytdlp-pot`. The video stays in the service's own storage
@@ -284,7 +284,7 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 
 ## The media sites
 
-`__app_modules/media/media/server/composition/shareSources.mjs` lists every site a shared link plays from, in the order
+`__app_modules/media/media-library/server/composition/shareSources.mjs` lists every site a shared link plays from, in the order
 they are asked. A link one of them takes opens the share page on Screen, before anything is guessed about it. The
 browser and the extension keep no list of their own: they ask `/preview`.
 
@@ -573,7 +573,7 @@ no item). It holds on both sides:
 
 Consequence: a share playing on a screen is not in the play-ledger "now playing"
 view; the screen's own device state is what shows it. Tested as one table in
-`__app_modules/media/media/server/application/ephemeralShare.test.mjs`.
+`__app_modules/media/media-library/server/application/ephemeralShare.test.mjs`.
 
 **What the phone reads, and when.** The phone polls `GET /jobs/<job>` itself (every 2 s while the
 fetch runs on the phone's Now playing; the screen watch uses 3 s) and asks for the `share:<job>` item only once `state` is `ready` or `streaming`;
@@ -623,7 +623,7 @@ table in `4_api/v1/routers/api.mjs`.
 ## Played from Media's search
 
 Pasting a video link (or a bare 11-character id) into
-the Media app's search box plays it on a screen as a share
+the Library app's search box plays it on a screen as a share
 (`__docs/reference/media/media-app.md`, "Finding and starting things"). The page
 asks `/preview` what the link is and `/targets` where it can go, and plays with
 `POST /api/v1/share/link`. A preview of `kind: 'video'` is a card;
@@ -651,7 +651,7 @@ that target's id; an older server (no `device`) offers nothing rather than guess
 the load carries `origin: { kind: 'device', id: <the X-Dayside-Device id>, name?:
 <the browser's chosen name, from 'from'> }` (`PlaySharedMedia.accept({ origin })`, kept
 on the job, so a retarget carries it too). A request naming no device is a routine
-named by `from` (or "Media app").
+named by `from` (or "Library app").
 
 **Logs.** The route logs nothing of the link; the handler logs the video id as for any
 share. The page logs `search-link` events with the link's host or the bare id only.
@@ -688,7 +688,7 @@ share. The page logs `search-link` events with the link's host or the bare id on
 | Screen | `frontend/src/composition/screens/session/shareFileSwap.js` | The quickstart swap: matches the screen by `currentItem.share.jobId`, re-adopts the same id |
 | Browser | `media/media/browser/provenance/ProvenanceHandoff.jsx` | `progress` and `failed` props |
 | Player | `__capabilities/playback/browser/player/components/SinglePlayer.jsx` | `intro.holdRequest` (no play-info fetch while held), `intro.abandon` (advance past the title), `intro.hold` reported through `onRequestHold` (Player `getRequestHold`, read by `playerSessionBridge.js`); `intro.frame` (the frame slot: backdrop, chrome, the video's inset; `frame.provisional` reported through `onProvisional`, Player `getProvisional`) |
-| Service | `__app_modules/media/media/services/ytdlp-fetch/` | The fetch service and its image |
+| Service | `__app_modules/media/media-library/services/ytdlp-fetch/` | The fetch service and its image |
 
 Only the adapters know which service a link is from. The share router, the use
 case and the browser code see a `provider` string, which picks a logo and accent

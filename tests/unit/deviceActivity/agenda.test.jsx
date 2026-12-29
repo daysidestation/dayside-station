@@ -5,9 +5,9 @@ import React from 'react';
 import { it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { FleetContext } from '../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx';
-import { createFleetStore } from '../../../__app_modules/media/media/browser/fleet/fleetStore.js';
-import { FleetView } from '../../../__app_modules/media/media/browser/shell/FleetView.jsx';
+import { FleetContext } from '../../../__app_modules/media/media-library/browser/fleet/FleetProvider.jsx';
+import { createFleetStore } from '../../../__app_modules/media/media-library/browser/fleet/fleetStore.js';
+import { FleetView } from '../../../__app_modules/media/media-library/browser/shell/FleetView.jsx';
 import { MenuNavigationProvider } from '../../../__capabilities/screen-host/browser/menu-context.mjs';
 import { ScreenOverlayProvider } from '../../../__capabilities/screen-host/browser/overlays/ScreenOverlayProvider.jsx';
 import { AgendaMenuHost } from '../../../__app_modules/household/agenda/browser/AgendaMenuHost.jsx';
@@ -71,11 +71,11 @@ vi.mock('../../../__app_modules/learning/piano/browser/PianoChessGame/chessApi.j
 
 
 const getController = vi.fn();
-vi.mock('../../../__app_modules/media/media/browser/peek/usePeek.js',()=>({usePeek:()=>({getController})}));
-vi.mock('../../../__app_modules/media/media/browser/household/useMoveHere.js',()=>({useMoveHere:()=>vi.fn()}));
-vi.mock('../../../__app_modules/media/media/browser/shell/NavProvider.jsx',()=>({useNav:()=>({push:vi.fn()})}));
-vi.mock('../../../__app_modules/media/media/browser/house/HouseQuietControls.jsx',()=>({HouseQuietBar:()=>null}));
-vi.mock('../../../__app_modules/media/media/browser/house/useHouseSignals.js',()=>({
+vi.mock('../../../__app_modules/media/media-library/browser/peek/usePeek.js',()=>({usePeek:()=>({getController})}));
+vi.mock('../../../__app_modules/media/media-library/browser/household/useMoveHere.js',()=>({useMoveHere:()=>vi.fn()}));
+vi.mock('../../../__app_modules/media/media-library/browser/shell/NavProvider.jsx',()=>({useNav:()=>({push:vi.fn()})}));
+vi.mock('../../../__app_modules/media/media-library/browser/house/HouseQuietControls.jsx',()=>({HouseQuietBar:()=>null}));
+vi.mock('../../../__app_modules/media/media-library/browser/house/useHouseSignals.js',()=>({
   useStartStatuses:()=>new Map(),useStartedByAll:()=>new Map(),useStartedBy:()=>null,
 }));
 afterEach(()=>{window.history.replaceState({},'','/');cleanup();vi.unstubAllGlobals();vi.useRealTimers();});
@@ -93,8 +93,8 @@ vi.mock('../../../__capabilities/gaming/browser/platform/api/sessionClient.js',a
   ...session,header:{...session.header,session_id:id,experience:{id}},
   state:{candidates:[],phase:'performing',deadline:Date.now()+12000,round:1,performer_id:'a',challenge:{prompt:hiddenAnswer},scores:{a:0,b:5}},
 }}));
-vi.mock('../../../__app_modules/media/media/browser/surround-host.mjs',()=>({default:({children})=>children}));
-vi.mock('../../../__app_modules/media/media/browser/playback.mjs',()=>({PlayerOverlayLoading:()=>null,default:React.forwardRef(({clear},ref)=>{
+vi.mock('../../../__app_modules/media/media-library/browser/surround-host.mjs',()=>({default:({children})=>children}));
+vi.mock('../../../__app_modules/media/media-library/browser/playback.mjs',()=>({PlayerOverlayLoading:()=>null,default:React.forwardRef(({clear},ref)=>{
   const handle = React.useMemo(()=>({}),[]);
   React.useImperativeHandle(ref,()=>handle);
   React.useEffect(()=>registry.registerPlayerSession({player:{getState:()=> 'playing',getActivityHandle:()=>handle},item:{contentId:'hymn',format:'audio'}}),[]);

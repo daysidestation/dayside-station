@@ -1,4 +1,4 @@
-// __app_modules/media/media/browser/surround/modules/clipBandFit.test.js
+// __app_modules/media/media-library/browser/surround/modules/clipBandFit.test.js
 import { describe, it, expect } from 'vitest';
 import { fitDown, lineCount } from './clipBandFit.js';
 

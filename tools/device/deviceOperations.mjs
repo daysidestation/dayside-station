@@ -868,7 +868,7 @@ export const deviceOperations = new Map([
       [24, 'read', null, 'data', 'operator configuration or generated header'],
     ],
   }],
-  ['__app_modules/media/media/services/ytdlp-fetch/server.mjs', {
+  ['__app_modules/media/media-library/services/ytdlp-fetch/server.mjs', {
     sha256: '071173dd3b5f41ea06dd09f55910593cc9eadeb601d52e05683a07c808dbffb5',
     sites: [
       [59, 'process', null, 'host', 'yt-dlp'],

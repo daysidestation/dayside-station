@@ -20,7 +20,7 @@ import { registerSurroundModule, resetSurroundRegistry } from './registry.js';
 import { registerSurroundThemeVideoPath, resetSurroundThemeVideoPaths } from './videoPath.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const THEMES = path.join(__dirname, '../../../../__app_modules/media/media/browser/surround/themes');
+const THEMES = path.join(__dirname, '../../../../__app_modules/media/media-library/browser/surround/themes');
 const flat = (file) => sass.compile(file).css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
 const FRAME_CSS = flat(path.join(__dirname, 'SurroundFrame.scss'));
 const CLASSICAL_CSS = flat(path.join(THEMES, 'classical.scss'));

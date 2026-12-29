@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { IntakeContainer } from "../../../__app_modules/media/media/server/application/intake/IntakeContainer.mjs";
-import { IntakeSessionRegistry } from "../../../__app_modules/media/media/server/application/intake/IntakeSessionRegistry.mjs";
-import { IntakeObserver } from "../../../__app_modules/media/media/server/application/intake/runtime/IntakeObserver.mjs";
-import { ListIntakeSessions } from "../../../__app_modules/media/media/server/application/intake/usecases/ListIntakeSessions.mjs";
-import { GetIntakeSession } from "../../../__app_modules/media/media/server/application/intake/usecases/GetIntakeSession.mjs";
-import { SendIntakeCommand } from "../../../__app_modules/media/media/server/application/intake/usecases/SendIntakeCommand.mjs";
-import { OpenIntakeStream } from "../../../__app_modules/media/media/server/application/intake/usecases/OpenIntakeStream.mjs";
-import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media/server/application/intake/test/FakeAudioIntakeGateway.mjs";
+import { IntakeContainer } from "../../../__app_modules/media/media-library/server/application/intake/IntakeContainer.mjs";
+import { IntakeSessionRegistry } from "../../../__app_modules/media/media-library/server/application/intake/IntakeSessionRegistry.mjs";
+import { IntakeObserver } from "../../../__app_modules/media/media-library/server/application/intake/runtime/IntakeObserver.mjs";
+import { ListIntakeSessions } from "../../../__app_modules/media/media-library/server/application/intake/usecases/ListIntakeSessions.mjs";
+import { GetIntakeSession } from "../../../__app_modules/media/media-library/server/application/intake/usecases/GetIntakeSession.mjs";
+import { SendIntakeCommand } from "../../../__app_modules/media/media-library/server/application/intake/usecases/SendIntakeCommand.mjs";
+import { OpenIntakeStream } from "../../../__app_modules/media/media-library/server/application/intake/usecases/OpenIntakeStream.mjs";
+import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media-library/server/application/intake/test/FakeAudioIntakeGateway.mjs";
 
 const settle = () => new Promise((r) => setImmediate(r));
 

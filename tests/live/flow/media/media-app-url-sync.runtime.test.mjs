@@ -9,7 +9,7 @@ test.describe('LibraryApp — URL / history sync', () => {
   });
 
   test('fleet view writes a URL that survives a reload', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await page.locator('[data-testid="app-nav-fleet"]:visible, [data-testid="app-tab-fleet"]:visible').first().click();
     await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 5000 });
     const url = new URL(page.url());
@@ -20,7 +20,7 @@ test.describe('LibraryApp — URL / history sync', () => {
   });
 
   test('browser Back returns to the previous view', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await page.locator('[data-testid="app-nav-fleet"]:visible, [data-testid="app-tab-fleet"]:visible').first().click();
     await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 5000 });
     await page.goBack();
@@ -28,7 +28,7 @@ test.describe('LibraryApp — URL / history sync', () => {
   });
 
   test('browse path survives reload', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     // Home no longer has numbered cards: Browse is a primary destination, and
     // opening a collection there writes the path into the URL.
     await page.getByTestId('app-nav-browse').click();

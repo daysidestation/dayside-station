@@ -7,17 +7,17 @@ import { TIME_ZONE, TODAY, renderDemoHousehold, snapshotTree } from '../../_lib/
 import { seedMedia } from '../../../tools/config/demo/media.mjs';
 import { createContentRegistry } from '../../../__backend/src/5_composition/contentRegistry.mjs';
 import { YamlMediaProgressMemory } from '../../../__capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.mjs';
-import { YamlPlayLedgerDatastore } from '../../../__app_modules/media/media/server/adapters/persistence/YamlPlayLedgerDatastore.mjs';
-import { YamlHouseholdMediaListsDatastore } from '../../../__app_modules/media/media/server/adapters/persistence/YamlHouseholdMediaListsDatastore.mjs';
-import { YamlOccasionsStore } from '../../../__app_modules/media/media/server/adapters/persistence/YamlOccasionsStore.mjs';
-import { YamlScreenRegistryDatastore } from '../../../__app_modules/media/media/server/adapters/persistence/YamlScreenRegistryDatastore.mjs';
-import { PlayLedgerRecorder } from '../../../__app_modules/media/media/server/application/PlayLedgerRecorder.mjs';
-import { HouseholdMediaMemoryService } from '../../../__app_modules/media/media/server/application/HouseholdMediaMemoryService.mjs';
-import { OccasionsService } from '../../../__app_modules/media/media/server/application/OccasionsService.mjs';
-import { MediaSurfaceConfigService } from '../../../__app_modules/media/media/server/application/MediaSurfaceConfigService.mjs';
-import { householdPersonName } from '../../../__app_modules/media/media/server/composition/mediaHouse.mjs';
+import { YamlPlayLedgerDatastore } from '../../../__app_modules/media/media-library/server/adapters/persistence/YamlPlayLedgerDatastore.mjs';
+import { YamlHouseholdMediaListsDatastore } from '../../../__app_modules/media/media-library/server/adapters/persistence/YamlHouseholdMediaListsDatastore.mjs';
+import { YamlOccasionsStore } from '../../../__app_modules/media/media-library/server/adapters/persistence/YamlOccasionsStore.mjs';
+import { YamlScreenRegistryDatastore } from '../../../__app_modules/media/media-library/server/adapters/persistence/YamlScreenRegistryDatastore.mjs';
+import { PlayLedgerRecorder } from '../../../__app_modules/media/media-library/server/application/PlayLedgerRecorder.mjs';
+import { HouseholdMediaMemoryService } from '../../../__app_modules/media/media-library/server/application/HouseholdMediaMemoryService.mjs';
+import { OccasionsService } from '../../../__app_modules/media/media-library/server/application/OccasionsService.mjs';
+import { MediaSurfaceConfigService } from '../../../__app_modules/media/media-library/server/application/MediaSurfaceConfigService.mjs';
+import { householdPersonName } from '../../../__app_modules/media/media-library/server/composition/mediaHouse.mjs';
 import { ChannelManager } from '../../../__app_modules/media/livestream/server/application/ChannelManager.mjs';
-import { findAreas } from '../../../__app_modules/media/media/browser/browse/findAreas.js';
+import { findAreas } from '../../../__app_modules/media/media-library/browser/browse/findAreas.js';
 
 const logger = { info() {}, warn() {}, error() {}, debug() {}, child() { return this; } };
 let home;

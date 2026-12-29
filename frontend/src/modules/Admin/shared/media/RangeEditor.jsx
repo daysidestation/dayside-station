@@ -6,7 +6,7 @@ import { usePeaksSource } from './PeaksContext.jsx';
 import { PendingMark } from './PendingMark.jsx';
 import { stripView } from './stripView.js';
 import { NUDGE_SEC, NUDGE_BIG_SEC } from '../../ContentFilter/useReviewKeys.js';
-import { previewStore } from '../../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 
 /**
  * A part's timing as a mini timeline (owner, 2026-11-22: "a mini timeline with handlebars i can

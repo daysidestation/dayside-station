@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { IntakeObserver } from "../../../__app_modules/media/media/server/application/intake/runtime/IntakeObserver.mjs";
-import { IntakeSessionRegistry } from "../../../__app_modules/media/media/server/application/intake/IntakeSessionRegistry.mjs";
-import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media/server/application/intake/test/FakeAudioIntakeGateway.mjs";
+import { IntakeObserver } from "../../../__app_modules/media/media-library/server/application/intake/runtime/IntakeObserver.mjs";
+import { IntakeSessionRegistry } from "../../../__app_modules/media/media-library/server/application/intake/IntakeSessionRegistry.mjs";
+import { FakeAudioIntakeGateway } from "../../../__app_modules/media/media-library/server/application/intake/test/FakeAudioIntakeGateway.mjs";
 
 /** Manual scheduler: every wait() parks until the test releases it. */
 class ManualScheduler {

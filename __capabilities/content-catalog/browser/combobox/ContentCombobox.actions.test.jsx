@@ -7,11 +7,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { ContentCombobox } from "./ContentCombobox.jsx";
-import { DestinationLine } from "../../../../__app_modules/media/media/browser/cast/DestinationLine.jsx";
-import { CastTargetProvider } from "../../../../__app_modules/media/media/browser/cast/CastTargetProvider.jsx";
-import { DispatchContext } from "../../../../__app_modules/media/media/browser/cast/DispatchProvider.jsx";
-import { FleetContext } from "../../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx";
-import { createFleetStore } from "../../../../__app_modules/media/media/browser/fleet/fleetStore.js";
+import { DestinationLine } from "../../../../__app_modules/media/media-library/browser/cast/DestinationLine.jsx";
+import { CastTargetProvider } from "../../../../__app_modules/media/media-library/browser/cast/CastTargetProvider.jsx";
+import { DispatchContext } from "../../../../__app_modules/media/media-library/browser/cast/DispatchProvider.jsx";
+import { FleetContext } from "../../../../__app_modules/media/media-library/browser/fleet/FleetProvider.jsx";
+import { createFleetStore } from "../../../../__app_modules/media/media-library/browser/fleet/fleetStore.js";
 import { DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
 
 vi.mock("../../../../frontend/src/lib/logging/singleton.js", () => {
@@ -22,7 +22,7 @@ vi.mock("../../../../frontend/src/lib/logging/singleton.js", () => {
   return { getChildLogger: () => logger, getDaysideLogger: () => logger, default: () => logger };
 });
 
-vi.mock("../../../../__app_modules/media/media/browser/logging/mediaLog.js", () => ({
+vi.mock("../../../../__app_modules/media/media-library/browser/logging/mediaLog.js", () => ({
   default: new Proxy({}, { get: () => vi.fn() }),
 }));
 

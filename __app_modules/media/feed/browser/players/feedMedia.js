@@ -1,4 +1,4 @@
-import { itemKind } from '../../../media/browser/embedded.mjs';
+import { itemKind } from '../../../media-library/browser/embedded.mjs';
 
 export function youtubeVideoId(item) {
   return item.meta?.youtubeId || (item.contentType === 'youtube' && item.meta?.videoId);

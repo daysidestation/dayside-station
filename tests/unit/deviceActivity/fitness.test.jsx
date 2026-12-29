@@ -2,7 +2,7 @@
 import React from 'react';
 import { it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import { ActivityView } from '../../../__app_modules/media/media/browser/fleet/ActivityView.jsx';
+import { ActivityView } from '../../../__app_modules/media/media-library/browser/fleet/ActivityView.jsx';
 import { DeviceAssignmentLedger } from '../../../__app_modules/wellness/fitness/browser/hooks/fitness/DeviceAssignmentLedger.js';
 import { exercise } from './roundTrip.jsx';
 import { DeviceStatePublisher } from '../../../__capabilities/screen-host/browser/publishers.mjs';

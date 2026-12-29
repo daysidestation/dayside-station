@@ -304,13 +304,13 @@
     registration:
       intake: a8121ab1aaa0a7afc7b5d2a0ab762841ca5dd0b917e9b8cc9f4b80631b37e1a0
 - source: _extensions/ytdlp-fetch
-  destination: __app_modules/media/media/services/ytdlp-fetch
-  owner: __app_modules/media/media
+  destination: __app_modules/media/media-library/services/ytdlp-fetch
+  owner: __app_modules/media/media-library
   variants:
     - fetch
   command: node --check server.mjs
   consumers:
-    - media/media
+    - media/media-library
   recovery: private-ledger/_extensions/ytdlp-fetch
   fixed:
     common: server.mjs
@@ -674,7 +674,7 @@
         - bblanchon/ArduinoJson@^7.1.0
   command: pio project config -d firmware --json-output
   consumers:
-    - media/media
+    - media/media-library
   recovery: private-ledger/_extensions/content-barcode-relay
   config: __platforms/esp32/targets/content-barcode-relay/firmware/platformio.ini
   fixed:
@@ -682,7 +682,7 @@
     common:
       app/media/media/barcode: firmware/src/ContentBarcode.h
     moves:
-      firmware/src/ContentBarcode.h: __app_modules/media/media/esp32/barcode/ContentBarcode.h
+      firmware/src/ContentBarcode.h: __app_modules/media/media-library/esp32/barcode/ContentBarcode.h
   baseline:
     source: c0d6c172122e3bcc956ff700124e4081a716f6ddbd412d1c1933debed047ae19
     protocols: b0bfc537c5de75f100afb106699f4e9276248f3c62a9fab24a995142148b9699

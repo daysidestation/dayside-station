@@ -1,8 +1,8 @@
 import { describe, test, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { createContentFilterRouter } from '../../../../__app_modules/media/media/server/api/contentFilter.mjs';
-import { ReviewError } from '../../../../__app_modules/media/media/server/application/content-filter/usecases/ContentFilterReview.mjs';
+import { createContentFilterRouter } from '../../../../__app_modules/media/media-library/server/api/contentFilter.mjs';
+import { ReviewError } from '../../../../__app_modules/media/media-library/server/application/content-filter/usecases/ContentFilterReview.mjs';
 
 // Hand-added parts and films from scratch (ops:docs/superpowers/specs/2026-11-30-content-filter-hand-added-parts-design.md).
 const mk = ({ review = {}, library = null, enqueue = vi.fn(async () => ({ id: 'r1' })) } = {}) => {

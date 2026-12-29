@@ -18,7 +18,7 @@ A list item whose `input` starts with `android:` is an Android launch:
 ```
 
 `ListConfigCodec` turns it into `{ android: { package, activity } }`, and the
-menu opens `AndroidLaunchCard` (`__app_modules/media/media/browser/menu/`).
+menu opens `AndroidLaunchCard` (`__app_modules/media/media-library/browser/menu/`).
 
 - **With an activity** (`package/activity`): the card launches exactly that
   screen (`launchAndroidTarget` in `frontend/src/lib/kioskBridge.js`, which calls

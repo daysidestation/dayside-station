@@ -1,4 +1,4 @@
-// __app_modules/media/media/browser/shell/FlingButton.jsx
+// __app_modules/media/media-library/browser/shell/FlingButton.jsx
 // Fling: the local player is a staging area. While something plays here, the
 // handle (MiniPlayer) and the local transport offer "Play on a screen": pick a
 // screen and the SAME item starts there, with no search and no menus.

@@ -201,7 +201,7 @@ prop (only Media's `PlayerBridge`; `onError` owners see nothing new) receives
 (`resume`, `retry`, `normal`, `gave-up`, or `abandoned` when the item changes).
 `gave-up → exhausted → onExhausted` enters a held failure for finite video.
 
-**Media's policy (`/media`).** Media's `PlayerBridge` sets
+**Media's policy (`/library`).** Media's `PlayerBridge` sets
 `sourceUnavailableMaxMs: 60000`. A wait longer than 3 s shows the waiting problem;
 a readable result still requests a budgeted reload. At 60 s a finite movie stays
 on the same owner visit, queue and confirmed position. The held overlay offers

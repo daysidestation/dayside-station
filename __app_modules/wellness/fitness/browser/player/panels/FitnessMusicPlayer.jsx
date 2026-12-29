@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { ContentDisplayUrl } from '@/lib/api.mjs';
-import { Player as Player } from "../../../../../media/media/browser/playback.mjs";
+import { Player as Player } from "../../../../../media/media-library/browser/playback.mjs";
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { touchLevelOfLoudness } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";

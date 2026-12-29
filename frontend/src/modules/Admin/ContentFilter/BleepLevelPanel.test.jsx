@@ -57,7 +57,7 @@ describe('playTestBleep', () => {
     vi.resetModules();
     const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => log };
     vi.doMock('../../../lib/ui/index.js', () => ({ createAppLogger: () => log }));
-    vi.doMock('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs', () => ({ createBleepTone: () => ({ start: () => false, stop: () => {} }) }));
+    vi.doMock('../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs', () => ({ createBleepTone: () => ({ start: () => false, stop: () => {} }) }));
     const { playTestBleep } = await import('./BleepLevelPanel.jsx');
     vi.useFakeTimers();
     playTestBleep(0.4);

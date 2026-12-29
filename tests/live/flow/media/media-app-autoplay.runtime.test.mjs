@@ -12,7 +12,7 @@ test.describe('LibraryApp — P1 foundation', () => {
     // A fresh browser opens the first-use naming card, a real overlay that
     // takes the pointer from the Start fresh dialog beneath it: answer it.
     await markFirstUseDone(context);
-    await page.goto('/media');
+    await page.goto('/library');
     await page.evaluate(() => {
       localStorage.removeItem('media-app.session');
       localStorage.removeItem('media-app.url-command-token');
@@ -20,7 +20,7 @@ test.describe('LibraryApp — P1 foundation', () => {
   });
 
   test('renders an idle shell at /media', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     await expect(page.getByTestId('media-dock')).toBeVisible();
     await expect(page.getByTestId('media-canvas')).toBeVisible();
     // Home view is the default canvas view; with no session the handle is absent.
@@ -30,7 +30,7 @@ test.describe('LibraryApp — P1 foundation', () => {
   });
 
   test('autoplays content via ?play=<contentId>', async ({ page }) => {
-    await page.goto('/media?play=plex-main:12345');
+    await page.goto('/library?play=plex-main:12345');
     // MiniPlayer title button shows the current item's text; clicking it navigates to NowPlayingView
     await expect(page.getByTestId('mini-player-open-nowplaying')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('mini-player-open-nowplaying').click();
@@ -38,11 +38,11 @@ test.describe('LibraryApp — P1 foundation', () => {
   });
 
   test('resumes a persisted session after reload', async ({ page }) => {
-    await page.goto('/media?play=plex-main:99999');
+    await page.goto('/library?play=plex-main:99999');
     await expect(page.getByTestId('mini-player-open-nowplaying')).toBeVisible({ timeout: 10000 });
 
     // Reload with no autoplay param
-    await page.goto('/media');
+    await page.goto('/library');
     // The persisted session should re-hydrate; MiniPlayer shows the restored item
     await expect(page.getByTestId('mini-player-open-nowplaying')).toBeVisible({ timeout: 5000 });
     await page.getByTestId('mini-player-open-nowplaying').click();
@@ -50,7 +50,7 @@ test.describe('LibraryApp — P1 foundation', () => {
   });
 
   test('reset clears the persisted session', async ({ page }) => {
-    await page.goto('/media?play=plex-main:abcd');
+    await page.goto('/library?play=plex-main:abcd');
     await expect(page.getByTestId('mini-player-open-nowplaying')).toBeVisible({ timeout: 10000 });
 
     await page.getByTestId('settings-menu-trigger').click();

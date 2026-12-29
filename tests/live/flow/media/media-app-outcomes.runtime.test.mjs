@@ -34,7 +34,7 @@ test('[RELY.3a][RELY.6a] a start nobody received stays starting, then may-not-ha
   sender.on('request', request => {
     if (request.url().includes('/api/v1/device/acceptance-media/load')) loads.push(request.url());
   });
-  await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+  await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await aimAtReceiver(sender);
 
   const search = sender.getByRole('textbox', { name: 'Search media…' });
@@ -97,7 +97,7 @@ test('[RELY.3a][RELY.6a] a start nobody received stays starting, then may-not-ha
 test('[RELY.2a] a far start shows its progress in plain words wherever the person goes until the outcome is known', async ({ context, page: sender }) => {
   test.setTimeout(120000);
   const receiver = await context.newPage();
-  await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+  await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await receiver.goto('/screen/living-room', { waitUntil: 'domcontentloaded' });
   await receiverReady(sender);
   await aimAtReceiver(sender);

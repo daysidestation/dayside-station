@@ -13,7 +13,7 @@ test('HOUSE.2b: two browser devices agree on the local player title and state', 
   const observer = await observerContext.newPage();
 
   try {
-    await sender.goto('/media', { waitUntil: 'domcontentloaded' });
+    await sender.goto('/library', { waitUntil: 'domcontentloaded' });
     const input = sender.getByRole('textbox', { name: 'Search media…', exact: true });
     await expect(input).toBeVisible({ timeout: 30000 });
     const senderId = await sender.evaluate(() => localStorage.getItem('media-app.client-id'));
@@ -21,7 +21,7 @@ test('HOUSE.2b: two browser devices agree on the local player title and state', 
     const senderCard = `fleet-card-browser:${senderId}`;
 
     await observer.clock.install({ time: new Date() });
-    await observer.goto('/media', { waitUntil: 'domcontentloaded' });
+    await observer.goto('/library', { waitUntil: 'domcontentloaded' });
     await input.fill('arrival');
     await playResultHere(sender, sender.getByTestId('combobox-option-plex:55854'));
 

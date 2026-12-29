@@ -7,7 +7,7 @@ import React, { useState, useEffect, useRef, useLayoutEffect, useCallback, useMe
 import FitnessSidebar from "./FitnessSidebar.jsx";
 import "./FitnessPlayer.scss";
 import { useFitness } from "../context/FitnessContext.jsx";
-import { Player as Player } from "../../../../media/media/browser/playback.mjs";
+import { Player as Player } from "../../../../media/media-library/browser/playback.mjs";
 import { usePlayerController as usePlayerController } from "../../../../../__capabilities/playback/browser/controller.mjs";
 import { DaysideMediaPath, DaysideAPI } from '@/lib/api.mjs';
 import FitnessPlayerFooter from "./FitnessPlayerFooter.jsx";

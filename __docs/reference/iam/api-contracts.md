@@ -38,7 +38,7 @@ The [browser entry point](../../../frontend/src/main.jsx) uses client-side routi
 | Browser path | Dependency |
 | --- | --- |
 | `/admin` | Admin session through `AuthGate` |
-| `/media` | `PhoneServiceAuth` |
+| `/library` | `PhoneServiceAuth` |
 | `/screen/museum` | Screen configuration from `/api/v1/screens/museum` and WebSocket connectivity |
 
 Use a separate synthetic household with limited credentials. Keep production identities, secrets and harness powers out of public UAT.

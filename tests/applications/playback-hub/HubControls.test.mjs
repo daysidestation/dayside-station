@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HubControls } from '../../../__app_modules/media/media/server/domain/playback-hub/value-objects/HubControls.mjs';
+import { HubControls } from '../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/HubControls.mjs';
 
 describe('HubControls', () => {
   it('accepts missing controls for existing speaker configurations', () => {

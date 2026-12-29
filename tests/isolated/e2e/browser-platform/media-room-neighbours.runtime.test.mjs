@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
-import { emptyRegistry, roomAdjacencyView, setRoomNeighbours } from '../../../../__app_modules/media/media/server/domain/screenRegistry.mjs';
+import { emptyRegistry, roomAdjacencyView, setRoomNeighbours } from '../../../../__app_modules/media/media-library/server/domain/screenRegistry.mjs';
 import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 }, serviceWorkers: 'block' });

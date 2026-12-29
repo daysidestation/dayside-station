@@ -12,7 +12,7 @@ import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { inventory } from '../../../../scripts/access/api-inventory.mjs';
-import { PlaybackAudiencePolicy } from '../../../../__app_modules/media/media/server/application/PlaybackAudiencePolicy.mjs';
+import { PlaybackAudiencePolicy } from '../../../../__app_modules/media/media-library/server/application/PlaybackAudiencePolicy.mjs';
 
 const prefixes = ['plex', 'plex-live', 'plex-live-art', 'immich', 'reddit', 'komga', 'abs', 'immich-archive'];
 const methods = METHODS.filter(method => method !== 'CONNECT');

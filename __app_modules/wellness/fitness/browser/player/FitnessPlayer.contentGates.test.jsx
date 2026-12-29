@@ -23,7 +23,7 @@ vi.mock('@/lib/logging/Logger.js', () => {
 });
 // Playback is the external boundary: expose the actual player's autoplay decision
 // without loading streaming media, and use its advance callback for item changes.
-vi.mock('../../../../media/media/browser/playback.mjs', () => ({
+vi.mock('../../../../media/media-library/browser/playback.mjs', () => ({
   Player: React.forwardRef(({ play, advance, onProgress }, ref) => {
     React.useImperativeHandle(ref, () => fixture.playerHandle, [fixture.playerHandle]);
     return (

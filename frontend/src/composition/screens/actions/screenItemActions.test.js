@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createScreenItemActions } from './screenItemActions.js';
-import { createLocalSessionController } from "../../../../../__app_modules/media/media/browser/session/LocalSessionController.js";
-import { buildDispatchUrl } from "../../../../../__app_modules/media/media/browser/cast/dispatchUrl.js";
+import { createLocalSessionController } from "../../../../../__app_modules/media/media-library/browser/session/LocalSessionController.js";
+import { buildDispatchUrl } from "../../../../../__app_modules/media/media-library/browser/cast/dispatchUrl.js";
 import { decodeItemAction } from "@shared-contracts/media/item-action.mjs";
 
 describe('screen item actions', () => {

@@ -13,7 +13,7 @@ test.describe('LibraryApp — mini player toggle', () => {
 
   // Search and tap the movie (a tap plays at the aim: this device); leaves the handle up.
   async function startPlayback(page) {
-    await page.goto('/media');
+    await page.goto('/library');
     await playArrivalHere(page);
   }
 

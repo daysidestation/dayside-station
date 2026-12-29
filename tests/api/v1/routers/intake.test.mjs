@@ -12,7 +12,7 @@ import request from 'supertest';
 import http from 'node:http';
 import { PassThrough } from 'node:stream';
 
-import { createIntakeRouter, statusForError } from '../../../../__app_modules/media/media/server/api/intake.mjs';
+import { createIntakeRouter, statusForError } from '../../../../__app_modules/media/media-library/server/api/intake.mjs';
 import { ValidationError } from '../../../../__backend/src/2_domains/core/errors/ValidationError.mjs';
 import { EntityNotFoundError } from '../../../../__backend/src/2_domains/core/errors/EntityNotFoundError.mjs';
 import { InfrastructureError } from '../../../../__backend/src/0_system/utils/errors/InfrastructureError.mjs';

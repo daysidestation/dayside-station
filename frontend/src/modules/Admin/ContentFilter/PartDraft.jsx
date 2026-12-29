@@ -3,7 +3,7 @@ import { Button, SegmentedControl, Select, Text, TextInput } from '@mantine/core
 import { IconPlus } from '@tabler/icons-react';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { createAppLogger } from '../../../lib/ui/index.js';
-import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { RangeEditor, MIN_GAP, spanText } from '../shared/media/RangeEditor.jsx';
 import { effectFamily } from './partVisuals.jsx';
 import { plays } from './reviewScope.js';

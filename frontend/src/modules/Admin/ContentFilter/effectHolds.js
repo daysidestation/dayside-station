@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
-import { effectChip } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { effectChip } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
 import { effectButton, plays } from './reviewScope.js';
 
 /**

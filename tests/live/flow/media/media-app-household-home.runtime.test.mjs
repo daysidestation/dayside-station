@@ -63,14 +63,14 @@ async function shot(page, name) {
 async function openHome(page) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/media', { waitUntil: 'domcontentloaded' });
+  await page.goto('/library', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('home-view'), `page errors: ${errors.join(' | ')}`).toBeVisible({ timeout: 60000 });
   await expect(page.getByTestId('home-row-carry-on')).toBeVisible({ timeout: 30000 });
 }
 
 /** An item's info view, straight from the URL (the nav model's `view=detail`). */
 async function openDetail(page, contentId) {
-  await page.goto(`/media?view=detail&contentId=${encodeURIComponent(contentId)}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`/library?view=detail&contentId=${encodeURIComponent(contentId)}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 30000 });
 }
 
@@ -293,7 +293,7 @@ test.describe('Unfinished by seconds (FIND.10a/AC5)', () => {
   test('[FIND.10a/AC5] 5 minutes counts as unfinished even when it is under 5 %: a 310 s legacy spot on a 2 h 25 min film is carry on once it is on the household list again', async ({ page }) => {
     test.setTimeout(120000);
     // Anatomy of a Fall is seeded as removed (hidden everywhere). Put it back through the real route: this is setup, the assertions are what Home shows.
-    await page.goto('/media', { waitUntil: 'domcontentloaded' });
+    await page.goto('/library', { waitUntil: 'domcontentloaded' });
     await household(page, `/household/removed?id=${encodeURIComponent(ANATOMY)}`, { method: 'DELETE' });
     await openHome(page);
     const tile = page.getByTestId(`home-tile-carry-on-${ANATOMY}`);

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { mp4IndexRanges, youtubeLadder, youtubeQualityOptions, ytDlpStreams } from './youtubeFormats.mjs';
 import { YouTubeYtDlpLookup } from './YouTubeYtDlpLookup.mjs';
 import { YouTubeContentSource } from './YouTubeContentSource.mjs';
-import { pickPlayableFormat } from '../../../../../../__app_modules/media/media/server/adapters/YtDlpAdapter.mjs';
+import { pickPlayableFormat } from '../../../../../../__app_modules/media/media-library/server/adapters/YtDlpAdapter.mjs';
 import { YTDLP_INFO, dashMp4Head } from './fixtures/ytDlpInfo.fixture.mjs';
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };

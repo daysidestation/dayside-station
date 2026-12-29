@@ -4,12 +4,12 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 test.describe('LibraryApp — P5 peek', () => {
   test.beforeEach(async ({ page, context }) => {
     await markFirstUseDone(context);
-    await page.goto('/media');
+    await page.goto('/library');
     await page.evaluate(() => localStorage.clear());
   });
 
   test('FleetView has a Remote (peek) button per device that opens PeekPanel', async ({ page }) => {
-    await page.goto('/media');
+    await page.goto('/library');
     // The header indicator hides when nothing plays; Devices is the always-there way in.
     await page.getByTestId('app-nav-fleet').click();
     await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 10000 });

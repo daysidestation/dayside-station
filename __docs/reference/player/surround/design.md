@@ -554,10 +554,10 @@ media module beside the classical surround modules:
 
 | File | Holds |
 |---|---|
-| `__app_modules/media/media/browser/surround/themes/classical.scss` | Every classical rule: hall-ink ground and the programme tokens, the velvet stage and the curtain bleed, programme stock, the mahogany band, the oxblood rail, the plate's shadow. |
+| `__app_modules/media/media-library/browser/surround/themes/classical.scss` | Every classical rule: hall-ink ground and the programme tokens, the velvet stage and the curtain bleed, programme stock, the mahogany band, the oxblood rail, the plate's shadow. |
 | `.../themes/_classical-tokens.scss` | The mahogany ramp and the bond's ground (the CIELAB table); `@forward`s the capability's structural tokens, so a classical module needs one `@use`. |
 | `.../themes/_classical-fonts.scss` | Cormorant Garamond + EB Garamond `@font-face` (files in `frontend/public/fonts/surround/`). |
-| `__app_modules/media/media/browser/surround-classical.mjs` | The public entry: imports the sheet, exports `CLASSICAL_SURROUND_THEME`. |
+| `__app_modules/media/media-library/browser/surround-classical.mjs` | The public entry: imports the sheet, exports `CLASSICAL_SURROUND_THEME`. |
 
 A surround definition names its theme:
 
@@ -574,7 +574,7 @@ else is `neutral`) and carries it on the root as
 | `neutral` | `SurroundFrame.scss`, the zero-specificity `:where(.surround-frame)` ground | Black ground, system sans, no region fill, no curtain. What a definition that names no theme wears, and what a new theme starts from. |
 | `classical` | media module, `surround/themes/classical.scss` (above) | Velvet drape, curtain bleed, paper stock, mahogany band and rail, the Garamonds. |
 | `christmas`, `christmas-still` | media module, `surround/themes/christmas.scss` | The left poster layout fits rendered pine grain to individual panels. A narrow garland runs around the outside with holly at the corners. Snow falls in the rail and exposed margins (see [Performance on the Shield](#performance-on-the-shield)); `snow: off \| light \| full` on the definition sets how much (unset is `light`), and `christmas-still` never snows. Still under reduced motion. Used by the `christmas-hall` definition. |
-| `content-filter` | `__app_modules/media/media/browser/content-filter/preview/contentFilterTheme.scss` (palette in `_palette.scss`) | Slate edit bay: no plate inset, no drape, Atkinson Hyperlegible Next. See [Content Filter, Preview surround](../../core/content-filter.md#preview-surround). |
+| `content-filter` | `__app_modules/media/media-library/browser/content-filter/preview/contentFilterTheme.scss` (palette in `_palette.scss`) | Slate edit bay: no plate inset, no drape, Atkinson Hyperlegible Next. See [Content Filter, Preview surround](../../core/content-filter.md#preview-surround). |
 
 **Who names `classical`.** Every host that wants the concert hall says so:
 

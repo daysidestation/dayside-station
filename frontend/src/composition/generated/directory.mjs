@@ -221,7 +221,7 @@ export const webApps = [
       "exported": "IconPlayerPlay"
     },
     "entry": {
-      "file": "../../../../__app_modules/media/media/browser/kiosk.mjs",
+      "file": "../../../../__app_modules/media/media-library/browser/kiosk.mjs",
       "exported": "default"
     }
   },

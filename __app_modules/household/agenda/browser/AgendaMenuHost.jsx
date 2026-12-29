@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import MenuStack from '../../../media/media/browser/menu.mjs';
+import MenuStack from '../../../media/media-library/browser/menu.mjs';
 import {createAgendaMenuController} from './agendaMenuController.js';
 import {TVActionDialog} from '../../../../frontend/src/composition/participants/TVActionDialog.jsx';
 

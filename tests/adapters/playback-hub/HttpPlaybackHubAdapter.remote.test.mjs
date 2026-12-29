@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HttpPlaybackHubAdapter, mapHubStatus } from "../../../__app_modules/media/media/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs";
+import { HttpPlaybackHubAdapter, mapHubStatus } from "../../../__app_modules/media/media-library/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs";
 
 /** An HttpClient double: answers each request from a handler, records it. */
 function client(handler) {

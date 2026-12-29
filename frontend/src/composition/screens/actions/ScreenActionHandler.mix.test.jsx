@@ -14,7 +14,7 @@ import { registerMixController } from '../../../../../__capabilities/audio-mix/b
 import { screenActionActivity } from './supervisionScope.mjs';
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
 
-vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({ default: () => null }));
+vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({ default: () => null }));
 vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({ default: () => null }));
 
 const DECL = { channels: ['video', 'music'], defaultChannel: 'video', assets: {}, safety: {}, errors: [], warnings: [] };

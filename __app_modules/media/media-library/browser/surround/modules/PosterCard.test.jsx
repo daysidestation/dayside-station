@@ -1,4 +1,4 @@
-// __app_modules/media/media/browser/surround/modules/PosterCard.test.jsx
+// __app_modules/media/media-library/browser/surround/modules/PosterCard.test.jsx
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, fireEvent } from '@testing-library/react';

@@ -19,7 +19,7 @@ const film = {
   rows: [{ id: 'cue:w1', peekId: 'w1', kind: 'words', group: 'profanity', label: 'word', modality: 'said', in: 70, out: 70.5, effect: 'mute', card: null, handFixed: false, unsure: [], reviewed: null }],
   reviewed: 0, total: 1, job: null, signOff: { ready: false, missing: [], parent: null },
 };
-vi.mock('../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
+vi.mock('../../../__app_modules/media/media-library/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
 let checks; let asked; let members; let review; let go; let address;
 
 function Move() { go = useNavigate(); const { pathname, search, hash } = useLocation(); address = pathname + search + hash; return null; }

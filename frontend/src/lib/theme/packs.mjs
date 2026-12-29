@@ -130,7 +130,7 @@ export const PACKS = Object.freeze({
   media: Object.freeze({
     name: 'media',
     character: 'The house look with the art in front: midnight panels, blue for the one main action, '
-      + 'focus and what is selected. Control sizes are its own (__app_modules/media/media/browser/theme/mediaTheme.js).',
+      + 'focus and what is selected. Control sizes are its own (__app_modules/media/media-library/browser/theme/mediaTheme.js).',
     primaryColor: 'blue',
     accent: DS_TOKENS.accent,
     // Media writes sentences in the dimmest tone, on panels: this one is 4.8:1 there, the house's 3.5:1.

@@ -18,7 +18,7 @@ import { inventory } from '../scripts/access/api-inventory.mjs';
 import { CompositeHeroService } from '../__capabilities/content-catalog/server/application/proxy/CompositeHeroService.mjs';
 import { PageRenditionService } from '../__capabilities/content-catalog/server/application/proxy/PageRenditionService.mjs';
 import { RemoteThumbnailService } from '../__capabilities/content-catalog/server/application/proxy/RemoteThumbnailService.mjs';
-import { PlaybackAudiencePolicy } from '../__app_modules/media/media/server/application/PlaybackAudiencePolicy.mjs';
+import { PlaybackAudiencePolicy } from '../__app_modules/media/media-library/server/application/PlaybackAudiencePolicy.mjs';
 
 const prefix = '/api/v1/proxy';
 const providers = ['abs', 'immich', 'komga', 'plex', 'plex-live', 'plex-live-art', 'reddit'];

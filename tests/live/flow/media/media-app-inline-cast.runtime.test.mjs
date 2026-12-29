@@ -16,7 +16,7 @@ test.describe('LibraryApp — inline cast from a result row', () => {
       });
     });
 
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByRole('textbox', { name: 'Search media…' }).fill('Arrival');
     const more = page.locator('[data-testid^="result-more-"]').first();
     await expect(more).toBeVisible({ timeout: 15000 });

@@ -1,6 +1,6 @@
 import { recordReplay } from './replayEvidence.mjs';
 import React from 'react';
-import { ActivityView } from '../../../__app_modules/media/media/browser/fleet/ActivityView.jsx';
+import { ActivityView } from '../../../__app_modules/media/media-library/browser/fleet/ActivityView.jsx';
 import { vi, expect } from 'vitest';
 import { render, act } from '@testing-library/react';
 import { DeviceActivityService } from '../../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs';

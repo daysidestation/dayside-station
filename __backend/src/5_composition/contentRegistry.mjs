@@ -1,4 +1,4 @@
-import { registerFreshVideoProvider, registerOnlineVideoProviders, registerPlexLiveTvProvider } from "../../../__app_modules/media/media/server/composition/content-providers.mjs";
+import { registerFreshVideoProvider, registerOnlineVideoProviders, registerPlexLiveTvProvider } from "../../../__app_modules/media/media-library/server/composition/content-providers.mjs";
 import { registerArtCanvasSources } from '../../../__app_modules/media/art/server/composition/canvas-providers.mjs';
 import { pianoCurriculumEnrichment } from '../../../__app_modules/learning/piano/server/composition/plex-curriculum.mjs';
 // Installed content-source assembly; retains product registration and ordering.

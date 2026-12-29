@@ -18,7 +18,7 @@ fs.mkdirSync(EVIDENCE, { recursive: true });
 
 async function openMedia(page) {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await page.goto('/media', { waitUntil: 'domcontentloaded' });
+    await page.goto('/library', { waitUntil: 'domcontentloaded' });
     if (await page.getByTestId('media-shell').waitFor({ state: 'visible', timeout: 40000 }).then(() => true, () => false)) return;
   }
   await expect(page.getByTestId('media-shell')).toBeVisible({ timeout: 1000 });

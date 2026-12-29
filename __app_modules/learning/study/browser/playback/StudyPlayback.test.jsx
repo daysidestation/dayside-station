@@ -7,7 +7,7 @@ const local = vi.hoisted(() => ({
   queue: { playNow: vi.fn() }, snapshot: null,
   transport: { stop: vi.fn(), play: vi.fn(), pause: vi.fn(), seekAbs: vi.fn() },
 }));
-vi.mock('../../../../media/media/browser/embedded.mjs', () => ({
+vi.mock('../../../../media/media-library/browser/embedded.mjs', () => ({
   MediaPlaybackProvider: ({ children }) => children,
   useSessionController: () => local,
   usePlayerHost: vi.fn(),

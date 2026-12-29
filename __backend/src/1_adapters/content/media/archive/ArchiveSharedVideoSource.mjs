@@ -8,7 +8,7 @@
  *
  * Reference: __docs/reference/core/share.md
  */
-import { ISharedMediaSource } from "../../../../../../__app_modules/media/media/server/application/share/ports/ISharedMediaSource.mjs";
+import { ISharedMediaSource } from "../../../../../../__app_modules/media/media-library/server/application/share/ports/ISharedMediaSource.mjs";
 import { archiveRef, archiveThumbnail } from './ArchiveContentSource.mjs';
 
 export const ARCHIVE_PROVIDER = 'archive';

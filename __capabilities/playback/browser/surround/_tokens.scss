@@ -3,7 +3,7 @@
  * that MUST be one value. Nothing here is a look: no colour, no face. The
  * concert-hall palette (the mahogany ramp, the bond's ground) belongs to the
  * `classical` theme and lives with it, in the media module
- * (`__app_modules/media/media/browser/surround/themes/_classical-tokens.scss`),
+ * (`__app_modules/media/media-library/browser/surround/themes/_classical-tokens.scss`),
  * which forwards these so a classical module needs one `@use`.
  *
  * The frame publishes these as custom properties on the regions it lays out, and

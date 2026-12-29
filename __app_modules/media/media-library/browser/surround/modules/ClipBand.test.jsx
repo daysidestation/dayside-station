@@ -1,4 +1,4 @@
-// __app_modules/media/media/browser/surround/modules/ClipBand.test.jsx
+// __app_modules/media/media-library/browser/surround/modules/ClipBand.test.jsx
 import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
