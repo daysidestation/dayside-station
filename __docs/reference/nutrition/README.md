@@ -162,6 +162,12 @@ load), so a string arriving in the domain is a defect. The rejected alternative,
 A throw **fails safe**: the scale path catches it, keeps the calories where it can, and logs
 what it left out. It never takes the relay down.
 
+### Colours
+
+A food's colour is its calories per gram: below 1.0 is green, below 2.4 is
+yellow, anything denser is orange. Vegetables, fruits, salads and leafy foods
+are always green (`CalorieColorService.mjs`).
+
 ### Error codes
 
 | Code | Means | Remediation |
