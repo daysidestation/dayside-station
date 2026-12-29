@@ -73,7 +73,7 @@ export function awardContests(draw, scores, history = new Map(), eligibility = {
     const open = pending?.has(id);
     const holderIds = open ? [] : recorded ?? contenders;
     if (!recorded) count(holderIds);
-    return { contestId: id, leaderIds, holderIds, contenders,
+    return { contestId: id, leaderIds, holderIds, contenders, eligibleIds: [...new Set(allowed.map(row => row.learnerId))],
       status: open ? 'pending' : holderIds.length ? 'won' : 'unclaimed' };
   });
 }

@@ -84,3 +84,104 @@ describe('RewardsBoardService', () => {
     expect(rewardsBoard.stats().computed).toBe(0);
   });
 });
+
+const monday = '2026-12-28';
+function projection({ ledger = [], balance = 0, approved = true } = {}) {
+  const rules = { revision: 18, rules: [
+    { id: 'game', award: { group: 'games' } }, { id: 'ride', award: { group: 'fitness' } },
+    { id: 'play', award: { group: 'games' } },
+  ] };
+  const roster = ({ week = monday }) => ({
+    windows: { school: { from: week }, rings: { from: week + 'T12:00:00Z' } }, today: monday,
+    learners: ['a', 'b', 'gone'].map(learnerId => ({
+      learnerId, awardWeek: true, totals: { silver: 10 }, pending: { silver: 2 }, lines: [
+        { ruleId: 'play', label: learnerId === 'a' ? 'Play' : 'private-sibling-marker', kind: 'activity-days',
+          status: 'earned', match: { activity: 'chess' }, progress: { have: 2, need: 2 },
+          priced: { reward: { pearls: 1 } }, amount: { pearls: 1 }, pearlGold: 1 },
+        ...['ride', 'game'].map(ruleId => ({ ruleId, contest: ruleId, kind: ruleId === 'ride' ? 'ring-contest' : 'activity-contest',
+          match: ruleId === 'ride' ? {} : { activity: 'chess-level' }, status: 'earned', count: 7,
+          evidence: [{ score: 7 }], winners: ['a', 'b'], priced: { reward: { gems: 1 } },
+          prize: { name: 'Ruby', color: '#ee183e', gold: 5 } })),
+      ],
+    })),
+  });
+  return new RewardsBoardService({ preview: { roster: args => roster({ week: args.week ?? monday }) },
+    rules: { get: () => rules }, config: { catalog: () => ({ mode: 'live',
+      week_close: { convert: [{ from: 'silver', to: 'gold', rate: 0.2 }] } }) }, logger: silent,
+    weekTerms: { rulesFor: () => rules, forWeek: week => approved && ({ week, prices: { Ruby: 5, Pearl: 1 }, silverToGold: 0.1 }) },
+    economy: {
+      peekBalance(id) { if (id === 'b') throw Error('offline'); return { gold: 4, silver: balance }; },
+      getHistory: () => [...ledger, { kind: 'spend', at: '2026-12-29T12:00:00Z', delta: -10 },
+        { currency: 'gold', kind: 'convert', ref: 'close:a:2026-12-21:gold', delta: 1 }],
+    } });
+}
+
+const household = { subjects: ['a', 'b'], peers: ['a', 'b'], contexts: ['earnings'],
+  fields: ['identity', 'silver', 'rewards', 'gold'], actions: ['earnings.roster.rewards.read'] };
+const display = context => ({ ...household, subjects: ['a'], screen: 'panel', contexts: [context],
+  fields: ['identity', 'silver', 'standings', ...(context !== 'arcade' ? ['goals'] : [])], actions: ['room.view'] });
+
+it('Expose only permitted fields', async () => {
+  const service = projection();
+  const view = await service.view({ scope: { ...household, subjects: ['a'] }, learnerId: 'a', fresh: true });
+  expect(view.wallet.available).toBe(0);
+  expect(view.period.earned).toBe(10);
+  expect(view).toMatchObject({ revision: 18, wallet: { gold: 4 }, period: { spent: 10, pending: 2 },
+    settlement: { projected: 6, posted: 0, provisional: true } });
+  const fitness = await service.view({ scope: display('fitness'), learnerId: 'a' });
+  expect(fitness.wallet).not.toHaveProperty('gold');
+  expect(JSON.stringify(fitness)).not.toContain('private-sibling-marker');
+  expect(JSON.stringify(fitness)).not.toContain('gone');
+  expect(fitness.contests).toMatchObject([{ activity: 'rings', stone: 'Ruby', value: 5, unit: 'rings',
+    tied: true, holderIds: ['a','b'], leaderIds: ['a','b'], standings: [{ learnerId: 'a' }, { learnerId: 'b' }] }]);
+  expect(fitness.learners).toContainEqual({ learnerId: 'b' });
+  expect(fitness.goals).toEqual([]);
+  expect(fitness.settlement).toBeNull();
+  const all = await service.view({ scope: household });
+  expect(Object.keys(all.rewards.personal)).toEqual(['a','b']);
+  expect(all.contests).toHaveLength(2);
+});
+
+it('shows the selected School learner game progress and the same contest in Piano and Arcade', async () => {
+  const service = projection();
+  for (const context of ['school','piano','arcade']) {
+    const view = await service.view({ scope: display(context), learnerId: 'a' });
+    expect(view.contests).toMatchObject([{ activity: 'chess-level', contexts: expect.arrayContaining(['school','piano','arcade']) }]);
+    expect(view.goals.map(g => g.ruleId)).toEqual(context !== 'arcade' ? ['play'] : []);
+    expect(JSON.stringify(view)).not.toContain('private-sibling-marker');
+  }
+});
+
+it('separates prior posted Gold from this week and preserves unknown wallet amounts', async () => {
+  const service = projection();
+  const view = await service.view({ scope: household, learnerId: 'a', week: '2026-12-21' });
+  expect(view).toMatchObject({ week: '2026-12-21', period: { spent: 0 }, settlement: { posted: 1 } });
+  const unavailable = await service.view({ scope: household, learnerId: 'b' });
+  expect(unavailable.wallet).toEqual({ available: null, gold: null });
+  expect(unavailable.settlement.projected).toBeNull();
+});
+
+it('includes available Silver for authorized participants without selecting their goals', async () => {
+  const scope = { ...display('fitness'), subjects: ['a','b'] };
+  const roster = await projection().view({ scope });
+  expect(roster.learners).toMatchObject([{ learnerId: 'a', available: 0 }, { learnerId: 'b', available: null }]);
+  expect(roster.goals).toEqual([]);
+});
+
+it('keeps posted Silver conversions in closed totals and excludes reversed awards', async () => {
+  const week = '2026-12-21';
+  const service = projection({ balance: 100, ledger: [
+    { id: 'tx:gold', currency: 'gold', delta: 5, meta: { market: { type: 'gem-settlement', links: { week, award: 'Ruby' } } } },
+    { id: 'undo:gold', currency: 'gold', delta: -5, meta: { market: { type: 'reversal', links: { reverses: 'tx' } } } },
+  ] });
+  const view = await service.view({ scope: household, learnerId: 'a', week });
+  expect(view.settlement).toMatchObject({ posted: 1, projected: 7 });
+});
+
+it('uses current configured close pricing only for current legacy projections', async () => {
+  const service = projection({ balance: 10, approved: false });
+  const current = await service.view({ scope: household, learnerId: 'a' });
+  expect(current.settlement.projected).toBe(8);
+  const past = await service.view({ scope: household, learnerId: 'a', week: '2026-12-21' });
+  expect(past.settlement.projected).toBeNull();
+});

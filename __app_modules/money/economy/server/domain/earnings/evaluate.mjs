@@ -778,6 +778,9 @@ export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = 
       line.amount = { ...line.amount, silver: silver.amount.silver };
       if (['earned', 'none'].includes(line.status)) line.status = paid(line.amount) || line.sharedGem ? 'earned' : 'none';
     }
+    // Internal roster result for the authorized projection. Keep the existing
+    // preview wire format free of additional participants and eligibility.
+    if (contest) Object.defineProperty(line, 'contestResult', { value: results.get(contest) });
     lines.push(line);
   }
   const sum = (status) => {

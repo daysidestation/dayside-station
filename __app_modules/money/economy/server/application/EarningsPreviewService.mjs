@@ -157,6 +157,11 @@ export class EarningsPreviewService {
       .filter((l) => typeof l.id === 'string' && l.id);
   }
 
+  studyWeekBounds(week) {
+    const { fromMs, schoolEndMs } = this.#windows(week);
+    return { fromMs, untilMs: schoolEndMs };
+  }
+
   #windows(week) {
     const nowMs = this.#clock().getTime();
     const day = week ?? this.currentStudyDay();

@@ -141,3 +141,63 @@ export function buildRewardsBoard({ ruleset, week, wallets = {}, mode = 'live' }
     rewards: weeklyRewards({ roster: week, ruleset, wallets }),
   };
 }
+
+// Host filters describe where an activity is relevant. Authorization is
+// checked separately against the admitted operation and current roster.
+export function rewardContexts(activity, group) {
+  if (['glider-score', 'invaders-score', 'reflex-streak', 'glider-act', 'glider-bells'].includes(activity)) {
+    return ['fitness', 'arcade', 'school'];
+  }
+  if (['tetris-score', 'space-invaders-score', 'hero-score', 'side-scroller-score'].includes(activity)) return ['arcade', 'school'];
+  if (group === 'games' || ['board-game-level', 'game-variety', 'chess-level', 'connect-four-level',
+    'checkers-level', 'tiles-2048-score'].includes(activity)) return ['piano', 'arcade', 'school'];
+  if (group === 'music' || activity?.startsWith('piano-') || activity?.startsWith('medallions-')) return ['piano', 'school'];
+  if (['fitness', 'move'].includes(group) || ['rings', 'race', 'ring-improved', 'race-pb', 'rings-lifetime'].includes(activity)) return ['fitness'];
+  return ['school'];
+}
+
+export function rewardDetails(board, roster, ruleset, terms) {
+  const rules = new Map(ruleset.rules.map(rule => [rule.id, rule]));
+  const lines = new Map();
+  const goals = new Map();
+  for (const { learnerId, lines: entries } of roster.learners) {
+    const personal = [];
+    for (const line of entries ?? []) {
+      if (line.status === 'disabled') continue;
+      if (awardType(line) === 'gem') {
+        if (!lines.has(line.ruleId)) lines.set(line.ruleId, line);
+        continue;
+      }
+      if (!line.priced?.reward?.pearls) continue;
+      const rule = rules.get(line.ruleId);
+      const { ruleId, progress, target, unit, awardedAmount } = goalFromLine(line, rule);
+      const activity = line.match?.activity ?? (line.kind === 'ring-days' ? 'rings' : line.kind);
+      personal.push({ ruleId, activity, contexts: rewardContexts(activity, rule?.award?.group),
+        label: rule?.award?.label || line.label || ruleId, state: line.status, progress, target, unit, awardedAmount,
+        offeredAmount: line.priced.reward.pearls, stone: 'Pearl', color: '#ffffff', value: line.pearlGold ?? null });
+    }
+    goals.set(learnerId, personal);
+  }
+  const policy = terms?.eligibility ?? ruleset.gemLimits?.filter(p => p.from <= board.week).at(-1);
+  const contests = board.rewards.gems.map(gem => {
+    const line = lines.get(gem.id);
+    const activity = gem.activity ?? 'rings';
+    const result = line?.contestResult;
+    const unknown = gem.state === 'unknown';
+    const leaderIds = unknown ? [] : result?.leaderIds ?? line?.silverWinners ?? gem.holders;
+    const holderIds = gem.state === 'won' ? gem.holders : [];
+    return {
+      contestId: line?.contest ?? gem.id, ruleId: gem.id, activity, label: gem.label,
+      contexts: rewardContexts(activity, rules.get(gem.id)?.award?.group),
+      stone: gem.prize?.name ?? null, color: gem.prize?.color ?? null, value: gem.prize?.gold ?? null,
+      unit: gem.unit ?? null, status: unknown ? 'unknown' : result?.status ?? (
+        gem.state === 'leading' || gem.state === 'open' ? 'pending' : gem.state),
+      eligibility: { cooldownWeeks: policy?.cooldownWeeks ?? 0, maxPerUser: policy?.maxPerUser ?? null,
+        requireTwo: policy?.requireTwo ?? false },
+      standings: gem.standings.map(({ learnerId, value }) => ({ learnerId, value,
+        eligible: result?.eligibleIds?.includes(learnerId) ?? null })),
+      leaderIds, holderIds, contenderIds: unknown ? [] : result?.contenders ?? gem.holders,
+    };
+  });
+  return { goals, contests };
+}

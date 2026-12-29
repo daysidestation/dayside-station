@@ -1,6 +1,7 @@
 // The registered dispatcher supplies either the verified account projection or
 // the exact operation(s) rechecked against the current station credential.
 export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read', operation = '/earnings/rewards', displayLearners = [] } = {}) {
+  const rewards = operation === '/earnings/rewards';
   const household = req.householdId;
   const deny = (status = 403) => { throw Object.assign(new Error('Reward access denied'), { status }); };
   if (!['GET', 'HEAD'].includes(req.method)) deny();
@@ -16,7 +17,7 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
     subjects = subjects.filter(id => displayLearners.includes(id));
     screen = req.screen.id;
     revision = station.revision;
-    contexts = rows.map(row => row.area);
+    contexts = rows.map(row => rewards && row.area === 'emulator' ? 'arcade' : row.area);
     fields = ['identity', 'silver'];
     actions = ['room.view'];
   } else {
@@ -26,7 +27,7 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
         || access.projectionId !== action + '.response') deny();
     actor = access.actor;
     revision = access.policyRevision;
-    contexts = ['earnings'];
+    contexts = rewards ? ['earnings', 'fitness', 'school', 'piano', 'arcade'] : ['earnings'];
     actions = [action];
     if (access.resource.type === 'person') {
       if (access.subjectPersonId !== identity.membership?.personId) deny();
@@ -37,6 +38,7 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
     if (action === 'earnings.roster.rewards.read' || action === 'economy.history') fields.push('gold');
     if (action === 'economy.history') fields.push('history');
   }
+  const peers = subjects;
   for (const input of [req.params, req.query, req.body]) {
     if (!input) continue;
     for (const key of ['householdId', 'hid', 'homeId', 'household']) if (input[key] != null && input[key] !== household) deny();
@@ -51,18 +53,24 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
       if (!subjects.length) deny();
     }
   }
-  return { household, actor, screen, subjects, contexts, fields, actions, revision };
+  if (rewards && screen) {
+    fields.push('standings');
+    if (contexts.some(c => ['school','fitness','piano'].includes(c)) && subjects.length === 1 && req.query?.learnerId) fields.push('goals');
+  }
+  return { household, actor, screen, subjects, peers, contexts, fields, actions, revision };
 }
 
 // Keep the shared cache intact. Construct a new display result by inclusion.
 export function scopedRewards(board, scope) {
   const learners = board.learners.filter(l => scope.subjects.includes(l.learnerId)).map(({ learnerId, name }) => ({ learnerId, name }));
-  const privateRoster = scope.fields.includes('gold');
+  const privateRoster = scope.fields.includes('gold') && scope.fields.includes('rewards');
   const personal = Object.fromEntries(learners.map(({ learnerId }) => {
     const profile = board.rewards.personal[learnerId];
     return [learnerId, privateRoster ? profile : { silver: profile?.silver ?? null }];
   }));
   // Contest results name other participants. Omit them on a narrowed roster.
-  const gems = privateRoster && learners.length === board.learners.length ? board.rewards.gems : [];
+  const visible = new Set(learners.map(l => l.learnerId));
+  const gems = privateRoster && learners.length === board.learners.length ? board.rewards.gems.filter(gem =>
+    gem.holders.every(id => visible.has(id)) && (gem.standings ?? []).every(row => visible.has(row.learnerId))) : [];
   return { mode: board.mode, week: board.week, learners, rewards: { legacy: board.rewards.legacy, gems, personal } };
 }

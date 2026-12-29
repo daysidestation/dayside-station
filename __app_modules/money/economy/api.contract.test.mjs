@@ -512,6 +512,17 @@ it('validates each restricted display response against its registered schema', a
     expect(validateApiPayload(display, body, document), path).toEqual([]);
     expect(validateApiPayload(display, { ...body, history: [] }, document), path).not.toEqual([]);
   }
+  const path = earnings + '/rewards';
+  const schema = document.paths[path].get.responses['200'].content['application/json'].schema;
+  const { body } = await get(path + '?context=fitness&week=2026-12-28&learnerId=kid&fresh=1').expect(200);
+  expect(body).toMatchObject({ wallet: { available: 0 }, goals: [{ ruleId: 'pearl-ring-days' }] });
+  expect(validateApiPayload(schema, body, document)).toEqual([]);
+  expect(validateApiPayload(schema, { ...body, wallet: { ...body.wallet, gold: 1 } }, document)).not.toEqual([]);
+  expect(body.rewards.personal).not.toHaveProperty('other');
+  const roster = (await get(path + '?context=fitness').expect(200)).body;
+  expect(roster.learners).toContainEqual({ learnerId: 'kid', name: 'Kid', available: 0 });
+  expect(roster.goals).toEqual([]);
+  await get(path + '?week=2026-02-30').expect(400);
   await get(economy + '/users/parent/bank').expect(403);
 });
 

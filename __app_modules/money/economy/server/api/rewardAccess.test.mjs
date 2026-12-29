@@ -1,3 +1,4 @@
+import { scopedRewards } from '../application/rewardScope.mjs';
 import express from 'express';
 import request from 'supertest';
 import { it, expect } from 'vitest';
@@ -18,7 +19,7 @@ const headers = { 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=
 const board = { week: '2026-12-28', mode: 'live', learners: [{ learnerId: 'kid', name: 'Kid' }, { learnerId: 'gone', name: 'Gone' }],
   rewards: { gems: [{ holders: ['gone'] }], personal: { kid: { silver: 4, gold: 8, trophies: ['private'] }, gone: { silver: 5 } } } };
 
-async function fixture(who, rewardsBoard = { board: () => board }) {
+async function fixture(who, rewardsBoard = { view: ({ scope }) => scopedRewards(board, scope) }) {
   const catalog = createFoundationActionCatalog();
   const members = ['kid', 'admin', 'teacher', 'delegate'].map(id => ({ householdId: 'home', personId: 'p-' + id,
     storageKey: id, accountId: 'a-' + id, ageClass: id === 'kid' ? 'child' : 'adult', active: true,
@@ -32,7 +33,7 @@ async function fixture(who, rewardsBoard = { board: () => board }) {
     accessService: new AccessService({ catalog, memberships: directory, audit: () => true, clock: () => 1,
       policies: { read: () => ({ householdId: 'home', revision: 3, grants }) } }) };
   const station = { id: 'panel', householdId: 'home', credentialId: 'key', kind: 'device', version: 5,
-    grants: sharedScreen.sharedScreenGrants('panel', [{ id: who === 'school' ? 'school' : 'fitness', act: false }]) };
+    grants: sharedScreen.sharedScreenGrants('panel', [{ id: ['school','emulator','piano'].includes(who) ? who : 'fitness', act: false }]) };
   const appRoutes = { earnings: ['earnings/*'], economy: ['economy/*'] };
   const { result } = await captureExpressAssembly({ Router: express.Router, catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
@@ -112,4 +113,20 @@ it('separates roster permission, self access and parent writes', async () => {
   await (await fixture('admin', null)).get(path).expect(503);
   await (await fixture('workload')).get(path).expect(401);
   await (await fixture('teacher')).post('/api/v1/economy/market/parent/redeem').send({ parentIntentId: 'proof' }).expect(403);
+});
+
+it('narrows both rewards verbs by registered station area', async () => {
+  for (const verb of ['get','head']) {
+    const arcade = await fixture('emulator');
+    await arcade[verb](path + '?context=arcade').set(headers).expect(200);
+    await arcade[verb](path + '?context=piano').set(headers).expect(403);
+    await (await fixture('piano'))[verb](path + '?context=arcade').set(headers).expect(403);
+    await (await fixture('admin'))[verb](path + '?context=invalid').expect(403);
+  }
+});
+
+it('omits a stale recorded holder even when every current learner is visible', () => {
+  const active = { ...board, learners: [board.learners[0]] };
+  const view = scopedRewards(active, { subjects: ['kid'], fields: ['identity','silver','gold','rewards'] });
+  expect(JSON.stringify(view)).not.toContain('gone');
 });

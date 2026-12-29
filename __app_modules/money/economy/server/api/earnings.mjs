@@ -24,7 +24,7 @@
  * the current one. Use cases arrive built (api-no-apps / api-no-domains).
  */
 import express from 'express';
-import { resolveRewardScope, scopedRewards } from '../application/rewardScope.mjs';
+import { resolveRewardScope } from '../application/rewardScope.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
 export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnings = null, rewardsBoard = null, logger = console } = {}) {
@@ -96,9 +96,13 @@ export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnin
   }));
 
   router.get('/rewards', scoped('/rewards', 'earnings.roster.rewards.read', async (req, res, scope) => {
-    if (!rewardsBoard?.board) { res.status(503).json({ error: 'rewards board unavailable' }); return; }
-    const board = await rewardsBoard.board({ week: weekOf(req), fresh: req.query.fresh === '1' });
-    res.json(scopedRewards(board, scope));
+    if (!rewardsBoard?.view) { res.status(503).json({ error: 'rewards board unavailable' }); return; }
+    const week = weekOf(req);
+    if (req.query.week != null && (!week || !/^\d{4}-\d{2}-\d{2}$/.test(week)
+        || !Number.isFinite(Date.parse(week)) || new Date(week).toISOString().slice(0, 10) !== week)) {
+      return res.status(400).json({ error: 'week must be a real study day (YYYY-MM-DD)', code: 'INVALID_WEEK' });
+    }
+    res.json(await rewardsBoard.view({ scope, week, learnerId: req.query.learnerId, fresh: req.query.fresh === '1' }));
   }));
 
   router.use(errorHandlerMiddleware({ shape: 'string', logger }));

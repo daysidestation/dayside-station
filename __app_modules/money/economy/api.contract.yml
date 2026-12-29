@@ -32,6 +32,151 @@ permissions:
 - {"id": "economy.write", "label": "Spend, move and save your own coins", "serviceId": "economy", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
 components:
   schemas:
+    RewardsView:
+      type: object
+      additionalProperties: false
+      required: [mode, week, revision, freshness, learnerId, learners, wallet, period, goals, contests, achievements, actions, settlement, rewards]
+      properties:
+        mode: {type: string}
+        week: {type: [string, "null"], format: date}
+        revision: {type: [integer, "null"]}
+        freshness:
+          type: object
+          required: [asOf, fresh]
+          properties:
+            asOf: {type: string, format: date-time}
+            fresh: {type: boolean}
+          additionalProperties: false
+        learnerId: {type: [string, "null"]}
+        learners:
+          type: array
+          items:
+            type: object
+            required: [learnerId]
+            properties:
+              learnerId: {type: string}
+              name: {type: string}
+              available: {type: [number, "null"]}
+            additionalProperties: false
+        wallet:
+          type: object
+          required: [available]
+          additionalProperties: false
+          properties:
+            available: {type: [number, "null"]}
+            gold: {type: [number, "null"]}
+        period:
+          type: object
+          required: [earned, spent, pending]
+          additionalProperties: false
+          properties:
+            earned: {type: [number, "null"]}
+            spent: {type: [number, "null"]}
+            pending: {type: [number, "null"]}
+        goals:
+          type: array
+          items: {"$ref": "#/components/schemas/RewardGoal"}
+        contests:
+          type: array
+          items: {"$ref": "#/components/schemas/RewardContest"}
+        achievements:
+          type: [object, "null"]
+          required: [medallions, trophies, trophyUnavailable]
+          properties:
+            medallions: {type: [object, "null"]}
+            trophies: {type: array, items: {type: object}}
+            trophyUnavailable: {type: boolean}
+        actions: {type: array, items: {type: string}}
+        settlement:
+          type: [object, "null"]
+          required: [projected, posted, provisional]
+          additionalProperties: false
+          properties:
+            projected: {type: [number, "null"]}
+            posted: {type: [number, "null"]}
+            provisional: {type: boolean}
+        rewards:
+          type: object
+          required: [legacy, gems, personal]
+          additionalProperties: false
+          properties:
+            legacy: {type: boolean}
+            gems: {type: array, items: {type: object}}
+            personal: {type: object, additionalProperties: {type: object}}
+      if:
+        properties:
+          actions: {contains: {const: room.view}}
+      then:
+        properties:
+          wallet: {not: {required: [gold]}}
+          settlement: {type: "null"}
+          achievements: {type: "null"}
+          period: {properties: {spent: {type: "null"}}}
+          rewards:
+            properties:
+              gems: {maxItems: 0}
+              personal:
+                additionalProperties:
+                  type: object
+                  required: [silver]
+                  additionalProperties: false
+                  properties:
+                    silver: {type: [number, "null"]}
+    RewardGoal:
+      type: object
+      required: [ruleId, activity, contexts, label, state, progress, target, unit, awardedAmount, offeredAmount, stone, color, value]
+      additionalProperties: false
+      properties:
+        ruleId: {type: string}
+        activity: {type: string}
+        contexts: {type: array, items: {type: string}}
+        label: {type: string}
+        state: {type: string}
+        progress: {type: [number, "null"]}
+        target: {type: [number, "null"]}
+        unit: {type: string}
+        awardedAmount: {type: number}
+        offeredAmount: {type: number}
+        stone: {const: Pearl}
+        color: {type: string}
+        value: {type: [number, "null"]}
+    RewardContest:
+      type: object
+      required: [contestId, ruleId, activity, contexts, label, status, stone, color, value, eligibility, standings, unit, tied, leaderIds, holderIds, contenderIds]
+      additionalProperties: false
+      properties:
+        contestId: {type: string}
+        ruleId: {type: string}
+        activity: {type: string}
+        contexts: {type: array, items: {type: string}}
+        label: {type: string}
+        status: {enum: [pending, won, unclaimed, unknown]}
+        stone: {type: [string, "null"]}
+        color: {type: [string, "null"]}
+        value: {type: [number, "null"]}
+        unit: {type: [string, "null"]}
+        eligibility:
+          type: object
+          required: [cooldownWeeks, maxPerUser, requireTwo]
+          additionalProperties: false
+          properties:
+            cooldownWeeks: {type: integer}
+            maxPerUser: {type: [integer, "null"]}
+            requireTwo: {type: boolean}
+        tied: {type: boolean}
+        leaderIds: {type: array, items: {type: string}}
+        holderIds: {type: array, items: {type: string}}
+        contenderIds: {type: array, items: {type: string}}
+        standings:
+          type: array
+          items:
+            type: object
+            required: [learnerId, value, eligible]
+            additionalProperties: false
+            properties:
+              learnerId: {type: string}
+              value: {type: number}
+              eligible: {type: [boolean, "null"]}
     Balances: {"type": "object", "properties": {"silver": {"type": "number"}, "gold": {"type": "number"}, "gems": {"type": "number"}, "pearls": {"type": "number"}}, "required": ["silver", "gold", "gems"]}
     EarnedAmounts: {"type": "object", "properties": {"silver": {"type": "number"}, "gems": {"type": "number"}}, "required": ["silver", "gems"]}
     MeteredSession: {"type": "object", "properties": {"id": {"type": "string"}, "action": {"type": "string"}, "source": {"type": "string"}, "opened_at": {"type": "string"}, "last_settled_at": {"type": "string"}, "settled_coins": {"type": "number"}}, "required": ["id", "action", "opened_at", "last_settled_at", "settled_coins"]}
@@ -366,16 +511,56 @@ operations:
   access: protected
   registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.rewards.read.response"}
   http:
-    description: "Read weekly rewards. Paired displays receive approved identities and Silver only. The private roster requires administrator access."
+    description: "Weekly rewards for authorized learners. Context narrows the registered grant. Paired displays can see approved participants, Silver, contextual standings and selected School, Fitness or Piano goals. Unknown or unauthorized contexts and subjects return 403."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"type": "string"}, "week": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "name": {"type": "string"}}, "required": ["learnerId", "name"]}}, "rewards": {"type": "object", "properties": {"legacy": {"type": "boolean"}, "gems": {"type": "array", "items": {"type": "object"}}, "personal": {"type": "object", "additionalProperties": {"type": "object"}}}, "required": ["legacy", "gems", "personal"]}}, "required": ["mode", "week", "learners", "rewards"]}, "examples": {"sample": {"value": {"mode": "off", "week": null, "learners": [], "rewards": {"legacy": false, "gems": [], "personal": {}}}}}}}}
+      "200":
+        description: Authorized weekly rewards
+        content:
+          application/json:
+            schema: {"$ref": "#/components/schemas/RewardsView"}
+            examples:
+              fitness:
+                value:
+                  mode: live
+                  week: "2026-12-28"
+                  revision: 18
+                  freshness: {asOf: "2026-12-29T12:00:00Z", fresh: true}
+                  learnerId: a
+                  learners: [{learnerId: a, name: Alex, available: 0}, {learnerId: b}]
+                  wallet: {available: 0}
+                  period: {earned: 10, spent: null, pending: 2}
+                  goals: []
+                  contests:
+                  - {contestId: ring-contest, ruleId: gem-most-rings, activity: rings, contexts: [fitness], label: Most rings, status: pending, stone: Ruby, color: "#ee183e", value: 5, eligibility: {cooldownWeeks: 1, maxPerUser: null, requireTwo: false}, unit: rings, tied: false, leaderIds: [b], holderIds: [], contenderIds: [b], standings: [{learnerId: b, value: 10, eligible: true}]}
+                  achievements: null
+                  actions: [room.view]
+                  settlement: null
+                  rewards: {legacy: false, gems: [], personal: {a: {silver: 10}}}
+              private:
+                value:
+                  mode: live
+                  week: "2026-12-28"
+                  revision: 18
+                  freshness: {asOf: "2026-12-29T12:00:00Z", fresh: true}
+                  learnerId: a
+                  learners: [{learnerId: a, name: Alex, available: 0}]
+                  wallet: {available: 0, gold: 4}
+                  period: {earned: 10, spent: 10, pending: 2}
+                  goals: []
+                  contests: []
+                  achievements: {medallions: null, trophies: [], trophyUnavailable: false}
+                  actions: [earnings.roster.rewards.read]
+                  settlement: {projected: 0, posted: 0, provisional: true}
+                  rewards: {legacy: false, gems: [], personal: {a: {silver: 10, gold: 4}}}
       "401": *response5
       "403": *response2
       "500": *response3
       "503": {"description": "Access surface or dependency unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"const": "access_surface_unavailable"}}, "required": ["code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}]}, "examples": {"surface": {"value": {"code": "access_surface_unavailable"}}, "validation": {"value": {"error": "rewards board unavailable"}}}}}}
       "400": &response15 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_WEEK": {"value": {"error": "week must be a study day (YYYY-MM-DD)", "code": "INVALID_WEEK"}}, "INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
+    - {"name": "context", "in": "query", "schema": {"enum": ["earnings", "fitness", "piano", "school", "arcade"]}, "example": "fitness", "required": false}
+    - {"name": "learnerId", "in": "query", "schema": {"type": "string"}, "example": "a", "required": false}
     - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
     - {"name": "fresh", "in": "query", "schema": {"enum": ["1"]}, "example": "1", "required": false}
 - surfaceId: "http.earnings"
@@ -1041,7 +1226,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.rewards.read.response"}
   http:
-    description: "Read weekly rewards. Paired displays receive approved identities and Silver only. The private roster requires administrator access."
+    description: "Weekly rewards for authorized learners. Context narrows the registered grant. Paired displays can see approved participants, Silver, contextual standings and selected School, Fitness or Piano goals. Unknown or unauthorized contexts and subjects return 403."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *response21
@@ -1051,6 +1236,8 @@ operations:
       "503": *response25
       "400": *response26
     parameters:
+    - {"name": "context", "in": "query", "schema": {"enum": ["earnings", "fitness", "piano", "school", "arcade"]}, "example": "fitness", "required": false}
+    - {"name": "learnerId", "in": "query", "schema": {"type": "string"}, "example": "a", "required": false}
     - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
     - {"name": "fresh", "in": "query", "schema": {"enum": ["1"]}, "example": "1", "required": false}
 - surfaceId: "http.earnings"
