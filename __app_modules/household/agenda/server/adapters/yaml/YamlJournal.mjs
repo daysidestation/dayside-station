@@ -10,8 +10,10 @@
  * (OP_ID_RETENTION_DAYS): an op older than that is unknown, and the files are
  * never rewritten or removed here.
  *
- * A crash mid-append leaves a last line with no newline: a read skips it (it
- * was never acknowledged), and the next append cuts it off before writing.
+ * A crash mid-append leaves a last line with no newline. If it is a whole
+ * record, only the newline was lost: reads return it and the next append ends
+ * its line, so a record that was acted on is never removed. If it is a fragment,
+ * reads skip it (it was never acknowledged) and the next append cuts it off.
  * Any other unreadable line fails the read loudly, naming the file.
  */
 import path from 'node:path';
@@ -35,6 +37,16 @@ function readText(file) {
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw error;
+  }
+}
+
+/** Every line starts with `{`, and no shorter piece of an object parses. */
+function isWholeRecord(line) {
+  try {
+    const value = JSON.parse(line);
+    return value !== null && typeof value === 'object';
+  } catch {
+    return false;
   }
 }
 
@@ -140,8 +152,13 @@ export class YamlJournal {
     const existing = readText(file);
     if (existing && !existing.endsWith('\n')) {
       const kept = existing.slice(0, existing.lastIndexOf('\n') + 1);
-      truncateFile(file, Buffer.byteLength(kept, 'utf8'));
-      this.logger.warn?.('agenda.journal.torn_line_cut', { seriesId: record.seriesId, bytes: Buffer.byteLength(existing, 'utf8') - Buffer.byteLength(kept, 'utf8') });
+      if (isWholeRecord(existing.slice(kept.length))) {
+        appendTextFile(file, '\n', { durable: true });
+        this.logger.warn?.('agenda.journal.line_completed', { seriesId: record.seriesId });
+      } else {
+        truncateFile(file, Buffer.byteLength(kept, 'utf8'));
+        this.logger.warn?.('agenda.journal.torn_line_cut', { seriesId: record.seriesId, bytes: Buffer.byteLength(existing, 'utf8') - Buffer.byteLength(kept, 'utf8') });
+      }
     }
     appendTextFile(file, `${JSON.stringify({ ...record, at: at.toISOString() })}\n`, { durable: true });
   }

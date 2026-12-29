@@ -592,6 +592,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.command.op_failed` | warn | An interrupted op ended on a refused command. |
 | `agenda.command.resumed`, `resume_failed` | info, error | Interrupted ops were finished, or could not be. |
 | `agenda.journal.torn_line_skipped`, `torn_line_cut` | warn | A crash left a partial last journal line; it was skipped on read, or cut before the next append. |
+| `agenda.journal.line_completed` | warn | The last journal record was whole and had lost only its newline; the next append ended the line and kept the record. |
 | `agenda.journal.date_changes_unreadable` | warn | A date's changes could not be read for the journal route. |
 | `agenda.program.sequence_unavailable` | warn | An "In order from…" source could not be read. |
 | `agenda.program.no_sequence_source` | warn | The runtime was built without a sequence source. |

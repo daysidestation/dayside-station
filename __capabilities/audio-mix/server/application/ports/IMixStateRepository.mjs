@@ -11,10 +11,16 @@
  * @interface
  */
 export class IMixStateRepository {
-  /** @returns {Promise<object|null>} the stored record, or null */
+  /**
+   * @returns {Promise<object|{unreadable: true}|null>} the stored record; null
+   *   when there is none; `{ unreadable: true }` when one is there and cannot be used
+   */
   async load(_deviceId) { throw new Error('IMixStateRepository.load must be implemented'); }
 
-  /** @returns {Promise<void>} */
+  /**
+   * Store a record. An unreadable record it replaces is kept aside first.
+   * @returns {Promise<void>}
+   */
   async save(_record) { throw new Error('IMixStateRepository.save must be implemented'); }
 
   /** @returns {Promise<Record<string, number>>} content trims (dB) by selector */

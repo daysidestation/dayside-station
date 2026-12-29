@@ -20,7 +20,7 @@
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { getDateInTimezone } from '#domains/core/utils/time.mjs';
-import { fileExistsAsync, readTextFromPathAsync, writeTextFileAsync } from '#system/utils/FileIO.mjs';
+import { fileExistsAsync, keepUnreadableCopy, readTextFromPathAsync, writeFileAtomic } from '#system/utils/FileIO.mjs';
 
 const DAY_PREFIX_RE = /^\d{4}-\d{2}-\d{2}/;
 /** Device ids reach the filesystem, so keep them to a safe alphabet. */
@@ -57,24 +57,34 @@ export class YamlDayLogDatastore {
   }
 
   /**
-   * Append one record. A missing file is the normal first-write case; anything
-   * else that stops the read is warned about and treated as an empty list
-   * rather than losing the write.
+   * The day's rows. A missing file is the normal first-write case. A file that
+   * cannot be opened throws. A file that is not a YAML list has its bytes kept
+   * beside it before the day starts over, so neither the old rows nor the new
+   * record is lost.
    */
+  async #rowsForAppend(file) {
+    let text;
+    try {
+      text = await readTextFromPathAsync(file);
+    } catch (err) {
+      if (err.code === 'ENOENT') return [];
+      throw err;
+    }
+    let rows;
+    let reason = 'not a list';
+    try { rows = yaml.load(text); } catch (err) { reason = err.message; }
+    if (Array.isArray(rows)) return rows;
+    const kept = keepUnreadableCopy(file);
+    this.#logger.warn?.(`${this.#eventPrefix}.persist.read_failed`, { file, kept, error: reason });
+    return [];
+  }
+
+  /** Append one record to the day its own `ts` names. */
   async append(deviceId, record) {
     const file = this.fileFor(deviceId, record);
-    let list = [];
-    try {
-      const existing = yaml.load(await readTextFromPathAsync(file));
-      if (Array.isArray(existing)) list = existing;
-    } catch (err) {
-      if (err.code !== 'ENOENT') {
-        this.#logger.warn?.(`${this.#eventPrefix}.persist.read_failed`, { file, error: err.message });
-      }
-    }
-
+    const list = await this.#rowsForAppend(file);
     list.push(record);
-    await writeTextFileAsync(file, yaml.dump(list, { indent: 2, lineWidth: -1, noRefs: true }));
+    writeFileAtomic(file, yaml.dump(list, { indent: 2, lineWidth: -1, noRefs: true }));
     return file;
   }
 
@@ -88,21 +98,29 @@ export class YamlDayLogDatastore {
   async appendAt(deviceId, atEpoch, record, { omitKeys = [] } = {}) {
     const day = getDateInTimezone(new Date(atEpoch), this.#timezone);
     const file = path.join(this.#root, sanitize(deviceId), `${day}.yml`);
-    let list = [];
-    try {
-      const existing = yaml.load(await readTextFromPathAsync(file));
-      if (Array.isArray(existing)) list = existing;
-    } catch (err) {
-      if (err.code !== 'ENOENT') {
-        this.#logger.warn?.(`${this.#eventPrefix}.persist.read_failed`, { file, error: err.message });
-      }
-    }
-
+    const list = await this.#rowsForAppend(file);
     const row = { ...record };
     for (const k of omitKeys) delete row[k];
     list.push(row);
-    await writeTextFileAsync(file, yaml.dump(list, { noRefs: true, lineWidth: -1 }));
+    writeFileAtomic(file, yaml.dump(list, { noRefs: true, lineWidth: -1 }));
     return file;
+  }
+
+  /** Does the device's log for that local day hold a row `matches` accepts? */
+  async hasRowAt(deviceId, atEpoch, matches) {
+    const day = getDateInTimezone(new Date(atEpoch), this.#timezone);
+    const file = path.join(this.#root, sanitize(deviceId), `${day}.yml`);
+    let text;
+    try {
+      text = await readTextFromPathAsync(file);
+    } catch (err) {
+      if (err.code === 'ENOENT') return false;
+      throw err;
+    }
+    try {
+      const rows = yaml.load(text);
+      return Array.isArray(rows) && rows.some((row) => row && matches(row));
+    } catch { return false; }
   }
 
   /**
@@ -112,7 +130,7 @@ export class YamlDayLogDatastore {
    */
   async writeDocument(deviceId, relPath, contents) {
     const file = path.join(this.#root, sanitize(deviceId), relPath);
-    await writeTextFileAsync(file, contents);
+    writeFileAtomic(file, contents);
     return relPath;
   }
 

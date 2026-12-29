@@ -9,7 +9,8 @@ export function openReceipts(root) {
   return new DatabaseSync(join(directory, 'receipts.sqlite'));
 }
 
-// Each insert commits independently. A retry can complete a missing personal record.
+// The group receipt and its personal receipt commit together or not at all, so a
+// restart cannot strand an event with only half its evidence.
 export class ActivityReceipts {
   constructor(db) {
     db.exec(`
@@ -24,14 +25,32 @@ export class ActivityReceipts {
     this.db = db;
   }
 
-  group({ hostId, activityId, eventId, seatId }) {
+  /**
+   * Record one activity. `personal` is null for a guest. Repeating the same
+   * call gives the same receipts. Answers null, writing nothing, when the event
+   * already belongs to another seat.
+   */
+  record({ group, personal = null }) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const groupReceipt = this.#group(group);
+      const personalReceipt = groupReceipt && personal ? this.#personal({ ...personal, link: groupReceipt }) : null;
+      this.db.exec('COMMIT');
+      return groupReceipt ? { groupReceipt, personalReceipt } : null;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  #group({ hostId, activityId, eventId, seatId }) {
     const key = [hostId, activityId, eventId, seatId];
     this.db.prepare('INSERT OR IGNORE INTO activity_group VALUES (?,?,?,?,?)').run(...key, randomUUID());
     return this.db.prepare('SELECT link FROM activity_group WHERE hostId=? AND activityId=? AND eventId=? AND seatId=?')
       .get(...key)?.link;
   }
 
-  personal({ link, personId, homeId, activityId, bpm, reward }) {
+  #personal({ link, personId, homeId, activityId, bpm, reward }) {
     this.db.prepare('INSERT OR IGNORE INTO activity_personal VALUES (?,?,?,?,?,?,?)')
       .run(link, personId, homeId, activityId, bpm, reward, randomUUID());
     return this.db.prepare('SELECT receipt FROM activity_personal WHERE link=? AND personId=? AND homeId=?')

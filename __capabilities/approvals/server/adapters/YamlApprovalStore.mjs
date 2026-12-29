@@ -4,17 +4,21 @@
  *
  * Holds every open request and every closed one for 30 days (a grant's end is
  * still due within that time; the audit log keeps the history). Read with
- * `loadYaml` (absent is empty; corrupt throws) and written atomically. Times are
+ * `loadYamlForUpdate` (absent is empty; unreadable, malformed or any other shape
+ * throws, on reads and before a save) and written atomically. Times are
  * epoch milliseconds in the file, as the domain keeps them. The deny message is
  * kept for the requester; nonces never reach this file.
  *
  * @module approvals/adapters/YamlApprovalStore
  */
-import { loadYaml, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { IApprovalStore } from '../application/ports/IApprovalStore.mjs';
 import { ApprovalRequest } from '../domain/ApprovalRequest.mjs';
 
 export const CLOSED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+
+const isMapping = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isDocument = (value) => isMapping(value) && isMapping(value.requests) && Object.values(value.requests).every(isMapping);
 
 function toRecord(request) {
   return {
@@ -48,11 +52,8 @@ export class YamlApprovalStore extends IApprovalStore {
   }
 
   #read() {
-    const document = loadYaml(this.#basePath());
-    if (document == null) return {};
-    if (typeof document !== 'object' || Array.isArray(document)) throw new Error('Approval store is not a mapping');
-    const requests = document.requests;
-    return requests && typeof requests === 'object' && !Array.isArray(requests) ? requests : {};
+    const { found, value } = loadYamlForUpdate(this.#basePath(), isDocument);
+    return found ? value.requests : {};
   }
 
   async list() {

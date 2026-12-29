@@ -8,6 +8,8 @@
  * forgiving about shape (`../../../2_domains/school/planner.mjs` normalises the
  * entries). Dumb storage — nothing here knows what a course is.
  */
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import path from 'path';
 import yaml from 'js-yaml';
 import { schoolYamlParseCache } from './yamlParseCache.mjs';
@@ -40,6 +42,20 @@ const toDomainRecord = (raw, learnerId) => ({
   assignedBy: typeof raw?.assignedBy === 'string' ? raw.assignedBy : null,
 });
 
+/** What was planned and by whom, without when: two puts of one change compare equal. */
+const planOf = (stored) => {
+  const { learnerId, courses, units, programs, assignedBy } = toDomainRecord(stored, null);
+  return JSON.parse(JSON.stringify({ learnerId, courses, units, programs, assignedBy }));
+};
+
+/** The plan change a current file carries when the history has no entry for it yet. */
+const unrecordedChange = (raw, entries) => {
+  const change = raw?.change;
+  if (typeof change?.id !== 'string' || typeof change?.recordedAt !== 'string') return null;
+  if (entries.some((entry) => entry?.changeId === change.id)) return null;
+  const { change: _change, ...plan } = raw;
+  return { ...plan, recordedAt: change.recordedAt, changeId: change.id };
+};
 
 export class YamlAssignmentStore extends IAssignmentStore {
   #configService;
@@ -83,6 +99,21 @@ export class YamlAssignmentStore extends IAssignmentStore {
    * in `put`, not here.
    */
   async #readHistory(learnerId) {
+    const [entries, raw] = [await this.#readHistoryRows(learnerId), await this.#readRaw(learnerId)];
+    const missing = this.#corruptHistory.has(learnerId) ? null : unrecordedChange(raw, entries);
+    // toDomainRecord only knows the current-state shape (learnerId/courses/
+    // units/updatedAt/assignedBy) — a history entry additionally carries
+    // `recordedAt` (when THIS entry became current), which must survive the
+    // read or GetReportCard's period-window filter and the admin activity
+    // trail (school.mjs, `h.recordedAt`) silently see nothing.
+    return [...entries, ...(missing ? [missing] : [])].map((entry) => ({
+      ...toDomainRecord(entry, learnerId),
+      recordedAt: typeof entry?.recordedAt === 'string' ? entry.recordedAt : null,
+    }));
+  }
+
+  /** The history rows as stored. */
+  async #readHistoryRows(learnerId) {
     let text;
     try {
       text = await readTextFromPathAsync(this.#historyFileFor(learnerId));
@@ -93,18 +124,9 @@ export class YamlAssignmentStore extends IAssignmentStore {
     }
     try {
       const raw = yaml.load(text);
+      if (!Array.isArray(raw)) { this.#markHistoryCorrupt(learnerId); return []; }
       this.#corruptHistory.delete(learnerId);
-      // toDomainRecord only knows the current-state shape (learnerId/courses/
-      // units/updatedAt/assignedBy) — a history entry additionally carries
-      // `recordedAt` (when THIS entry became current), which must survive the
-      // read or GetReportCard's period-window filter and the admin activity
-      // trail (school.mjs, `h.recordedAt`) silently see nothing.
-      return Array.isArray(raw)
-        ? raw.map((entry) => ({
-          ...toDomainRecord(entry, learnerId),
-          recordedAt: typeof entry?.recordedAt === 'string' ? entry.recordedAt : null,
-        }))
-        : [];
+      return raw;
     } catch {
       this.#markHistoryCorrupt(learnerId);
       return [];
@@ -124,6 +146,12 @@ export class YamlAssignmentStore extends IAssignmentStore {
    * "corrupt", which is what lets `put` refuse to clobber it.
    */
   async #read(learnerId) {
+    const raw = await this.#readRaw(learnerId);
+    return raw ? toDomainRecord(raw, learnerId) : null;
+  }
+
+  /** The current file's mapping as stored, or null (absent or corrupt; see `#corruptCurrent`). */
+  async #readRaw(learnerId) {
     // Read through School's parse cache: the board's one-learner re-read asks
     // for this file about sixteen times (every projection, launcher and
     // gate). A read or parse failure is never kept, so it is answered as
@@ -136,9 +164,12 @@ export class YamlAssignmentStore extends IAssignmentStore {
       this.#markCurrentCorrupt(learnerId);
       return null;
     }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      this.#markCurrentCorrupt(learnerId);
+      return null;
+    }
     this.#corruptCurrent.delete(learnerId);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    return toDomainRecord(raw, learnerId);
+    return raw;
   }
 
   #markCurrentCorrupt(learnerId) {
@@ -189,32 +220,36 @@ export class YamlAssignmentStore extends IAssignmentStore {
     const queued = this.#writeChain.then(async () => {
       // Freshest corruption check right before writing — inside the queued
       // task, not before it, so a put queued behind another learner's write
-      // still sees the file state at the moment it actually runs. `#read`
-      // and `#readHistory` are called for their SIDE EFFECT of updating the
-      // `#corrupt*` sets; their return values are irrelevant here.
-      await this.#read(learnerId);
+      // still sees the file state at the moment it actually runs.
+      const current = await this.#readRaw(learnerId);
       if (this.#corruptCurrent.has(learnerId)) {
         throw new DomainInvariantError(
           `assignment file for learner '${learnerId}' is corrupt — refusing to overwrite it`,
           { code: 'ASSIGNMENTS_CORRUPT', details: { learnerId, file: this.#fileFor(learnerId) } },
         );
       }
-      const history = await this.#readHistory(learnerId);
+      const history = await this.#readHistoryRows(learnerId);
       if (this.#corruptHistory.has(learnerId)) {
         throw new DomainInvariantError(
           `assignment history for learner '${learnerId}' is corrupt — refusing to overwrite it`,
           { code: 'ASSIGNMENTS_CORRUPT', details: { learnerId, file: this.#historyFileFor(learnerId) } },
         );
       }
-      await this.#writeYamlAtomic(this.#fileFor(learnerId), stored);
-      this.#corruptCurrent.delete(learnerId);
-      // History append happens in the SAME queued task as the current-state
-      // write — never a torn pair where one lands and the other doesn't, and
-      // never racing a concurrent put for the same or another learner.
-      const entry = { ...stored, recordedAt: stored.updatedAt ?? new Date().toISOString() };
-      history.push(entry);
+      // Two files, two writes: the second can fail after the first landed. The
+      // current file therefore carries the change's id and time (`change`), and
+      // the history entry repeats the id. A change whose entry is missing is
+      // still listed by `history()`, and the next put writes that entry first.
+      const missing = unrecordedChange(current, history);
+      if (missing) {
+        history.push(missing);
+        await this.#writeYamlAtomic(this.#historyFileFor(learnerId), history);
+        // The same plan put again is the retry of that change, now complete.
+        if (isDeepStrictEqual(planOf(current), planOf(stored))) return toDomainRecord(current, learnerId);
+      }
+      const change = { id: randomUUID(), recordedAt: stored.updatedAt ?? new Date().toISOString() };
+      await this.#writeYamlAtomic(this.#fileFor(learnerId), { ...stored, change });
+      history.push({ ...stored, recordedAt: change.recordedAt, changeId: change.id });
       await this.#writeYamlAtomic(this.#historyFileFor(learnerId), history);
-      this.#corruptHistory.delete(learnerId);
       return toDomainRecord(stored, learnerId);
     });
     this.#writeChain = queued.catch(() => {});
