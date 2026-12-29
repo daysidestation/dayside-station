@@ -172,7 +172,8 @@ async function fromTab(station) {
 
 async function start() {
   setTimeout(() => { const line = document.querySelector('#waiting [role=status]'); line.textContent ||= 'Opening your station…'; }, SLOW_MS);
-  if (await reloading()) return;
+  // Nothing waits for this: on a busy computer reading that one file can take seconds.
+  reloading().then(yes => { if (yes) document.querySelector('iframe')?.remove(); }).catch(() => {});
   const { station: saved, surface } = await chrome.storage.local.get(['station', 'surface']);
   const { popout } = await chrome.storage.session.get('popout');
   await chrome.storage.session.remove('popout');
