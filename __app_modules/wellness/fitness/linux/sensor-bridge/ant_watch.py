@@ -62,15 +62,25 @@ def devices():
     return result
 
 
-def port_status(node, number):
+def hub_read(node, recipient, request_code, value, index, length):
     # Linux USBDEVFS_CONTROL (_IOWR('U', 0, usbdevfs_ctrltransfer)).
-    # GET_STATUS, class, other recipient (one downstream hub port).
-    data = ctypes.create_string_buffer(4)
-    request = struct.pack('@BBHHHIP', 0xa3, 0, 0, number, 4, 1000, ctypes.addressof(data))
+    data = ctypes.create_string_buffer(length)
+    request = struct.pack('@BBHHHIP', recipient, request_code, value, index,
+                          length, 1000, ctypes.addressof(data))
     with open(node, 'r+b', buffering=0) as hub:
-        if fcntl.ioctl(hub, 0xc0005500 | (len(request) << 16), bytearray(request)) != 4:
+        if fcntl.ioctl(hub, 0xc0005500 | (len(request) << 16), bytearray(request)) != length:
             return None
-    return int.from_bytes(data.raw, 'little')
+    return data.raw
+
+
+def hub_descriptor(node):
+    # GET_DESCRIPTOR, class, hub recipient, USB 2 hub fixed header.
+    return hub_read(node, 0xa0, 6, 0x2900, 0, 7)
+
+
+def port_status(node, number):
+    data = hub_read(node, 0xa3, 0, 0, number, 4)
+    return int.from_bytes(data, 'little') if data else None
 
 
 def peer_clear(directory, inventory):
@@ -88,7 +98,7 @@ def peer_clear(directory, inventory):
     return child not in inventory and (target / 'state').read_text().strip() == 'not attached'
 
 
-def candidate(port, identity, inventory):
+def hub_target(port, identity, inventory):
     parent, _, index = port.rpartition('.')
     if not parent or port in inventory or parent not in inventory:
         return None
@@ -97,14 +107,32 @@ def candidate(port, identity, inventory):
     if hub_id != identity or (hub / 'bDeviceClass').read_text().strip() != '09':
         return None
     flag = hub / (parent + ':1.0') / (parent + '-port' + index) / 'disable'
+    return flag, [node, hub.stat().st_ino, hub_id]
+
+
+def independent(node, number):
+    data = hub_descriptor(node)
+    # wHubCharacteristics bits 1:0 must indicate individual switching.
+    return (data is not None and len(data) == 7 and data[0] >= 9 and data[1] == 0x29
+            and 1 <= number <= data[2] and data[3] & 3 == 1)
+
+
+def candidate(port, identity, inventory):
+    target = hub_target(port, identity, inventory)
+    if not target:
+        return None
+    flag, instance = target
+    number = int(port.rpartition('.')[2])
+    if not independent(instance[0], number):
+        return None
     if flag.read_text().strip() != '0' or not peer_clear(flag.parent, inventory):
         return None
     # Powered USB 2.0, disconnected or connected without enumeration.
     # Reject enabled, reset, suspend, overcurrent and pending changes.
-    status = port_status(node, int(index))
+    status = port_status(instance[0], number)
     if status not in (0x100, 0x101, 0x301, 0x501):
         return None
-    return [node, hub.stat().st_ino, status, str(flag)]
+    return [instance, status]
 
 
 def set_disabled(flag, disabled):
@@ -151,7 +179,7 @@ def evaluate(state, sample, now):
     tried_empty = set(state.get('tried_empty', [])) - receivers.keys()
     retry = None
     for port, key in missing.items():
-        disconnected = key[2] == 0x100
+        disconnected = key[1] == 0x100
         if disconnected and port in tried_empty:
             continue
         hold = state.get('holds', {}).get(port)
@@ -159,7 +187,8 @@ def evaluate(state, sample, now):
             hold = {'key': [pid, key], 'since': now}
         if (not restart and retry is None and now - hold['since'] >= 30
                 and now - attempts.get(port, -COOLDOWN) >= COOLDOWN):
-            retry = Path(key[-1])
+            retry = port
+            state['reenable'] = [port, key[0]]
             attempts[port] = now
             if disconnected:
                 tried_empty.add(port)
@@ -191,12 +220,37 @@ def load():
     return state
 
 
+def restore_port(state, immediate=False):
+    # Only resolve a learned port through fresh sysfs. Never load a saved path.
+    port, expected = state['reenable']
+    identity = state['known'][port]
+    target = hub_target(port, identity, devices())
+    if target and target[1] == expected:
+        flag, instance = target
+        disabled = flag.read_text().strip()
+        if disabled not in ('0', '1'):
+            raise ValueError
+        if immediate or disabled == '1':
+            if not independent(instance[0], int(port.rpartition('.')[2])):
+                raise OSError
+            set_disabled(flag, False)
+            print('ANT port re-enabled')
+    else:
+        print('ANT port or hub changed, skipping re-enable')
+    del state['reenable']
+    save(state)
+
+
 def tick(state):
+    if 'reenable' in state:
+        # Finish our own interrupted write even if the bridge has since stopped.
+        restore_port(state)
+        return True
     sample = observe(state.get('known', {}))
     if not sample:
         return False
-    updated, restart, flag = evaluate(state, sample, time.monotonic())
-    if (restart or flag) and observe(state.get('known', {})) != sample:
+    updated, restart, retry = evaluate(state, sample, time.monotonic())
+    if (restart or retry) and observe(state.get('known', {})) != sample:
         return False
     if updated != state:
         save(updated)
@@ -206,14 +260,23 @@ def tick(state):
         print('ANT receiver missing live handle for 10s, requesting bridge try-restart')
         result = subprocess.run(['systemctl', 'try-restart', SERVICE], timeout=30)
         print('ANT try-restart exit', result.returncode)
-    elif flag:
+    elif retry:
+        inventory = devices()
+        identity = updated['known'][retry]
+        key = candidate(retry, identity, inventory)
+        target = hub_target(retry, identity, inventory)
+        if (key != sample[4][retry] or not target or target[1] != key[0]
+                or bridge_pid() != sample[0]):
+            del updated['reenable']
+            save(updated)
+            return True
+        flag, _ = target
         print('ANT port powered without enumeration for 30s, retrying port')
         try:
             set_disabled(flag, True)
             time.sleep(0.2)
         finally:
-            set_disabled(flag, False)
-        print('ANT port re-enabled')
+            restore_port(updated, immediate=True)
     return True
 
 

@@ -61,6 +61,9 @@ class Watch(unittest.TestCase):
         self.run_cmd.return_value.returncode = 0
         self.status = self.mock('port_status')
         self.status.return_value = 0x101
+        self.descriptor = self.mock('hub_descriptor')
+        self.descriptor.return_value = bytes([9, 0x29, 4, 1, 0, 50, 0])
+        self.mock('time.sleep')
         self.log = self.mock('print')
         self.clock = self.mock('time.monotonic')
 
@@ -153,6 +156,80 @@ class Watch(unittest.TestCase):
         with patch.object(watch, 'set_disabled', side_effect=[OSError(), None]) as write:
             self.tick(40, 80)
             self.assertEqual(write.call_args_list, [call(self.flag, True), call(self.flag, False)])
+
+    def test_require_independent_power_switching(self):
+        for data in (None, b'', bytes([9, 0x29, 4, 1]),
+                     bytes([9, 0x29, 4, 0, 0, 50, 0]),
+                     bytes([9, 0x29, 4, 3, 0, 50, 0]),
+                     bytes([9, 0x29, 1, 1, 0, 50, 0])):
+            with self.subTest(data=data):
+                self.descriptor.return_value = data
+                self.state.write_text(json.dumps({'known': {'3-2.2': '1234:5678'}}))
+                self.log.reset_mock()
+                with patch.object(watch, 'set_disabled') as write:
+                    self.tick(0, 30)
+                    self.assertIn('degraded', str(self.log.call_args_list))
+                    write.assert_not_called()
+
+    def test_retry_failed_enable_only(self):
+        self.lose_peer()
+        def fail_enable(flag, disabled):
+            if not disabled:
+                raise OSError()
+            flag.write_text('1')
+
+        with patch.object(watch, 'set_disabled', side_effect=fail_enable):
+            self.tick(40)
+        self.assertEqual(self.flag.read_text(), '1')
+        with patch.object(watch, 'set_disabled', wraps=watch.set_disabled) as write:
+            self.tick(50, 60)
+            write.assert_called_once_with(self.flag, False)
+        self.assertEqual(self.flag.read_text(), '0')
+
+    def interrupted_cycle(self):
+        self.lose_peer()
+        snapshots = []
+        def interrupt(seconds):
+            snapshots.append((self.state.read_bytes(), self.flag.read_text()))
+        with patch.object(watch.time, 'sleep', side_effect=interrupt):
+            self.tick(40)
+        # Replay disk and sysfs as left by SIGKILL before finally.
+        state, value = snapshots[0]
+        self.state.write_bytes(state)
+        self.flag.write_text(value)
+        self.assertEqual(value, '1')
+
+    def test_resume_interrupted_cycle(self):
+        self.interrupted_cycle()
+        self.tick(50)
+        self.assertEqual(self.flag.read_text(), '0')
+        self.flag.write_text('1')
+        self.tick(60)
+        self.assertEqual(self.flag.read_text(), '1')
+
+    def test_never_restore_replaced_hub(self):
+        self.interrupted_cycle()
+        (self.usb/'3-2/devnum').write_text('5')
+        self.tick(50)
+        self.assertEqual(self.flag.read_text(), '1')
+
+    def test_recheck_instance_after_persisting_attempt(self):
+        self.lose_peer()
+        save = watch.save
+        def replace(state):
+            save(state)
+            (self.usb/'3-2/devnum').write_text('5')
+
+        with patch.object(watch, 'save', side_effect=replace), patch.object(watch, 'set_disabled') as write:
+            self.tick(40)
+            write.assert_not_called()
+
+    def test_recheck_hub_during_cycle(self):
+        self.lose_peer()
+        with patch.object(watch.time, 'sleep',
+                          side_effect=lambda _: (self.usb/'3-2/devnum').write_text('5')):
+            self.tick(40)
+        self.assertEqual(self.flag.read_text(), '1')
 
     def test_unpowered_or_ambiguous(self):
         self.lose_peer()
