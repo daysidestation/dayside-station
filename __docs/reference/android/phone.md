@@ -4928,11 +4928,10 @@ same mechanism as `POST /actions/pin`'s shortcuts).
 ## `android-auto`
 
 The phone APK declares Android Auto's standard media browser through
-`com.google.android.gms.car.application` and the media-only
-`automotive_app_desc.xml` in the phone flavor. Android Auto opens the native
+`com.google.android.gms.car.application` and `automotive_app_desc.xml`. Android Auto opens the native
 Dayside media library with Playlists, Recent, and Browse tabs. The household
-action templates use a separate Android for Cars App Library surface and are
-outside the sideloaded phone's media declaration.
+action templates use a separate Android for Cars App Library surface (`car-actions`, below),
+whose own `automotive_app_desc.xml` declares both.
 
 The sideloaded media build needs Android Auto's **Unknown sources** developer
 setting on the phone. This setting is separate from Android's USB debugging:
