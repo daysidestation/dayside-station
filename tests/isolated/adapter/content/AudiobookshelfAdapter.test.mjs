@@ -1,5 +1,6 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { AudiobookshelfAdapter } from "../../../../__capabilities/content-catalog/server/adapters/providers/readable/audiobookshelf/AudiobookshelfAdapter.mjs";
+import { resolveFormat } from '../../../../__capabilities/content-catalog/server/domain/utils/resolveFormat.mjs';
 
 describe('AudiobookshelfAdapter', () => {
   const mockHttpClient = {
@@ -642,6 +643,41 @@ describe('AudiobookshelfAdapter', () => {
       expect(result.items[1].mediaType).toBe('audio');
       expect(result.items[2].format).toBe('epub');
       expect((await adapter.search({ text: 'songs', mediaType: 'audio' })).items.map((i) => i.id)).toEqual(['abs:book-1']);
+    });
+  });
+
+  describe('ebooks', () => {
+    const build = () => new AudiobookshelfAdapter({ host: 'http://localhost:13378', token: 'test-token' }, { httpClient: mockHttpClient });
+    const row = (id, media) => ({ id, libraryId: 'lib-1', media: { numAudioFiles: 0, metadata: { title: id, authorName: 'A. Writer' }, ...media } });
+
+    test('say they are read, not heard or watched', async () => {
+      mockHttpClient.get.mockResolvedValue({ data: row('e', { ebookFile: { ebookFormat: 'epub' } }) });
+      const item = await build().getItem('abs:e');
+      expect(item).toMatchObject({ mediaType: 'document', metadata: { type: 'ebook', contentFormat: 'readable_flow' } });
+      expect(resolveFormat(item)).toBe('readable_flow');
+    });
+
+    test('a book with sound is heard, whatever file comes with it', async () => {
+      mockHttpClient.get.mockResolvedValue({ data: row('a', { ebookFile: { ebookFormat: 'pdf' }, audioFiles: [{ ino: '1' }], numAudioFiles: 1 }) });
+      expect((await build().getItem('abs:a')).mediaType).toBe('audio');
+    });
+
+    test('a library lists every book and knows which are ebooks', async () => {
+      const rows = Array.from({ length: 1001 }, (_, n) => row(`e-${n}`, n === 0 ? { ebookFormat: 'pdf', numAudioFiles: 3 } : { ebookFormat: 'epub' }));
+      mockHttpClient.get.mockImplementation(async (address) => {
+        const at = new URL(address).searchParams;
+        const [page, limit] = [Number(at.get('page')), Number(at.get('limit'))];
+        return { data: { results: rows.slice(page * limit, (page + 1) * limit), total: rows.length } };
+      });
+      const items = await build().getList('abs:lib:lib-1');
+      expect(items).toHaveLength(1001);
+      expect(items.slice(0, 2).map((item) => item.metadata.type)).toEqual(['audiobook', 'ebook']);
+      mockHttpClient.get.mockClear();
+      const page = await build().getListPage('abs:lib:lib-1', { skip: 50, take: 50 });
+      expect(page).toMatchObject({ total: 1001 });
+      expect(page.items[0].id).toBe('abs:e-50');
+      expect(mockHttpClient.get).toHaveBeenCalledTimes(1);
+      expect(await build().getListPage('abs:author:a', { skip: 0, take: 50 })).toBeNull();
     });
   });
 });

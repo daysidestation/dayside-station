@@ -30,6 +30,7 @@ import { Button } from '@/lib/ui/Button.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isCollection } from "./useItemVerbs.jsx";
 import { isShowItem } from "../search/showOn.js";
+import { readingOf } from "../lib/reading.js";
 import { usePressHoldOffer } from "../../../../../frontend/src/lib/ui/usePressHoldOffer.js";
 import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
@@ -163,7 +164,7 @@ export function ItemMenu({
   // then the rest behind this menu's More.
   const entries = splitItemMenu(itemMenuEntries({
     surface: 'tile',
-    kind: menuItemKind({ collection, show: isShowItem(item) }),
+    kind: menuItemKind({ collection, show: isShowItem(item), reading: readingOf(item) }),
     shuffle: offersShuffle(item),
     where: { elsewhere, short: named.short, sentence: named.sentence },
     playingOn, continueLabel, favourite, watched, removable,

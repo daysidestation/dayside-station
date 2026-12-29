@@ -83,7 +83,7 @@ async function mountQueue(items, { via = 'queue' } = {}) {
   const ref = createRef();
   await act(async () => {
     const source = { contentId: 'query:winter-songs' };
-    // `queue` is a menu's Queue action; `play` is a session item (a MediaApp
+    // `queue` is a menu's Queue action; `play` is a session item (a LibraryApp
     // `?queue=query:<name>` deep link reaches the Player this way).
     render(<Player ref={ref} {...{ [via]: source }} onPlaybackCompleted={completed} clear={vi.fn()} />);
   });

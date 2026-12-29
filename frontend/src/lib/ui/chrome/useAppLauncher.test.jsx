@@ -141,7 +141,7 @@ it('describes the job of each destination', () => {
     finance: 'Build budgets and plan your finances.',
     health: 'Track your health and workouts.',
     life: 'Set goals, plan routines and grow.',
-    media: 'Browse and play your media.',
+    media: 'Watch, listen and read.',
     notes: 'Write and organize notes.',
     showrunner: 'Host and run a live show.',
     study: 'Plan what to learn and track your progress.'

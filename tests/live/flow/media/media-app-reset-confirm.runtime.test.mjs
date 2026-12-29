@@ -22,7 +22,7 @@ const SESSION = {
   },
 };
 
-test.describe('MediaApp — Start fresh', () => {
+test.describe('LibraryApp — Start fresh', () => {
   test.beforeEach(async ({ page }) => {
     // Seed once, BEFORE the first navigation, so it hydrates into state; a
     // later reload must see what the app itself left behind.

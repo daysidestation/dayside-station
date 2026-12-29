@@ -46,7 +46,7 @@ export function Dock({ onOpenSearch, searchInputRef, launcherRef, destinationCon
 
   return (
     <DestinationInteractionContext.Provider value={destinationInteraction}>
-    <PlaybackHeader app="Media" className="media-dock" data-testid="media-dock">
+    <PlaybackHeader app="Library" className="media-dock" data-testid="media-dock">
       {/* Phone: the launcher looks like the search box it opens, with the
           compact destination control at its right end. The first-use naming
           popover anchors to it. */}
@@ -58,7 +58,7 @@ export function Dock({ onOpenSearch, searchInputRef, launcherRef, destinationCon
           onClick={() => onOpenSearch?.()}
         >
           <UiIcon name="search" size={18} />
-          <span>Search media…</span>
+          <span>Search the library…</span>
         </PlainButton>
         {isPhone && (
           <FirstUseCard>

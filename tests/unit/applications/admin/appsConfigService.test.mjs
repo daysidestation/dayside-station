@@ -8,7 +8,7 @@
  *
  * A full swap to that shared resolver was ruled out here — it resolves by
  * appId under the household's OWN folder name, and at least 'shopping'
- * (real file: household/harvest/config.yml) and 'media' (the MediaApp SURFACE,
+ * (real file: household/harvest/config.yml) and 'media' (the LibraryApp SURFACE,
  * household/media/app.yml, DISTINCT from the unrelated but real
  * household/media/config.yml domain file) don't fit that shape. So the fix is a
  * guard: writeAppConfig now throws NotFoundError instead of silently

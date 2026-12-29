@@ -847,7 +847,7 @@ describe('SearchMode cross-scope matches', () => {
   it('the box says which scope it searches while one is on', async () => {
     comboState = { search: '', results: [] };
     render(<Harness />);
-    expect(screen.getByTestId('search-mode-input')).toHaveAttribute('placeholder', 'Search media…');
+    expect(screen.getByTestId('search-mode-input')).toHaveAttribute('placeholder', 'Search the library…');
     fireEvent.click(await screen.findByTestId('scope-chip-music'));
     expect(screen.getByTestId('search-mode-input')).toHaveAttribute('placeholder', 'Search Music…');
   });

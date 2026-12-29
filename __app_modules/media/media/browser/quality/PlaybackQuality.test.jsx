@@ -25,7 +25,7 @@ async function resolution(value = '720p') {
 beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
 
-describe('MediaApp item quality overrides', () => {
+describe('LibraryApp item quality overrides', () => {
   it('restores normalized overrides for this tab and drops only invalid items', () => {
     const key = 'media-app.quality-overrides.v1';
     sessionStorage.setItem(key, JSON.stringify({

@@ -110,3 +110,22 @@ suite('plural titles', () => {
     expect(RelevanceScoringService.score(item('plex:1', 'Silly Symphony', 'show'), 'silly symphonies')).toBeGreaterThan(0);
   });
 });
+
+suite('things to read', () => {
+  const words = 'geographic';
+  const { ranked } = rankByIntent(scored(words, [
+    item('komga:b', 'December 1985', 'issue', { source: 'komga', parentTitle: 'Sample Geographic' }),
+    item('komga:series:s', 'Sample Geographic', 'series', { source: 'komga', childCount: 3 }),
+    item('abs:e', 'Geographic Tales', 'ebook', { source: 'abs', author: 'A. Writer' }),
+  ]), words);
+  it('have headings of their own and say what they are', () => {
+    expect(groupOrder(ranked).sort()).toEqual(['Books', 'Magazines and comics']);
+    expect(Object.fromEntries(ranked.map(({ item: i, kind }) => [i.id, describe(i, kind)]))).toEqual({
+      'komga:b': 'Issue · Sample Geographic', 'komga:series:s': 'Series · 3 issues', 'abs:e': 'Ebook · A. Writer',
+    });
+  });
+  it('a magazine leads its own issues', () => { expect(ids(ranked)[0]).toBe('komga:series:s'); });
+  it("another source's series is no magazine", () => {
+    expect(rankByIntent([{ ...item('talk:s', 'Geographic', 'series', { source: 'talk' }), score: 1 }], words).ranked[0].kind).toBe('series');
+  });
+});

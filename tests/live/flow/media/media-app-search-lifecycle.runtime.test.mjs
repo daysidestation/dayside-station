@@ -4,7 +4,7 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 test.use({ viewport: { width: 1280, height: 800 }, trace: 'retain-on-failure', actionTimeout: 10000 });
 test.setTimeout(90000);
 
-test.describe('MediaApp — search dropdown lifecycle', () => {
+test.describe('LibraryApp — search dropdown lifecycle', () => {
   const searchInput = page => page.getByRole('textbox', { name: 'Search media…' });
 
   test.beforeEach(async ({ page, context }) => {

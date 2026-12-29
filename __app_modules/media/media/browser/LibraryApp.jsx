@@ -1,5 +1,5 @@
 import { MediaPlaybackProvider } from "./MediaPlaybackProvider.jsx";
-// frontend/src/Apps/MediaApp.jsx
+// frontend/src/Apps/LibraryApp.jsx
 // The household's universal content front door + universal remote.
 // Design source-of-truth: __docs/reference/media/media-app.md
 import React, { useEffect } from 'react';
@@ -15,7 +15,7 @@ import { wsService } from "../../../../frontend/src/services/WebSocketService.js
 import { RouteActivity } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import { useClientIdentity } from "./identity/useClientIdentity.js";
 import { LocalSessionContext } from "./session/LocalSessionContext.js";
-import "./MediaApp.scss";
+import "./LibraryApp.scss";
 
 function MediaActivity() {
   const { clientId } = useClientIdentity();
@@ -23,8 +23,8 @@ function MediaActivity() {
   return <RouteActivity appId="media" deviceId={`browser:${clientId}`} local={controller} />;
 }
 
-export default function MediaApp() {
-  useDocumentTitle('Media');
+export default function LibraryApp() {
+  useDocumentTitle('Library');
 
   useEffect(() => {
     // `sessionLog` on the root logger is what makes mediaLog's events DURABLE

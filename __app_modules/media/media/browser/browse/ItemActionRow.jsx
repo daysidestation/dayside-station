@@ -26,6 +26,8 @@ import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { ReadActionRow } from "./ReadActionRow.jsx";
+import { readingOf } from "../lib/reading.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { DestinationMenu, currentRowId } from "../search/DestinationList.jsx";
 import { useContainerShuffle } from "./containerShuffle.js";
@@ -114,6 +116,11 @@ const DEFAULT_TEST_IDS = Object.freeze({
   more: 'detail-more', moreMenu: 'detail-more-menu', menu: MORE_TEST_ID,
 });
 
+/** Row 1 of an item: its Play control and More, or for something to read its Read buttons (ReadActionRow). */
+export function ItemActionRow(props) {
+  return readingOf(props.item) ? <ReadActionRow {...props} /> : <PlayActionRow {...props} />;
+}
+
 /**
  * Row 1 of the info view, shared with the Browse header: the filled Play
  * control ("▶ Play on <dest>", Start over on <screen> when the item is
@@ -126,7 +133,7 @@ const DEFAULT_TEST_IDS = Object.freeze({
  * `infoPending`: `item` is the tapped row and the page's own info is on its way.
  * `children` sit between the row and the item's chapters (the info view's summary).
  */
-export function ItemActionRow({
+function PlayActionRow({
   item, contentId, collection = false, entry = null, pendingResume = false,
   playRef = null, stopPreview = () => {}, testIds = DEFAULT_TEST_IDS, surface = 'detail', infoPending = false,
   children = null,

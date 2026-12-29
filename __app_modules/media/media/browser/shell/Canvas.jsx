@@ -5,6 +5,7 @@ import { HomeView } from "../browse/HomeView.jsx";
 import { HistoryView } from "../browse/HistoryView.jsx";
 import { BrowseView } from "../browse/BrowseView.jsx";
 import { DetailView } from "../browse/DetailView.jsx";
+import { ReadView } from "../browse/ReadView.jsx";
 import { NowPlayingView } from "./NowPlayingView.jsx";
 import { FleetView } from "./FleetView.jsx";
 import { PeekPanel } from "./PeekPanel.jsx";
@@ -21,6 +22,7 @@ function renderView(view, params, destinationControlRef) {
       breadcrumbs={params.breadcrumbs ?? []} scrollTop={params.scrollTop ?? 0} focusedId={params.focusedId ?? null}
       loadedCount={params.loadedCount ?? 0} />;
     case 'detail': return <DetailView key={params.contentId} contentId={params.contentId} focusPlay={params.focusPlay === true} />;
+    case 'read': return <ReadView key={params.contentId} contentId={params.contentId} />;
     case 'nowPlaying': return <NowPlayingView destinationControlRef={destinationControlRef} />;
     case 'fleet': return <FleetView />;
     case 'peek': return <PeekPanel deviceId={params.deviceId} />;

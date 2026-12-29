@@ -3,7 +3,7 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 
 test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
-test.describe('MediaApp — search states', () => {
+test.describe('LibraryApp — search states', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
   });

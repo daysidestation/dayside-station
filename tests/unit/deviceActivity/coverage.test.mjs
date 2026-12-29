@@ -185,7 +185,7 @@ it('replays the actual app IDs declared by route wrappers and checks delegated h
   const main = read('frontend/src/main.jsx');
   const file = 'frontend/src/composition/generated/Routes.jsx';
   const routes = existsSync(file) ? main + '\n' + read(file) : main;
-  const hosts = {AppContainer:'AppDirectRoute',MediaActivity:'MediaApp',PianoActivity:'PianoApp',
+  const hosts = {AppContainer:'AppDirectRoute',MediaActivity:'LibraryApp',PianoActivity:'PianoApp',
     DeviceStatePublisher:'FitnessApp',ScreenSessionPublishers:'ScreenRoute'};
   expect(main).toMatch(/function ScreenRoute\(\) \{[^]*?<ScreenRenderer\b/);
   const ids = new Set();

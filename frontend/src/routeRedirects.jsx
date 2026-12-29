@@ -65,3 +65,12 @@ export const TeacherNextRedirect = () => {
   const { pathname, search } = useLocation();
   return <Navigate to={`${pathname.replace(/^\/school\/teacher-next/, '/school/teacher')}${search}`} replace />;
 };
+
+/**
+ * Old `/media` → `/library` (the app's name since 2026-12-28). Keeps the query, which names the page or item a link
+ * opens, and the hash.
+ */
+export const MediaRedirect = () => {
+  const { search, hash } = useLocation();
+  return <Navigate to={`/library${search}${hash}`} replace />;
+};

@@ -29,7 +29,7 @@ it('throws rather than emitting a path the API would 403', () => {
 it('resolves the two admin IDs that differ from the app name', () => {
   // The admin calls harvest "shopping"...
   expect(adminConfigPath('shopping')).toBe(`household/${HOUSEHOLD_APP_CONFIGS.harvest}.yml`);
-  // ...and "media" means the MediaApp SURFACE, not the media domain config.
+  // ...and "media" means the LibraryApp SURFACE, not the media domain config.
   expect(adminConfigPath('media')).toBe(`household/${HOUSEHOLD_APP_CONFIGS['media-app']}.yml`);
   expect(adminConfigPath('media')).not.toBe(`household/${HOUSEHOLD_APP_CONFIGS.media}.yml`);
 });

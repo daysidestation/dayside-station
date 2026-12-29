@@ -4,7 +4,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
 import '@mantine/core/styles.css';
-import '../../../__app_modules/media/media/browser/MediaApp.scss';
+import '../../../__app_modules/media/media/browser/LibraryApp.scss';
 import { FleetContext } from '../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx';
 import { createFleetStore } from '../../../__app_modules/media/media/browser/fleet/fleetStore.js';
 import { documentOf } from '../../../__app_modules/media/media/browser/fleet/openDocument.js';

@@ -113,6 +113,32 @@ export class KomgaClient {
   }
 
   /**
+   * One page of every series, in every library
+   * @param {{page?: number, size?: number}} [options]
+   * @returns {Promise<{content: Array, totalPages: number, totalElements: number}>}
+   */
+  async getAllSeries({ page = 0, size = 50 } = {}) {
+    const response = await this.#httpClient.get(
+      `${this.#host}/api/v1/series?page=${page}&size=${size}`,
+      { headers: this.#getHeaders() }
+    );
+    return response.data;
+  }
+
+  /**
+   * One page of every book, in every library
+   * @param {{page?: number, size?: number}} [options]
+   * @returns {Promise<{content: Array, totalPages: number, totalElements: number}>}
+   */
+  async getAllBooks({ page = 0, size = 50 } = {}) {
+    const response = await this.#httpClient.get(
+      `${this.#host}/api/v1/books?page=${page}&size=${size}`,
+      { headers: this.#getHeaders() }
+    );
+    return response.data;
+  }
+
+  /**
    * Get a single book by ID
    * @param {string} bookId - Book ID
    * @returns {Promise<Object>}

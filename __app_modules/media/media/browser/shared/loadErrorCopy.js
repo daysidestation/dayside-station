@@ -8,6 +8,7 @@ const NOUNS = {
   history: 'history',
   section: 'this section',
   item: 'this item',
+  document: 'these pages',
   search: 'search results',
 };
 

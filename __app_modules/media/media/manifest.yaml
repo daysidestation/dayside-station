@@ -1,12 +1,12 @@
 owner: media
 experiences:
   - id: media
-    label: Media
+    label: Library
     feature: null
     kind: web
     order: 8
-    home: /media
-    description: Browse and play your media.
+    home: /library
+    description: Watch, listen and read.
     icon:
       file: "@tabler/icons-react"
       exported: IconPlayerPlay
@@ -14,5 +14,5 @@ experiences:
       file: ./browser/kiosk.mjs
       exported: default
     routes:
-      - path: /media
+      - path: /library
 features: []

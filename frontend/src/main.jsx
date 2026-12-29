@@ -14,7 +14,7 @@ import './styles/utilities.scss';
 import { installRootTokens } from './lib/theme/installRootTokens.js';
 import { createAppTheme } from './lib/theme/createAppTheme.js';
 import PhoneServiceAuth from './modules/Auth/PhoneServiceAuth.jsx';
-import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect, TeacherNextRedirect } from './routeRedirects.jsx';
+import { MediaRedirect, OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect, TeacherNextRedirect } from './routeRedirects.jsx';
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { RouteLeaveGuard } from './lib/RouteLeaveGuard.jsx';
@@ -242,6 +242,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/app/:appId" element={<AppDirectRoute />} />
         <Route path="/tv/*" element={<TVRedirect />} />
         <Route path="/tv" element={<TVRedirect />} />
+        <Route path="/media" element={<MediaRedirect />} />
         <Route path="/media/channels/*" element={<RouteActivity appId="channels"><LiveStreamApp /></RouteActivity>} />
         {/* /games is reserved for browse. The page asks for sign-in itself when
             the server will not admit it (EmulatorAccessPolicy). */}

@@ -9,7 +9,7 @@ async function snap(page, name) {
   await page.screenshot({ path: path.join(OUT_DIR, `${name}.png`), fullPage: true });
 }
 
-test.describe('MediaApp — design screenshots', () => {
+test.describe('LibraryApp — design screenshots', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('media-app.first-use-done', 'journey'); } catch {} });
   });

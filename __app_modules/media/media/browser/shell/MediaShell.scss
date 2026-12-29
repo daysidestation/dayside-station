@@ -1,7 +1,7 @@
 // frontend/src/modules/Media/shell/MediaShell.scss
 // Layout-only rules for the shell. Colors and radii come from Mantine CSS
 // variables (the mediaTheme dark ramp) — no second token system. App-specific
-// layout vars live on .media-app (MediaApp.scss).
+// layout vars live on .media-app (LibraryApp.scss).
 @use "../../../../../frontend/src/styles/breakpoints" as *;
 @use "../theme/ink" as *;
 

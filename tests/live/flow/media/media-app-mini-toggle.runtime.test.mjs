@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playArrivalHere } from './lib/mediaDriver.mjs';
 
-test.describe('MediaApp — mini player toggle', () => {
+test.describe('LibraryApp — mini player toggle', () => {
   test.beforeEach(async ({ page }) => {
     // Clear localStorage BEFORE any app script runs so a previously
     // persisted paused session does not hydrate into state.

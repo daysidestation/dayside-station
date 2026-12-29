@@ -79,6 +79,7 @@ private struct Accepted: Decodable {}
 
     /// The screens that can play this. Films and music each have their own last one, which comes first.
     func targets(for item: MediaResult) -> [HouseholdScreen] {
+        if item.isEbook { return [] }
         let able = targets.filter { item.medium == nil || item.medium == .audio || !["speaker", "phone"].contains($0.type) }
         guard let kind = item.medium, let last = defaults.string(forKey: "\(Self.lastKey).\(kind.rawValue)"), let first = able.first(where: { $0.id == last }) else { return able }
         return [first] + able.filter { $0.id != last }

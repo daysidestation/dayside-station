@@ -499,10 +499,10 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   );
   const crossPending = crossScope?.active && crossScope.searching ? (crossScope.pending ?? []) : [];
   // The box says which scope it searches while one other than All is on.
-  const placeholder = wholeCatalog || !currentScope?.label ? 'Search media…' : `Search ${currentScope.label}…`;
+  const placeholder = wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`;
 
   return (
-    <div ref={dialogRef} onKeyDown={handleDialogKeys} className="search-mode" data-testid="search-mode" role="dialog" aria-modal="true" aria-label="Search media">
+    <div ref={dialogRef} onKeyDown={handleDialogKeys} className="search-mode" data-testid="search-mode" role="dialog" aria-modal="true" aria-label="Search the library">
       <div className="search-mode-header" {...invite.handlers}>
         <DsButton bare
           type="button"
@@ -520,7 +520,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
           className="search-mode-input"
           data-testid="search-mode-input"
           placeholder={placeholder}
-          aria-label="Search media"
+          aria-label="Search the library"
           value={searchText}
           onChange={(e) => handleInput(e.target.value)}
           // Alt+↓ opens the destination list (an add-to-one-screen search has

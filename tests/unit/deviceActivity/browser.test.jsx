@@ -83,7 +83,7 @@ it('preserves legacy playback on old servers',async()=>{
   expect(trace.playingCounts).toEqual([0,1,0]);
 });
 
-it('reads the MediaApp local owner and keeps browser identity',async()=>{
+it('reads the LibraryApp local owner and keeps browser identity',async()=>{
   const local = createLocalSessionController({clientId:'test'});
   const deviceId = 'browser:test';
   const trace = await exercise(<RouteActivity appId="media" deviceId={deviceId} local={local}/>,[

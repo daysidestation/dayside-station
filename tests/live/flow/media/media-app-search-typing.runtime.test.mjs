@@ -5,7 +5,7 @@ import { playArrivalHere } from './lib/mediaDriver.mjs';
 // Regression: the platform Player's global hotkey listener (Backspace→prev,
 // Space→toggle, Tab→next) must never hijack typing. Historically it ate
 // Backspace in the search box whenever a session was active.
-test.describe('MediaApp — typing in search while playback is active', () => {
+test.describe('LibraryApp — typing in search while playback is active', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
     // After the clear (init scripts run in order): the first-use card is a real overlay.

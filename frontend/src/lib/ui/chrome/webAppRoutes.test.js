@@ -19,7 +19,8 @@ const apps = {
 const special = {
   '/admin/*': 'AppFrame with guarded drawer and breadcrumbs',
   '/feed/*': 'PlaybackFrame with persistent feed audio',
-  '/media': 'PlaybackFrame with a persistent player',
+  '/library': 'PlaybackFrame with a persistent player',
+  '/media': 'Library redirect',
   '/settings/sessions': 'Account session utility',
   '/scan': 'Camera capture',
   '/share': 'Incoming share target',

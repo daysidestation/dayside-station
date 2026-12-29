@@ -26,7 +26,7 @@ export function recordReplay({activities, status, launch}) {
 const witnesses = {
   AppContainer:['removes the real embedded launcher',{appId:'keycode'}],
   RouteActivity:['samples again after a lost lease',{appId:'notes'}],
-  MediaActivity:['reads the MediaApp local owner',{appId:'media'}],
+  MediaActivity:['reads the LibraryApp local owner',{appId:'media'}],
   DeviceStatePublisher:['browser contract',{appId:'app'}],
   ScreenSessionPublishers:['shares the selected screen session',{appId:'screen'}],
   observePlayers:['shares the selected screen session'],
@@ -44,7 +44,7 @@ const witnesses = {
   HubFleetBridge:['external contract'],
   PlayInbox:['keeps native foreground windows'],
   slideshowActivity:['slideshow contract'],
-  MusicBehindHost:['reports MediaApp music',{role:'soundtrack'}],
+  MusicBehindHost:['reports LibraryApp music',{role:'soundtrack'}],
   MusicBehindLayer:['reports behind playback',{role:'soundtrack'}],
   AudioLayer:['slideshow contract',{role:'soundtrack'}],
   DeviceStartStatusService:['projects startup',{kind:'startup'}],

@@ -8,7 +8,7 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 // destination-aware result verbs. What this journey still guards is that a
 // pasted source:id is handled honestly: it stays in the box, the search
 // settles to a stated outcome, and it never starts playback by itself.
-test.describe('MediaApp — deep-link content-ID input', () => {
+test.describe('LibraryApp — deep-link content-ID input', () => {
   test('typing source:id keeps the text, settles to a stated outcome and starts nothing', async ({ page, context }) => {
     await markFirstUseDone(context);
     await page.addInitScript(() => { try { localStorage.removeItem('media-app.session'); } catch {} });

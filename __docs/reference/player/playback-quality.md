@@ -1,7 +1,7 @@
 # Playback quality overrides
 
 Plex video (and YouTube, see "YouTube" below) accepts explicit quality intent on device loads, play resolution and
-stream minting. MediaApp exposes the same fields under **Quality…** in an item's
+stream minting. LibraryApp exposes the same fields under **Quality…** in an item's
 More menu and Details, and alongside the controls for current local or remote
 playback. These are requested limits; the controls do not report measured output
 resolution or guarantee smooth playback.
@@ -18,7 +18,7 @@ invalid classes, partial numbers, and invalid booleans return HTTP 400 before a
 device load. Missing fields preserve the existing policy. Supplying either cap
 forces video encoding even when the original would otherwise be copyable; this
 makes explicit downscaling predictable. Audio keeps its existing delivery policy.
-The current MediaApp UI exposes the supported server ceilings, up to 1080p and
+The current LibraryApp UI exposes the supported server ceilings, up to 1080p and
 8000 kbps. Unsupported sources and audio do not offer video quality controls.
 
 For example, using installation-specific identifiers and origin:
@@ -28,7 +28,7 @@ For example, using installation-specific identifiers and origin:
 /api/v1/play/plex:<rating-key>?maxResolution=720&maxVideoBitrate=4000&transcode=force&adaptive=false
 ```
 
-Screen autoplay URLs and MediaApp `?play=` / `?queue=` deep links preserve
+Screen autoplay URLs and LibraryApp `?play=` / `?queue=` deep links preserve
 the same fields, including `adaptive=false`; quality changes also distinguish
 Media deep-link dedupe tokens. Links without quality fields retain the legacy
 saved token, preventing an unchanged Play URL from replaying after an upgrade.
@@ -351,7 +351,7 @@ every other quality change (next section).
 Every quality change is an owner adoption of the current visit with new quality
 fields, never a new Play. That holds for the held card's **Lower quality**, the
 automatic step-down's `applyStep`, a screen's quality port
-(`ScreenPlayerFeaturesHost` through the session bridge) and MediaApp's Quality
+(`ScreenPlayerFeaturesHost` through the session bridge) and LibraryApp's Quality
 sheet (`LocalSessionController.quality.setOverrides`, `ADOPT_SNAPSHOT`,
 `PlayerBridge`). The adoption replaces the decoder and starts a renderer
 operation on the new one, and that operation is what seeks the new stream to the
@@ -369,7 +369,7 @@ card and the step-down):
 | `explicit` | Neither is available: the item's explicit start (`seconds` on the play prop or the resolved item). |
 | `none` | Nothing is known: 0. |
 
-MediaApp captures its position through `portability.capture()` (the element's
+LibraryApp captures its position through `portability.capture()` (the element's
 content time, else the last position tick) and the bridge hands the same value
 to its renderer boundary and to the Player's `seconds` prop.
 
@@ -802,7 +802,7 @@ play routes normalize once at their boundary; `PlaybackReadService`,
 and start requests. Browser fetches, Player props and queue projections retain
 all four fields, including explicit `false`.
 
-MediaApp owns `PlaybackQualityProvider` and mounts its sheet inside the Media
+LibraryApp owns `PlaybackQualityProvider` and mounts its sheet inside the Media
 dismiss stack. `useContentDispatch` attaches selected preferences. Active changes
 use `controller.quality.setOverrides`, the browser command handler, or the screen
 host's quality port; they reuse owner snapshot adoption rather than issuing a
@@ -814,7 +814,7 @@ receiver acknowledgements, stale targets, and a real PlayerBridge decoder
 replacement retaining a paused full-timeline position. Where a change resumes
 is covered by `Player.qualityKeepsPlace.test.jsx` (held card, step-down, the
 session bridge's swap window, repeated operations and the events above) and the
-900 s case in `PlayerBridge.test.jsx` (MediaApp's Quality sheet). They do not
+900 s case in `PlayerBridge.test.jsx` (LibraryApp's Quality sheet). They do not
 constitute production acceptance or measured stream-quality verification.
 
 ## Fragment delivery observations

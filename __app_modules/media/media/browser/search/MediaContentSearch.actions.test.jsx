@@ -120,7 +120,7 @@ describe('MediaContentSearch action-menu retention', () => {
 
   it('picking a playable row opens it (the list closes like any navigation) and plays nothing', async () => {
     const { controller } = renderSearch();
-    const input = screen.getByRole('textbox', { name: 'Search media…' });
+    const input = screen.getByRole('textbox', { name: 'Search the library…' });
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: 'Disclosure Day' } });
 
@@ -133,7 +133,7 @@ describe('MediaContentSearch action-menu retention', () => {
 
   it('keeps the query after pointer More → Add finishes portal dismissal', async () => {
     const { controller, play } = renderSearch();
-    const input = screen.getByRole('textbox', { name: 'Search media…' });
+    const input = screen.getByRole('textbox', { name: 'Search the library…' });
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: 'Disclosure Day' } });
 
@@ -149,7 +149,7 @@ describe('MediaContentSearch action-menu retention', () => {
 
   it('[RELY.10a] Escape after pointer Add dismisses search before the Now Playing back action', async () => {
     const { controller, play, onBaseDismiss } = renderSearch();
-    const input = screen.getByRole('textbox', { name: 'Search media…' });
+    const input = screen.getByRole('textbox', { name: 'Search the library…' });
     act(() => input.focus());
     fireEvent.change(input, { target: { value: 'Disclosure Day' } });
 
@@ -178,7 +178,7 @@ describe('MediaContentSearch action-menu retention', () => {
 
   it('[RELY.10a] retains the desktop draft and its scope across Escape, without the base dismissal', async () => {
     const { onBaseDismiss } = renderSearch();
-    const input = screen.getByRole('textbox', { name: 'Search media…' });
+    const input = screen.getByRole('textbox', { name: 'Search the library…' });
     act(() => input.focus());
     fireEvent.change(input, { target: { value: 'Frozen' } });
     await screen.findByTestId('combobox-option-plex:697368');
@@ -197,7 +197,7 @@ describe('MediaContentSearch action-menu retention', () => {
 
   it('a kept query reopens with the results it found, and ✕ clears it', async () => {
     renderSearch();
-    const input = screen.getByRole('textbox', { name: 'Search media…' });
+    const input = screen.getByRole('textbox', { name: 'Search the library…' });
     act(() => input.focus());
     fireEvent.change(input, { target: { value: 'Disclosure Day' } });
     await screen.findByTestId('combobox-option-plex:697368');
@@ -217,7 +217,7 @@ describe('MediaContentSearch action-menu retention', () => {
     { outsideId: 'outside-focus', addCount: 2 },
   ])('closes on the first $outsideId pointer after $addCount pointer Add actions, keeping the query for next time', async ({ outsideId, addCount }) => {
     const { controller, play } = renderSearch();
-    const input = screen.getByRole('textbox', { name: 'Search media…' });
+    const input = screen.getByRole('textbox', { name: 'Search the library…' });
     act(() => input.focus());
     fireEvent.change(input, { target: { value: 'Disclosure Day' } });
 
@@ -269,7 +269,7 @@ describe('MediaContentSearch: select opens the info view, Back returns to the sa
 
   async function openSecondRowWithEnter() {
     const helpers = renderSearch();
-    const input = screen.getByRole('textbox', { name: 'Search media…' });
+    const input = screen.getByRole('textbox', { name: 'Search the library…' });
     act(() => input.focus());
     fireEvent.change(input, { target: { value: 'Disclosure' } });
     await screen.findByTestId('combobox-option-plex:697368');
@@ -333,7 +333,7 @@ it('keeps Zoom out of search and joins only an eligible room on explicit confirm
   noteSearchWords.mockClear();
   dispatchLeafVerb.mockClear();
   renderSearch();
-  const input = screen.getByRole('textbox', { name: 'Search media…' });
+  const input = screen.getByRole('textbox', { name: 'Search the library…' });
   const url = 'https://zoom.us/j/123456789?pwd=opaque';
   const invite = 'Meet here\n' + url + '\nPasscode: private';
   fireEvent.paste(input, { clipboardData: { getData: () => invite } });
@@ -346,7 +346,7 @@ it('keeps Zoom out of search and joins only an eligible room on explicit confirm
   expect(joinZoom).toHaveBeenCalledWith('tv', expect.objectContaining({ url }));
   expect(await screen.findByText('Living Room TV is busy')).toBeTruthy();
   fireEvent.click(screen.getByText('Clear invitation'));
-  fireEvent.input(screen.getByRole('textbox', { name: 'Search media…' }), { target: { value: 'https://zoom.us/register/private' } });
+  fireEvent.input(screen.getByRole('textbox', { name: 'Search the library…' }), { target: { value: 'https://zoom.us/register/private' } });
   expect(noteSearchWords.mock.calls.flat().filter(Boolean)).toEqual([]);
   expect(screen.getByText(/Use one direct Zoom/)).toBeTruthy();
   expect(fetchLinkPreview).not.toHaveBeenCalled();

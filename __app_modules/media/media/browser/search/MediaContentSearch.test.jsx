@@ -260,7 +260,7 @@ describe('MediaContentSearch', () => {
       .toEqual(['plex:1']);
   });
 
-  it('the box reads "Search media…" in the catalog-wide scope', () => {
+  it('the box reads "Search the library…" in the catalog-wide scope', () => {
     searchContext = {
       scopes: [{ key: 'all', label: 'All', params: '' }],
       currentScopeKey: 'all',
@@ -269,7 +269,7 @@ describe('MediaContentSearch', () => {
       setScopeKey: vi.fn(),
     };
     render(<MediaContentSearch />);
-    expect(comboboxProps.placeholder).toBe('Search media…');
+    expect(comboboxProps.placeholder).toBe('Search the library…');
   });
 
   it('D5: falls back to an empty-string fallbackSearchParams when scopes[0] carries no params key', () => {

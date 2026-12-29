@@ -113,7 +113,7 @@ function routeDetails() {
     })
   }
   for (const [name, from] of Object.entries({
-    OfficeRedirect: '/office', TVRedirect: '/tv', SchoolDeepLinkRedirect: '/school/subject/demo',
+    MediaRedirect: '/media', OfficeRedirect: '/office', TVRedirect: '/tv', SchoolDeepLinkRedirect: '/school/subject/demo',
     TeacherNextRedirect: '/school/teacher-next/demo',
   })) {
     const { result, unmount } = renderHook(redirects[name], {

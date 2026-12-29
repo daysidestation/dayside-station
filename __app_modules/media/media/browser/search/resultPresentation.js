@@ -190,6 +190,10 @@ export function resultSubtitle(row, { context: withContext = true } = {}) {
     }
   }
 
+  // An issue is told from its namesakes ("December 1985") by its series, a book by who wrote it.
+  const whose = type === 'issue' ? row?.metadata?.parentTitle ?? row?.parentTitle : type === 'ebook' ? row?.metadata?.author : null;
+  if (whose && withContext) parts.push(whose);
+
   const childCount = row?.childCount ?? row?.metadata?.childCount;
   const [noun, nouns] = unitWords(row) ?? [CHILD_NOUNS[type], `${CHILD_NOUNS[type]}s`];
   if (typeof childCount === 'number' && childCount > 0 && noun) {

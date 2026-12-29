@@ -305,7 +305,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
             resultExtraActions={extraActions}
             resultRowLabels={rowLabels}
             // The box names the scope it searches while one other than All is on.
-            placeholder={wholeCatalog || !currentScope?.label ? 'Search media…' : `Search ${currentScope.label}…`}
+            placeholder={wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`}
             selectContainers
             quietErrors
             searchParams={currentScope?.params ?? ''}

@@ -696,3 +696,30 @@ describe('DetailView Keep on Phone (lifecycle spec §3.2)', () => {
     expect(apiMock).not.toHaveBeenCalledWith('api/v1/device/phone/keeps');
   });
 });
+
+describe('DetailView of something to read', () => {
+  const show = (contentId) => render(<MantineProvider><DetailView contentId={contentId} /></MantineProvider>);
+  it('a magazine opens in the reader or on a screen, and offers nothing to play', () => {
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged', metadata: { type: 'issue', parentTitle: 'Sample Geographic' } };
+    show('komga:b');
+    expect(screen.queryByTestId('detail-play-now')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Read on…' }));
+    expect(screen.getByTestId('picker-open')).toHaveAttribute('data-kind', 'playOn');
+    fireEvent.click(screen.getByTestId('detail-read'));
+    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
+  });
+  it('says which page a magazine was left at', async () => {
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
+    apiMock.mockImplementation((url) => Promise.resolve(String(url).includes('carry-on')
+      ? { items: [{ contentId: 'komga:b', playhead: 12, duration: 90, finished: false }] } : { items: [] }));
+    show('komga:b');
+    await waitFor(() => expect(screen.getByTestId('detail-progress')).toHaveTextContent('Page 12 of 90'));
+  });
+  it('an ebook says it cannot be opened yet', () => {
+    contentState.info = { title: 'A Novel', type: 'ebook', mediaType: 'document', format: 'readable_flow' };
+    show('abs:e');
+    expect(screen.getByTestId('detail-no-ebooks')).toHaveTextContent('Ebooks can’t be opened here yet.');
+    expect(screen.queryByTestId('detail-read')).toBeNull();
+    expect(screen.queryByTestId('detail-play-now')).toBeNull();
+  });
+});

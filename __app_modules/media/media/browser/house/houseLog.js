@@ -2,7 +2,7 @@
 // Structured events for the house view, screen naming/admin, routines and
 // house-wide actions (RQ-HOUSE-04/06/07/08, RQ-STEER-11/13/21, RQ-PLAY-10,
 // RQ-RELY-12, RQ-AUTO-05). Same durable `media` app logger as mediaLog.js
-// (context.app + sessionLog come from MediaApp's configure call); kept in
+// (context.app + sessionLog come from LibraryApp's configure call); kept in
 // its own file so parallel work on mediaLog.js never collides with it.
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 

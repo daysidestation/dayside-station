@@ -70,9 +70,9 @@ describe('Dock', () => {
     expect(onOpenSearch).toHaveBeenCalledTimes(1);
   });
 
-  it('the launcher reads "Search media…"', () => {
+  it('the launcher reads "Search the library…"', () => {
     renderDock({ onOpenSearch: vi.fn() });
-    expect(screen.getByTestId('media-search-launcher')).toHaveTextContent('Search media…');
+    expect(screen.getByTestId('media-search-launcher')).toHaveTextContent('Search the library…');
   });
 
   it('still renders the settings gear and the persistent desktop search/cluster', () => {
@@ -98,7 +98,7 @@ describe('Dock', () => {
     compact.value = true;
     renderDock({ onOpenSearch: vi.fn() });
     const row = screen.getByTestId('media-search-launcher-row');
-    expect(within(row).getByTestId('media-search-launcher')).toHaveTextContent('Search media…');
+    expect(within(row).getByTestId('media-search-launcher')).toHaveTextContent('Search the library…');
     expect(within(row).getByTestId('destination-control-stub')).toHaveAttribute('data-compact', 'yes');
     expect(screen.getAllByTestId('destination-control-stub')).toHaveLength(1);
   });

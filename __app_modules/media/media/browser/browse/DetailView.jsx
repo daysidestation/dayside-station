@@ -43,6 +43,7 @@ import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import mediaLog from "../logging/mediaLog.js";
+import { readingOf } from "../lib/reading.js";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
 import { DetailContents, DetailFacts } from "./DetailAside.jsx";
@@ -80,7 +81,8 @@ export function DetailView({ contentId, focusPlay = false }) {
   const playReady = !!info && !loading && !error;
   // Prepare on look: warm the start on the screen PLAY names (server-side
   // only — nothing reaches that screen until PLAY).
-  const lookedAt = playReady ? { id: contentId, ...info } : null;
+  // A document has no start to prepare.
+  const lookedAt = playReady && !readingOf(info) ? { id: contentId, ...info } : null;
   usePrepareStart(lookedAt, lookedAt ? destinationFor(lookedAt).targetIds : []);
   useEffect(() => {
     if (!focusPlay || playFocusedRef.current || !playReady) return;
@@ -116,8 +118,9 @@ export function DetailView({ contentId, focusPlay = false }) {
     const collection = isContainer(detailItem);
     // How far anyone has got, per screen (FIND.8a / PLAY.4a), when the
     // household lists already know this item.
+    // A document's place is a page: the store keeps it as the playhead, of as many pages as the duration.
     const progress = entry && !entry.finished
-      ? (spotsSummary(entry, nameFor)
+      ? readingOf(detailItem) ? `Page ${entry.playhead} of ${entry.duration}` : (spotsSummary(entry, nameFor)
         ?? [formatLeft(entry.playhead, entry.duration), whereLine(entry, nameFor)].filter(Boolean).join(' · '))
       : null;
     // FIND.8a/AC2: what kind of thing it is and how long, in words ("Movie · 1 hr 56 min").

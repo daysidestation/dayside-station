@@ -1,5 +1,5 @@
 // frontend/src/modules/Media/shell/ReconnectingNote.jsx
-// RELY.7a/AC4 — a brief network hiccup never reloads /media (MediaApp
+// RELY.7a/AC4 — a brief network hiccup never reloads /media (LibraryApp
 // suppresses the WebSocket auto-reload) and shows nothing; a loss that lasts
 // past the grace period shows one quiet "Reconnecting…" note, cleared the
 // moment the connection returns. Playback and navigation are untouched.

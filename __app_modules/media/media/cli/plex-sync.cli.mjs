@@ -111,7 +111,7 @@ class PlexSync {
         // Load the Plex host from the media DOMAIN config: grouped path first
         // (household/media/config.yml), legacy flat path second.
         //
-        // NOT household/media/app.yml — that is the MediaApp SURFACE (browse
+        // NOT household/media/app.yml — that is the LibraryApp SURFACE (browse
         // menu, searchScopes) and carries no plex host.
         //
         // Phase E deleted the legacy household/config/media-app.yml candidate;

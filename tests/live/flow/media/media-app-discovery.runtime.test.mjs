@@ -18,7 +18,7 @@ async function contentIdOf(option) {
   return contentId;
 }
 
-test.describe('MediaApp — P2 discovery', () => {
+test.describe('LibraryApp — P2 discovery', () => {
   test.beforeEach(async ({ page, context }) => {
     await markFirstUseDone(context);
     await page.goto('/media');

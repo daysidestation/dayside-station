@@ -15,6 +15,7 @@
 import { useCallback } from 'react';
 import { useCollectionContinue } from "../household/collectionContinue.js";
 import { isShowItem } from "./showOn.js";
+import { readingOf } from "../lib/reading.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useStartingOn } from "../cast/useStartingOn.js";
@@ -59,7 +60,7 @@ export function useRowExtras() {
     // Smart long lists: four verbs first, the rest behind the menu's More.
     const menu = splitItemMenu(itemMenuEntries({
       surface: 'row',
-      kind: menuItemKind({ collection: isContainer(item), show: isShowItem(item) }),
+      kind: menuItemKind({ collection: isContainer(item), show: isShowItem(item), reading: readingOf(item) }),
       shuffle: offersShuffle(item),
       where: { elsewhere, short, sentence: where.source === 'ask' ? null : sentence },
       playingOn: on,
@@ -84,6 +85,8 @@ export function useRowLabels() {
     const extras = rowExtrasFor(item);
     const subtitle = startingOnFor(item.id) ?? extras.playingOn?.onLine ?? undefined;
     if (isShowItem(item)) return { playOn: 'Show on…', subtitle, menu: extras.menu, onMenuMore: extras.onMenuMore, playingOn: extras.playingOn };
+    // Something to read has no ▶: the row opens it.
+    if (readingOf(item)) return { read: true, playOn: 'Read on…', subtitle, menu: extras.menu, playingOn: extras.playingOn };
     const { short, sentence } = labelsFor(item);
     const where = destinationFor(item);
     const elsewhere = where.targetIds.length > 0;

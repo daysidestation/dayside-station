@@ -1,7 +1,7 @@
 // tests/live/flow/media/media-app-fleet.runtime.test.mjs
 import { test, expect } from '@playwright/test';
 
-test.describe('MediaApp — P3 fleet observation', () => {
+test.describe('LibraryApp — P3 fleet observation', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/media');
     await page.evaluate(() => localStorage.clear());

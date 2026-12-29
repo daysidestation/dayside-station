@@ -2,6 +2,8 @@
 
 import { ListableItem } from "../../../../domain/capabilities/Listable.mjs";
 import { ReadableItem } from "../../../../domain/capabilities/Readable.mjs";
+import { ContentCategory } from "../../../../domain/value-objects/ContentCategory.mjs";
+import { normalizeText } from "../../../../domain/services/RelevanceScoringService.mjs";
 import { KomgaClient } from "./KomgaClient.mjs";
 import { issueContents } from '#shared/contracts/reading/issueContents.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -20,6 +22,26 @@ const PRINTED = Object.freeze({
   artShape: 'tall',
 });
 
+// Search matches a local index of every series and issue. Komga's own search looks at one title at a time, so the
+// name of a magazine and the month of an issue together ("national geographic december 1985") find nothing there.
+// Built at boot, reused this long, and an older one answers while the next is read.
+const INDEX_TTL_MS = 60 * 60 * 1000;
+/** The most rows asked of Komga at once. */
+const PAGE_SIZE = 1000;
+
+/** What a screen needs to show any of this: it is read, never heard or watched (Listable `mediaType`). */
+const DOCUMENT = 'document';
+
+/** Every row of a paged Komga list. */
+async function allRows(readPage) {
+  const rows = [];
+  for (let page = 0; ; page++) {
+    const content = (await readPage({ page, size: PAGE_SIZE }))?.content || [];
+    rows.push(...content);
+    if (content.length < PAGE_SIZE) return rows;
+  }
+}
+
 const isSize = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 const unusable = (message, bookId) => new InfrastructureError(message, {
@@ -35,6 +57,10 @@ export class KomgaAdapter {
   #client;
   #proxyPath;
   #readContents;
+  #logger;
+  /** { series, issues, builtAt } of the last good read, and the read in flight. */
+  #index = null;
+  #indexing = null;
 
   /**
    * @param {Object} config
@@ -44,6 +70,7 @@ export class KomgaAdapter {
    * @param {Object} deps
    * @param {Object} deps.httpClient - HttpClient instance
    * @param {(bookId: string) => Object|null} [deps.readContents] - The contents file of an issue, when there is one
+   * @param {Object} [deps.logger=console]
    */
   constructor(config, deps = {}) {
     if (!config.host) {
@@ -62,6 +89,7 @@ export class KomgaAdapter {
     this.#client = new KomgaClient(config, deps);
     this.#proxyPath = config.proxyPath || '/api/v1/proxy/komga';
     this.#readContents = deps.readContents || (() => null);
+    this.#logger = deps.logger || console;
   }
 
   /** @returns {string} */
@@ -176,12 +204,21 @@ export class KomgaAdapter {
 
   /**
    * Get single item by ID
-   * @param {string} id - Compound ID (komga:book-123)
-   * @returns {Promise<ReadableItem|null>}
+   * @param {string} id - Compound ID (komga:book-123, komga:series:abc or komga:lib:abc)
+   * @returns {Promise<ReadableItem|ListableItem|null>}
    */
   async getItem(id) {
     try {
       const localId = this.#stripPrefix(id);
+
+      if (localId.startsWith('series:')) {
+        const series = await this.#client.getSeriesById(localId.slice('series:'.length));
+        return series ? this.#toSeriesListable(series) : null;
+      }
+      if (localId.startsWith('lib:')) {
+        const library = (await this.#client.getLibraries()).find((entry) => entry.id === localId.slice('lib:'.length));
+        return library ? this.#toLibraryListable(library) : null;
+      }
 
       // Handle book ID directly (no prefix)
       const book = await this.#client.getBook(localId);
@@ -264,15 +301,15 @@ export class KomgaAdapter {
       // Library contents (series)
       if (localId.startsWith('lib:')) {
         const libraryId = localId.replace('lib:', '');
-        const result = await this.#client.getSeries(libraryId);
-        return (result.content || []).map(series => this.#toSeriesListable(series));
+        const rows = await allRows((page) => this.#client.getSeries(libraryId, page));
+        return rows.map(series => this.#toSeriesListable(series));
       }
 
       // Series contents (books)
       if (localId.startsWith('series:')) {
         const seriesId = localId.replace('series:', '');
-        const result = await this.#client.getBooks(seriesId);
-        return (result.content || []).map(book => this.#toBookListable(book));
+        const rows = await allRows((page) => this.#client.getBooks(seriesId, page));
+        return rows.map(book => this.#toBookListable(book));
       }
 
       return [];
@@ -280,6 +317,96 @@ export class KomgaAdapter {
       console.error('[KomgaAdapter] getList error:', err.message);
       return [];
     }
+  }
+
+  /**
+   * One page of a library or a series, cut by Komga. Null when Komga does not page this list, or cannot cut it here:
+   * the caller then reads the whole list.
+   * @param {string} id
+   * @param {{skip: number, take: number}} page
+   * @returns {Promise<{items: ListableItem[], total: number}|null>}
+   */
+  async getListPage(id, { skip, take } = {}) {
+    const [, kind, localId] = this.#stripPrefix(id).match(/^(lib|series):(.+)$/) ?? [];
+    if (!kind || !Number.isInteger(skip) || !Number.isInteger(take) || skip < 0 || take < 1 || take > PAGE_SIZE || skip % take) return null;
+    const at = { page: skip / take, size: take };
+    try {
+      const result = kind === 'lib' ? await this.#client.getSeries(localId, at) : await this.#client.getBooks(localId, at);
+      if (!Number.isInteger(result?.totalElements)) return null;
+      return {
+        items: (result.content || []).map((row) => (kind === 'lib' ? this.#toSeriesListable(row) : this.#toBookListable(row))),
+        total: result.totalElements,
+      };
+    } catch (error) {
+      this.#logger.warn?.('komga.list_page.failed', { id, error: error.message });
+      return null;
+    }
+  }
+
+  /** What a search can ask of Komga (ContentQueryService). */
+  getSearchCapabilities() {
+    return { canonical: ['text'], specific: ['libraryId', 'komga.libraryId'] };
+  }
+
+  /**
+   * Series and issues in which every word is found, in the issue's own title or its series'. Series first, then issues
+   * whose own title has the words, then the rest, the newest first. Without words, the series of the libraries asked for.
+   * @param {{text?: string, take?: number, skip?: number, libraryId?: string, 'komga.libraryId'?: string}} query
+   *   A library ID, or several with commas
+   * @returns {Promise<{items: ListableItem[], total: number}>}
+   */
+  async search(query = {}) {
+    const { take = 20, skip = 0 } = query;
+    const words = normalizeText(query.text).split(' ').filter(Boolean);
+    const libraries = String(query['komga.libraryId'] || query.libraryId || '').split(',').map((id) => id.trim()).filter(Boolean);
+    const index = await this.#searchIndex();
+    const has = (text) => words.every((word) => text.includes(word));
+    const allowed = ({ libraryId }) => libraries.length === 0 || libraries.includes(libraryId);
+
+    const series = index.series.filter((entry) => allowed(entry) && has(entry.title));
+    const issues = words.length === 0 ? [] : index.issues.filter((entry) => allowed(entry) && has(`${entry.series} ${entry.title}`));
+    const own = issues.filter((entry) => has(entry.title));
+    const found = [...series, ...own, ...issues.filter((entry) => !own.includes(entry))];
+    return { items: found.slice(skip, skip + take).map(({ item }) => item), total: found.length };
+  }
+
+  /**
+   * Read the search index ahead of the first search (called at boot, not awaited).
+   * @returns {Promise<{entries: number}>}
+   */
+  async prepareSearch() {
+    const { series, issues } = await this.#searchIndex();
+    return { entries: series.length + issues.length };
+  }
+
+  /** The search index. The first is waited for; after that an old one answers while the next is read. */
+  #searchIndex() {
+    if (this.#index && Date.now() - this.#index.builtAt < INDEX_TTL_MS) return Promise.resolve(this.#index);
+    if (!this.#indexing) {
+      this.#indexing = this.#readIndex()
+        .then((index) => { this.#index = index; return index; })
+        .finally(() => { this.#indexing = null; });
+      this.#indexing.catch((error) => this.#logger.warn?.('komga.search_index.failed', { error: error.message }));
+    }
+    return this.#index ? Promise.resolve(this.#index) : this.#indexing;
+  }
+
+  async #readIndex() {
+    const series = await allRows((page) => this.#client.getAllSeries(page));
+    const books = await allRows((page) => this.#client.getAllBooks(page));
+    const issues = books.map((book) => ({
+      item: this.#toBookListable(book),
+      libraryId: book.libraryId,
+      title: normalizeText(book.metadata?.title || book.name),
+      series: normalizeText(book.seriesTitle),
+      order: book.metadata?.numberSort ?? book.number ?? 0,
+    }));
+    return {
+      series: series.map((entry) => ({ item: this.#toSeriesListable(entry), libraryId: entry.libraryId, title: normalizeText(entry.name) })),
+      // Issues are numbered in the order they came out.
+      issues: issues.sort((a, b) => b.order - a.order),
+      builtAt: Date.now(),
+    };
   }
 
   /**
@@ -320,8 +447,8 @@ export class KomgaAdapter {
       const book = await this.#client.getBook(localId);
       if (!book?.seriesId) return { parent: null, items: [] };
 
-      const result = await this.#client.getBooks(book.seriesId);
-      const items = (result.content || []).map(b => this.#toBookListable(b));
+      const rows = await allRows((page) => this.#client.getBooks(book.seriesId, page));
+      const items = rows.map(b => this.#toBookListable(b));
       return { parent: { id: `komga:series:${book.seriesId}`, title: book.seriesTitle || 'Series' }, items };
     } catch {
       return { parent: null, items: [] };
@@ -351,6 +478,7 @@ export class KomgaAdapter {
       source: 'komga',
       title: metadata.title || book.name,
       contentType: 'paged',
+      mediaType: DOCUMENT,
       format: this.#normalizeFormat(media.mediaProfile),
       totalPages: media.pagesCount || 0,
       pageLayout: 'single',
@@ -363,6 +491,8 @@ export class KomgaAdapter {
       description: metadata.summary || null,
       metadata: {
         ...PRINTED,
+        type: 'issue',
+        ...this.#seriesOf(book),
         seriesId: book.seriesId,
         number: metadata.number,
         releaseDate: metadata.releaseDate,
@@ -372,6 +502,12 @@ export class KomgaAdapter {
         contentFormat: 'readable_paged'
       }
     });
+  }
+
+  /** The series a book is in, under the names every item says its parent by. */
+  #seriesOf(book) {
+    if (!book.seriesId) return {};
+    return { parentId: `komga:series:${book.seriesId}`, parentType: 'series', ...(book.seriesTitle ? { parentTitle: book.seriesTitle } : {}) };
   }
 
   /**
@@ -385,6 +521,7 @@ export class KomgaAdapter {
       source: 'komga',
       title: library.name,
       itemType: 'container',
+      mediaType: DOCUMENT,
       thumbnail: this.#libraryThumbnailUrl(library.id),
       metadata: {
         type: 'library',
@@ -404,11 +541,13 @@ export class KomgaAdapter {
       source: 'komga',
       title: series.name,
       itemType: 'container',
+      mediaType: DOCUMENT,
       childCount: series.booksCount || 0,
       thumbnail: this.#seriesThumbnailUrl(series.id),
       metadata: {
         ...PRINTED,
         type: 'series',
+        category: ContentCategory.SERIES,
         libraryId: series.libraryId
       }
     });
@@ -428,10 +567,14 @@ export class KomgaAdapter {
       source: 'komga',
       title: metadata.title || book.name,
       itemType: 'leaf',
+      mediaType: DOCUMENT,
       thumbnail: this.#thumbnailUrl(book.id),
       metadata: {
         ...PRINTED,
-        type: 'book',
+        type: 'issue',
+        category: ContentCategory.EPISODE,
+        contentFormat: 'readable_paged',
+        ...this.#seriesOf(book),
         format: this.#normalizeFormat(media.mediaProfile),
         pageCount: media.pagesCount,
         readingDirection: this.#normalizeDirection(metadata.readingDirection)

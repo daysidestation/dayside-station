@@ -20,6 +20,8 @@ export const AREA_FOR_VIEW = Object.freeze({
   'home-section': 'home',
   browse: 'browse',
   detail: 'browse',
+  // A document open in the reader on this device.
+  read: 'browse',
   nowPlaying: 'home',
   // History (job 6): plays in sittings, reached from the start page.
   history: 'home',

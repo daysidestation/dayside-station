@@ -100,6 +100,11 @@ export function toListItem(item, { capabilities } = {}) {
     type: item.metadata?.type,
     itemType: item.itemType || (item.children ? 'container' : 'leaf'),
     childCount: item.childCount || item.children?.length,
+    // What is read says so: a screen that cannot show pages is not offered it, and nothing tries to play it.
+    ...(item.mediaType === 'document' && {
+      mediaType: 'document',
+      ...(item.metadata?.contentFormat && { contentFormat: item.metadata.contentFormat }),
+    }),
     thumbnail: item.thumbnail,
     image: item.thumbnail,
     metadata: item.metadata,

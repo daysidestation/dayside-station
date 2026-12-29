@@ -8,7 +8,7 @@ import { createContext, createElement, useContext, useMemo } from 'react';
  * them. The host says which it is:
  *
  *   'touch'   tap targets (fitness, portal, piano tablet)
- *   'pointer' mouse/touch web app with its own transport (MediaApp, admin) — the default
+ *   'pointer' mouse/touch web app with its own transport (LibraryApp, admin) — the default
  *   'remote'  D-pad + OK (living room)
  *   'numpad'  dedicated function keys, no OK or arrows (office keypad)
  *   'none'    nobody can press anything here — the Player acts on its own

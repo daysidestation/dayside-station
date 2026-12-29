@@ -25,7 +25,7 @@ async function expectKindPlaceholder(page, rowTestId) {
   await expect(row.locator('.media-result-thumb--icon svg')).toBeVisible();
 }
 
-test.describe('MediaApp — browse lifecycle', () => {
+test.describe('LibraryApp — browse lifecycle', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
   });

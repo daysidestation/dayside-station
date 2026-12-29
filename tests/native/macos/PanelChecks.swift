@@ -293,6 +293,12 @@ enum PanelChecks {
         func item(_ json: String) -> MediaResult { try! JSONDecoder().decode(MediaResult.self, from: Data(json.utf8)) }
         let list = item(#"{"id":"query:songs","title":"Songs","type":"surround-segments","metadata":{"type":"surround-segments"}}"#)
         precondition(list.detail == "Saved query" && !list.isContainer && list.medium == nil)
+        // Pages go to a screen, an ebook to none yet, and a magazine opens to its issues.
+        let issue = item(#"{"id":"komga:b","title":"December 1985","itemType":"leaf","mediaType":"document","metadata":{"type":"issue","parentTitle":"Sample Geographic"}}"#)
+        precondition(issue.medium == .document && !issue.isContainer && !issue.isEbook && issue.detail == "Issue. Sample Geographic" && issue.shape == .poster)
+        let ebook = item(#"{"id":"abs:e","title":"A Novel","type":"ebook","mediaType":"document"}"#)
+        precondition(ebook.isEbook && ebook.detail == "Ebook" && !item(#"{"id":"abs:a","title":"A","type":"audiobook","mediaType":"audio"}"#).isEbook)
+        precondition(item(#"{"id":"komga:series:s","title":"S","itemType":"container","mediaType":"document","metadata":{"type":"series"}}"#).isContainer)
         let program = item(#"{"id":"program:morning","title":"Morning","itemType":"leaf","childCount":8}"#)
         precondition(program.isContainer && program.detail == "Program. 8 items")
         precondition(item(#"{"id":"plex:1","title":"A","duration":"odd","metadata":{"type":"movie","librarySectionID":6}}"#).metadata?.librarySectionID == "6")

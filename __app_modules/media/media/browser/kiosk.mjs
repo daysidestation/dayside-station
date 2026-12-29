@@ -1,1 +1,1 @@
-export { default } from "./MediaApp.jsx";
+export { default } from "./LibraryApp.jsx";

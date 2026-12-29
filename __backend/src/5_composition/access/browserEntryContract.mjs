@@ -32,6 +32,7 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
     case 'AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp': return 'finance-household';
     case 'AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions': return 'personal-settings';
     case 'PhoneServiceAuth':
+    case 'MediaRedirect':
     case 'FeedApp': return 'personal';
     case 'OfficeRedirect':
     case 'SchoolDeepLinkRedirect':

@@ -33,7 +33,7 @@ describe('heldRecoveryModel', () => {
     expect(ids(heldRecoveryModel({ ...base, canChangeQuality: false }))).not.toContain('lower-quality');
   });
 
-  it('a host with its own quality dialog (MediaApp) gets "Quality…" instead', () => {
+  it('a host with its own quality dialog (LibraryApp) gets "Quality…" instead', () => {
     const m = heldRecoveryModel({ ...base, input: 'pointer', qualityHost: true });
     expect(m.actions.find((a) => a.id === 'quality')).toMatchObject({ label: 'Quality…' });
     expect(ids(m)).not.toContain('lower-quality');

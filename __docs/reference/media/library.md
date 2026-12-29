@@ -277,3 +277,24 @@ by `year` when none is asked. An ordered list is read whole and ordered by the
 browse service (never a source page), and the answer carries `order` and
 `orders` (`[{key, title}]`) for a picker. A list with a fixed order (a playlist)
 keeps it.
+
+## Reading
+
+Magazines, comics and scanned books come from Komga, ebooks from Audiobookshelf. Every such row, in a search, a list or
+an item's own answer, says `mediaType: document`, and `contentFormat` says how it opens: `readable_paged` (pages) or
+`readable_flow` (an ebook). `lib/reading.js` in the web app is the one place that reads this.
+
+| | Tap | Verbs |
+|---|---|---|
+| Pages | Its page | Read (this device, the `read` view), Read on… (a screen that shows documents) |
+| A series | Its issues | Opens as a list |
+| An ebook | Its page | None yet: it says ebooks can't be opened here |
+
+Nothing to read is offered to play, queue or shuffle.
+
+**Search.** Komga's own search looks at one title at a time, so a magazine and a month together find nothing there. The
+adapter keeps an index of every series and issue: read at boot, reused for an hour, and answering while the next is read.
+Every word has to be in the issue's title or its series' name. A series comes first, then issues whose own title has the
+words, then the rest, newest first. `komga.libraryId` keeps to some libraries ([scopes](./search-scopes.md)).
+
+**Lists.** A long series or library is paged by its source (`getListPage`), with the whole count.

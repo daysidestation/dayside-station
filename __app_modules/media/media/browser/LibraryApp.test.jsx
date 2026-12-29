@@ -19,11 +19,11 @@ vi.mock("../../../../frontend/src/lib/api.mjs", () => ({
   }),
 }));
 
-import MediaApp from "./MediaApp.jsx";
+import LibraryApp from "./LibraryApp.jsx";
 import { createLocalSessionController } from "./session/LocalSessionController.js";
 import { writePersistedSession } from "./session/persistence.js";
 
-describe('MediaApp', () => {
+describe('LibraryApp', () => {
   beforeEach(() => {
     localStorage.clear();
     // Exercise real subscription synchronization against a socket that never leaves this test.
@@ -39,7 +39,7 @@ describe('MediaApp', () => {
   it('subscribes to exact topics through identification, reconnection and unmount', async () => {
     const frames = () => wsService.ws.send.mock.calls.map(([raw]) => JSON.parse(raw));
     const subscriptions = () => frames().filter(frame => frame.action === 'subscribe').flatMap(frame => frame.topics);
-    const view = render(<MediaApp />);
+    const view = render(<LibraryApp />);
     const identify = frames().find(frame => frame.type === 'identify');
     expect(identify?.clientId).toBeTruthy();
     await act(async () => wsService._dispatch({ ...identify, type: 'identify_ack', ok: true }));
@@ -59,7 +59,7 @@ describe('MediaApp', () => {
     controller.queue.playNow({ contentId: 'plex:movie', title: 'Movie', format: 'video' });
     controller.queue.add({ contentId: 'plex:next', title: 'Next', format: 'video' });
     writePersistedSession(controller.getSnapshot());
-    render(<MediaApp />);
+    render(<LibraryApp />);
     fireEvent.click(screen.getByTestId('mini-player-open-nowplaying'));
     expect(screen.getByTestId('now-playing-view')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('queue-clear'));
@@ -73,13 +73,13 @@ describe('MediaApp', () => {
   });
 
   it('renders the shell inside the provider stack', () => {
-    render(<MediaApp />);
+    render(<LibraryApp />);
     expect(screen.getByTestId('media-dock')).toBeInTheDocument();
     expect(screen.getByTestId('media-canvas')).toBeInTheDocument();
   });
 
   it('mounts no Mantine notification root: feedback goes through the outcome tray', () => {
-    render(<MediaApp />);
+    render(<LibraryApp />);
     expect(document.querySelector('[class*="mantine-Notification"]')).toBeNull();
     expect(screen.getByTestId('media-outcome-anchor')).toBeInTheDocument();
   });
@@ -88,7 +88,7 @@ describe('MediaApp', () => {
     localStorage.setItem('media-app.recents', '["plex:legacy-only"]');
     localStorage.setItem('media-app.test-unrelated', 'preserve');
 
-    render(<MediaApp />);
+    render(<LibraryApp />);
 
     expect(localStorage.getItem('media-app.recents')).toBeNull();
     expect(localStorage.getItem('media-app.test-unrelated')).toBe('preserve');

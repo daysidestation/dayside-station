@@ -1,18 +1,7 @@
 import { useReadingActivity } from '../useReadingActivity.js';
-// frontend/src/modules/Player/renderers/FlowReader.jsx
 
-/**
- * Stub: Flow/scroll reader for webtoons and long-strip comics.
- * Will be implemented when Komga integration is active.
- */
+/** Where an ebook's reader will be. A screen that is sent one says so in words. */
 export default function FlowReader({ contentId }) {
   useReadingActivity({ workId: contentId });
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#888' }}>
-      <div style={{ textAlign: 'center' }}>
-        <p style={{ fontSize: '1.5rem' }}>Flow Reader</p>
-        <p style={{ fontSize: '0.9rem', opacity: 0.6 }}>{contentId}</p>
-      </div>
-    </div>
-  );
+  return <div className="paged-reader paged-reader--placeholder" role="status"><p>Ebooks can’t be opened here yet.</p></div>;
 }

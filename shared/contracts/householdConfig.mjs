@@ -85,7 +85,7 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   work:             'work/config',
   triage:           'triage/config',
   // `media` is the DOMAIN (plex host, protocol, infinity board ids) and
-  // `media-app` is the MediaApp SURFACE (browse menu, searchScopes). The files
+  // `media-app` is the LibraryApp SURFACE (browse menu, searchScopes). The files
   // on disk were named the other way round before this migration.
   media:            'media/config',
   'media-app':      'media/app',

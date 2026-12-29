@@ -1863,7 +1863,7 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 
 The app's look is one small system, defined in the Media pack
 (`__app_modules/media/media/browser/theme/mediaTheme.js`) and surfaced
-as `--media-*` custom properties on `<html>` (`__app_modules/media/media/browser/MediaApp.scss`)
+as `--media-*` custom properties on `<html>` (`__app_modules/media/media/browser/LibraryApp.scss`)
 so portaled popovers and menus read the same values. It is a daily-use control
 surface: the art is the interface, the chrome stays out of its way.
 
@@ -3422,7 +3422,7 @@ channel through `usePlaybackPosition`.
 
 ## Code & Doc Pointers
 
-- App entry: `__app_modules/media/media/browser/MediaApp.jsx` (route `/media`)
+- App entry: `__app_modules/media/media/browser/LibraryApp.jsx` (route `/media`)
 - Modules: `__app_modules/media/media/browser/` — `shell/` (dock, nav, canvas,
   views), `session/` (local session), `fleet/`, `peek/`, `cast/`, `search/`,
   `browse/`, `externalControl/`, `logging/`, `house/` (house view rows,

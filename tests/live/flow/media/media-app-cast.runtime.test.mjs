@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('MediaApp — P4 cast', () => {
+test.describe('LibraryApp — P4 cast', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test.beforeEach(async ({ page }) => {
     await page.goto('/media');

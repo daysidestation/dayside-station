@@ -52,12 +52,14 @@ function CatalogMoreMenu({ trigger, dropdownProps, children, ...menuProps }) {
  * or behavioral change.
  */
 export function ResultRowActions({
-  item, isContainerItem, onPlayAll, onDetails, detailsTestId, onMore, onAction, testId, extraActions = null,
+  item, isContainerItem, onPlayAll: onPlay, read = false, onDetails, detailsTestId, onMore, onAction, testId, extraActions = null,
   playLabel = null, playTitle = null, playElsewhere = false, playIconOnly = false, wrapPlay = null, playOnLabel = null, playNowLabel = null, playHereLabel = null,
   queueWhere = null, playBusy = false, playingOn = null, menuEntries = null, onMenuMore = null,
   MoreMenu = CatalogMoreMenu, moreTriggerRef: suppliedMoreTriggerRef,
   onMoreMenuPointerDown, onMoreMenuChange, onMoreMenuAction, onMoreMenuTriggerFocus, onMoreBoundaryBlur,
 }) {
+  // Something to read is opened by its row, and has no ▶.
+  const onPlayAll = read ? null : onPlay;
   const container = isContainerItem ?? (item ? isContainer(item) : false);
   const idPart = testId ?? item?.id ?? 'row';
   const localMoreTriggerRef = React.useRef(null);
@@ -361,7 +363,7 @@ export function ResultRow({ item, title, subtitle, thumbnail, leading = null, on
           new one, mirroring .browse-row-actions' role in BrowseView.jsx. */}
       <span className="media-result-actions">
         <ResultRowActions
-          item={item} isContainerItem={container} onPlayAll={onPlayAll} onDetails={onDetails} detailsTestId={detailsTestId}
+          item={item} isContainerItem={container} onPlayAll={onPlayAll} read={!!rowLabels?.read} onDetails={onDetails} detailsTestId={detailsTestId}
           onMore={onMore} onAction={onAction} testId={idPart} extraActions={extraActions}
           playLabel={rowLabels?.play ?? null} playTitle={rowLabels?.playTitle ?? null} playElsewhere={!!rowLabels?.playElsewhere} playOnLabel={rowLabels?.playOn ?? null}
           playIconOnly={!!rowLabels?.playIconOnly} wrapPlay={rowLabels?.wrapPlay ?? null}

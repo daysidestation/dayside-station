@@ -13,12 +13,12 @@ const MAX_PER_KIND = 2;
 const MIN_GROUP_SIZE = 3;
 
 const OWN_LISTS = new Set(['program', 'query', 'watchlist']);
-const GROUP_KINDS = new Set(['collection', 'genre', 'artist', 'author', 'show', 'playlist', 'textcollection', 'season']);
+const GROUP_KINDS = new Set(['collection', 'genre', 'artist', 'author', 'show', 'periodical', 'playlist', 'textcollection', 'season']);
 /** Never sent to a decision provider, and last on screen: folders, pictures, screens. */
 const PRIVATE_OR_PLUMBING = new Set(['menu', 'file', 'photo', 'game']);
 
 /** Kinds with the same exact name: the wider thing first, a person before a show about them. */
-const EXACT_ORDER = ['collection', 'genre', 'artist', 'author', 'textcollection', 'show', 'playlist', 'movie', 'album', 'book', 'season'];
+const EXACT_ORDER = ['collection', 'genre', 'artist', 'author', 'textcollection', 'show', 'periodical', 'playlist', 'movie', 'album', 'book', 'season'];
 
 /** Steps of the order, first shown first. */
 export const STEP = Object.freeze({
@@ -33,7 +33,8 @@ export function kindOf(item) {
   if (/photos|immich/.test(source)) return 'photo';
   if (source === 'retroarch') return 'game';
   if (source === 'query') return 'query';
-  if (source === 'abs') return type === 'author' ? 'author' : 'book';
+  if (source === 'abs') return ['author', 'ebook'].includes(type) ? type : 'book';
+  if (source === 'komga') return type === 'series' ? 'periodical' : 'issue';
   if (meta.textKind) {
     if (meta.textKind === 'poem' && item.itemType === 'container') return 'textcollection';
     return meta.textKind;
@@ -136,7 +137,7 @@ export function topOf(ranked, limit = TOP_RESULTS) {
 const DOMAIN_OF = {
   movie: 'watch', show: 'watch', season: 'watch', episode: 'watch', clip: 'watch', video: 'watch',
   artist: 'music', album: 'music', track: 'music', playlist: 'music',
-  book: 'book', author: 'book',
+  book: 'book', author: 'book', ebook: 'book', periodical: 'book', issue: 'book',
   hymn: 'text', poem: 'text', talk: 'text', scripture: 'text', textcollection: 'text',
   program: 'list', query: 'list', watchlist: 'list',
 };
@@ -151,7 +152,8 @@ const GROUP_TITLES = {
   collection: 'Collections and genres', genre: 'Collections and genres',
   movie: 'Movies', show: 'Shows', season: 'Shows', episode: 'Episodes',
   artist: 'Artists', album: 'Albums', track: 'Songs', playlist: 'Playlists',
-  book: 'Books', author: 'Books',
+  book: 'Books', author: 'Books', ebook: 'Books',
+  periodical: 'Magazines and comics', issue: 'Magazines and comics',
   hymn: 'Hymns and poems', poem: 'Hymns and poems', textcollection: 'Hymns and poems', talk: 'Talks', scripture: 'Scripture',
   program: 'Our lists', query: 'Our lists', watchlist: 'Our lists', menu: 'Our lists',
   photo: 'Photos', game: 'Games', file: 'Files',
@@ -205,6 +207,9 @@ export function describe(item, kind = kindOf(item)) {
     case 'album': return line('Album', year);
     case 'track': return line('Song', meta.artist);
     case 'book': return line('Book', meta.author);
+    case 'ebook': return line('Ebook', meta.author);
+    case 'periodical': return line('Series', count(size, 'issue', 'issues'));
+    case 'issue': return line('Issue', meta.parentTitle);
     case 'playlist': return line('Playlist', count(size, 'item', 'items'));
     case 'textcollection': return line('Poem collection', count(size, 'poem', 'poems'));
     case 'hymn': return 'Hymn';

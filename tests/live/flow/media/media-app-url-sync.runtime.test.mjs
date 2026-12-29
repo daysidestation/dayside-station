@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { markFirstUseDone } from './lib/firstUse.mjs';
 
-test.describe('MediaApp — URL / history sync', () => {
+test.describe('LibraryApp — URL / history sync', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
     // After the clear: the first-use card is a real overlay over the header and Home.

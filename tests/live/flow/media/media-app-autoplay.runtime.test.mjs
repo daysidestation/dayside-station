@@ -7,7 +7,7 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 // session to show a handle for, so the MiniPlayer renders nothing: no strip and
 // no "Idle" text -- we assert that via Home view instead.
 
-test.describe('MediaApp — P1 foundation', () => {
+test.describe('LibraryApp — P1 foundation', () => {
   test.beforeEach(async ({ page, context }) => {
     // A fresh browser opens the first-use naming card, a real overlay that
     // takes the pointer from the Start fresh dialog beneath it: answer it.

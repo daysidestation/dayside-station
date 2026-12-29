@@ -150,7 +150,8 @@ export class LibraryService {
     const resolution = this.#resolve(source, localId);
     if (!resolution) throw Object.assign(new Error(`no source "${source}"`), { code: 'unknown_source' });
     const ref = `${source}:${localId}`;
-    if (recent && typeof this.#catalog.getListPage === 'function') {
+    // A readable library can hold thousands: its first page has the covers and the count.
+    if ((recent || localId.startsWith('lib:')) && typeof this.#catalog.getListPage === 'function') {
       const page = await this.#catalog.getListPage(resolution, ref, { skip: 0, take: COVER_COUNT });
       if (page) return { covers: page.items.map(thumbOf).filter(Boolean), count: Number.isInteger(page.total) ? page.total : null };
     }

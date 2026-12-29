@@ -122,7 +122,7 @@ it.each(['silent','behind'])('reports %s playback',async mode=>{
 });
 
 
-it('reports MediaApp music only while the actual local feature is active',async()=>{
+it('reports LibraryApp music only while the actual local feature is active',async()=>{
   const local=createLocalSessionController({clientId:'slideshow'});
   track=0;
   const owner=<RouteActivity deviceId="tv" appId="media" local={local}>

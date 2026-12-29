@@ -62,6 +62,7 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { executeItemAction, createOperationId } from "../actions/itemAction.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { isShowItem } from "./showOn.js";
+import { readingOf } from "../lib/reading.js";
 import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { aimKey } from "../habits/aimKey.js";
@@ -336,6 +337,12 @@ export function useContentDispatch() {
   const dispatchLeafVerb = useCallback((verb, id, item, opts = {}) => {
     const kind = ({ upNext: 'playFirst', playOn: 'playNow', addOn: 'add' })[verb] ?? verb;
     if (!['playNow', 'add', 'playNext', 'playFirst', 'shuffle'].includes(kind)) return undefined;
+    // Something to read is opened, never played or queued: pages in the reader, an ebook on its own page.
+    const reading = readingOf(item);
+    if (reading) {
+      push(reading === 'pages' ? 'read' : 'detail', { contentId: id });
+      return 'detail';
+    }
     // A TV episode played from Carry on, or any item verb's Play of an episode
     // the household list holds (`opts.showId`, useItemVerbs):
     // its show begun at it, the episode first (from its spot, or from `startAt`)
@@ -363,7 +370,7 @@ export function useContentDispatch() {
     else queue.add(input);
     confirmLocal(verb === 'playNow' ? 'playNow' : 'add', input);
     return 'local';
-  }, [modeFor, queue, castTo, controller, runAction, confirmLocal, quality, destinationFor]);
+  }, [modeFor, queue, castTo, controller, runAction, confirmLocal, quality, destinationFor, push]);
 
   // The ▶ verb on a container row: explicitly send the WHOLE container to
   // the current destination, replacing the queue. Same destination

@@ -541,7 +541,7 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   chess:       'gaming/chess',
   vehicles:    'automotive/vehicles',
   media:       'media/config',      // the DOMAIN (plex host, protocol, board ids)
-  'media-app': 'media/app',         // the MediaApp SURFACE (browse menu, searchScopes)
+  'media-app': 'media/app',         // the LibraryApp SURFACE (browse menu, searchScopes)
   …
 });
 ```
@@ -576,7 +576,7 @@ so a mask still wins — but do not rely on that as the only defence.)
 **The admin per-app editor's IDs are not always the registry's app names.**
 `AppsConfigService.ADMIN_ID_TO_APP` maps the two that differ: the admin ID
 `media` resolves to the app name `media-app`, because the admin edits the
-MediaApp SURFACE (browse menu, searchScopes at `household/media/app.yml`) —
+LibraryApp SURFACE (browse menu, searchScopes at `household/media/app.yml`) —
 never the `media` DOMAIN config (`household/media/config.yml`), which holds
 the Plex host and protocol and has no admin editor of its own. The admin ID
 `shopping` resolves to the app name `harvest` — the admin calls it Shopping;

@@ -12,7 +12,7 @@ import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLog
 //
 // Re-parented (Phase 6, DS migration) onto lib/ui's createAppLogger — the
 // same facade every other DS-migrated app uses. `sessionLog: true` now comes
-// from MediaApp.jsx's mount effect calling `configure({ context: { app:
+// from LibraryApp.jsx's mount effect calling `configure({ context: { app:
 // 'media', sessionLog: true } })` on the shared root logger (Logger.js),
 // same pattern as LifeApp/FitnessApp/PianoApp, rather than being set
 // per-child here.

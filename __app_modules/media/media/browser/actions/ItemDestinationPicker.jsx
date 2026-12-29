@@ -5,6 +5,7 @@ import { DispatchTargetPicker } from "../cast/DispatchTargetPicker.jsx";
 import { resultToQueueInput } from "../search/resultToQueueInput.js";
 import { isContainerInput } from "../session/containerExpansion.js";
 import { isShowItem } from "../search/showOn.js";
+import { readingOf } from "../lib/reading.js";
 import { mediaPlayContext, containerLaunch } from "../lib/mediaPlayContext.js";
 import { compactCollection } from '@shared-contracts/media/item-action.mjs';
 
@@ -24,6 +25,12 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
   if (!open) return null;
   const modalProps = { opened: true, onClose, returnFocus: !returnFocusRef, zIndex: PICKER_Z_INDEX };
   const item = resultToQueueInput(action.item);
+  if (readingOf(action.item)) {
+    return <FormDialog {...modalProps} title={pickerHeading('Read', item.title)}>
+      <DispatchTargetPicker source={{ document: { contentId: item.contentId }, title: item.title, item: { contentId: item.contentId, title: item.title, mediaType: 'document' } }}
+        verb="Read" onComplete={onClose} />
+    </FormDialog>;
+  }
   if (action.kind === 'showBrieflyOn') {
     // Show briefly (RQ-PLAY-11): over the screen's programme, which then returns.
     return <FormDialog {...modalProps} title={pickerHeading('Show briefly', item.title)}>
