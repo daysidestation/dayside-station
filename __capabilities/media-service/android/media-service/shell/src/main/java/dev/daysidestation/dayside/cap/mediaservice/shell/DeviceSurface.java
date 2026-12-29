@@ -494,6 +494,16 @@ final class DeviceSurface {
 
         /** The ⋮ row: three dots after one that asks first, as "Turn off …" has. */
         String row() { return confirm ? label + "\u2026" : label; }
+
+        /** The row's picture: a square for one that asks first, a cross for leaving, forward for the next one. */
+        int icon() {
+            if (confirm) return dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop;
+            switch (id) {
+                case "close": case "leave": return dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_close;
+                case "next": case "skip": return R.drawable.dayside_np_next;
+                default: return dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play;
+            }
+        }
     }
 
     /**

@@ -7536,11 +7536,14 @@ public class NowPlayingActivity extends Activity {
         MediaItem current = controller == null ? null : controller.getCurrentMediaItem();
         androidx.media3.common.MediaMetadata md = controller == null ? null : controller.getMediaMetadata();
         String name = md != null && md.title != null ? md.title.toString() : "";
+        // A screen that plays nothing is headed by what is open on it, or by its own name.
+        boolean screenOnly = remote() && !any;
+        if (screenOnly) name = remoteDoing.isEmpty() ? targetName : remoteDoing;
         String by = md != null && md.artist != null ? md.artist.toString() : "";
         String cover = md != null && md.artworkUri != null ? md.artworkUri.toString() : "";
         org.json.JSONObject kept = !remote() && current != null && !current.mediaId.isEmpty() ? KeepStore.get(this).keptHolding(current.mediaId) : null;
         dev.daysidestation.dayside.shellkit.ItemSheet sheet = dev.daysidestation.dayside.shellkit.ItemSheet.of(this, "NowPlaying")
-                .item(cover, CoverFace.glyphKind(isVideo(), longForm() ? dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.BOOK : dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.TRACK),
+                .item(cover, screenOnly ? dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.DEVICE : CoverFace.glyphKind(isVideo(), longForm() ? dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.BOOK : dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.TRACK),
                         name, remote() ? dev.daysidestation.dayside.shellkit.PlaceLabel.of(targetName,
                                 TargetPicker.shortNameOf(knownTargets(), target), TargetPicker.prepositionOf(knownTargets(), target)) : by, kept == null ? "" : dev.daysidestation.dayside.shellkit.KeptIndex.describeNow(kept));
         // Every action for the device shown, in the owner's order (phone 381, header vs ⋮; NowPlayingFrame.moreRows):
@@ -7576,8 +7579,7 @@ public class NowPlayingActivity extends Activity {
         note("player.more-open", "device", remote() ? target : "local");
         // What the app on the screen offers comes first: it is about what is on now.
         if (remote()) for (DeviceSurface.AppControl c : remoteControls)
-            sheet.row(c.confirm ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play,
-                    c.row(), "", () -> { if (c.confirm) confirmControl(c); else control(c, false); });
+            sheet.row(c.icon(), c.row(), "", () -> { if (c.confirm) confirmControl(c); else control(c, false); });
         for (String row : NowPlayingFrame.moreRows(m)) {
             switch (row) {
                 case "stop-home":
