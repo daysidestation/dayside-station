@@ -6,7 +6,7 @@ experiences:
     kind: web
     order: 4
     home: /feed
-    description: Catch up on recent updates.
+    description: Read news and articles.
     icon:
       file: "@tabler/icons-react"
       exported: IconRss

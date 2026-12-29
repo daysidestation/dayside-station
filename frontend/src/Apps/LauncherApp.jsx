@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ActionIcon, Button, Title } from '@mantine/core';
-import { IconAdjustmentsHorizontal, IconArrowRight, IconDeviceDesktop } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconArrowRight, IconDeviceDesktop, IconStarFilled } from '@tabler/icons-react';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { subscribeToken } from '../lib/auth.js';
 import { AppThemeProvider } from '../lib/ui/AppThemeProvider.jsx';
@@ -22,12 +22,15 @@ function LaunchGrid({ links, preferences }) {
   const order = new Map(favorites.map((href, index) => [href, index]));
   const rank = link => order.get(link.href) ?? order.size;
   return <div className="station-grid">
+    <span hidden id="station-starred">Starred</span>
     {[...links].sort((a, b) => rank(a) - rank(b)).map(({ id, label, href, description, icon }) => {
       const Icon = icon || IconDeviceDesktop;
+      const starred = order.has(href);
+      const details = [starred && 'station-starred', descriptions && `task-${id}`].filter(Boolean).join(' ');
       return <Link key={id} to={href} state={id === 'screen' ? { stationTrial: true } : undefined}
-        className="station-launch" aria-label={label} aria-describedby={descriptions ? `task-${id}` : undefined}>
+        className="station-launch" aria-label={label} aria-describedby={details || undefined}>
         {typeof icon === 'string' ? <img src={icon} alt="" width="26" height="26" /> : <Icon size={26} stroke={1.7} aria-hidden="true" />}
-        <span><strong>{label}</strong>{descriptions && <span id={`task-${id}`}>{description}</span>}</span>
+        <span><strong>{label}{starred && <IconStarFilled size={15} aria-hidden="true" />}</strong>{descriptions && <span id={`task-${id}`}>{description}</span>}</span>
       </Link>;
     })}
   </div>;
@@ -101,28 +104,29 @@ function Dashboard({ storageKey, launcher, onLogin }) {
   const links = current.id === 'web' ? apps : stations;
   const action = <ActionIcon variant="subtle" aria-label="Launcher settings" title="Launcher settings"
     onClick={() => setSettings(true)}><IconAdjustmentsHorizontal size={20} /></ActionIcon>;
+  const stationStatus = <div className="station-status">
+    {sessionState === 'loading' ? 'Checking station…' : guest ? <>
+      <span>Station reachable</span>
+      <Button className="station-sign-in" onClick={onLogin}>Sign in</Button>
+    </> : sessionState === 'signed-in' ? <>
+      {data.householdName && data.householdName !== 'Default Household' && <strong>{data.householdName}</strong>}
+      <span>Station reachable</span>
+    </> : <>
+      {error ? 'Couldn’t reach the station.' : sessionState === 'denied'
+        ? 'Access denied.' : 'Couldn’t check your session.'}
+      <Button variant="subtle" onClick={() => reload()}>Retry</Button>
+    </>}
+  </div>;
   return <AppChrome app="Station" appearance headerActions={action}
     tabs={tabs} activeTab={current.id} onTabChange={setActive}>
     <div className="station-directory">
-      <div className="station-status">
-        {sessionState === 'loading' ? 'Checking station…' : guest ? <>
-          <strong>Explore the apps or try a screen in this browser.</strong>
-          <span>Station reachable</span>
-          <Button className="station-sign-in" onClick={onLogin}>Sign in</Button>
-        </> : sessionState === 'signed-in' ? <>
-          {data.householdName && <strong>{data.householdName}</strong>}
-          <span>Station reachable</span>
-        </> : <>
-          {error ? 'Couldn’t reach the station.' : sessionState === 'denied'
-            ? 'Access denied.' : 'Couldn’t check your session.'}
-          <Button variant="subtle" onClick={() => reload()}>Retry</Button>
-        </>}
-      </div>
-      {current.id === 'fleet' ? <DeviceFleet key={adminScope} adminScope={adminScope} featuresOff={featuresOff} /> : <>
-        <section>
+      {current.id === 'fleet' ? <DeviceFleet stationStatus={stationStatus} key={adminScope} adminScope={adminScope} featuresOff={featuresOff} /> : <>
+        <section aria-labelledby="station-title">
           <div className="station-heading">
-            <Title order={2}>{current.label}</Title>
-            {current.id === 'web' && trial && <Link to={trial.href} state={{ stationTrial: true }}>
+            <Title order={2} id="station-title">{current.label}</Title>
+            {stationStatus}
+            {guest && <span>Explore the apps or try a screen in this browser.</span>}
+            {current.id === 'web' && trial && <Link className="station-trial" to={trial.href} state={{ stationTrial: true }}>
               {trial.description}<IconArrowRight aria-hidden="true" size={16} />
             </Link>}
           </div>

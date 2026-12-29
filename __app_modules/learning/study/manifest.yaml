@@ -6,7 +6,7 @@ experiences:
     kind: web
     order: 11
     home: /study
-    description: Read or listen to your next lesson.
+    description: Plan what to learn and track your progress.
     icon:
       file: "@tabler/icons-react"
       exported: IconBooks

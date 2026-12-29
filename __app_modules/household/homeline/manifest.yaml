@@ -6,7 +6,7 @@ experiences:
     kind: web
     order: 3
     home: /connect
-    description: Call a screen at home.
+    description: Stay in touch with your household.
     icon:
       file: "@tabler/icons-react"
       exported: IconMessageCircle

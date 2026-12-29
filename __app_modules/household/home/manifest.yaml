@@ -6,7 +6,7 @@ experiences:
     kind: web
     order: 0
     home: /home
-    description: See what’s happening today.
+    description: Control your smart home.
     icon:
       file: "@tabler/icons-react"
       exported: IconHome

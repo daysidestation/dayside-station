@@ -5,7 +5,7 @@ export const webApps = [
     "label": "Home",
     "feature": null,
     "home": "/home",
-    "description": "See what’s happening today.",
+    "description": "Control your smart home.",
     "order": 0,
     "routes": [
       {
@@ -27,7 +27,7 @@ export const webApps = [
     "label": "Admin",
     "feature": null,
     "home": "/admin",
-    "description": "Manage household settings.",
+    "description": "Configure the system and its services.",
     "order": 1,
     "routes": [
       {
@@ -37,7 +37,7 @@ export const webApps = [
     ],
     "icon": {
       "file": "@tabler/icons-react",
-      "exported": "IconAdjustmentsHorizontal"
+      "exported": "IconSettings"
     },
     "entry": {
       "file": "../../Apps/AdminApp.jsx",
@@ -75,7 +75,7 @@ export const webApps = [
     "label": "Connect",
     "feature": "homeline",
     "home": "/connect",
-    "description": "Call a screen at home.",
+    "description": "Stay in touch with your household.",
     "order": 3,
     "routes": [
       {
@@ -109,7 +109,7 @@ export const webApps = [
     "label": "Feed",
     "feature": "feed",
     "home": "/feed",
-    "description": "Catch up on recent updates.",
+    "description": "Read news and articles.",
     "order": 4,
     "routes": [
       {
@@ -131,7 +131,7 @@ export const webApps = [
     "label": "Finance",
     "feature": "finance",
     "home": "/finances",
-    "description": "Review balances and transactions.",
+    "description": "Build budgets and plan your finances.",
     "order": 5,
     "routes": [
       {
@@ -187,7 +187,7 @@ export const webApps = [
     "label": "Life",
     "feature": "life",
     "home": "/life",
-    "description": "Plan tasks and routines.",
+    "description": "Set goals, plan routines and grow.",
     "order": 7,
     "routes": [
       {
@@ -252,7 +252,7 @@ export const webApps = [
     "label": "Showtime",
     "feature": null,
     "home": "/showtime",
-    "description": "Select a show to watch.",
+    "description": "Host and run a live show.",
     "order": 10,
     "routes": [
       {
@@ -266,7 +266,7 @@ export const webApps = [
     ],
     "icon": {
       "file": "@tabler/icons-react",
-      "exported": "IconMovie"
+      "exported": "IconMicrophone"
     },
     "entry": {
       "file": "../../../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx",
@@ -278,7 +278,7 @@ export const webApps = [
     "label": "Study",
     "feature": null,
     "home": "/study",
-    "description": "Read or listen to your next lesson.",
+    "description": "Plan what to learn and track your progress.",
     "order": 11,
     "routes": [
       {
@@ -318,7 +318,7 @@ export const webApps = [
 
 import { matchRoutes } from 'react-router-dom';
 import { "IconHome" as Icon0 } from "@tabler/icons-react";
-import { "IconAdjustmentsHorizontal" as Icon1 } from "@tabler/icons-react";
+import { "IconSettings" as Icon1 } from "@tabler/icons-react";
 import { "IconCar" as Icon2 } from "@tabler/icons-react";
 import { "IconMessageCircle" as Icon3 } from "@tabler/icons-react";
 import { "IconRss" as Icon4 } from "@tabler/icons-react";
@@ -327,7 +327,7 @@ import { "IconHeart" as Icon6 } from "@tabler/icons-react";
 import { "IconChecklist" as Icon7 } from "@tabler/icons-react";
 import { "IconPlayerPlay" as Icon8 } from "@tabler/icons-react";
 import { "IconNotes" as Icon9 } from "@tabler/icons-react";
-import { "IconMovie" as Icon10 } from "@tabler/icons-react";
+import { "IconMicrophone" as Icon10 } from "@tabler/icons-react";
 import { "IconBooks" as Icon11 } from "@tabler/icons-react";
 import { "IconLayoutGrid" as Icon12 } from "@tabler/icons-react";
 import { "IconDeviceDesktop" as Icon13 } from "@tabler/icons-react";
@@ -335,18 +335,18 @@ import { "IconBarbell" as Icon14 } from "@tabler/icons-react";
 import { "IconPiano" as Icon15 } from "@tabler/icons-react";
 import { "IconSchool" as Icon16 } from "@tabler/icons-react";
 const destinations = [
-  { ...{"id":"home","label":"Home","href":"/home","description":"See what’s happening today.","order":0}, icon: Icon0 },
-  { ...{"id":"admin","label":"Admin","href":"/admin","description":"Manage household settings.","order":1}, icon: Icon1 },
+  { ...{"id":"home","label":"Home","href":"/home","description":"Control your smart home.","order":0}, icon: Icon0 },
+  { ...{"id":"admin","label":"Admin","href":"/admin","description":"Configure the system and its services.","order":1}, icon: Icon1 },
   { ...{"id":"auto","label":"Auto","href":"/auto","description":"Review vehicle activity.","order":2}, icon: Icon2 },
-  { ...{"id":"connect","label":"Connect","href":"/connect","description":"Call a screen at home.","order":3}, icon: Icon3 },
-  { ...{"id":"feed","label":"Feed","href":"/feed","description":"Catch up on recent updates.","order":4}, icon: Icon4 },
-  { ...{"id":"finance","label":"Finance","href":"/finances","description":"Review balances and transactions.","order":5}, icon: Icon5 },
+  { ...{"id":"connect","label":"Connect","href":"/connect","description":"Stay in touch with your household.","order":3}, icon: Icon3 },
+  { ...{"id":"feed","label":"Feed","href":"/feed","description":"Read news and articles.","order":4}, icon: Icon4 },
+  { ...{"id":"finance","label":"Finance","href":"/finances","description":"Build budgets and plan your finances.","order":5}, icon: Icon5 },
   { ...{"id":"health","label":"Health","href":"/health","description":"Track your health and workouts.","order":6}, icon: Icon6 },
-  { ...{"id":"life","label":"Life","href":"/life","description":"Plan tasks and routines.","order":7}, icon: Icon7 },
+  { ...{"id":"life","label":"Life","href":"/life","description":"Set goals, plan routines and grow.","order":7}, icon: Icon7 },
   { ...{"id":"media","label":"Media","href":"/media","description":"Browse and play your media.","order":8}, icon: Icon8 },
   { ...{"id":"notes","label":"Notes","href":"/notes","description":"Write and organize notes.","order":9}, icon: Icon9 },
-  { ...{"id":"showrunner","label":"Showtime","href":"/showtime","description":"Select a show to watch.","order":10}, icon: Icon10 },
-  { ...{"id":"study","label":"Study","href":"/study","description":"Read or listen to your next lesson.","order":11}, icon: Icon11 },
+  { ...{"id":"showrunner","label":"Showtime","href":"/showtime","description":"Host and run a live show.","order":10}, icon: Icon10 },
+  { ...{"id":"study","label":"Study","href":"/study","description":"Plan what to learn and track your progress.","order":11}, icon: Icon11 },
   { ...{"id":"station","label":"Station","href":"/"}, icon: Icon12 },
 ];
 export const station = destinations.find(app => app.href === '/');

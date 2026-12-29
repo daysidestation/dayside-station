@@ -6,7 +6,7 @@ experiences:
     kind: web
     order: 7
     home: /life
-    description: Plan tasks and routines.
+    description: Set goals, plan routines and grow.
     icon:
       file: "@tabler/icons-react"
       exported: IconChecklist

@@ -8,7 +8,7 @@ import { ServerStats } from './ServerStats.jsx';
 const icons = { screen: IconDeviceDesktop, board: IconCpu, speaker: IconSpeakerphone };
 const devicesPath = '/admin/household/devices';
 
-export function DeviceFleet({ adminScope, featuresOff }) {
+export function DeviceFleet({ adminScope, featuresOff, stationStatus }) {
   const { data, loading, error, reload } = useApiResource('/api/v1/fleet/devices', {
     dedupe: false, clearDataOnError: true,
   });
@@ -17,6 +17,7 @@ export function DeviceFleet({ adminScope, featuresOff }) {
     <section>
       <div className="station-heading">
         <Title order={2}>Device Fleet</Title>
+        {stationStatus}
         <Button variant="subtle" disabled={loading} onClick={reload}>{error ? 'Retry' : 'Refresh devices'}</Button>
         <Link to={devicesPath}>Manage devices</Link>
       </div>

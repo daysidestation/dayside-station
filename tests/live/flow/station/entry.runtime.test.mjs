@@ -581,3 +581,22 @@ test('retires the loading wordmark when a scoped app denies access', async ({ pa
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
   await expect(page.locator('.ds-wordmark:visible')).toHaveCount(0);
 });
+
+test('visible favorite respects access', async ({page, context}) => {
+  await installStationFixtures(context, { featuresOff: [{ pages: ['/feed'] }] });
+  await page.goto('/');
+  await expect(page.getByText('Station reachable')).toBeVisible();
+  await page.getByRole('button', { name: 'Launcher settings' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Feed' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Study' }).click();
+  await dialog.getByText('Show tile descriptions').click();
+  await page.keyboard.press('Escape');
+  const grid = page.getByRole('region', { name: 'Web Apps' });
+  const first = grid.locator('a.station-launch').first();
+  await expect(first).toHaveAccessibleName('Study');
+  await expect(first).toHaveAccessibleDescription('Starred');
+  await expect(grid.locator('a[href="/feed"]')).toHaveCount(0);
+  await grid.getByRole('link', { name: 'Study' }).click();
+  await expect(page).toHaveURL(/\/study$/);
+});

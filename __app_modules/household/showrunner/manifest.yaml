@@ -6,10 +6,10 @@ experiences:
     kind: web
     order: 10
     home: /showtime
-    description: Select a show to watch.
+    description: Host and run a live show.
     icon:
       file: "@tabler/icons-react"
-      exported: IconMovie
+      exported: IconMicrophone
     entry:
       file: ./browser/ShowrunnerApp.jsx
       exported: default

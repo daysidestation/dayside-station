@@ -18,14 +18,14 @@ experiences:
     kind: web
     feature: null
     order: 1
-    description: Manage household settings.
+    description: Configure the system and its services.
     home: /admin
     routes:
       - path: /admin/*
         activityId: admin
     icon:
       file: "@tabler/icons-react"
-      exported: IconAdjustmentsHorizontal
+      exported: IconSettings
     entry:
       file: "@shell/Apps/AdminApp.jsx"
       exported: default
