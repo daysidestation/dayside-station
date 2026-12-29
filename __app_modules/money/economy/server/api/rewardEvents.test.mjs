@@ -33,7 +33,7 @@ function fixture() {
     req.rewardSubjects = () => ['a', 'b'];
     if (state.station) {
       req.screen = { id: state.station, shared: true, householdId: 'home' };
-      req.screenAccess = { revision: 1, operations: state.revoked ? [] : [
+      req.screenAccess = { revision: state.revision ?? 1, operations: state.revoked ? [] : [
         { operation: 'GET /api/v1/economy/events', area: 'fitness', kind: 'view', rewardStandings: true }] };
     } else {
       const actor = { kind: 'account', id: state.actor };
@@ -61,6 +61,13 @@ it('Recover only unseen authorized events', async () => {
   expect(recovered.events[0]).toMatchObject({ type: 'silver.earned', subjects: ['a'], contexts: ['fitness'], amount: 2, transactionRef: 'payment-2' });
   expect((await read(initial.cursor)).body.events).toEqual(recovered.events);
   expect((await read(recovered.cursor)).body.events).toEqual([]);
+  state.revision = 2;
+  const reset = (await read(recovered.cursor).expect(200)).body;
+  expect(reset).toMatchObject({ reset: true, events: [] });
+  state.transactions.push(payment('payment-3'));
+  const next = (await read(reset.cursor).expect(200)).body;
+  expect(next.reset).toBe(false);
+  expect(next.events.map(e => e.id)).toEqual(['payment-3']);
   state.revoked = true;
   await read(recovered.cursor).expect(403);
 });

@@ -54,10 +54,11 @@ components:
     RewardEvents:
       type: object
       additionalProperties: false
-      required: [events, cursor]
+      required: [events, cursor, reset]
       properties:
         events: {type: array, items: {"$ref": "#/components/schemas/RewardEvent"}}
         cursor: {type: string, minLength: 1}
+        reset: {type: boolean}
     RewardsView:
       type: object
       additionalProperties: false
@@ -2530,7 +2531,9 @@ operations:
   http:
     description: >-
       Recover authorized reward changes after an economy-rewards notification or reconnect.
-      Omitted, expired (24 hours) and evicted cursors return an empty page with a fresh cursor.
+      Omit the cursor for the initial empty page. If a supplied cursor is expired
+      (24 hours), unknown, inactive or from an earlier grant revision, reset is true.
+      Discard cached events and pending ceremonies and continue from the new cursor.
       A different actor, subject or context is forbidden. Use learnerId for verified self access.
       Displays receive only approved Silver and contextual standings. Progress is the net increase
       since the cursor. Evidence without a timestamp uses the observation time.
@@ -2546,11 +2549,13 @@ operations:
           application/json:
             schema: {"$ref": "#/components/schemas/RewardEvents"}
             examples:
-              initial: {value: {events: [], cursor: next}}
+              initial: {value: {events: [], cursor: next, reset: false}}
+              replaced: {value: {events: [], cursor: baseline, reset: true}}
               replay:
                 value:
                   events: [{id: payment-2, type: silver.earned, subjects: [kid], contexts: [fitness], ruleId: rings, week: "2026-12-28", occurredAt: "2026-12-29T10:00:00Z", amount: 2, transactionRef: payment-2}]
                   cursor: later
+                  reset: false
       "400": {description: Invalid cursor, content: {text/plain: {schema: {type: string}, example: Bad Request}}}
       "401": *response5
       "403": *response2
@@ -2567,7 +2572,9 @@ operations:
   http:
     description: >-
       Recover authorized reward changes after an economy-rewards notification or reconnect.
-      Omitted, expired (24 hours) and evicted cursors return an empty page with a fresh cursor.
+      Omit the cursor for the initial empty page. If a supplied cursor is expired
+      (24 hours), unknown, inactive or from an earlier grant revision, reset is true.
+      Discard cached events and pending ceremonies and continue from the new cursor.
       A different actor, subject or context is forbidden. Use learnerId for verified self access.
       Displays receive only approved Silver and contextual standings. Progress is the net increase
       since the cursor. Evidence without a timestamp uses the observation time.

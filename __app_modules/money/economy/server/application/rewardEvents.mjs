@@ -150,7 +150,9 @@ export function createRewardEvents({ economy, config, board, contestResults, clo
     if (watermarks.size >= MAX_CURSORS) watermarks.delete(watermarks.keys().next().value);
     watermarks.set(cursor, { binding, live, expires: now + DAY, revision: scope.revision,
       seen, week: current?.week, counts: current?.counts, certificationSources: current?.certificationSources });
-    return { events: events.sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id)), cursor };
+    // A valid but changed grant may still allow this read. Tell mounted
+    // consumers to retire deliveries authorized under the old baseline.
+    return { reset: after !== undefined && !previous, events: events.sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id)), cursor };
   }
   function contestDecided() {
     board?.invalidate('contest-decided');

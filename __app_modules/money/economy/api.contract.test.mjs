@@ -560,6 +560,8 @@ it('checks event grants, cursor binding and committed deltas at the mounted rout
   await f.call.get(path).expect(403);
   const own = path + '?learnerId=kid&context=fitness';
   const initial = await f.invoke('get', own);
+  expect(initial.reset).toBe(false);
+  expect(await f.invoke('get', own + '&after=unknown')).toMatchObject({ reset: true, events: [] });
   expect(initial.events).toEqual([]);
   await f.call.head(own).expect(200);
   await f.call.get(path + '?learnerId=other').expect(403);
@@ -574,6 +576,9 @@ it('checks event grants, cursor binding and committed deltas at the mounted rout
   const before = (await f.call.get(own).set(station).expect(200)).body;
   await f.call.get(path + '?context=piano').set(station).expect(403);
   await f.call.get(own + '&after=' + initial.cursor).set(station).expect(403);
+  f.panel.version++;
+  const reset = await f.call.get(own + '&after=' + before.cursor).set(station).expect(200);
+  expect(reset.body).toMatchObject({ reset: true, events: [] });
   f.panel.grants = sharedScreen.sharedScreenGrants('panel', [{ id: 'school', act: false }]);
   await f.call.get(own + '&after=' + before.cursor).set(station).expect(403);
 });

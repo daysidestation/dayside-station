@@ -4,8 +4,10 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { AccessSessionContext } from '@/modules/Auth/useAccessSession.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { startStation } from '@/modules/Station/stationSession.js';
+import { notifySessionChange } from '@/lib/auth.js';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { wsService } from '@/services/WebSocketService.js';
+import { useRewardEventFeed } from './useRewardEvents.js';
 import * as economy from '../public.mjs';
 
 vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
@@ -168,11 +170,11 @@ it('uses the server week for previous and filters participant names, standings a
   expect(reads()[1].path).toContain('week=2026-12-21');
   await answer(reads()[1], { ...snapshot(0), week: '2026-12-21', learnerId: null,
     learners: [{ learnerId: 'a' }, { learnerId: 'c' }],
-    contests: [{ leaderIds: ['c'], holderIds: [], contenderIds: ['a'], standings: [{ learnerId: 'c' }] }],
+    contests: [{ leaderIds: ['c'], holderIds: [], tied: true, contenderIds: ['a', 'c'], standings: [{ learnerId: 'c' }] }],
     rewards: { personal: { a: {}, c: {} }, gems: [{ holders: ['c'] }] },
   });
   expect(result.current.view.learners).toEqual([{ learnerId: 'a' }]);
-  expect(result.current.view.contests[0]).toMatchObject({ leaderIds: [], standings: [] });
+  expect(result.current.view.contests[0]).toMatchObject({ leaderIds: [], standings: [], tied: false });
   expect(result.current.view.rewards).toMatchObject({ personal: { a: {} }, gems: [] });
   await answer(streams()[0], page('base'));
   act(wake);
@@ -224,6 +226,53 @@ it('keeps the accepted cursor after a network failure but discards it on a new c
   rerender({ ...person, context: 'piano' });
   expect(result.current).toEqual([]);
   expect(streams()[3].path).toBe('api/v1/economy/events?context=piano&learnerId=a');
+});
+
+it('rereads embedded identity when the cookie signs in a different account in the same household', async () => {
+  const first = { ...session, apps: ['fitness'] };
+  const second = { ...first, sessionId: 'second', personId: 'b', accountId: 'other' };
+  session = null;
+  let current = first;
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => current })));
+  const { result } = renderHook(() => economy.useRewards(person), { wrapper });
+  await act(async () => {});
+  await answer(reads()[0], snapshot(11));
+  expect(result.current.view.wallet.available).toBe(11);
+  current = second;
+  await act(async () => notifySessionChange());
+  expect(result.current.view).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await answer(reads()[1], snapshot(7));
+  expect(result.current.view.wallet.available).toBe(7);
+});
+
+it('clears prior display deliveries and stale wallet reads on a server baseline reset', async () => {
+  session = null;
+  localStorage.setItem('dayside.station', '1');
+  vi.stubGlobal('__DAYSIDE_DEVICE_ID', 'den');
+  const { result } = mount();
+  const feed = renderHook(() => useRewardEventFeed(person), { wrapper });
+  const previousKey = feed.result.current.resetKey;
+  await answer(streams()[0], page('first'));
+  act(wake);
+  await answer(reads().at(-1), snapshot(11));
+  await answer(streams()[1], page('second', event));
+  expect(result.current.events).toEqual([event]);
+  act(wake);
+  const outstanding = reads().at(-1);
+  expect(feed.result.current).toEqual({ events: [event], resetKey: previousKey });
+  await answer(streams()[2], { ...page('third'), reset: true });
+  expect(result.current.events).toEqual([]);
+  expect(result.current.view).toBeNull();
+  expect(feed.result.current.resetKey).not.toBe(previousKey);
+  expect(feed.result.current.events).toEqual([]);
+  expect(outstanding.signal.aborted).toBe(true);
+  await answer(outstanding, snapshot(99));
+  expect(result.current.view).toBeNull();
+  await answer(reads().at(-1), snapshot(2));
+  expect(result.current.view.wallet.available).toBe(2);
+  act(wake);
+  expect(streams()[3].path).toContain('after=third');
 });
 
 it('drops stale state as soon as the paired display loses its session', async () => {

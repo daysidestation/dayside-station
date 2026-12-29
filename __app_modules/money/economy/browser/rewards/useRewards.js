@@ -1,4 +1,4 @@
-import { useCallback, useContext, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useSyncExternalStore } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { subscribeToken } from '@/lib/auth.js';
 import { getDeviceId } from '@/lib/deviceIdentity.js';
@@ -11,7 +11,8 @@ import { wsService } from '@/services/WebSocketService.js';
 // Only mounted readers share state. URL-only caches would join identical
 // requests made under different session cookies.
 const active = new Map();
-const idle = { view: null, loading: false, error: null, events: [], refresh() {} };
+let nextResetKey = 0;
+const idle = { resetKey: null, view: null, loading: false, error: null, events: [], refresh() {} };
 const waiting = { ...idle, loading: true };
 const validId = id => typeof id === 'string' && id.trim() !== '';
 
@@ -23,7 +24,13 @@ function useIdentity() {
   const ready = auth?.data && !auth.pending && !auth.error;
   const household = ready && auth.data.sessionMode === 'scoped' ? auth.data.householdId : null;
   // Embedded apps can be outside AuthGate.
-  const checked = useAccessSession(!display && !admitted ? household : null);
+  const embedded = !display && !admitted ? household : null;
+  const checked = useAccessSession(embedded);
+  // The household can stay mounted across cookie-only logout and sign-in.
+  // Keep listening even when there is no active rewards subscription.
+  useEffect(() => {
+    if (embedded) return subscribeToken(checked.refresh);
+  }, [embedded, checked.refresh]);
   if (auth?.pending) return undefined;
   if (auth && !ready) return null;
   const device = getDeviceId();
@@ -31,7 +38,7 @@ function useIdentity() {
     if (unavailable || !ready) return null;
     const screen = window.dayside?.deviceId || window.__DAYSIDE_DEVICE_ID;
     if (!screen || !(household || auth.owner)) return null;
-    return ['display', household, auth.owner, screen, device, auth.data.policyRevision, auth.data.station?.revision];
+    return ['display', household, auth.owner, screen, device];
   }
   if (!admitted && !household) return null;
   const session = admitted ?? checked;
@@ -73,9 +80,12 @@ function narrow(view, participants) {
   const include = id => participants.includes(id);
   const visible = row => include(row.learnerId);
   return { ...view, learners: view.learners.filter(visible),
-    contests: view.contests.map(row => ({ ...row, leaderIds: row.leaderIds.filter(include),
-      holderIds: row.holderIds.filter(include), contenderIds: row.contenderIds.filter(include),
-      standings: row.standings.filter(visible) })),
+    contests: view.contests.map(row => {
+      const holderIds = row.holderIds.filter(include);
+      const contenderIds = row.contenderIds.filter(include);
+      return { ...row, leaderIds: row.leaderIds.filter(include), holderIds, contenderIds,
+        tied: (holderIds.length || contenderIds.length) > 1, standings: row.standings.filter(visible) };
+    }),
     rewards: { ...view.rewards, gems: [], personal: Object.fromEntries(
       Object.entries(view.rewards.personal).filter(([id]) => include(id))) } };
 }
@@ -85,7 +95,7 @@ function createStore({ context, learnerId, participants, period }) {
   if (context !== 'all') params.context = context;
   if (learnerId) params.learnerId = learnerId;
   const listeners = new Set();
-  let state = { ...waiting, refresh: () => read(true) };
+  let state = { ...waiting, resetKey: ++nextResetKey, refresh: () => read(true) };
   let viewRequest, streamRequest, cursor, queued, denied;
   let viewCount = 0, eventCount = 0;
   let unsubscribe, disconnect, stopAuth;
@@ -158,6 +168,13 @@ function createStore({ context, learnerId, participants, period }) {
       const page = await get('economy/events', cursor ? { ...params, after: cursor } : params, signal);
       if (signal.aborted) return;
       cursor = page.cursor;
+      if (page.reset) {
+        // The station has no live policy revision in its browser context.
+        // A replaced baseline invalidates both data and queued ceremonies.
+        publish({ events: [], resetKey: ++nextResetKey, view: null, error: null, loading: viewCount > 0 });
+        if (viewCount) void read(true);
+        return;
+      }
       const unique = new Map(state.events.map(event => [event.id, event]));
       for (const event of page.events) {
         if (participants && !event.subjects.every(id => participants.includes(id))) continue;
@@ -202,7 +219,7 @@ function createStore({ context, learnerId, participants, period }) {
       if (!listeners.size) return stop();
       if (events && !eventCount) {
         stopStream();
-        publish({ events: [] });
+        publish({ events: [], resetKey: ++nextResetKey });
       }
       if (needsView && !viewCount) {
         viewRequest?.abort();
