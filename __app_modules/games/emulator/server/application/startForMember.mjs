@@ -1,0 +1,38 @@
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
+
+const CHILDREN = ['child', 'teen'];
+
+/**
+ * May this person start that person's game? A member may start their own; a guardian their child's; and a
+ * holder of `games.start-for-member` any child's or teen's. Another adult's game is always refused. Whatever
+ * is missing or cannot be read, the answer is no.
+ *
+ * Every id is a member id of one household, and everything asked answers at once.
+ * @param {object} deps
+ * @param {() => string[]} deps.members
+ * @param {(id: string) => boolean} deps.isMember
+ * @param {(id: string) => string|null} deps.ageClassOf  `adult`, `teen`, `child` or `unknown`
+ * @param {(id: string) => string[]} deps.rolesOf        stored role ids
+ * @param {(adultId: string, childId: string) => boolean} deps.isGuardian
+ * @param {object} [deps.logger]
+ */
+export function createStartForMember({ members, isMember, ageClassOf, rolesOf, isGuardian, logger = null }) {
+  function orElse(refusal, question) {
+    try { return question(); } catch (error) {
+      logger?.warn?.('games.start_for_member.unavailable', { error: error.message });
+      return refusal;
+    }
+  }
+
+  const mayStartFor = (senderId, playerId) => orElse(false, () => {
+    if (!senderId || !playerId || isMember(senderId) !== true || isMember(playerId) !== true) return false;
+    if (senderId === playerId || isGuardian(senderId, playerId) === true) return true;
+    return CHILDREN.includes(ageClassOf(playerId)) && rolesAllow(rolesOf(senderId), 'games.start-for-member');
+  });
+
+  return {
+    mayStartFor,
+    /** Everyone whose game this person may start, themselves included, in the household's order. */
+    startableBy: senderId => orElse([], () => (senderId ? members().filter(id => mayStartFor(senderId, id)) : [])),
+  };
+}

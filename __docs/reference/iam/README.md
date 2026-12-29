@@ -42,6 +42,18 @@ A child visiting another home keeps their home membership. The design lets the h
 4. [Authorization](../../../__capabilities/authorization/server/) coordinates additional evaluators where required. For example, a parent exception can satisfy a particular State Gate. The action still needs IAM permission. A personal meal tracker has no inherent dependency on State Gates.
 5. The server checks the authorized data projection or command target at dispatch. A browser menu is only a presentation choice.
 
+## Starting a game for someone else
+
+A game keeps its progress under the person who plays it, so starting one for another person is a permission. [gamePlayers.mjs](../../../__backend/src/5_composition/modules/gamePlayers.mjs) gives the one answer:
+
+| Who asks | Whose game they may start |
+| --- | --- |
+| Any member | Their own |
+| Scoped sign-in: a guardian | Their own child's or teen's, by the member list. The owner role alone gives no one else's |
+| Without scoped sign-in: `owner` or `parent` on the profile | Any child's or teen's, by the age class of the member list |
+
+Another adult's game, a sibling's, and the game of a person whose age is unknown are refused. So is every request when nobody is signed in, when either person is no active member, or when the member list or a profile cannot be read. The roles are the `games.start-for-member` row of the [role table](permission-matrix.md#checks-that-ask-a-role-directly).
+
 ## Find the right reference
 
 Modes and the Admin view:
