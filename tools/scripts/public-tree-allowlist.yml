@@ -97,6 +97,9 @@ largeText:
   - __app_modules/wellness/health/api.contract.yml
   - __backend/api.contract.yml
   - __capabilities/content-catalog/api.contract.yml
+  - __capabilities/iam/api.contract.yml
+  # Hand-written browser checks for the Actions map, keyboard navigation and touch layouts.
+  - frontend/src/modules/Admin/Access/AccessTouch.browser.test.jsx
   - package-lock.json
   - frontend/package-lock.json
   - __backend/package-lock.json
