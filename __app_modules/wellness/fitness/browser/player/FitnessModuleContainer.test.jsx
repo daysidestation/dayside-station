@@ -221,6 +221,7 @@ async function schoolFixture(segments = [{kind:'saved-workout', workoutId:'demo'
     loadPlan: async () => ({segments}),
     accept: vi.fn(async () => ({status:'accepted'})),
     enter: vi.fn(),
+    loadVideo: vi.fn(async segment => ({ id: segment.sourceId })),
     play: vi.fn(),
   };
   return { modules, request, scope, save, setActiveModule };
@@ -287,4 +288,23 @@ it('ignores a late School acceptance after host teardown', async () => {
   expect(await result).toBe('stale');
   expect(request.enter).not.toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();
+});
+
+it('leaves the current module and queue alone if a later School video fails after acceptance', async () => {
+  const segments = ['10', '20'].map(sourceId => ({ kind: 'plex-video', sourceId }));
+  const { modules, request, scope, save, setActiveModule } = await schoolFixture(segments);
+  request.loadVideo.mockResolvedValueOnce({ id: '10' }).mockResolvedValueOnce(null);
+  expect(await modules.launchSchool(request)).toBe('unavailable');
+  expect(request.accept).toHaveBeenCalledTimes(1);
+  expect(request.loadVideo).toHaveBeenCalledTimes(2);
+  expect(scope.signal.aborted).toBe(false);
+  expect(setActiveModule).toHaveBeenCalledTimes(1);
+  expect(save).not.toHaveBeenCalled();
+  expect(request.play).not.toHaveBeenCalled();
+  request.loadVideo.mockRejectedValueOnce(new Error('offline'));
+  await expect(modules.launchSchool(request)).rejects.toThrow('offline');
+  expect(scope.signal.aborted).toBe(false);
+  expect(request.play).not.toHaveBeenCalled();
+  expect(await modules.launchSchool(request)).toBe('ready');
+  expect(request.play).toHaveBeenCalledExactlyOnceWith({segments}, [{id:'10'}, {id:'20'}]);
 });

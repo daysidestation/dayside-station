@@ -73,7 +73,7 @@ export function createFitnessTransitions({ bindings, setActiveModule, onExit }) 
   return {
     open: (module, enter) => serialize(() => replace(module, enter)),
     leave: () => serialize(leave, false),
-    launchSchool: ({ loadPlan, accept, enter, complete, play }) => serialize(async attempt => {
+    launchSchool: ({ loadPlan, accept, enter, complete, loadVideo, play }) => serialize(async attempt => {
       const previous = slot.current();
       const stale = () => pending !== attempt || slot.current() !== previous;
       const plan = await loadPlan();
@@ -95,8 +95,15 @@ export function createFitnessTransitions({ bindings, setActiveModule, onExit }) 
       if (stale()) return 'stale';
       if (response?.status !== 'accepted') return 'denied';
       if (videos.length) {
+        const queue = [];
+        for (const segment of videos) {
+          const item = await loadVideo(segment);
+          if (stale()) return 'stale';
+          if (!item) return 'unavailable';
+          queue.push(item);
+        }
         if (!await leave(attempt) || pending !== attempt) return 'blocked';
-        await play(plan, videos);
+        play(plan, queue);
         return 'ready';
       }
 

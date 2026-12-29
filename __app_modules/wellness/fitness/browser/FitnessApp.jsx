@@ -946,9 +946,39 @@ const FitnessApp = () => {
       : new Set();
   }, [fitnessConfiguration, contentSource]);
 
+  // School and direct play use the same item shape. Building an item never
+  // changes the active view, queue, or pending cast handoff.
+  const episodeQueueItem = (episodeId, response, { handoff = null, schoolSegment = null }) => {
+    const itemSource = isStarterId(episodeId) ? 'starter' : contentSource;
+    const itemPath = contentPath(contentSource, episodeId);
+    // Build queue item from API response (includes labels for governance)
+    const contentId = String(response.key || episodeId);
+    return {
+      id: contentId,
+      contentId: contentSource ? compoundContentId(contentSource, contentId) : null,
+      contentSource: itemSource,
+      type: response.type || 'episode',
+      title: response.title || `Episode ${episodeId}`,
+      grandparentTitle: response.metadata?.grandparentTitle || null,
+      parentTitle: response.metadata?.parentTitle || null,
+      // The session save fills in a Plex item's show later; a starter item brings its own.
+      ...(itemSource === 'starter' ? { grandparentId: response.metadata?.grandparentId } : {}),
+      videoUrl: response.mediaUrl || DaysideMediaPath(`api/v1/play/${itemPath}`),
+      thumbId: response.metadata?.thumbId || response.thumbId || episodeId,
+      image: response.image || DaysideMediaPath(`api/v1/display/${itemPath}`),
+      labels: response.labels || response.metadata?.labels || [],
+      summary: response.metadata?.summary || null,
+      duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
+      // What home says it is, for whoever controls this screen (itemMedia.mjs).
+      ...presentedMedia(response),
+      ...(schoolSegment ? { schoolSegment } : {}),
+      ...handoffFields(handoff),
+    };
+  };
+
   // Handle /fitness/play/:id route
   const castHandoffRef = useRef(null);
-  const handlePlayFromUrl = async (episodeId, { nogovern = false, append = false, schoolSegment = null, handoff: givenHandoff = null } = {}) => {
+  const handlePlayFromUrl = async (episodeId, { nogovern = false, handoff: givenHandoff = null } = {}) => {
     // A cast or move that arrived for this item says where it starts; used once.
     const handoff = givenHandoff
       ?? (castHandoffRef.current?.plexId === String(episodeId) ? castHandoffRef.current.start : null);
@@ -973,10 +1003,9 @@ const FitnessApp = () => {
           videoUrl: DaysideMediaPath(`api/v1/play/${itemPath}`),
           thumbId: episodeId,
           image: DaysideMediaPath(`api/v1/display/${itemPath}`),
-          ...(schoolSegment ? { schoolSegment } : {}),
           ...handoffFields(handoff),
         };
-        setFitnessPlayQueue((previous) => append ? [...previous, fallbackItem] : [fallbackItem]);
+        setFitnessPlayQueue([fallbackItem]);
         logger.info('fitness-play-url-started-fallback', { episodeId, contentSource: itemSource });
         return true;
       }
@@ -998,31 +1027,8 @@ const FitnessApp = () => {
         }
       }
 
-      // Build queue item from API response (includes labels for governance)
-      const contentId = String(response.key || episodeId);
-      const queueItem = {
-        id: contentId,
-        contentId: contentSource ? compoundContentId(contentSource, contentId) : null,
-        contentSource: itemSource,
-        type: response.type || 'episode',
-        title: response.title || `Episode ${episodeId}`,
-        grandparentTitle: response.metadata?.grandparentTitle || null,
-        parentTitle: response.metadata?.parentTitle || null,
-        // The session save fills in a Plex item's show later; a starter item brings its own.
-        ...(itemSource === 'starter' ? { grandparentId: response.metadata?.grandparentId } : {}),
-        videoUrl: response.mediaUrl || DaysideMediaPath(`api/v1/play/${itemPath}`),
-        thumbId: response.metadata?.thumbId || response.thumbId || episodeId,
-        image: response.image || DaysideMediaPath(`api/v1/display/${itemPath}`),
-        labels: response.labels || response.metadata?.labels || [],
-        summary: response.metadata?.summary || null,
-        duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
-        // What home says it is, for whoever controls this screen (itemMedia.mjs).
-        ...presentedMedia(response),
-        ...(schoolSegment ? { schoolSegment } : {}),
-        ...handoffFields(handoff),
-      };
-
-      setFitnessPlayQueue((previous) => append ? [...previous, queueItem] : [queueItem]);
+      const queueItem = episodeQueueItem(episodeId, response, { handoff });
+      setFitnessPlayQueue([queueItem]);
       logger.info('fitness-play-url-started', { episodeId, contentSource: itemSource, hasLabels: queueItem.labels.length > 0 });
       return true;
     } catch (err) {
@@ -1136,20 +1142,22 @@ const FitnessApp = () => {
           navigate('/fitness/module/fitness_instruction', { replace: true });
           logger.info('school-fitness-workout-started', { workSessionId, learnerId, workoutId });
         },
-        async play(plan, playableSegments) {
+        async loadVideo(segment) {
+          // School authorizes the sequence. Require metadata for every segment
+          // before replacing a running module or publishing any queue entries.
+          const path = contentPath(contentSource, segment.sourceId);
+          const response = await DaysideAPI(`api/v1/info/${path}`);
+          if (!response || response.error) return null;
+          return episodeQueueItem(segment.sourceId, response, { schoolSegment: segment });
+        },
+        play(plan, queue) {
+          const episodeId = queue[0].schoolSegment.sourceId;
           setActiveSchoolAttempt({ ...plan, learnerId });
           setCurrentView('menu');
-          // School has already authorized the sequence. Preserve its authored order.
-          for (const [index, segment] of playableSegments.entries()) {
-            const loaded = await handlePlayFromUrl(segment.sourceId, {
-              nogovern: true, append: index > 0, schoolSegment: segment,
-            });
-            if (!loaded) throw new Error(`School Fitness segment ${segment.id} could not be loaded`);
-            if (index === 0) navigate(`/fitness/play/${segment.sourceId}`, { replace: true });
-          }
+          setFitnessPlayQueue(queue);
+          navigate(`/fitness/play/${episodeId}`, { replace: true });
           logger.info('school-fitness-attempt-started', {
-            workSessionId, learnerId, episodeId: playableSegments[0].sourceId,
-            playableSegments: playableSegments.length,
+            workSessionId, learnerId, episodeId, playableSegments: queue.length,
           });
         },
       });
