@@ -157,7 +157,7 @@ one stays closed. A stick that drops out three times in two minutes on one port
 is left alone until that has passed or somebody presses Check again. The packaged
 watcher never restarts a peer or switches hub power. Exact recording is isolated.
 
-Check the primary display's Hardware drawer and the status of
+Check the primary display's Hardware screen and the status of
 `dayside-hardware.service`, `dayside-ant-watch.timer` and
 `dayside-sensor-bridge.service`. A missing protocol reply, frame or stream
 measurement remains unknown. The collector never initiates capture. During an
