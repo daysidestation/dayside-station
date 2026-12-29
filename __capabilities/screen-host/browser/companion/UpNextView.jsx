@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { normalizeImageUrl } from '../../../../frontend/src/lib/api.mjs';
 import { activityTitle } from '../../../../frontend/src/lib/deviceActivity/activityTitle.js';
 import { clock, currentAt, progressText } from '../../../../frontend/src/lib/deviceActivity/progress.js';
+import { ScoreBoard, scoresOf } from './ScoreBoard.jsx';
 import { listAround } from './useOtherScreen.js';
 
 const ROWS = 7;
@@ -67,10 +68,11 @@ export function UpNextView({ activity, items, readAt }) {
   const artists = differs('artist', item, near);
   const shown = covers ? near.slice(0, ROWS_WITH_ART) : near;
   const credits = [item?.artist, item?.album].filter((line, index, all) => line && line !== item.title && all.indexOf(line) === index);
+  const teams = rows.length ? null : scoresOf(activity);
   const title = item ? item.title ?? activity.label : activityTitle(activity);
 
   return (
-    <section className={`companion-next${rows.length ? '' : ' companion-next--alone'}`}>
+    <section className={`companion-next${rows.length || teams ? '' : ' companion-next--alone'}`}>
       <div className="companion-next__now">
         {art && <img className="companion-next__art" src={normalizeImageUrl(art)} alt="" onError={() => setBrokenArt(art)} />}
         <div className="companion-next__about">
@@ -87,6 +89,7 @@ export function UpNextView({ activity, items, readAt }) {
         {progress?.next && !rows.length && <p className="companion-next__place">Next: {progress.next}</p>}
         </div>
       </div>
+      {teams && <ScoreBoard teams={teams} />}
       {rows.length > 0 && (
         <div className={`companion-next__list${covers ? ' companion-next__list--covers' : ''}`}>
           <ol aria-label="Next">

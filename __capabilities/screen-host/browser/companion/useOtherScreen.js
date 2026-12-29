@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { deviceActivityReader } from '../../../../frontend/src/lib/deviceActivity/readDeviceActivity.js';
+import { readSnapshot } from '../../../../shared/contracts/device-activity/registry.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { readActivity } from './companionView.js';
 
@@ -11,6 +12,16 @@ const QUEUE_MS = 30_000;
 /** A new item can be reported before the list it stands in: the list is asked for again, this often and this many times. */
 const LIST_AGAIN_MS = 1000;
 const LIST_TRIES = 6;
+
+/** What is on. The scores of a game are in the detailed view alone; without it the short one still says what it is. */
+async function primaryOf(snapshot, reader) {
+  const entry = snapshot.activities.find(row => row.primary);
+  if (entry?.schema !== 'game.session') return entry;
+  try {
+    const { rows, last } = await reader.rows('detail', snapshot.revision);
+    return readSnapshot({ ...last, activities: rows }).activities.find(row => row.id === entry.id) ?? entry;
+  } catch { return entry; }
+}
 
 /** Where the current item stands in the list, and what follows. The item may be missing from the list. */
 export function listAround(activity, items = []) {
@@ -45,9 +56,11 @@ export function useOtherScreen(deviceId, enabled) {
       const same = last && !restarted && snapshot.revision === last.revision;
       if (same && !listWanted()) return;
       if (!same) {
+        const primary = await primaryOf(snapshot, reader);
+        if (signal.aborted) return;
         const newer = !last || restarted || snapshot.observedAt !== last.observedAt;
         last = { revision: snapshot.revision, observedAt: snapshot.observedAt, seenAt: newer ? now : last.seenAt };
-        shown = { activity: readActivity(snapshot.activities.find(entry => entry.primary)), seenAt: last.seenAt, readAt: now };
+        shown = { activity: readActivity(primary), seenAt: last.seenAt, readAt: now };
       }
       const { activity } = shown;
       const key = activity?.item ? `${activity.id}:${activity.item.queueItemId ?? activity.item.contentId}` : null;

@@ -91,3 +91,32 @@
   &--alone .companion-next__about { flex: 0 1 auto; min-width: 0; }
   &--alone .companion-next__bar, &--alone .companion-next__times { width: 1000px; max-width: 100%; }
 }
+
+// The scores of a game for several teams, read from across the room.
+.companion-score {
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 40px;
+    min-height: 168px;
+    box-sizing: border-box;
+    padding: 20px 40px;
+    border-radius: 12px;
+    font-size: 52px;
+    line-height: 1.1;
+  }
+  li[data-turn] { background: rgba(255, 255, 255, 0.1); }
+  small { display: block; font-size: 28px; opacity: 0.72; margin-top: 8px; }
+  &__points { font-size: 96px; font-weight: 600; }
+  li[data-leads] &__points { color: var(--screen-accent-color, #4fc3f7); }
+
+  &--many li { min-height: 0; padding: 12px 40px; font-size: 38px; }
+  &--many small { font-size: 24px; margin-top: 2px; }
+  &--many .companion-score__points { font-size: 56px; }
+}

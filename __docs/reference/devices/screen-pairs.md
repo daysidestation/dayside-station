@@ -95,3 +95,9 @@ still treat the older per-page rows as the same device.
 The page of the main screen holds a permission (`POST /api/v1/device/:id/piano/grant`) for 12 seconds and renews it every 2. A renewal that is answered late still counts,
 from when it was sent, so a busy station does not take the piano away in the middle of an exercise. After a restart, or when a
 page vanishes without letting go, the next page waits those 12 seconds.
+
+## The scores of a game
+
+Beside a game that reports two or more `scores`, the monitor shows them all as Team 1, Team 2 and so on, with the leader's
+points in the accent color and the team whose `turn` it is marked. The scores are in the detailed view of the activity, so
+the monitor reads that view for a game. A game reports no names, so the board has none.
