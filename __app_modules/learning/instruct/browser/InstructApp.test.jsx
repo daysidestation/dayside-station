@@ -900,3 +900,67 @@ it('shows Stop for notified observation, announces only approved direction and r
   expect(view.getByText('Guest director disconnected')).toBeTruthy();
   expect(view.getByRole('button', { name: 'Stop access' })).toBeTruthy();
 });
+
+it('reconciles director presence after a different participant tab accepts the same grant', async () => {
+  const sockets = [];
+  let approved = true, connected = true;
+  const record = () => ({ id: 'g', personId: 't', name: 'Taylor', resourceId: 'run', title: 'Drawing',
+    condition: 'accepted-session', active: true, actions: ['activity', 'direct'], effective: approved ? ['direct'] : [],
+    sessionId: 'lesson', state: 'ready', directionApproved: approved, directorPresent: connected,
+    canStop: true, canAccept: true, startsAt: 1, expiresAt: 2100000000000 });
+  const api = {
+    today: async () => ({ studyDay: '2026-12-29', roster: [{ id: 'a', name: 'Alex' }] }),
+    person: async () => ({ participantId: 'a', studyDay: '2026-12-29', week: [{ day: '2026-12-29' }] }),
+    relationships: vi.fn(async () => ({ relationships: [record()] })),
+    lessonSocket() {
+      const socket = { send: vi.fn(), close: vi.fn() };
+      sockets.push(socket);
+      return socket;
+    },
+    consent: vi.fn(async ({ grantId, decision }) => {
+      approved = decision === 'accept';
+      connected = false;
+      return { grantId, decision };
+    }),
+  };
+  const tab = () => within(render(<MemoryRouter initialEntries={['/instruct?view=people']}>
+    <InstructApp api={api} />
+  </MemoryRouter>).container);
+  const receive = (index, frame) => act(() => sockets[index].onmessage({ data: JSON.stringify({ sessionId: 'lesson', ...frame }) }));
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    const first = tab();
+    await first.findByText('Guest director connected');
+    const second = tab();
+    await second.findByText('Guest director connected');
+    fireEvent.click(first.getByRole('button', { name: 'Stop access' }));
+    await first.findByText('Access stopped.');
+    receive(0, { type: 'withdrawn' });
+    await tick();
+    receive(1, { type: 'attending', token: 'other-tab', state: 'ready' });
+    fireEvent.click(second.getByRole('button', { name: 'Allow direction' }));
+    await second.findByText('Guest director disconnected');
+    connected = true;
+    receive(1, { type: 'presence', directorPresent: true });
+    expect(second.getByText('Guest director connected')).toBeTruthy();
+    await tick();
+    expect(first.getByText('Guest director connected')).toBeTruthy();
+    expect(sockets).toHaveLength(2);
+    // The second tab's live update arrives before its older overview.
+    let finish;
+    const stale = record();
+    api.relationships.mockImplementationOnce(async () => ({ relationships: [stale] }))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await tick();
+    connected = false;
+    receive(1, { type: 'presence', directorPresent: false });
+    await act(async () => finish({ relationships: [stale] }));
+    expect(second.getByText('Guest director disconnected')).toBeTruthy();
+    await tick();
+    expect(first.getByText('Guest director disconnected')).toBeTruthy();
+    expect(second.getByText('Guest director disconnected')).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});

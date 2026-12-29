@@ -28,7 +28,7 @@ export function Relationships({ api, participantId, instructors = [] }) {
       try {
         const result = await api.relationships(participantId, controller.signal);
         if (pending !== generation.current) return;
-        setView(result === null ? { denied: true } : result);
+        setView(result === null ? { denied: true } : { ...result, snapshot: pending });
       } catch {
         if (pending === generation.current) setView({ failed: true });
       }
@@ -45,12 +45,12 @@ export function Relationships({ api, participantId, instructors = [] }) {
     try {
       const result = decision === 'revoke' ? await api.revoke({ grantId })
         : await api.consent({ grantId, sessionId: row.sessionId, decision, token });
-      generation.current++;
+      const pending = ++generation.current;
       if (!result) return setView({ denied: true });
       if (result.error) return setMessage(result.error);
       setMessage(decision === 'revoke' ? 'Access revoked.' : decision === 'stop' ? 'Access stopped.' : 'Permission granted for this lesson.');
       const updated = await api.relationships(participantId);
-      setView(updated || { denied: true });
+      if (pending === generation.current) setView(updated ? { ...updated, snapshot: pending } : { denied: true });
     } catch {
       setView({ failed: true });
     } finally {
@@ -64,13 +64,14 @@ export function Relationships({ api, participantId, instructors = [] }) {
     {view.failed ? <p role="alert">Access details are unavailable. Retrying…</p>
       : !view.relationships ? <p role="status">Checking access…</p>
         : !view.relationships.length ? <p>No instructional relationships.</p>
-          : <ul>{view.relationships.map(row => <Relationship key={row.id + ':' + row.sessionId} {...{ api, row, busy, change, instructors }} />)}</ul>}
+          : <ul>{view.relationships.map(row => <Relationship key={row.id + ':' + row.sessionId}
+            snapshot={view.snapshot} {...{ api, row, busy, change, instructors, generation }} />)}</ul>}
     <p role="status">{message}</p>
     <Link to="/admin/access">Manage policies in Admin Access</Link>
   </section>;
 }
 
-function Relationship({ api, row, busy, change, instructors }) {
+function Relationship({ api, row, busy, change, instructors, generation, snapshot }) {
   const location = useLocation();
   const [confirm, setConfirm] = useState(false);
   const [connection, setConnection] = useState({});
@@ -80,7 +81,9 @@ function Relationship({ api, row, busy, change, instructors }) {
   const notified = connection.notices?.includes(personId);
   const approved = notified || row.observationApproved || row.directionApproved;
   const needsApproval = direction ? !row.directionApproved : !row.observationApproved;
-  const directorPresent = presence ?? row.directorPresent;
+  // A socket update supersedes reads already in flight. The next fresh
+  // overview can also see an approval given on another participant endpoint.
+  const directorPresent = presence && presence.after >= snapshot ? presence.connected : row.directorPresent;
   const instructor = instructors?.find(person => person.id === personId);
   const name = row.name || instructor?.name || (personId.length < 24
     ? personId.replace(/[-_.]/g, ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase()) : 'Designated instructor');
@@ -92,6 +95,7 @@ function Relationship({ api, row, busy, change, instructors }) {
   useEffect(() => {
     if (!canAccept || row.unsupportedObservation) return;
     setPresence(undefined);
+    const update = connected => setPresence({ connected, after: generation.current });
     const socket = api.lessonSocket();
     let mounted = true;
     const attend = () => socket.send(JSON.stringify({ type: 'attend', sessionId, grantId: row.id }));
@@ -100,15 +104,15 @@ function Relationship({ api, row, busy, change, instructors }) {
       const value = JSON.parse(event.data);
       if (!mounted || value.sessionId !== sessionId) return;
       if (value.type === 'attending') setConnection(value);
-      if (value.type === 'presence') setPresence(value.directorPresent);
-      if (value.type === 'withdrawn') { setConnection({}); setPresence(false); }
+      if (value.type === 'presence') update(value.directorPresent);
+      if (value.type === 'withdrawn') { setConnection({}); update(false); }
     };
     socket.onclose = () => {
-      if (mounted) { setPresence(false); setConnection({ lost: true }); }
+      if (mounted) { update(false); setConnection({ lost: true }); }
     };
     const timer = setInterval(() => { if (socket.readyState === 1) attend(); }, 5000);
     return () => { mounted = false; clearInterval(timer); socket.close(); };
-  }, [api, canAccept, sessionId, row.id, row.unsupportedObservation]);
+  }, [api, canAccept, sessionId, row.id, row.unsupportedObservation, generation]);
 
   return <li>
     <div className="instruct-line">
