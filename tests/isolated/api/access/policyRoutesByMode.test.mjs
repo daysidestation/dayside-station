@@ -368,21 +368,39 @@ describe('the policy routes in warn', () => {
 
   it('a personal allow and deny go through the same preview and publish, and reach the judge', async () => {
     const { administrator, saved, judge, state } = fixture(on);
-    const decide = async () => (await judge.accessService.authorize({ ...judge.identityFor({ user: { sub: 'adult-b' } }), surface: 'browser' },
-      'finance.enter', { type: 'app', id: 'finance', householdId: 'home' })).effect;
+    // What the judge decided, and the revision it decided by.
+    const decide = async () => {
+      const { effect, policyRevision } = await judge.accessService.authorize({ ...judge.identityFor({ user: { sub: 'adult-b' } }), surface: 'browser' },
+        'finance.enter', { type: 'app', id: 'finance', householdId: 'home' });
+      return { effect, policyRevision };
+    };
+    // What the editor shows for the same person, and the one receipt that revision was published with.
+    const shown = async revision => {
+      const { body } = await administrator.get('');
+      const published = saved().changes.filter(change => change.newRevision === revision);
+      expect(published).toEqual([expect.objectContaining({ oldRevision: revision - 1, receipt: expect.stringMatching(/./) })]);
+      expect(new Set(saved().changes.map(change => change.receipt)).size).toBe(saved().changes.length);
+      const { effect, access } = body.permissions.find(entry => entry.personId === 'adult-b' && entry.action === 'finance.enter');
+      return { revision: body.revision, effect, access };
+    };
     const row = (await administrator.get('')).body.permissions.find(entry => entry.personId === 'adult-b' && entry.action === 'finance.enter');
     expect(row).toMatchObject({ access: 'denied', editable: true, exceptions: [] });
-    expect(await decide()).toBe('deny');
+    expect(await decide()).toEqual({ effect: 'deny', policyRevision: 1 });
     const preview = await publish(administrator, { householdId: 'home', personId: 'adult-b', action: 'finance.enter', effect: 'allow' }, 1);
     expect(preview.diff).toMatchObject({ personId: 'adult-b', action: 'finance.enter', effect: 'allow',
       before: { effect: 'deny' }, after: { effect: 'allow' } });
     expect(saved().grants.filter(grant => grant.grantee.kind === 'person')).toEqual([
       expect.objectContaining({ action: 'finance.enter', effect: 'allow', grantee: { kind: 'person', id: 'adult-b' } })]);
+    // Allowed, on the condition that the person is signed in, as the judge's caller below is.
+    expect(await shown(2)).toEqual({ revision: 2, effect: 'allow', access: 'conditional' });
     state.now += 6000;
-    expect(await decide()).toBe('allow');
+    expect(await decide()).toEqual({ effect: 'allow', policyRevision: 2 });
     await publish(administrator, { householdId: 'home', personId: 'adult-b', action: 'finance.enter', effect: 'deny' }, 2);
+    expect(await shown(3)).toEqual({ revision: 3, effect: 'deny', access: 'denied' });
     state.now += 6000;
-    expect(await decide()).toBe('deny');
+    expect(await decide()).toEqual({ effect: 'deny', policyRevision: 3 });
+    // A warning is stamped with the revision the judge reads.
+    expect(judge.policies.read('home').revision).toBe(3);
     await publish(administrator, { householdId: 'home', personId: 'adult-b', action: 'finance.enter', effect: 'inherit' }, 3);
     expect(saved().grants.filter(grant => grant.grantee.kind === 'person')).toEqual([]);
     // A permission with no personal exception of its own is refused, not saved.
