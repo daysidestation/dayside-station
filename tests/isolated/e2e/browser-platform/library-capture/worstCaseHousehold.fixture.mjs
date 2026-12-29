@@ -9,7 +9,7 @@
 // - a section with one item (Favourites) and one with none (today's picks).
 import { shellAnswer } from '../appShell.fixture.mjs';
 
-export const LONG_TITLE = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shore';
+export const LONG_TITLE = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shores';
 
 const SHAPES = { poster: [400, 600], wide: [640, 360], square: [500, 500] };
 const TINTS = ['#3b5b7a', '#7a4b3b', '#4b7a55', '#6a4b7a', '#7a6f3b', '#3b6f7a'];
@@ -185,11 +185,14 @@ function answerFor(pathname, search, { signedIn, playing }) {
 /**
  * Answer every request the Library makes from this household, and nothing
  * from anywhere else. `unanswered` collects the reads it had no case for.
+ * The socket it opens is never closed: this household never loses touch.
  * @param {import('@playwright/test').Page} page
  * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
+  // What the page was actually given, for the row to record beside what was planned.
+  const delivered = { signedIn: null, playingFrame: false, socketClosed: false };
   await page.context().route('**/*', (route) => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
@@ -199,7 +202,11 @@ export async function serveHousehold(page, origin, conditions) {
   await page.routeWebSocket('**/*', async (socket) => {
     await page.waitForSelector('[data-testid$="-view"]', { state: 'attached', timeout: 30_000 }).catch(() => {});
     await new Promise((resolve) => setTimeout(resolve, LATENCY_MS.socket));
-    if (conditions.playing) setTimeout(() => { try { socket.send(JSON.stringify(playingFrame())); } catch { /* the page has gone */ } }, LATENCY_MS.screenReport);
+    if (conditions.playing) {
+      setTimeout(() => {
+        try { socket.send(JSON.stringify(playingFrame())); delivered.playingFrame = true; } catch { /* the page has gone */ }
+      }, LATENCY_MS.screenReport);
+    }
   });
   await page.route('**/fixture-art/*.svg', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, LATENCY_MS.art));
@@ -212,9 +219,10 @@ export async function serveHousehold(page, origin, conditions) {
     const [pace, json] = answerFor(pathname, search, conditions);
     if (pace === 'other' && Object.keys(json).length === 0) unanswered.add(decodeURIComponent(pathname));
     await new Promise((resolve) => setTimeout(resolve, LATENCY_MS[pace]));
-    return route.fulfill({ json }).catch(() => { /* the page moved on before the answer */ });
+    const sent = await route.fulfill({ json }).then(() => true, () => false /* the page moved on before the answer */);
+    if (sent && pathname.endsWith('/auth/context')) delivered.signedIn = json.browserAccess?.signedIn === true;
   });
-  return { unanswered };
+  return { unanswered, delivered };
 }
 
 export const PAGES = Object.freeze([

@@ -11,6 +11,8 @@ export const EXIT = Object.freeze({ pass: 0, overLimit: 1, harnessBroke: 2 });
 /** The pages and condition sets the epic's done rule names. */
 const DONE_RULE_PAGES = new Set(['devices', 'home', 'browse-root', 'browse-library']);
 const DONE_RULE_SETS = new Set(['signed-out', 'signed-in']);
+/** The "lost touch with the house" warning drawn on a load whose connection was never lost. */
+export const falseLostTouch = (row) => row.lostTouch?.seen === true && row.connectionLost !== true;
 const inDoneRule = (row) => DONE_RULE_PAGES.has(row.page) && DONE_RULE_SETS.has(row.set);
 
 /**
@@ -21,14 +23,23 @@ export function summarise({ rows, sweeps, expected, runnerFailed }) {
   if (runnerFailed) problems.push('The browser run ended with an error: see the output above the summary.');
   if (rows.length !== expected.rows) problems.push(`Measured ${rows.length} of ${expected.rows} page loads.`);
   if (sweeps.length !== expected.sweeps) problems.push(`Measured ${sweeps.length} of ${expected.sweeps} width sweeps.`);
+  // A row measured under other conditions than it names is not a measurement of anything.
+  for (const row of rows) {
+    const off = ['signedIn', 'firstUseCard', 'playing'].filter((name) => row[name] !== row.planned[name]);
+    if (off.length) problems.push(`${row.pageName} at ${row.width} px, ${row.set}: planned ${off.map((name) => `${name}=${row.planned[name]}`).join(', ')} but the page had ${off.map((name) => `${name}=${row[name]}`).join(', ')}.`);
+  }
+  for (const sweep of sweeps) {
+    if (sweep.signedIn !== sweep.planned.signedIn) problems.push(`Top bar sweep, ${sweep.set}: planned signedIn=${sweep.planned.signedIn} but the page had signedIn=${sweep.signedIn}.`);
+  }
   const harness = problems.length ? 'broke' : 'ok';
 
   const over = rows.filter((row) => !(row.layoutShift.score < LAYOUT_SHIFT_LIMIT))
     .map((row) => ({ set: row.set, page: row.page, width: row.width, score: Math.round(row.layoutShift.score * 1000) / 1000 }));
   const ragged = rows.filter((row) => row.art.failures.length > 0);
   const artFailures = ragged.reduce((count, row) => count + row.art.failures.length, 0);
+  const falseAlarms = rows.filter(falseLostTouch);
   const widths = [...new Set(sweeps.flatMap((sweep) => sweep.failures.map((failure) => failure.width)))].sort((a, b) => b - a);
-  const measuredOk = over.length === 0 && artFailures === 0 && widths.length === 0;
+  const measuredOk = over.length === 0 && artFailures === 0 && widths.length === 0 && falseAlarms.length === 0;
   const ruled = rows.filter(inDoneRule);
 
   return {
@@ -36,10 +47,12 @@ export function summarise({ rows, sweeps, expected, runnerFailed }) {
     problems,
     layoutShift: { ok: over.length === 0, limit: LAYOUT_SHIFT_LIMIT, over },
     raggedArt: { ok: artFailures === 0, failures: artFailures, rows: ragged.map((row) => ({ set: row.set, page: row.page, width: row.width, failures: row.art.failures.length })) },
+    lostTouch: { ok: falseAlarms.length === 0, rows: falseAlarms.map((row) => ({ set: row.set, page: row.page, width: row.width, shownMs: row.lostTouch.shownMs })) },
     topBar: { ok: widths.length === 0, widths },
     doneRule: {
       layoutShift: ruled.every((row) => row.layoutShift.score < LAYOUT_SHIFT_LIMIT),
       raggedArt: artFailures === 0,
+      lostTouch: !ruled.some(falseLostTouch),
     },
     exitCode: harness === 'broke' ? EXIT.harnessBroke : measuredOk ? EXIT.pass : EXIT.overLimit,
   };
@@ -61,11 +74,15 @@ function ranges(widths) {
 }
 
 /** The results as a table a person can read, conditions beside every number. */
-export function renderMarkdown({ commit, dirty, takenAt, rows, sweeps, summary }) {
+export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, summary }) {
   const out = [];
   out.push('# Library capture');
   out.push('');
   out.push(`Commit ${commit}${dirty ? ' (with uncommitted changes)' : ''}, taken ${takenAt}, against the sample household (no station, no real data).`);
+  if (build !== 'fresh') {
+    out.push('');
+    out.push('**The frontend build was not made by this run and may not match the commit.** These numbers are for whatever was in `frontend/dist`.');
+  }
   out.push('');
   out.push(`- Harness: ${summary.harness}${summary.problems.length ? `. ${summary.problems.join(' ')}` : ''}`);
   if (summary.harness === 'broke') {
@@ -73,6 +90,7 @@ export function renderMarkdown({ commit, dirty, takenAt, rows, sweeps, summary }
     out.push('- Layout shift: not judged');
     out.push('- Layout shift, done rule: not judged');
     out.push('- Ragged art: not judged');
+    out.push('- False "lost touch" warning: not judged');
     out.push('- Top bar: not judged');
     out.push('');
     return out.join('\n');
@@ -80,6 +98,7 @@ export function renderMarkdown({ commit, dirty, takenAt, rows, sweeps, summary }
   out.push(`- Layout shift under ${summary.layoutShift.limit} on every page measured: ${passFail(summary.layoutShift.ok)} (${summary.layoutShift.over.length} of ${rows.length} loads over)`);
   out.push(`- Layout shift, done rule (Devices, Home and Browse; signed in and signed out): ${passFail(summary.doneRule.layoutShift)}`);
   out.push(`- Ragged art: ${passFail(summary.raggedArt.ok)} (${summary.raggedArt.failures} failures)`);
+  out.push(`- False "lost touch" warning: ${passFail(summary.lostTouch.ok)} (${summary.lostTouch.rows.length} of ${rows.length} loads)`);
   out.push(`- Top bar, 1500 down to 340 px: ${passFail(summary.topBar.ok)}${summary.topBar.widths.length ? ` (past its edge at ${ranges(summary.topBar.widths)} px)` : ''}`);
   out.push('');
   out.push('## Layout shift and art, by page');
@@ -87,14 +106,18 @@ export function renderMarkdown({ commit, dirty, takenAt, rows, sweeps, summary }
   out.push(line(['Commit', 'Page', 'Width', 'Signed in', 'First-use card', 'Something playing', 'Lost-touch warning', 'Layout shift', 'Shifts', 'Collections', 'Art failures', 'Verdict']));
   out.push(line(Array(12).fill('---')));
   for (const row of rows) {
-    const shiftOk = row.layoutShift.score < LAYOUT_SHIFT_LIMIT;
+    const faults = [
+      row.layoutShift.score < LAYOUT_SHIFT_LIMIT ? null : 'shift',
+      row.art.failures.length ? 'art' : null,
+      falseLostTouch(row) ? 'lost touch' : null,
+    ].filter(Boolean);
     out.push(line([
       row.commit, row.pageName, row.width, yesNo(row.signedIn),
-      row.firstUseCardSeen ? 'showing' : 'not showing',
-      row.playing ? (row.playingSeen ? 'yes' : 'yes (not shown on this page)') : 'no',
-      row.lostTouch?.seen ? `shown ${row.lostTouch.shownMs} ms${row.lostTouch.showing ? ' (still showing)' : ''}` : 'no',
+      row.firstUseCard ? 'showing' : 'not showing',
+      row.playing ? (row.playingShown ? 'yes' : 'yes (no place for it on this page)') : 'no',
+      row.lostTouch?.seen ? `shown ${row.lostTouch.shownMs} ms${row.lostTouch.showing ? ' (still showing)' : ''}${row.connectionLost ? '' : ', connection never lost'}` : 'no',
       row.layoutShift.score.toFixed(3), row.layoutShift.shifts, row.art.collections.length, row.art.failures.length,
-      shiftOk && row.art.failures.length === 0 ? 'pass' : `FAIL (${[shiftOk ? null : 'shift', row.art.failures.length ? 'art' : null].filter(Boolean).join(', ')})`,
+      faults.length ? `FAIL (${faults.join(', ')})` : 'pass',
     ]));
   }
   const moved = rows.filter((row) => !(row.layoutShift.score < LAYOUT_SHIFT_LIMIT) && row.layoutShift.worst.length);

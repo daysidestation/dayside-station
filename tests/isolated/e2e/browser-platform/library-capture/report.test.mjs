@@ -3,12 +3,15 @@ import { EXIT, renderMarkdown, summarise } from './report.mjs';
 
 const row = (overrides = {}) => ({
   commit: 'abc1234', dirty: false, set: 'signed-out', page: 'devices', pageName: 'Devices', width: 1440, height: 900,
-  signedIn: false, firstUseCard: false, firstUseCardSeen: false, playing: false, playingSeen: false, lostTouch: { seen: false, firstAt: null, shownMs: 0, showing: false },
+  planned: { signedIn: false, firstUseCard: false, playing: false },
+  signedIn: false, firstUseCard: false, playing: false, connectionLost: false,
+  lostTouch: { seen: false, firstAt: null, shownMs: 0, showing: false },
   layoutShift: { score: 0.02, total: 0.02, shifts: 1, worst: [] },
   art: { collections: [], failures: [] }, shots: [], unanswered: [],
   ...overrides,
 });
-const sweep = (overrides = {}) => ({ commit: 'abc1234', set: 'signed-out', signedIn: false, from: 1500, to: 340, step: 10, widths: 117, failures: [], ...overrides });
+const sweep = (overrides = {}) => ({ commit: 'abc1234', set: 'signed-out', planned: { signedIn: false }, signedIn: false, from: 1500, to: 340, step: 10, widths: 117, failures: [], ...overrides });
+const one = (overrides) => summarise({ rows: [row(overrides)], sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
 
 describe('summarise', () => {
   it('passes a run whose every measurement is inside its limit', () => {
@@ -59,21 +62,65 @@ describe('summarise', () => {
   });
 });
 
+describe('conditions and the lost-touch warning', () => {
+  it('says the harness broke when a page did not meet the conditions the row was planned under', () => {
+    for (const observed of [{ signedIn: true }, { firstUseCard: true }, { playing: true }]) {
+      const result = one(observed);
+      expect(result.harness).toBe('broke');
+      expect(result.exitCode).toBe(EXIT.harnessBroke);
+      expect(result.problems.join(' ')).toMatch(/Devices at 1440 px, signed-out/);
+    }
+    const sweepOff = summarise({ rows: [row()], sweeps: [sweep({ signedIn: true })], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
+    expect(sweepOff.exitCode).toBe(EXIT.harnessBroke);
+  });
+
+  it('fails a lost-touch warning drawn while the connection was never lost, whatever the score', () => {
+    const result = one({ lostTouch: { seen: true, firstAt: 400, shownMs: 310, showing: false } });
+    expect(result.harness).toBe('ok');
+    expect(result.layoutShift.ok).toBe(true);
+    expect(result.lostTouch).toEqual({ ok: false, rows: [{ set: 'signed-out', page: 'devices', width: 1440, shownMs: 310 }] });
+    expect(result.doneRule.lostTouch).toBe(false);
+    expect(result.exitCode).toBe(EXIT.overLimit);
+  });
+
+  it('accepts the warning when the connection really was lost', () => {
+    const result = one({ connectionLost: true, lostTouch: { seen: true, firstAt: 400, shownMs: 310, showing: true } });
+    expect(result.lostTouch.ok).toBe(true);
+    expect(result.exitCode).toBe(EXIT.pass);
+  });
+});
+
 describe('renderMarkdown', () => {
+  it('names the false lost-touch warning in the row verdict and the summary', () => {
+    const rows = [row({ lostTouch: { seen: true, firstAt: 400, shownMs: 310, showing: false } })];
+    const summary = summarise({ rows, sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
+    const text = renderMarkdown({ commit: 'abc1234', dirty: false, build: 'fresh', takenAt: '2026-01-01T00:00:00.000Z', rows, sweeps: [sweep()], summary });
+    expect(text).toMatch(/False "lost touch" warning: FAIL \(1 of 1 loads\)/);
+    expect(text).toMatch(/FAIL \(lost touch\) \|/);
+  });
+
+  it('says in the results when the build was not made for this commit', () => {
+    const summary = one();
+    const reused = renderMarkdown({ commit: 'abc1234', dirty: false, build: 'reused', takenAt: '2026-01-01T00:00:00.000Z', rows: [row()], sweeps: [sweep()], summary });
+    expect(reused).toMatch(/frontend build was not made by this run and may not match the commit/);
+    const fresh = renderMarkdown({ commit: 'abc1234', dirty: false, build: 'fresh', takenAt: '2026-01-01T00:00:00.000Z', rows: [row()], sweeps: [sweep()], summary });
+    expect(fresh).not.toMatch(/may not match/);
+  });
+
   it('carries the conditions with every measurement', () => {
-    const results = { commit: 'abc1234', dirty: false, takenAt: '2026-01-01T00:00:00.000Z', rows: [row({ firstUseCard: true, firstUseCardSeen: true, lostTouch: { seen: true, firstAt: 400, shownMs: 310, showing: false } })], sweeps: [sweep()], summary: summarise({ rows: [row()], sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false }) };
+    const results = { commit: 'abc1234', dirty: false, build: 'fresh', takenAt: '2026-01-01T00:00:00.000Z', rows: [row({ planned: { signedIn: false, firstUseCard: true, playing: false }, firstUseCard: true, lostTouch: { seen: true, firstAt: 400, shownMs: 310, showing: false } })], sweeps: [sweep()], summary: summarise({ rows: [row()], sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false }) };
     const text = renderMarkdown(results);
     expect(text).toMatch(/\| Commit \| Page \| Width \| Signed in \| First-use card \| Something playing \| Lost-touch warning \| Layout shift \|/);
-    expect(text).toMatch(/\| abc1234 \| Devices \| 1440 \| no \| showing \| no \| shown 310 ms \| 0\.020 \|/);
+    expect(text).toMatch(/\| abc1234 \| Devices \| 1440 \| no \| showing \| no \| shown 310 ms, connection never lost \| 0\.020 \|/);
   });
 
   it('leads with whether the harness ran, apart from what it measured', () => {
     const summary = summarise({ rows: [], sweeps: [], expected: { rows: 1, sweeps: 1 }, runnerFailed: true });
-    const text = renderMarkdown({ commit: 'abc1234', dirty: true, takenAt: '2026-01-01T00:00:00.000Z', rows: [], sweeps: [], summary });
+    const text = renderMarkdown({ commit: 'abc1234', dirty: true, build: 'fresh', takenAt: '2026-01-01T00:00:00.000Z', rows: [], sweeps: [], summary });
     expect(text).toMatch(/Harness: broke/);
     // Nothing was measured, so nothing may read as a pass.
     expect(text).not.toMatch(/: pass/);
-    expect(text.match(/not judged/g)).toHaveLength(4);
+    expect(text.match(/not judged/g)).toHaveLength(5);
     expect(text).toMatch(/abc1234 \(with uncommitted changes\)/);
   });
 });

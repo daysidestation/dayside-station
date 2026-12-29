@@ -4654,6 +4654,15 @@ backend and never reads a real household's data. About five minutes.
 Every result row carries its conditions: commit, width, signed in or out,
 whether the first-use card was showing, whether something was playing, and
 whether the "lost touch with the house" warning was drawn and for how long.
+The conditions in a row are observed, not copied from the plan: signed in is
+the auth answer the page received, the card is read from the page, and playing
+is read from the page or, where a page has no place for it, from the screen's
+report having been delivered. A row whose observed conditions differ from its
+planned ones breaks the run (exit 2).
+
+The sample household's socket never closes, so a "lost touch" warning drawn on
+any load is false. It is its own failure, beside the layout-shift score: the
+row's verdict says `lost touch`, and the summary and the done rule count it.
 
 | Condition set | Signed in | First-use card | Something playing |
 |---|---|---|---|
@@ -4669,10 +4678,15 @@ A collection declares its art with `data-art-mix="uniform"` or
 "not declared". A collection fails when:
 
 - its boxes differ in shape and it does not declare `mixed`;
-- a picture is cropped or stretched by more than 8% of either dimension and
-  the collection does not declare `mixed` (declaring `mixed` is the declared
-  treatment: the common frame over a filled backdrop);
+- a picture is cropped or stretched by more than 8% of either dimension,
+  whatever the collection declares;
 - it declares `uniform` and holds more than one natural shape.
+
+`mixed` excuses differing natural shapes and differing boxes, nothing else:
+every picture in front is still judged for crop and stretch. The one exemption
+is a picture marked `data-art-backdrop` on its `img`: the filled copy drawn
+behind a framed picture. A backdrop is counted and otherwise left out of every
+rule, so the picture in front of it must still be whole.
 
 Two shapes are the same when their width-to-height ratios are within 8%.
 Pictures under 32 px, and pictures inside a `header`, a `nav` or
@@ -4694,14 +4708,15 @@ fixture has no case for gets an empty answer and is listed in the results.
 Results go to `test-results/library-capture/<commit>/` (not in git;
 `<commit>-uncommitted` when tracked files have changes): `results.md` (the
 table), `results.json` (every row, with each picture and each shift) and
-`screenshots/<condition set>/`. A run that breaks leaves what it has in
+`screenshots/<condition set>/`. With `--no-build` both result files say that the
+build was not made by the run and may not match the commit. A run that breaks leaves what it has in
 `<commit>.broken/` and keeps the last good results for that commit.
 
 | Exit | Meaning |
 |---|---|
 | 0 | Measured. Everything inside its limit. |
 | 1 | Measured. Something is over a limit; the table says what. |
-| 2 | The harness could not measure (build failed, a page never appeared, rows missing). Trust nothing in the table. |
+| 2 | The harness could not measure (build failed, a page never appeared, rows missing, a page did not meet its planned conditions). Trust nothing in the table. |
 
 The summary also gives the done rule apart from the rest: layout shift on
 Devices, Home and Browse, signed in and signed out.
@@ -4709,3 +4724,4 @@ Devices, Home and Browse, signed in and signed out.
 **Verified by:**
 - `tests/isolated/e2e/browser-platform/library-capture/judgements.test.mjs` — the art, top-bar and layout-shift rules
 - `tests/isolated/e2e/browser-platform/library-capture/report.test.mjs` — the verdict, the exit codes and the table
+- `tests/isolated/e2e/browser-platform/library-capture/worstCaseHousehold.fixture.test.mjs` — the 90-character title and the cover shapes

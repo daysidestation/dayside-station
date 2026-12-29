@@ -36,7 +36,7 @@ for (const conditions of CONDITION_SETS) {
       test(`${conditions.id} · ${target.name} · ${viewport.width}`, async ({ page, baseURL }) => {
         test.setTimeout(60_000);
         await page.setViewportSize(viewport);
-        const { unanswered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
+        const { unanswered, delivered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
         await page.addInitScript(recordLayoutShifts);
         await page.addInitScript(watchConditions);
 
@@ -70,7 +70,12 @@ for (const conditions of CONDITION_SETS) {
         write('rows', `${conditions.id}--${target.id}--${viewport.width}.json`, {
           commit: COMMIT, dirty: DIRTY, set: conditions.id, page: target.id, pageName: target.name, url: target.url,
           width: viewport.width, height: viewport.height,
-          signedIn: conditions.signedIn, firstUseCard: conditions.firstUseCard, playing: conditions.playing, ...seen,
+          // What the run asked for, then what the page was given and drew. They must agree.
+          planned: { signedIn: conditions.signedIn, firstUseCard: conditions.firstUseCard, playing: conditions.playing },
+          signedIn: delivered.signedIn, firstUseCard: seen.firstUseCard,
+          // A page with no place for it (History on a phone) still received the screen's report.
+          playing: seen.playingShown || delivered.playingFrame, playingShown: seen.playingShown,
+          connectionLost: delivered.socketClosed, lostTouch: seen.lostTouch,
           layoutShift, art: { collections, failures }, shots, unanswered: [...unanswered].sort(),
         });
       });
@@ -82,7 +87,7 @@ for (const conditions of CONDITION_SETS.filter((set) => set.sweep)) {
   test(`${conditions.id} · top bar · ${SWEEP.from} to ${SWEEP.to}`, async ({ page, baseURL }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: SWEEP.from, height: 900 });
-    await serveHousehold(page, new URL(baseURL).origin, conditions);
+    const { delivered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
     await page.goto('/media');
     await expect(page.getByTestId('home-view')).toBeVisible();
     await expect(page.getByTestId('media-dock')).toBeVisible();
@@ -103,6 +108,6 @@ for (const conditions of CONDITION_SETS.filter((set) => set.sweep)) {
         await page.screenshot({ path: path.join(OUT, 'screenshots', conditions.id, `top-bar-${width}.png`), clip: { x: 0, y: 0, width, height: 120 } });
       }
     }
-    write('sweeps', `${conditions.id}.json`, { commit: COMMIT, dirty: DIRTY, set: conditions.id, signedIn: conditions.signedIn, ...SWEEP, widths, failures });
+    write('sweeps', `${conditions.id}.json`, { commit: COMMIT, dirty: DIRTY, set: conditions.id, planned: { signedIn: conditions.signedIn }, signedIn: delivered.signedIn, ...SWEEP, widths, failures });
   });
 }

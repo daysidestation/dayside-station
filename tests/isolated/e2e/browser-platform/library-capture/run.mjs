@@ -24,7 +24,8 @@ if (!commit) broke('This is not a git checkout, so the results cannot name their
 const dirty = git('status', '--porcelain', '--untracked-files=no') !== '';
 const out = path.join(root, 'test-results', 'library-capture', `${commit}${dirty ? '-uncommitted' : ''}`);
 
-if (!process.argv.includes('--no-build')) {
+const build = process.argv.includes('--no-build') ? 'reused' : 'fresh';
+if (build === 'fresh') {
   console.log(`Library capture: building the frontend at ${commit}…`);
   const build = spawnSync('npm', ['run', 'build', '--prefix', 'frontend'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
   if (build.status !== 0) broke('The frontend build failed.');
@@ -55,7 +56,7 @@ const pages = ['devices', 'home', 'browse-root', 'browse-library', 'item', 'hist
 const rows = read('rows').sort((a, b) => order.indexOf(a.set) - order.indexOf(b.set) || pages.indexOf(a.page) - pages.indexOf(b.page) || b.width - a.width);
 const sweeps = read('sweeps').sort((a, b) => order.indexOf(a.set) - order.indexOf(b.set));
 const summary = summarise({ rows, sweeps, expected: EXPECTED, runnerFailed: run.status !== 0 });
-const results = { commit, dirty, takenAt: new Date().toISOString(), summary, rows, sweeps };
+const results = { commit, dirty, build, takenAt: new Date().toISOString(), summary, rows, sweeps };
 
 writeFileSync(path.join(work, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
 writeFileSync(path.join(work, 'results.md'), renderMarkdown(results));
@@ -65,7 +66,7 @@ renameSync(work, kept);
 if (summary.harness === 'ok') rmSync(broken, { recursive: true, force: true });
 
 const shown = path.relative(root, kept);
-console.log(`\nLibrary capture, commit ${commit}${dirty ? ' (with uncommitted changes)' : ''}`);
+console.log(`\nLibrary capture, commit ${commit}${dirty ? ' (with uncommitted changes)' : ''}${build === 'fresh' ? '' : ' — BUILD NOT MADE BY THIS RUN, it may not match the commit'}`);
 console.log(`  Results:     ${shown}/results.md (and results.json)`);
 console.log(`  Screenshots: ${shown}/screenshots/`);
 if (summary.harness === 'broke') {
@@ -75,6 +76,7 @@ if (summary.harness === 'broke') {
   for (const over of summary.layoutShift.over) console.log(`    ${over.score.toFixed(3)}  ${over.page} at ${over.width} px, ${over.set}`);
   console.log(`  Done rule (Devices, Home, Browse; signed in and out): ${summary.doneRule.layoutShift ? 'pass' : 'FAIL'}`);
   console.log(`  Ragged art: ${summary.raggedArt.ok ? 'pass' : `FAIL, ${summary.raggedArt.failures} failures on ${summary.raggedArt.rows.length} loads`}`);
+  console.log(`  False "lost touch" warning: ${summary.lostTouch.ok ? 'pass' : `FAIL, drawn on ${summary.lostTouch.rows.length} loads whose connection was never lost`}`);
   console.log(`  Top bar ${EXPECTED.sweeps} sweeps: ${summary.topBar.ok ? 'pass' : `FAIL at ${summary.topBar.widths.length} widths`}`);
   console.log(summary.exitCode === EXIT.pass ? '  MEASURED: everything inside its limit.' : '  MEASURED: over a limit (exit 1). The harness itself ran.');
 }

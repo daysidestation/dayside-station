@@ -74,6 +74,7 @@ export function collectArt() {
           naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
           boxWidth: Math.round(box.width * 10) / 10, boxHeight: Math.round(box.height * 10) / 10,
           fit: getComputedStyle(image).objectFit,
+          backdrop: image.hasAttribute('data-art-backdrop'),
         };
       }),
     }));
@@ -153,8 +154,8 @@ export function observeConditions() {
   const card = read('firstUseCard');
   const lost = read('lostTouch');
   return {
-    firstUseCardSeen: card.showing,
-    playingSeen: read('playingIndicator').showing || read('playingRow').showing,
+    firstUseCard: card.showing,
+    playingShown: read('playingIndicator').showing || read('playingRow').showing,
     // The "lost touch with the house" warning: whether it was drawn at all, when, and for how long.
     lostTouch: { seen: lost.seen, firstAt: lost.firstAt, shownMs: lost.shownMs, showing: lost.showing },
   };

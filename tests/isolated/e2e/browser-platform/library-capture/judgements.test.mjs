@@ -82,9 +82,32 @@ describe('judgeCollection', () => {
     expect(judgeCollection({ mix: null, images }).ok).toBe(true);
   });
 
-  it('accepts a crop in a container that declares mixed: the treatment is declared', () => {
+  it('still judges every foreground picture in a container that declares mixed', () => {
     const images = [drawn(square, 90, 90), drawn(wide, 90, 90)];
-    expect(judgeCollection({ mix: 'mixed', images }).ok).toBe(true);
+    const verdict = judgeCollection({ mix: 'mixed', images });
+    expect(codes(verdict)).toEqual(['distorted-undeclared']);
+    expect(verdict.failures[0]).toMatchObject({ image: 1 });
+    const stretched = judgeCollection({ mix: 'mixed', images: [drawn(square, 90, 90, 'fill'), drawn(wide, 90, 90, 'fill')] });
+    expect(codes(stretched)).toEqual(['distorted-undeclared']);
+  });
+
+  it('lets mixed excuse differing natural shapes and differing boxes, and nothing else', () => {
+    const letterboxed = [drawn(poster, 90, 90, 'contain'), drawn(wide, 90, 90, 'contain')];
+    expect(judgeCollection({ mix: 'mixed', images: letterboxed }).ok).toBe(true);
+    const ownShapes = [drawn(poster, 100, 150), drawn(wide, 160, 90)];
+    expect(judgeCollection({ mix: 'mixed', images: ownShapes }).ok).toBe(true);
+  });
+
+  it('exempts only a picture marked as a backdrop, under any declaration', () => {
+    const framed = [
+      { ...drawn(wide, 90, 90), backdrop: true }, drawn(wide, 90, 90, 'contain'),
+      { ...drawn(poster, 90, 90), backdrop: true }, drawn(poster, 90, 90, 'contain'),
+    ];
+    expect(judgeCollection({ mix: 'mixed', images: framed })).toMatchObject({ ok: true, judged: 2, backdrops: 2, naturalShapes: 2, boxShapes: 1 });
+    // The marker excuses the backdrop itself, never the picture in front of it.
+    const cropped = [{ ...drawn(wide, 90, 90), backdrop: true }, drawn(wide, 90, 90), drawn(square, 90, 90)];
+    expect(codes(judgeCollection({ mix: 'mixed', images: cropped }))).toEqual(['distorted-undeclared']);
+    expect(judgeCollection({ mix: 'mixed', images: cropped }).failures[0]).toMatchObject({ image: 1 });
   });
 
   it('fails a stretch past the tolerance', () => {

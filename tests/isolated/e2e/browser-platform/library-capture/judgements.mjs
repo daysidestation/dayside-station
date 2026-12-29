@@ -46,31 +46,33 @@ function countShapes(boxes) {
 
 /**
  * One collection of cover pictures: a container and the pictures drawn in it.
- * A picture that has not loaded has no natural shape and is left out.
+ * A picture that has not loaded has no natural shape and is left out. A
+ * picture marked as a backdrop (`data-art-backdrop`: the filled copy behind a
+ * framed picture) is counted and otherwise left out; it is the only exemption.
+ * Declaring `mixed` excuses differing natural shapes and differing boxes. It
+ * does not excuse a crop or a stretch: every picture in front is still judged.
  * @param {{mix?: string|null, images: Array<object>}} collection
  */
 export function judgeCollection({ mix: declared, images }) {
   const mix = artMix(declared);
-  const loaded = images
-    .map((image, index) => ({ ...image, index }))
-    .filter((image) => image.naturalWidth > 0 && image.naturalHeight > 0 && image.boxWidth > 0 && image.boxHeight > 0);
+  const indexed = images.map((image, index) => ({ ...image, index }));
+  const backdrops = indexed.filter((image) => image.backdrop === true).length;
+  const front = indexed.filter((image) => image.backdrop !== true);
+  const loaded = front.filter((image) => image.naturalWidth > 0 && image.naturalHeight > 0 && image.boxWidth > 0 && image.boxHeight > 0);
   const naturalShapes = countShapes(loaded.map((image) => ({ width: image.naturalWidth, height: image.naturalHeight })));
   const boxShapes = countShapes(loaded.map((image) => ({ width: image.boxWidth, height: image.boxHeight })));
   const failures = [];
   if (loaded.length >= 2) {
     if (boxShapes > 1 && mix !== 'mixed') failures.push({ code: 'boxes-differ-undeclared', boxShapes });
     if (mix === 'uniform' && naturalShapes > 1) failures.push({ code: 'uniform-holds-mixed', naturalShapes });
-    // Declaring mixed is the declared treatment: its frame letterboxes over a cropped fill on purpose.
-    if (mix !== 'mixed') {
-      for (const image of loaded) {
-        const { cropped, stretched } = distortion(image);
-        if (cropped > ART_TOLERANCE || stretched > ART_TOLERANCE) {
-          failures.push({ code: 'distorted-undeclared', image: image.index, cropped, stretched });
-        }
+    for (const image of loaded) {
+      const { cropped, stretched } = distortion(image);
+      if (cropped > ART_TOLERANCE || stretched > ART_TOLERANCE) {
+        failures.push({ code: 'distorted-undeclared', image: image.index, cropped, stretched });
       }
     }
   }
-  return { ok: failures.length === 0, mix, judged: loaded.length, unloaded: images.length - loaded.length, naturalShapes, boxShapes, failures };
+  return { ok: failures.length === 0, mix, judged: loaded.length, unloaded: front.length - loaded.length, backdrops, naturalShapes, boxShapes, failures };
 }
 
 /**
