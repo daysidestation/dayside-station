@@ -4637,21 +4637,21 @@ npm run capture:library                 # build the frontend at this commit, mea
 npm run capture:library -- --no-build   # measure the build already in frontend/dist
 ```
 
-Before it measures, the run checks its own art probe in a real page
+Before it measures, the run checks its own probes in a real page
 (`probes.capture.mjs`); a broken probe ends the run with exit 2.
 
 It serves the built frontend from the static server the browser-platform specs
 use (`tests/_infrastructure/harnesses/browser-platform-server.mjs`, on port
-4181) and answers every request from a sample household. It never starts a
-backend and never reads a real household's data. About five minutes.
+4189) and answers every request from a sample household. It never starts a
+backend and never reads a real household's data. About seven minutes.
 
 ### 13.1 What one run measures
 
 | Measurement | How |
 |---|---|
-| Layout shift | Devices, Home, Browse root, Browse > a library, the item page and History, each at 1440, 900 and 390 px, under each set of conditions. The score is the browser's cumulative layout shift (worst burst), with the elements that moved. Limit: under 0.1. |
+| Layout shift | Devices, Home, Browse root, Browse > a library, the item page and History, each at 1440, 900 and 390 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
 | Timed screenshots | The same loads at 0.15, 0.5, 1, 2, 4, 8 and 16 s after the page starts to load. |
-| Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. |
+| Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. A picture that did not load fails. |
 | Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in and signed out. Fails where a child's right edge passes its parent's, anywhere inside the bar. |
 
 Every result row carries its conditions: commit, width, signed in or out,
@@ -4662,8 +4662,8 @@ the auth answer the page received; the card and playing are read from the
 page. A row whose observed conditions differ from its
 planned ones breaks the run (exit 2).
 
-The sample household's socket never closes, so a "lost touch" warning drawn on
-any load is false. It is its own failure, beside the layout-shift score: the
+The sample household's socket never closes on a measured load, so a "lost
+touch" warning drawn on any of them is false. It is its own failure, beside the layout-shift score: the
 row's verdict says `lost touch`, and the summary and the done rule count it.
 
 | Condition set | Signed in | First-use card | Something playing |
@@ -4679,6 +4679,10 @@ A collection declares its art with `data-art-mix="uniform"` or
 `data-art-mix="mixed"` on its container. No attribute, or any other value, is
 "not declared". A collection fails when:
 
+- a picture in it did not load (`picture-not-loaded`). This holds for any
+  picture on the page, in a collection or alone, and for one the page has since
+  swapped for a placeholder. The sample item with no art has no picture at all,
+  so it does not fail this way;
 - its boxes differ in shape and it does not declare `mixed`;
 - a picture is cropped or stretched by more than 8% of either dimension,
   whatever the collection declares;
@@ -4706,12 +4710,20 @@ on of poster, wide and square art; an item with no art; an item with no title;
 a 90-character title; a screen whose name equals its room; a section with one
 item (Favourites) and one with none (today's picks); eight screens. Answers
 arrive after fixed, staggered delays, pictures after 600 ms, and the live socket
-opens 300 ms after the page first draws, as it does over a network. A read the
-fixture has no case for gets an empty answer and is listed in the results.
+opens 300 ms after the page first draws, as it does over a network. A request
+the fixture has no case for gets a 404, is listed in the results and breaks
+the run (exit 2): the fixture has to be taught the new read before anything is
+measured with it.
+
+Each page names what it must have drawn before it counts as measured (`shows`
+and `covers` in `PAGES`): the eight screens on Devices, the sample titles
+elsewhere, and a least number of loaded covers. A page still loading, or
+showing an error, breaks the run.
 
 ### 13.4 Results and exit codes
 
-Results go to `test-results/library-capture/<commit>/` (not in git;
+Results go to `tests/_artifacts/library-capture/<commit>/` (not in git, and
+apart from `test-results/`, which other browser suites clear;
 `<commit>-uncommitted` when tracked files have changes): `results.md` (the
 table), `results.json` (every row, with each picture and each shift) and
 `screenshots/<condition set>/`. With `--no-build` both result files say that the
@@ -4722,13 +4734,41 @@ build was not made by the run and may not match the commit. A run that breaks le
 |---|---|
 | 0 | Measured. Everything inside its limit. |
 | 1 | Measured. Something is over a limit; the table says what. |
-| 2 | The harness could not measure (build failed, a page never appeared, rows missing, a page did not meet its planned conditions). Trust nothing in the table. |
+| 2 | The harness could not measure (build failed, a probe is broken, a page never drew its content, rows missing, a page did not meet its planned conditions, a request had no answer, a control did not trip). Trust nothing in the table. |
 
 The summary also gives the done rule apart from the rest: layout shift on
 Devices, Home and Browse, signed in and signed out.
 
+### 13.5 Controls, and why two runs agree
+
+A check that cannot fail proves nothing when it passes, so each run ends with
+loads that must fail (`CONTROLS` in `plan.mjs`):
+
+| Control | What it breaks | What must happen |
+|---|---|---|
+| `socket-closed` | The sample household closes the live socket and refuses a new one | The "lost touch" warning is seen |
+| `bar-overflow` | The top bar's last child is pushed past the bar | The top-bar measurement names that child |
+
+A control that does not trip, or does not run, is exit 2.
+
+Two runs of one build give the same scores, on an idle machine and a busy one.
+Two things made them differ before, and both are handled in the fixture and the
+rules:
+
+- On a busy machine several answers reached the page between two paints. The
+  page then never drew the state between them (a loading skeleton, say), and
+  the shift out of that state was never recorded. The fixture now delivers one
+  answer at a time, and each only after the page has painted.
+- The browser's own figure is the worst burst of shifts; a slow machine spreads
+  the same shifts into more bursts, and the figure drops. The capture judges
+  the sum of every shift in the load, which does not depend on timing.
+
+Screenshots are asked for at fixed times and can be late on a busy machine;
+the summary prints how late the latest one was, and each shot records when it
+was taken (`takenAt`).
+
 **Verified by:**
 - `tests/isolated/e2e/browser-platform/library-capture/judgements.test.mjs` — the art, top-bar and layout-shift rules
-- `tests/isolated/e2e/browser-platform/library-capture/probes.capture.mjs` — how pictures and backdrops are grouped, in a page (runs first in `npm run capture:library`)
+- `tests/isolated/e2e/browser-platform/library-capture/probes.capture.mjs` — how pictures and backdrops are grouped, a failed picture and a pushed bar child, in a page (runs first in `npm run capture:library`)
 - `tests/isolated/e2e/browser-platform/library-capture/report.test.mjs` — the verdict, the exit codes and the table
-- `tests/isolated/e2e/browser-platform/library-capture/worstCaseHousehold.fixture.test.mjs` — the 90-character title and the cover shapes
+- `tests/isolated/e2e/browser-platform/library-capture/worstCaseHousehold.fixture.test.mjs` — the 90-character title, the cover shapes, paging, the unknown read and what each page must show

@@ -26,7 +26,17 @@ export const CONDITION_SETS = Object.freeze([
   { id: 'screen-playing', signedIn: true, firstUseCard: false, playing: true, sweep: false },
 ]);
 
+/**
+ * Loads that must fail. Each breaks one thing on purpose and checks that the
+ * capture notices: a check that cannot fail proves nothing when it passes.
+ */
+export const CONTROLS = Object.freeze([
+  { id: 'socket-closed', proves: 'the "lost touch" warning is seen when the house really goes away' },
+  { id: 'bar-overflow', proves: 'a top-bar child pushed past its parent is measured as past it' },
+]);
+
 export const EXPECTED = Object.freeze({
   rows: CONDITION_SETS.length * PAGES.length * VIEWPORTS.length,
   sweeps: CONDITION_SETS.filter((set) => set.sweep).length,
+  controls: CONTROLS.map((control) => control.id),
 });

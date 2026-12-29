@@ -131,9 +131,14 @@ describe('judgeCollection', () => {
     expect(codes(judgeCollection({ mix: 'uniform', images }))).toEqual(['uniform-holds-mixed']);
   });
 
-  it('leaves out a picture that has not loaded, and says how many', () => {
-    const images = [drawn(poster, 100, 150), drawn(poster, 100, 150), drawn({ naturalWidth: 0, naturalHeight: 0 }, 100, 150)];
-    expect(judgeCollection({ mix: null, images })).toMatchObject({ ok: true, judged: 2, unloaded: 1 });
+  it('fails a picture that did not load: a broken cover is not an absent one', () => {
+    const images = [drawn(poster, 100, 150), drawn(poster, 100, 150), { ...drawn({ naturalWidth: 0, naturalHeight: 0 }, 100, 150), src: '/broken.svg' }];
+    const verdict = judgeCollection({ mix: null, images });
+    expect(verdict).toMatchObject({ ok: false, judged: 2, unloaded: 1 });
+    expect(codes(verdict)).toEqual(['picture-not-loaded']);
+    expect(verdict.failures[0]).toMatchObject({ image: 2 });
+    // Alone in its collection as well.
+    expect(codes(judgeCollection({ mix: null, images: [images[2]] }))).toEqual(['picture-not-loaded']);
   });
 
   it('judges nothing with fewer than two loaded pictures', () => {

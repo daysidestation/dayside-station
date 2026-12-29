@@ -22,6 +22,47 @@ export function recordLayoutShifts() {
   }).observe({ type: 'layout-shift', buffered: true });
 }
 
+/**
+ * Before the page's first script: keep the address of every picture that
+ * failed to load. A page may swap a failed picture for a placeholder, and
+ * then nothing in the page shows it was ever asked for.
+ */
+export function recordBrokenPictures() {
+  window.__libraryCaptureBroken = [];
+  document.addEventListener('error', (event) => {
+    const target = event.target;
+    if (target?.tagName === 'IMG') window.__libraryCaptureBroken.push(new URL(target.currentSrc || target.src, location.href).pathname);
+  }, true);
+}
+
+/**
+ * The pictures that are broken now or failed earlier, and how many covers
+ * loaded. Run after `loadEveryPicture` has settled.
+ */
+export function countPictures() {
+  const still = [...document.querySelectorAll('img')].filter((image) => image.complete && image.naturalWidth === 0 && (image.currentSrc || image.src))
+    .map((image) => new URL(image.currentSrc || image.src, location.href).pathname);
+  const covers = [...document.querySelectorAll('img')].filter((image) => {
+    if (image.closest('header, nav, [data-art-exempt]') || image.hasAttribute('data-art-backdrop')) return false;
+    const box = image.getBoundingClientRect();
+    return box.width >= 32 && box.height >= 32 && image.naturalWidth > 0;
+  });
+  return { broken: [...new Set([...(window.__libraryCaptureBroken ?? []), ...still])], covers: covers.length };
+}
+
+/**
+ * For the control that must fail: push the bar's last drawn child past the
+ * bar's right edge. Returns the child's name, or null when there was no bar.
+ */
+export function forceTopBarOverflow() {
+  const bar = document.querySelector('[data-testid="media-dock"]');
+  const last = bar ? [...bar.children].filter((child) => child.getBoundingClientRect().width > 0).at(-1) : null;
+  if (!last) return null;
+  last.style.minWidth = `${Math.round(bar.getBoundingClientRect().width) + 400}px`;
+  last.style.flexShrink = '0';
+  return last.dataset?.testid ?? last.tagName.toLowerCase();
+}
+
 /** Ask for every picture now, so one below the fold is measured as well. */
 export function loadEveryPicture() {
   for (const image of document.querySelectorAll('img[loading="lazy"]')) image.loading = 'eager';

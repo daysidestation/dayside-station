@@ -6,7 +6,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { judgeCollection, judgeOverflow, layoutShiftScore } from './judgements.mjs';
-import { collectArt, loadEveryPicture, measureTopBar, observeConditions, picturesSettled, recordLayoutShifts, watchConditions } from './pageProbes.mjs';
+import {
+  collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, measureTopBar, observeConditions, picturesSettled,
+  recordBrokenPictures, recordLayoutShifts, watchConditions,
+} from './pageProbes.mjs';
 import { CONDITION_SETS, SCREENSHOT_MARKS_MS, SWEEP, VIEWPORTS } from './plan.mjs';
 import { PAGES, serveHousehold } from './worstCaseHousehold.fixture.mjs';
 
@@ -24,6 +27,7 @@ const write = (folder, name, value) => {
 };
 
 const detail = (failure, images) => {
+  if (failure.code === 'picture-not-loaded') return `${images[failure.image].src}: did not load`;
   if (failure.code === 'backdrop-without-picture') return `${images[failure.image].src}: marked as a backdrop with no picture in front of it`;
   if (failure.code !== 'distorted-undeclared') return failure.code === 'boxes-differ-undeclared' ? `${failure.boxShapes} box shapes` : `${failure.naturalShapes} natural shapes`;
   const image = images[failure.image];
@@ -40,6 +44,7 @@ for (const conditions of CONDITION_SETS) {
         const { unanswered, delivered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
         await page.addInitScript(recordLayoutShifts);
         await page.addInitScript(watchConditions);
+        await page.addInitScript(recordBrokenPictures);
 
         await page.goto(target.url, { waitUntil: 'commit' });
         const shots = [];
@@ -52,8 +57,11 @@ for (const conditions of CONDITION_SETS) {
           shots.push({ at: mark, takenAt, file });
         }
         const seen = await page.evaluate(observeConditions);
-        // The page must have become itself, or nothing above measured it.
-        await expect(page.getByTestId(target.ready)).toBeVisible();
+        // The page must have drawn its own content, or nothing above measured it:
+        // the view's wrapper is there for a loading state and an error as well.
+        const view = page.getByTestId(target.ready);
+        await expect(view).toBeVisible();
+        for (const text of target.shows) await expect(view, `${target.name} must show "${text}"`).toContainText(text);
 
         const shifts = await page.evaluate(() => window.__libraryCaptureShifts);
         const layoutShift = {
@@ -67,6 +75,14 @@ for (const conditions of CONDITION_SETS) {
         const failures = collections.flatMap((collection) => collection.failures.map((failure) => ({
           container: collection.container, mix: collection.mix, code: failure.code, detail: detail(failure, collection.images),
         })));
+        // A picture that failed anywhere on the page, in a collection or alone, or swapped for a placeholder since.
+        const pictures = await page.evaluate(countPictures);
+        const inCollections = new Set(collections.flatMap((collection) => collection.failures
+          .filter((failure) => failure.code === 'picture-not-loaded').map((failure) => collection.images[failure.image].src)));
+        for (const src of pictures.broken.filter((broken) => !inCollections.has(broken))) {
+          failures.push({ container: '(page)', mix: null, code: 'picture-not-loaded', detail: `${src}: did not load` });
+        }
+        expect(pictures.covers, `${target.name} must load at least ${target.covers} cover pictures`).toBeGreaterThanOrEqual(target.covers);
 
         write('rows', `${conditions.id}--${target.id}--${viewport.width}.json`, {
           commit: COMMIT, dirty: DIRTY, set: conditions.id, page: target.id, pageName: target.name, url: target.url,
@@ -76,28 +92,31 @@ for (const conditions of CONDITION_SETS) {
           signedIn: delivered.signedIn, firstUseCard: seen.firstUseCard,
           playing: seen.playing,
           connectionLost: delivered.socketClosed, lostTouch: seen.lostTouch,
-          layoutShift, art: { collections, failures }, shots, unanswered: [...unanswered].sort(),
+          layoutShift, art: { collections, failures, covers: pictures.covers }, shots, unanswered: [...unanswered].sort(),
         });
       });
     }
   }
 }
 
+const BAR_READS = ['media/config', 'media/screens', 'device/config'];
+const settled = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
 for (const conditions of CONDITION_SETS.filter((set) => set.sweep)) {
   test(`${conditions.id} · top bar · ${SWEEP.from} to ${SWEEP.to}`, async ({ page, baseURL }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: SWEEP.from, height: 900 });
-    const { delivered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
+    const { unanswered, delivered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
     await page.goto('/media');
     await expect(page.getByTestId('home-view')).toBeVisible();
-    await expect(page.getByTestId('media-dock')).toBeVisible();
-    // The bar's own reads (search scopes, the screens) have to be in before it is measured.
-    await page.waitForTimeout(1500);
+    // The bar is measured once its own reads are in and drawn: the search scopes and the screens.
+    await expect.poll(() => BAR_READS.every((read) => delivered.answered.has(read)), { timeout: 20_000 }).toBe(true);
+    await expect(page.getByTestId('media-dock')).toContainText('Films');
     const failures = [];
     let widths = 0;
     for (let width = SWEEP.from; width >= SWEEP.to; width -= SWEEP.step) {
       await page.setViewportSize({ width, height: 900 });
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await settled(page);
       const pairs = await page.evaluate(measureTopBar);
       widths += 1;
       if (!pairs) { failures.push({ width, parent: '(page)', ...judgeOverflow({ parent: null, children: [] }).failures[0] }); continue; }
@@ -108,6 +127,50 @@ for (const conditions of CONDITION_SETS.filter((set) => set.sweep)) {
         await page.screenshot({ path: path.join(OUT, 'screenshots', conditions.id, `top-bar-${width}.png`), clip: { x: 0, y: 0, width, height: 120 } });
       }
     }
-    write('sweeps', `${conditions.id}.json`, { commit: COMMIT, dirty: DIRTY, set: conditions.id, planned: { signedIn: conditions.signedIn }, signedIn: delivered.signedIn, ...SWEEP, widths, failures });
+    write('sweeps', `${conditions.id}.json`, { commit: COMMIT, dirty: DIRTY, set: conditions.id, planned: { signedIn: conditions.signedIn }, signedIn: delivered.signedIn, ...SWEEP, widths, failures, unanswered: [...unanswered].sort() });
   });
 }
+
+// ── Controls: loads that must fail ───────────────────────────────────────────
+// Each writes whether it tripped. One that did not means a check above can no
+// longer fail, and `run.mjs` reports the whole run as broken.
+const CONTROL_CONDITIONS = { signedIn: true, firstUseCard: false, playing: false };
+
+test('control · socket-closed · the warning is seen when the house goes away', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { delivered } = await serveHousehold(page, new URL(baseURL).origin, { ...CONTROL_CONDITIONS, dropSocket: true });
+  await page.addInitScript(watchConditions);
+  await page.goto('/media?view=fleet');
+  await expect(page.getByTestId('fleet-view')).toBeVisible();
+  await expect.poll(() => delivered.socketClosed, { timeout: 20_000 }).toBe(true);
+  // Not an assertion: a control that stays quiet is recorded, and judged with the rest.
+  const deadline = Date.now() + 10_000;
+  let seen = await page.evaluate(observeConditions);
+  while (!seen.lostTouch.showing && Date.now() < deadline) {
+    await page.waitForTimeout(250);
+    seen = await page.evaluate(observeConditions);
+  }
+  write('controls', 'socket-closed.json', {
+    id: 'socket-closed', tripped: delivered.socketClosed && seen.lostTouch.showing,
+    detail: seen.lostTouch.showing ? `warning showing ${seen.lostTouch.shownMs} ms after the house went away` : 'the house went away and no warning was seen',
+  });
+});
+
+test('control · bar-overflow · a child pushed past the bar is measured as past it', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { delivered } = await serveHousehold(page, new URL(baseURL).origin, CONTROL_CONDITIONS);
+  await page.goto('/media');
+  await expect(page.getByTestId('home-view')).toBeVisible();
+  await expect.poll(() => BAR_READS.every((read) => delivered.answered.has(read)), { timeout: 20_000 }).toBe(true);
+  await settled(page);
+  const overflowing = (pairs) => (pairs ?? []).flatMap((pair) => judgeOverflow(pair).failures.map((failure) => ({ parent: pair.name, ...failure })));
+  const before = overflowing(await page.evaluate(measureTopBar));
+  const pushed = await page.evaluate(forceTopBarOverflow);
+  await settled(page);
+  const after = overflowing(await page.evaluate(measureTopBar));
+  const caught = after.find((failure) => failure.name === pushed && failure.parent === 'media-dock');
+  write('controls', 'bar-overflow.json', {
+    id: 'bar-overflow', tripped: before.length === 0 && !!caught,
+    detail: caught ? `${pushed} measured ${caught.by} px past the bar` : `pushed ${pushed}; ${before.length} failures before, ${after.length} after, none naming it`,
+  });
+});

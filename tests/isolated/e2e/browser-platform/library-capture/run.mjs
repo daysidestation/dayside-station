@@ -12,7 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXPECTED } from './plan.mjs';
+import { CONDITION_SETS, EXPECTED } from './plan.mjs';
+import { PAGES } from './worstCaseHousehold.fixture.mjs';
 import { EXIT, renderMarkdown, summarise } from './report.mjs';
 
 const root = fileURLToPath(new URL('../../../../../', import.meta.url));
@@ -22,7 +23,8 @@ const broke = (message) => { console.error(`\nLibrary capture: the harness broke
 const commit = git('rev-parse', '--short=10', 'HEAD');
 if (!commit) broke('This is not a git checkout, so the results cannot name their commit.');
 const dirty = git('status', '--porcelain', '--untracked-files=no') !== '';
-const out = path.join(root, 'test-results', 'library-capture', `${commit}${dirty ? '-uncommitted' : ''}`);
+// Its own folder: other browser suites clear `test-results/` when they start.
+const out = path.join(root, 'tests', '_artifacts', 'library-capture', `${commit}${dirty ? '-uncommitted' : ''}`);
 
 const build = process.argv.includes('--no-build') ? 'reused' : 'fresh';
 if (build === 'fresh') {
@@ -51,13 +53,14 @@ const read = (folder) => {
   if (!existsSync(from)) return [];
   return readdirSync(from).filter((name) => name.endsWith('.json')).sort().map((name) => JSON.parse(readFileSync(path.join(from, name), 'utf8')));
 };
-const order = ['signed-out', 'signed-in', 'as-audited', 'screen-playing'];
-const pages = ['devices', 'home', 'browse-root', 'browse-library', 'item', 'history'];
+const order = CONDITION_SETS.map((set) => set.id);
+const pages = PAGES.map((page) => page.id);
 const rows = read('rows').sort((a, b) => order.indexOf(a.set) - order.indexOf(b.set) || pages.indexOf(a.page) - pages.indexOf(b.page) || b.width - a.width);
 const sweeps = read('sweeps').sort((a, b) => order.indexOf(a.set) - order.indexOf(b.set));
 // The run's first step checks the probes in a page; if that fails nothing is measured and this is non-zero.
-const summary = summarise({ rows, sweeps, expected: EXPECTED, runnerFailed: run.status !== 0 });
-const results = { commit, dirty, build, takenAt: new Date().toISOString(), summary, rows, sweeps };
+const controls = read('controls');
+const summary = summarise({ rows, sweeps, controls, expected: EXPECTED, runnerFailed: run.status !== 0 });
+const results = { commit, dirty, build, takenAt: new Date().toISOString(), summary, controls, rows, sweeps };
 
 writeFileSync(path.join(work, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
 writeFileSync(path.join(work, 'results.md'), renderMarkdown(results));
@@ -79,6 +82,7 @@ if (summary.harness === 'broke') {
   console.log(`  Ragged art: ${summary.raggedArt.ok ? 'pass' : `FAIL, ${summary.raggedArt.failures} failures on ${summary.raggedArt.rows.length} loads`}`);
   console.log(`  False "lost touch" warning: ${summary.lostTouch.ok ? 'pass' : `FAIL, drawn on ${summary.lostTouch.rows.length} loads whose connection was never lost`}`);
   console.log(`  Top bar ${EXPECTED.sweeps} sweeps: ${summary.topBar.ok ? 'pass' : `FAIL at ${summary.topBar.widths.length} widths`}`);
+  console.log(`  Controls: ${summary.controls.tripped} of ${summary.controls.expected} tripped. Latest screenshot ${summary.latestShotMs} ms after its mark.`);
   console.log(summary.exitCode === EXIT.pass ? '  MEASURED: everything inside its limit.' : '  MEASURED: over a limit (exit 1). The harness itself ran.');
 }
 process.exit(summary.exitCode);

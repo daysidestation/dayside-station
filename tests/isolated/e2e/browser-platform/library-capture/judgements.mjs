@@ -46,7 +46,7 @@ function countShapes(boxes) {
 
 /**
  * One collection of cover pictures: a container and the pictures drawn in it.
- * A picture that has not loaded has no natural shape and is left out. A
+ * A picture that did not load fails, and has no shape to judge further. A
  * picture marked as a backdrop (`data-art-backdrop`: the filled copy behind a
  * framed picture) is counted and otherwise left out; it is the only exemption,
  * and only with a `partner`: the picture in front of it in the same tile.
@@ -66,6 +66,10 @@ export function judgeCollection({ mix: declared, images }) {
   // A backdrop is excused only as the copy behind a picture. Behind nothing, it is a picture hidden from the rules.
   for (const image of indexed) {
     if (image.backdrop === true && !Number.isInteger(image.partner)) failures.push({ code: 'backdrop-without-picture', image: image.index });
+  }
+  // A cover that did not load is a broken cover. An item with no art has no picture to begin with.
+  for (const image of front) {
+    if (!loaded.some((other) => other.index === image.index)) failures.push({ code: 'picture-not-loaded', image: image.index });
   }
   if (loaded.length >= 2) {
     if (boxShapes > 1 && mix !== 'mixed') failures.push({ code: 'boxes-differ-undeclared', boxShapes });
@@ -93,8 +97,11 @@ export function judgeOverflow({ parent, children }) {
 }
 
 /**
- * Cumulative layout shift as browsers report it: the worst burst of shifts,
- * where a burst ends after a second with none or once it is five seconds old.
+ * Layout shift over one load. `total` is every shift added up, and is what
+ * the capture judges: it does not change with how fast the machine was.
+ * `score` is the browser's own figure, the worst burst (a burst ends after a
+ * second with no shift, or once it is five seconds old); on a slow machine the
+ * same shifts spread into more bursts and that figure drops.
  * @param {Array<{time: number, value: number, hadRecentInput?: boolean}>} entries
  */
 export function layoutShiftScore(entries) {

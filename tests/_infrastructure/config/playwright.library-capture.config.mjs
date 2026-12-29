@@ -7,8 +7,8 @@ import { defineConfig } from '@playwright/test';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 // Its own port, so a capture and the browser-platform specs can run together.
-const port = 4181;
-const out = process.env.LIBRARY_CAPTURE_OUT || `${repoRoot}test-results/library-capture/unnamed`;
+const port = 4189;
+const out = process.env.LIBRARY_CAPTURE_OUT || `${repoRoot}tests/_artifacts/library-capture/unnamed`;
 
 export default defineConfig({
   testDir: '../../isolated/e2e/browser-platform/library-capture',

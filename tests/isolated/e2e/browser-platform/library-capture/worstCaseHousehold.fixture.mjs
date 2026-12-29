@@ -32,10 +32,11 @@ const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString
 const FILM = { contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', thumbnail: art('poster', 0), duration: 5400 };
 const EPISODE = { contentId: 'plex:102', title: 'Low Tide', type: 'episode', thumbnail: art('wide', 1), duration: 1500, grandparentTitle: 'Harbour Lights', parentIndex: 1, itemIndex: 3 };
 const ALBUM = { contentId: 'plex:103', title: 'Songs for a Slow Morning', type: 'album', thumbnail: art('square', 2) };
+// The one item with no art. It has no picture at all, which is not the same as a picture that failed.
 const NO_ART = { contentId: 'plex:104', title: 'A Film With No Poster', type: 'movie', thumbnail: null, duration: 4800 };
 const NO_TITLE = { contentId: 'plex:105', title: null, type: 'movie', thumbnail: art('poster', 3), duration: 4200 };
 const LONG = { contentId: 'plex:106', title: LONG_TITLE, type: 'movie', thumbnail: art('poster', 4), duration: 7200 };
-const CASES = [FILM, EPISODE, ALBUM, NO_ART, NO_TITLE, LONG];
+export const CASES = Object.freeze([FILM, EPISODE, ALBUM, NO_ART, NO_TITLE, LONG]);
 
 const suggestion = (entry) => ({ ...entry, id: entry.contentId, kind: 'item' });
 const carried = (entry, index) => ({
@@ -108,10 +109,15 @@ export function playingFrame(deviceId = 'den-tv') {
 export const LATENCY_MS = Object.freeze({
   shell: 40, config: 120, screens: 180, devices: 220, carryOn: 300, list: 300, info: 260,
   suggestions: 360, history: 400, picks: 450, occasions: 500, recent: 650, other: 150, 'known-empty': 150, art: 600,
-  socket: 300, screenReport: 400,
+  socket: 300, screenReport: 400, houseGoesAway: 1500,
 });
 
-function answerFor(pathname, search, { signedIn, playing }) {
+/**
+ * The household's answer to one read, as [how long it takes, the body], or
+ * null when it has no case for the read. Never an empty answer by default: a
+ * read the page renamed must be noticed, not fed nothing.
+ */
+export function answerFor(pathname, search, { signedIn, playing }) {
   const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
   if (path === 'auth/context') {
     return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
@@ -159,8 +165,10 @@ function answerFor(pathname, search, { signedIn, playing }) {
   if (path === 'list/singalong') return ['list', { items: [{ id: 'singalong:hymn', title: 'Hymns', itemType: 'container' }], total: 1 }];
   if (path === 'list/files') return ['list', { items: [], total: 0 }];
   if (path === `list/${LIBRARY_PATH}/expand` || path === `list/${LIBRARY_PATH}`) {
-    const take = Number(new URLSearchParams(search).get('take')) || LIBRARY_ROWS.length;
-    return ['list', { items: LIBRARY_ROWS.slice(0, take), total: LIBRARY_ROWS.length }];
+    const query = new URLSearchParams(search);
+    const skip = Number(query.get('skip')) || 0;
+    const take = Number(query.get('take')) || LIBRARY_ROWS.length;
+    return ['list', { items: LIBRARY_ROWS.slice(skip, skip + take), total: LIBRARY_ROWS.length }];
   }
   if (path === 'list/plex/library/sections/6/recentlyAdded') return ['recent', { items: LIBRARY_ROWS.slice(5, 9), total: 4 }];
   if (/^list\/plex\/library\/sections\/\d+\//.test(path)) return ['list', { items: [], total: 0 }];
@@ -179,57 +187,101 @@ function answerFor(pathname, search, { signedIn, playing }) {
   // Read per screen; this household has nothing to say in any of them.
   if (/^media\/screens\/[^/]+\/played-earlier$/.test(path)) return ['other', { items: [] }];
   if (/^device\/[^/]+\/(activities|start-status)$/.test(path)) return ['known-empty', {}];
-  return ['other', {}];
+  return null;
 }
+
+/** The writes a page makes by itself as it opens. Anything else it sends has no answer here. */
+const EXPECTED_WRITES = [/^POST device\/[^/]+\/activities$/, /^POST media\/screens\/announce$/];
 
 /**
  * Answer every request the Library makes from this household, and nothing
- * from anywhere else. `unanswered` collects the reads it had no case for.
- * The socket it opens is never closed: this household never loses touch.
+ * from anywhere else.
+ *
+ * Returns what the page was actually given, for a row to record beside what
+ * was planned: `unanswered` (requests with no case here; each got a 404),
+ * `delivered.signedIn`, `delivered.answered` (the reads answered so far) and
+ * `delivered.socketClosed` (true once THIS household dropped the live link;
+ * it does so only when `conditions.dropSocket` asks, so otherwise the house
+ * never goes away and any "lost touch" warning is false).
+ *
+ * Every answer waits its time, then for the page to have painted, and answers
+ * land one at a time. So the page always draws the state before an answer and
+ * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, dropSocket?: boolean}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
-  // What the page was actually given, for the row to record beside what was planned.
-  const delivered = { signedIn: null, socketClosed: false };
+  const delivered = { signedIn: null, answered: new Set(), socketClosed: false };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const painted = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    .catch(() => { /* between documents, or the page has gone */ });
+  let turn = Promise.resolve();
+  const inTurn = (deliver) => {
+    const mine = turn.then(painted).then(deliver);
+    turn = mine.catch(() => {});
+    return mine;
+  };
+
   await page.context().route('**/*', (route) => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
   if (!conditions.firstUseCard) await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   // The live link opens a moment after the page first draws, as it does over
   // a network: a page is drawn before its socket has finished connecting.
+  let sockets = 0;
   await page.routeWebSocket('**/*', async (socket) => {
+    sockets += 1;
+    // Once this household has gone away it stays away: a second socket never opens.
+    if (delivered.socketClosed) { await page.waitForEvent('close', { timeout: 0 }).catch(() => {}); return; }
     await page.waitForSelector('[data-testid$="-view"]', { state: 'attached', timeout: 30_000 }).catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, LATENCY_MS.socket));
+    await wait(LATENCY_MS.socket);
+    await inTurn(() => {});
     if (conditions.playing) {
-      setTimeout(() => {
-        try { socket.send(JSON.stringify(playingFrame())); } catch { /* the page has gone */ }
-      }, LATENCY_MS.screenReport);
+      wait(LATENCY_MS.screenReport).then(() => inTurn(() => socket.send(JSON.stringify(playingFrame())))).catch(() => { /* the page has gone */ });
+    }
+    if (conditions.dropSocket) {
+      wait(LATENCY_MS.houseGoesAway).then(() => inTurn(() => { delivered.socketClosed = true; return socket.close({ code: 1011, reason: 'gone' }); })).catch(() => {});
     }
   });
   await page.route('**/fixture-art/*.svg', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, LATENCY_MS.art));
-    return route.fulfill({ contentType: 'image/svg+xml', body: artBody(new URL(route.request().url()).pathname.split('/').pop()) });
+    await wait(LATENCY_MS.art);
+    await inTurn(() => route.fulfill({ contentType: 'image/svg+xml', body: artBody(new URL(route.request().url()).pathname.split('/').pop()) }))
+      .catch(() => { /* the page moved on before the picture */ });
   });
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
-    if (request.method() !== 'GET') return route.fulfill({ json: {} });
-    const [pace, json] = answerFor(pathname, search, conditions);
-    if (pace === 'other' && Object.keys(json).length === 0) unanswered.add(decodeURIComponent(pathname));
-    await new Promise((resolve) => setTimeout(resolve, LATENCY_MS[pace]));
-    const sent = await route.fulfill({ json }).then(() => true, () => false /* the page moved on before the answer */);
-    if (sent && pathname.endsWith('/auth/context')) delivered.signedIn = json.browserAccess?.signedIn === true;
+    const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
+    const refuse = () => {
+      unanswered.add(`${request.method()} ${decodeURIComponent(pathname)}`);
+      return route.fulfill({ status: 404, json: { error: 'The sample household has no answer for this request' } }).catch(() => {});
+    };
+    if (request.method() !== 'GET') {
+      if (!EXPECTED_WRITES.some((write) => write.test(`${request.method()} ${path}`))) return refuse();
+      return route.fulfill({ json: {} }).catch(() => {});
+    }
+    const answer = answerFor(pathname, search, conditions);
+    if (!answer) return refuse();
+    const [pace, json] = answer;
+    await wait(LATENCY_MS[pace]);
+    const sent = await inTurn(() => route.fulfill({ json })).then(() => true, () => false /* the page moved on before the answer */);
+    if (sent) delivered.answered.add(path);
+    if (sent && path === 'auth/context') delivered.signedIn = json.browserAccess?.signedIn === true;
   });
   return { unanswered, delivered };
 }
 
+/**
+ * The pages measured. `shows` is text the page must have drawn before it
+ * counts as measured (a loading or error state has none of it); `covers` is
+ * how many cover pictures it must have loaded.
+ */
 export const PAGES = Object.freeze([
-  { id: 'devices', name: 'Devices', url: '/media?view=fleet', ready: 'fleet-view' },
-  { id: 'home', name: 'Home', url: '/media', ready: 'home-view' },
-  { id: 'browse-root', name: 'Browse root', url: '/media?view=browse', ready: 'browse-view' },
-  { id: 'browse-library', name: 'Browse > a library', url: `/media?view=browse&path=${encodeURIComponent(LIBRARY_PATH)}`, ready: 'browse-view' },
-  { id: 'item', name: 'Item page', url: `/media?view=detail&contentId=${encodeURIComponent(FILM.contentId)}`, ready: 'detail-view' },
-  { id: 'history', name: 'History', url: '/media?view=history', ready: 'history-view' },
+  { id: 'devices', name: 'Devices', url: '/media?view=fleet', ready: 'fleet-view', shows: SCREENS.map((screen) => screen.name), covers: 0 },
+  { id: 'home', name: 'Home', url: '/media', ready: 'home-view', shows: ['Carry on', FILM.title, NO_ART.title, 'Favourites', ALBUM.title, 'Films'], covers: 5 },
+  { id: 'browse-root', name: 'Browse root', url: '/media?view=browse', ready: 'browse-view', shows: ['Library', 'Movies', 'TV Shows', 'Music'], covers: 0 },
+  { id: 'browse-library', name: 'Browse > a library', url: `/media?view=browse&path=${encodeURIComponent(LIBRARY_PATH)}`, ready: 'browse-view', shows: ['Movies', FILM.title, 'A Wide Picture Among Posters', NO_ART.title, 'Sample Film 7'], covers: 11 },
+  { id: 'item', name: 'Item page', url: `/media?view=detail&contentId=${encodeURIComponent(FILM.contentId)}`, ready: 'detail-view', shows: [FILM.title, 'A made-up film about a kite'], covers: 1 },
+  { id: 'history', name: 'History', url: '/media?view=history', ready: 'history-view', shows: ['History', 'Evening in the den', 'Songs for a Slow Morning'], covers: 3 },
 ]);

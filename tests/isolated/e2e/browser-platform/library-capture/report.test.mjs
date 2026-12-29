@@ -12,6 +12,7 @@ const row = (overrides = {}) => ({
 });
 const sweep = (overrides = {}) => ({ commit: 'abc1234', set: 'signed-out', planned: { signedIn: false }, signedIn: false, from: 1500, to: 340, step: 10, widths: 117, failures: [], ...overrides });
 const one = (overrides) => summarise({ rows: [row(overrides)], sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
+const control = (id, tripped = true) => ({ id, tripped, detail: 'x' });
 
 describe('summarise', () => {
   it('passes a run whose every measurement is inside its limit', () => {
@@ -26,7 +27,7 @@ describe('summarise', () => {
     expect(result.harness).toBe('ok');
     expect(result.exitCode).toBe(EXIT.overLimit);
     expect(result.layoutShift.ok).toBe(false);
-    expect(result.layoutShift.over).toEqual([{ set: 'signed-out', page: 'devices', width: 1440, score: 0.31 }]);
+    expect(result.layoutShift.over).toEqual([{ set: 'signed-out', page: 'devices', width: 1440, score: 0.4 }]);
     expect(result.raggedArt.ok).toBe(true);
   });
 
@@ -87,6 +88,41 @@ describe('conditions and the lost-touch warning', () => {
     const result = one({ connectionLost: true, lostTouch: { seen: true, firstAt: 400, shownMs: 310, showing: true } });
     expect(result.lostTouch.ok).toBe(true);
     expect(result.exitCode).toBe(EXIT.pass);
+  });
+});
+
+describe('which layout shift figure is judged', () => {
+  it('judges every shift added up, so the same shifts spread out by a slow machine still fail', () => {
+    const fast = one({ layoutShift: { score: 0.12, total: 0.12, shifts: 2, worst: [] } });
+    const slow = one({ layoutShift: { score: 0.06, total: 0.12, shifts: 2, worst: [] } });
+    expect(fast.layoutShift.ok).toBe(false);
+    expect(slow.layoutShift.ok).toBe(false);
+    expect(slow.doneRule.layoutShift).toBe(false);
+  });
+});
+
+describe('what makes a run untrustworthy', () => {
+  it('breaks on a request the sample household had no answer for', () => {
+    const result = one({ unanswered: ['GET /api/v1/media/renamed'] });
+    expect(result.exitCode).toBe(EXIT.harnessBroke);
+    expect(result.problems.join(' ')).toMatch(/no answer for GET \/api\/v1\/media\/renamed/);
+  });
+
+  it('breaks when a control that must fail did not, or did not run', () => {
+    const base = { rows: [row()], sweeps: [sweep()], runnerFailed: false };
+    const expected = { rows: 1, sweeps: 1, controls: ['socket-closed', 'bar-overflow'] };
+    expect(summarise({ ...base, expected, controls: [control('socket-closed'), control('bar-overflow')] }).exitCode).toBe(EXIT.pass);
+    const quiet = summarise({ ...base, expected, controls: [control('socket-closed', false), control('bar-overflow')] });
+    expect(quiet.exitCode).toBe(EXIT.harnessBroke);
+    expect(quiet.problems.join(' ')).toMatch(/socket-closed/);
+    const missing = summarise({ ...base, expected, controls: [control('socket-closed')] });
+    expect(missing.exitCode).toBe(EXIT.harnessBroke);
+    expect(missing.problems.join(' ')).toMatch(/bar-overflow/);
+  });
+
+  it('says how late the latest screenshot was', () => {
+    const result = one({ shots: [{ at: 150, takenAt: 160, file: 'a.png' }, { at: 500, takenAt: 910, file: 'b.png' }] });
+    expect(result.latestShotMs).toBe(410);
   });
 });
 
