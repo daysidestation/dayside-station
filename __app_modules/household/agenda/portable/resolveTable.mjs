@@ -93,10 +93,12 @@ function usedRecently({ row, memory, input }) {
 }
 
 /** The row played `input`: a `once` value shows but does not move the rule along. */
-function remember({ memory, input, last }) {
+function remember({ memory, input, last, once }) {
   memory.shown = input;
   memory.recent.unshift(input);
-  memory.last = last;
+  if (!once) {
+    memory.last = last;
+  }
 }
 
 /** Resolve one row on one date, and move the row's memory forward when it plays. */
@@ -130,7 +132,9 @@ function resolveRow({ row, rowId, date, memory, people, sequences, unplayable })
   }
   const item = buildItem(row, cell, value.input);
   if (state === 'on') {
-    remember({ memory, input: value.input, last: value.last });
+    // `once` holds the rule still whether or not the cell sets an input: the
+    // planner only knows a `once` override that carries one.
+    remember({ memory, input: value.input, last: value.last, once: cell?.once });
   }
   return { rowId, state, item, source, flags };
 }
