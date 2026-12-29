@@ -431,6 +431,16 @@ final class Starting {
     /** The request was refused, or a saved start had failed: final at once. */
     void fail() { failed = true; }
 
+    private boolean unsupportedSpeakerSource;
+
+    void refuseSpeaker(String sentence, boolean unsupported) {
+        failed = true;
+        failureLine = sentence;
+        unsupportedSpeakerSource = unsupported;
+    }
+
+    boolean canRetrySpeaker() { return speaker != null && !unsupportedSpeakerSource; }
+
     /**
      * How long a player error may stand before the start is given up (2026-12-11, phone: a poem's
      * first load failed on a released stream session, the service minted a fresh one and the sound
@@ -547,7 +557,7 @@ final class Starting {
 
     /** The line shown under the real state once starting failed (tappable to retry on this phone). */
     String failedLine(String where) {
-        if (where.isEmpty() && !failureLine.isEmpty()) return failureLine;
+        if ((speaker != null || where.isEmpty()) && !failureLine.isEmpty()) return failureLine;
         String what = title.isEmpty() ? "it" : title;
         if (!where.isEmpty()) return where + " didn't start " + what + (why.isEmpty() ? "" : ": " + why);
         String head = "Couldn't start " + what + (why.isEmpty() ? "" : ": " + why);

@@ -1,4 +1,6 @@
 from pathlib import Path
+import json
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -38,11 +40,32 @@ class HttpDispatch(unittest.TestCase):
 
     def test_acknowledgement_old_playlist_paused_audio_and_another_pid_never_confirm(self):
         for kwargs in (
-            {'phase': None}, {'frozen': True}, {'entry': 19}, {'time': 0}, {'paused': True},
+            {'phase': None}, {'frozen': True}, {'entry': 19}, {'time': 0}, {'paused': True, 'entry': 19},
             {'paused': None}, {'idle': True}, {'connected': False}, {'pid': 99}
         ):
             with self.subTest(kwargs=kwargs):
                 self.assertEqual(self.check_observation(**kwargs), (None, None))
+
+    def test_paused_slot_keeps_occurrence_without_confirming_playback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            slot = base / 'slots' / '1'
+            slot.mkdir(parents=True)
+            (slot / 'mpv-socket').touch()
+            (slot / '.armed.json').write_text(json.dumps({
+                'cast_id': 'cast', 'dispatch_id': 'call-1', 'played': True, 'queue': '42',
+                'dispatch_progress': {'phase': 'loaded', 'pid': 100, 'first_entry': 20}}))
+            props = {'playlist-playing-pos': 0, 'playlist-pos': 0, 'playlist/0/id': 20,
+                     'pause': True, 'core-idle': True, 'path': '/cache/42.mp3', 'playback-time': 10}
+            with patch.multiple(web, BASE=base, SLOTS_DIR=slot.parent,
+                                is_connected=lambda _: True, live_pid=lambda _: 100,
+                                mpv_command=lambda _, cmd: {'data': props.get(cmd[1])}), \
+                    patch.object(web, 'note_first_progress') as progress:
+                status = web.slot_status({'slot': 1, 'mac': 'AA', 'color': 'red'})
+                self.assertTrue(status['paused'])
+                self.assertEqual('call-1', status['dispatch_id'])
+                self.assertEqual('paused', status['dispatch_phase'])
+                progress.assert_not_called()
 
     def test_first_progress_logged_once_per_dispatch(self):
         with patch.object(web, 'spool_event') as event:

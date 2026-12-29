@@ -363,6 +363,48 @@ class LightStop(Case):
         self.assertIsNone(self.arms.read(1))
 
 
+class Transfer(Case):
+    def check_transfer(self, replacement, succeeds):
+        if replacement:
+            self.assertTrue(self.speaker.start())
+            self.settle()
+        self.arms.arm(1, '200', dispatch_id='move', start_seconds=95)
+        entered, release = threading.Event(), threading.Event()
+
+        def delayed_seek(*_):
+            entered.set()
+            return release.wait(3) and succeeds
+
+        self.player.seek = delayed_seek
+        worker = threading.Thread(target=self.speaker.play)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            arm = self.arms.read(1)
+            self.assertFalse(arm['played'])
+            self.assertNotIn(arm.get('dispatch_progress', {}).get('phase'), ('loaded', 'checking'))
+        finally:
+            release.set()
+            worker.join(3)
+            self.settle()
+        arm = self.arms.read(1)
+        self.assertEqual('loaded' if succeeds else 'failed', arm['dispatch_progress']['phase'])
+        self.assertEqual(succeeds, arm['played'])
+        self.assertEqual(succeeds, bool(self.player.pid))
+
+    def test_initial_seek(self):
+        self.check_transfer(False, True)
+
+    def test_replacement_seek(self):
+        self.check_transfer(True, True)
+
+    def test_failed_initial_seek(self):
+        self.check_transfer(False, False)
+
+    def test_failed_replacement_seek(self):
+        self.check_transfer(True, False)
+
+
 class Starting(Case):
     def test_it_goes_on_where_it_was(self):
         self.save(track=1, position=42.5)

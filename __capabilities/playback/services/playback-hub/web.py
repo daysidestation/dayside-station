@@ -530,7 +530,10 @@ def dispatch_observation(armed, pid, connected, sock_path):
     entry = property_value(entry_property)
     if type(entry) is not int or entry != first_entry:
         return None, None
-    if property_value("pause") is not False or property_value("core-idle") is not False:
+    paused = property_value("pause")
+    if paused is True and property_value("playlist-playing-pos") == pos and property_value(entry_property) == entry:
+        return dispatch_id, "paused"
+    if paused is not False or property_value("core-idle") is not False:
         return None, None
     playback_time = property_value("playback-time")
     if type(playback_time) not in (int, float) or not math.isfinite(playback_time) or playback_time <= 0:
@@ -629,7 +632,7 @@ def slot_status(device, bt_records=None, bt_ok=False):
         if (not isinstance(latest, dict) or latest.get("cast_id") != armed.get("cast_id")
                 or latest.get("dispatch_id") != dispatch_id
                 or latest.get("dispatch_progress") != armed.get("dispatch_progress")
-                or (dispatch_phase == "started" and (live_pid(pid_file) != player_pid
+                or (dispatch_phase in ("started", "paused") and (live_pid(pid_file) != player_pid
                     or track_id != plex_id_from_path((mpv_command(sock_path, ["get_property", "path"]) or {}).get("data"))))):
             dispatch_id, dispatch_phase = None, None
         elif dispatch_phase == "started":

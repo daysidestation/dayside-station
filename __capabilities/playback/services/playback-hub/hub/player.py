@@ -281,7 +281,17 @@ class Player:
         """Go to a place in a track once that track is open. False when it never was."""
         def ready():
             return not wanted() or self.remote.track() == track and self.remote.position() is not None
-        return self._until(ready, 15) and wanted() and self.remote.do('seek', seconds, 'absolute')
+        if not self._until(ready, 15) or not wanted() or not self.remote.do('seek', seconds, 'absolute+exact'):
+            return False
+
+        # IPC success only acknowledges the command. Wait for the selected
+        # track's playback clock before the sender can confirm this transfer.
+        def landed():
+            if not wanted():
+                return True
+            position = self.remote.position()
+            return position is not None and abs(position - seconds) <= 1 and self.remote.track() == track
+        return self._until(landed, 3) and wanted()
 
     def set_repeat(self, mode):
         """Keep a repeat mode for this speaker, and use it now if it is playing. None forgets it."""

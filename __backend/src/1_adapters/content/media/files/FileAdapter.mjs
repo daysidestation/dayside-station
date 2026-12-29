@@ -988,7 +988,7 @@ export class FileAdapter extends IContentSource {
       }
       // A cached name can now point at a private inode. Check current identity
       // only for plausible basenames, never by resolving the user's search text.
-      const stem = path.basename(query.text ?? '').toLowerCase().replace(/\.[^.]+$/, '').replace(/s$/, '');
+      const stem = path.basename((query.text ?? '').trim()).toLowerCase().replace(/\.[^.]+$/, '').replace(/s$/, '');
       const items = this._clipIndex.items.filter(({ id }) =>
         path.basename(id).toLowerCase().startsWith(stem) &&
         !isPrivateMediaPath(path.join(this.mediaBasePath, id.slice('files:'.length))));

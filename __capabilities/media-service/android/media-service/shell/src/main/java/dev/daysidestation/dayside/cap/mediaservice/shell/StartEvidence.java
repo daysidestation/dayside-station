@@ -34,6 +34,16 @@ final class StartEvidence {
                 && loaded && advancing && !paused && outputLive;
     }
 
+    /** Mirror the hub queue contract before a handoff can pause either kind of source. */
+    static String moveRefusal(String item, String queue) {
+        if (item.startsWith("files:") || queue.startsWith("files:"))
+            return "Speakers cannot play local clips. Play this on your phone instead.";
+        if (!item.matches("(?:plex:)?[0-9]+") || (!queue.isEmpty()
+                && !queue.matches("(?:plex:)?[0-9]+|watchlist:[A-Za-z0-9_-]{1,128}")))
+            return "This source cannot play on a speaker.";
+        return "";
+    }
+
     enum Result { WAIT, FAILED, STARTED }
 
     Result observe(JSONObject status) {

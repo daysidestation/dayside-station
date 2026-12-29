@@ -2,6 +2,9 @@ import { registerPrivateMediaIdentitySource } from '#system/utils/privateMediaPa
 import { runWithContentAccess } from '#system/runtime/contentAccess.mjs';
 import { matchClips } from './ClipSearch.mjs';
 import { it, expect } from 'vitest';
+import express from 'express';
+import request from '../../../../tests/_lib/memory-http/request.mjs';
+import { createContentRouter } from '../api/content.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,6 +41,14 @@ it('finds only permitted clips through station search and streaming, without a t
     const query = { text: 'video/boat.mp4', source: 'readalong,singalong,local,text' };
     const expected = [{ id: boats.contentId, mediaType: 'video', subtitle: expect.stringContaining('Suggestion') }];
     expect((await service.search(query)).items).toMatchObject(expected);
+    const app = express();
+    app.use('/api/v1/content', createContentRouter({ contentQueryService: service, logger: {} }));
+    for (const text of [' boat ', ' boat.mp4 ', ' video/boat.mp4 ']) {
+      const res = await request(app).get('/api/v1/content/query/search?' + new URLSearchParams({ ...query, text }));
+      expect(res.status).toBe(200);
+      expect(res.body.items).toMatchObject(expected);
+      expect.soft(await streamedItems(service, { ...query, text })).toMatchObject(expected);
+    }
     const streamed = [];
     for await (const event of service.searchStream(query)) {
       if (event.event === 'results') streamed.push(...event.items);

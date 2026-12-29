@@ -4115,7 +4115,7 @@ public class NowPlayingActivity extends Activity {
         String gap = !remote() ? localSeek.line("This phone") : "";
         if (gap.isEmpty()) gap = targetIntent.line(targetName);
         if (!gap.isEmpty() && c != null && volumeLine.isEmpty() && failedStart == null) line = gap;
-        if (failedStart != null && failedStart.speaker != null) line += " · Retry";
+        if (failedStart != null && failedStart.canRetrySpeaker()) line += " · Retry";
         seekCue(remote() ? remoteStatus : gap);
         statusIsSleep = false;
         if (line.isEmpty() && !remote()) { line = SleepTimer.describeNow(); statusIsSleep = !line.isEmpty(); }
@@ -6305,6 +6305,7 @@ public class NowPlayingActivity extends Activity {
         note("player.start", "how", load[0], "start", !EpisodeContext.item(load).isEmpty(), "shuffle", shuffle);
         startIo.execute(() -> {
             String line;
+            boolean unsupported = false;
             try {
                 long remaining = loadBudget(mine);
                 if (remaining == 0) return;
@@ -6369,6 +6370,7 @@ public class NowPlayingActivity extends Activity {
                     return;
                 }
                 line = startLine(reply, name);
+                unsupported = "unsupported-source".equals(reply.optString("refusal"));
                 if (isBusy(reply)) {
                     // Home did not replace it: say what is showing and let the person decide.
                     final String busyLine = line;
@@ -6389,10 +6391,11 @@ public class NowPlayingActivity extends Activity {
                 }
             }
             String said = line;
+            boolean permanent = unsupported;
             main.post(() -> {
                 if (!device.equals(target)) return;
                 if (mine.speaker != null) {
-                    if (currentSpeaker(mine)) { mine.fail(); render(); }
+                    if (currentSpeaker(mine)) { mine.refuseSpeaker(said, permanent); render(); }
                     return;
                 }
                 if (starting != mine) return;
@@ -7244,6 +7247,12 @@ public class NowPlayingActivity extends Activity {
                 note("move.tap", "moveId", moveId, "act", "hand_off");
                 QueueController phone = QueueController.live();
                 if (phone == null || phone.model().nowEntry() == null || !can(Player.COMMAND_PLAY_PAUSE)) return;
+                if (speakerTarget(typeOf(id), id)) {
+                    String now = phone.model().nowEntry().item.mediaId;
+                    String queue = justItem ? "" : QueueVerbs.wholeList(phone.model().sourceId(), now, phone.model().ahead());
+                    String refusal = StartEvidence.moveRefusal(BrowseActivity.contentIdOf(now), queue);
+                    if (!refusal.isEmpty()) { snack(refusal); return; }
+                }
                 Object entry = phone.model().nowEntry();
                 int revision = phone.model().rev();
                 QueueVerbs.Handed handed = QueueVerbs.handOff(this, id, media, justItem, moveId,
@@ -7296,6 +7305,10 @@ public class NowPlayingActivity extends Activity {
                 MediaItem own = c.getCurrentMediaItem();
                 String content = own == null ? "" : BrowseActivity.contentIdOf(own.mediaId);
                 if (content.isEmpty()) return;
+                if (speakerTarget(typeOf(id), id)) {
+                    String refusal = StartEvidence.moveRefusal(content, "");
+                    if (!refusal.isEmpty()) { snack(refusal); return; }
+                }
                 MediaMetadata m = c.getMediaMetadata();
                 String title = m.title == null ? "" : m.title.toString();
                 String art = m.artworkUri == null ? "" : m.artworkUri.toString();
@@ -9343,7 +9356,7 @@ public class NowPlayingActivity extends Activity {
         // A failed start's line is its retry (this phone only).
         status.setOnClickListener(v -> {
             if (jumpUndoUntil > SystemClock.elapsedRealtime()) undoJump();
-            else if (failedStart != null && failedStart.speaker != null && target.equals(failedStart.target)) {
+            else if (failedStart != null && failedStart.canRetrySpeaker() && target.equals(failedStart.target)) {
                 StartEvidence retry = failedStart.speaker;
                 screenStartAtMs = retry.atMs;
                 startOnScreen(retry.load, retry.shuffle, failedStart.title, failedStart.art, failedStart.longForm);

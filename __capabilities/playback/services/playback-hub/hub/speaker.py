@@ -242,7 +242,8 @@ class Speaker:
             return False
         self.health.stayed_up()
         self.health.started()
-        self._reached(plan)
+        if not self._reached(plan, wanted):
+            return False
         self.in_background(self._connect_buttons, turn, plan)
         if not warm:
             self.in_background(self._finish_list, wanted)
@@ -261,12 +262,24 @@ class Speaker:
                       ms=round((time.monotonic() - began) * 1000), reason=errors[0] if errors else '')
         return ready
 
-    def _reached(self, plan):
-        """The play is in the player: say so, and go to the second it asked for."""
-        arm, self._playing = plan.arm, plan.cast
+    def _reached(self, plan, wanted):
+        """Only publish a transfer after the player reaches the requested position."""
+        arm = plan.arm
+        if arm and arm.get('played') is not True and arm.get('start_seconds') is not None:
+            if not self._seek(plan, wanted):
+                with self._gate:
+                    if wanted():
+                        self._hub.arms.progress(self.slot, plan.cast, 'failed')
+                        self.halt(at_once=True)
+                return False
+            if not wanted():
+                return False
+            self._hub.arms.update_cast(self.slot, plan.cast,
+                                       lambda a: {k: v for k, v in a.items() if k != 'start_seconds'})
+        self._playing = plan.cast
         self._playing_queue = arm.get('queue') if arm else self.device.get('queue')
         if not arm:
-            return
+            return True
         if arm.get('dispatch_id'):
             self._log('dispatch.loaded', dispatch_id=arm['dispatch_id'],
                       ms=round((time.monotonic() - plan.began) * 1000))
@@ -275,18 +288,17 @@ class Speaker:
                 self._hub.arms.progress(self.slot, plan.cast, 'loaded', self.player.pid, first)
         else:
             self._hub.arms.mark_played(self.slot, plan.cast)
-        if arm.get('played') is not True and arm.get('start_seconds') is not None:
-            self.in_background(self._seek, plan)
+        return True
 
-    def _seek(self, plan):
+    def _seek(self, plan, wanted):
         seconds, tracks = plan.arm['start_seconds'], resume.entries(self.folder / 'playlist.m3u')
-        self._hub.arms.update_cast(self.slot, plan.cast, lambda arm: {k: v for k, v in arm.items() if k != 'start_seconds'})
         track = _name(plan.arm['start']) if plan.arm.get('start') else resume.track_id(tracks[0]) if tracks else None
         if track is None or resume.index_of(tracks, track) is None:
             self._log('cast.start_seek', result='skipped', why='start_not_found', seconds=seconds)
-            return
-        done = self.player.seek(track, seconds, lambda: self._hub.arms.is_current(self.slot, plan.cast))
+            return False
+        done = self.player.seek(track, seconds, wanted)
         self._log('cast.start_seek', result='ok' if done else 'fail', seconds=seconds)
+        return done
 
     def _finish_list(self, wanted, carry_on='yes'):
         if self._hub.lists.finish(self.slot, self.who, wanted):
@@ -411,7 +423,8 @@ class Speaker:
             if not loaded:
                 self._hub.arms.progress(self.slot, plan.cast, 'failed')
                 return False
-            self._reached(plan)
+            if not self._reached(plan, wanted):
+                return False
             self.in_background(self._finish_list, wanted)
             return True
 

@@ -35,6 +35,15 @@ class Case(unittest.TestCase):
 
 
 class Position(Case):
+    def test_acknowledged_seek_must_land_on_requested_track_and_position(self):
+        self.player._wait = lambda _: None
+        props = {'path': '/c/1.mp3', 'time-pos': 0}
+        self.player.remote.get = props.get
+        self.player.remote.do = lambda *_: True
+        self.assertFalse(self.player.seek('1', 95))
+        self.player._wait = lambda _: props.update({'time-pos': 95.2})
+        self.assertTrue(self.player.seek('1', 95))
+
     def test_preroll_counts_as_zero_elapsed_seconds(self):
         remote = self.player.remote
         for reported, elapsed in [(-0.144983, 0), (0, 0), (0.125, 0.125), (12, 12)]:

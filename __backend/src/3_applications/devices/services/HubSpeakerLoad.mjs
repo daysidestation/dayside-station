@@ -143,6 +143,9 @@ export function speakerPlayRequest(query = {}) {
   }
   const watchlistId = typeof raw === 'string' && /^watchlist:[A-Za-z0-9_-]{1,128}$/.test(raw) ? raw : null;
   const contentId = hubPlayableContentId(raw) ?? watchlistId;
+  if (typeof raw === 'string' && raw.startsWith('files:video/clips/')) {
+    return { refusal: 'unsupported-source', message: 'Speakers cannot play local clips. Play this on your phone instead.' };
+  }
   if (!contentId) return { refusal: 'unsupported-source' };
   const shuffle = kind === 'shuffle' ? true : intent.shuffle;
   const start = hubPlayableContentId(intent.start);
@@ -316,7 +319,7 @@ export class HubSpeakerLoad {
 
     emit('load', 'running', { method: 'playback-hub' });
     if (!this.#sendHubCommand) return refuse('not-set-up');
-    if (request.refusal) return refuse(request.refusal);
+    if (request.refusal) return refuse(request.refusal, { message: request.message });
     if (request.contentId.startsWith('watchlist:') && this.#sendHubCommand.supports?.watchlist !== true) {
       return refuse('unsupported-source');
     }
