@@ -33,9 +33,32 @@ describe('fullscreen rider equipment', () => {
     expect(container.querySelectorAll('.vital-rpm')).toHaveLength(1);
   });
 
+  it('updates the portrait and name on reassignment while the same strap still resolves to its owner', () => {
+    context = fixture();
+    context.participantRoster = [{ hrDeviceId: 'hr', id: 'owner', name: 'Owner' }];
+    context.governanceState = { challenge: { type: 'cycle', boostContributions: { owner: 0.1, guest: 0.5 } } };
+    let assignment = null;
+    context.getDeviceAssignment = () => assignment;
+    context.fitnessSessionInstance.getEquipmentRider = () => assignment?.occupantId || 'owner';
+    const { container, rerender } = render(<FullscreenVitalsOverlay visible />);
+    const portrait = () => container.querySelector('.vital-rider img');
+    expect(portrait().getAttribute('src')).toBe('/static/img/users/owner');
+    assignment = { occupantId: 'guest', occupantName: 'Guest Rider', metadata: { profileId: 'guest-profile' } };
+    rerender(<FullscreenVitalsOverlay visible />);
+    expect(portrait().getAttribute('src')).toBe('/static/img/users/guest-profile');
+    expect(portrait().alt).toBe('Guest Rider');
+    expect(container.querySelector('.vital-boost-badge')?.textContent).toBe('×1.5');
+    expect(container.querySelector('.circular-user-avatar').getAttribute('aria-label')).toBe('Guest Rider vitals');
+    expect(container.querySelectorAll('.vital-rider .equipment-reading')).toHaveLength(1);
+    assignment = null;
+    rerender(<FullscreenVitalsOverlay visible />);
+    expect(portrait().alt).toBe('Owner');
+    expect(portrait().getAttribute('src')).toBe('/static/img/users/owner');
+  });
+
   it('stacks simultaneous guest claims, leaving jump rope separate and retaining sleeping totals', () => {
     context = fixture();
-    context.activeHeartRateParticipants = [{ deviceId: 'hr', id: 'guest', profileId: 'profile' }];
+    context.activeHeartRateParticipants = [{ deviceId: 'hr', id: 'guest', profileId: 'profile', name: 'Guest Rider' }];
     context.deviceAssignments = [{ deviceId: 'hr', occupantId: 'guest' }];
     context.rpmDevices.push({ type: 'jumprope', deviceId: 'rope', cadence: 25 });
     context.pressureMatActivities = { mat: {
@@ -48,6 +71,7 @@ describe('fullscreen rider equipment', () => {
     const { container, rerender } = render(<FullscreenVitalsOverlay visible />);
     const pills = () => [...container.querySelectorAll('.equipment-reading')].map(el => el.textContent);
     expect(pills()).toEqual(['82 RPM', '112 SPM', '373 punches']);
+    expect(container.querySelector('img[alt="Guest Rider"]')?.getAttribute('src')).toBe('/static/img/users/profile');
     expect(container.querySelectorAll('.vital-rpm')).toHaveLength(1);
     expect(container.querySelector('.step-mat-tile')).toBeNull();
     expect(container.querySelector('.vital-rider').textContent).toContain('Punching Ball 373 punches');
