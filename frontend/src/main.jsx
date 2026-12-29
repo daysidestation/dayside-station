@@ -62,7 +62,7 @@ const LiveStreamApp = React.lazy(loadLiveStreamApp);
 const loadScanPage = () => import('./modules/Scan/PhoneScanPage.jsx');
 const PhoneScanPage = React.lazy(loadScanPage);
 const loadAppContainer = () => import('./modules/AppContainer/AppContainer.jsx');
-const AppContainer = React.lazy(loadAppContainer);
+const StandaloneApp = React.lazy(() => loadAppContainer().then(module => ({default:module.StandaloneApp})));
 const Blank = React.lazy(() => import('./modules/Blank/Blank.jsx'));
 const NotFound = React.lazy(() => import('./modules/NotFound/NotFound.jsx'));
 const FilterPoc = React.lazy(() => import('../../__app_modules/media/media/browser/debug.mjs'));
@@ -163,12 +163,9 @@ const AppDirectRoute = () => {
   const { appId, '*': appPath } = useParams();
   const navigate = useNavigate();
   return (
-    <AppContainer standalone
+    <StandaloneApp
       open={{ app: appPath ? `${appId}/${appPath}` : appId }}
-      clear={() => {
-        if (window.history.length > 1) navigate(-1);
-        else navigate('/');
-      }}
+      navigate={navigate}
     />
   );
 };

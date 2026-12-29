@@ -17,7 +17,7 @@ import { ScreenPlayer as Player } from '../publishers/ScreenPlayer.jsx';
 import { setPlaybackFit } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { getPlayerQueueOpRegistry } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import { usePlayerSessionBinding } from "../../../../../__capabilities/playback/browser/sessions.mjs";
-import AppContainer from '../../../modules/AppContainer/AppContainer.jsx';
+import AppContainer, { createAppHost } from '../../../modules/AppContainer/AppContainer.jsx';
 import { getApp } from '../../../lib/appRegistry.js';
 import { getWidgetRegistry } from "../../../../../__capabilities/screen-host/browser/public.mjs";
 import { useScreenVolume } from '../../../lib/volume/ScreenVolumeContext.js';
@@ -139,9 +139,37 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     return () => { invalidate(); off.forEach(unsubscribe => unsubscribe()); };
   }, []);
   const itemActions = useMemo(() => getScreenItemActions(sessionSource), [sessionSource]);
-  const { showOverlay, dismissOverlay, hasOverlay, escapeInterceptorRef, fullscreenIdentity, showBackdrop, clearBackdrop, backdrop } = useScreenOverlay();
+  const { showOverlay: show, dismissOverlay: dismiss, hasOverlay, escapeInterceptorRef, fullscreenIdentity, showBackdrop, clearBackdrop, backdrop } = useScreenOverlay();
+  const fullscreenRef = useRef(fullscreenIdentity);
+  fullscreenRef.current = fullscreenIdentity;
+  const appHost = useMemo(createAppHost, []);
+  // A player, menu or remote picture can also replace a fullscreen app.
+  // Preserve its guard even for high-priority overlays and stale callbacks.
+  const dismissOverlay = useCallback(mode => {
+    if ((!mode || mode === 'fullscreen') && fullscreenRef.current?.props?.appHost) {
+      return appHost.close();
+    }
+    return dismiss(mode);
+  }, [appHost, dismiss]);
+  const showOverlay = useCallback((Component, props, options) => {
+    const current = fullscreenRef.current;
+    if (!current?.props?.appHost || (options?.mode && options.mode !== 'fullscreen')) {
+      return show(Component, props, options);
+    }
+    return appHost.leave().then(outcome => {
+      if (outcome === 'closed' && (!fullscreenRef.current || fullscreenRef.current === current)) {
+        show(Component, props, options);
+      }
+    });
+  }, [appHost, show]);
+  const openApp = useCallback((open, mode) => {
+    if (fullscreenRef.current?.props?.appHost === appHost) return appHost.replace(open, mode);
+    return new Promise(onDecision => {
+      show(AppContainer, {open, mode, appHost, onDecision, clear: () => dismiss()}, {priority:'high'});
+    });
+  }, [appHost, show, dismiss]);
   const backdropRef = useRef(backdrop); backdropRef.current = backdrop;
-  const fullscreenRef=useRef(fullscreenIdentity);fullscreenRef.current=fullscreenIdentity;
+
   const pip = usePip();
   const hasMenuNav = useHasMenuNavigationContext();
   const nav=useOptionalMenuNavigationContext();const navContentRef=useRef(nav?.currentContent);navContentRef.current=nav?.currentContent;
@@ -198,7 +226,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     if (appId && getApp(appId)) {
       menuRequestRef.current++;pendingMenuLookupRef.current=false;
       logger().info('app.open', { menuId, appId });
-      showOverlay(AppContainer, { open: menuId, clear: () => dismissOverlay() });
+      openApp(payload.params === undefined ? menuId : {app:menuId,params:payload.params}, payload.remote ? 'remote' : 'agenda');
       return;
     }
 
@@ -240,7 +268,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       showOverlay(MenuOwnershipError,{retry,back},{priority:'high',suspendsNavStack:true});
     });};
     if(typeof menuId==='string' && menuId.startsWith('menu:')) resolveAlias(); else open(menuId);
-  }, [showOverlay, dismissOverlay, actions, sessionSource]);
+  }, [openApp, showOverlay, dismissOverlay, actions, sessionSource]);
 
   // --- Media play/queue ---
   const lastMediaRef = useRef(null);
@@ -964,7 +992,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       const handled = escapeInterceptorRef.current();
       if (handled) {
         logger().debug('escape.intercepted', {});
-        return;
+        return true;
       }
     }
 
@@ -975,6 +1003,10 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       return;
     }
 
+    if (fullscreenRef.current?.props?.appHost) {
+      void fullscreenRef.current.props.appHost.close();
+      return true;
+    }
     const shaderActive = shaderRef.current && parseFloat(shaderRef.current.style.opacity) > 0;
 
     // Only the show's own picture is up. Back at the TV or Home takes it down; a phone's game pad,
@@ -1059,6 +1091,10 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     if (pipRef.current?.hasPip) {
       logger().debug('back.pip-dismiss', {});
       pipRef.current.dismiss();
+      return true;
+    }
+    if (fullscreenRef.current?.props?.appHost) {
+      void fullscreenRef.current.props.appHost.close();
       return true;
     }
     if (hasOverlayRef.current) {
@@ -1152,6 +1188,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       const left = homeProbe();
       if (left.atRoot) return;
       const closed = fullscreenRef.current;
+      if (closed?.props?.appHost) return;
       if (closed) dismissOverlay();
       if (pipRef.current?.hasPip) pipRef.current.dismiss?.();
       if ((navDepthRef.current ?? 0) > 0) navRef.current?.reset?.();
@@ -1168,7 +1205,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     }).catch((error) => {
       logger().warn('screen.home.failed', { reason, error: error?.message });
       // Home must always land: when the unwind itself fails, reload the page.
-      reloadAsHome('failed', reason);
+      if (!fullscreenRef.current?.props?.appHost) reloadAsHome('failed', reason);
     }).finally(() => { homeRunningRef.current = false; });
   }, [homeProbe, dismissOverlay, leaveAppAddress, reloadAsHome, removeBackdrop]);
 
@@ -1199,6 +1236,10 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       if (!open || fullscreenRef.current !== open) return;
       bus.emit('screen:screensaver-dismiss', { reason: 'backdrop' });
       currentMenuRef.current = null;
+      if (open.props?.appHost) {
+        void appHost.leave().then(outcome => { if (outcome === 'closed') leaveAppAddress(); });
+        return;
+      }
       dismissOverlay();
       leaveAppAddress(); // an app opened by its address must not open again at the next reload
     };
@@ -1221,7 +1262,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       logger().warn('screen.backdrop.failed', { sceneRef: id, error: error?.message });
       if (commandId) bus.emit('command-handler-error', { commandId, code: 'DISPLAY_FAILED', error: error?.message });
     });
-  }, [dismissOverlay, mountBackdrop, leaveAppAddress]);
+  }, [appHost, dismissOverlay, mountBackdrop, leaveAppAddress]);
 
   // Ad-hoc ArtMode scene: a display:content art:<preset> id (from a URL param
   // or a WS display command) fetches the preset props and shows ArtMode fullscreen.
@@ -1231,12 +1272,18 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     const generation = ++displayGeneration.current;
     // An app opens as an app: nothing about it is played, resumed or kept.
     const open = String(id ?? '').startsWith('app:') ? String(id).slice('app:'.length) : null;
-    if (open && !payload.stay && getApp(open.split('/')[0])) {
+    if (open !== null && !payload.stay) {
+      if (!getApp(open.split('/')[0])) {
+        if (payload.commandId) getActionBus().emit('command-handler-error', {commandId:payload.commandId,code:'LAUNCH_REJECTED',error:'invalid'});
+        return;
+      }
       startEpochRef.current += 1;
-      dismissOverlay();
-      showOverlay(AppContainer, { open, clear: () => dismissOverlay() });
+      const replacement = openApp(payload.params === undefined ? open : {app:open,params:payload.params}, 'remote');
       logger().info('app.open', { menuId: open, appId: open.split('/')[0] });
-      if (payload.commandId) getActionBus().emit('display:applied', { commandId: payload.commandId });
+      if (payload.commandId) Promise.resolve(replacement).then(outcome => {
+        if (outcome === 'ready') getActionBus().emit('display:applied', { commandId: payload.commandId });
+        else getActionBus().emit('command-handler-error', {commandId:payload.commandId, code:'LAUNCH_REJECTED', error:outcome});
+      });
       return;
     }
     // Anything but a picture opens in the Player, which picks its reader or player from the item. A document
@@ -1284,7 +1331,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
         logger().warn('artmode.scene.unknown', { preset, error: err?.message });
         if (payload?.commandId) getActionBus().emit('command-handler-error', {commandId:payload.commandId,code:'DISPLAY_FAILED',error:err?.message});
       });
-  }, [showOverlay, dismissOverlay, inputType, handleStayingDisplay]);
+  }, [openApp, showOverlay, dismissOverlay, inputType, handleStayingDisplay]);
 
   // --- PIP doorbell (simulate doorbell event via webhook) ---
   const handlePipDoorbell = useCallback(() => {
