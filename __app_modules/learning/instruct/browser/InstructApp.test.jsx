@@ -224,7 +224,7 @@ it('filters courses and progress by enrollment, keeping People, repeated fields 
   expect(screen.getByRole('img', { name: '2 of 4 lessons complete' })).toBeTruthy();
   const query = listUrl.slice('/instruct'.length) + '&courseLearner=sam#work';
   expect(screen.getByRole('link', { name: 'Drawing' }).getAttribute('href')).toBe('/school/teacher/curriculum/art' + query);
-  expect((await screen.findByRole('link', { name: 'Needs review 3' })).getAttribute('href')).toBe('/school/teacher/queue' + query);
+  expect((await screen.findByRole('link', { name: 'Needs review 2' })).getAttribute('href')).toBe('/school/teacher/queue' + query);
   const select = screen.getByRole('combobox', { name: 'Learners' });
   fireEvent.change(select, { target: { value: 'alex' } });
   expect(screen.getByText('Geometry')).toBeTruthy();

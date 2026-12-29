@@ -70,6 +70,11 @@
     strong { display: block; font-size: 1.125rem; }
   }
   .instruct-cover { aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--ds-space-sm); }
+  .instruct-cover--empty {
+    display: grid; place-items: center; flex: none; box-sizing: border-box;
+    color: var(--ds-text-mid); font-size: 1.25rem; font-weight: 400;
+    background: var(--ds-surface-alt); border: 1px dashed var(--ds-border);
+  }
   .instruct-title .instruct-cover {
     position: absolute; inset-inline-start: 0; top: $course-inset; width: $cover-width;
   }
@@ -96,6 +101,10 @@
     margin-block: var(--ds-space-sm); gap: 0;
     a { flex-direction: column; font-size: var(--ds-type-detail); gap: 0; justify-content: center; padding: var(--ds-space-sm); }
     .instruct-status { flex-direction: column-reverse; gap: var(--ds-space-sm); }
+  }
+  .instruct-course summary {
+    cursor: pointer; min-height: 44px; line-height: 44px; font-size: var(--ds-type-detail);
+    &:focus-visible { outline: var(--ds-focus-width) solid var(--ds-accent); }
   }
   .instruct-actions .instruct-cover { width: 2rem; }
   .instruct-actions a { flex-wrap: nowrap; }

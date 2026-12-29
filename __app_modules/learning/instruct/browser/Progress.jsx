@@ -4,15 +4,19 @@ import { ProportionBar } from '@/lib/ui';
 
 export function Identity({ id, name }) {
   return <span className="instruct-identity">
-    <span aria-hidden="true"><ProfileAvatar id={id} name={name} showInitialsWhileLoading /></span>
+    <span aria-hidden="true"><ProfileAvatar id={id} name={name} /></span>
     <span>{name}</span>
   </span>;
 }
 
+// Every course row has a cover. Without art, or when it fails to load, this is
+// the empty poster slot School's teacher console draws for a lesson: the same
+// mark on the same surface, in the same box as a real cover.
 export function Cover({ src }) {
   const [failed, setFailed] = useState(null);
   return src && src !== failed ? <img className="instruct-cover" loading="lazy" alt="" src={src}
-    onError={() => setFailed(src)} /> : null;
+    onError={() => setFailed(src)} />
+    : <span className="instruct-cover instruct-cover--empty" aria-hidden="true">✦</span>;
 }
 
 export function Progress({ completed, total, unit, fallback = null }) {

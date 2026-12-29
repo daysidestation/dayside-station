@@ -52,9 +52,9 @@ function CourseList({ api, assigned = false }) {
   </SchoolRead>;
 }
 
-function ReviewLink({ api, onDenied }) {
+function ReviewLink({ api, onDenied, learnerId }) {
   const location = useLocation();
-  const [count, setCount] = useState(null);
+  const [roster, setRoster] = useState(null);
   const read = useCallback(async (current, signal) => {
     try {
       const data = await api.today(signal);
@@ -62,7 +62,7 @@ function ReviewLink({ api, onDenied }) {
       if (data === null) return onDenied();
       const roster = data?.roster;
       if (Array.isArray(roster) && roster.every(row => Number.isSafeInteger(row?.reviewCount) && row.reviewCount >= 0)) {
-        setCount(roster.reduce((sum, row) => sum + row.reviewCount, 0));
+        setRoster(roster);
       }
     } catch {
       // A failed digest leaves the queue accessible without a count.
@@ -71,6 +71,8 @@ function ReviewLink({ api, onDenied }) {
   const { reload } = useRefreshableRead(read, { timeoutMs: 15000 });
   useEffect(() => { if (api.today) void reload(); }, [api, reload]);
 
+  // The count follows the learner filter. The queue itself lists everyone.
+  const count = roster && roster.filter(row => !learnerId || row.id === learnerId).reduce((sum, row) => sum + row.reviewCount, 0);
   return <Link className="instruct-review" to={teacherLink(location, { section: 'queue' })}>
     Needs review{count != null && <span>{count}</span>}
   </Link>;
@@ -111,14 +113,14 @@ function Catalog({ courses, api, onDenied, assigned }) {
           <strong>Learners</strong>
           {options.map(({ id, name, count }) =>
             <Link key={id} to={target(id)} state={location.state} aria-current={selected === id ? 'true' : undefined}>
-              {id ? <Identity id={assigned ? null : id} name={name} /> : name}<span>{count}</span>
+              {id ? <Identity id={id} name={name} /> : name}<span>{count}</span>
             </Link>)}
         </nav>
         <Select density="compact" aria-label="Learners" value={selected}
           onChange={event => navigate(target(event.target.value), { state: location.state })}>
           {options.map(({ id, name, count }) => <option key={id} value={id}>{name} ({count})</option>)}
         </Select>
-        {!assigned && <ReviewLink api={api} onDenied={onDenied} />}
+        {!assigned && <ReviewLink api={api} onDenied={onDenied} learnerId={selected} />}
       </aside>
       {!courses.length ? <EmptyState title={assigned ? 'No assigned courses' : 'No courses published yet'} hint={assigned ? undefined : 'Manage curriculum to review School’s catalog.'} />
         : <ul className="instruct-courses">{visible.map(course =>
@@ -152,11 +154,14 @@ function Course({ course: { courseId, title, subject, posterUrl, learners }, sel
 }
 
 function AssignedCourse({ course, api, onDenied }) {
-  const { name, title, discipline, progress, entries, sessionId } = course;
+  const { name, title, discipline, progress, entries, sessionId, participantId, posterUrl } = course;
   return <li className="instruct-course">
-    <div className="instruct-title"><span className="instruct-subject">{discipline}</span><strong>{title}</strong></div>
+    <div className="instruct-title">
+      <Cover src={posterUrl} />
+      <span><span className="instruct-subject">{discipline}</span><strong>{title}</strong></span>
+    </div>
     <div className="instruct-line">
-      <Identity name={name} />
+      <Identity id={participantId} name={name} />
       {progress && <Progress {...progress} unit="lesson" />}
     </div>
     {!!entries?.length && <details>
@@ -169,25 +174,45 @@ function AssignedCourse({ course, api, onDenied }) {
   </li>;
 }
 
+const guideLabels = { ready: 'Start lesson', active: 'Pause lesson', paused: 'Resume lesson' };
+const guideActions = { ready: 'start', active: 'hold', paused: 'resume' };
+
 function ActivityStatus({ api, sessionId, onDenied }) {
   const [watching, setWatching] = useState(false);
   const [text, setText] = useState('');
   const [media, setMedia] = useState();
   const [guide, setGuide] = useState(null);
+  // A sent tap waits here for its reply, so the control stays and reports the outcome.
+  const [sent, setSent] = useState(null);
+  const [problem, setProblem] = useState('');
   const link = useRef();
+  const tap = useRef(null);
   useEffect(() => {
     if (!watching) return;
     let active = true;
     const socket = api.activitySocket();
     link.current = socket;
+    const settle = message => { tap.current = null; setSent(null); setProblem(message); };
     const send = type => socket.send(JSON.stringify({ type, sessionId }));
     socket.onopen = () => send('observe');
     socket.onmessage = event => {
       const frame = JSON.parse(event.data);
-      if (active && frame.type === 'snapshot' && frame.sessionId === sessionId) {
+      if (!active) return;
+      if (frame.type === 'guide' && tap.current) {
+        if (frame.status === 'accepted') return settle('');
+        // The reply carries no reason. The next snapshot tells the two apart.
+        tap.current.refused = true;
+        return send('refresh');
+      }
+      if (frame.type === 'snapshot' && frame.sessionId === sessionId) {
         setMedia(frame.media);
         setGuide(frame.guidance ? frame : null);
         setText('Activity ' + frame.activity + ' of ' + frame.total + ' · ' + frame.state);
+        if (tap.current?.refused) {
+          settle(!frame.guidance ? 'Guidance is no longer available for this lesson. Nothing happened.'
+            : frame.revision !== tap.current.revision ? 'The lesson changed before your tap arrived. Nothing happened. Check the status and try again.'
+              : 'Someone else is directing this lesson right now. Nothing happened. Try again in a moment.');
+        }
       }
     };
     socket.onclose = event => {
@@ -195,28 +220,39 @@ function ActivityStatus({ api, sessionId, onDenied }) {
       if (event.code === 1008) return onDenied();
       setGuide(null);
       setText('Connection lost.');
+      settle(tap.current ? 'Connection lost before the lesson answered. Observe the lesson again to see whether your tap went through.' : '');
       setWatching(false);
     };
     const timer = setInterval(() => {
+      if (tap.current && Date.now() - tap.current.at >= 15000) {
+        settle('The lesson did not answer. Check the status and try again.');
+      }
       if (socket.readyState === 1) send('refresh');
     }, 10000);
-    return () => { active = false; clearInterval(timer); socket.close(); };
+    return () => { active = false; clearInterval(timer); socket.close(); tap.current = null; };
   }, [watching, api, sessionId, onDenied]);
+  function direct() {
+    const action = guideActions[guide.state];
+    if (!action || tap.current) return;
+    if (link.current?.readyState !== 1) return setProblem('Not connected to the lesson. Nothing was sent. Try again in a moment.');
+    tap.current = { revision: guide.revision, at: Date.now() };
+    setSent(guide.state);
+    setProblem('');
+    link.current.send(JSON.stringify({ type: 'guide', id: crypto.randomUUID(), sessionId, action, revision: guide.revision }));
+  }
   return <div className="instruct-line">
     <Button variant="secondary" onClick={() => {
       setMedia(null);
       setGuide(null);
+      setSent(null);
+      setProblem('');
       setText(watching ? '' : 'Connecting…');
       setWatching(!watching);
     }}>{watching ? 'Stop observing' : 'Observe lesson'}</Button>
     <span role="status">{text}</span>
     {watching && media && <MediaControls api={api} key={media} token={media} />}
-    {guide && <Button onClick={() => {
-      const action = { ready: 'start', active: 'hold', paused: 'resume' }[guide.state];
-      if (link.current.readyState === 1 && action) link.current.send(JSON.stringify({
-        type: 'guide', id: crypto.randomUUID(), sessionId, action, revision: guide.revision,
-      }));
-      setGuide(null);
-    }}>{({ ready: 'Start lesson', active: 'Pause lesson', paused: 'Resume lesson' })[guide.state]}</Button>}
+    {guide && guideLabels[guide.state] && <Button disabled={Boolean(sent)} onClick={direct}>{guideLabels[guide.state]}</Button>}
+    {sent && <span role="status">Sending…</span>}
+    {problem && <p role="alert">{problem}</p>}
   </div>;
 }
