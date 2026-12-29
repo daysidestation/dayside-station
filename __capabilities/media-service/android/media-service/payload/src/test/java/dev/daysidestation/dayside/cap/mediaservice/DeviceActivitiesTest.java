@@ -109,6 +109,13 @@ public class DeviceActivitiesTest {
             assertEquals(name,String.valueOf(offered.optJSONArray("player")),String.valueOf(shown.optJSONArray("actions")));
             assertEquals(name,String.valueOf(offered.optJSONArray("document")),
                     String.valueOf(reading == null ? null : reading.optJSONArray("actions")));
+            JSONArray may = c.optJSONArray("controls"), has = new JSONArray();
+            JSONObject offer = remote.session("device").optJSONObject("controls");
+            JSONArray items = offer == null ? new JSONArray() : offer.getJSONArray("items");
+            for (int k=0; k<items.length(); k++) {
+                has.put(items.getJSONObject(k).getString("label") + (items.getJSONObject(k).optBoolean("confirm") ? " (asks first)" : ""));
+            }
+            assertEquals(name,String.valueOf(may == null ? new JSONArray() : may),has.toString());
             JSONObject top = says.getJSONObject(c.getString("expectedPrimaryId"));
             if (!top.isNull("picture")) assertEquals(name,top.getString("picture"),shown.getJSONObject("currentItem").getString("thumbnail"));
         }
