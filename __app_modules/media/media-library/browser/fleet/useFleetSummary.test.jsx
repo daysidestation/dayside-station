@@ -7,12 +7,13 @@ const snapshots = new Map([
   ['paused', { snapshot: { state: 'paused' }, offline: false }],
   ['offline', { snapshot: { state: 'playing' }, offline: true }],
 ]);
+let activities;
 const store = {
   subscribeAll: vi.fn(() => () => {}),
   getAll: vi.fn(() => snapshots),
 };
 vi.mock("./useFleetContext.js", () => ({
-  useFleetContext: () => ({ store, registry:{byId:new Map([['browser:alias',{id:'fleet:playing'}]])}, devices: [{ id: 'playing' }, { id: 'paused' }, { id: 'offline' }] }),
+  useFleetContext: () => ({ store, activities, registry:{byId:new Map([['browser:alias',{id:'fleet:playing'}]])}, devices: [{ id: 'playing' }, { id: 'paused' }, { id: 'offline' }] }),
 }));
 
 import { useFleetSummary } from "./useFleetSummary.js";
@@ -62,4 +63,17 @@ it('breaks active ties by receipt, canonical ID, then lexical source regardless 
   check('tv');
   rows.push(['other', playing(110)]);
   check('other');
+});
+
+it('says when what it counts includes old activity', () => {
+  const frame = { status: { reachable: true }, activities: [{ id: 'l' }] };
+  try {
+    activities = new Map([['playing', frame], ['paused', frame]]);
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 2 }, old: false });
+    activities = new Map([['playing', frame], ['paused', { ...frame, stale: true }]]);
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 2 }, old: true });
+    // An old answer that said nothing was on is not in the count.
+    activities = new Map([['playing', frame], ['paused', { ...frame, activities: [], stale: true }]]);
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 1 }, old: false });
+  } finally { activities = undefined; }
 });

@@ -23,7 +23,9 @@ export function useFleetSummary() {
   }
   const live = devices.map(d => activities?.get(d.id)).filter(frame =>
     frame?.status?.reachable !== false && frame?.activities.length);
-  return { live, active, playing, paused, total: devices.length, byDevice };
+  // Counted still, so that a brief drop does not move the header; the indicator marks the count as old.
+  const old = live.some(frame => frame.stale);
+  return { live, old, active, playing, paused, total: devices.length, byDevice };
 }
 
 export default useFleetSummary;

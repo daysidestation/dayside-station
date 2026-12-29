@@ -136,6 +136,16 @@
   &--playing { background: var(--mantine-color-green-5); }
 }
 
+// Old activity ("Out of date" on Devices): the same words and width.
+.media-house-indicator--old.mantine-Button-root {
+  color: var(--media-muted);
+
+  .media-house-dot {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--media-muted);
+  }
+}
+
 // ---- Body: nav rail + canvas ---------------------------------------------
 .media-shell-body {
   display: flex;

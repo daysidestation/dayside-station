@@ -36,6 +36,29 @@ describe('FleetIndicator', () => {
     expect(screen.queryByTestId('house-indicator')).toBeNull();
   });
 
+  const show = (next) => {
+    summary = { playing: 0, paused: 0, ...next };
+    const view = render(<MantineProvider><FleetIndicator /></MantineProvider>);
+    const button = screen.getByTestId('house-indicator');
+    const seen = { words: button.textContent, old: button.classList.contains('media-house-indicator--old'), title: button.getAttribute('title') };
+    view.unmount();
+    return seen;
+  };
+  const frame = (contact, stale) => ({
+    status: { reachable: true }, lastContactAt: Date.now() - contact, stale,
+    activities: [{ id: 'l', primary: true, schema: 'school.lesson', version: 1, payload: {} }],
+  });
+
+  it('marks a count that includes old activity, in the same words', () => {
+    expect(show({ live: [frame(0), frame(0)], old: false })).toEqual({ words: '2 active devices', old: false, title: null });
+    expect(show({ live: [frame(0), frame(60_000, true)], old: true })).toEqual({ words: '2 active devices', old: true, title: 'Out of date' });
+  });
+
+  it('keeps the words of a single activity when it is old', () => {
+    const fresh = show({ live: [frame(0)], old: false });
+    expect(show({ live: [frame(60_000, true)], old: true })).toEqual({ words: fresh.words, old: true, title: 'Out of date' });
+  });
+
   it('opens the canonical Fleet view in one activation', () => {
     summary = { playing: 1, paused: 0 };
     render(<MantineProvider><FleetIndicator /></MantineProvider>);
