@@ -54,7 +54,7 @@ function ScopedGate({ app, householdId, children, renderOffline, methods, asked 
     return (session.networkUnavailable && renderOffline?.({ householdId, retry: refresh }))
       || <AuthFrame page ref={region}><ErrorState error={session.error} onRetry={retry} label="Session check" /></AuthFrame>;
   }
-  if (state === 'signed-out') return <LoginScreen page onLogin={refresh} preferFactors={['admin', 'finance'].includes(app)} />;
+  if (state === 'signed-out') return <LoginScreen page onLogin={refresh} preferFactors={['admin', 'finance', 'instruct'].includes(app)} />;
   if (app && session.stepUpApps?.includes(app)) return <VerifiedSignInGate key={session.sessionId} session={session} methods={methods} />;
   if (state === 'denied' || (app && !session.apps.includes(app))) return <AccessDenied app={app} />;
   return <AccessSessionContext.Provider key={scopedSessionKey(session)} value={session}>{children}</AccessSessionContext.Provider>;
@@ -95,7 +95,7 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
     }
     return <ScopedGate key={householdId} app={app} householdId={householdId} renderOffline={renderOffline} methods={methods} asked={asked}>{children}</ScopedGate>;
   }
-  if (scopedOnly) return <AuthFrame page><DetailedAccessOff detail={app === 'admin'
+  if (scopedOnly) return <AuthFrame page><DetailedAccessOff detail={app === 'instruct'
     ? 'Instruct requires scoped sign-in. Ask your administrator to enable it.'
     : 'Your own list of sign-ins opens here once scoped sign-in is turned on for the server. Until then, an administrator can see and end sign-ins in Admin, under Sessions.'}>
     <a href="/">Available apps</a>

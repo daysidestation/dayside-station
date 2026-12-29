@@ -28,7 +28,7 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
   render = render.slice('SetupCheck>'.length);
   if (developmentOnly) return ['developmentRoute:React.Suspense', 'developmentRoute:FilterPoc'].includes(render) ? 'development-only' : null;
   switch (render) {
-    case 'AuthGate:admin:scopedOnly=true:legacy=default:InstructApp': return 'admin';
+    case 'AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp': return 'admin';
     case 'AuthGate:auto:scopedOnly=false:legacy=React.Fragment:AutoApp': return 'admin';
     case 'AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp': return 'finance-household';
     case 'AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions': return 'personal-settings';

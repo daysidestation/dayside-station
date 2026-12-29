@@ -129,3 +129,11 @@ it('labels aliases immediately and leaves separate utilities to their own header
   expect(launcherLabelForPath('/media/channels/foo')).toBeUndefined();
   expect(launcherLabelForPath('/')).toBe('Station');
 });
+
+it('requires the scoped Instruct decision even when admin access is delegated', () => {
+  const session = { state: 'signed-in', householdId: 'house', accountId: 'adult', personId: 'person', sessionId: 's' };
+  const available = (apps, stepUpApps = []) => ids(launcher('Station', { data: scoped }, { ...session, apps, stepUpApps }).result);
+  expect(available(['admin'])).not.toContain('instruct');
+  expect(available(['admin', 'instruct'])).toContain('instruct');
+  expect(available(['admin'], ['instruct'])).not.toContain('instruct');
+});

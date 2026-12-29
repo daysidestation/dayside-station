@@ -185,7 +185,9 @@ export function createScopedAuthRuntime({
       return { sessionMode: 'scoped', factorsEnabled: Boolean(accountFactors), householdId, householdName: household.name ?? '', authMethod: 'password', needsSetup: false, setupAdmin: null };
     },
     async appsFor(identity) {
-      const { apps, stepUpApps, revision } = await browserAccess(identity, foundation);
+      const { apps, stepUpApps, revision } = await browserAccess(identity, foundation, {
+        householdId: configService.getDefaultHouseholdId?.(), now: clock(),
+      });
       if (identity.householdId === configService.getDefaultHouseholdId?.()) {
         if (apps.includes('admin')) apps.push('auto');
         if (stepUpApps.includes('admin')) stepUpApps.push('auto');

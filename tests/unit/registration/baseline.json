@@ -803,7 +803,7 @@
       "operationId": "browser.instruct",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "SetupCheck>AuthGate:admin:scopedOnly=true:legacy=default:InstructApp"
+      "render": "SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp"
     },
     {
       "operation": "/invite/:token",

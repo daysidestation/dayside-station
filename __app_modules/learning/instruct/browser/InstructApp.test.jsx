@@ -1,6 +1,10 @@
-import { it, expect, vi } from 'vitest';
+import { afterEach, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MantineProvider } from '@mantine/core';
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import { registeredRoutes } from '@/composition/generated/Routes.jsx';
+import InstalledInstruct from '@/composition/instruct.jsx';
 import express from 'express';
 import request from 'supertest';
 
@@ -8,6 +12,43 @@ import { InstructApp } from './InstructApp.jsx';
 import { createInstructRouter } from '#composition/instruct.mjs';
 
 const path = '/api/v1/instruct/today';
+const suffix = '?section=math&return=%2Fschool%3Fx%3D1&studyDay=2026-12-28#work';
+afterEach(() => vi.unstubAllGlobals());
+
+function Destination() {
+  const { pathname, search, hash } = useLocation();
+  return <output>{pathname + search + hash}</output>;
+}
+
+function mount(apps, today) {
+  const fetch = vi.fn(async url => {
+    if (url === '/api/v1/auth/me') return Response.json({
+      householdId: 'home', accountId: 'adult', personId: 'person', sessionId: 'sid', apps,
+    });
+    if (url === window.location.origin + path) return today();
+    throw new Error('Unexpected request');
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<MemoryRouter initialEntries={['/instruct' + suffix]}>
+    <MantineProvider>
+      <PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'home' } }}>
+        <Routes>
+          {registeredRoutes({ InstructApp: InstalledInstruct, StationEntry: Destination })}
+          <Route path="/school/teacher" element={<Destination />} />
+        </Routes>
+      </PublicAuthContext.Provider>
+    </MantineProvider>
+  </MemoryRouter>);
+}
+
+it('denies a delegated administrator at the mounted gate before fetching Today', async () => {
+  const today = vi.fn();
+  mount(['admin'], today);
+  expect(await screen.findByText('Access denied')).toBeTruthy();
+  expect(today).not.toHaveBeenCalled();
+  expect(screen.queryByText('Today')).toBeNull();
+});
+
 it('rejects profile-only access', async () => {
   const app = express();
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam' }]);
@@ -30,19 +71,25 @@ it('rejects profile-only access', async () => {
     evidence: [{ kind: 'session', ref: 'sid', expiresAt: Date.parse('2026-12-29T12:00Z') }],
     membership: { householdId: 'home', accountId: 'adult', ageClass: 'adult', active: true, roles: ['admin'] },
   };
-  render(<MemoryRouter initialEntries={['/instruct?section=math#work']}>
-    <InstructApp api={{ today: async () => (await request(app).get(path)).body }} />
-  </MemoryRouter>);
+  mount(['admin', 'instruct'], async () => {
+    const response = await request(app).get(path);
+    return Response.json(response.body, { status: response.status });
+  });
   expect(await screen.findByText('Sam')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Today' }).getAttribute('href')).toBe('/instruct');
-  expect(screen.getByRole('link', { name: 'Open Teacher' }).getAttribute('href')).toBe('/school/teacher?section=math#work');
+
   expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy();
+  const today = screen.getByRole('link', { name: 'Today' });
+  expect(today.getAttribute('href')).toBe('/instruct' + suffix);
+  fireEvent.click(today);
+  fireEvent.click(screen.getByRole('link', { name: 'Open Teacher' }));
+  expect(await screen.findByText('/school/teacher' + suffix)).toBeTruthy();
 });
 
 it('shows neither learner data nor Teacher navigation when denied', async () => {
   render(<MemoryRouter><InstructApp api={{ today: async () => null }} /></MemoryRouter>);
   expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Available apps' }).getAttribute('href')).toBe('/');
   expect(screen.queryByText('Sam')).toBeNull();
   expect(screen.queryByText('Open Teacher')).toBeNull();
 });

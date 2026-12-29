@@ -56,7 +56,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   expect(operations).toHaveLength(167);
   expect(operations.find(row => row.operation === '/instruct')).toMatchObject({
     operationId: 'browser.instruct', action: 'admin.enter', access: 'protected', surfaceId: 'admin',
-    browserEntry: { render: 'SetupCheck>AuthGate:admin:scopedOnly=true:legacy=default:InstructApp', proof: ['session'] },
+    browserEntry: { render: 'SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', proof: ['session'] },
   });
   expect(operations.find(row => row.operation === '/study')).toMatchObject({
     operationId: 'browser.study', action: 'browser.personal.view', access: 'protected', surfaceId: 'personal',
@@ -243,4 +243,24 @@ it('rejects actual source changes to scoped-only, legacy fallback and enclosing 
       return text.replace(route, '').replace('</SetupCheck>', '</SetupCheck><Routes>' + route + '</Routes>');
     },
   ]) changed(edit, '/setup');
+});
+
+it('restricts Instruct to verified primary household administrators even when admin entry is delegated', async () => {
+  const identity = {
+    householdId: 'home', actor: { kind: 'account', id: 'adult' }, session: { id: 'sid' },
+    evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }],
+    membership: { householdId: 'home', accountId: 'adult', personId: 'person', active: true, ageClass: 'adult' },
+  };
+  const foundation = { policies: { read: () => ({ revision: 1 }) }, accessService: {
+    authorize: async () => ({ effect: 'allow', policyRevision: 1 }),
+  } };
+  const apps = async (roles, householdId = 'home', now = 1) => (await browserAccess({
+    ...identity, membership: { ...identity.membership, roles },
+  }, foundation, { householdId, now })).apps;
+  expect(await apps(['delegated'])).toContain('admin');
+  expect(await apps(['delegated'])).not.toContain('instruct');
+  expect(await apps(['admin'])).toContain('instruct');
+  expect(await apps(['owner'])).toContain('instruct');
+  expect(await apps(['owner'], 'other')).not.toContain('instruct');
+  expect(await apps(['admin'], 'home', 100)).not.toContain('instruct');
 });

@@ -1,3 +1,4 @@
+import { authorize as authorizeInstruct } from '../../../../__app_modules/learning/instruct/server/composition.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { adminBrowserRender, browserRenderPolicy } from './browserEntryContract.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
@@ -5,7 +6,7 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
-export async function browserAccess(identity, foundation) {
+export async function browserAccess(identity, foundation, instructTarget) {
   const { householdId } = identity;
   const context = { ...identity, surface: 'browser' };
   const policyRevision = foundation.policies.read(householdId).revision;
@@ -22,6 +23,11 @@ export async function browserAccess(identity, foundation) {
     if (decision.policyRevision !== policyRevision) throw new ApplicationError('App access changed', { code: 'stale_revision' });
     if (decision.effect === 'allow') apps.push(id);
     if (decision.reason === 'strong_sign_in_required') stepUpApps.push(id);
+  }
+  // A delegated admin.enter grant alone cannot admit an instructor.
+  if (authorizeInstruct(identity, 'instruct.today.read', instructTarget) === 'allow') {
+    if (apps.includes('admin')) apps.push('instruct');
+    if (stepUpApps.includes('admin')) stepUpApps.push('instruct');
   }
   return { apps, stepUpApps, revision: policyRevision };
 }

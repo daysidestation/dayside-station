@@ -66,7 +66,7 @@ export function useAppLauncher(app) {
     if (id === 'instruct' && !scoped) return false;
     if (!['admin', 'auto', 'finance', 'instruct'].includes(id)) return true;
     if (sessionState !== 'signed-in') return false;
-    const grant = id === 'instruct' || (!scoped && id === 'auto') ? 'admin' : id;
+    const grant = !scoped && id === 'auto' ? 'admin' : id;
     return access.apps?.includes(grant) && !access.stepUpApps?.includes(grant);
   }
 

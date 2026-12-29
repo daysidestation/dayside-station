@@ -56,7 +56,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   };
   function mount() {
     const scopedAuth = createScopedAuthRuntime({
-      configService: { getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' },
+      configService: { getDefaultHouseholdId: () => 'home', getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' },
       dataService, enabledHouseholds: ['home'], logger: {}, browserCutover, clock: () => now,
       deviceUnlocks: ({ deviceId, username }) => username === 'sam' && deviceProofs.hasActiveKey(deviceId, 'unlock'),
     });
@@ -99,7 +99,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   await get('identity', legacy, 'other.example').expect(200).expect(({ body }) => expect(body.person).toBeNull());
   const weak = cookie(await post('session', credentials).expect(204));
   await get('admin/private', weak).expect(403, { code: 'strong_sign_in_required' });
-  expect((await get('auth/me', weak).expect(200)).body.stepUpApps).toEqual(['admin']);
+  expect((await get('auth/me', weak).expect(200)).body.stepUpApps).toEqual(['admin', 'instruct', 'auto']);
 
   // Sam's own phone signs its pages in as Sam. That is no second factor.
   const phone = (cookie = '', { device = 'phone', token = 'phone-token', proto = 'https' } = {}) => post('device-session', {}, cookie)
@@ -155,7 +155,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     return strong;
   }
   const strong = await enrollAndStepUp(claim, weak);
-  expect((await get('auth/me', strong).expect(200)).body.apps).toEqual(['admin', 'settings']);
+  expect((await get('auth/me', strong).expect(200)).body.apps).toEqual(['admin', 'settings', 'instruct', 'auto']);
   await get('admin/private', strong).expect(200, { person: 'sam' });
   // The phone's next start keeps the stronger session it holds.
   await phone(strong).expect(200, { user: 'sam', renewed: false });

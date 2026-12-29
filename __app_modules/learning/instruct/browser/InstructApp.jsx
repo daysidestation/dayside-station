@@ -40,6 +40,7 @@ export function InstructApp({ api }) {
   useDocumentTitle('Instruct · Today');
   const session = useContext(AccessSessionContext);
   const navigate = useNavigate();
+  const { search, hash } = useLocation();
   const [view, setView] = useState({ loading: true });
   const failed = useCallback(() => setView({ failed: true }), []);
   const read = useCallback(async (current, signal) => {
@@ -59,11 +60,11 @@ export function InstructApp({ api }) {
 
   return <AppThemeProvider pack="front" forceColorScheme="dark" className="instruct">
     <AppChrome app="Instruct" width="compact" activeTab="today"
-      tabs={[{ id: 'today', label: 'Today', icon: <IconCalendar aria-hidden="true" size={20} />, href: '/instruct' }]}
+      tabs={[{ id: 'today', label: 'Today', icon: <IconCalendar aria-hidden="true" size={20} />, href: { pathname: '/instruct', search, hash } }]}
       account={{ currentId: session?.personId, members: [], settings: () => navigate('/settings/sessions') }}>
       <section className="instruct-day">
         {view.loading && <p role="status">Loading School…</p>}
-        {view.denied && <p role="alert">Household administrator access required.</p>}
+        {view.denied && <div role="alert"><p>Household administrator access required.</p><Link to="/">Available apps</Link></div>}
         {view.failed && <div role="alert"><p>School is unavailable.</p><button type="button" onClick={() => reload()}>Try again</button></div>}
         {view.data && <Today {...view.data} />}
       </section>

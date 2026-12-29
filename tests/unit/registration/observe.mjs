@@ -77,13 +77,13 @@ function launcher(context, session = null, includeDirectory = false) {
 
 function launchers() {
   const scoped = { data: { sessionMode: 'scoped', householdId: 'house' } }
-  const session = { state: 'signed-in', accountId: 'a', personId: 'p', sessionId: 's', householdId: 'house', apps: ['finance', 'auto', 'admin'] }
+  const session = { state: 'signed-in', accountId: 'a', personId: 'p', sessionId: 's', householdId: 'house', apps: ['finance', 'auto', 'admin', 'instruct'] }
   const legacy = { data: { browserAccess: { signedIn: true, apps: ['admin'] } } }
   return {
     guest: launcher({ data: { browserAccess: { signedIn: false, apps: ['admin', 'finance'] } } }),
     legacy: launcher(legacy),
     scoped: launcher(scoped, session, true),
-    stepUp: launcher(scoped, { ...session, stepUpApps: ['admin'] }),
+    stepUp: launcher(scoped, { ...session, stepUpApps: ['admin', 'instruct'] }),
     disabled: launcher({ ...legacy, featuresOff: [{ pages: ['/study', '/health/history', '/note'] }, FEATURES.find(f => f.id === 'homeline')] }),
   }
 }

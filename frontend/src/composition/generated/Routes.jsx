@@ -42,7 +42,7 @@ export function registeredRoutes({InstructApp, StationEntry}) {
     <Route path="/showrunner" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/showtime" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/study" element={<PhoneServiceAuth><RouteActivity appId="study"><StudyApp /></RouteActivity></PhoneServiceAuth>} />
-    <Route path="/instruct" element={<AuthGate app="admin" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
+    <Route path="/instruct" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
     <Route path="/" element={<StationEntry />} />
   </>;
 }
