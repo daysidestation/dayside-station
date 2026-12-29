@@ -22,6 +22,8 @@ import * as DancePartyWidget from "./widgets/DancePartyWidget/index.jsx";
 import * as FingerprintManager from "./widgets/FingerprintManager/index.jsx";
 import * as EmulatorGame from "./widgets/EmulatorGame/index.jsx";
 import * as FitnessInstruction from "./widgets/FitnessInstruction/index.jsx";
+import * as HardwareManager from './hardware/HardwareManager.jsx';
+import { HardwareWidget } from './hardware/HardwareManager.jsx';
 import * as Bank from "./widgets/Bank/index.jsx";
 
 // Dashboard widgets (screen-framework compatible, sibling modules)
@@ -59,6 +61,8 @@ export {
   EmulatorGame,
   FitnessInstruction,
   Bank,
+  HardwareManager,
+  HardwareWidget,
   FitnessSessionsWidget,
   FitnessWeightWidget,
   FitnessNutritionWidget,
@@ -91,6 +95,8 @@ const presentations = {
   EmulatorGame,
   FitnessInstruction,
   Bank,
+  HardwareManager,
+  HardwareWidget,
   FitnessSessionsWidget,
   FitnessWeightWidget,
   FitnessNutritionWidget,
@@ -114,7 +120,7 @@ function gameComponent(mod) {
 }
 
 const bindings = [
-  ...Object.entries(fitnessKeys).map(([key, name]) => {
+  ...Object.entries(fitnessKeys).filter(([key]) => !dashboard[key]).map(([key, name]) => {
     const mod = presentations[name];
     const launch = capabilities[key].launch;
     // Legacy session flags share a name with the layout capability array.
@@ -151,9 +157,16 @@ function resolveKey(moduleId) {
   return moduleId;
 }
 
-export const getModule = (moduleId) => registry.get(resolveKey(moduleId));
+// Dual presentations share one identity. Layouts resolve the widget, launches the applet.
+export const getModule = (moduleId) => {
+  const key = resolveKey(moduleId);
+  return dashboard[key] && fitnessKeys[key] ? presentations[fitnessKeys[key]].default : registry.get(key);
+};
 
-export const getModuleManifest = (moduleId) => registry.getMeta(resolveKey(moduleId));
+export const getModuleManifest = (moduleId) => {
+  const key = resolveKey(moduleId);
+  return dashboard[key] && fitnessKeys[key] ? presentations[fitnessKeys[key]].manifest : registry.getMeta(key);
+};
 
 export const listModules = () =>
   registry.list('fitness').map((key) => {

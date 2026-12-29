@@ -673,6 +673,23 @@ export const capabilities = {
       ]
     }
   },
+  "fitness:hardware-manager": {
+    "feature": "fitness",
+    "launch": {
+      "key": "fitness:hardware-manager",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "fitness"
+      ]
+    },
+    "widget": {
+      "key": "fitness:hardware-manager",
+      "requires": [],
+      "optional": [],
+      "inputs": []
+    }
+  },
   "bank": {
     "feature": "economy",
     "launch": {

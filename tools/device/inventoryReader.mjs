@@ -82,12 +82,13 @@ export function readDevice(id, sources) {
 
   const androidBuild = record.platform === 'android' ? ['android', 'control', 'shell', 'abis', 'defaults'] : []
   const boardInstall = record.platform === 'esp32' ? ['install'] : []
-  if (source === 'devices' && Object.keys(record).some(key => !deviceFields.has(key) && ![...androidBuild, ...boardInstall].includes(key))) {
+  if (source === 'devices' && Object.keys(record).some(key => !deviceFields.has(key) && ![...androidBuild, ...boardInstall, ...(record.platform === 'linux' ? ['hardware'] : [])].includes(key))) {
     throw new Error('Unknown device field')
   }
   const scale = source === 'scales'
   if ((!scale || 'id' in record) && record.id !== id) throw new Error('Device ID mismatch')
   const platform = scale ? 'esp32' : source === 'devices' ? record.platform : source
+  if ('hardware' in record && platform !== 'linux') throw new Error('Invalid hardware platform')
   sources.checkPlatform?.(platform)
   if (!isPlatform(platform) || ('platform' in record && record.platform !== platform)) {
     throw new Error('Invalid device platform')

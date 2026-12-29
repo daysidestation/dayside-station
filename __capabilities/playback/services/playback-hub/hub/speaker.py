@@ -16,6 +16,7 @@ import time
 from session_policy import apply_policy
 from . import resume, selection
 from .health import Health
+from .light import light_epoch
 from .player import Player
 from .playlists import is_shuffled
 
@@ -64,9 +65,9 @@ def _name(start):
 
 
 class Speaker:
-    """`dropped(speaker)` is told when a shared speaker drops during a play that is kept for it."""
+    """`dropped(cast)` is told when a shared speaker drops during a play that is kept for it."""
 
-    def __init__(self, slot, services, light, *, dropped=lambda _speaker: None, clock=time.time):
+    def __init__(self, slot, services, light, *, dropped=lambda _cast: None, clock=time.time):
         self.slot, self.who, self._hub, self._light = slot, str(slot), services, light
         self._dropped, self._clock = dropped, clock
         self.folder = Path(services.base) / 'slots' / str(slot)
@@ -77,6 +78,8 @@ class Speaker:
         self._gate = threading.RLock()      # held only for moments: a turn cannot end while its player is launched
         self._turn, self._linked, self._pause_until, self._buttons = 0, False, 0, None
         self._playing = None  # the play in the player, by its id
+        self._player_light_since = None
+        self._pending_light = None
 
     def _log(self, event, **details):
         self._hub.log(self.who, event, **details)
@@ -118,6 +121,8 @@ class Speaker:
             return Plan(queue, selection.shuffle_for(device, now, session['phase']), resume_track=same, resume_position=same,
                         session=session) if queue else None
         arm = self._hub.arms.read(self.slot)
+        if arm and self.light_pending(self._hub.arms.cast_id(arm)):
+            return None
         if arm is None and (self.is_shared or self._hub.arms.is_armed(self.slot)):
             return None  # nothing was asked for, or what was cannot be read
         queue = (selection.armed_queue(arm, base) if arm else None) or selection.queue_for(device, now, 'primary', base)
@@ -211,10 +216,13 @@ class Speaker:
             options |= {'loop': 'no' if wind_down == 'primary' else 'inf', 'scripts': [
                 f'--script={CODE}/wind_down.lua', f'--script-opts=wind_down-base={hub.base},wind_down-code={CODE},'
                 f"wind_down-slot={self.slot},wind_down-session_id={plan.session['session_id']}"]}
+        if not self.check_light(plan.cast):
+            return False
         with self._gate:
             if not wanted():
                 return False
             self.player.spawn(output, self._volume(plan.arm), track, position, **options)
+            self._player_light_since = light_epoch(plan.arm)
         status = self.player.settle()
         if not wanted():
             return False
@@ -272,21 +280,77 @@ class Speaker:
 
     def cast(self, queue, *, repeat='', **details):
         """Something was asked for. Returns its id at once; `deliver` does the slow part."""
-        arm = self._hub.arms.arm(self.slot, queue, **details)
-        self.player.set_repeat(repeat if repeat in resume.REPEAT else 'all')
+        with self._gate:
+            arm = self._hub.arms.arm(self.slot, queue, **details)
+            self._pending_light = arm['cast_id'] if self._power_switch() else None
+            self.player.set_repeat(repeat if repeat in resume.REPEAT else 'all')
         self._log('cast.armed', cast_id=arm['cast_id'], queue=queue, source=arm['source'])
         return arm['cast_id']
 
+    def _power_switch(self):
+        device = self.device
+        if device.get('class') == 'public' and not device.get('wind_down'):
+            return device.get('ha_entity_id')
+
+    def light_pending(self, cast: str) -> bool:
+        with self._gate:
+            return bool(cast and cast == self._pending_light)
+
+    def check_light(self, cast: str | None = None) -> bool:
+        entity, arms = self._power_switch(), self._hub.arms
+        if not entity:
+            return True
+        with self._gate:
+            arm = arms.read(self.slot)
+            if not arm:
+                return False
+            current = arms.cast_id(arm)
+            if self.light_pending(current) or (cast and cast != current):
+                return False
+        result = self._light.verify(entity, current)
+        if result == 'ok':
+            return arms.is_current(self.slot, current)
+        if result != 'ended':
+            self.end(at_once=True, only=current, keep_light=True, reason='light_' + result)
+        return False
+
+    def watch_light(self) -> None:
+        self.check_light()
+
+    def _check_player_power(self, cast, since):
+        # A new arm can outlive a failed playlist replacement. It cannot renew the old player's power.
+        with self._gate:
+            if self._pending_light != cast or not self._hub.arms.is_current(self.slot, cast):
+                return
+            if self.player.pid and (not since or since != self._player_light_since):
+                self.halt(at_once=True)
+
     def deliver(self, cast):
-        """Power the speaker if its light does that, then play. 'on', 'failed' (the light) or 'ended'."""
-        light, entity, arms = 'on', self.device.get('ha_entity_id'), self._hub.arms
-        if self.is_shared and entity:
-            light = self._light.turn_on(entity, cast, self._hub.bluetooth.is_connected(self.address) is True,
-                                        lambda: arms.progress(self.slot, cast, 'connecting'))
-        if light == 'ended' or not arms.is_current(self.slot, cast):
+        """Power the speaker for a fresh request, then play if it still stands."""
+        entity, arms = self._power_switch(), self._hub.arms
+        if entity:
+            if not self.light_pending(cast):
+                return 'ended'
+            try:
+                light = self._light.turn_on(entity, cast, self._hub.bluetooth.is_connected(self.address) is True,
+                                            lambda: arms.progress(self.slot, cast, 'connecting'),
+                                            observed=lambda since: self._check_player_power(cast, since))
+                if light == 'ended' or not arms.is_current(self.slot, cast):
+                    return 'ended'
+                result = self._light.confirm(entity, cast) if light == 'on' else 'unknown'
+                if result == 'ended':
+                    return 'ended'
+                if result != 'ok':
+                    self.end(at_once=True, only=cast, keep_light=True, reason='light_' + result)
+                    return 'failed'
+            finally:
+                with self._gate:
+                    if self._pending_light == cast:
+                        self._pending_light = None
+        if not arms.is_current(self.slot, cast):
             return 'ended'
         self.play()
-        return light
+        return 'on' if arms.is_current(self.slot, cast) else 'ended'
 
     def play(self):
         """Something new was asked for: replace what is playing, or start.
@@ -313,6 +377,8 @@ class Speaker:
                 return False
             start = (plan.arm or {}).get('start')
             place = self._named_start(start, resume.entries(self.folder / 'playlist.m3u')) if start else 0
+            if not self.check_light(plan.cast):
+                return None
             with self._gate:
                 if not wanted():
                     return None
@@ -408,6 +474,7 @@ class Speaker:
         with self._gate:
             self._turn += 1
             self._playing = None
+            self._player_light_since = None
             if at_once:
                 self.player.stop(at_once=True)  # before anything else: see Player.stop
             self._hub.lists.cancel(self.slot)
@@ -425,9 +492,11 @@ class Speaker:
             arm = self._hub.arms.take(self.slot, only)
             if only and arm is None:
                 return
-            self._turn += 1
-        self.halt(at_once)
-        self._forget_repeat()
+            self._pending_light = None
+            self.halt(at_once)
+            self._forget_repeat()
+            if arm and reason in ('light_off', 'light_changed', 'light_unknown'):
+                self._log('cast.ended', cast_id=self._hub.arms.cast_id(arm), reason=reason)
         words = self.device, bool(arm and arm.get('lit_by_play') is True), keep_light, reason
         if wait:
             self._light.put_back(*words)
@@ -462,19 +531,26 @@ class Speaker:
         self.start()
 
     def left(self, reason='', at_once=True):
-        if not self._linked and not self.player.pid:
-            return
-        self._linked = False
-        arm = self._hub.arms.read(self.slot)
-        keep = self.is_shared and arm and arm.get('played') is True
-        self.halt(at_once)
+        arms = self._hub.arms
+        with self._gate:
+            if not self._linked and not self.player.pid:
+                return
+            self._linked = False
+            arm = arms.read(self.slot)
+            cast = arms.cast_id(arm) if arm else None
+            keep = self.is_shared and arm and arm.get('played') is True
+            self.halt(at_once)
         self._log('bt.disconnect', mac=self.address, **({'reason': reason} if reason else {}))
-        if self.device.get('wind_down'):
-            self._policy('drop')
-        if keep:
-            self._dropped(self)
-            return
-        self.end(at_once)
+        with self._gate:
+            if not arms.is_current(self.slot, cast):
+                return
+            if self.device.get('wind_down'):
+                self._policy('drop')
+            if keep:
+                self._dropped(cast)
+                return
+            # Keep the identity check atomic, but restore power outside the gate.
+            self.end(at_once, only=cast, wait=not self.device.get('ha_entity_id'))
         if not self.is_shared and selection.active_schedule(self.device, self._hub.now()):
             self._hub.bluetooth.call_back(self.address)
 

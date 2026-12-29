@@ -1,3 +1,4 @@
+import { HardwareProvider } from './hardware/HardwareManager.jsx';
 import { queueStartsWith } from './lib/castReplace.js';
 import { bareContentId, compoundContentId, contentPath, isStarterId } from './lib/contentRef.js';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -1733,6 +1734,7 @@ const FitnessApp = () => {
         >
           <WorkoutBinding bindings={moduleBindings.current} />
           <IdentityProvider>
+          <HardwareProvider>
           <RemoteButtonsHost>
           <GlobalOverlays moduleLive={currentView === 'module' && Boolean(activeModule)} />
           <PressureMatEventBridge logger={logger} />
@@ -1986,6 +1988,7 @@ const FitnessApp = () => {
           </div>
         </div>
           </RemoteButtonsHost>
+            </HardwareProvider>
           </IdentityProvider>
       </FitnessProvider>
     </>

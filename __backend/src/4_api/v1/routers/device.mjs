@@ -1,3 +1,5 @@
+import { sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
+import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { currentSharedScreen, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
@@ -1555,7 +1557,7 @@ const stationKeeper = req => {
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
 /** `reports` keeps what paired screens say about themselves (DeviceReportService). */
 /** `pairs` says which of two screens is in charge (ScreenPairService). */
-export function stationRouter(registry, { reports = null, pairs = null } = {}) {
+export function stationRouter(registry, { reports = null, pairs = null, screens, recoveryRoles, logger } = {}) {
   const corrected = new Map();
   /** Whether a screen was last told something else. Answered at once, and once only, so no screen can ask in a loop. */
   const outdated = (id, seen) => {
@@ -1593,13 +1595,57 @@ export function stationRouter(registry, { reports = null, pairs = null } = {}) {
     if (station?.kind !== 'device' || station.householdId !== req.householdId) return res.sendStatus(401);
     if (!reports) return res.sendStatus(503);
     const { report, results, wait, seen } = isRecord(req.body) ? req.body : {};
-    const kept = reports.receive(station.id, { report, results });
+    if (report?.hardware && screens && screens.deviceOf(station.id) !== station.id) return res.sendStatus(403);
+    const kept = reports.receive(station.id, { report, results, householdId: req.householdId });
     if (!kept.ok) return res.status(400).json({ ok: false, error: kept.error });
     let gone = false;
     const commands = await reports.collect(station.id, outdated(station.id, seen) ? 0 : wait, stop => res.once('close', () => { gone = !res.writableEnded; stop(); }));
     const pair = pairs?.answer(station.id);
     return gone ? undefined : res.json({ commands, ...(pair && { lead: pair.lead, displays: pair.displays }) });
   })));
+  if (reports) {
+    const hardware = new StationHardwareService({ reports, logger });
+    const route = (suffix, action) => checkedHandler('station/hardware' + suffix, asyncHandler(async (req, res) => {
+      res.set('Cache-Control', 'private, no-store');
+      const post = req.method === 'POST';
+      const origin = req.get('Origin');
+      if (['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'))) return res.sendStatus(403);
+      if (!req.secure || ((post || origin) && origin !== 'https://' + req.get('Host')?.toLowerCase())) return res.sendStatus(403);
+      const cookies = (req.get('Cookie') ?? '').split(';').map(c => c.trim()).filter(c => c.startsWith('__Host-dayside_station='));
+      const { householdId } = req;
+      const verify = () => cookies.length === 1 && registry.verifyStation(cookies[0].slice('__Host-dayside_station='.length), householdId);
+      const station = await verify();
+      if (station?.kind !== 'device' || !station.id || station.householdId !== req.householdId) return res.sendStatus(401);
+      const fitness = sharedScreenAreas(station.grants ?? []).find(area => area.id === 'fitness');
+      if (!fitness || (req.get('X-Dayside-Device') && req.get('X-Dayside-Device') !== 'fleet:' + station.id)) return res.sendStatus(403);
+      if (action !== 'history' && Object.keys(req.query).length) return res.sendStatus(400);
+      const host = screens?.deviceOf(station.id) ?? station.id;
+      const roles = fitness.act && recoveryRoles?.[host];
+      const identity = s => JSON.stringify([s.householdId, s.id, s.credentialId, s.version, s.bindingRevision]);
+      const caller = identity(station);
+      const currentAccess = async () => {
+        const latest = await verify();
+        return latest?.kind === 'device' && identity(latest) === caller && (screens?.deviceOf(latest.id) ?? latest.id) === host
+          && sharedScreenAreas(latest.grants ?? []).some(area => area.id === 'fitness' && (action !== 'recover' || area.act));
+      };
+      const { status, body } = hardware.request({
+        caller, host, householdId, currentAccess, recoveryRoles: Array.isArray(roles) ? roles : [],
+      }, action, post ? req.body : action === 'operation' ? req.params : req.query);
+      if (post) logger?.info?.('station.hardware.request', { host, screen: station.id, action, status, id: body?.id });
+      if (!body) return res.sendStatus(status);
+      if (action === 'snapshot') {
+        const tag = 'W/"' + sha256Text(JSON.stringify({ ...body, ageMs: undefined })) + '"';
+        res.set('ETag', tag);
+        if (req.get('If-None-Match') === tag) return res.status(304).end();
+      }
+      return res.status(status).json(body);
+    }));
+    router.get('/hardware', route('', 'snapshot'));
+    router.get('/hardware/history', route('/history', 'history'));
+    router.get('/hardware/operations/:id', route('/operations/:id', 'operation'));
+    router.post('/hardware/check', route('/check', 'check'));
+    router.post('/hardware/recover', route('/recover', 'recover'));
+  }
   return router;
 }
 

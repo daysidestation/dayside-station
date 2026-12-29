@@ -1,6 +1,7 @@
 import { NavRailSkeletonItems } from './NavRailSkeleton.jsx';
 import React, { useMemo, useEffect } from 'react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
+import { HardwareWidget } from '../hardware/HardwareManager.jsx';
 import SidebarFooter from "./SidebarFooter.jsx";
 import { sortNavItems, getNavItemClasses, isNavItemActive } from "../lib/navigationUtils.js";
 import { getChildLogger } from '@/lib/logging/singleton.js';
@@ -53,7 +54,7 @@ const FitnessNavbar = ({
   return (
     <div className="fitness-navbar">
       <div className="navbar-header">
-        {/* Reserved for future use */}
+        <HardwareWidget compact />
       </div>
       
       <nav className="navbar-nav">

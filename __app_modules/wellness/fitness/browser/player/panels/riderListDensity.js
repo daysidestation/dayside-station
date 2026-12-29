@@ -2,7 +2,7 @@
 export const RIDER_MIN_PX = 64;
 export const RIDER_SINGLE_CAP_PX = 132;
 // Row gap between roster children. At the 64px floor the tight gap wins back
-// overhead (five riders + three headers = 7 gaps x 6px) before anything scrolls.
+// overhead (five riders + three headers = 7 gaps x 6px) before scaling the roster.
 export const RIDER_GAP_PX = 10;
 export const RIDER_GAP_TIGHT_PX = 4;
 
@@ -24,25 +24,41 @@ export function allocateRiderLayout({ room, content, gaps, count, singleCap }) {
   return { height: at(RIDER_GAP_TIGHT_PX), gap: RIDER_GAP_TIGHT_PX };
 }
 
+// Reserve space for a readable card and zone label per person. In a crowd
+// the equipment gets at most a fifth of the column, including its gaps.
+export function equipmentZoom(room, naturalHeight, count) {
+  if (!naturalHeight || !room) return 1;
+  const budget = count ? Math.max(room * 0.2, Math.min(room * 0.4, room - count * 96)) : room;
+  return Math.min(1, budget / naturalHeight);
+}
+
 export function measureRiderLayout(container, content, { singleCap } = {}) {
   const grid = content?.querySelector('.device-grid');
   if (!container || !grid) return { height: RIDER_MIN_PX, gap: RIDER_GAP_PX };
   const style = getComputedStyle(container);
-  const room = container.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+  const room = Math.floor(container.getBoundingClientRect().height || container.clientHeight) - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
   const children = [...grid.children].filter(child => getComputedStyle(child).position !== 'absolute');
+  // CSS zoom participates in flex layout. Measure in the grid's own units
+  // so a previous shrink cannot make the next measurement undo it.
+  const zoom = Number(content.style.zoom) || 1;
   let count = 0;
   let nonCard = 0;
   for (const child of children) {
     const card = child.querySelector('.fitness-device.card-horizontal.heart-rate');
     // Measure each occupied child rather than grid.scrollHeight. FlipMove may
     // retain a previous grid height or animate transforms during a roster edit.
-    nonCard += child.getBoundingClientRect().height;
+    nonCard += child.getBoundingClientRect().height / zoom;
     if (card) {
       count++;
-      nonCard -= card.getBoundingClientRect().height;
+      nonCard -= card.getBoundingClientRect().height / zoom;
     }
   }
-  return allocateRiderLayout({ room, content: nonCard, gaps: Math.max(0, children.length - 1), count, singleCap });
+  const gaps = Math.max(0, children.length - 1);
+  const layout = allocateRiderLayout({ room, content: nonCard, gaps, count, singleCap });
+  const needed = nonCard + gaps * layout.gap + count * layout.height;
+  // Keep avatars, text and zone badges proportional below the normal floor.
+  if (room > 1 && needed > room) layout.zoom = (room - 1) / needed;
+  return layout;
 }
 
 export function measureRiderHeight(container, content) {

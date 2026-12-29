@@ -89,6 +89,50 @@
     "authority": null
   },
   {
+    "id": "device.hardware.check",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/station/hardware/check","variant":"","operationId":"device.station.hardware.check.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "device",
+    "authority": null
+  },
+  {
+    "id": "device.hardware.read",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.device","channel":"http","operation":"GET /api/v1/device/station/hardware","variant":"","operationId":"device.station.hardware.get"},
+      {"surfaceId":"http.device","channel":"http","operation":"GET /api/v1/device/station/hardware/history","variant":"","operationId":"device.station.hardware.history.get"},
+      {"surfaceId":"http.device","channel":"http","operation":"GET /api/v1/device/station/hardware/operations/:id","variant":"","operationId":"device.station.hardware.operations.id.get"},
+      {"surfaceId":"http.device","channel":"http","operation":"HEAD /api/v1/device/station/hardware","variant":"","operationId":"device.station.hardware.head"},
+      {"surfaceId":"http.device","channel":"http","operation":"HEAD /api/v1/device/station/hardware/history","variant":"","operationId":"device.station.hardware.history.head"},
+      {"surfaceId":"http.device","channel":"http","operation":"HEAD /api/v1/device/station/hardware/operations/:id","variant":"","operationId":"device.station.hardware.operations.id.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "device",
+    "authority": null
+  },
+  {
+    "id": "device.hardware.recover",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/station/hardware/recover","variant":"","operationId":"device.station.hardware.recover.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "device",
+    "authority": null
+  },
+  {
     "id": "device.inbox.write",
     "resourceType": "device",
     "scope": "household",

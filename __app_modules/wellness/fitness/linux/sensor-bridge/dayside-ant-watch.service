@@ -1,0 +1,9 @@
+[Unit]
+Description=Check ANT receiver ownership for the running Dayside sensor bridge
+After=dayside-sensor-bridge.service
+
+[Service]
+Type=oneshot
+StateDirectory=dayside-ant-watch
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 @RELEASE@/sensor-bridge/ant_watch.py

@@ -21,11 +21,14 @@ export function reporter({ origin, fetch, bearer, read, commands, heard = () => 
   async function turn(wait = WAIT_S) {
     const credential = await bearer()
     if (!credential) return false
+    const values = await read()
+    if (values.hardware) wait = Math.min(wait, 8)
     const sent = [...results]
     const response = await fetch(origin + '/api/v1/device/station/report', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout((wait + 15) * 1000),
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + credential },
-      body: JSON.stringify({ wait, results: sent, seen, report: { protocol: 'device-report.v1', nextReportWithin: 60, commands: Object.keys(commands), ...await read() } }),
+      body: JSON.stringify({ wait, results: sent, seen, report: { protocol: 'device-report.v1', nextReportWithin: values.hardware ? 25 : 60,
+        commands: Object.keys(commands).filter(key => values.hardware || !key.startsWith('hardware-')), ...values } }),
     })
     if (!response.ok) throw new Error('report refused: ' + response.status)
     const answer = await response.json()

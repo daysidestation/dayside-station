@@ -90,7 +90,7 @@ function registrationPlugin() {
       server.watcher.add(sources.map(dir => path.join(root, dir)));
       let pending = generate();
       server.watcher.on('all', (event, file) => {
-        if (!['add', 'change', 'unlink'].includes(event) || path.basename(file) !== 'manifest.mjs') return;
+        if (!['add', 'change', 'unlink'].includes(event) || !/^manifest\.(yaml|yml|mjs)$/.test(path.basename(file))) return;
         pending = pending.then(generate).catch(error => {
           server.config.logger.error(error.message);
           server.ws.send({type: 'error', err: {message: error.message, stack: error.stack}});

@@ -1,0 +1,36 @@
+{
+  "page": "Household summary within Web Apps",
+  "type": "dashboard",
+  "touch": true,
+  "job": "Check the member count and reach screen setup.",
+  "references": [
+    "Google Home household settings",
+    "Apple Home settings"
+  ],
+  "page_rules": [
+    {
+      "id": "summary",
+      "goal": "Scan configuration",
+      "law": "Miller",
+      "rule": "Completed setup has no separate getting started section. Each available resource has one labeled destination."
+    },
+    {
+      "id": "targets",
+      "goal": "Open the right resource",
+      "law": "Fitts",
+      "rule": "The label and value of each resource share one hit target. No inert avatar looks selectable."
+    },
+    {
+      "id": "next",
+      "goal": "Resolve missing setup",
+      "law": "Peak\u2013End",
+      "rule": "With zero screens, Set up a screen opens the authorized setup destination in one activation."
+    },
+    {
+      "id": "scope",
+      "goal": "Protect household details",
+      "law": "Postel",
+      "rule": "A guest or revoked admin sees no household names, counts or setup actions."
+    }
+  ]
+}
