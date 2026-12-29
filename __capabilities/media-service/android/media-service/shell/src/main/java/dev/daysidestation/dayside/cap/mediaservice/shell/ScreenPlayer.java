@@ -392,7 +392,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
     }
 
     /** What the screen is doing now (idle, off, …): the player shows a different stage for each. */
-    ScreenSnapshot.Reach reach() { return snap.reach; }
+    // A held snapshot preserves the item, but its reach (including IDLE) is stale.
+    ScreenSnapshot.Reach reach() { return misses > 0 ? ScreenSnapshot.Reach.UNREACHABLE : snap.reach; }
 
     /** The controls the target refuses (config.locked), as a comma list for the session extras; "" for none. */
     String lockedWords() { return lockedWords(snap.locked); }

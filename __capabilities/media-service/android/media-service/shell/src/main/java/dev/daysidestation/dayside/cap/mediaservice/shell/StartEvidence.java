@@ -9,6 +9,7 @@ final class StartEvidence {
     final long atMs;
     static final long POLL_MS = 400;
     final String dispatch;
+    boolean reconnecting;
     String confirmedItem = "";
 
     StartEvidence(String[] load, boolean shuffle, long atMs) {
@@ -36,7 +37,8 @@ final class StartEvidence {
     enum Result { WAIT, FAILED, STARTED }
 
     Result observe(JSONObject status) {
-        if (dispatch.isEmpty() || status == null || status.optBoolean("stale")
+        reconnecting = status == null || status.optBoolean("stale");
+        if (dispatch.isEmpty() || reconnecting
                 || !dispatch.equals(status.optString("dispatchId"))) return Result.WAIT;
         String phase = status.optString("phase");
         if ("failed".equals(phase)) return Result.FAILED;

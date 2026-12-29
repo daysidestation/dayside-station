@@ -187,6 +187,12 @@ public class NowPlayingActivity extends Activity {
     private Bundle earlyExtras;
 
     /** The remote service's line, reach and lock state, and a refused start. */
+    static final class SpeakerStatus {
+        static String line(String reach, String status) {
+            return "UNREACHABLE".equals(reach) || "ERROR".equals(reach) ? "Reconnecting…" : status;
+        }
+    }
+
     private void applyExtras(Bundle extras) {
         long refusedAt = extras.getLong(Starting.EXTRA_REFUSED_AT, -1);
         if (starting != null && starting.speaker == null && refusedAt >= starting.askedAt) {
@@ -196,6 +202,8 @@ public class NowPlayingActivity extends Activity {
         remoteStatus = extras.getString(RemoteControlService.EXTRA_STATUS, "");
         remoteScreens = extras.getString(RemoteControlService.EXTRA_SCREENS, "");
         remoteReach = extras.getString(RemoteControlService.EXTRA_REACH, "");
+        if (remote() && speakerTarget(typeOf(target), target))
+            remoteStatus = SpeakerStatus.line(remoteReach, remoteStatus);
         remoteLocked = extras.getString(RemoteControlService.EXTRA_LOCKED, "");
         remoteNextSong = extras.getBoolean(RemoteControlService.EXTRA_NEXT_SONG, false);
         remoteContext = ShowContext.decode(extras.getString(RemoteControlService.EXTRA_CONTEXT, ""));
@@ -3990,6 +3998,7 @@ public class NowPlayingActivity extends Activity {
             statusIsSleep = false;
             String line = begun.shareFailed() ? begun.shareWords() : begun.title.isEmpty() && begun.phase(nowMs) == Starting.Phase.STARTING ? ""
                     : begun.line(nowMs, remote() ? targetName : "", remote() ? playingThere(c, meta) : "");
+            if (begun.speaker != null && begun.speaker.reconnecting) line = "Reconnecting…";
             status.setTextColor(begun.shareFailed() ? theme.attention : theme.inkMuted);
             status.setText(line);
             status.setVisibility(line.isEmpty() ? View.INVISIBLE : View.VISIBLE);
@@ -6233,8 +6242,10 @@ public class NowPlayingActivity extends Activity {
             JSONObject status = answer;
             main.post(() -> {
                 if (!currentSpeaker(mine)) return;
+                boolean wasReconnecting = mine.speaker.reconnecting;
                 StartEvidence.Result result = mine.speaker.observe(status);
                 if (result == StartEvidence.Result.WAIT) {
+                    if (wasReconnecting != mine.speaker.reconnecting) render();
                     main.postAtTime(() -> pollSpeaker(mine), mine, SystemClock.uptimeMillis() + StartEvidence.POLL_MS);
                     return;
                 }

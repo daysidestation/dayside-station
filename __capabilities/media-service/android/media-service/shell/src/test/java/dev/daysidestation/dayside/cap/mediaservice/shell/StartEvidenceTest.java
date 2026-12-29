@@ -4,6 +4,21 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class StartEvidenceTest {
+    @Test public void restartDuringPlayback() throws Exception {
+        StartEvidence tap = new StartEvidence(new String[]{"play", "plex:3", ""}, false, 0, "B");
+        assertEquals(StartEvidence.Result.WAIT, tap.observe(null));
+        assertTrue(tap.reconnecting);
+        org.json.JSONObject status = new org.json.JSONObject().put("dispatchId", "B").put("phase", "delivered");
+        assertEquals(StartEvidence.Result.WAIT, tap.observe(status.put("stale", true)));
+        assertTrue(tap.reconnecting);
+        assertEquals(StartEvidence.Result.WAIT, tap.observe(status.put("stale", false)));
+        assertFalse(tap.reconnecting);
+        assertEquals("B", tap.dispatch);
+        assertEquals("Reconnecting…", NowPlayingActivity.SpeakerStatus.line("ERROR", ""));
+        assertEquals("Reconnecting…", NowPlayingActivity.SpeakerStatus.line("UNREACHABLE", ""));
+        assertEquals("Paused", NowPlayingActivity.SpeakerStatus.line("PLAYING_OR_PAUSED", "Paused"));
+    }
+
     @Test public void stalePlayer() {
         assertFalse(StartEvidence.matches("B","A",true,true,false,true));
         assertFalse(StartEvidence.matches("", "", true, true, false, true));

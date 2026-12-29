@@ -554,10 +554,10 @@ def read_records(bluez):
 
 def adapter_has_pscan(hci):
     try:
-        out = subprocess.run(["hciconfig", hci], capture_output=True, text=True, timeout=3).stdout
+        out = subprocess.run(["hciconfig", hci], capture_output=True, text=True, timeout=3, check=True).stdout
     except Exception:
         return True  # can't tell → don't power-cycle on a guess
-    return "PSCAN" in out.split()
+    return not out.strip() or "PSCAN" in out.split()
 
 
 def pairing_on(base, adapter, now=None):
@@ -573,6 +573,15 @@ def pairing_on(base, adapter, now=None):
 def others_connected_on(records, adapter, mac):
     return [r for r in records if r.get("adapter") == adapter and r.get("connected")
             and (r.get("mac") or "").upper() != (mac or "").upper()]
+
+
+def adapter_fault(base, bluez, adapter, pscan, clock):
+    """Recheck occupancy after the blocking Connect, before any power cycle."""
+    if not adapter or pscan(adapter) is not False:
+        return False
+    records, ok = read_records(bluez)
+    return (ok and not pairing_on(base, adapter, clock())
+            and not any(r.get("adapter") == adapter and r.get("connected") for r in records))
 
 
 def cycle_adapter(bluez, hci, sleep=time.sleep):
@@ -766,6 +775,23 @@ class Keeper:
         self.repair(device, adapter, why)
         return True
 
+    def _assignment(self, device):
+        current = next((d for d in load_devices(self.base) if d["slot"] == device["slot"]), None)
+        return current if current and current["mac"].upper() == device["mac"].upper() else None
+
+    def _current_demand(self, device):
+        """A blocking BlueZ call may outlive the assignment, the play or a hand-back."""
+        current = self._assignment(device)
+        if not current:
+            return None, None
+        now = self.clock()
+        ctx = slot_context(self.base, current, now)
+        want, reason = wants_link(current, armed=ctx["armed"], released=ctx["released"],
+                                  session=ctx["session"], now=now)
+        if not want or now < (ctx["link"].get("hold_until") or 0):
+            return None, None
+        return current, reason
+
     def _attempt(self, device, rec, records, reason):
         slot = device["slot"]
         bz = self.bluez_factory()
@@ -773,11 +799,6 @@ class Keeper:
             link = self._link(slot)
             misses = int(link.get("misses") or 0)
             adapter = rec.get("adapter")
-            lonely = (not others_connected_on(records, adapter, device["mac"])
-                      and not pairing_on(self.base, adapter, self.clock()))
-            if lonely and adapter and not self.pscan(adapter):
-                logev(self.base, device, "bt.adapter_heal", adapter=adapter, why="pscan_missing")
-                cycle_adapter(bz, adapter, self.sleep)
             t0 = self.clock()
             ok, err = bz.connect(rec["path"], CONNECT_TIMEOUT_SEC)
             if not ok and "alreadyconnected" in err.lower().replace(".", ""):
@@ -794,6 +815,10 @@ class Keeper:
                           outage_sec=int(now - (link.get("outage_start") or now)), adapter=adapter)
                 self._save(slot, {"misses": 0, "wants": True, "reason": reason, "connected_at": now})
                 return
+            now = self.clock()
+            device, reason = self._current_demand(device)
+            if not device:
+                return
             misses += 1
             delay = backoff_sec(misses)
             link.setdefault("outage_start", now)
@@ -801,12 +826,27 @@ class Keeper:
                   attempt=misses, adapter=adapter, reason=reason, error=plain_error(err),
                   took_sec=took, next_in=delay)
             resets = int(link.get("resets") or 0)
-            if lonely and should_escalate(now - link["outage_start"], now - (link.get("last_reset_at") or 0), resets):
-                logev(self.base, device, "bt.adapter_reset", adapter=adapter, misses=misses,
-                      outage_sec=int(now - link["outage_start"]))
-                cycle_adapter(bz, adapter, self.sleep)
-                link.update(resets=resets + 1, last_reset_at=self.clock())
+            if should_escalate(now - link["outage_start"], now - (link.get("last_reset_at") or 0), resets):
+                fault = adapter_fault(self.base, bz, adapter, self.pscan, self.clock)
+                device, reason = self._current_demand(device)
+                if not device:
+                    return
                 now = self.clock()
+                if fault:
+                    cycle_adapter(bz, adapter, self.sleep)
+                    logev(self.base, device, "bt.adapter_reset", adapter=adapter, misses=misses,
+                          outage_sec=int(now - link["outage_start"]))
+                    now = self.clock()
+                    # Rescue can take a hold during the cycle and clear next_at on
+                    # release. Charge this outage before yielding to that hold.
+                    latest = self._link(slot)
+                    if not self._assignment(device) or latest.get("outage_start") != link["outage_start"]:
+                        return
+                    link = dict(latest, resets=resets + 1, last_reset_at=now)
+                    self._save(slot, link)
+                    device, reason = self._current_demand(device)
+                    if not device:
+                        return
             link.update(misses=misses, next_at=now + delay, wants=True, reason=reason,
                         last_error=plain_error(err), last_attempt_at=now)
             if auto_repairs(device) and now - link["outage_start"] >= REPAIR_AFTER_SEC:
@@ -1016,7 +1056,7 @@ def start_pair_job(base, device, configured_macs, bluez_factory=open_bluez):
 
 
 def fix_slot(base, device, bluez, player, *, clock=time.time, sleep=time.sleep,
-             play_wait=FIX_PLAY_WAIT_SEC, pair_starter=None, configured_macs=()):
+             play_wait=FIX_PLAY_WAIT_SEC, pair_starter=None, configured_macs=(), pscan=adapter_has_pscan):
     """Reconnect → restart the slot's player if needed → confirm it plays.
     -> {"ok", "code", "result"}: one plain line, truthful about what happened."""
     slot = device["slot"]
@@ -1061,8 +1101,7 @@ def fix_slot(base, device, bluez, player, *, clock=time.time, sleep=time.sleep,
                         "The speaker has forgotten the hub — hold its pairing button; the hub still "
                         "holds the old bond, so it needs re-pairing from the Bluetooth tab.")
         if (not ok and plain_error(err) == "speaker didn't answer"
-                and not others_connected_on(records, adapter, device["mac"])
-                and not pairing_on(base, adapter, clock())):
+                and adapter_fault(base, bluez, adapter, pscan, clock)):
             logev(base, device, "bt.adapter_reset", adapter=adapter, misses="fix")
             cycle_adapter(bluez, adapter, sleep)
             ok, err = bluez.connect(rec["path"], FIX_CONNECT_TIMEOUT_SEC)
