@@ -115,7 +115,7 @@ final class BackendMediaApi implements MediaApi {
      */
     @Override public JSONObject searchText(String text, int take) throws Exception {
         return get("search", "/api/v1/content/query/search?text=" + URLEncoder.encode(text, "UTF-8") + "&take=" + take
-                + "&source=" + URLEncoder.encode("readalong,singalong,local,text", "UTF-8") + "&singalong.collection=hymn");
+                + "&source=" + URLEncoder.encode(String.join(",", StreamedSearch.TEXT_SOURCES), "UTF-8") + "&singalong.collection=hymn");
     }
 
     /**

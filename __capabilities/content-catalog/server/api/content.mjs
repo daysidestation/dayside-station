@@ -242,18 +242,11 @@ export function createContentRouter(options = {}) {
     const query = parseContentQuery(req.query);
     const validation = validateContentQuery(query);
 
-    logger.info?.('content.query.search.request', {
-      text: query.text,
-      source: query.source,
-      take: query.take,
-      skip: query.skip,
-      sort: query.sort,
-      mediaType: query.mediaType,
-      ip: req.ip
-    });
+    const length = query.text?.length ?? 0;
+    logger.info?.('content.query.search.request', { length });
 
     if (!validation.valid) {
-      logger.warn?.('content.query.search.validation_failed', { query, errors: validation.errors });
+      logger.warn?.('content.query.search.validation_failed', { length, errorCount: validation.errors.length });
       return res.status(400).json({
         error: 'Validation failed',
         details: validation.errors
@@ -265,18 +258,12 @@ export function createContentRouter(options = {}) {
       const totalMs = Math.round(performance.now() - requestStart);
 
       const resultCount = result.items?.length ?? 0;
-      logger.info?.('content.query.search.response', {
-        text: query.text,
-        source: query.source,
-        resultCount,
-        totalMs,
-        items: (result.items || []).slice(0, 10).map(i => ({ id: i.id, title: i.title, source: i.source, type: i.metadata?.type || i.type }))
-      });
+      logger.info?.('content.query.search.response', { length, resultCount, totalMs });
 
       // Log request performance (service-level perf already logged internally)
       if (totalMs > 5000) {
         logger.warn?.('content.query.search.slow', {
-          query: { text: query.text, source: query.source },
+          length,
           totalMs,
           resultCount,
         });
@@ -291,7 +278,7 @@ export function createContentRouter(options = {}) {
         _perf: { ...(_perf || {}), requestMs: totalMs },
       });
     } catch (error) {
-      logger.error?.('content.query.search.error', { query, error: error.message });
+      logger.error?.('content.query.search.error', { length });
       sendInternalError(res, { error: 'Search failed', message: error.message });
     }
   }));
@@ -369,7 +356,7 @@ export function createContentRouter(options = {}) {
     req.on('close', onClientGone);
     res.on('close', onClientGone);
     const deadline = setTimeout(() => {
-      logger.warn?.('content.query.search.stream.deadline', { query, deadlineMs: searchStreamDeadlineMs });
+      logger.warn?.('content.query.search.stream.deadline', { length: query.text.length, deadlineMs: searchStreamDeadlineMs });
       finish('stream-deadline');
     }, searchStreamDeadlineMs);
 
@@ -382,7 +369,7 @@ export function createContentRouter(options = {}) {
     } catch (error) {
       if (!closed) {
         res.write(`data: ${JSON.stringify({ event: 'error', message: error.message })}\n\n`);
-        logger.error?.('content.query.search.stream.error', { query, error: error.message });
+        logger.error?.('content.query.search.stream.error', { length: query.text.length });
       }
     } finally {
       clearTimeout(deadline);

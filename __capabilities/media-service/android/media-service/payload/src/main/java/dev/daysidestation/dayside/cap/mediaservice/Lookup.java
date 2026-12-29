@@ -20,8 +20,8 @@ final class Lookup {
     private Lookup() { }
 
     /** The search groups, in the order the phone shows them. */
-    static final String[] GROUPS = { "lists", "collections", "books", "movies", "shows", "talks", "scripture", "hymns", "albums", "artists", "playlists", "tracks" };
-    static final String[] GROUP_TITLES = { "Lists", "Collections and genres", "Books", "Movies", "Shows", "Talks and courses", "Scripture", "Hymns and poems", "Albums", "Artists", "Playlists", "Tracks" };
+    static final String[] GROUPS = { "lists", "collections", "books", "movies", "shows", "clips", "talks", "scripture", "hymns", "albums", "artists", "playlists", "tracks" };
+    static final String[] GROUP_TITLES = { "Lists", "Collections and genres", "Books", "Movies", "Shows", "Clips", "Talks and courses", "Scripture", "Hymns and poems", "Albums", "Artists", "Playlists", "Tracks" };
 
     /** The group of the household's own lists (watchlists, programs, menus, saved queries): always first. */
     static final String LISTS = "lists";
@@ -483,6 +483,15 @@ final class Lookup {
         boolean video = LibraryKinds.visibleIn(surface, LibraryKinds.MOVIES);
         JSONObject meta = item.optJSONObject("metadata");
         boolean text = meta != null && !Json.str(meta, "textKind").isEmpty();
+        // A local clip plays as a single audio selection, without a Plex film page.
+        if (video && id.startsWith("files:video/clips/") && "video".equals(Json.str(item, "mediaType"))
+                && !"container".equals(Json.str(item, "itemType")) && !Json.str(item, "mediaUrl").isEmpty()) {
+            JSONObject clip = new JSONObject().put("contentId", id).put("id", MediaId.leaf(id, null))
+                    .put("kind", "track").put("mediaType", "video").put("title", title)
+                    .put("subtitle", Json.first(Json.str(item, "subtitle"), ContentId.local(id)))
+                    .put("browsable", false).put("playable", true);
+            return new Found("clips", clip, false);
+        }
         String videoKind = video && !text ? videoKindOf(item) : null;
         if (videoKind != null) {
             if (videoLibraries != null && videoLibraries.any() && !videoLibraries.holds(item)) return null;

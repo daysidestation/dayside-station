@@ -1391,7 +1391,7 @@ public final class BrowseActivity extends Activity {
     }
 
     private void deliver(String q, int mine, JSONObject answer, String reason, String failure, long askedAt) {
-        main.post(() -> { if (mine == generation && !isFinishing()) showResults(q, answer, reason, failure, askedAt); });
+        main.post(() -> { if (SearchRows.current(mine, generation) && !isFinishing()) showResults(q, answer, reason, failure, askedAt); });
     }
 
     /** The payload stops reading the search on screen (home stops its sources): a new keystroke, the field cleared, the page closed. */
@@ -5278,7 +5278,7 @@ public final class BrowseActivity extends Activity {
         int part = playable && !browsable && ((!textRow && isPartPage(pageKind)) || (searchGroup == null && oneCoverPage())) ? RowLine.partNumber(rows, id) : 0;
         if (part > 0) return compactRow(n, part, pageKind, menu);
         String pageArtist = pageArtist();
-        final String line = id.startsWith("m:") ? "" : SearchRows.TOP.equals(searchGroup) && n.has("topLine") ? n.optString("topLine")
+        final String line = id.startsWith("m:") ? "" : n.optString("contentId").startsWith("files:video/clips/") ? sub : SearchRows.TOP.equals(searchGroup) && n.has("topLine") ? n.optString("topLine")
                 : searchText ? TextRows.line(n) : textRow ? sub
                 : searchGroup != null ? RowLine.of(pageKind, n, pageArtist, bookOf(n)) : RowLine.shown(RowLine.of(pageKind, n, pageArtist, bookOf(n)), title, subtitle, sameLine);
         boolean playing = isPlayingRow(n);

@@ -26,6 +26,23 @@ const isTransportFailure = (error) => TRANSPORT_FAILURE.test(
   `${error?.code ?? ''} ${error?.cause?.code ?? ''} ${error?.message ?? error}`,
 );
 
+// A typed clip ID must go through the same exclusions and permissions as a
+// filename. In particular it must never be handed to a filesystem lookup.
+function clipQuery(query) {
+  const file = /^(?:files|file|media|fs|local):(.+)$/i.exec(query.text?.trim());
+  if (!file) return query;
+  const relative = file[1].replace(/^\.\//, '');
+  // Reject malformed paths before the direct ID parser can normalize them.
+  if (/[\\%:\x00-\x1f]/.test(relative) || relative.split('/').some(part => !part || part === '.' || part === '..')) {
+    return null;
+  }
+  return /^(?:video\/)?clips\//i.test(relative) ? { ...query, source: 'local', text: relative } : query;
+}
+
+function sharedMatch(item) {
+  return typeof item?.id === 'string' && (item.metadata?.match?.kind || item.id.startsWith('files:video/clips/'));
+}
+
 /**
  * Application service for orchestrating content queries across multiple sources.
  * Handles canonical key translation, result merging, and capability filtering.
@@ -205,6 +222,8 @@ export class ContentQueryService extends IContentQueryPort {
    * @returns {Promise<{items: Array, total: number, sources: string[], warnings?: Array, _perf?: Object}>}
    */
   async search(query) {
+    query = clipQuery(query);
+    if (!query) return { items: [], total: 0, sources: [] };
     const searchStart = performance.now();
     const perf = {
       totalMs: 0,
@@ -216,7 +235,7 @@ export class ContentQueryService extends IContentQueryPort {
     const unknownSource = this.#unknownDirectIdSource(query.text);
     if (unknownSource) {
       perf.totalMs = Math.round(performance.now() - searchStart);
-      this.#logger.info?.('content-query.search.unknown-source', { query: { text: query.text }, source: unknownSource });
+      this.#logger.info?.('content-query.search.unknown-source', { query: { length: query.text?.length ?? 0 }, source: unknownSource });
       return { items: [], total: 0, sources: [], warnings: [this.#unknownSourceWarning(unknownSource)], _perf: perf };
     }
 
@@ -331,7 +350,7 @@ export class ContentQueryService extends IContentQueryPort {
 
     // Use appropriate log level based on performance
     const logData = {
-      query: { text: query.text, source: query.source },
+      query: { length: query.text?.length ?? 0, source: query.source },
       totalMs: perf.totalMs,
       adapterCount: sources.length,
       resultCount: merged.items?.length ?? 0,
@@ -389,12 +408,18 @@ export class ContentQueryService extends IContentQueryPort {
    * @yields {{event: string, ...data}}
    */
   async *searchStream(query, { signal } = {}) {
+    query = clipQuery(query);
+    if (!query) {
+      yield { event: 'pending', sources: [], intent: null };
+      yield { event: 'complete', totalMs: 0 };
+      return;
+    }
     const searchStart = performance.now();
     const warnings = [];
 
     const unknownSource = this.#unknownDirectIdSource(query.text);
     if (unknownSource) {
-      this.#logger.info?.('content-query.searchStream.unknown-source', { query: { text: query.text }, source: unknownSource });
+      this.#logger.info?.('content-query.searchStream.unknown-source', { query: { length: query.text?.length ?? 0 }, source: unknownSource });
       yield { event: 'pending', sources: [], intent: null };
       yield { event: 'complete', totalMs: Math.round(performance.now() - searchStart), warnings: [this.#unknownSourceWarning(unknownSource)] };
       return;
@@ -620,7 +645,7 @@ export class ContentQueryService extends IContentQueryPort {
       // sources running; cancel them.
       if (!completed && !searchController.signal.aborted) searchController.abort();
       const logData = {
-        query: { text: query.text, source: query.source },
+        query: { length: query.text?.length ?? 0, source: query.source },
         totalMs: Math.round(performance.now() - searchStart),
         adapterCount: sources.length,
         sourceTimings,
@@ -680,7 +705,7 @@ export class ContentQueryService extends IContentQueryPort {
       // A text item that says how it matched is one row across sources (a chapter by
       // its heading from readalong and by a verse's words from text): the first to
       // arrive is kept; a stream cannot take a row back to rerank it.
-      if (item?.metadata?.match?.kind && item.id) {
+      if (sharedMatch(item)) {
         const matchKey = `match|${item.id}`;
         if (emittedIds.has(matchKey)) return false;
         emittedIds.add(matchKey);
@@ -804,7 +829,7 @@ export class ContentQueryService extends IContentQueryPort {
     const matches = this.#contentCatalog.parseDirectReferences?.(text)
       ?? [this.#contentCatalog.parseDirectReference(text)].filter(Boolean);
     if (matches.length > 0) {
-      this.#logger.info?.('content-query.direct-id.matched', { via, text, matches: matches.map(m => `${m.source}:${m.id}`) });
+      this.#logger.info?.('content-query.direct-id.matched', { via, length: text.length, sources: matches.map(m => m.source) });
     }
     return matches;
   }
@@ -819,7 +844,7 @@ export class ContentQueryService extends IContentQueryPort {
       const start = performance.now();
       const item = await this.#lookupById(m.source, m.id, warnings);
       this.#logger.info?.(item ? 'content-query.direct-id.hit' : 'content-query.direct-id.miss', {
-        via, source: m.source, id: m.id, ms: Math.round(performance.now() - start),
+        via, source: m.source, ms: Math.round(performance.now() - start),
       });
       return item;
     }));
@@ -868,16 +893,17 @@ export class ContentQueryService extends IContentQueryPort {
       }
       // Sort by match quality, with category breaking ties
       items = this.#sortByRelevance(items, query.text);
-      // A text item matched two ways (a chapter by its heading and by the words of a
-      // verse, from two sources) is one row: the first, best-ranked match is kept.
-      const matchedIds = new Set();
-      items = items.filter((item) => {
-        if (!item?.metadata?.match?.kind || !item.id) return true;
-        if (matchedIds.has(item.id)) return false;
-        matchedIds.add(item.id);
-        return true;
-      });
     }
+
+    // Keep the best-ranked copy for relevance, or the first copy for an
+    // explicit ordering. Clip IDs can arrive from both files and local.
+    const matchedIds = new Set();
+    items = items.filter(item => {
+      if (!sharedMatch(item)) return true;
+      if (matchedIds.has(item.id)) return false;
+      matchedIds.add(item.id);
+      return true;
+    });
 
     // Generic secondary ranking. Callers declare a list of weighted factors
     // applied AFTER the primary sort (preserves relevance order within ties).
