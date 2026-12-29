@@ -2,6 +2,9 @@
 
 Open `/instruct` with a verified adult household administrator or owner account.
 **Courses** opens first. Choose a learner to narrow the list and review work.
+**Needs review** counts the chosen learner's items; the queue it opens lists every
+learner. Each course row has a cover. A course without art shows the empty poster
+slot. People appear by their picture, or the house picture when they have none.
 **People** shows the selected learner’s week, feedback and instructor relationships.
 **Today** includes outstanding work and appointments. **Tools** opens the School
 workspace. Both `/school/teacher` and `/school/teacher-next` open inside the same
@@ -21,10 +24,25 @@ shell, including bookmarked records, study days, return links and fragments.
    separately. A skipped date consumes no item. Moving a date keeps its original key.
 4. Open a released assignment in **Live**. First launch freezes the selected plan.
    A delayed choice is a separate adjustment. Publishing or adopting a later revision
-   leaves existing enrollments pinned. Reload and reconcile a stale edit before saving.
+   leaves existing enrollments pinned.
 5. Review missing results, substitutions or decisions in **Today**. A native result
    belongs to its original learner, slot and step. A retry or late result can advance
    that step once. **Finish** closes the session. It cannot establish mastery.
+
+### Edit in the Library
+
+The Library saves a draft against the revision it last saw. When a save reply is
+lost, or the item was saved from another tab, the next save reads the current copy.
+If that copy is this editor's own work, or still its starting point, the editor
+follows the new revision and carries on. Otherwise it says the lesson was changed
+elsewhere. **Keep my edits** saves over the newer copy. **Load the newer version**
+replaces the edits on screen. Leaving an editor with unsaved edits asks first, for a
+link, a tab, Back and closing the page.
+
+The preview compares a draft with the adopted revision: activities added, changed,
+moved and removed. A reordered lesson or activity counts as moved. A cue's Favorite
+mark is not published, so it never counts as a change. An unnamed activity is
+numbered within its own lesson in both the Library and the Schedule grid.
 
 | Activity | What to expect |
 | --- | --- |
@@ -40,6 +58,21 @@ lease expires within 30 seconds. To transfer eligible assigned work, hold the le
 offer a handoff and accept it on the learner’s other authorized screen within a minute.
 Resume explicitly. After a disconnect, reopen the unfinished lesson, check the current
 step and take control again. Use **Reconnect** after automatic retries stop.
+
+A command the lesson refuses, because another screen is directing or the step moved
+on, changes nothing. The screen says so, stays connected and shows the latest step,
+and a call in progress continues. An unanswered command still retires the connection
+after 25 seconds. The server ties a call to its lesson connection, so that reconnect
+ends the call, as does a finished session, lost access or leaving the lesson.
+
+When the server closes the lesson on a screen, that screen cannot tell a direction
+taken over elsewhere from ended access. It says both are possible and offers
+**Reconnect**. A screen that is still authorized returns to the lesson.
+
+A designated instructor's **Start**, **Pause** or **Resume** stays on screen until the
+lesson answers. A refused tap says whether someone else is directing or the lesson
+changed first. A tap made while disconnected says nothing was sent. An observer of a
+School lesson sees "Watching only" above the slide controls.
 If **Check receipt** appears, use it to reconcile the native save. Leave unresolved
 work pending and inspect the native result before attempting another submission.
 
@@ -74,6 +107,8 @@ and both HTTP and private stream isolation in an isolated installation first.
   permissions. Camera, microphone and screen sharing each require an explicit action.
   Canceling screen selection leaves voice and the lesson intact. An authorized guardian
   can join the lesson or stop access from **People**. No new recording store is provided.
+  If a revoke or stop does not go through, **People** says the access is still active
+  and keeps the confirm step for another try.
 
 ### Rollback
 
@@ -122,11 +157,10 @@ on the sample branch. The generated household integration suite passed separatel
 The repository-wide unit gate has unrelated failures. Keep that gate open until a
 clean rerun. The installed Linux API inventory and deployed checks remain open.
 
-Before release, recheck draft revision conflicts and preview order after rearranging
-activities. Verify Piano mode validation and cleanup of invalid cues. Review grade
+Before release, verify Piano mode validation and cleanup of invalid cues. Review grade
 attribution, participant response fields, activity visibility without session access
-and the message shown when two instructors request direction. These cases remain
-open for review.
+and that a call survives a lesson reconnect, which needs a server change. These cases
+remain open for review.
 
 ## Owner acceptance matrix
 
