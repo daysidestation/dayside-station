@@ -15,8 +15,8 @@ const USAGE = `Usage: propose-catalog-links --library <file> --catalog <file>
   --base     read both lists from a running station, with GET only
 `;
 const PREFIX = 'retroarch:';
-/** Words that one list writes and the other leaves out. */
-const SMALL_WORDS = new Set(['a', 'an', 'the', 'and']);
+/** Words that one list writes and the other leaves out. Not "a": it can tell two games apart ("Sample", "Sample A"). */
+const SMALL_WORDS = new Set(['an', 'the', 'and']);
 
 function parseArgs(argv) {
   const options = {};
@@ -68,11 +68,21 @@ function wordsOf(title) {
   return (plain.match(/[\p{L}\p{N}]+/gu) ?? []).filter(word => !SMALL_WORDS.has(word));
 }
 
+/** The words of `words` that `others` does not have. A word written twice there and once here is one word more. */
+function wordsBeyond(words, others) {
+  const left = [...others];
+  return words.filter(word => {
+    const at = left.indexOf(word);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+}
+
 /** How well a catalog title fits a library title: lower is better, 0 is the same title, null is no match. */
 function distance(wanted, found) {
   if (!wanted.length) return null;
   if (wanted.join(' ') === found.join(' ')) return 0;
-  return wanted.every(word => found.includes(word)) ? 1 + Math.max(0, found.length - wanted.length) : null;
+  return wordsBeyond(wanted, found).length ? null : 1 + found.length - wanted.length;
 }
 
 /** One proposal per library game. The game's own system comes first, then the closest title. */
@@ -89,7 +99,7 @@ export function proposeLinks(games, items) {
       .sort((a, b) => a.otherSystem - b.otherSystem || a.distance - b.distance);
     const [best] = candidates;
     if (!best) return { system, id, catalogId: null, match: null, checks: [] };
-    const extra = best.words.filter(word => !wanted.includes(word));
+    const extra = wordsBeyond(best.words, wanted);
     const passedOver = best.otherSystem ? [] : candidates.filter(entry => entry.otherSystem && entry.distance === 0);
     const ties = candidates.slice(1).filter(entry => entry.otherSystem === best.otherSystem && entry.distance === best.distance);
     return {

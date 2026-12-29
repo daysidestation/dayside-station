@@ -86,6 +86,24 @@ describe('propose-catalog-links', () => {
     expect(row('gb/racer')).toMatch(/ gb\/racer +close title$/);
   });
 
+  it('counts a repeated word as an extra word', async () => {
+    await runLists({ games: [{ system: 'gb', id: 'sample-quest', title: 'Sample Quest' }] },
+      { items: [game('gb/quest', 'Sample Quest Sample')] });
+    expect(row('gb/sample-quest')).toMatch(/ gb\/quest +close title +CHECK: extra words: sample$/);
+  });
+
+  it('does not match a title that repeats a word the catalog has once', async () => {
+    await runLists({ games: [{ system: 'gb', id: 'sample-sample', title: 'Sample Sample' }] },
+      { items: [game('gb/sample', 'Sample')] });
+    expect(row('gb/sample-sample')).toMatch(/no candidate$/);
+  });
+
+  it('keeps "a" as a word of the title, so "Sample A" is not "Sample"', async () => {
+    await runLists({ games: [{ system: 'gb', id: 'sample', title: 'Sample' }] },
+      { items: [game('gb/sample-a', 'Sample A')] });
+    expect(row('gb/sample')).toMatch(/ gb\/sample-a +close title +CHECK: extra words: a$/);
+  });
+
   it('says so when a game has no candidate', async () => {
     await runLists();
     expect(row('snes/nowhere')).toMatch(/no candidate$/);
