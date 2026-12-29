@@ -87,3 +87,15 @@ it('checks current authorization on course entry before reading School', async (
   expect(await read.execute(request)).toEqual({ courses: [] });
   expect(courses).toHaveBeenCalledWith(target);
 });
+
+it('distinguishes an absent School directory from an empty roster on every read', async () => {
+  const deps = { householdId: 'home', studyDay: () => '2026-12-28', courses: async () => [] };
+  const missing = new SchoolRead({ ...deps, directory: null });
+  for (const method of ['today', 'person', 'courses']) {
+    await expect(missing[method](target)).rejects.toMatchObject({ name: 'InfrastructureError' });
+  }
+  const configured = new SchoolRead({ ...deps, directory: { listLearners: () => [] } });
+  expect(await configured.today(target)).toMatchObject({ roster: [] });
+  expect(await configured.courses(target)).toEqual({ courses: [] });
+  expect(await configured.person(target)).toBeNull();
+});

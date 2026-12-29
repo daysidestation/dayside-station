@@ -9,12 +9,13 @@ export class SchoolRead extends ISchoolRead {
 
   async learners(householdId) {
     if (!householdId || householdId !== this.householdId) throw new InfrastructureError('School household mismatch');
-    return this.directory ? this.directory.listLearners() : [];
+    if (!this.directory) throw new InfrastructureError('School unavailable');
+    return this.directory.listLearners();
   }
 
   async courses({ householdId }) {
     const learners = await this.learners(householdId);
-    if (!this.directory || !this.courseOverview) throw new InfrastructureError('School unavailable');
+    if (!this.courseOverview) throw new InfrastructureError('School unavailable');
     const courses = await this.courseOverview(learners.map(({ id, name }) => ({ id, name })));
     if (!Array.isArray(courses)) throw new InfrastructureError('Curriculum unavailable');
     return { courses };

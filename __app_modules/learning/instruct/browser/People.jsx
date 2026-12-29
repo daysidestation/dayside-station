@@ -73,8 +73,9 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
           <div>
             <section>
               <h3 id="work" tabIndex={-1}>Week of {shortDate(week[0].day)} – {shortDate(week.at(-1).day)}</h3>
-              <Progress completed={week.filter(item => item.state === 'complete').length}
-                total={week.filter(item => ['complete', 'incomplete'].includes(item.state)).length} unit="study day" />
+              {week.length === 7 && week.every(item => ['complete', 'incomplete', 'no_work_today'].includes(item.state)) &&
+                <Progress completed={week.filter(item => item.state === 'complete').length}
+                  total={week.filter(item => item.state !== 'no_work_today').length} unit="study day" />}
               <nav className="instruct-week" aria-label="Study week">
                 {week.map(({ day, state }) => <Link key={day} aria-current={day === studyDay ? 'date' : undefined}
                   aria-label={dateLabel(day) + ', ' + stateLabel(state)}

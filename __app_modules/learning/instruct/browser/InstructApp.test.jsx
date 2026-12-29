@@ -31,11 +31,11 @@ function Destination() {
 }
 
 function mount(apps, read, initial = '/instruct' + suffix, school) {
-  const fetch = vi.fn(async url => {
+  const fetch = vi.fn(async (url, options) => {
     if (url === '/api/v1/auth/me') return Response.json({
       householdId: 'home', accountId: 'adult', personId: 'person', sessionId: 'sid', apps,
     });
-    if (url.startsWith('/api/v1/instruct/')) return read(url);
+    if (url.startsWith('/api/v1/instruct/')) return read(url, options);
     if (school && url.startsWith('/api/v1/school/')) return school(url);
     throw new Error('Unexpected request');
   });
@@ -163,12 +163,24 @@ it('loads curriculum bookmarks inside one authorized shell with Courses selected
     });
     return Response.json({}, { status: 404 });
   };
-  mount(['instruct'], () => new Response(null, { status: 200 }), '/school/teacher-next/curriculum/art' + suffix, school);
+  const query = '?courseLearner=sam&tag=a&tag=b&return=%2Fschool#work';
+  mount(['instruct'], (url, options) => {
+    if (options.method === 'HEAD') return new Response(null, { status: 200 });
+    return Response.json(url.endsWith('/courses') ? { courses: catalog } : { roster: [] });
+  }, '/school/teacher-next/curriculum/art' + query, school);
   await screen.findByRole('navigation', { name: 'Workspace' }, { timeout: 5000 });
   expect(screen.getAllByRole('main')).toHaveLength(1);
   expect(screen.getByRole('link', { name: 'Courses' }).getAttribute('aria-current')).toBe('page');
   await screen.findByText('Lines');
   expect(screen.getByRole('button', { name: 'Choose instructor' })).toBeTruthy();
+  fireEvent.click(screen.getByText('Lines'));
+  fireEvent.click(screen.getByRole('link', { name: 'Open lesson' }));
+  await screen.findByRole('navigation', { name: 'Workspace' });
+  const courses = screen.getByRole('link', { name: 'Courses' });
+  expect(courses.getAttribute('href')).toBe('/instruct' + query);
+  fireEvent.click(courses);
+  expect((await screen.findByRole('combobox', { name: 'Learners' })).value).toBe('sam');
+  expect(screen.queryByText('Geometry')).toBeNull();
 });
 
 const sam = { id: 'sam', name: 'Sam', completed: 2, total: 4 };
@@ -291,4 +303,31 @@ it('keeps keyboard focus and scroll while filtering, then restores the prior scr
   fireEvent.click(screen.getByText('Back'));
   expect(select.value).toBe('');
   expect(main.scrollTop).toBe(48);
+});
+
+it.each(['teacher', 'teacher-next'])('renews admission before opening Queue from %s and retires the roster on denial', async base => {
+  const check = vi.fn().mockResolvedValueOnce(new Response(null, { status: 200 }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  const school = vi.fn(url => {
+    if (url.endsWith('/roster')) return Response.json([{ id: 'sample', name: 'Sam' }]);
+    if (url.endsWith('/teachers')) return Response.json({ configured: true, teachers: [{ id: 'jordan', name: 'Jordan' }] });
+    return Response.json({}, { status: 404 });
+  });
+  mount(['instruct'], check, '/school/' + base + '/dashboard', school);
+  await screen.findByRole('button', { name: 'Sam' }, { timeout: 5000 });
+  fireEvent.click(screen.getByRole('button', { name: /^Queue/ }));
+  expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
+  await screen.findByText('Household administrator access required.');
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('Sam')).toBeNull();
+  expect(school.mock.calls.filter(([url]) => url.endsWith('/roster'))).toHaveLength(1);
+});
+
+it('closes admission if School rejects the roster after a successful access check', async () => {
+  const school = url => url.endsWith('/teachers')
+    ? Response.json({ configured: true, teachers: [{ id: 'jordan', name: 'Jordan' }] })
+    : Response.json({}, { status: 403 });
+  mount(['instruct'], () => new Response(null, { status: 200 }), '/school/teacher/dashboard', school);
+  await screen.findByText('Household administrator access required.');
+  expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
 });

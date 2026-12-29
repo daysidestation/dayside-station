@@ -205,13 +205,20 @@ describe('TeacherConsole workspace', () => {
 
   it('surfaces shell read failures instead of silently showing an empty school', async () => {
     schoolApi.roster.mockResolvedValueOnce({ ok: false, status: 503, data: null });
+    render(<TeacherConsole />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Student roster unavailable');
+    expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByRole('navigation', { name: 'Workspace' });
+  });
+
+  it('reports missing queue totals after the roster succeeds', async () => {
     // Once: a cold load reads the backlog ONE time (the dashboard asks; the
     // shell's own first read sees it fresh and skips — useBacklog). This file
     // never resets its mocks, so a spare one-shot would leak into the next test.
     schoolApi.lifecycleReview.mockResolvedValueOnce({ ok: false, status: 503, data: null });
     await ready();
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Student roster unavailable'));
-    expect(screen.getByRole('status').textContent).toContain('Action-queue totals unavailable');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Action-queue totals unavailable'));
   });
 
   it('the queue badge and dashboard strip show one backlog count', async () => {
@@ -877,4 +884,24 @@ describe('TeacherConsole workspace', () => {
     const enroll = (await screen.findByRole('heading', { name: 'Student enrollment' })).closest('section');
     expect(within(enroll).getByRole('link', { name: 'User_4' })).toHaveAttribute('href', '/school/teacher/students/user_4/courses');
   });
+});
+
+it.each([401, 403])('never exposes workspace controls when roster access returns %s', async status => {
+  schoolApi.roster.mockResolvedValueOnce({ ok: false, status, data: null });
+  render(<TeacherConsole />);
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
+  expect(screen.queryByText('Choose instructor')).toBeNull();
+});
+
+it('retains course filters and repeated parameters on lesson drill-in', async () => {
+  const params = '?courseLearner=user_2&tag=one&tag=two&return=%2Finstruct%3Fa%3D1';
+  window.history.pushState({}, '', '/school/teacher/curriculum/art' + params + '#work');
+  await ready();
+  const link = document.createElement('a');
+  link.href = '/school/teacher/curriculum/art/lessons/line';
+  document.querySelector('.teacher-workspace__main').appendChild(link);
+  fireEvent.click(link);
+  expect(window.location.pathname).toBe('/school/teacher/curriculum/art/lessons/line');
+  expect(window.location.search + window.location.hash).toBe(params + '#work');
 });

@@ -16,6 +16,14 @@ const destinations = [
   ['today', 'Today', IconCalendar], ['tools', 'Tools', IconTools],
 ];
 
+// A learner record owns its day picker and open folds. Keep those drafts
+// mounted, but renew admission before a different panel or record can render.
+function admissionKey(route, query) {
+  if (route.kind === 'learner') return JSON.stringify(['learner', route.learnerId, route.courseId]);
+  const learner = route.section === 'operations' ? query.get('learner') : route.learnerId;
+  return JSON.stringify([route.kind, route.section, learner, route.sessionId, route.courseId, route.lessonId]);
+}
+
 export function InstructApp({ api, SchoolWorkspace }) {
   const session = useContext(AccessSessionContext);
   const navigate = useNavigate();
@@ -44,8 +52,8 @@ export function InstructApp({ api, SchoolWorkspace }) {
     <AppChrome app="Instruct" width="standard" appearance activeTab={view} tabs={tabs}
       account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: () => navigate('/settings/sessions') }}>
       <div key={session && scopedSessionKey(session)} className={native ? 'instruct-tools' : 'instruct-overview'}>
-        {native ? <SchoolRead load={api.checkAccess}>{() =>
-          <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace /></Suspense>}
+        {native ? <SchoolRead key={admissionKey(route, query)} load={api.checkAccess}>{(_, deny) =>
+          <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace onDenied={deny} /></Suspense>}
         </SchoolRead> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
           : view === 'today' ? <Roster api={api}>{data => <Today {...data} />}</Roster>

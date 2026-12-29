@@ -1,7 +1,7 @@
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LoadingState, StateMessage } from '#frontend/lib/ui/states.jsx';
+import { ErrorState, LoadingState, StateMessage } from '#frontend/lib/ui/states.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ProfilePicker from "../../../../../frontend/src/lib/identity/ProfilePicker.jsx";
@@ -34,7 +34,7 @@ const GLOBAL_NAV = [
   { id: 'operations', label: 'Fix' },
 ];
 
-function SchoolPanels({ PianoProgramsPanel }) {
+function SchoolPanels({ PianoProgramsPanel, onDenied }) {
   const schoolApi = useSchoolApi();
   const {
     status, configured, notSetUp, teachers, currentTeacher, claim, release,
@@ -44,6 +44,7 @@ function SchoolPanels({ PianoProgramsPanel }) {
   const changeLocation = useNavigate();
   const route = teacherLocation(location).route;
   const [rosterFailed, setRosterFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [kids, setKids] = useState(null);
   const backlog = useBacklog();
   const [logBookOpen, setLogBookOpen] = useState(false);
@@ -68,7 +69,7 @@ function SchoolPanels({ PianoProgramsPanel }) {
       }
       for (const part of location.search.slice(1).split('&')) {
         const key = new URLSearchParams(part).keys().next().value;
-        if (['return', 'section', 'participantId', 'studyDay', 'day'].includes(key)
+        if (key && !['fold', 'reading', 'learner', 'unit', 'reason', 'subject', 'bank', 'open', 'from'].includes(key)
           && !(route.kind === 'session' && key === 'studyDay') && !current.has(key)) retained.push(part);
       }
       if (retained.length) path += (path.includes('?') ? '&' : '?') + retained.join('&');
@@ -96,20 +97,22 @@ function SchoolPanels({ PianoProgramsPanel }) {
 
   useEffect(() => {
     let alive = true;
-    schoolApi.roster().then(({ ok, data }) => {
+    schoolApi.roster().then(({ ok, status, data }) => {
       if (!alive) return;
-      if (ok && Array.isArray(data)) {
+      if (status === 401 || status === 403) {
+        setRosterFailed(true);
+        onDenied?.();
+      } else if (ok && Array.isArray(data)) {
         setKids(data);
       } else {
-        setKids([]);
         setRosterFailed(true);
         teacherLog.fetch('roster-failed', { status: ok ? 200 : 'unavailable' });
       }
     }).catch(() => {
-      if (alive) { setRosterFailed(true); setKids([]); }
+      if (alive) setRosterFailed(true);
     });
     return () => { alive = false; };
-  }, [schoolApi]);
+  }, [schoolApi, attempt, onDenied]);
 
   useEffect(() => {
     // `/students/:id/overview` is a retired alias of the Day record (trim
@@ -120,6 +123,10 @@ function SchoolPanels({ PianoProgramsPanel }) {
     }
   }, [route, navigate]);
 
+  if (rosterFailed) return <ErrorState title="Student roster unavailable." onRetry={() => {
+    setRosterFailed(false);
+    setAttempt(value => value + 1);
+  }} />;
   if (status !== 'ready' || !kids) return <LoadingState label="School workspace" />;
 
   const learner = kids.find((kid) => kid.id === route.learnerId) ?? null;
@@ -241,9 +248,8 @@ function SchoolPanels({ PianoProgramsPanel }) {
         </SchoolButton>)}
       </nav>}
       <div ref={mainRef} className="teacher-workspace__main" tabIndex={-1}>
-        {(rosterFailed || backlog.failed) && <StateMessage role="status" state="unavailable">
-          {rosterFailed && <span>Student roster unavailable. Navigation may be incomplete.</span>}
-          {backlog.failed && <span>Action-queue totals unavailable. Open the queue for item-level status.</span>}
+        {backlog.failed && <StateMessage role="status" state="unavailable">
+          Action-queue totals unavailable. Open the queue for item-level status.
         </StateMessage>}
         {notSetUp && (
           <section className="teacher-panel" role="status">
@@ -251,7 +257,7 @@ function SchoolPanels({ PianoProgramsPanel }) {
             <p className="teacher-panel__empty">Choose the teachers and learners in School’s settings, then come back here to assign courses and review work.</p>
           </section>
         )}
-        {!rosterFailed && !learner && route.kind === 'learner' ? (
+        {!learner && route.kind === 'learner' ? (
           <section className="teacher-panel"><h2 className="teacher-panel__title">Student not found</h2><p className="teacher-panel__empty">This bookmark names a learner who is no longer on the roster.</p><SchoolButton variant="plain" type="button" onClick={() => goGlobal('dashboard')}>Return to dashboard</SchoolButton></section>
         ) : (
           <TabErrorBoundary tab={route.section} resetKey={`${route.learnerId ?? ''}:${route.sessionId ?? ''}`}>{view}</TabErrorBoundary>
@@ -263,6 +269,6 @@ function SchoolPanels({ PianoProgramsPanel }) {
   );
 }
 
-export default function TeacherConsole({ PianoProgramsPanel } = {}) {
-  return <SchoolSurfaceProvider surfaceId="teacher" density="compact" embedded><TeacherProfileProvider><SchoolPanels PianoProgramsPanel={PianoProgramsPanel} /></TeacherProfileProvider></SchoolSurfaceProvider>;
+export default function TeacherConsole({ PianoProgramsPanel, onDenied } = {}) {
+  return <SchoolSurfaceProvider surfaceId="teacher" density="compact" embedded><TeacherProfileProvider><SchoolPanels PianoProgramsPanel={PianoProgramsPanel} onDenied={onDenied} /></TeacherProfileProvider></SchoolSurfaceProvider>;
 }

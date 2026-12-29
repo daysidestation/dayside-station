@@ -156,3 +156,44 @@ it.each(['teacher', 'teacher-next'].flatMap(base => [
   await screen.findByText('Selected learner');
   expect(api.person.mock.calls[0].slice(0, 2)).toEqual(['b', '2026-12-20']);
 });
+
+it.each([
+  ['students/a/day', 'students/b/day'],
+  ['operations?learner=a', 'operations?learner=b'],
+  ['curriculum/art', 'curriculum/art/lessons/line'],
+])('blocks the next panel until readmitted from %s to %s', async (start, end) => {
+  const checkAccess = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(null);
+  function Panel() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate('/school/teacher/' + end)}>Next panel</button>;
+  }
+  render(<MemoryRouter initialEntries={['/school/teacher/' + start]}>
+    <InstructApp api={{ checkAccess }} SchoolWorkspace={Panel} />
+  </MemoryRouter>);
+  fireEvent.click(await screen.findByText('Next panel'));
+  expect(screen.queryByText('Next panel')).toBeNull();
+  await screen.findByText('Household administrator access required.');
+});
+
+it('keeps same-learner repair drafts while stepping days', async () => {
+  const checkAccess = vi.fn(async () => true);
+  function Panel() {
+    const navigate = useNavigate();
+    return <><input aria-label="Draft" /><button onClick={() =>
+      navigate('/school/teacher/students/a/day/2026-12-27?fold=operations&day=2026-12-20')}>Previous day</button></>;
+  }
+  render(<MemoryRouter initialEntries={['/school/teacher/students/a/operations?day=2026-12-20']}>
+    <InstructApp api={{ checkAccess }} SchoolWorkspace={Panel} />
+  </MemoryRouter>);
+  fireEvent.change(await screen.findByLabelText('Draft'), { target: { value: 'Retain evidence' } });
+  fireEvent.click(screen.getByText('Previous day'));
+  expect(screen.getByLabelText('Draft').value).toBe('Retain evidence');
+});
+
+it.each([null, 'indeterminate', 'no_work_today'])('only totals a known week with other days in state %s', async state => {
+  const week = Array.from({ length: 7 }, (_, i) => ({ day: '2026-12-' + (22 + i), state: i === 6 ? 'complete' : state }));
+  const api = { today: async () => ({ roster, studyDay }), person: async id => ({ ...detail(id, 'Feedback'), week }) };
+  render(<MemoryRouter><People api={api} /></MemoryRouter>);
+  await screen.findByText('Feedback');
+  expect(Boolean(screen.queryByText('1 of 1 study day'))).toBe(state === 'no_work_today');
+});
