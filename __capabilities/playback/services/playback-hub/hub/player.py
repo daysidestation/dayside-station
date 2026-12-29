@@ -3,6 +3,7 @@
 The player is mpv, one per speaker, spoken to over its socket in the speaker's folder.
 """
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -65,7 +66,12 @@ class Remote:
     def position(self):
         """Seconds into the track, or None while nothing is open."""
         value = self.get('time-pos')
-        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return None
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        # mpv can report negative time during preroll after a track change.
+        return max(0, value)
 
     def track(self):
         path = self.get('path')

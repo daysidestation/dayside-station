@@ -34,6 +34,22 @@ class Case(unittest.TestCase):
         return [details for name, details in self.events if name == event]
 
 
+class Position(Case):
+    def test_preroll_counts_as_zero_elapsed_seconds(self):
+        remote = self.player.remote
+        for reported, elapsed in [(-0.144983, 0), (0, 0), (0.125, 0.125), (12, 12)]:
+            with self.subTest(reported=reported):
+                remote.get = {'time-pos': reported}.get
+                self.assertEqual(elapsed, remote.position())
+
+    def test_missing_or_invalid_time_is_unknown(self):
+        remote = self.player.remote
+        for reported in (None, False, '0', float('nan'), float('inf'), float('-inf')):
+            with self.subTest(reported=reported):
+                remote.get = {'time-pos': reported}.get
+                self.assertIsNone(remote.position())
+
+
 @unittest.skipUnless(REAL, 'needs mpv')
 class RealPlayer(Case):
     def setUp(self):
