@@ -127,7 +127,7 @@ Station preserves `activatedAt` across heartbeats for the same ID, schema and pl
 
 A remote keeps the open document for 15 seconds after the first lost read (no answer, or a 5xx) and drops it at once on 401, 403 or 404. The session says only that a document is open, and its queue row the page a move goes on from. The phone draws the document's `cover` as the picture of the item that holds it, or on its own where no player holds it.
 
-Use a safe label for unknown activity versions and omit unsupported optional contexts. The shared `readSnapshot` normalizer drops invalid known rows. Of a kind or version it does not know it keeps the label, the progress and the `controlTarget`, and strips the payload. It leaves out a kind of progress it does not know and keeps the row. Retain page metadata such as `lastContactAt` separately. With no activity response, revision zero or `contactOnly: true`, LibraryApp can use separately authorized legacy playback. Respect any other empty set, including filtered, expired or cleared results.
+Use a safe label for unknown activity versions and omit unsupported optional contexts. The shared `readSnapshot` normalizer drops invalid known rows. Of a kind or version it does not know it keeps the label, the progress, the `controlTarget` and the `controls`, and strips the payload. It leaves out a kind of progress it does not know and keeps the row. Retain page metadata such as `lastContactAt` separately. With no activity response, revision zero or `contactOnly: true`, LibraryApp can use separately authorized legacy playback. Respect any other empty set, including filtered, expired or cleared results.
 
 ## Surround Shuffle
 
@@ -208,6 +208,7 @@ Context payload fields are text unless marked otherwise. Fields ending in `Secon
 | `producer` | instanceId, authority (nonempty text array), method | Input only |
 | `outputs` | deviceId, kind | Repeatable local audio or display, optional available boolean |
 | `controlTarget` | activityId, actions (text array) | Repeatable. What may be done to a visible activity on this device now, by the names of the commands: play, pause, skipNext, skipPrev, music-behind, move, and what an open document takes. Station works them out for a `media.playback` that lists none, from its state and queue. An empty list says nothing may be done. Requires control permission. An activity that lists its own actions and leaves out `move` would be lost on another screen, and [keeps the one it is on](screen-pairs.md). |
+| `controls` | activityId, items (1 to 8 of `id`, `label`, optional `confirm` and `available`) | What the app itself lets people do to this activity now, in its own words, such as End workout or Next picture. In detail only, for a reader who may control the screen. |
 | `view` | zoom (1 is the page at its fit), fit (page or width), layout (single or double) | How a document is shown. In the summary too. |
 | `origin` | kind | local, remote, scheduled or inherited |
 | `observation` | method | direct, inferred or unknown, optional sampledAt time |
@@ -247,6 +248,23 @@ The web and the phone say and offer the same for one activity. The `says` and `a
 - **Picture:** the cover, or the item's thumbnail.
 - **A player's buttons:** the actions of the `media.playback` whose session is on, also under a slideshow or behind a score. With no such row, those of the primary activity, which may be of an unknown kind.
 - **A document's buttons:** its own actions, beside the player's.
+- **An app's own buttons:** the `controls` of the primary activity, with the labels as they come. A viewer knows none of them by name. It draws one with `available: false` as disabled, and asks before it sends one with `confirm`.
+
+### Giving an activity controls
+
+Pass `controls` with the activity: `useDeviceActivity({ schema, payload, controls: [{ id, label, confirm, available, run }] })`. The report carries everything but `run`, which stays on the page. No screen, station or viewer code changes. `run` may answer `{ ok: false, code, error }`. Offer only what the app can already do, and leave out a control that has no meaning now.
+
+A viewer sends `POST /api/v1/device/:deviceId/activity-control` with `commandId`, `activityId`, `action` (the control's `id`) and, for one that asks first, `confirmed: true`. It passes the same access check as every other command to a screen. The station answers 409 `CONTROL_UNAVAILABLE` for what the activity does not offer now, and `CONFIRMATION_REQUIRED` where the person was not asked. The screen checks again before it runs it. From a terminal: `dscli device controls ID` and `dscli device do ID CONTROL`.
+
+| Activity | Controls |
+| --- | --- |
+| Art | Next picture, and Close for a picture somebody opened. The one a screen rests on stays. |
+| Workout | End workout (asks) |
+| Piano game | Leave game (asks until it is over) |
+| Video call | Hang up (asks) |
+| Camera | Close |
+
+A slideshow and a school video play in the shared player and take its actions. A party game has no pause or end of its own; Back and Home on the remote leave it.
 
 | Kinds | Unit | Direction | Measure |
 | --- | --- | --- | --- |

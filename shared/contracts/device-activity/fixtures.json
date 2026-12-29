@@ -570,6 +570,39 @@
         }
       }
     },
+    "controls": {
+      "valid": {
+        "schema": "controls",
+        "version": 1,
+        "payload": {
+          "activityId": "slides",
+          "items": [
+            {
+              "id": "next",
+              "label": "Next"
+            },
+            {
+              "id": "end",
+              "label": "End",
+              "confirm": true,
+              "available": false
+            }
+          ]
+        }
+      },
+      "invalid": {
+        "schema": "controls",
+        "version": 1,
+        "payload": {
+          "activityId": "slides",
+          "items": [
+            {
+              "id": "next"
+            }
+          ]
+        }
+      }
+    },
     "controlTarget": {
       "valid": {
         "schema": "controlTarget",

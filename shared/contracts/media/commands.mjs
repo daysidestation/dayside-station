@@ -12,6 +12,8 @@ export const COMMAND_KINDS = Object.freeze([
   // What a controller does to the document a screen is showing (turn the page, zoom,
   // pan, close). Params are validated by `validateReadingParams` in reading.mjs.
   'reading',
+  // One of the controls an activity offers (`controls` in its report): `activityId` and `action`, the control's id.
+  'activity',
 ]);
 
 /** What a `stage` command puts on the piano tablet. */

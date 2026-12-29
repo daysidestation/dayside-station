@@ -487,3 +487,26 @@ it('requires a canonical resource grant and waits on the canonical subscription'
   const result=await request(app).get('/alias/activities?version=1&since=0').expect(200);
   expect(result.body).toMatchObject({deviceId:'tv',revision:1});
 });
+
+it('sends a control on only while the activity offers it, and one that asks first only once confirmed', async () => {
+  const service = new DeviceActivityService();
+  const lease = service.open({deviceId:'tv',connectionId:'c',slot:'browser',instanceId:'page',generation:1});
+  service.replace(lease,1,{mode:'full',observedAt:Date.now(),activities:[{...entry('app.running'),id:'kite',version:1,primary:true,label:'Kite',
+    contexts:[{schema:'controls',version:1,payload:{activityId:'kite',items:[{id:'reel',label:'Reel in'},{id:'cut',label:'Cut',confirm:true},{id:'loop',label:'Loop',available:false}]}}]}]});
+  let reply = {ok:true};
+  const activity = vi.fn(async () => reply);
+  const app = express().use(express.json()).use(createDeviceRouter({activityService:service,
+    sessionService:new DeviceSessionApiService({sessionControl:{activity},logger:{}})}));
+  const send = body => request(app).post('/tv/activity-control').send({commandId:'c1',activityId:'kite',...body});
+  await send({action:'reel'}).expect(200);
+  expect(activity).toHaveBeenLastCalledWith('tv',expect.objectContaining({activityId:'kite',action:'reel',commandId:'c1'}));
+  expect((await send({action:'cut'}).expect(409)).body.code).toBe('CONFIRMATION_REQUIRED');
+  for (const body of [{action:'loop'},{action:'fly'},{action:'reel',activityId:'gone'}]) {
+    expect((await send(body).expect(409)).body.code).toBe('CONTROL_UNAVAILABLE');
+  }
+  await send({}).expect(400);
+  expect(activity).toHaveBeenCalledTimes(1);
+  await send({action:'cut',confirmed:true}).expect(200);
+  reply = {ok:false,code:'ACTIVITY_ENDED',error:'gone'};
+  await send({action:'reel'}).expect(409);
+});

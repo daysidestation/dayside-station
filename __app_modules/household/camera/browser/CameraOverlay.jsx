@@ -11,12 +11,13 @@ import { useState, useEffect, useMemo } from 'react';
 import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.js";
 import CameraRenderer from "./CameraRenderer.jsx";
 
-export default function CameraOverlay({ dismiss: _dismiss, crop = true, cameraId: propCameraId, activityId, deadline, returnContentId, returnCondition = 'dismissed' }) {
+export default function CameraOverlay({ dismiss, crop = true, cameraId: propCameraId, activityId, deadline, returnContentId, returnCondition = 'dismissed' }) {
   const logger = useMemo(() => getChildLogger({ component: 'CameraOverlay' }), []);
   const [camera, setCamera] = useState(propCameraId ? { id: propCameraId } : null);
   const [error, setError] = useState(null);
   useDeviceActivity(camera?.id && !error ? {id:activityId,schema:'camera.live', focused:true,returnContentId,
-    payload:{feedId:String(camera.id),returnCondition,...(Number.isSafeInteger(deadline) && {deadline})}} : null);
+    payload:{feedId:String(camera.id),returnCondition,...(Number.isSafeInteger(deadline) && {deadline})},
+    ...(dismiss && {controls:[{id:'close',label:'Close',run:() => { dismiss(); }}]})} : null);
 
   useEffect(() => {
     // If cameraId was passed as prop, skip fetch

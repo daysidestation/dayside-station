@@ -47,7 +47,7 @@ export function workoutActivity(session, roster, samples, now) {
   return entry;
 }
 
-export function WorkoutPublisher({session, roster}) {
+export function WorkoutPublisher({session, roster, onEnd}) {
   const audience = active(session) ? rosterAudience(roster) : null;
   useDeviceAudience(audience);
   // Base riders may have no assignment ledger timestamp. Keep the join
@@ -68,6 +68,8 @@ export function WorkoutPublisher({session, roster}) {
   });
   useDeviceActivity(active(session) ? {
     schema:'fitness.workout', payload:{sessionId:session.sessionId},
+    ...(onEnd && {controls:[{id:'end',label:'End workout',confirm:true,
+      run:() => (onEnd() ? undefined : {ok:false,code:'CONTROL_UNAVAILABLE',error:'The workout has already ended'})}]}),
     sample(observedAt) {
       if (!active(session)) return null;
       const now = Date.now();

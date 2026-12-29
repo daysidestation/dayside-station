@@ -166,3 +166,19 @@ it('writes a screenshot to a new file, and reads a terminal\'s own log', async (
   const log = terminal({ ok: true, state: 'done', result: ['page is ready', 'asked to reload'] });
   expect((await run('logs den-tv --q READY', log)).out.lines).toEqual(['page is ready']);
 });
+
+it('lists what the app on a screen says can be done, and does one', async () => {
+  const sent = [];
+  const on = { id: 'a1', schema: 'app.running', version: 1, label: 'Kite', primary: true, payload: { appId: 'kite' },
+    contexts: [{ schema: 'controls', version: 1, payload: { activityId: 'a1', items: [{ id: 'cut', label: 'Cut', confirm: true }] } }] };
+  const fetch = async (url, { body }) => {
+    if (!body) return Response.json({ activities: [on] });
+    sent.push([new URL(url).pathname, JSON.parse(body)]);
+    return Response.json({ ok: true });
+  };
+  expect((await run('controls den-tv', { fetch })).out).toEqual({ id: 'den-tv', on: 'Kite', controls: [{ id: 'cut', label: 'Cut', confirm: true }] });
+  expect((await run('do den-tv cut', { fetch })).err.error).toBe('allow_write_required');
+  expect((await run('do den-tv cut --confirm', { fetch, allowWrite: true })).out).toEqual({ id: 'den-tv', done: 'cut' });
+  expect((await run('do den-tv fly', { fetch, allowWrite: true })).exitCode).not.toBe(0);
+  expect(sent).toEqual([['/api/v1/device/den-tv/activity-control', { commandId: expect.any(String), activityId: 'a1', action: 'cut', confirmed: true }]]);
+});

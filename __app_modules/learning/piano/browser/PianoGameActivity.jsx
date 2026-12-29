@@ -1,5 +1,5 @@
-import { useContext, useMemo, useState } from 'react';
-import { LiveMatch, PianoActivity, PianoContext, usePianoActivity } from './PianoActivity.jsx';
+import { useContext, useMemo, useRef, useState } from 'react';
+import { LiveMatch, PianoActivity, PianoContext, PianoGameLeave, usePianoActivity } from './PianoActivity.jsx';
 import { getGameEntry } from './gameRegistry.js';
 
 // Kiosk rematches remount the game. Direct launches can restart in place.
@@ -12,10 +12,18 @@ function GameRun({ gameId, phase, title }) {
 
 function GameEntry({ gameId, phase, title }) {
   const game = useContext(LiveMatch);
+  const leave = useContext(PianoGameLeave);
+  // The host makes this function anew on every render; the report is the same for all of them.
+  const leaving = useRef(leave);
+  leaving.current = leave;
+  const leavable = !!leave;
+  // A game that is over has nothing left to lose.
+  const controls = useMemo(() => leavable && [{ id: 'leave', label: 'Leave game', ...(phase !== 'result' && { confirm: true }), run: () => { leaving.current?.(); } }],
+    [leavable, phase]);
   const turn = game?.state === 'playing' && ({w:'White',b:'Black'})[game.turn];
   usePianoActivity('game.session', useMemo(() => ({
     gameId, phase, title, platform: 'Piano', ...(turn && {turn}),
-  }), [gameId, phase, title, turn]), title, game?.id, { stays: phase !== 'result' });
+  }), [gameId, phase, title, turn]), title, game?.id, { stays: phase !== 'result', controls });
   return null;
 }
 

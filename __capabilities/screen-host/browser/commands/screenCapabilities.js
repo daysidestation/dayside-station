@@ -8,7 +8,7 @@ import { deriveCapabilities, handlerFor } from './handlerTable.js';
  * screen, an edit changes the queue), a display and every reading action, each through the one `handle` that puts
  * it on the ActionBus. Reading is advertised whether or not a document is open: a load checks for it before it
  * sends a document here, and a reading command with no document open is refused NO_DOCUMENT.
- * `other` is the commands the contract does not list (system, session, handoff, adopt-snapshot).
+ * `other` is the commands the contract does not list (system, session, handoff, adopt-snapshot, activity).
  */
 export function screenHandlerTable(handle) {
   return {
@@ -18,7 +18,7 @@ export function screenHandlerTable(handle) {
     input: handlerFor(INPUT_ACTIONS, handle),
     load: handlerFor([...LOAD_CONTENT_QUEUE_OPS, 'display'], handle),
     reading: handlerFor(READING_ACTIONS, handle),
-    other: handlerFor(['system', 'session', 'handoff', 'adopt-snapshot'], handle),
+    other: handlerFor(['system', 'session', 'handoff', 'adopt-snapshot', 'activity'], handle),
   };
 }
 

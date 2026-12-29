@@ -145,7 +145,7 @@ export function selectPrimary(entries) {
  */
 function unfamiliar({id,schema,version,label,primary = false,progress,contexts}) {
   const known = Array.isArray(progress) ? knownProgress(progress) : [];
-  const actions = Array.isArray(contexts) ? contexts.filter(c => c?.schema === 'controlTarget' && contextFor(c)?.validate(c.payload)) : [];
+  const actions = Array.isArray(contexts) ? contexts.filter(c => ['controlTarget','controls'].includes(c?.schema) && contextFor(c)?.validate(c.payload)) : [];
   return {id,schema,version,label,primary,payload:{},
     ...(known.length && validProgress(known) && {progress:known}),
     ...(actions.length && {contexts:actions})};

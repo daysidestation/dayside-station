@@ -275,6 +275,13 @@ function validateCommandParams(command, params, errors) {
     return;
   }
 
+  if (command === 'activity') {
+    for (const name of ['activityId', 'action']) {
+      if (typeof p[name] !== 'string' || !p[name].trim()) errors.push(`params.${name}: required non-empty string`);
+    }
+    return;
+  }
+
   if (command === 'system') {
     if (!isSystemAction(p.action)) {
       errors.push('params.action: required system action');

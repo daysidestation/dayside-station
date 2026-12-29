@@ -171,7 +171,8 @@ export function publishActivities(requestedId, selected, local, release = false)
       const current = value.sample(observedAt);
       if (!current) return null;
       const {id,version,label} = value;
-      return {...current,id,version,label,primary:false};
+      const controls = value.contexts?.filter(c => c.schema === 'controls') ?? [];
+      return {...current,id,version,label,primary:false,...(controls.length && {contexts:[...(current.contexts ?? []),...controls]})};
     }).filter(Boolean);
     const app = registered.filter(e=>e.schema==='app.running' && e.foreground);
     const observed = players.read();

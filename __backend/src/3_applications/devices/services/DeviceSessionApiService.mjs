@@ -94,6 +94,11 @@ export class DeviceSessionApiService {
     if (typeof this.#sessions.reading === 'function') return this.#sessions.reading(deviceId, { ...params, commandId, origin });
     return this.#sessions.sendCommand({ targetDevice: deviceId, command: 'reading', commandId, params, ...(origin ? { origin } : {}) });
   }
+  /** One of the controls an activity offers. */
+  activity(deviceId, { commandId, origin, ...params }) {
+    this.#logger.info?.('device.router.activity', { deviceId, action: params.action, commandId, originKind: origin?.kind ?? null });
+    return this.#sessions.activity(deviceId, { ...params, commandId, origin });
+  }
   queue(deviceId, commandId, params, origin) {
     this.#logger.info?.('device.router.session.queue', { deviceId, op: params.op, commandId, originKind: origin?.kind ?? null, ...(params.moveId ? { moveId: params.moveId } : {}) });
     if (typeof this.#sessions.queue === 'function') return this.#sessions.queue(deviceId, commandId, params, origin);

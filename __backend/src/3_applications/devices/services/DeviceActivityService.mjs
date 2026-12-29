@@ -1,7 +1,7 @@
 import { project } from './DeviceActivityProjection.mjs';
 import { uuid } from '#system/utils/id.mjs';
 import { validate, validateReport } from '#shared-contracts/device-activity/registry.mjs';
-import { count, text } from '#shared-contracts/device-activity/contexts.mjs';
+import { controlsOf, count, text } from '#shared-contracts/device-activity/contexts.mjs';
 import {
   observeEntries, reconcile, mergeReports, sampleDeadline, expireSamples, sessionKey,
 } from '#shared-contracts/device-activity/merge.mjs';
@@ -430,6 +430,11 @@ export class DeviceActivityService {
   extended(id,reader,cursor) { return this.#snapshot(this.#fresh(id),reader ?? {},'extended',cursor); }
   /** One reader's page of a device's whole record. The router asks for this, so it need not know how a page is cut. */
   page(deviceId,reader,view,cursor) { return project(this.current(deviceId),reader,view,cursor); }
+
+  /** A control one of the device's activities offers now, or undefined. */
+  controlFor(id,activityId,action) {
+    return controlsOf(this.current(id).activities.find(e => e.id === activityId)).find(c => c.id === action);
+  }
 
   current(id) { return this.#snapshot(this.#fresh(id)); }
 }

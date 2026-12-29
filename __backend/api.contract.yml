@@ -3577,6 +3577,30 @@ operations:
     parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
 - surfaceId: http.device
   channel: http
+  operation: POST /api/v1/device/:deviceId/activity-control
+  variant: ""
+  operationId: device.deviceId.activity-control.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Do one of the things an activity on the screen says may be done to it (the controls context of its report). Refused with 409 when it is not offered now, or needs a confirmation that was not given. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"activityId": {"type": "string","minLength": 1},"action": {"type": "string","minLength": 1},"confirmed": {"type": "boolean"}},"required": ["commandId","activityId","action"]},"examples": {"next": {"value": {"commandId": "fixture-command","activityId": "fixture-activity","action": "next"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"session": []}, {"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
   operation: POST /api/v1/device/:deviceId/reading
   variant: ""
   operationId: device.deviceId.reading.post

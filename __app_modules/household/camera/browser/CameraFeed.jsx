@@ -12,7 +12,8 @@ import useDetections from "./useDetections.js";
 export default function CameraFeed({ cameraId, onError, renderHeader }) {
   const [viewportOpen, setViewportOpen] = useState(false);
   useDeviceActivity(cameraId ? {schema:'camera.live',focused:viewportOpen,
-    payload:{feedId:String(cameraId),...(viewportOpen && {returnCondition:'dismissed'})}} : null);
+    payload:{feedId:String(cameraId),...(viewportOpen && {returnCondition:'dismissed'})},
+    ...(viewportOpen && {controls:[{id:'close',label:'Close',run:() => setViewportOpen(false)}]})} : null);
   const detections = useDetections(cameraId);
   const openViewport = useCallback((event) => {
     event?.currentTarget?.focus({ preventScroll: true });

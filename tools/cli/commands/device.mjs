@@ -5,6 +5,8 @@
  * sign in to a device or know its address. The device list is the same answer as Admin's Devices page.
  * Keys come from the server's own `screen-key` and `device-keys` tools.
  */
+import { randomUUID } from 'node:crypto';
+import { controlsOf } from '../../../shared/contracts/device-activity/contexts.mjs';
 import { progressText } from '../../../frontend/src/lib/deviceActivity/progress.js';
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -39,6 +41,9 @@ Work a screen, through the station:
   dscli device show-page ID --allow-write  Bring its page to the front, or open it again
   dscli device volume ID LEVEL --allow-write
   dscli device on ID | off ID --allow-write
+  dscli device controls ID               What the app on it says can be done now
+  dscli device do ID CONTROL --allow-write [--confirm]
+                                         Do one of those. One that ends something needs --confirm
 
 Reload and restart are refused while somebody is using the screen, and say what is on. To do it
 anyway add --interrupt. "no_answer" means it may or may not have happened; nothing is sent again.
@@ -169,6 +174,9 @@ const condition = device => ({ id: device.id, name: device.name, connection: dev
 /** The station's own answer about what each device can do, by id. */
 const flagsById = async deps => Object.fromEntries((await read(deps, '/api/v1/device')).devices.map(row => [row.id, row.capabilities]));
 
+/** What a screen is doing, in full. */
+const onNow = async (deps, id) => (await read(deps, `/api/v1/device/${id}/activities?version=1&view=detail`)).activities.find(row => row.primary);
+
 const ACTIONS = {
   async list(_args, deps, { role }) {
     const [{ at, devices }, flags] = await Promise.all([read(deps, '/api/v1/fleet/devices'), flagsById(deps)]);
@@ -218,6 +226,18 @@ const ACTIONS = {
   volume: async ([id, level], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/volume/${level}`) }),
   on: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/on`) }),
   off: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/off`) }),
+  async controls([id], deps) {
+    const entry = await onNow(deps, id);
+    return { id, on: entry?.label ?? null, controls: controlsOf(entry) };
+  },
+  async do([id, control], deps, { confirm }) {
+    const entry = await onNow(deps, id);
+    if (!controlsOf(entry).some(row => row.id === control)) throw new Error(`Nothing on it takes "${control}" now. See: dscli device controls ${id}`);
+    const answer = await get(deps, `/api/v1/device/${id}/activity-control`,
+      { body: { commandId: randomUUID(), activityId: entry.id, action: control, ...(confirm === true && { confirmed: true }) } });
+    if (answer.ok !== true) throw Object.assign(new Error(answer.error), { status: answer.status });
+    return { id, done: control };
+  },
   async keys([id], deps) {
     const { screens, keys, unread } = await trustFacts({ ...deps, queryLogs: async () => [{}] });
     const mine = (rows, field) => rows && rows.filter(row => !id || row[field] === id);
@@ -230,8 +250,8 @@ const ACTIONS = {
     return { at, ...auditDevices({ devices: id ? devices.filter(device => device.id === id) : devices, config, flags, ...facts }), unread };
   },
 };
-const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off']);
-const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', ...WRITES]);
+const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do']);
+const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'controls', ...WRITES]);
 const TAKES_ID = new Set([...NEEDS_ID, 'status', 'keys', 'audit']);
 
 async function run(parsed, deps) {
@@ -244,13 +264,17 @@ async function run(parsed, deps) {
     return { exitCode: EXIT_USAGE };
   };
   const [name, ...given] = parsed.positional;
-  const args = name === 'volume' ? given.slice(0, 1) : given;
+  const args = ['volume', 'do'].includes(name) ? given.slice(0, 1) : given;
   if (!name || !Object.hasOwn(ACTIONS, name)) return usage('unknown_action', `Choose ${Object.keys(ACTIONS).join(', ')}.`);
   if (args.length > (TAKES_ID.has(name) ? 1 : 0) || (NEEDS_ID.has(name) && !args.length) || !args.every(id => ID.test(id))) {
     return usage('invalid_device_id', 'Give one device id shown by `dscli device list`, before any flags.');
   }
   if (name === 'volume') {
     if (given.length !== 2 || !/^\d{1,3}$/.test(given[1]) || Number(given[1]) > 100) return usage('invalid_level', 'Give a level from 0 to 100, after the device id.');
+    args.push(given[1]);
+  }
+  if (name === 'do') {
+    if (given.length !== 2) return usage('missing_control', 'Give one control shown by `dscli device controls ID`, after the device id.');
     args.push(given[1]);
   }
   if (name === 'screenshot' && typeof parsed.flags.out !== 'string') return usage('missing_out', 'Say where to put the picture: --out FILE.');

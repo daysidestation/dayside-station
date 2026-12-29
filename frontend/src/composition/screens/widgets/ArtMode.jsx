@@ -745,8 +745,11 @@ function ArtMode({
     for (const [key, value] of Object.entries({ artworkId, title: panel?.meta?.title, artist: panel?.meta?.artist })) {
       if (typeof value === 'string' && value.trim()) payload[key] = value;
     }
-    return { schema: 'art.display', label: 'Art Mode', focused: true, payload };
-  }, [covered, painted, mode.name]));
+    return { schema: 'art.display', label: 'Art Mode', focused: true, payload,
+      controls: [{ id: 'next', label: 'Next picture', run: () => { goNext(); } },
+        // The picture a show rests on stays: only an opened one closes.
+        ...(dismiss && !onExit ? [{ id: 'close', label: 'Close', run: () => { dismiss(); } }] : [])] };
+  }, [covered, painted, mode.name, goNext, dismiss, onExit]));
   useEffect(() => {
     const ps = activeArt?.panels;
     if (!ps?.length) return;

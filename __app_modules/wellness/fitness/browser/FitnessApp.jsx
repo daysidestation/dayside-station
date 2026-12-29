@@ -2015,7 +2015,8 @@ const FitnessAudienceDeclarer = () => {
   const session = useFitnessSelector(c => c?.fitnessSessionInstance);
   const active = useFitnessSelector(c => c?.isSessionActive);
   const roster = useFitnessSelector(c => c?.participantRoster, sameRoster);
-  return <WorkoutPublisher session={active ? session : null} roster={roster} />;
+  const onEnd = useFitnessSelector(c => c?.requestEndSession);
+  return <WorkoutPublisher session={active ? session : null} roster={roster} onEnd={onEnd} />;
 };
 
 // A workout, a strap somebody is wearing, or anything but the home screen (or the menu) keeps the page as it is.

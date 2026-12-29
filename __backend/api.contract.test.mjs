@@ -708,7 +708,7 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
     }));
     app.use(errorHandlerMiddleware());
   } });
-  expect(f.rows).toHaveLength(47);
+  expect(f.rows).toHaveLength(48);
   const base = '/api/v1/device';
   const target = base + '/screen-a';
   const template = base + '/:deviceId';
