@@ -36,7 +36,7 @@ describe('EmulatorAccessPolicy', () => {
   });
 
   it('a signed-in person wins over a screen header on the same request', () => {
-    expect(policy().callerOf({ user: { sub: 'u1' }, screen: { id: 'garage-tv' } })).toEqual({ userId: 'u1', screenId: null, deviceId: null, fromHome: false });
+    expect(policy().callerOf({ user: { sub: 'u1' }, screen: { id: 'garage-tv' } })).toEqual({ userId: 'u1', screenId: null, deviceId: null, screenCertain: false });
   });
 
   it('a config read that throws closes the door rather than opening it', () => {
@@ -59,7 +59,7 @@ describe('EmulatorAccessPolicy', () => {
 describe('EmulatorAccessPolicy and a game sent to a screen', () => {
   const game = { system: 'gb', gameId: 'sample-game' };
   const send = { sendId: 'send-1', screenId: 'office-tv', ...game, catalogId: 'gb/sample-game-usa', player: 'child-a', startedBy: 'adult-a', start: 'new' };
-  const office = { screenId: 'office-tv', fromHome: true };
+  const office = { screenId: 'office-tv', screenCertain: true };
   function setup(...sends) {
     const clock = { now: 1_000_000 };
     const now = () => clock.now;
@@ -67,7 +67,7 @@ describe('EmulatorAccessPolicy and a game sent to a screen', () => {
     const verification = createPlayerVerification({ now });
     sends.forEach(sentGames.record);
     const access = new EmulatorAccessPolicy({
-      verification, sentGames, fromHome: () => true, identityScreens: () => ['garage-tv', 'office-tv'],
+      verification, sentGames, identityScreens: () => ['garage-tv', 'office-tv'],
       mayStartFor: (sender, player) => sender === 'adult-a' && ['child-a', 'Child-C'].includes(player),
     });
     return { access, clock, sentGames, verification };
@@ -78,13 +78,19 @@ describe('EmulatorAccessPolicy and a game sent to a screen', () => {
     expect(access.saveUser(office, 'Child-A', game)).toMatchObject({ ok: true, user: 'child-a', grant: { sendId: 'send-1' } });
   });
 
-  it('a request that did not certainly come from home uses no grant', () => {
+  it('a screen known only by the name it claims, from outside, uses no grant', () => {
     const { access } = setup(send);
-    const outside = { ...office, fromHome: false };
+    const outside = { ...office, screenCertain: false };
     expect(access.viewer(outside).sent).toBeNull();
     expect(access.saveUser(outside, 'child-a', game)).toMatchObject({ ok: false, code: 'identity_not_verified' });
-    // A parent's own right to the save needs no grant.
-    expect(access.saveUser({ userId: 'adult-a', deviceId: 'office-tv', fromHome: false }, 'child-a', game)).toEqual({ ok: true, user: 'child-a', grant: null });
+  });
+
+  it('a screen is certain when it is paired or the request comes from home; a person is never a screen', () => {
+    const certain = (paired, home, req = { screen: { id: 'office-tv' } }) => new EmulatorAccessPolicy({
+      verification: createPlayerVerification(), isPairedScreen: () => paired, fromHome: () => home,
+    }).callerOf(req).screenCertain;
+    expect([certain(true, false), certain(false, true), certain(false, false)]).toEqual([true, true, false]);
+    expect(certain(true, true, { user: { sub: 'adult-a' }, screen: { id: 'office-tv' } })).toBe(false);
   });
 
   it('refuses another game, player or screen, an old grant and a game sent for nobody', () => {
@@ -151,7 +157,7 @@ describe('EmulatorAccessPolicy and a game sent to a screen', () => {
     access.notePlay({ caller, ...access.saveUser(caller, 'child-a', game) }, { reset: true });
     clock.now += PLAY_WINDOW_MS;
     expect(access.viewer(caller).sent.start).toBe('resume');
-    const sibling = { userId: 'child-b', screenId: null, deviceId: 'browser:two', fromHome: true };
+    const sibling = { userId: 'child-b', screenId: null, deviceId: 'browser:two' };
     expect(access.saveUser(sibling, 'child-a', game)).toMatchObject({ ok: false, code: 'save_identity_mismatch' });
   });
 });

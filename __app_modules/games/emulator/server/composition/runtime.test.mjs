@@ -7,7 +7,7 @@ import express from 'express';
 import request from 'supertest';
 import { deviceResolver } from '#api/middleware/deviceResolver.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
-import { screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { admittedStationRequest, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { arrivesFromHome } from '#system/http/homeArrival.mjs';
 import { createEmulatorRuntime, emulatorLibraryLinks } from './runtime.mjs';
 
@@ -66,7 +66,7 @@ describe('emulator runtime and sent games', () => {
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => logger };
   const boot = () => createEmulatorRuntime({
     configService: { getMediaDir: () => dir }, rootLogger: logger, ticketSecret: 'synthetic', eventBus: { subscribe() {}, broadcast() {} },
-    mayStartFor: (sender, player) => sender === 'adult-a' && player === 'child-a', fromHome: arrivesFromHome,
+    mayStartFor: (sender, player) => sender === 'adult-a' && player === 'child-a', fromHome: arrivesFromHome, isPairedScreen: admittedStationRequest,
   });
   const app = (router, who) => express().use((req, _res, next) => { Object.assign(req, who); next(); }).use(router);
   beforeEach(() => {
@@ -109,6 +109,18 @@ describe('emulator runtime and sent games', () => {
     expect(viewer.sent?.sendId ?? null).toBe(opens ? 'send-1' : null);
     const save = await ask('put', '/save/gb/sample?user=child-a').type('application/octet-stream').send(Buffer.from([1]));
     expect(save.status).toBe(opens ? 200 : 403);
+  });
+
+  it('a signed-in person sees their own send from anywhere, and nothing of another person\'s', async () => {
+    const { router, sentGames } = boot();
+    const send = { system: 'gb', gameId: 'sample', catalogId: 'gb/sample-usa', player: 'child-a', start: 'new' };
+    sentGames.record({ ...send, sendId: 'send-1', screenId: 'browser:one', startedBy: 'adult-a' });
+    sentGames.record({ ...send, sendId: 'send-2', screenId: 'browser:two', startedBy: 'adult-b' });
+    const ask = (device, url) => request(app(router, { user: { sub: 'adult-a' }, deviceId: device, deviceIdSource: 'header' }))
+      .get(url).set({ 'X-Forwarded-For': '203.0.113.9', 'CF-Connecting-IP': '203.0.113.9' });
+    expect((await ask('browser:one', '/library')).body.viewer.sent).toMatchObject({ sendId: 'send-1', player: 'child-a' });
+    expect((await ask('browser:one', '/save/gb/sample?user=child-a')).status).toBe(204);
+    expect((await ask('browser:two', '/library')).body.viewer.sent).toBeNull();
   });
 
   it('asks the household who may name whom', async () => {

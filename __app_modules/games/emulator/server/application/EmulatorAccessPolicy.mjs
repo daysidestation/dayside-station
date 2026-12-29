@@ -20,8 +20,8 @@
  *   saves       a signed-in person reads and writes their OWN saves, and those of a
  *               player whose game they may start (a parent, their child's). A screen
  *               reads and writes the saves of the player a game was sent to it for,
- *               for that game only (sentGames.mjs), and only when the request
- *               certainly came from home: a header can name any screen. A screen in settings
+ *               for that game only (sentGames.mjs). A screen known only by the name in its
+ *               header must also be at home: a header can name any screen. A screen in settings
  *               `identityScreens` reads and writes the saves of a player whose
  *               fingerprint was matched recently (the house reader, relayed as
  *               fitness.identity.detected); each accepted save keeps that player's
@@ -114,6 +114,7 @@ export class EmulatorAccessPolicy {
   #sentGames;
   #mayStartFor;
   #fromHome;
+  #isPairedScreen;
   #logger;
 
   /**
@@ -124,9 +125,10 @@ export class EmulatorAccessPolicy {
    * @param {object} [deps.sentGames]              createSentGames(); absent = no game is sent to a screen
    * @param {(senderId: string, playerId: string) => boolean} [deps.mayStartFor]  by member id
    * @param {(req: object) => boolean} [deps.fromHome]  whether a request certainly comes from the house (homeArrival.mjs)
+   * @param {(req: object) => boolean} [deps.isPairedScreen]  whether the screen's own cookie proved which screen it is
    * @param {object} [deps.logger]
    */
-  constructor({ verification, effectScreens = () => [], identityScreens = () => [], sentGames = null, mayStartFor = () => false, fromHome = () => false, logger = null }) {
+  constructor({ verification, effectScreens = () => [], identityScreens = () => [], sentGames = null, mayStartFor = () => false, fromHome = () => false, isPairedScreen = () => false, logger = null }) {
     if (!verification?.isVerified) throw new Error('EmulatorAccessPolicy requires verification');
     this.#verification = verification;
     this.#effectScreens = effectScreens;
@@ -134,18 +136,21 @@ export class EmulatorAccessPolicy {
     this.#sentGames = sentGames;
     this.#mayStartFor = mayStartFor;
     this.#fromHome = fromHome;
+    this.#isPairedScreen = isPairedScreen;
     this.#logger = logger;
   }
 
   /**
    * The caller the auth pipeline established. `deviceId` is the device a signed-in person's page says it is on.
    * The page chooses it, so it only picks among games that person sent; it opens nothing by itself.
+   * `screenCertain`: a screen that is paired, or at home. Any other only claims its name.
    */
   callerOf(req) {
     const userId = typeof req?.user?.sub === 'string' && req.user.sub ? req.user.sub : null;
     const screenId = !userId && typeof req?.screen?.id === 'string' && req.screen.id ? req.screen.id : null;
     const deviceId = userId && req.deviceIdSource === 'header' ? req.deviceId.replace(/^fleet:/, '') : null;
-    return { userId, screenId, deviceId, fromHome: this.#fromHome(req) === true };
+    const screenCertain = Boolean(screenId) && (this.#isPairedScreen(req) || this.#fromHome(req));
+    return { userId, screenId, deviceId, screenCertain };
   }
 
   isAdmitted(caller) {
@@ -222,10 +227,11 @@ export class EmulatorAccessPolicy {
   }
 }
 
-/** A sent game is for its screen, or for the signed-in person who sent it to their own browser; both at home. */
+/** A sent game is for its screen, once that is certain, or for the signed-in person who sent it, wherever they are. */
 function mayUse(caller, grant) {
-  if (!grant || !caller.fromHome) return false;
-  return Boolean(caller.screenId) || (Boolean(grant.startedBy) && norm(grant.startedBy) === norm(caller.userId));
+  if (!grant) return false;
+  if (caller.screenId) return caller.screenCertain;
+  return Boolean(grant.startedBy) && norm(grant.startedBy) === norm(caller.userId);
 }
 
 function safeList(read, logger, which) {

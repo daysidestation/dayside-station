@@ -74,9 +74,10 @@ export function emulatorLibraryLinks({ configService, logger }) {
  * @param {(senderId: string, playerId: string) => boolean} deps.mayStartFor  whose saves a signed-in
  *                                      person may name besides their own (gamePlayers.mjs).
  * @param {(req: object) => boolean} deps.fromHome  whether a request certainly comes from the house.
+ * @param {(req: object) => boolean} deps.isPairedScreen  whether the screen's own cookie proved which it is.
  * @returns {{ router: import('express').Router, sentGames: ReturnType<typeof createSentGames> }}
  */
-export function createEmulatorRuntime({configService,rootLogger,eventBus,haGateway = null,lightingHold = null,ticketSecret = null,mayStartFor,fromHome}) {
+export function createEmulatorRuntime({configService,rootLogger,eventBus,haGateway = null,lightingHold = null,ticketSecret = null,mayStartFor,fromHome,isPairedScreen}) {
     const emulationDir = path.join(configService.getMediaDir(), 'emulation');
     const engineDir = path.join(emulationDir, '_engine');
     const emuLogger = rootLogger.child({ module: 'emulator-api' });
@@ -139,6 +140,7 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
       sentGames,
       mayStartFor,
       fromHome,
+      isPairedScreen,
       effectScreens: () => effectService.allowedScreens(),
       identityScreens: () => loadConfig().settings?.identityScreens ?? [],
       logger: accessLogger,

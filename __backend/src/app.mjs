@@ -434,7 +434,7 @@ import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
-import { roomAccess, stationIngress, screenIdentityResolver, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { admittedStationRequest, roomAccess, stationIngress, screenIdentityResolver, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { outsideDoor, OUTSIDE_DOOR_APPS } from '#api/middleware/outsideDoor.mjs';
 import { arrivesFromHome, defaultGateways } from '#system/http/homeArrival.mjs';
@@ -2764,7 +2764,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     lightingHold: fitnessServices?.ambientLedController ?? null,
     // ROM tickets (romTickets.mjs) must outlive a restart: a kiosk keeps its library for days.
     ticketSecret: grantSecret || null,
-    mayStartFor: gamePlayers.mayStartFor, fromHome,
+    mayStartFor: gamePlayers.mayStartFor, fromHome, isPairedScreen: admittedStationRequest,
   });
   v1Routers.emulator = emulatorRuntime.router;
 

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import { admittedStationRequest, roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { createEmulatorRouter } from './server/api/emulator.mjs';
 import { FilesystemEmulatorAssetRepository } from './server/adapters/FilesystemEmulatorAssetRepository.mjs';
@@ -63,11 +63,11 @@ async function emulator() {
     mount: app => {
       app.set('trust proxy', 'loopback');
       // The installed screen gate. Its activity seat paths belong to another owner, so they are not mounted here.
-      const gate = roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, scopedAuth: { routes: { enabledFor: () => true } }, installationHousehold: 'home' });
+      const gate = roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, scopedAuth: { routes: { enabledFor: () => true }, directory: { member: (_household, id) => ({ active: id === 'member' }), storageOwner: () => null } }, installationHousehold: 'home' });
       app.use('/api/v1', (req, res, next) => gate(req, res, next));
       app.use(base, createEmulatorRouter({ logger, emulatorResources: resources, checkpointService, effectService, publishBtPair, makeRequestId: () => 'pair-1',
         emulatorLibrary: new EmulatorLibraryService({ loadConfig: () => config, buildCatalog, resolveGameRules, logger }), romTickets: createRomTickets({ sign: text => createHmac('sha256', 'fixture').update(text).digest('base64url') }),
-        access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), effectScreens: () => ['den'], sentGames, fromHome: arrivesFromHome, logger }) }));
+        access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), effectScreens: () => ['den'], sentGames, fromHome: arrivesFromHome, isPairedScreen: admittedStationRequest, logger }) }));
     } });
   const asStation = request => request.set({ Host: 'station.example', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' });
   return { ...fixture, resources, blobs, callService, publishBtPair, stateRepository, station, screen, asStation, sentGames };
@@ -314,12 +314,17 @@ it('runs a household effect only from a paired screen granted that effect', asyn
   expect(callService).toHaveBeenCalledTimes(1);
 });
 
-it('tells a paired screen which game was sent to it, whatever device its request names', async () => {
+it('tells a paired screen, wherever it is, which game was sent to it, whatever device its request names', async () => {
   const { as, valid, station, screen, asStation, sentGames } = await emulator();
   station.current = screen();
+  station.current.grants.push({ action: 'activity.record', scope: 'resource', effect: 'allow', resource: { type: 'app', id: 'emulator' } });
   const send = { system: 'gb', gameId: 'example-quest', player: 'member', startedBy: 'other', start: 'new' };
   sentGames.record({ ...send, sendId: 'send-1', screenId: 'den', catalogId: 'gb/example-quest-usa' });
   sentGames.record({ ...send, sendId: 'send-2', screenId: 'elsewhere', catalogId: 'gb/example-quest-usa' });
-  const answer = await asStation(as(null).get(base + '/library')).set({ 'X-Dayside-Device': 'fleet:elsewhere', 'X-Forwarded-For': '10.0.0.7' }).expect(200);
+  const ask = url => asStation(as(null).get(base + url)).set({ 'X-Dayside-Device': 'fleet:elsewhere', 'X-Forwarded-For': '203.0.113.9', 'CF-Connecting-IP': '203.0.113.9' });
+  const answer = await ask('/library').expect(200);
   expect(valid('get', base + '/library', answer).viewer).toEqual({ userId: null, screen: 'den', admitted: true, sent: { ...send, sendId: 'send-1' } });
+  await ask('/save' + game + '?user=member').expect(204);
+  await ask('/checkpoint' + game + '?user=member').expect(200);
+  await ask('/save/gb/other-quest?user=member').expect(403);
 });
