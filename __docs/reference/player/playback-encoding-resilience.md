@@ -4,11 +4,13 @@ How the backend decides whether Plex should **copy** a video stream or **re-enco
 it, and why that decision is the difference between buttery native-framerate
 playback and a video that stalls every few seconds. An encoder falling behind
 is one cause; inspect buffer and segment delivery before attributing a stall to
-encoding load. Explicit [quality overrides](./playback-quality.md) intentionally
+encoding load. Plex streams are minted as **HLS** unless the caller asks for DASH
+(`transport=dash`). HLS can copy the video; DASH always re-encodes it, because
+copied fragments keep timestamps that do not match the fixed-duration MPD. Explicit [quality overrides](./playback-quality.md) intentionally
 force encoding when a person requests a lower ceiling.
 
 **The governing constraint:** Chromium/Firefox MSE (Media Source Extensions, which
-dash.js feeds) can only append fMP4 segments whose codec the SourceBuffer was
+hls.js and dash.js feed) can only append fMP4 segments whose codec the SourceBuffer was
 opened with. We advertise **h264 and hevc only**. AV1/VP9 fMP4 appends are
 rejected outright. So every decision below exists to land on an h264/hevc stream
 the client can actually play, as cheaply as possible.
@@ -23,7 +25,7 @@ send:
 
 | Mode | What Plex does | Cost | When it's right |
 |------|----------------|------|-----------------|
-| **directPlay** | Serves the original file byte-for-byte, no processing | Free | Source is already h264 + aac in mp4 — playable as-is |
+| **directPlay** | Serves the original file byte-for-byte, no processing | Free | Source is already 8-bit h264 + aac in mp4 — playable as-is |
 | **directStream** | Copies streams that match the profile, transcodes only the ones that don't (and remuxes the container) | Cheap — a video *copy* plus maybe an audio transcode | Video is h264/hevc but audio or container don't match |
 | **directStream=0** (re-encode) | Re-encodes **everything**, even tracks that already matched | Expensive — full software libx264 encode in realtime | Source codec the client can't play (av1/vp9), or we forced it |
 
@@ -50,7 +52,7 @@ encoder's output so it stays ahead of realtime) leaks onto the copy path and
 *forces* the very re-encode it was trying to bound — at half the source framerate,
 and stalling anyway because even 30fps realtime libx264 is marginal here.
 
-### The fix: gate caps on direct-stream eligibility
+### Caps are gated on direct-stream eligibility
 
 For requests without explicit quality overrides, the default caps (frame-rate
 limitation, max bitrate, max resolution) must only be sent
@@ -77,7 +79,7 @@ h264/hevc is safe.
 ### Why this delivers 60fps and not a 30fps cap
 
 When the copy path is taken, the bytes are the **source** bytes: source framerate,
-source bitrate, source codec level. For a 1080p60 h264 source that means the MPD
+source bitrate, source codec level. For a 1080p60 h264 source that means the manifest
 advertises `avc1.64002a` — H.264 High @ **Level 4.2**, which is mandatory for
 1080p60. A 30fps re-encode would have shown up as Level 4.0 (`avc1.640028`). The
 bandwidth in the manifest equals the exact source bitrate (passthrough), and
@@ -94,11 +96,11 @@ through the decision request and the transcode-URL builder:
 
 | Gate | True when | Effect |
 |------|-----------|--------|
-| `allowDirectPlay` | h264 video **and** aac audio **and** mp4 container | Plex may serve the file as-is |
-| `allowDirectStream` | video codec is h264 **or** hevc, **and** the video is 8-bit (regardless of audio/container) | Plex may copy the video track; caps are **omitted** |
+| `allowDirectPlay` | 8-bit h264 video **and** aac audio **and** mp4 container, with no audio downmix, quality choice or track choice (over HLS, video items only) | Plex may serve the file as-is |
+| `allowDirectStream` | video codec is h264 **or** hevc, **and** the video is 8-bit (regardless of audio/container), **and** the transport is not DASH, no quality is forced and no subtitle is burned in | Plex may copy the video track; caps are **omitted** |
 | `downmixAudio` | the audio is AAC with more than two channels **and** Plex names no channel layout for it | the audio track is re-encoded to stereo AAC; the video is still copied |
 
-`allowDirectStream` is the superset (`allowDirectPlay || canDirectStreamVideo`).
+
 
 `downmixAudio` exists because a stream-COPY of multichannel AAC with
 `channel_configuration 0` — a layout carried in a program config element rather
@@ -121,7 +123,7 @@ The caps that apply only on the forced re-encode path:
 
 | Cap | Default | Purpose |
 |-----|---------|---------|
-| max video bitrate | 8000 kbps | Was uncapped (~20 Mbit from source) — keeps the encoder ahead of realtime |
+| max video bitrate | 8000 kbps | Uncapped, Plex encodes at up to ~20 Mbit — this keeps the encoder ahead of realtime |
 | max resolution | 1080p | Never upscale |
 | max frame rate | 30 | Halves encoder load on a genuine re-encode |
 
@@ -145,7 +147,7 @@ a recognizable shape — distinct from a network stall or a dead session:
   copied vs ~12ms for a pre-generated/cached segment.
 
 If you see this, check the decision and the MPD before touching the network: was
-the stream re-encoded when it could have been copied? Confirm via the codec level
+the stream re-encoded when it could have been copied (a DASH stream always is)? Confirm via the codec level
 (`avc1.64002a` = copied 1080p60) and the manifest bandwidth (source bitrate =
 passthrough).
 
@@ -199,7 +201,7 @@ See the resilience runbook for diagnosing each.
 Tuttle Twins S03E02 (`plex:663511`) — HEVC **Main 10**, 1080p24, **1972 kbps**,
 E-AC3 audio, MKV — sawtoothed for an entire episode on the garage display.
 
-`canDirectStreamVideo()` looked only at the codec name, saw `hevc`, and reported
+At the time `canDirectStreamVideo()` looked only at the codec name, saw `hevc`, and reported
 the source copyable. That made the adapter omit `maxVideoBitrate`,
 `maxVideoResolution` and the frame-rate limitation — correct behaviour *if* Plex
 were going to copy. It was not: with no 10-bit profile advertised, Plex tone-mapped
@@ -228,9 +230,9 @@ Two traps in reading it:
   appears as the buffer drains. Judge by `speed` and the buffer *trend*, not by the
   first few seconds.
 
-Fix: `canDirectStreamVideo()` also requires 8-bit (`isHighBitDepthVideo()`, which
+So `canDirectStreamVideo()` requires 8-bit (`isHighBitDepthVideo()`, which
 prefers the video stream's numeric `bitDepth` and falls back to the `videoProfile`
-string). After the fix the same item transcodes at **CRF 23 / 7393k, ~1.1–2.4x
+string). With the caps the same item transcodes at **CRF 23 / 7393k, ~1.1–2.4x
 realtime**.
 
 ### Hardware transcoding is NOT available on this host (and the pref alone is a trap)

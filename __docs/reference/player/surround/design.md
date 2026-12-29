@@ -16,7 +16,7 @@ held beside the stage. The video is the stage; everything around it is paper,
 brass and ink.
 
 The house aesthetic continues (Garamond, brushed brass, deep velvet — see
-`screen-framework/widgets/ArtMode.css`), but the ground inverts: ArtMode is a
+`frontend/src/composition/screens/widgets/ArtMode.css`), but the ground inverts: ArtMode is a
 light matte board in a lit room; this is warm ink dark with lit programme panels.
 
 ## Color
@@ -81,6 +81,8 @@ Scale, tuned for a 10-foot living-room read at 1920×1080:
 | Era timeline names | `0.72rem`, `0.12em` tracking | 500/600, uppercase, dropped not shrunk |
 | Era period note | `clamp(0.76rem, 3.6cqw, 0.95rem)` | 500, body face italic, 4 lines max |
 | Rail fact | `clamp(0.85rem, 5.4cqh, 1.35rem)` | 500, body face, 3 lines reserved |
+| Map — subject country | `0.9rem`, `0.2em` tracking | 600, uppercase |
+| Labels / data / map neighbours | `0.72rem`, `0.14em` tracking | 600, uppercase |
 
 **Two runs of type size themselves against the room they are in.** The cue ticker
 and the rail fact both sit in panels whose height is decided by the screen, not by
@@ -118,8 +120,6 @@ arithmetic, so the ticker's three-line tier survives the map's worst case at
 1280×720 with a couple of pixels to spare, and the smallest screen in the fleet
 keeps both modules at their safe, single-line floor rather than let either
 overflow the frame.
-| Map — subject country | `0.9rem`, `0.2em` tracking | 600, uppercase |
-| Labels / data / map neighbours | `0.72rem`, `0.14em` tracking | 600, uppercase |
 
 ## Layout
 
@@ -151,11 +151,9 @@ video's top edge as a content-width museum plate — **two thirds on the hall ab
 one third over the picture** (`--placard-straddle`). A plate is pinned to the wall
 the painting hangs on; it overlaps the frame, not the canvas. The hall strip above
 it (`--placard-inset`) is sized to hold that two thirds with ~12px to spare, so
-the plate never reads as cropped by the frame's own edge. (Half-and-half ran
-from 2026-09 to 2026-11-24, when the owner found the plate covered too much of
-the video; the third came back with a tighter plate — 0.72rem provenance lines,
-less padding — so on the living-room TV (960x540 CSS) it is ~72px tall with
-~23px on the picture, down from 94px with 47px. `band.measure.test.jsx` holds
+the plate never reads as cropped by the frame's own edge. (Half on the picture
+covers too much of the video. With 0.72rem provenance lines and little padding
+the plate on a 960x540 CSS screen is ~72px tall with ~23px on the picture. `band.measure.test.jsx` holds
 the overlap to at most a third of the plate and 7.5% of the picture's height at
 every fleet size.) The bottom band spans exactly
 the video's width — so it reads as that video's timeline, not as page furniture —
@@ -255,10 +253,8 @@ breathing room.
 
 ## The bond: the relationship, drawn
 
-The NOW register used to print the sounding segment's heading directly beneath a
-rail that had just printed it. Two surfaces, one sentence, six inches apart.
-
-The relationship is **visual** instead. The sounding segment on the rail carries a
+The NOW register does not print the sounding segment's heading, because the rail
+directly above has just printed it. The relationship is **visual** instead. The sounding segment on the rail carries a
 lifted panel ground; the NOW register carries the **same** ground; and a connector
 runs along the band's seam from one to the other, so the two read as one
 continuous, stepped shape. Where the segment already sits over the register the
@@ -344,9 +340,9 @@ segment is drawn proportional to its real duration.
   Below a threshold measured as **available width per inactive segment** — the
   rule, less what the WIDEST name on it would need, over the segments that are
   not sounding — every inactive segment stops rendering a name and renders its
-  number instead (task 6d dropped the ring around it: a circle sized to hold
-  the mark at the frame's ten-foot label floor outgrew the width the chip is
-  budgeted, so the mark now stands on its own, sized off the same
+  number instead (with no ring around it: a circle sized to hold
+  the mark at the frame's ten-foot label floor outgrows the width the chip is
+  budgeted, so the mark stands on its own, sized off the same
   `--label-floor` every other label in the frame reads), and the floor drops
   to what a chip needs. The switch is all-or-nothing across the rail and is a
   constant of the piece, never of this instant. A chip is a different thing
@@ -357,7 +353,7 @@ segment is drawn proportional to its real duration.
   the rail WARNS (`surround.accordion.degraded`) — degrade, don't break, and say
   so.
 - **One notation per rail.** The Roman table runs to XII, so a rail of
-  twenty-one used to set `… XI. XII. 13. 14. …` in one gutter. The style is a
+  twenty-one must not set `… XI. XII. 13. 14. …` in one gutter. The style is a
   property of the list: Roman only where every mark on the rail can be written in
   it, figures for the whole rail otherwise. The chip carries the same mark
   without its point, so the chip and the gutter can never disagree. The `n` field
@@ -395,7 +391,7 @@ Sparse and slow. This plays behind music; anything busy competes with it.
   held, `320ms` in — `800ms` end to end. A cross-fade would be a different
   language, and on a dark ground a short cross-flip reads as a blink. This is
   what the cue/fact ticker, the rail's composer fact and the place carousel all
-  play; the constants live in ONE file (`Surround/dissolve.js`) so they cannot
+  play; the constants live in ONE file (`__capabilities/playback/browser/surround/dissolve.js`) so they cannot
   drift apart.
 - Nothing may move while a dissolve runs an empty beat, so every dissolving slot
   RESERVES its box: the ticker two lines, the rail fact three, the carousel one
@@ -620,27 +616,26 @@ each active region. `full` adds a near sheet of larger, faster ones. `off` draws
 ### Performance on the Shield
 
 The living-room TV (Shield, Android WebView) has little to spare while it
-plays a video, and what it lacks is compositing and paint, not script. On
-2026-12-02 the christmas-hall frame took its render rate from ~51 to ~30fps
-(lows of 9). Three causes, all fixed, and the rules they leave:
+plays a video, and what it lacks is compositing and paint, not script. Breaking the three rules
+below took the christmas-hall frame from ~51 to ~30fps (lows of 9, measured
+2026-12-02):
 
 - **The Player must not re-render on the clock.** `SurroundStage` re-renders
-  at the clock's ~10 Hz for the modules. It cloned the Player element (to force
-  the `focused` shader) on every render, so the Player, which is large and not
-  memoized, re-rendered ten times a second for the whole piece. The clone is
-  memoized now (`SurroundHost.test.jsx` counts the Player's renders across
+  at the clock's ~10 Hz for the modules. It clones the Player element (to force
+  the `focused` shader), and the Player is large and not
+  memoized, so the clone itself is memoized (`SurroundHost.test.jsx` counts the Player's renders across
   clock ticks).
-- **Keep moving layers clear of the picture.** The former screen-sized
-  sheets blended through the video. The left poster layout clips snow to
+- **Keep moving layers clear of the picture.** Screen-sized
+  sheets would blend through the video. The left poster layout clips snow to
   the rail and four strips around the measured picture. The strips use
   the snapped video offsets and dimensions, and stay hidden while the
   picture shrinks into place. Other layouts retain rail snow only.
   Each layer moves by transform in steps at 30 updates per second,
   using solid flakes and short tiles (300px and 360px). Check Shield playback
   when changing these bounds or adding animated layers.
-- **Progress moves by transform, at most 4x a second.** The clip band's bar
-  was a `width` set on every tick, which re-laid and repainted the whole footer
-  (garland, blurred type) ten times a second. It is now `scaleX` on the fill's
+- **Progress moves by transform, at most 4x a second.** Setting the clip
+  band's `width` on every tick would lay out and repaint the whole footer
+  (garland, blurred type) ten times a second. It is `scaleX` on the fill's
   own layer, quantized to quarter seconds (`fillTransform`): the footer repaints
   once or twice a second, when the clock text changes.
 
@@ -684,9 +679,9 @@ plays a video, and what it lacks is compositing and paint, not script. On
   composited by the GPU on every decoded frame, and that cost rises with each
   frame's decode. What touched the picture, and what changed:
 
-  | What | Where | Now |
+  | What costs the video its own path | Where | Rule |
   |---|---|---|
-  | Media box `overflow: hidden` (a clip of a box its children fill exactly) | `SurroundFrame.scss`, `.surround-frame__media` | removed; the rule carries no clip, radius, filter, opacity or `will-change` |
+  | Media box `overflow: hidden` (a clip of a box its children fill exactly) | `SurroundFrame.scss`, `.surround-frame__media` | none; the rule carries no clip, radius, filter, opacity or `will-change` |
   | Picture's top edge at 67.2px (`--placard-inset: 4.2rem`), 134.4 device px at 2x | `SurroundFrame.scss` | `round(4.2rem, calc(1px / var(--surround-dpr)))` where `round()` is supported: a whole DEVICE pixel at any DPR (67 CSS at 2x, 67.33 at 1.5x); without `round()`, the frame moves the picture up onto one instead |
   | Media box sized by `min(100%, cap)` + `aspect-ratio`, centred in a column that starts on a fraction: under the authored christmas-hall rail (33%, left) on the Shield the column starts at 316.8 CSS and is 643.2 wide, so the box was 643.2x361.8 at x 316.8 (1286.4x723.6 device px at 633.6) | `SurroundFrame.jsx` | sized AND placed by `snapMediaBox`: an explicit width and height on whole device pixels at the exact ratio, and the stage stops centring (`--media-placed`) so the box's left edge is a margin from the column's edge to the whole device pixel nearest the centre. On the Shield: 640x360 CSS, 1280x720 device px, left edge at 637, top at 134 |
   | The parted change curtain: a full-frame layer (z 60) over the picture, empty | `SurroundFrame.scss`, `.surround-frame__curtain` | `visibility: hidden` once parted (after the 900ms parting), visible the moment it closes |
@@ -710,8 +705,7 @@ plays a video, and what it lacks is compositing and paint, not script. On
   the picture lies wholly inside at rest (the placement keeps the box inside
   the column, and the upward nudge only moves it into the stage's own
   padding), so neither cuts a pixel of it; what costs the video its overlay is
-  a clip that does cut it, a rounded clip, a `clip-path` or a mask, and the
-  media box carried a clip of its own (now gone). The stage's clip is what
+  a clip that does cut it, a rounded clip, a `clip-path` or a mask. The stage's clip is what
   holds the entrance's scaled picture off the band while it settles, and the
   root's keeps the parked rails off screen. Not yet measured on the Shield.
 
@@ -741,7 +735,7 @@ plays a video, and what it lacks is compositing and paint, not script. On
   ```
 
   `classical` has not opted in: its plate straddles a third onto the picture by
-  the owner's ruling (2026-11-24), and keeping it clear would push the plate
+  design, and keeping it clear would push the plate
   off the top of the screen at 960x540 (an 85px plate under a 67px inset) or
   shrink the picture to make room. A classical definition that plays on the
   Shield can set `videoOverlap: false`; the theme then drops its veil and fade.

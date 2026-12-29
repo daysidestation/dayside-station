@@ -44,6 +44,7 @@ hidden: ["plex:14"]                   # libraries kept off the page, Other inclu
 | `plex:item:<ratingKey>` | One Plex item: a collection ("LDS" films out of Movies) or an artist (General Conference out of Speech). A shelf by subject rather than by where things are stored; its items still show in their own section's shelf too. |
 | `abs:lib:<id>`, `komga:lib:<id>` | An Audiobookshelf or Komga library |
 | `immich:`, `<instance>:` | A whole Immich server (each extra Immich instance has its own name, e.g. `familyphotos:`) |
+| `text:<collection>` | One text collection (`text:scripture`) |
 | `singalong:<set>`, `readalong:<set>` | A sing-along or read-along set (`singalong:hymn`, `readalong:scripture`) |
 | `plex:playlists`, `program:`, `watchlist:`, `menu:` | The household's playlists, programs, watchlists and custom lists. They are ordinary shelves: put them in a group of their own (for example "Your lists" first) to place them. |
 
@@ -118,7 +119,8 @@ title, `word: null` and `art: null`; its `key` is its content id (`plex:12`,
 
 ## `GET /api/v1/library?surface=phone`
 
-A tile can supply an `opens` content ID for the phone. A single poem book
+A tile can supply an `opens` content ID, on every answer. A shelf whose one source is a songbook or a text
+collection opens that source. A single poem book
 (`readalong:poetry/<book>` or `text:poem/<book>`) opens `text:poem/<book>`.
 For `readalong:poetry` the cover lookup also identifies a sole book. Several
 books open the `text:poem` directory. Loose files and mixed sources keep
@@ -229,8 +231,8 @@ sorted by title (the source's sort title, else the title without a leading
 "The", "A" or "An"; numbers in order), and one page is answered. The merged list
 is kept for a minute.
 
-When every source answers only leaves (songbooks: `singalong:hymn`,
-`singalong:primary`, ...), the items are the sources themselves, as albums in
+When every source is one sing-along set (`singalong:hymn`,
+`singalong:primary`, ...) and answers only leaves, the items are the sources themselves, as albums in
 `from` order: `{ "id": "singalong:primary", "title": "Primary Songs",
 "itemType": "container", "childCount": 239, "thumbnail": "<the songs' cover>",
 "list": { "contentId": "singalong:primary", "singalong": "primary" } }`. The
