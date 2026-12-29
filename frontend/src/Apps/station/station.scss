@@ -1,3 +1,16 @@
+@use '../../styles/breakpoints' as bp;
+
+@include bp.tablet-up {
+  #station-theme .ds-chrome__nav { gap: 8px; }
+  #station-theme .ds-chrome__tab { min-height: 44px; }
+  .launcher-settings-label { margin-inline-start: .5rem; }
+}
+
+@include bp.mobile-only {
+  #station-theme .launcher-settings-button { width: 44px; padding: 0; }
+  .launcher-settings-label { display: none; }
+}
+
 #station-theme .ds-chrome__tab[aria-current] {
   box-shadow: inset 0 -3px var(--ds-accent);
 }
@@ -109,9 +122,39 @@
   button { color: var(--ds-accent); }
 }
 
-.launcher-settings {
+.ds-sheet__panel:has(.launcher-settings) {
+  scroll-padding-block: 4rem 3rem;
+  .ds-sheet__header button { min-width: 44px; }
+  .ds-sheet__header {
+    position: sticky;
+    top: calc(-1 * var(--ds-space-md));
+    padding-block: var(--ds-space-sm);
+    background: var(--ds-surface);
+    z-index: 2;
+  }
+}
+
+.launcher-settings, .launcher-stars {
   display: grid;
-  gap: 1rem;
+  gap: .75rem;
+  min-width: 0;
+}
+
+.launcher-settings {
+  .mantine-SegmentedControl-label, .mantine-Switch-body {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .mantine-SegmentedControl-label { justify-content: center; }
+  [role="status"] {
+    position: sticky;
+    bottom: calc(-1 * var(--ds-space-md));
+    padding-block: var(--ds-space-sm);
+    background: var(--ds-surface);
+    z-index: 1;
+  }
   fieldset { padding: 0; margin: 0; border: none; min-width: 0; }
   legend { font-weight: 600; margin-bottom: .5rem; }
   p { margin: 0; font-size: .9rem; color: var(--ds-text-mid); }
@@ -120,8 +163,10 @@
 .launcher-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .375rem;
+  gap: .5rem;
   button {
+    overflow-wrap: anywhere;
+    svg { flex: none; }
     display: flex;
     align-items: center;
     min-height: 44px;

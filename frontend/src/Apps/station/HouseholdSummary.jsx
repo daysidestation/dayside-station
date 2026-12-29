@@ -48,7 +48,7 @@ function HouseholdReader({ featuresOff }) {
 
   const unfinished = setup?.items?.some(app => app.state === 'unfinished');
   const restart = setup?.items && setup.data.restartRequired;
-  let setupLabel = 'Setup complete';
+  let setupLabel = 'App setup complete';
   if (unfinished && restart) setupLabel = 'Finish app setup and restart the station';
   else if (unfinished) setupLabel = 'Finish app setup';
   else if (restart) setupLabel = 'Restart the station';

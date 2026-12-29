@@ -118,5 +118,5 @@ it('offers setup for confirmed empty resources', () => {
   summary('one');
   expect(screen.getByRole('link', { name: 'Add a member' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Add an integration' })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Setup complete' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'App setup complete' })).toBeVisible();
 });

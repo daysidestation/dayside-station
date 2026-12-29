@@ -1,6 +1,6 @@
-import { useContext, useLayoutEffect, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ActionIcon, Button, Title } from '@mantine/core';
+import { Button, Title } from '@mantine/core';
 import { IconAdjustmentsHorizontal, IconArrowRight, IconDeviceDesktop, IconStarFilled } from '@tabler/icons-react';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { subscribeToken } from '../lib/auth.js';
@@ -96,6 +96,7 @@ function Dashboard({ storageKey, launcher, onLogin }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [start] = useState(preferences.start);
+  const settingsButton = useRef(null);
   const [settings, setSettings] = useState(false);
   const stations = screenLinks(featuresOff);
   const trial = stations.find(link => link.id === 'screen');
@@ -123,8 +124,11 @@ function Dashboard({ storageKey, launcher, onLogin }) {
     }
   }, [location, navigate, state, active, reloaded, canViewFleet, sessionState]);
   const links = current.id === 'web' ? apps : stations;
-  const action = <ActionIcon variant="subtle" aria-label="Launcher settings" title="Launcher settings"
-    onClick={() => setSettings(true)}><IconAdjustmentsHorizontal size={20} /></ActionIcon>;
+  const action = <Button ref={settingsButton} variant="subtle" className="launcher-settings-button"
+    aria-label="Launcher settings" title="Launcher settings" onClick={() => setSettings(true)}>
+    <IconAdjustmentsHorizontal size={20} aria-hidden="true" />
+    <span className="launcher-settings-label">Launcher settings</span>
+  </Button>;
   const stationStatus = <div className="station-status">
     {sessionState === 'loading' ? 'Checking station…' : guest ? <>
       <span>Station reachable</span>
@@ -159,7 +163,7 @@ function Dashboard({ storageKey, launcher, onLogin }) {
         </section>
         {current.id === 'web' && <HouseholdSummary adminScope={adminScope} featuresOff={featuresOff} />}
       </>}
-      <LauncherSettings open={settings} onClose={() => setSettings(false)}
+      <LauncherSettings open={settings} returnFocusRef={settingsButton} onClose={() => setSettings(false)}
         preferences={preferences} update={update} saved={saved} apps={apps} stations={stations} />
     </div>
   </AppChrome>;

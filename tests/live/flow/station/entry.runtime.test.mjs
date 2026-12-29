@@ -602,6 +602,73 @@ test('retires the loading wordmark when a scoped app denies access', async ({ pa
   await expect(page.locator('.ds-wordmark:visible')).toHaveCount(0);
 });
 
+test('temporary preferences remain reversible', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await context.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(k, v) {
+      if (k.startsWith('dayside.launcher.v1:')) throw new Error('Storage blocked');
+      return write.call(this, k, v);
+    };
+  });
+  await page.goto('/');
+  await expect(page.getByText('Station reachable')).toBeVisible();
+  const opener = page.getByRole('button', { name: 'Launcher settings' });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  const star = dialog.getByRole('button', { name: 'Study' });
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('status')).toHaveText('Changes last until you leave this page.');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+});
+
+test('desktop launcher tabs and settings are easy to target', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await installStationFixtures(context);
+  await page.goto('/');
+  let right;
+  for (const name of ['Web Apps', 'Station Apps', 'Device Fleet']) {
+    const tab = page.getByRole('button', { name, exact: true });
+    await expect(tab).toBeVisible();
+    const bounds = await tab.boundingBox();
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+    if (right) expect(bounds.x - right).toBeGreaterThanOrEqual(8);
+    right = bounds.x + bounds.width;
+  }
+  const opener = page.getByRole('button', { name: 'Launcher settings' });
+  await expect(opener).toContainText('Launcher settings');
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  await expect(dialog.getByRole('group', { name: 'Star apps to show them first.' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(opener).toBeFocused();
+});
+
+test('launcher settings controls fit a narrow phone', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await installStationFixtures(context);
+  await page.goto('/');
+  await expect(page.getByText('Station reachable')).toBeVisible();
+  const opener = page.getByRole('button', { name: 'Launcher settings' });
+  await expect(opener).toHaveCSS('width', '44px');
+  await expect(opener).toHaveCSS('height', '44px');
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  const close = dialog.getByRole('button', { name: 'Close' });
+  const choices = dialog.getByRole('group', { name: 'Open first' }).locator('label');
+  for (const target of [close, choices.filter({ hasText: 'Web Apps' }), choices.filter({ hasText: 'Station Apps' })]) {
+    const bounds = await target.boundingBox();
+    expect(bounds.width).toBeGreaterThanOrEqual(44);
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  }
+});
+
 test('visible favorite respects access', async ({page, context}) => {
   await installStationFixtures(context, { featuresOff: [{ pages: ['/feed'] }] });
   await page.goto('/');
