@@ -79,6 +79,18 @@ it('searches names, exact IDs, variants and addresses across groups without role
   expect(select({ q: 'school.read', mode: 'apis' })).toEqual(list([], [], ['books/raw~wide', 'books/raw~small']));
 });
 
+it('resolves a shared permission and operation ID in All and APIs', () => {
+  const q = 'tablet.escape.request';
+  const permission = { id: q, label: 'Request an escape', group: 'core' };
+  const operation = { ...protectedRow, group: 'core', id: q, action: q, operation: 'POST /escape' };
+  const other = { ...operation, id: 'tablet.escape.retry' };
+  const catalog = buildActionCatalog({ groups, permissions: [permission], operations: [operation, other] });
+  const all = selectActionRows(catalog, { q });
+  expect(all.actions).toEqual([permission]);
+  expect([...all.matchingUses]).toEqual([operation, other]);
+  expect(selectActionRows(catalog, { q, mode: 'apis' }).operations).toEqual([operation]);
+});
+
 it('includes extra counts known only to the tree and filters by both kinds of use', () => {
   expect(select({ extra: true })).toEqual(list(['school.read', 'school.read.more']));
   expect(select({ mode: 'apis', scope: 'admin.enter', extra: true })).toEqual(list([], [], ['books/raw~wide']));

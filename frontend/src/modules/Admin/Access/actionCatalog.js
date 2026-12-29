@@ -53,7 +53,7 @@ export function selectActionRows(catalog, { mode = 'all', type = 'http', q = '',
   const words = wordsOf(q);
   const exact = q.trim();
   const exactPermission = byPermission.has(exact);
-  const exactOperation = byOperation.has(exact);
+  const exactOperation = byOperation.has(exact) && !(mode === 'all' && exactPermission);
   const channel = API_TYPES.find(entry => entry.type === type)?.channel ?? 'http';
   const labels = new Map(catalog.groups.map(group => [group.id, group.label]));
   const matchesPermission = row => row && hasWords(words, row.id, row.label, row.name, row.serviceId, labels.get(row.group),

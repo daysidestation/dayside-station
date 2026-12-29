@@ -386,6 +386,9 @@ function AdminJourney() {
     <Route element={<AdminLayout />}>
       <Route element={<AccessLayout />}>
         <Route path="/admin/access/actions" element={<ActionsPage />} />
+        <Route path="/admin/access/roles/new" element={<ActionsPage />} />
+        <Route path="/admin/access/new-role" element={<ActionsPage />} />
+        <Route path="/admin/access/role/:id" element={<ActionsPage />} />
         <Route path="/admin/access/people" element={<IndexPage kind="person" />} />
       </Route>
       <Route path="/admin/developer/api-explorer" element={<p>Explorer destination</p>} />
@@ -433,6 +436,51 @@ async function backThroughHeldFrame({ picker = false, duringCheck } = {}) {
   };
   return { origin, release };
 }
+
+it.each([
+  ['/roles/new', false],
+  ['/new-role', false],
+  ['/role/tutor?edit=1', false],
+  ['/role/older-reader', true],
+])('keeps a scoped role draft when filtering from %s', async (path, duplicate) => {
+  const fixture = actionFixture();
+  const roles = currentModel().index.roles;
+  fixture.model.index.roles = roles;
+  fixture.model.counts.roles = roles.length;
+  const policy = policyNow({ revision: fixture.model.policyRevision, roleActions: ['nfc.tags.map'] });
+  read.mockImplementation(request => {
+    if (request === 'api/v1/admin/access') return policy;
+    if (request === 'api/v1/admin/access/catalog') {
+      return { permissions: fixture.tree.permissions.map(row => ({ ...row, effects: ['read'] })) };
+    }
+    return fixture.read(request);
+  });
+  const context = { needsSetup: false, sessionMode: 'scoped', householdId: session.householdId, demo: true };
+  check.mockImplementation(async () => Response.json(context));
+  catalogRead.mockImplementation(async request => {
+    if (request === '/api/v1/auth/me') return Response.json({ ...session, apps: ['admin'] });
+    throw new Error('Unexpected request');
+  });
+  vi.stubGlobal('confirm', vi.fn(() => false));
+  render(<MantineProvider><MemoryRouter initialEntries={[base + path]}>
+    <SetupCheck><AuthGate app="admin"><AdminJourney /></AuthGate></SetupCheck>
+  </MemoryRouter></MantineProvider>);
+  const name = () => screen.findByRole('textbox', { name: 'Name' });
+  if (duplicate) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Duplicate' }));
+    expect((await name()).value).toBe('Older reader copy');
+  }
+  fireEvent.change(await name(), { target: { value: 'Weekend teacher' } });
+  const permission = () => screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  fireEvent.click(await permission());
+  expect((await permission()).checked).toBe(true);
+  fireEvent.change(search(), { target: { value: 'tag' } });
+  expect((await name()).value).toBe('Weekend teacher');
+  expect((await permission()).checked).toBe(true);
+  expect(search().value).toBe('tag');
+  expect(window.confirm).not.toHaveBeenCalled();
+  if (duplicate) expect(screen.getByRole('group', { name: 'Content limits' }).textContent).toMatch(/Reader.*PG/);
+});
 
 it.each([false, true])('restores search after the held Admin frame returns focus to the Access bar (picker %s)', async picker => {
   const { origin, release } = await backThroughHeldFrame({ picker });

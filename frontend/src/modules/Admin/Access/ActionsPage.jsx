@@ -1,12 +1,13 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { IconChevronDown, IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { useAdminNavigationType } from '../shared/heldRoute.js';
 import { useExplorerCatalog } from '../Explorer/useExplorerCatalog.js';
 import { inputCount } from '../../../lib/ui/keyboardModality.js';
-import { ACCESS_HOME, API_TYPES } from './accessLinks.js';
+import { ACCESS_HOME, API_TYPES, NEW_ROLE_PATH } from './accessLinks.js';
 import { useAccessShell } from './accessShell.js';
 import { ACTIONS_PATH, mapTo, readMapLocation } from './actionMapLinks.js';
 import { projectCoverage, selectActionRows, summarizeGroup } from './actionCatalog.js';
@@ -567,13 +568,29 @@ function preferred(groups, state, catalog, wide, previous, entry) {
   return (!target && match(saved)) || match('services') || groups.find(group => group.id !== pages.id);
 }
 
-export default function ActionsPage({ renderRole, renderMark, roleName }) {
+export default function ActionsPage(props) {
   const location = useLocation();
+  const route = readMapLocation(location);
+  const auth = useContext(PublicAuthContext);
+  // Scoped sign-in remounts Admin on a pathname change. Resolve role aliases
+  // before opening the editor so filters, detail links and Duplicate stay in it.
+  const path = location.pathname.replace(/\/+$/, '').toLowerCase();
+  const roleAlias = path === ACTIONS_PATH || path === NEW_ROLE_PATH
+    || path === ACCESS_HOME + '/new-role' || path.startsWith(ACCESS_HOME + '/role/');
+  if (auth?.data?.sessionMode === 'scoped' && location.pathname !== ACTIONS_PATH && roleAlias
+      && (route.who === 'new' || route.who.startsWith('role:'))) {
+    const params = new URLSearchParams(location.search);
+    params.set('who', route.who);
+    return <Navigate replace to={{ pathname: ACTIONS_PATH, search: '?' + params, hash: location.hash }} />;
+  }
+  return <ActionsMap {...props} location={location} route={route} />;
+}
+
+function ActionsMap({ renderRole, renderMark, roleName, location, route }) {
   const navigate = useNavigate();
   const root = useRef(null);
   const wide = useDesktop(root);
   const shell = useAccessShell();
-  const route = readMapLocation(location);
   const selection = selectionOf(route);
   const [draft, setDraft] = useState(null);
   const targetKey = JSON.stringify([route.who, route.targetType, route.targetId]);
