@@ -120,7 +120,8 @@ async function fixture(mode) {
     evidence: [{ kind: 'session', ref: session.id, expiresAt: session.expiresAt }] };
   const policy = action => runtime.accessService.authorize({ ...identity, surface: 'browser' }, action, { type: 'app', id: 'finance', householdId });
   const apps = async () => (await browserAccess(identity, runtime, { householdId, now: clock(), access: installed.access })).apps;
-  return { headers, app, authorize, policy, allow, access: installed.access, identity, change, apps, state, grant, eventBus, legacy, listLearners };
+  return { headers, app, authorize, policy, allow, access: installed.access, identity, change, apps, state, grant, eventBus,
+    sessions: installed.sessions, legacy, listLearners };
 }
 
 it.each(['off', 'warn', 'enforce'])('isolates assigned learners, counts and legacy endpoints in %s', async mode => {
@@ -177,8 +178,7 @@ it.each(['off', 'warn', 'enforce'])('isolates assigned learners, counts and lega
   expect(await apps()).toEqual([]);
 });
 
-it('rejects general sockets even when open and rechecks assigned status between frames', async () => {
-  const { headers, authorize, change, state, grant, eventBus } = await fixture('off');
+async function lessonSockets({ headers, eventBus }) {
   const server = createServer();
   await eventBus.start(server);
   server.listen(0, '127.0.0.1');
@@ -195,6 +195,45 @@ it('rejects general sockets even when open and rechecks assigned status between 
     await eventBus.stop();
     server.close();
   });
+  return connect;
+}
+
+it('retires live observers and denies reconnect to a completed assigned session', async () => {
+  const setup = await fixture('off');
+  const { authorize, change, grant, sessions } = setup;
+  const connect = await lessonSockets(setup);
+  authorize();
+  change([{ ...grant, actions: ['identify', 'enrollment', 'activity'] }]);
+  const sessionId = 'session-a';
+  const observe = JSON.stringify({ type: 'observe', sessionId });
+  const protocol = 'instruct.activity.v1';
+  const nextEvent = ws => new Promise(resolve => {
+    ws.once('message', raw => resolve(JSON.parse(raw)));
+    ws.once('close', resolve);
+  });
+  const ws = await connect(protocol);
+  const first = nextEvent(ws);
+  ws.send(observe);
+  expect(await first).toMatchObject({ type: 'snapshot', state: 'ready' });
+
+  const ready = await sessions.store.read(sessionId);
+  const completed = { ...ready, state: 'completed', revision: 3,
+    decisions: ['start', 'finish'].map((action, index) => ({
+      action, id: action, revision: index + 2, actorId: ready.ownerId, fingerprint: action,
+    })) };
+  await sessions.store.save(completed, ready);
+  const terminal = nextEvent(ws);
+  await sessions.publish(completed);
+  const reconnect = await connect(protocol);
+  const replay = nextEvent(reconnect);
+  reconnect.send(observe);
+  expect(await Promise.all([terminal, replay])).toEqual([1008, 1008]);
+});
+
+it('rejects general sockets even when open and rechecks assigned status between frames', async () => {
+  const setup = await fixture('off');
+  const { authorize, change, state, grant } = setup;
+  const connect = await lessonSockets(setup);
   authorize();
   change([grant]);
   const protocol = 'instruct.activity.v1';

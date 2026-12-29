@@ -19,7 +19,7 @@ export class ReadAssigned {
   }
 
   async observation(identity, session) {
-    if (!session?.assignmentId || session.householdId !== this.householdId) return false;
+    if (!session?.assignmentId || session.state === 'completed' || session.householdId !== this.householdId) return false;
     const run = await this.store.read(session.assignmentId.split(':')[0]);
     if (!run || run.participantId !== session.participantId || !run.frozen[session.assignmentId]) return false;
     const target = targetFor(this.householdId, run);
