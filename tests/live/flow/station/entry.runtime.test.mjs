@@ -5,11 +5,38 @@ test('starts without hardware', async ({page,context}) => {
   await installStationFixtures(context)
   await page.goto('/')
   await expect(page.getByRole('heading',{name:'Web Apps'})).toBeVisible()
-  await expect(page.getByRole('heading',{name:'Screen Apps'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Station Apps'})).toBeVisible()
   await expect(page.getByRole('link',{name:'Open a screen in this browser'})).toHaveAttribute('href','/screen')
   await expect(page.getByRole('link',{name:'Set up a screen'})).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
 })
+test('separates station routes, persists launcher settings and opens devices only on demand', async ({ page, context }) => {
+  await installStationFixtures(context);
+  const fleet = [];
+  page.on('request', request => {
+    if (request.url().includes('/api/v1/fleet/')) fleet.push(request.url());
+  });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Study' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Piano' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Launcher settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  await dialog.getByText('Station Apps', { exact: true }).first().click();
+  await dialog.getByRole('button', { name: 'School' }).click();
+  await dialog.getByText('Show tile descriptions').click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
+  await expect(page.locator('.station-launch').first()).toHaveAttribute('href', '/school');
+  await expect(page.locator('.station-launch')).toHaveCount(4);
+  await expect(page.getByRole('main').locator('a[href^="/app/"], a[href="/study"]')).toHaveCount(0);
+  await expect(page.getByText('Start a school session.')).toHaveCount(0);
+  expect(fleet).toEqual([]);
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  await expect(page.getByRole('link', { name: /Kitchen panel/ })).toHaveAttribute('href', '/admin/household/devices?device=panel');
+});
+
 test('continues first admin password setup', async ({page,context}) => {
   await installStationFixtures(context,{needsSetup:true,setupAdmin:'sample',browserAccess:{signedIn:false}})
   await page.goto('/')
@@ -27,7 +54,7 @@ test('signed-out discovery respects disabled apps and avoids private reads', asy
   const privateRequests = []
   page.on('request', request => {
     const path = new URL(request.url()).pathname
-    if (/^\/api\/v1\/(admin\/(household|integrations|setup)|screens|fleet\/server)$/.test(path)) privateRequests.push(path)
+    if (/^\/api\/v1\/(admin\/(household|integrations|setup)|screens|fleet\/(server|devices))$/.test(path)) privateRequests.push(path)
   })
   await installStationFixtures(context, { browserAccess: { signedIn: false }, featuresOff: [{ pages: ['/feed'] }] })
   await page.goto('/')
@@ -35,6 +62,7 @@ test('signed-out discovery respects disabled apps and avoids private reads', asy
   await expect(page.getByText('Maple House')).toHaveCount(0)
   await expect(page.locator('a[href="/feed"]')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Server' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toHaveCount(0)
   expect(privateRequests).toEqual([])
 })
 
@@ -128,7 +156,7 @@ for (const width of [1440, 390]) {
       await link('Open a screen in this browser').click();
       await expect(page.getByText('This browser is a screen')).toBeVisible();
       await page.goBack();
-      await expect(page.getByRole('heading', { name: 'Screen Apps' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
     });
   });
 }
@@ -147,9 +175,10 @@ test('shows a private snapshot and refreshes only on request', async ({ page, co
   await installStationFixtures(context);
   const reads = [];
   page.on('request', request => {
-    if (request.url().includes('/api/v1/fleet/')) reads.push(new URL(request.url()).pathname);
+    if (request.url().includes('/api/v1/fleet/server')) reads.push(new URL(request.url()).pathname);
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
   await expect(page.getByText('18 d 4 h')).toBeVisible();
   await expect(page.getByText('192.0.2.10')).toBeHidden();
   await page.getByText('Technical details').press('Enter');
@@ -237,6 +266,7 @@ test('rechecks a scoped account changed in another tab before showing private da
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
   await expect(page.getByText('Sam')).toBeVisible();
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
   await expect(page.getByText('Server', { exact: true })).toBeVisible();
   let release;
   const pending = new Promise(resolve => { release = resolve; });

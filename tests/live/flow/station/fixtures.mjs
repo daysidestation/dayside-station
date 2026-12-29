@@ -32,6 +32,9 @@ export async function installStationFixtures(context, overrides = {}) {
       }) : route.fulfill({ status: 401, json: {} });
       case '/api/v1/admin/household': return send({ members: [{ display_name: 'Sam' }] });
       case '/api/v1/screens/adhoc': return send(builtInScreen('adhoc'));
+      case '/api/v1/fleet/devices': return send({ devices: [
+        { id: 'panel', name: 'Kitchen panel', type: 'display', connection: { state: 'connected' } },
+      ] });
       case '/api/v1/fleet/server': return send({
         member: { lastSeenAt: new Date().toISOString() },
         info: Object.entries(server).map(([key, value]) => ({ key, value })), logs: [],

@@ -68,8 +68,8 @@ const loadGamePage = () => import("../../__app_modules/games/emulator/browser/st
 const GamePage = React.lazy(loadGamePage);
 const loadTabletKidPage = () => import('./composition/tablet/KidPage.jsx');
 const TabletKidPage = React.lazy(loadTabletKidPage);
-const loadStationApp = () => import('./Apps/StationApp.jsx');
-const StationApp = React.lazy(loadStationApp);
+const loadLauncherApp = () => import('./Apps/LauncherApp.jsx');
+const LauncherApp = React.lazy(loadLauncherApp);
 const loadAdminApp = () => import('./Apps/AdminApp.jsx');
 const AdminApp = React.lazy(loadAdminApp);
 const loadConnectApp = () => import("../../__app_modules/household/homeline/browser/kiosk.mjs");
@@ -109,7 +109,7 @@ const ROUTE_CHUNKS = [
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
   [/^\/study\/?$/, loadStudyApp],
   [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/(?:call$|connect(?:\/|$))/, loadConnectApp],
-  [/^\/$/, loadStationApp], [/^\/admin(\/|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
+  [/^\/$/, loadLauncherApp], [/^\/admin(\/|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
   [/^\/(?:showrunner|showtime)\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
   [/^\/share\/screen$/, loadScreenShare],
 ];
@@ -246,7 +246,7 @@ function ScreenRoute() {
 function StationEntry() {
   const { data, pending } = React.useContext(PublicAuthContext);
   if (!pending && data?.needsSetup && data.setupAdmin) return <Navigate to="/admin" replace />;
-  return <RouteActivity appId="root"><StationApp /></RouteActivity>;
+  return <RouteActivity appId="root"><LauncherApp /></RouteActivity>;
 }
 
 const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(

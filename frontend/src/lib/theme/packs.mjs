@@ -59,6 +59,14 @@ export const PACKS = Object.freeze({
       status: Object.freeze({ danger: '#B32D0B' }),
     }),
   }),
+  launcher: Object.freeze({
+    name: 'launcher',
+    character: 'The house directory uses slate tiles with Sky for app icons and active destinations.',
+    primaryColor: 'blue',
+    accent: brand.sky,
+    status: Object.freeze({ info: brand.sky }),
+    light: Object.freeze({ accent: skyText, status: Object.freeze({ info: skyText }) }),
+  }),
   health: Object.freeze({
     name: 'health',
     character: 'Slate and Paper frame the diary. Sky identifies information and Field Green marks the goal.',
