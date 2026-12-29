@@ -4694,7 +4694,8 @@ fixture has no case for gets an empty answer and is listed in the results.
 Results go to `test-results/library-capture/<commit>/` (not in git;
 `<commit>-uncommitted` when tracked files have changes): `results.md` (the
 table), `results.json` (every row, with each picture and each shift) and
-`screenshots/<condition set>/`.
+`screenshots/<condition set>/`. A run that breaks leaves what it has in
+`<commit>.broken/` and keeps the last good results for that commit.
 
 | Exit | Meaning |
 |---|---|

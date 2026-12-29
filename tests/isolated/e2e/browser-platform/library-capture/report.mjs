@@ -68,6 +68,15 @@ export function renderMarkdown({ commit, dirty, takenAt, rows, sweeps, summary }
   out.push(`Commit ${commit}${dirty ? ' (with uncommitted changes)' : ''}, taken ${takenAt}, against the sample household (no station, no real data).`);
   out.push('');
   out.push(`- Harness: ${summary.harness}${summary.problems.length ? `. ${summary.problems.join(' ')}` : ''}`);
+  if (summary.harness === 'broke') {
+    // A run that could not measure has no verdicts: an empty table would read as a pass.
+    out.push('- Layout shift: not judged');
+    out.push('- Layout shift, done rule: not judged');
+    out.push('- Ragged art: not judged');
+    out.push('- Top bar: not judged');
+    out.push('');
+    return out.join('\n');
+  }
   out.push(`- Layout shift under ${summary.layoutShift.limit} on every page measured: ${passFail(summary.layoutShift.ok)} (${summary.layoutShift.over.length} of ${rows.length} loads over)`);
   out.push(`- Layout shift, done rule (Devices, Home and Browse; signed in and signed out): ${passFail(summary.doneRule.layoutShift)}`);
   out.push(`- Ragged art: ${passFail(summary.raggedArt.ok)} (${summary.raggedArt.failures} failures)`);

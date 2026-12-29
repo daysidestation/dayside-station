@@ -71,6 +71,9 @@ describe('renderMarkdown', () => {
     const summary = summarise({ rows: [], sweeps: [], expected: { rows: 1, sweeps: 1 }, runnerFailed: true });
     const text = renderMarkdown({ commit: 'abc1234', dirty: true, takenAt: '2026-01-01T00:00:00.000Z', rows: [], sweeps: [], summary });
     expect(text).toMatch(/Harness: broke/);
+    // Nothing was measured, so nothing may read as a pass.
+    expect(text).not.toMatch(/: pass/);
+    expect(text.match(/not judged/g)).toHaveLength(4);
     expect(text).toMatch(/abc1234 \(with uncommitted changes\)/);
   });
 });

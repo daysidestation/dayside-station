@@ -9,7 +9,7 @@
 // Exit 1: measured, something over its limit (the table says what).
 // Exit 2: the harness could not measure. Nothing in the table can be trusted.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXPECTED } from './plan.mjs';
@@ -34,16 +34,19 @@ if (!process.argv.includes('--no-build')) {
   console.log('Library capture: measuring the build already in frontend/dist. It may not be this commit.');
 }
 
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
+// Measure into a folder of its own: a run that breaks must not take the last good results with it.
+const work = `${out}.running`;
+const broken = `${out}.broken`;
+rmSync(work, { recursive: true, force: true });
+mkdirSync(work, { recursive: true });
 
 const run = spawnSync('npx', ['playwright', 'test', '--config', 'tests/_infrastructure/config/playwright.library-capture.config.mjs'], {
   cwd: root, stdio: 'inherit',
-  env: { ...process.env, LIBRARY_CAPTURE_OUT: out, LIBRARY_CAPTURE_COMMIT: commit, LIBRARY_CAPTURE_DIRTY: dirty ? '1' : '0' },
+  env: { ...process.env, LIBRARY_CAPTURE_OUT: work, LIBRARY_CAPTURE_COMMIT: commit, LIBRARY_CAPTURE_DIRTY: dirty ? '1' : '0' },
 });
 
 const read = (folder) => {
-  const from = path.join(out, folder);
+  const from = path.join(work, folder);
   if (!existsSync(from)) return [];
   return readdirSync(from).filter((name) => name.endsWith('.json')).sort().map((name) => JSON.parse(readFileSync(path.join(from, name), 'utf8')));
 };
@@ -54,10 +57,14 @@ const sweeps = read('sweeps').sort((a, b) => order.indexOf(a.set) - order.indexO
 const summary = summarise({ rows, sweeps, expected: EXPECTED, runnerFailed: run.status !== 0 });
 const results = { commit, dirty, takenAt: new Date().toISOString(), summary, rows, sweeps };
 
-writeFileSync(path.join(out, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
-writeFileSync(path.join(out, 'results.md'), renderMarkdown(results));
+writeFileSync(path.join(work, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
+writeFileSync(path.join(work, 'results.md'), renderMarkdown(results));
+const kept = summary.harness === 'ok' ? out : broken;
+rmSync(kept, { recursive: true, force: true });
+renameSync(work, kept);
+if (summary.harness === 'ok') rmSync(broken, { recursive: true, force: true });
 
-const shown = path.relative(root, out);
+const shown = path.relative(root, kept);
 console.log(`\nLibrary capture, commit ${commit}${dirty ? ' (with uncommitted changes)' : ''}`);
 console.log(`  Results:     ${shown}/results.md (and results.json)`);
 console.log(`  Screenshots: ${shown}/screenshots/`);
