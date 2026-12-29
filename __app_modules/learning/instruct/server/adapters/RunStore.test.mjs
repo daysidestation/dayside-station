@@ -132,3 +132,33 @@ it.each(['completed key', 'completed plan', 'advanced', 'last', 'carried'])(
     await expect(store.compareAndSwap('alpha', 1, { ...initial(), revision: 2 })).rejects.toMatchObject({ name: 'InfrastructureError' });
     expect(io.writeFileAtomic).not.toHaveBeenCalled();
   });
+
+it('rejects a missing Pick disguised as a successor after another launch advances the slot', async () => {
+  const { adjust } = await import('../domain/Occurrence.mjs');
+  const { applyDecision, replay, verifiedResult } = await import('../domain/Progression.mjs');
+  const { program } = initial();
+  const pick = { provider: 'instruct.prompt', slotId: 'paint', selection: 'pick',
+    config: { instructions: 'Red' }, alternatives: [{ instructions: 'Blue' }] };
+  program.activities.push(pick);
+  const first = 'alpha:1969-12-30:1';
+  const second = 'alpha:1969-12-31:1';
+  const run = createRun({ runId: 'alpha', participantId: 'sam', now: 1, program, term: {
+    calendar: { kind: 'explicit', timezone: 'UTC', rollover: '00:00', dates: ['1969-12-30', '1969-12-31'] },
+    range: {}, exceptions: [{ key: 'preview:1969-12-30:1', cells: [{ planId: 'art', slotId: 'paint', kind: 'once', input: 0 }] }],
+  } });
+  const launched = { ...freeze(run, first, 'adult', 1), revision: 2 };
+  const repeated = { ...freeze(launched, second, 'adult', 1), revision: 3 };
+  const { facts } = verifiedResult(repeated, { key: first, slotId: 'paint', provider: pick.provider, participantId: 'sam',
+    stepKey: 'art:paint:0', source: 'participant', activityRevision: 1, eligible: true,
+    status: 'passed', attemptId: 'attempt', receiptId: 'receipt' }, 2);
+  const { next } = applyDecision(repeated, facts, 'adult', 2);
+  const saved = { ...adjust(next, { key: second, slotId: 'paint', input: 1 }, 'adult', 3), revision: 5 };
+  expect(saved.cursors['art:paint'].revision).toBe(1);
+  expect(await fixture(JSON.stringify([saved])).store.read('alpha')).toEqual(saved);
+  Object.assign(saved.adjustments[0], { stepKey: 'art:paint:1', cursorRevision: 1, revision: 5 });
+  const { store, io } = fixture(JSON.stringify([saved]));
+  await expect(store.read('alpha')).rejects.toMatchObject({ name: 'InfrastructureError' });
+  await expect(store.compareAndSwap('alpha', 5, { ...saved, revision: 6 })).rejects.toMatchObject({ name: 'InfrastructureError' });
+  expect(io.writeFileAtomic).not.toHaveBeenCalled();
+  expect(() => replay(saved)).toThrow(/adjustment/);
+});

@@ -197,6 +197,11 @@ export function replay(run) {
     if (entry.input !== undefined) {
       invariant(entry.revision > state.revision, 'Invalid adjustment revision.');
       state = adjust({ ...state, frozen: run.frozen, revision: entry.revision - 1 }, entry, entry.actorId, entry.at);
+      // Replaying an unresolved Pick can fill it, but cannot assign it a
+      // successor step. Verify the whole generated entry before continuing.
+      const generated = state.adjustments.at(-1);
+      invariant(Object.keys(entry).length === Object.keys(generated).length && Object.entries(generated)
+        .every(([field, value]) => JSON.stringify(value) === JSON.stringify(entry[field])), 'Inconsistent adjustment history.');
       state.revision = entry.revision;
       continue;
     }
