@@ -1,0 +1,19 @@
+owner: study
+experiences:
+  - id: study
+    label: Study
+    feature: null
+    kind: web
+    order: 11
+    home: /study
+    description: Plan what to learn and track your progress.
+    icon:
+      file: "@tabler/icons-react"
+      exported: IconBooks
+    entry:
+      file: ./browser/StudyApp.jsx
+      exported: default
+    routes:
+      - path: /study
+        activityId: study
+features: []

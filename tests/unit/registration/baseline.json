@@ -400,6 +400,13 @@
       "render": "EconomyCorrections"
     },
     {
+      "operation": "/admin/economy/gems",
+      "operationId": "browser.admin.economy.gems",
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "EconomyGems"
+    },
+    {
       "operation": "/admin/economy/kids",
       "operationId": "browser.admin.economy.kids",
       "surfaceId": "admin",
@@ -1312,15 +1319,15 @@
           "id": "home",
           "label": "Home",
           "href": "/home",
-          "description": "See what’s happening today.",
+          "description": "Control your smart home.",
           "icon": "IconHome"
         },
         {
           "id": "admin",
           "label": "Admin",
           "href": "/admin",
-          "description": "Manage household settings.",
-          "icon": "IconAdjustmentsHorizontal"
+          "description": "Configure the system and its services.",
+          "icon": "IconSettings"
         },
         {
           "id": "auto",
@@ -1333,21 +1340,21 @@
           "id": "connect",
           "label": "Connect",
           "href": "/connect",
-          "description": "Call a screen at home.",
+          "description": "Stay in touch with your household.",
           "icon": "IconMessageCircle"
         },
         {
           "id": "feed",
           "label": "Feed",
           "href": "/feed",
-          "description": "Catch up on recent updates.",
+          "description": "Read news and articles.",
           "icon": "IconRss"
         },
         {
           "id": "finance",
           "label": "Finance",
           "href": "/finances",
-          "description": "Review balances and transactions.",
+          "description": "Build budgets and plan your finances.",
           "icon": "IconBuildingBank"
         },
         {
@@ -1361,7 +1368,7 @@
           "id": "life",
           "label": "Life",
           "href": "/life",
-          "description": "Plan tasks and routines.",
+          "description": "Set goals, plan routines and grow.",
           "icon": "IconChecklist"
         },
         {
@@ -1382,14 +1389,14 @@
           "id": "showrunner",
           "label": "Showtime",
           "href": "/showtime",
-          "description": "Select a show to watch.",
-          "icon": "IconMovie"
+          "description": "Host and run a live show.",
+          "icon": "IconMicrophone"
         },
         {
           "id": "study",
           "label": "Study",
           "href": "/study",
-          "description": "Read or listen to your next lesson.",
+          "description": "Plan what to learn and track your progress.",
           "icon": "IconBooks"
         }
       ]
@@ -2261,6 +2268,7 @@
       "fitness:longitudinal",
       "fitness:suggestions",
       "fitness:momentum",
+      "fitness:hardware-manager",
       "clock",
       "screen-identity",
       "weather",

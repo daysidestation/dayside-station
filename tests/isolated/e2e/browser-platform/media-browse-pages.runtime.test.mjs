@@ -62,12 +62,12 @@ test('Media Browse keeps loaded titles and retries the failed offset once', asyn
 
   await page.goto('/media?view=browse&path=plex%2Ffixture');
   const browse = page.getByTestId('browse-view');
-  const previous = browse.getByTestId('result-play-now-plex:title-23');
+  const previous = browse.getByRole('button', { name: 'Play Fixture title 23 here' });
   await expect(previous).toBeVisible({ timeout: 8_000 });
   await previous.focus();
   await expect(browse.getByRole('alert')).toBeVisible({ timeout: 8_000 });
   await expect(previous).toBeFocused({ timeout: 4_000 });
-  await expect(browse.getByTestId('result-play-now-plex:title-0')).toBeAttached();
+  await expect(browse.getByRole('button', { name: 'Play Fixture title 0 here' })).toBeAttached();
   const retryPage = browse.getByRole('button', { name: 'Retry', exact: true });
   try {
     await retryPage.press('Enter');
@@ -79,7 +79,7 @@ test('Media Browse keeps loaded titles and retries the failed offset once', asyn
   } finally {
     retry.resolve();
   }
-  const finalTitle = browse.getByTestId('result-play-now-plex:final');
+  const finalTitle = browse.getByRole('button', { name: /^Final title/ });
   await expect(finalTitle).toBeFocused();
   await expect(browse.getByRole('alert')).toHaveCount(0);
   expect(reads).toEqual([null, '24', '24']);

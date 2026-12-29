@@ -129,3 +129,21 @@ it('labels aliases immediately and leaves separate utilities to their own header
   expect(launcherLabelForPath('/media/channels/foo')).toBeUndefined();
   expect(launcherLabelForPath('/')).toBe('Station');
 });
+
+it('describes the job of each destination', () => {
+  const { result } = launcher('Station', { data: { browserAccess: { signedIn: true, apps: ['admin','finance'] } } });
+  expect(Object.fromEntries(result.current.apps.map(a => [a.id, a.description]))).toMatchObject({
+    home: 'Control your smart home.',
+    admin: 'Configure the system and its services.',
+    auto: 'Review vehicle activity.',
+    connect: 'Stay in touch with your household.',
+    feed: 'Read news and articles.',
+    finance: 'Build budgets and plan your finances.',
+    health: 'Track your health and workouts.',
+    life: 'Set goals, plan routines and grow.',
+    media: 'Browse and play your media.',
+    notes: 'Write and organize notes.',
+    showrunner: 'Host and run a live show.',
+    study: 'Plan what to learn and track your progress.'
+  });
+});

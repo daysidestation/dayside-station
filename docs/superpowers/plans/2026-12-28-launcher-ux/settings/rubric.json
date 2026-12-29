@@ -1,0 +1,36 @@
+{
+  "page": "Launcher settings",
+  "type": "form",
+  "touch": true,
+  "job": "Star Study, hide descriptions and make Station Apps open first.",
+  "references": [
+    "iOS Home Screen customization",
+    "Android Home settings"
+  ],
+  "page_rules": [
+    {
+      "id": "identity",
+      "goal": "Distinguish two scopes",
+      "law": "Jakob",
+      "rule": "The control is named Launcher settings and uses a different icon from Admin."
+    },
+    {
+      "id": "persist",
+      "goal": "Avoid repeated setup",
+      "law": "Tesler",
+      "rule": "All three choices survive reload for the same user. Blocked storage shows a visible session-only message."
+    },
+    {
+      "id": "undo",
+      "goal": "Reverse a change",
+      "law": "Postel",
+      "rule": "One more activation removes a star. Escape closes the sheet and returns focus to its opener."
+    },
+    {
+      "id": "fit",
+      "goal": "Edit on a phone",
+      "law": "Fitts",
+      "rule": "At 320px both starting choices and the close action remain fully readable and individually tappable."
+    }
+  ]
+}

@@ -79,21 +79,24 @@ final class TakeRenderer: @unchecked Sendable {
 
     /// Where a take's MP3 goes. A station's media folder keeps takes under `midi/piano/log` and their sound under
     /// `audio/piano`, in folders of the same names, and the station looks there before making one itself. Any other
-    /// folder gets the MP3 beside the take.
-    static func sound(for take: URL) -> URL {
+    /// folder gets the MP3 beside the take. Nil if this Mac has no copy of the station's `audio` folder: making one
+    /// here would clash with the station's own when the two are synced, so the station makes that MP3.
+    static func sound(for take: URL) -> URL? {
         let beside = take.deletingPathExtension().appendingPathExtension("mp3")
         var parts = beside.pathComponents
         let log = ["midi", "piano", "log"]
         guard parts.count > log.count,
               let at = (0...(parts.count - log.count)).last(where: { Array(parts[$0..<($0 + log.count)]) == log })
         else { return beside }
+        let audio = Array(parts[..<at]) + ["audio"]
+        guard let folder = NSURL.fileURL(withPathComponents: audio),
+              FileManager.default.fileExists(atPath: folder.path) else { return nil }
         parts.replaceSubrange(at..<(at + log.count), with: ["audio", "piano"])
         return NSURL.fileURL(withPathComponents: parts) ?? beside
     }
 
     private func render(_ take: URL, _ tools: Tools) throws {
-        let result = Self.sound(for: take)
-        guard !FileManager.default.fileExists(atPath: result.path) else { return }
+        guard let result = Self.sound(for: take), !FileManager.default.fileExists(atPath: result.path) else { return }
         let place = FileManager.default.temporaryDirectory.appending(path: "piano-render-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: place) }

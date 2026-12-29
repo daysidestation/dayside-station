@@ -6,12 +6,12 @@ const options = {
   reserved: [],
   exports: new Map(['WebApp','StationApp','DemoLaunch','DemoWidget'].map(name => ['demo/'+name+'.jsx',['default']])),
 };
-const run = (manifest, reserved = []) => resolve([{path:'demo/manifest.mjs', manifest}], {...options, reserved});
+const run = (manifest, reserved = []) => resolve([{path:'demo/manifest.yaml', manifest}], {...options, reserved});
 
 it('distinguishes collisions from children', () => {
   const manifest = fixture()
   manifest.experiences[0].routes = [{path:'/demo'}, {path:'/demo/:a'}, {path:'/demo/teacher'}]
-  const records = [{path:'demo/manifest.mjs',manifest}]
+  const records = [{path:'demo/manifest.yaml',manifest}]
   expect(resolve(records,options).features[0].pages).toContain('/demo')
   manifest.experiences[0].routes.push({path:'/demo/:b'})
   expect(() => resolve(records,options)).toThrow(/demo.*:b/)
@@ -34,7 +34,7 @@ it('reports both conflicting owners and fields', () => {
   const other = {owner:'other', features:[], experiences:[{...fixture().experiences[2],id:'new', launch:{
     ...fixture().experiences[2].launch, key:'new', aliases:['demo-item'],
   }}]};
-  expect(() => resolve([{path:'demo/manifest.mjs',manifest:fixture()}, {path:'other/manifest.mjs',manifest:other}],options))
+  expect(() => resolve([{path:'demo/manifest.yaml',manifest:fixture()}, {path:'other/manifest.yaml',manifest:other}],options))
     .toThrow(/other.*aliases.*demo\/manifest.*launch.key/);
 });
 
@@ -80,7 +80,7 @@ it('allows shared presentation entries and vetted icons without mutating the sou
   item.icon = {file:'@tabler/icons-react', exported:'IconHome'};
   expect(() => run(manifest)).toThrow(/icon.*IconHome/);
   const exports = new Map(options.exports).set(item.icon.file, ['IconHome']);
-  const {experiences} = resolve([{path:'demo/manifest.mjs',manifest}], {...options,exports});
+  const {experiences} = resolve([{path:'demo/manifest.yaml',manifest}], {...options,exports});
   const resolved = experiences.find(app => app.id === item.id);
   expect(resolved.widget.entry).toEqual(resolved.launch.entry);
   expect(item.widget.entry.file).toBe('./DemoLaunch.jsx');
@@ -102,10 +102,10 @@ it('restricts shell components to their owner and presentation even when the exp
   const exports = new Map([['frontend/src/Apps/AdminApp.jsx', ['default']]]);
   const app = {id:'admin', label:'Admin', feature:null, entry};
   const manifest = {owner:'shell', features:[], experiences:[app]};
-  const shell = 'frontend/src/composition/manifest.mjs';
+  const shell = 'frontend/src/composition/manifest.yaml';
   const check = path => resolve([{path, manifest}], {reserved:[], exports});
   expect(check(shell).experiences[0].entry.file).toBe('frontend/src/Apps/AdminApp.jsx');
-  expect(() => check('demo/manifest.mjs')).toThrow(/unapproved entry/);
+  expect(() => check('demo/manifest.yaml')).toThrow(/unapproved entry/);
   app.icon = entry;
   expect(() => check(shell)).toThrow(/icon.*unapproved entry/);
 });
