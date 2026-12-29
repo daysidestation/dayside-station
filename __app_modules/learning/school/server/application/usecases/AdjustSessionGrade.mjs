@@ -6,6 +6,14 @@ import { sessionPassingPercent } from "../passBar.mjs";
 
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 const lastSeq = (events) => events.reduce((max, event) => Math.max(max, Number(event?.seq) || 0), 0);
+/**
+ * Whether a retry comes from the verified account a stored event names. An
+ * event written before the account was recorded names none: a retry of it is
+ * the same correction whoever is signed in now (nothing is rewritten). Two
+ * different named accounts are two requests.
+ */
+const sameVerifiedActor = (prior, verifiedActorId) => prior?.verifiedActorId === undefined
+  || prior.verifiedActorId === null || prior.verifiedActorId === verifiedActorId;
 
 function stableAdjustmentId({ sessionId, baseSeq, adjustedBy, reason, percent, correctCount, totalCount,
   missedItemIds, itemVerdicts }) {
@@ -60,11 +68,11 @@ export class AdjustSessionGrade {
     });
     const prior = events.find((event) => event?.type === 'grade_adjusted' && event.adjustmentId === id);
     if (prior) {
-      const sameRequest = JSON.stringify({
-        adjustedBy: prior.adjustedBy, verifiedActorId: prior.verifiedActorId, reason: prior.reason, percent: prior.percent,
+      const sameRequest = sameVerifiedActor(prior, verifiedActorId) && JSON.stringify({
+        adjustedBy: prior.adjustedBy, reason: prior.reason, percent: prior.percent,
         correctCount: prior.correctCount, totalCount: prior.totalCount,
         missedItemIds: prior.missedItemIds, itemVerdicts: prior.itemVerdicts,
-      }) === JSON.stringify({ adjustedBy, verifiedActorId, reason: reason.trim(), ...normalized });
+      }) === JSON.stringify({ adjustedBy, reason: reason.trim(), ...normalized });
       if (!sameRequest) throw new DomainInvariantError(`adjustment id ${id} was already used for another correction`, {
         code: 'IDEMPOTENCY_CONFLICT',
       });
@@ -315,7 +323,7 @@ export class RetractSessionGradeAdjustment {
     if (target.retracted) {
       const prior = [...events].reverse().find((event) => event?.type === 'grade_adjustment_retracted'
         && event.adjustmentId === adjustmentId);
-      if (prior?.reason !== reason.trim() || prior?.retractedBy !== retractedBy || prior?.verifiedActorId !== verifiedActorId) {
+      if (prior?.reason !== reason.trim() || prior?.retractedBy !== retractedBy || !sameVerifiedActor(prior, verifiedActorId)) {
         throw new DomainInvariantError(`adjustment ${adjustmentId} was already retracted by another request`, {
           code: 'IDEMPOTENCY_CONFLICT',
         });
