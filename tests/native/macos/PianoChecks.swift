@@ -195,13 +195,19 @@ enum PianoChecks {
         precondition(made == Data("take".utf8) && same == Data("mine".utf8), "An MP3 that is there stays")
 
         // In a station's media folder the sound has a place of its own.
-        func sound(_ path: String) -> String { TakeRenderer.sound(for: URL(filePath: path)).path }
-        precondition(sound("/m/midi/piano/log/office/2026-12/a.mid") == "/m/audio/piano/office/2026-12/a.mp3")
+        func sound(_ path: String) -> String? { TakeRenderer.sound(for: URL(filePath: path))?.path }
         precondition(sound("/m/midi/piano/a.mid") == "/m/midi/piano/a.mp3", "Only the log folder moves")
         let log = folder.appending(path: "midi/piano/log/office")
         try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
         let kept2 = log.appending(path: "three.mid")
         try Data("take".utf8).write(to: kept2)
+        precondition(TakeRenderer.sound(for: kept2) == nil, "No copy of the sound folder here: the station makes it")
+        let leaving = TakeRenderer(state: state, tools: { .init(synth: synth, encoder: encoder) }) { _ in }
+        leaving.add(kept2)
+        try await Task.sleep(for: .milliseconds(200))
+        precondition(left(leaving) == 0 && !FileManager.default.fileExists(atPath: folder.appending(path: "audio").path),
+                     "Nothing is made, and nothing is left to do")
+        try FileManager.default.createDirectory(at: folder.appending(path: "audio"), withIntermediateDirectories: true)
         let placing = TakeRenderer(state: state, tools: { .init(synth: synth, encoder: encoder) }) { _ in }
         placing.add(kept2)
         let there = folder.appending(path: "audio/piano/office/three.mp3")

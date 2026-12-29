@@ -224,11 +224,14 @@ function GoalForm({ goalsRes, onClose }) {
 export function GoalEditor({ open, onClose, resource }) {
   const goals = useGoals(open && !resource);
   const goalsRes = resource ?? goals;
+  const { regionProps, retry } = useRetryRegion(goalsRes.reload, goalsRes.loading || goalsRes.revalidating);
   if (!open) return null;
   const error = unavailableError(goalsRes);
   if (error || !goalsRes.data) return <Sheet open title="Edit goals" onClose={onClose}>
-    {error ? <ErrorState error={error} onRetry={goalsRes.reload} label="Goals" />
-      : <LoadingState label="goals" rows={1} />}
+    <section aria-label="Goals" {...regionProps}>
+      {error ? <ErrorState error={error} onRetry={retry} label="Goals" />
+        : <LoadingState label="goals" rows={1} />}
+    </section>
   </Sheet>;
   return <GoalForm goalsRes={goalsRes} onClose={onClose} />;
 }

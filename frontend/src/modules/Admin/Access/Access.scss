@@ -520,8 +520,6 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 // One grid for every row, so a figure sits under the same heading at any depth.
 // A closed row says what is under it; nothing is paged.
 .access-tree {
-  --effects: 3;
-  --tree-columns: minmax(0, 1fr) 76px repeat(var(--effects), var(--effect-width, 58px)) 74px repeat(3, 54px) 76px 144px;
   --tree-indent: 18px;
   margin-top: 2px;
 }
@@ -534,25 +532,9 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   color: var(--ds-accent); font-size: inherit;
   &:hover { text-decoration: underline; }
 }
-.access-tree__why { margin-bottom: 6px; font-size: 0.875rem; color: var(--ds-text-mid); }
-
-.access-tree__head, .access-tree__row {
+.access-tree__row {
   display: grid; grid-template-columns: var(--tree-columns); column-gap: 0; align-items: baseline;
 }
-.access-tree__head {
-  align-items: end; padding: 0 0 5px;
-  border-bottom: 1px solid var(--ds-border);
-  font-size: 0.75rem; line-height: 1.25; color: var(--ds-text-low); text-align: right; white-space: nowrap;
-  > span { padding-left: 8px; }
-  .access-tree__head-held { text-align: left; padding-left: 18px; }
-}
-.access-tree__head-span {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-column: span 3;
-  &--effects { grid-template-columns: repeat(var(--effects), minmax(0, 1fr)); grid-column: span var(--effects); }
-  b { grid-column: 1 / -1; padding-bottom: 1px; margin: 0 0 2px 10px; border-bottom: 1px solid var(--ds-border); font-weight: 400; text-align: center; }
-  i { font-style: normal; }
-}
-
 .access-tree__rows { margin: 0; padding: 0; list-style: none; }
 .access-tree__row {
   min-height: 32px; padding: 4px 0;
@@ -583,27 +565,13 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 // mid, and a name takes the accent only when it is pointed at.
 .access .access-tree a { color: var(--ds-text-mid); }
 .access .access-tree a:hover, .access .access-tree a:focus-visible { color: var(--ds-accent); }
-.access .access-tree .access-tree__needs a { color: var(--ds-text-mid); }
 .access-tree__prefix { color: var(--ds-text-low); }
-// An id breaks after a dot, never inside a word.
-.access-tree--permissions .access-tree__leaf-name { overflow-wrap: normal; }
-.access-tree__part { white-space: nowrap; }
-
 .access-tree__figure {
   padding-left: 8px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ds-text-mid);
-  &--zero { color: color-mix(in srgb, var(--ds-text-low) 55%, transparent); }
 }
 .access-tree__row--group .access-tree__figure:first-of-type { font-weight: 600; color: var(--ds-text-high); }
 // A permission names each effect it has under that effect's heading.
 .access-tree__effect { padding-left: 8px; font-size: 0.8125rem; color: var(--ds-text-mid); text-align: right; white-space: nowrap; }
-.access-tree__roles { grid-column: span 3; padding-left: 18px; font-size: 0.8125rem; color: var(--ds-text-mid); text-align: right; }
-.access-tree__sensitive { text-align: right; font-size: 0.8125rem; color: var(--ds-text-mid); }
-.access-tree__quiet { color: color-mix(in srgb, var(--ds-text-low) 70%, transparent); }
-.access-tree__held {
-  padding-left: 18px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 0.8125rem; color: var(--ds-text-mid);
-}
-
 // The same tree as a picker: a checkbox before each name, and the permission's detail in the row.
 .access-tree--picker {
   --tree-columns: 28px minmax(0, 1fr) auto;
@@ -614,15 +582,8 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access-tree__leaf-name { grid-column: span 2; }
 }
 
-// APIs and UI views: a count, then the permission each one needs.
-.access-tree--operations { --tree-columns: minmax(0, 1.5fr) 96px minmax(0, 1fr); }
-.access-tree--operations .access-tree__leaf-name { overflow-wrap: anywhere; }
-.access-tree__needs { padding-left: 18px; min-width: 0; font-size: 0.8125rem; overflow-wrap: anywhere; }
-.access-tree__inside { margin: 0; padding: 6px 0 6px calc(var(--depth, 0) * var(--tree-indent) + 20px); border-bottom: 1px solid var(--ds-border); }
-
 // Narrow: the name on a line of its own, then what is under it said in words.
 @container (max-width: 760px) {
-  .access-tree__head { display: none; }
   .access-tree__row { display: flex; flex-wrap: wrap; gap: 0 14px; }
   .access-tree__name, .access-tree__leaf-name { flex: 1 0 100%; }
   .access-tree__row > :not(.access-tree__name):not(.access-tree__leaf-name) {
@@ -632,8 +593,6 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access-tree__name { margin-left: -20px; padding-left: 0; }
   .access-tree__leaf-name { margin-left: 0; padding-left: 0; }
   .access-tree__figure::after { content: ' ' attr(data-label); color: var(--ds-text-low); }
-  .access-tree__figure--zero, .access-tree__blank, .access-tree__held:empty, .access-tree__sensitive:empty { display: none; }
-  .access-tree__held { white-space: normal; }
 }
 
 // A figure that opens the list it counted reads as a link; the list sits under the figures.
@@ -712,8 +671,8 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access .access-through__note > a:only-child { display: inline-block; }
 
   // One link, one row: the whole row.
-  .access :is(.access-about__needs, .access-system__names, .access-selfcheck ul, .access-tree-about__list) li:not(:has(a ~ a)) { position: relative; a::after { content: ''; position: absolute; inset: 0; } }
-  .access :is(.access-system__names, .access-selfcheck ul, .access-tree-about__list) li:has(a) { display: grid; align-content: center; min-height: 44px; padding-block: 3px; }
+  .access :is(.access-about__needs, .access-system__names, .access-selfcheck ul) li:not(:has(a ~ a)) { position: relative; a::after { content: ''; position: absolute; inset: 0; } }
+  .access :is(.access-system__names, .access-selfcheck ul) li:has(a) { display: grid; align-content: center; min-height: 44px; padding-block: 3px; }
   .access .access-system__table tbody { a { @include tap; display: inline-block; } th:has(a), td > a, .access-system__calls li:has(a) { padding-block: 12px; } }
   .access .access-history__day li > a { min-height: 44px; align-content: center; }
 
@@ -729,11 +688,11 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   // The trees.
   .access .access-tree .access-tree__row { position: relative; min-height: 44px; align-content: center; }
   .access .access-tree :is(.access-tree__name, .access-tree__leaf-name)::after { content: ''; position: absolute; inset: 0; }
-  .access .access-tree .access-tree__row:has(.access-tree__needs a, .access-tree__through a) {
+  .access .access-tree .access-tree__row:has(.access-tree__through a) {
     // The name has the upper half of the row and the link under it the lower half; the two lines stay together.
     min-height: 89px; row-gap: 2px;
     .access-tree__leaf-name::after { inset: 0 0 50%; }
-    :is(.access-tree__needs, .access-tree__through) a::after { content: ''; position: absolute; inset: 50% 0 0; }
+    .access-tree__through a::after { content: ''; position: absolute; inset: 50% 0 0; }
   }
   // A reason with two links has lines of its own under the name, and the name keeps to its own box.
   .access .access-tree .access-tree__row:has(.access-tree__through .access__row-extra a) {
@@ -769,7 +728,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access .access-through .mantine-Checkbox-label { @include tap; }
 }
 @container (max-width: 560px) {
-  .access .access-index:not(.access-system__table, .access-index--person, .access-index--role, .access-index--screen, .access-branch__table--whole, .access-index__areas *) tbody tr { padding-block: 0; }
+  .access .access-index:not(.access-system__table, .access-index--person, .access-index--role, .access-index--screen, .access-index__areas *) tbody tr { padding-block: 0; }
 }
 
 // The address can wrap independently from its verb. The full request is the

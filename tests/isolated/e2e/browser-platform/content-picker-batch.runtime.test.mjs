@@ -127,14 +127,19 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
     await editor.press('ArrowUp');
     await expect(last).toHaveAttribute('data-highlighted', 'true');
     await expect(last).toBeInViewport();
-    const flash = reducedMotion === 'reduce' ? 'none' : 'ccb-wrap-flash';
-    await expect(last).toHaveCSS('animation-name', flash);
+    // The flash is brief, so read the page's own record of it rather than catch it in flight.
+    const flashed = async option => {
+      if (reducedMotion === 'reduce') return expect(option).toHaveCSS('animation-name', 'none');
+      const id = await option.getAttribute('data-testid');
+      return expect.poll(() => page.evaluate(() => window.catalogWrapFlashes)).toContain(id);
+    };
+    await flashed(last);
     const painted = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await painted();
     await editor.press('ArrowDown');
     await expect(first).toHaveAttribute('data-highlighted', 'true');
     await expect(first).toBeInViewport();
-    await expect(first).toHaveCSS('animation-name', flash);
+    await flashed(first);
     await expect(last).toHaveCSS('animation-name', 'none');
     await painted();
     const flashes = await page.evaluate(() => window.catalogWrapFlashes);
@@ -384,7 +389,7 @@ for (const width of [390, 1440]) {
   });
 }
 
-test('Media Content picker retires a prior scope and does not search again when Escape resets the scope', async ({ page }) => {
+test('Media Content picker retires a prior scope and does not search again when Escape keeps the words and scope', async ({ page }) => {
   const reads = [];
   const canceled = [];
   const held = new Map();
@@ -412,7 +417,7 @@ test('Media Content picker retires a prior scope and does not search again when 
   });
   await page.goto('/media');
   await page.getByTestId('app-nav-browse').click();
-  const editor = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const editor = page.getByRole('textbox', { name: /^Search (media|Plex)…$/ });
   await editor.fill('Shared query');
   await expect.poll(() => held.has('Shared query')).toBe(true);
   await page.getByTestId('scope-chip-plex').click();
@@ -423,7 +428,7 @@ test('Media Content picker retires a prior scope and does not search again when 
   await expect.poll(() => held.has('Closing media')).toBe(true);
   await editor.press('Escape');
   await expect(page.getByRole('listbox')).toBeHidden();
-  await expect(page.getByTestId('scope-chip-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('scope-chip-plex')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => canceled).toEqual(['Shared query', 'Closing media']);
   await page.clock.fastForward(500);
   expect(reads).toEqual([['Shared query', null], ['Shared query', 'plex'], ['Closing media', 'plex']]);

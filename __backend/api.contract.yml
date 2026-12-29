@@ -1814,7 +1814,7 @@ operations:
         content:
           application/json:
             schema: {"type":"object","properties":{"instanceId":{"type":"string"},"generation":{"type":"string"},"sessionId":{"type":"string"},"ttlMs":{"type":"integer"},"epoch":{"type":"string"},"revision":{"type":"integer"}},"required":["instanceId","generation","sessionId","ttlMs","epoch","revision"]}
-            examples: {"sample":{"value":{"instanceId":"page-a","generation":"grant-a","sessionId":"pair-a","ttlMs":6000,"epoch":"boot-a","revision":2}}}
+            examples: {"sample":{"value":{"instanceId":"page-a","generation":"grant-a","sessionId":"pair-a","ttlMs":12000,"epoch":"boot-a","revision":2}}}
       "204": {"description":"Teardown or presence acknowledged"}
       "400": {"description":"Invalid operation or page ID","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"Bad Request"}}}}}
       "401": {"description":"Missing transport proof","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"Unauthorized"}}}}}

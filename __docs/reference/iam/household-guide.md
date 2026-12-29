@@ -8,41 +8,46 @@ The Overview shows the access mode, what needs attention, recent changes and cou
 
 ## See who can use something
 
-Type its name in the search: an API, a page, a permission, a role, a person, a screen or a service. Or choose a count to browse that kind.
+Open **Actions**. Under **All**, search for **camera** and open **Watch the cameras and their recordings**. You can see which roles give that permission and which requests need it.
 
-- An API or a page shows the permission it needs and everyone who can use it.
-- A permission shows what needs it, the roles that give it and who holds it.
-- A person shows their roles, their personal settings and what they can do, service by service.
-- A shared screen shows the areas it was paired with. A background service shows its list of calls.
+1. Choose a person under **Looking at**. For a particular phone, choose it under **Target** when available.
+2. Read the saved policy’s answer. **Depends** means you need to check the limits shown, such as whose records are involved. For **Unknown**, use **Retry** when offered.
+3. Choose **Pages** to check what opens in the browser or **APIs** to check a request the page makes. Open the request to see its main permission and any extra requirements.
 
-Every name on a page is a link to that thing's own page.
+A personal denial takes priority over a role. A phone may still have to prove its identity. In Warn, check **Warnings** for requests that passed the existing checks but would fail under the saved policy.
 
 ## Give someone a role
 
-1. Open the person's page.
-2. Choose a role under **Give a role**.
-3. Read the summary: what changes, and who gains or loses which permission.
-4. Choose **Publish**.
+1. Open **People**, choose the person and select **Edit**.
+2. Choose a role under **Give a role**. To give a role to several people together, open **People → Groups**.
+3. Check the review for who gains or loses each permission.
+4. Choose **Publish** to save the change.
 
-The built-in owner, admin and member roles follow the member list and are not given here. Nobody changes their own access.
+The household list determines who is an owner, administrator or member. Give custom roles to adults who can sign in. Another administrator must handle your own assignments. For a role tied to one phone, use [Assignments](administration.md#assigning-a-role-to-one-phone) where available.
 
 ## Make a role
 
-1. Choose **New role** and name it for what the person does, such as "Babysitter".
-2. Choose **Parent roles** if it should start with everything another role has.
-3. Tick the permissions this role adds.
-4. Read the summary, then choose **Publish**.
-5. Open a person's page and give them the role.
+1. In **Actions**, choose **All roles** under **Looking at**. Choose **New role** beside the heading and name the role.
+2. Choose **Parent roles** to inherit permissions. A custom parent passes on its permissions and patterns. A built-in parent passes on only its eligible ordinary defaults.
+3. Tick individual actions to add them by name. A whole branch also includes future matching actions and can include sensitive ones. Clear the search before changing a whole branch.
+4. Choose **Review**. Check the affected people and permissions before choosing **Publish**.
+5. Give the role through **People** or **Groups**.
 
-Administrators and owners receive ordinary household features on their own. Money, health, children's records, cameras, location and approvals never arrive that way. Name them in a role to grant them.
+If you change a parent, every role that inherits from it picks up the change. A permission granted separately to the parent stays with that parent. Open an action and check **Roles that give it** to see where a permission came from.
 
 ## Allow or deny one thing for one person
 
-On the person's page, under **Personal allow and deny**, choose **Allow**, **Deny** or **Follow roles** for a permission. This exists for the money permissions that are plain reads. Everything else is given through roles.
+Personal settings apply only to certain read-only money permissions. You can set them for another adult who can sign in.
+
+On the person’s page, choose **Edit**. Open **Give a personal setting** and find the permission. Choose **Allow** or **Deny**, then review and publish. To change an existing setting, find the row marked **Personal**. Choose **Follow roles** to remove that setting, then review and publish.
 
 ## Take access away
 
-On the person's page, remove the role, or choose **Leave group** where a group gave it. It applies to the next request, including on devices that are already signed in. A role nobody holds can be retired on the role's own page.
+Under **People**, open the person and choose **Edit**. Remove the role or choose **Leave group** if the group gave it. Leaving a group removes all roles it gave that person. Review the changes before publishing. Another role or personal allowance may still give the same permission.
+
+In Warn, removal changes future warnings. Existing sign-in and route checks still decide requests.
+
+To retire an unused custom role, open it in **Actions** and choose **Edit**, then **Retire this role**. If the button is disabled, the note beside it tells you who still has the role or which role inherits from it. Remove those assignments or parent links first. Review and publish the change.
 
 ## Check or undo a change
 
@@ -56,8 +61,10 @@ For a request that actually failed, look under **Warnings → Not covered → Al
 
 ## After an update adds a feature
 
-Administrators have it. Other roles do not, unless the role holds a pattern that covers it, such as the whole service. Find the feature in the search and add its permission to a role.
+Find the new action in **Actions**. Owners and adult administrators get eligible household permissions through membership, subject to denials, proof and other checks. Owner-only actions stay with the owner. Members get the defaults declared for them.
+
+A [pattern](permission-matrix.md) such as a whole service can include new actions. It cannot grant entry to Admin, access to someone else’s personal records or permissions reserved for devices. A single tick for a named action covers that action alone. Check the new action’s requirements and who holds it before editing a role.
 
 ## Limit what a person or screen shows
 
-[Content limits](content-limits.md) on a role (a highest rating, tags that are always hidden) apply where the household uses scoped access, and are edited in the role editors at `/admin/household/access` there. The Access view keeps a role's limits as they are when it saves the role.
+In **Actions**, open a custom role and choose **Edit → Content limits**. Check any limits inherited from parents. [Content limits](content-limits.md) such as a maximum rating are saved in Warn and apply under scoped enforcement. Warnings leave them out.

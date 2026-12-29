@@ -50,7 +50,7 @@ function AuditorStatus({ resource }) {
   const spend = useAuditorSpend(resource);
   const navigate = useNavigate();
   const { regionProps, retry } = useRetryRegion(resource.reload, !resource.data && resource.loading);
-  if (!resource.data) return <div {...regionProps}>
+  if (!resource.data) return <div role="group" aria-label="Nutrition cleanup" {...regionProps}>
     {resource.error ? <ErrorState error={resource.error} onRetry={retry} label="Cleanup settings" /> : <LoadingState label="Cleanup settings" rows={1} />}
   </div>;
   const { settings } = resource.data;
@@ -59,7 +59,7 @@ function AuditorStatus({ resource }) {
   const state = !settings.enabled ? 'Off' : settings.dryRun ? 'Preview only' : 'On';
   const statusLine = [state, lastRun ? `Last run ${formatWhen(lastRun.completedAt || lastRun.createdAt)}` : 'No runs yet',
     Number.isFinite(today) ? `${formatUsd(today, 2)} today` : null].filter(Boolean).join(' · ');
-  return <div {...regionProps}>
+  return <div role="group" aria-label="Nutrition cleanup" {...regionProps}>
     <SettingRow icon={IconZoomCheck} label="Nutrition cleanup" description={statusLine}
       action="Open auditor" onClick={() => navigate('/health/auditor')} />
     <CleanupQuestions resource={resource} />

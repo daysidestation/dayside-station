@@ -44,6 +44,15 @@ test('continues first admin password setup', async ({page,context}) => {
   await expect(page.getByText(/Set up this station.s administrator/)).toBeVisible()
 })
 
+test('household actions reflect known counts', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: '1 member' })).toHaveAttribute('href', '/admin/household/members');
+  await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Set up a screen' })).toHaveAttribute('href', '/admin/household/screens');
+  await expect(page.getByText('Getting Started')).toHaveCount(0);
+});
+
 test('starts setup for a new household', async ({page, context}) => {
   await installStationFixtures(context, {needsSetup:true,newHousehold:true,setupAdmin:null})
   await page.goto('/')
@@ -73,7 +82,7 @@ test('shares a single scoped session with the wordmark', async ({page, context})
   })
   await installStationFixtures(context, { sessionMode: 'scoped' })
   await page.goto('/')
-  await expect(page.getByText('Sam')).toBeVisible()
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible()
   expect(requests).toHaveLength(1)
 })
 
@@ -84,7 +93,7 @@ test('offers a retry after a failed public check', async ({page, context}) => {
   await expect(page.getByText('Station reachable')).toHaveCount(0)
   await page.getByRole('button', {name:'Retry'}).click()
   await expect(page.getByText('Station reachable')).toBeVisible()
-  await expect(page.getByText('Sam')).toBeVisible()
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible()
 })
 
 test('keeps a single heading and comfortable mobile targets', async ({page, context}) => {
@@ -101,7 +110,7 @@ test('keeps a single heading and comfortable mobile targets', async ({page, cont
 test('conceals stale household data throughout a recheck', async ({ page, context }) => {
   await installStationFixtures(context)
   await page.goto('/')
-  await expect(page.getByText('Sam')).toBeVisible()
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible()
   let release
   const pending = new Promise(resolve => { release = resolve })
   await page.route('**/auth/context', async route => {
@@ -112,12 +121,12 @@ test('conceals stale household data throughout a recheck', async ({ page, contex
   })
   await page.evaluate(() => window.dispatchEvent(new Event('dayside:feature-off')))
   await expect(page.getByText('Checking station…')).toBeVisible()
-  await expect(page.getByText('Sam')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toHaveCount(0)
   await expect(page.getByText('Station reachable')).toHaveCount(0)
   release()
   await expect(page.getByText('Station reachable')).toBeVisible()
   await expect(page.locator('a[href="/admin"]')).toHaveCount(0)
-  await expect(page.getByText('Your Household')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Household', exact: true })).toHaveCount(0)
 })
 
 test('puts the screen trial in reach before the app list on phones', async ({page, context}) => {
@@ -191,7 +200,8 @@ test('shows a private snapshot and refreshes only on request', async ({ page, co
 
 async function expectPublicDirectory(page) {
   await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
-  await expect(page.getByText(/Maple House|Sam\b|Your Household|Getting Started|^Server$|192\.0\.2\.10/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '1 member' })).toHaveCount(0);
+  await expect(page.getByText(/Maple House|Sam\b|^Household$|Getting Started|^Server$|192\.0\.2\.10/)).toHaveCount(0);
   await expect(page.locator('a[href^="/admin"], a[href="/auto"], a[href="/finances"]')).toHaveCount(0);
 }
 
@@ -239,7 +249,7 @@ for (const sessionMode of ['legacy', 'scoped']) {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('link', { name: 'Study' })).toBeVisible();
     await expect(signIn).toHaveCount(0);
-    await expect(page.getByText(/Your Household|Getting Started|^Server$/)).toHaveCount(0);
+    await expect(page.getByText(/^Household$|Getting Started|^Server$/)).toHaveCount(0);
     expect(privateReads).toEqual([]);
     // Initial entry, cookie proof for scoped login, then one fresh directory check.
     expect(sessionReads).toEqual(sessionMode === 'scoped'
@@ -265,7 +275,7 @@ for (const sessionMode of ['legacy', 'scoped']) {
 test('rechecks a scoped account changed in another tab before showing private data', async ({ page, context }) => {
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
-  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Device Fleet' }).click();
   await expect(page.getByText('Server', { exact: true })).toBeVisible();
   let release;
@@ -280,16 +290,26 @@ test('rechecks a scoped account changed in another tab before showing private da
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('Checking station…')).toBeVisible();
   await expectPublicDirectory(page);
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toHaveCount(0);
+  await expect(page.locator('a[href*="?device="]')).toHaveCount(0);
   release();
   await expect(page.getByText('Maple House')).toBeVisible();
-  await expect(page.getByText(/Sam\b|Your Household|Getting Started|^Server$/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '1 member' })).toHaveCount(0);
+  await expect(page.getByText(/Sam\b|^Household$|Getting Started|^Server$/)).toHaveCount(0);
   await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toHaveCount(0);
+  await expect(page.locator('a[href*="?device="]')).toHaveCount(0);
+  await page.unroute('**/auth/me');
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+  await expect(page.getByText('Kitchen panel')).toHaveCount(0);
 });
 
 test('rechecks a scoped administrator without retaining identity on denial, failure or revocation', async ({ page, context }) => {
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
-  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
   for (const status of [403, 503, 401]) {
     await page.route('**/auth/me', route => route.fulfill({ status, json: {} }), { times: 1 });
     await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
@@ -320,7 +340,7 @@ test('hides legacy admin details while rechecking a restored page', async ({ pag
     if (request.url().endsWith('/auth/context')) reads.push(request.url());
   });
   await page.goto('/');
-  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
   expect(reads).toHaveLength(1);
   let release;
   const pending = new Promise(resolve => { release = resolve; });
@@ -539,7 +559,7 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
       expect(await label.textContent()).toBe(app);
       await expect(menu).toBeHidden();
       await expect(trigger('Station')).toBeHidden();
-      await expect(page.getByText('Sam')).toBeHidden();
+      await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeHidden();
     } finally {
       release();
     }
@@ -558,7 +578,7 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
 test('retires the loading wordmark when a scoped app denies access', async ({ page, context }) => {
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
-  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeVisible();
   const station = page.getByRole('button', { name: 'Dayside Station' });
   const logo = await station.locator('img').elementHandle();
   await station.click();
@@ -574,10 +594,255 @@ test('retires the loading wordmark when a scoped app denies access', async ({ pa
     expect(await logo.isVisible()).toBe(true);
     await expect(page.locator('.ds-wordmark:visible')).toHaveText('Dayside Admin');
     await expect(station).toBeHidden();
-    await expect(page.getByText('Sam')).toBeHidden();
+    await expect(page.getByRole('link', { name: '1 member', exact: true })).toBeHidden();
   } finally {
     release();
   }
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
   await expect(page.locator('.ds-wordmark:visible')).toHaveCount(0);
+});
+
+async function blockPreferenceWrites(context) {
+  await context.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(k, v) {
+      if (k.startsWith('dayside.launcher.v1:')) throw new Error('Storage blocked');
+      return write.call(this, k, v);
+    };
+  });
+}
+
+test('temporary preferences survive scoped rechecks only for their owner', async ({ page, context }) => {
+  await installStationFixtures(context, { sessionMode: 'scoped' });
+  await blockPreferenceWrites(context);
+  await page.goto('/');
+  const admin = page.getByRole('button', { name: 'Device Fleet' });
+  await expect(admin).toBeVisible();
+  const opener = page.getByRole('button', { name: 'Launcher settings' });
+  await opener.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Study' }).click();
+  await page.keyboard.press('Escape');
+  const study = page.getByRole('link', { name: 'Study', exact: true });
+  await expect(study).toHaveAccessibleDescription(/Starred/);
+
+  async function recheck(accountId) {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route('**/auth/me', async route => {
+      await pending;
+      await route.fulfill({ json: {
+        householdId: 'fixture', accountId, personId: 'sample', sessionId: 'renewed', apps: [],
+      } });
+    }, { times: 1 });
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.getByText('Checking station…')).toBeVisible();
+    await expect(study).not.toHaveAccessibleDescription(/Starred/);
+    await expect(admin).toHaveCount(0);
+    release();
+    await expect(page.getByText('Station reachable')).toBeVisible();
+  }
+  await recheck('local');
+  await expect(study).toHaveAccessibleDescription(/Starred/);
+  await opener.click();
+  await expect(dialog.getByRole('status')).toHaveText('Changes last until you leave this page.');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Station Apps' }).click();
+  await recheck('other');
+  await expect(study).toBeVisible();
+  await expect(study).not.toHaveAccessibleDescription(/Starred/);
+  await recheck('local');
+  await expect(study).toHaveAccessibleDescription(/Starred/);
+});
+
+test('temporary preferences remain reversible', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await blockPreferenceWrites(context);
+  await page.goto('/');
+  await expect(page.getByText('Station reachable')).toBeVisible();
+  const opener = page.getByRole('button', { name: 'Launcher settings' });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  const star = dialog.getByRole('button', { name: 'Study' });
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('status')).toHaveText('Changes last until you leave this page.');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+});
+
+test('desktop launcher tabs and settings are easy to target', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await installStationFixtures(context);
+  await page.goto('/');
+  let right;
+  for (const name of ['Web Apps', 'Station Apps', 'Device Fleet']) {
+    const tab = page.getByRole('button', { name, exact: true });
+    await expect(tab).toBeVisible();
+    const bounds = await tab.boundingBox();
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+    if (right) expect(bounds.x - right).toBeGreaterThanOrEqual(8);
+    right = bounds.x + bounds.width;
+  }
+  const opener = page.getByRole('button', { name: 'Launcher settings' });
+  await expect(opener.getByText('Launcher settings', { exact: true })).toBeVisible();
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  await expect(dialog.getByRole('group', { name: 'Star apps to show them first.' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(opener).toBeFocused();
+});
+
+test('launcher settings controls fit a narrow phone', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await installStationFixtures(context);
+  await page.goto('/');
+  await expect(page.getByText('Station reachable')).toBeVisible();
+  const opener = page.getByRole('button', { name: 'Launcher settings' });
+  await expect(opener).toHaveCSS('width', '44px');
+  await expect(opener).toHaveCSS('height', '44px');
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Launcher settings' });
+  const close = dialog.getByRole('button', { name: 'Close' });
+  const choices = dialog.getByRole('group', { name: 'Open first' }).locator('label');
+  for (const target of [close, choices.filter({ hasText: 'Web Apps' }), choices.filter({ hasText: 'Station Apps' })]) {
+    const bounds = await target.boundingBox();
+    expect(bounds.width).toBeGreaterThanOrEqual(44);
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  }
+});
+
+test('visible favorite respects access', async ({page, context}) => {
+  await installStationFixtures(context, { featuresOff: [{ pages: ['/feed'] }] });
+  await page.goto('/');
+  await expect(page.getByText('Station reachable')).toBeVisible();
+  await page.getByRole('button', { name: 'Launcher settings' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Feed' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Study' }).click();
+  await dialog.getByText('Show tile descriptions').click();
+  await page.keyboard.press('Escape');
+  const grid = page.getByRole('region', { name: 'Web Apps' });
+  const first = grid.locator('a.station-launch').first();
+  await expect(first).toHaveAccessibleName('Study');
+  await expect(first).toHaveAccessibleDescription('Starred');
+  await expect(grid.locator('a[href="/feed"]')).toHaveCount(0);
+  await grid.getByRole('link', { name: 'Study' }).click();
+  await expect(page).toHaveURL(/\/study$/);
+});
+
+test('local station returns to its tab and reload uses the configured start', async ({ page, context }) => {
+  await installStationFixtures(context, { featuresOff: [{ pages: ['/piano'] }], sessionMode: 'scoped' });
+  const reads = [];
+  page.on('request', request => {
+    if (/\/auth\/(context|me)$/.test(request.url())) reads.push(request.url());
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toBeVisible();
+  const initialReads = reads.length;
+  const length = await page.evaluate(() => history.length);
+  await page.getByRole('button', { name: 'Station Apps' }).click();
+  await expect(page.getByText('Opens on this device')).toBeVisible();
+  await expect(page.locator('main a[href="/piano"],main a[href^="/app/"]')).toHaveCount(0);
+  expect(reads).toHaveLength(initialReads);
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await page.getByRole('link', { name: 'Screen', exact: true }).click();
+  await expect(page.getByText('This browser is a screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+});
+
+test('Back restores the initial Station tab after changing Open first', async ({ page, context }) => {
+  await installStationFixtures(context, { sessionMode: 'scoped' });
+  await page.goto('/');
+  async function startWith(name) {
+    await expect(page.getByText('Station reachable')).toBeVisible();
+    await page.getByRole('button', { name: 'Launcher settings' }).click();
+    const options = page.getByRole('group', { name: 'Open first' });
+    await options.getByText(name, { exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(options).toBeHidden();
+  }
+  await startWith('Station Apps');
+  await page.reload();
+  const station = page.getByRole('heading', { name: 'Station Apps' });
+  await expect(station).toBeVisible();
+  await startWith('Web Apps');
+  await page.getByRole('link', { name: 'Screen', exact: true }).click();
+  await expect(page.getByText('This browser is a screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('Station reachable')).toBeVisible();
+  await expect(station).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Station reachable')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+});
+
+test('reload Screen then Back restores Station Apps', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Station Apps' }).click();
+  await page.getByRole('link', { name: 'Screen', exact: true }).click();
+  await expect(page.getByText('This browser is a screen')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('This browser is a screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
+});
+
+test('fleet filter survives details', async ({ page, context }) => {
+  const devices = [
+    { id: 'a', name: 'Den', type: 'shield-tv', connection: { state: 'connected' }, now: { title: 'Fitness' } },
+    { id: 'b', name: 'Desk', type: 'linux-pc', connection: { state: 'not-heard', lastSeenAt: '2026-12-01T00:00:00Z' } },
+    { id: 'c/d', name: 'Camera' },
+    { id: 'e', name: 'Tablet', type: 'android-tablet', connection: { state: 'asleep' } },
+    ...Array.from({ length: 24 }, (_, i) => ({ id: String(i), name: 'Speaker ' + i, type: 'speaker' })),
+  ];
+  await installStationFixtures(context, { devices });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  const rows = page.locator('a[href*="?device="]');
+  await expect(rows).toHaveCount(28);
+  await expect(page.getByRole('link', { name: /Den.*Connected.*Fitness/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Tablet.*Asleep/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Not answering' }).click();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole('searchbox').fill('Desk');
+  await expect(rows.locator('time')).toHaveAttribute('datetime', '2026-12-01T00:00:00Z');
+  await page.getByRole('link', { name: /Desk/ }).click();
+  await expect(page).toHaveURL(/devices\?device=b$/);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Not answering' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await page.getByRole('searchbox').fill('Camera');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(rows).toHaveCount(28);
+  await page.getByRole('button', { name: 'No status reported' }).click();
+  await page.getByRole('searchbox').fill(' CAMERA ');
+  await expect(rows).toHaveAttribute('href', '/admin/household/devices?device=c%2Fd');
+});
+
+test('fleet refresh drops private data on denial and retries once on request', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Device Fleet' }).click();
+  await expect(page.getByText('18 d 4 h')).toBeVisible();
+  const inventory = page.getByRole('region', { name: 'Device Fleet' });
+  await inventory.getByRole('searchbox').fill('Kitchen');
+  await inventory.getByRole('button', { name: 'All', exact: true }).click();
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('Kitchen');
+  await page.route('**/api/v1/fleet/devices', route => route.fulfill({ status: 403, json: {} }), { times: 1 });
+  await inventory.getByRole('button', { name: 'Refresh devices' }).click();
+  await expect(inventory.getByRole('alert')).toBeVisible();
+  await expect(page.getByText('Kitchen panel')).toHaveCount(0);
+  await expect(page.getByText('18 d 4 h')).toHaveCount(0);
+  await inventory.getByRole('button', { name: 'Retry' }).click();
+  await expect(inventory.getByRole('searchbox')).toHaveValue('');
+  await expect(page.getByText('Kitchen panel')).toBeVisible();
 });

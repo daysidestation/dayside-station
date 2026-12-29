@@ -44,6 +44,7 @@ it.each([
   ['?kind=permission&page=2', '', '/admin/access/permissions'],
   ['?kind=operation', '', '/admin/access/apis'],
   ['?kind=operation&channel=ws', '', '/admin/access/apis?type=live'],
+  ['?kind=operation&channel=cli&q=scan&at=media&show=open', '', '/admin/access/apis?q=scan&at=media&show=open&type=command'],
   ['?kind=operation&channel=job&page=3', '', '/admin/access/apis?type=job'],
   ['?kind=view', '', '/admin/access/views'],
   ['', '#access-not-checked', '/admin/access/warnings#not-covered'],

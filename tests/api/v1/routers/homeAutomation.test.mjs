@@ -31,7 +31,7 @@ const silentLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: (
 function buildApp({ callHomeAssistantService, readHomeAssistantEntity, haGateway } = {}) {
   const app = express();
   app.use(express.json());
-  app.use('/api/v1/home', createHomeAutomationRouter({
+  app.use(['/api/v1/home', '/api/v1/home-automation'], createHomeAutomationRouter({
     homeAutomationService: new LegacyHomeAutomationService(),
     callHomeAssistantService,
     readHomeAssistantEntity,
@@ -213,12 +213,13 @@ describe('what /ha/call and /ha/script pass on to Home Assistant', () => {
 });
 
 describe('GET /api/v1/home/ha/state/:entityId (delegates to ReadHomeAssistantEntity)', () => {
-  it("answers the entity's state", async () => {
-    const getState = vi.fn().mockResolvedValue({ entityId: 'switch.a', state: 'off' });
+  it.each(['home', 'home-automation'])('returns the state and change time through %s', async (alias) => {
+    const lastChanged = '2026-12-29T03:32:14.123456+00:00';
+    const getState = vi.fn().mockResolvedValue({ entityId: 'switch.a', state: 'off', lastChanged });
     const app = buildApp({ readHomeAssistantEntity: new ReadHomeAssistantEntity({ haGateway: { getState } }) });
-    const res = await request(app).get('/api/v1/home/ha/state/switch.a');
+    const res = await request(app).get(`/api/v1/${alias}/ha/state/switch.a`);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true, entityId: 'switch.a', state: 'off' });
+    expect(res.body).toEqual({ ok: true, entityId: 'switch.a', state: 'off', lastChanged });
     expect(getState).toHaveBeenCalledWith('switch.a');
   });
 

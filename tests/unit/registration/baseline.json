@@ -33,14 +33,14 @@
       "operationId": "browser.admin.access.operation.id",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "OperationPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/permission/:id",
       "operationId": "browser.admin.access.permission.id",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "PermissionPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/person/:id",
@@ -54,7 +54,7 @@
       "operationId": "browser.admin.access.role.id",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "RolePage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/group/:id",
@@ -82,7 +82,7 @@
       "operationId": "browser.admin.access.new-role",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "Navigate"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/people",
@@ -110,14 +110,14 @@
       "operationId": "browser.admin.access.roles",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "IndexPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/roles/new",
       "operationId": "browser.admin.access.roles.new",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "NewRolePage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/groups",
@@ -138,21 +138,28 @@
       "operationId": "browser.admin.access.permissions",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "CatalogPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/apis",
       "operationId": "browser.admin.access.apis",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "CatalogPage"
+      "render": "ActionsPage"
+    },
+    {
+      "operation": "/admin/access/actions",
+      "operationId": "browser.admin.access.actions",
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/views",
       "operationId": "browser.admin.access.views",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "CatalogPage"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/warnings",
@@ -166,21 +173,21 @@
       "operationId": "browser.admin.access.operation.list",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "ToList"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/permission",
       "operationId": "browser.admin.access.permission.list",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "ToList"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/role",
       "operationId": "browser.admin.access.role.list",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "ToList"
+      "render": "ActionsPage"
     },
     {
       "operation": "/admin/access/group",
@@ -398,6 +405,13 @@
       "surfaceId": "admin",
       "action": "admin.enter",
       "render": "EconomyCorrections"
+    },
+    {
+      "operation": "/admin/economy/gems",
+      "operationId": "browser.admin.economy.gems",
+      "surfaceId": "admin",
+      "action": "admin.enter",
+      "render": "EconomyGems"
     },
     {
       "operation": "/admin/economy/kids",
@@ -1200,7 +1214,6 @@
     "StationEntry": "/admin",
     "/finance": "/finances",
     "/admin/(index)": "content/lists/menus",
-    "/admin/access/new-role": "/admin/access/roles/new",
     "/admin/*": "content/lists/menus",
     "OfficeRedirect": "/screen/office",
     "TVRedirect": "/screen/living-room?preview=demo",
@@ -1312,15 +1325,15 @@
           "id": "home",
           "label": "Home",
           "href": "/home",
-          "description": "See what’s happening today.",
+          "description": "Control your smart home.",
           "icon": "IconHome"
         },
         {
           "id": "admin",
           "label": "Admin",
           "href": "/admin",
-          "description": "Manage household settings.",
-          "icon": "IconAdjustmentsHorizontal"
+          "description": "Configure the system and its services.",
+          "icon": "IconSettings"
         },
         {
           "id": "auto",
@@ -1333,21 +1346,21 @@
           "id": "connect",
           "label": "Connect",
           "href": "/connect",
-          "description": "Call a screen at home.",
+          "description": "Stay in touch with your household.",
           "icon": "IconMessageCircle"
         },
         {
           "id": "feed",
           "label": "Feed",
           "href": "/feed",
-          "description": "Catch up on recent updates.",
+          "description": "Read news and articles.",
           "icon": "IconRss"
         },
         {
           "id": "finance",
           "label": "Finance",
           "href": "/finances",
-          "description": "Review balances and transactions.",
+          "description": "Build budgets and plan your finances.",
           "icon": "IconBuildingBank"
         },
         {
@@ -1361,7 +1374,7 @@
           "id": "life",
           "label": "Life",
           "href": "/life",
-          "description": "Plan tasks and routines.",
+          "description": "Set goals, plan routines and grow.",
           "icon": "IconChecklist"
         },
         {
@@ -1382,14 +1395,14 @@
           "id": "showrunner",
           "label": "Showtime",
           "href": "/showtime",
-          "description": "Select a show to watch.",
-          "icon": "IconMovie"
+          "description": "Host and run a live show.",
+          "icon": "IconMicrophone"
         },
         {
           "id": "study",
           "label": "Study",
           "href": "/study",
-          "description": "Read or listen to your next lesson.",
+          "description": "Plan what to learn and track your progress.",
           "icon": "IconBooks"
         }
       ]
@@ -2261,6 +2274,7 @@
       "fitness:longitudinal",
       "fitness:suggestions",
       "fitness:momentum",
+      "fitness:hardware-manager",
       "clock",
       "screen-identity",
       "weather",

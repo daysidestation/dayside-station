@@ -67,9 +67,9 @@ async function expectFullSegments(group) {
   for (const size of sizes) expect(Math.round(size * 100) / 100).toBeGreaterThanOrEqual(44);
 }
 
-test('Health Progress names each direction group and keeps native radio selection', async ({ page, baseURL }) => {
+test('Health goals name each direction group and keeps native radio selection', async ({ page, baseURL }) => {
   await installChoices(page, baseURL);
-  await page.goto('/health/progress');
+  await page.goto('/health/settings');
   await page.getByRole('button', { name: 'Edit goals' }).press('Enter');
   const dialog = page.getByRole('dialog');
   const sodium = dialog.getByRole('radiogroup', { name: 'Sodium direction', exact: true });

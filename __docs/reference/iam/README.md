@@ -10,7 +10,7 @@ An installation runs in one of three [access modes](access-mode.md):
 
 `off` and `warn` are switched from Admin or the command line and take effect without a restart. `enforce` is entered only through the [activation procedure](../../runbooks/identity-access-rollout.md), a separate decision for each household. In every mode the [live browser policy](browser-policy.md), where it is on, keeps Admin, Finance, the sessions list and invitation creation to administrators.
 
-An administrator sees the whole model at **Admin → Access** (`/admin/access`): every API and UI view, the permission it needs, the roles that grant it, and the people, shared screens and background services that can use it. In `warn` the same view edits the saved household policy and shows what `enforce` would refuse. See [the access model](access-model.md) and [administration](administration.md).
+Open **Admin → Access → Actions** (`/admin/access/actions`) to find a permission, API or page. Choose a role to see its sources or select a person, screen or service under **Looking at** to check the saved policy. In Warn, existing checks decide requests. See the [household guide](household-guide.md), [access model](access-model.md#actions-in-admin) and [permission matrix](permission-matrix.md).
 
 On every push to `main`, the [Architecture workflow](../../../.github/workflows/architecture.yml) checks all mounted operations against their owners' `api.contract.yml` files and compares warning decisions with enforcement. For current counts and differences, open that run's `api-contract-coverage` artifact. [API contracts](api-contracts.md#verification-at-merge) records the initial measurement, and [what is pending](pending.md) lists what stands between `warn` and `enforce`.
 

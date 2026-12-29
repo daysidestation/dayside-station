@@ -24,8 +24,8 @@ it('shows what runs on a timetable and the test roles, with nothing to edit, and
   expect(within(part('Test roles')).getByText(/They exist in test installations only and cannot be given in a household/)).toBeTruthy();
   expect(part('Test roles').querySelectorAll('tbody tr')).toHaveLength(system.harnessRoles.length);
   expect(document.querySelector('.access--system').querySelectorAll('button, input, select')).toHaveLength(0);
-  // It is reached from Roles, and stands under Roles in the bar.
-  expect(screen.getByRole('navigation', { name: 'Access' }).querySelector('[aria-current="page"]').textContent).toBe('Roles');
+  // System and test belongs to Actions in the Access bar.
+  expect(screen.getByRole('navigation', { name: 'Access' }).querySelector('[aria-current="page"]').textContent).toBe('Actions');
 });
 
 it('says so when the server cannot say, and when a part is empty', () => {

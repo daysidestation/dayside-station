@@ -7,7 +7,7 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // "Resume on … · 42:10") and whose ▾ opens the destination list
 // (search/DestinationList.jsx) for this one play; the header's destination
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Text, Button, Group, Menu, Switch } from '@mantine/core';
 import { IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -134,6 +134,7 @@ export function ItemActionRow({
   const chapters = useChapters(collection ? null : { ...item, contentId });
   const [oneShot, setOneShot] = useState(null);
   const [chooseOpen, setChooseOpen] = useState(false);
+  const chooseRef = useRef(null);
   const { dispatchLeafVerb, playContainerAsQueue, addContainerToQueue } = useContentDispatch();
   // A collection plays as a whole, replacing the queue (Browse's ▶ before
   // 2026-11-27 did the same); a leaf plays through the household verbs.
@@ -239,6 +240,7 @@ export function ItemActionRow({
           <DestinationMenu
             opened={chooseOpen}
             onOpenChange={setChooseOpen}
+            returnFocusRef={chooseRef}
             item={item}
             checkedId={on ? null : currentRowId(where)}
             onPick={(targetIds) => playOn(targetIds)}
@@ -248,6 +250,7 @@ export function ItemActionRow({
             testId={`${ids.choose}-list`}
             target={(
               <Button
+                ref={chooseRef}
                 data-testid={ids.choose}
                 className="detail-play-primary detail-play-choose"
                 aria-label={title ? `Choose where to play ${title}` : 'Choose where to play'}

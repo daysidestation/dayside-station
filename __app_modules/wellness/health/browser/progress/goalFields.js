@@ -1,5 +1,5 @@
 // Pure shape rules for the macro-goal / watch-micro half of the goals form
-// (Task 6.1). Kept out of ProgressView.jsx so the rules that matter — an
+// (Task 6.1). Kept out of the goals form (dashboard/ProgressTiles.jsx) so the rules that matter — an
 // absent key stays absent, a cleared limit removes the watch — are testable
 // without mounting a chart.
 //

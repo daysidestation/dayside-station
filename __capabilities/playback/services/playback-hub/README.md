@@ -192,13 +192,10 @@ The central cache (`cache/<plex_id>.mp3`, single-writer: `hub/cache.py`) is kept
     ├── mpv.log             # everything the player and its scripts say
     ├── avrcp.log           # AVRCP dispatcher events
     ├── playback.lock       # per-slot flock guard for start_playback
-    ├── armed.json          # set by scheduled fire / /api/play — drives is_armed_for_play
+    ├── .armed.json         # active play, including cast_id and any verified light_on_since
     ├── .repeat             # the cast's repeat mode (off|all|one); absent = all. Removed when the arm ends
-    ├── .armed.lock         # flock for every armed.json update and disarm
-    ├── .cast_reconnect.lock # flock: one cast reconnect ladder or drop hold per slot
-    ├── .cast_reconnect.pid # pid of that ladder / hold (read by the cast check)
-    ├── .cast_unbonded      # a cast re-pair removed the bond and has not paired it again
-    └── cast.log            # output of that ladder / hold
+    ├── .armed.lock         # flock for every .armed.json update and disarm
+    └── .cast_unbonded      # idle repair removed a bond and has not replaced it yet
 ```
 
 ---
@@ -240,40 +237,32 @@ devices:
 
 Notes:
 - `queue` accepts a bare Plex ratingKey, a `plex:<id>` prefix, or a full URL. The bare form is expanded to `https://daysidestation.{env.domain}/api/v1/queue/plex/<id>`.
-- `class: public` gates playback on a separate "public class enabled" toggle and turns on the linked HA entity when audio is firing.
-- A cast (`cmd play`) to a `class: public` slot first reads its `ha_entity_id` through Dayside Station. If the light is off, the hub turns it on and records `lit_by_play: true` in the slot's `.armed.json`; when the session ends (`end_session`: stop, a Bluetooth drop the speaker did not come back from, auto-stop) the hub turns it off again. A hand-back (`cmd disconnect`) leaves it on, because the light powers the speaker the phone is taking back (`cast.light_kept`). A light that was already on is left on, before and after. If the state cannot be read, the hub still turns the light on for a disconnected speaker but does not claim it, so the end of the cast leaves it alone. Each decision is logged as `cast.light` (and `cast.light_restored` at the end).
+- A `class: public` speaker with a configured `ha_entity_id` uses that light as its power switch. Only a new play request or a newly triggered scheduled play can wake a dark bulb. The hub records `lit_by_play` before switching it on and waits for confirmation. An unreadable switch prevents playback.
+- Ordinary stop, expiry and connection timeout turn off a light the play switched on. A light already on stays on unless `ha_turn_off_on_stop` is enabled. A hand-back (`cmd disconnect`) leaves power on for the phone.
 - A cast to a `class: public` slot ends when its override expires (`cast_max_min`, or the play's `--duration`): the self-check stops mpv, disarms, and restores the light (`cast.expired`), instead of the looping playlist running until Bluetooth drops. A private slot's expired override only disarms.
-- A cast to a `class: public` slot whose speaker does not connect, or drops mid-cast, goes through the cast reconnect ladder below.
+- A cast to a `class: public` slot whose speaker does not connect, or drops mid-cast, uses the Bluetooth recovery described below.
 - `dayside_station` (top level) points the hub at Dayside Station for Home Assistant: `base_url` (required), `ha_call_path` (optional, default `/api/v1/home-automation/ha/call`), `ha_state_path` (optional, default `/api/v1/home-automation/ha/state`; the hub GETs `<ha_state_path>/<entity_id>`), `request_timeout_sec` (optional, default 10).
 - The hub's own key for Dayside Station is one curl header line in `/etc/dayside/playback-hub.key` (another path: `PLAYBACK_HUB_KEY_FILE`), readable only by the hub's user. It is sent only to the station's own HTTPS address. Without the file the hub calls without a key. See [background services](../../../../__docs/reference/iam/background-services.md).
 - A slot can have zero `schedules` (always-on with the fallback `queue`) or any number; the daemon iterates them in order on each refresh and uses the first window currently active.
 
-### Cast reconnect ladder
+### Shared speaker light and Bluetooth recovery
 
-A public speaker that will not connect after a play, or that drops while a cast is playing, is chased in a fixed order and then given up on. The daemon owns this work: every 5 s (`CAST_CHECK_INTERVAL`) its cast check starts a connect ladder for an armed public slot with no link whose cast has not played yet, and a drop hold for one whose cast has played. A play (`cmd play`, under the web service) only arms. Each arm first gets a wake window (`wake_until` in `.armed.json`) to connect by itself: 20 s for a play (`CAST_PLAY_WAKE_SEC`), `BT_WAKE_TIMEOUT` (60 s) for a scheduled wake, so a cold bulb that boots slowly still plays its alarm. A scheduled wake to a public slot follows the play's light rule (switch on a light that is not on, claim it only if it read off) and hands its wait to the cast check; if the bulb is still not connected after the window, the ladder runs and its one alert ends the wake. One ladder or hold runs per slot, under `flock` on `slots/<N>/.cast_reconnect.lock`, which the kernel releases if the process dies; the holder's pid is in `.cast_reconnect.pid`, which the cast check reads without touching the lock. Output goes to `slots/<N>/cast.log`. A wait for a link polls the Connected flag and runs the settle check only on a live link, cut to the time left, so it ends within a second of its deadline. After a restart the cast check starts the work again, and the counters in `.armed.json` keep it from power-cycling or re-pairing twice. A run stops as soon as its cast ends (stop, expiry) or is replaced (a new play writes a new `cast_id`), or the speaker holds a link (`bt_link_stable`, the connect handler's own gate).
+Deploy the station first. The hub reads Home Assistant's `lastChanged` through the station and saves the first confirmed on time as `light_on_since` in the slot's `.armed.json`. During a powered play it checks once per second independently of Bluetooth, before starting or replacing audio, and before and after a reconnect attempt. The interval excludes request latency. The hub can only detect changes that Home Assistant reports.
 
-**When a cast has not played yet:**
+The following `cast.ended` reasons stop audio, clear the play and leave the switch alone, even while Bluetooth remains connected.
 
-1. **Page.** The link keeper already pages an armed public slot; the hub also sends one Connect. Wait up to 20 s.
-2. **Power-cycle.** Light off, 4 s, on, 15 s to boot, then wait up to 20 s.
-3. **Re-pair.** Remove the bond on the speaker's controller, power-cycle it (the 10-SYNC has no pairing button; it only enters pairing mode when it boots with no bond to go back to), then scan, pair, trust and connect on that same controller in one `bluetoothctl` session. The link keeper is held off the slot meanwhile (`.link.json` `hold_until`, which `slot_link.py` keeps and obeys). Wait up to 30 s.
-4. **Give up.** Alert `cast_connect_fail` ("<label>: did not connect after page, power-cycle and re-pair") and end the session, which puts a light the cast switched on back off.
+- `light_off` means the light reads off.
+- `light_changed` means it reads on with a different timestamp. This catches an off/on between polls.
+- `light_unknown` means power continuity cannot be verified. An outage, a missing or invalid timestamp, or a saved play without a recorded on time can cause this.
 
-**When a playing cast drops**, mpv is killed at once as for any drop, but the cast stays armed:
+Restoring power, reconnecting Bluetooth or restarting the hub cannot revive an ended play. Send a new play or wait for a new scheduled trigger. These checks do not apply to private headsets, wind-down profiles or speakers without a switch.
 
-- If the light reads off, the owner switched it off at the wall: the cast ends and the light is left off (`cast.ended reason=light_off`, `cast.light_kept reason=light_off`).
-- Otherwise the cast is held for `cast_reconnect_sec` (default 60) while the speaker is paged. When it comes back, the connect handler restarts the armed queue at the song and position the watchdog last saved (`state.json`, every 5 s, with the song's plex id as `track_id` while the slot is armed). On a public slot inside a cast that has played, this resume happens whatever `resume_queue` / `resume_track` say (those flags only govern a fresh start; private slots always follow them), and the song is found by its id in the rebuilt playlist, so a reshuffled cold reconnect resumes the same song; a song no longer in the list starts the new order from its first track.
-- If not, one power-cycle and 20 s more. Still nothing: the session ends, light restored (`cast.ended reason=no_reconnect`). A drop never re-pairs.
+A Bluetooth drop alone allows a resume at the saved position while power remains verified. Recovery calls the speaker over Bluetooth without cycling its light or changing its pairing. One worker runs per slot and stops if its cast ends or another replaces it.
 
-A private slot, or a public slot whose cast never played, ends its session on a drop as before.
+- **Initial connection.** After the wake window, the hub calls the speaker and waits up to 20 seconds for a stable link. A timeout ends the play with `no_connect` and raises `cast_connect_fail`, or a critical `scheduled_fail` for a scheduled play.
+- **Dropped connection.** The hub waits up to `cast_reconnect_sec` (default 60 seconds) after calling. A timeout ends the play with `no_reconnect`.
 
-**The light rule.** The light is read again right before every power-cycle (and so before a re-pair). It is cycled only when the cast switched it on (`lit_by_play`) and it still reads on. If it reads off, its owner switched it off: the cast ends and no Home Assistant call is made; only the cast's first decision, at play time, may switch on a light that reads off. A light someone had on before the cast, or one that cannot be read, is never cycled; that speaker is only paged. If stop is pressed while the light is off mid-cycle, it is not switched back on; if the stop lands with the switch-on, the light is put back off (only if it reads on). A ladder whose cast was replaced by a newer play never switches the light off: the new cast owns it (an off its own cycle had just sent is undone). `end_session` with `keep` touches no light at all, `ha_turn_off_on_stop` included.
-
-**Re-pair safety.** `slots/<N>/.cast_unbonded` is written before the bond is removed and cleared by a successful pair (or by the speaker connecting later). Once the bond is gone the pair attempt always runs, even if the cast is stopped or replaced meanwhile, so a stop never leaves the speaker without a bond. After a stop, a light that reads off is switched on for the pair alone (`cast.light_on_for_repair`) and back off afterwards if it still reads on; a light someone switched on after the stop is left alone. A replaced cast's light is left to the new cast. A failed pair alerts `cast_unpaired` ("<label>: unpaired after a failed re-pair; press Fix on the hub to pair it again"). A marker still there on daemon start or at a self-check, with no ladder running (a re-pair cut short by a restart), raises that alert once.
-
-**Limits.** At most one power-cycle and one re-pair per cast (`cast_power_cycles`, `cast_repairs` in `.armed.json`), so a drop after a ladder has already power-cycled only pages. The re-pair's own power-cycle is part of the re-pair. Every `.armed.json` update and every disarm runs under `flock` on `slots/<N>/.armed.lock`, and an update writes only if the file still exists, so a stop is never undone.
-
-**Logs.** Each step is `cast.reconnect step=page|power_cycle|repair result=ok|fail|skipped took_sec=<n>` (a skip carries `why=done_once|light_off|not_our_light|no_bond`); a hold is `cast.hold`, a run cut short `cast.reconnect_stopped`, the bond steps `cast.unbonded`, `cast.light_on_for_repair`, `cast.repaired result=ok|fail`, `cast.unpaired`, a resume inside a cast `resume.mid_cast`, the end `cast.ended reason=no_connect|light_off|no_reconnect`. Tests: `tests/test_cast_reconnect.sh`, `tests/test_slot_link.py` (hold).
+Look for `cast.hold`, `cast.reconnect` with `step=page`, and `cast.reconnect_stopped` in the slot event log. Tests cover recovery in `tests/test_hub_rescue.py`, launch races in `tests/test_hub_speaker.py` and muted playback in `tests/test_hub_program.py`.
 
 ### Pairing mode and auto re-pair
 
@@ -284,15 +273,15 @@ auto_repair: true                                # re-pair when its pairing drop
 pair_mode: { cycles: 1, off_sec: 4, on_sec: 2, boot_sec: 15 }
 ```
 
-`pair_mode` is the speaker's recipe, run through its switch once its bond is removed: `cycles` off/on power cycles (1-10), each off held `off_sec`, on for `on_sec` between cycles (not after the last), then `boot_sec` before the scan for it. Missing keys take one cycle, `CAST_POWER_OFF_SEC` (4) and `CAST_BOOT_SEC` (15). The cast ladder's re-pair (step 3 above) uses the same recipe. A battery speaker or headset has no switch and gets neither key (`validate_config.py` refuses them without `ha_entity_id`).
+`pair_mode` is the speaker's recipe, run through its switch once its bond is removed: `cycles` off/on power cycles (1-10), each off held `off_sec`, on for `on_sec` between cycles (not after the last), then `boot_sec` before the scan for it. Defaults are one cycle, 4 seconds off, 2 seconds on between cycles and 15 seconds to boot. A battery speaker or headset has no switch and gets neither key (`validate_config.py` refuses them without `ha_entity_id`).
 
 With `auto_repair: true` the link keeper asks the hub to re-pair the speaker (`playback_hub.py repair <slot> [adapter] [why]`) when its bond is gone (`why=unpaired`, whether or not anything wants to play), or when something wants it and it has been away for 3 minutes (`why=outage`, `REPAIR_AFTER_SEC`). It asks once an hour per slot. The hub decides:
 
 - **Powered only.** The light must read on. A light that reads off means the speaker is off, not that its pairing dropped: nothing is cycled (`why=unpowered`). A re-pair does turn the light off and on, so a bulb in a room light flickers while it runs.
-- **Not over a cast.** An armed slot is left to its cast's ladder (`why=cast_owns`).
-- **Once an hour, one at a time** (`AUTO_REPAIR_GAP_SEC`, `slots/<N>/.last_auto_repair`, `flock` on `.auto_repair.lock`).
+- **Idle only.** An armed slot skips repair (`why=cast_owns`). A delayed outage request for a disarmed public slot also skips repair (`why=cast_ended`). Independent requests to restore a missing bond still work on powered idle speakers.
+- **Once an hour, one at a time.** The hub records the last attempt in `slots/<N>/.last_auto_repair` and shares the slot's recovery lock.
 - **The adapter** is the one the keeper names, else the speaker's bond, else `adapter:` in its config, else the one it last paired on (`slots/<N>/.last_adapter`).
-- It removes the bond, runs the recipe, and pairs, trusts and connects on that adapter with the keeper held off. A failed pair keeps `.cast_unbonded` and raises the same one `cast_unpaired` alert as a cast's re-pair.
+- It removes the bond, runs the recipe, and pairs, trusts and connects on that adapter with the keeper held off. A failed pair keeps `.cast_unbonded` and raises `cast_unpaired` once. A successful pairing or connection clears the marker.
 
 **Logs.** `bt.auto_repair_asked why=` (keeper), `bt.auto_repair result=start|ok|fail|skipped why=` (hub), `bt.pair_mode cycles= off_sec= on_sec=`. Tests: `tests/test_auto_repair.sh`, `tests/test_slot_link.py` (`AutoRepair`).
 
@@ -398,7 +387,7 @@ If the API is unreachable, the daemon falls back to the existing cached `playlis
 | `POST` | `/api/playback/<slot>/repeat` | `{mode: off\|all\|one}`: through the daemon (`playback_hub.py cmd repeat <color> <mode>`), which writes `.repeat` and sets the live mpv. Answers `{ok, mode}`; 400 bad mode, 404 unknown slot, 409 `not_supported` on a wind-down profile slot. Tests: `tests/test_repeat.sh`, `tests/test_web_repeat.py` |
 | `GET` | `/api/queue/<slot>` | `{ok, slot, current, items: [{index, plex_id, title}]}` from mpv's playlist; `current` is the playing entry's index or null, `plex_id` null for non-Plex files. 409 when nothing is playing |
 | `POST` | `/api/play` | Remote dispatch from Dayside Station — `{action,target,content_id,volume,duration_min,resume_previous,shuffle,start,start_seconds,repeat}` (target = color, comma list, "all", "all-private", "all-public"). `start_seconds` seeks the start item once it plays; `repeat` (off/all/one) is the cast's mode, else `all`; a bad value of either is dropped, never a refusal. Answers at once with what applied and why each speaker skipped: see **Play answers** below |
-| `POST` | `/api/prewarm` | `{slot\|color, content_id?, link?}`: someone picked this speaker. Caches the start track of `content_id` (else of the armed cast) in the background and, unless `link` is `false`, pages a `public` speaker whose link is down: one Connect, never a second while one is in flight or a cast's ladder runs, never under a link hold (`.link.json` `hold_until` ahead, or a live Fix pairing note: `link: held`), never a private or released slot. `link: false` (the Media app's info view) never pages; it reports what it sees. Never starts audio, arms, loads or changes repeat/volume/light. Answers at once `{ok, slot, color, link: connected\|connecting\|held\|down, caching, deduped}`; a second call for the slot with the same `link` and `content_id` within 10 s is a no-op (`deduped: true`). 400 bad body (`link` not a boolean), 404 unknown slot, 409 `not_supported` on a wind-down profile slot. Tests: `tests/test_prewarm.sh`, `tests/test_web_prewarm.py` |
+| `POST` | `/api/prewarm` | `{slot\|color, content_id?, link?}`: someone picked this speaker. Caches the start track of `content_id` (else of the armed cast) in the background and, unless `link` is `false`, pages a `public` speaker whose link is down: one Connect, never a second while one is in flight or cast recovery runs, never under a link hold (`.link.json` `hold_until` ahead, or a live Fix pairing note: `link: held`), never a private or released slot. `link: false` (the Media app's info view) never pages; it reports what it sees. Never starts audio, arms, loads or changes repeat/volume/light. Answers at once `{ok, slot, color, link: connected\|connecting\|held\|down, caching, deduped}`; a second call for the slot with the same `link` and `content_id` within 10 s is a no-op (`deduped: true`). 400 bad body (`link` not a boolean), 404 unknown slot, 409 `not_supported` on a wind-down profile slot. Tests: `tests/test_prewarm.sh`, `tests/test_web_prewarm.py` |
 | `GET` | `/api/features` | `{features: ["shuffle","start","skip_reasons","fast_play","intake","intake_events","repeat","prewarm"]}`: what this hub understands, for a caller deployed separately |
 | `GET` | `/api/verify/<color>` | Peak-meter audio-flow check (sink monitor sample) |
 | `GET` | `/api/bt/scan` / `/api/bt/paired` | BT discovery / known-device list — see below |
@@ -452,15 +441,11 @@ There is no `released` reason: no command is refused because a speaker was hande
 
 `web.py` answers **200** when anything applied, **404** when every target was `unknown_target`, **409** otherwise, all with that body; **504** when the command ran past 70 s, **500** only when it crashed or printed no JSON. `applied` means the command was accepted (a `play` armed the slot), not that sound is coming out: `/api/verify/<color>` is the audio check.
 
-**A play answers at once.** It arms the slot in one locked write and returns. A light claim (`lit_by_play`, with its pending marker) held by the live cast it replaces carries over inside that same write (`_arm_write_unlocked`), so a claim landing a moment before the arm is never lost. The rest runs in one detached job per slot (`play_job`, started by `cmd_detach`): stdin, stdout and stderr on the slot's `cast.log` and every inherited descriptor closed, so the web request's pipe closes when `cmd` exits. A newer play kills the slot's older job first (`cast.play_job result=replaced`), and each step re-checks the `cast_id`.
+**A play answers at once.** The hub arms the slot and handles delivery in the background. A replacement gets its own `cast_id` and inherits any existing light claim. The new play must confirm its own on timestamp.
 
-- **Light, claim first** (`cast_light_claim_first`). A session end's light-off in flight (`.light_off_pending`, below) reads as off: the job claims the light, waits for the off to land (up to `CAST_LIGHT_OFF_WAIT_SEC`, 40 s) and turns it back on. A light that reads off is claimed under the armed lock (`lit_by_play: true`, `light_pending`, `light_pending_at`) before `turn_on` is called; no claim (the cast was stopped or replaced meanwhile) means no `turn_on`. A failed `turn_on` puts the claim back as it was (`cast.light_failed`). A stop during the `turn_on` ends with the light off. A job killed mid-way errs toward "off at the end", right for a light that read off.
-- **Pending light vs the ladder.** While `light_pending_at` is under `CAST_LIGHT_PENDING_MAX_SEC` (90 s) old, the cast check starts no ladder or hold for the slot (the wait runs past `wake_until`) and `cast_light_check` does not read "off" as the owner switching it off. An older marker is cleared and logged as `cast.light_pending_expired`.
-- **Reload only the player live at the tap.** `cmd play` passes the mpv pid it saw. The job re-fetches and `loadlist`s only while that same mpv runs (`mpv.pid` unchanged), under the slot's `.play_job.lock`, re-checking the cast inside it. No mpv at the tap: the daemon's connect/watchdog path starts the cast and the job never reloads.
+During the initial wake the delivery worker checks power while the watcher and recovery wait. Only the running delivery can finish a wake. A saved pending marker cannot authorize playback after restart.
 
-Events: `cast.armed` (cast_id, queue, shuffle, start), `cast.play_job` (result `loaded`, `superseded`, `replaced`, `ended` or `skipped`, step), `cast.light`, `cast.light_failed`, `cast.light_pending_expired`. Test: `tests/test_play_answers.sh`.
-
-**A stop answers at once too.** `cmd stop` disarms and stops mpv, then runs the light-off (`ha_turn_off_on_stop`, or the cast's claim) detached. Every session end's light-off begins under the armed lock: if a new play has armed the slot, the off is skipped and that play inherits the claim (`cast.light_handed_over`); otherwise `.light_off_pending` is written (stale after `CAST_LIGHT_OFF_PENDING_MAX_SEC`, 60 s), the off is sent and the marker cleared. The turn_off retries on its own (`ha_turn_off_guarded`) and reads the light before each retry: off means the earlier call landed (`cast.light_off_landed`); on while the slot is armed again means the light is not the ended session's to switch off (`cast.light_off_abandoned`). `disconnect` still waits up to 25 s for BlueZ's Disconnect. Tests: `tests/test_cast_light_restore.sh`.
+**A stop answers at once too.** The hub disarms and stops mpv before restoring the light in the background. If another play has taken over the slot, it inherits the claim (`cast.light_handed_over`). The hub checks the switch before retrying a failed off request and abandons the retry if a new play owns the light.
 
 **`shuffle` and `start` belong to the cast.** The backend owns shuffling. `shuffle` (bool) and `start` (a content id such as `plex:582033`) are stored in `.armed.json`; the queue URL built for the armed slot (`armed_queue_url`) gets `shuffle=true` when it is true and `start=<URL-encoded id>` (`plex%3A582033`) when set. `url_add_param` joins with `?` or `&` and replaces a key already in the URL, never duplicating it. When the armed `shuffle` or `start` field is present, the hub never shuffles that playlist itself (`effective_shuffle`); with neither, the device config's `shuffle` applies as before. Shuffled, the backend puts the `start` item first; in order, it keeps the order and names it by `startIndex`, and for a URL carrying `start=` the hub primes and plays that item first (`playlist.start_rotated`), records the natural order in `.playlist_order`, and when the download finishes puts `playlist.m3u` back in that order around the playing track (`playlist_restore_order`, `playlist.order_restored`; the reconcile keeps the track and its position), so it runs on to the real end. A warm reconnect reuses the cached playlist; a cold one refetches the same URL and resumes by track id.
 
@@ -527,7 +512,7 @@ down, or the spool cap dropped them (see below).
 
 **Highest-rate events.** `playback.heartbeat` (one per live slot every 3 min),
 `track.start` (one per track per playing slot), `playback-hub.window` (one a minute),
-the `bt.*` events during a flapping link, and `cast.reconnect` steps during a ladder.
+the `bt.*` events during a flapping link, and `cast.reconnect` steps during recovery.
 In steady state with every slot playing that is a few events a minute per slot.
 
 **Cap and drops.** While the log store cannot be reached the events wait in the
@@ -547,7 +532,7 @@ part of it there.
 curl -s {env.log_store_url}/select/logsql/query \
   -d 'query=context.source:playback-hub AND _time:1h | stats by (_msg) count()'
 
-# Every cast reconnect step (page, power-cycle, re-pair) and its result
+# Every cast Bluetooth call and its result
 curl -s {env.log_store_url}/select/logsql/query \
   -d 'query=context.source:playback-hub AND "playback-hub.cast.reconnect"'
 
@@ -1050,11 +1035,10 @@ The hub reaches Home Assistant only through the backend: `POST
 things (one `entity_id` per call, of the call's own domain, with a service the
 route lists for that domain; `notify` takes a `message` and a `title` only;
 anything else answers 403), and `GET /api/v1/home-automation/ha/state/:entityId` reads one entity,
-answering `{ok: true, entityId, state}` (`state: null` for an unknown entity, 400
+answering `{ok: true, entityId, state, lastChanged}` (`state: null` for an unknown entity, 400
 for an id that is not `domain.object_id`, 503 when Home Assistant is not
-configured). The read lets a cast learn whether a speaker's light was already on
-before switching it on, so it switches the light off afterwards only when the
-cast turned it on.
+configured). A powered play requires an offset-aware timestamp for the on state.
+The hub compares instants in UTC, so an equivalent timezone offset is safe.
 
 ### §5 — Pairing a new device
 

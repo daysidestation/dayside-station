@@ -40,6 +40,9 @@ export function lock(contents, config) {
   })
 }
 
+/** Whether an input event is somebody's doing. Windows that change places make the pointer enter and leave them. */
+export const touch = type => /^(rawKeyDown|keyDown|char|mouseDown|mouseWheel|touchStart|gesture\w+)$/.test(type)
+
 /** Keep the window on screen until the app itself lets go of it. `lost` replaces taking the whole screen and the focus back. */
 export function hold(win, released, lost = null) {
   win.on('close', event => { if (!released()) event.preventDefault() })

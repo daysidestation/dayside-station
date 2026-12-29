@@ -35,6 +35,22 @@ export function exampleValue(document, descriptor) {
   return descriptor?.example ?? resolveReference(document, named)?.value ?? schema?.examples?.[0] ?? schema?.example ?? schema?.default;
 }
 
+export function requestExample(document, media, selector) {
+  const schema = resolveReference(document, media?.schema);
+  const examples = [
+    { value: media?.example },
+    ...Object.values(media?.examples ?? {}).map(example => resolveReference(document, example)),
+    ...(Array.isArray(schema?.examples) ? schema.examples.map(value => ({ value })) : []),
+    { value: schema?.example }, { value: schema?.default },
+  ].filter(example => example?.value !== undefined);
+  if (selector?.in !== 'body') return examples[0] ?? {};
+  const { name, value } = selector;
+  const records = examples.filter(example => example.value && typeof example.value === 'object' && !Array.isArray(example.value));
+  const sample = records.find(example => example.value[name] === value)
+    ?? records.find(example => !Object.hasOwn(example.value, name));
+  return { value: { ...sample?.value, [name]: value }, summary: sample?.summary };
+}
+
 export function responseIssues(document, operation, result, validate) {
   const response = resolveReference(document, operation.responses?.[result.status]
     ?? operation.responses?.[`${Math.floor(result.status / 100)}XX`] ?? operation.responses?.default);

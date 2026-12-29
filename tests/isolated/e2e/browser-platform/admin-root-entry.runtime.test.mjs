@@ -9,16 +9,16 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const width of [390, 1440]) {
-  test(`Site root opens Admin Menus and Back returns to the previous page at ${width}px`, async ({ page }) => {
+  test(`Site root opens the station page and Back returns to the previous page at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     const main = page.getByRole('main');
     await page.goto('/admin/content/lists/watchlists');
     await expect(main.getByRole('button', { name: 'New Watchlist', exact: true })).toBeVisible();
 
     await page.goto('/');
-    await expect(page).toHaveURL(/\/admin\/content\/lists\/menus$/);
+    await expect(page).toHaveURL(/:\d+\/$/);
     await expect(main).toHaveCount(1);
-    await expect(main.getByRole('button', { name: 'New Menu', exact: true })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('button', { name: /^Dayside/ })).toBeVisible();
 
     await page.goBack();
     await expect(page).toHaveURL(/\/admin\/content\/lists\/watchlists$/);

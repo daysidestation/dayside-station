@@ -1,0 +1,36 @@
+{
+  "page": "Web Apps",
+  "type": "landing",
+  "touch": true,
+  "job": "Open Health, return and find a starred app.",
+  "references": [
+    "Google Workspace app launcher",
+    "Microsoft 365 app launcher"
+  ],
+  "page_rules": [
+    {
+      "id": "direct",
+      "goal": "Launch quickly",
+      "law": "Hick",
+      "rule": "Open Health in one activation from Web Apps without opening a menu."
+    },
+    {
+      "id": "recognition",
+      "goal": "Find a favorite",
+      "law": "Recognition",
+      "rule": "With descriptions hidden, every starred tile precedes ordinary tiles and has a visible and accessible star indicator."
+    },
+    {
+      "id": "orientation",
+      "goal": "Know where I am",
+      "law": "Von Restorff",
+      "rule": "The active tab remains identifiable in grayscale and exactly one primary navigation item exposes aria-current."
+    },
+    {
+      "id": "priority",
+      "goal": "See the apps immediately",
+      "law": "Miller",
+      "rule": "At 390 \u00d7 844 the first four available Web Apps fit above bottom navigation and no setup block precedes them."
+    }
+  ]
+}

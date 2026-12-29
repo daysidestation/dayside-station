@@ -145,6 +145,20 @@ describe('ScreenRefresh', () => {
     await act(() => vi.advanceTimersByTimeAsync(90_000));
     expect(guardedReload).toHaveBeenCalledTimes(1);
   });
+  it('does not take a pointer that stays where it is for somebody', async () => {
+    render(<ScreenRefresh enabled running="old" />);
+    await deploy();
+    // Browsers send these when windows or the page's own parts move under the pointer.
+    const move = (screenX, screenY) => window.dispatchEvent(Object.assign(new Event('pointermove'), { screenX, screenY }));
+    for (let i = 0; i < 6; i++) { move(10, 10); await act(() => vi.advanceTimersByTimeAsync(QUIET_MS / 5)); }
+    expect(guardedReload).toHaveBeenCalledTimes(1);
+  });
+  it('takes a moving pointer for somebody', async () => {
+    render(<ScreenRefresh enabled running="old" />);
+    await deploy();
+    for (let i = 0; i < 6; i++) { window.dispatchEvent(Object.assign(new Event('pointermove'), { screenX: i, screenY: 10 })); await act(() => vi.advanceTimersByTimeAsync(QUIET_MS / 5)); }
+    expect(guardedReload).not.toHaveBeenCalled();
+  });
   it('leaves a busy page alone, and one that was closed', async () => {
     const { unmount } = render(<ScreenRefresh enabled running="old" busy="workout" />);
     await deploy();

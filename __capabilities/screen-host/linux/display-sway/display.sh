@@ -25,6 +25,8 @@ display_prepare() { :; }
 display_capture() ( set -o pipefail; grim -o "${KIOSK_OUTPUT:?}" -t ppm - | cjpeg -quality 85 > "$1" )
 # For a terminal with two windows, told apart by their titles.
 # Puts a window on an output, full screen. Once, when the window opens.
-display_place() { swaymsg "[title=\"^$1\$\"] move to output $2, fullscreen enable" >/dev/null; }
+# A television that is off has no output. Its window then waits as it is: full screen would cover the other window,
+# which takes the screen back, and so on.
+display_place() { display_on "$2" && swaymsg "[title=\"^$1\$\"] move to output $2, fullscreen enable" >/dev/null; }
 display_focus() { swaymsg "[title=\"^$1\$\"] focus" >/dev/null; }
 display_power() { swaymsg output "$1" power "$2" >/dev/null; }

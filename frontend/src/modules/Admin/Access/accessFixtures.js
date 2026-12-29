@@ -14,6 +14,7 @@ for (const serviceId of SERVICES) {
     for (const effect of ['read', 'write']) {
       permissions.push({
         id: `${serviceId}.${noun}.${effect}`, serviceId, effects: effect === 'read' ? ['read'] : ['read', 'write'], scope: 'household',
+        callerKinds: ['account'],
         sensitive: serviceId === 'iam' || (serviceId === 'finance' && effect === 'write'),
         defaultRoles: serviceId === 'iam' || (serviceId === 'finance' && effect === 'write') ? [] : effect === 'read' && serviceId !== 'finance' ? ['admin', 'member', 'owner'] : ['admin', 'owner'],
       });
@@ -146,6 +147,17 @@ const SCREENS = [
 const MINUTE = 60_000;
 const LAST_SEEN = { 'screen-a': 4 * MINUTE, 'tablet-b': 52 * 60 * MINUTE, 'panel-c': null, 'relay-one': 2 * MINUTE, scheduler: null };
 resetFixtures();
+// Give the paired caller a real parent source in the browser household, so
+// the permission projection and the actual holders refer to the same roles.
+export function seedFinanceRoles(id, from) {
+  const parent = byId(roles, from);
+  if (parent) parent.direct = ['finance.reports.read'];
+  else roles.push({ id: from, name: from, builtIn: false, parents: [], patterns: ['finance.*'] });
+  const role = byId(roles, id);
+  if (role) role.parents = [from];
+  else roles.push({ id, name: id, builtIn: false, parents: [from], direct: [] });
+  if (id !== 'admin') byId(people, 'adult-one').roles.push(id);
+}
 const builtInRole = id => Boolean(byId(roles, id)?.builtIn);
 const throughOf = roleId => (builtInRole(roleId) ? 'membership' : 'assignment');
 const services = [
@@ -497,13 +509,30 @@ export function previewFixture(candidate) {
     const key = row => JSON.stringify([row.serviceId, row.effects]);
     const labels = role => new Map(patternsOf(role ?? {}).map(entry => [patternLabel(entry), entry]));
     const said = (from, to, gain) => [...labels(from)].filter(([label]) => !labels(to).has(label)).map(([label, entry]) => {
-      const ids = coveredBy(entry), blanket = parsePattern(entry).blanket;
+      const ids = coveredBy(entry);
+      const { blanket, prefix, effects, ordinary } = parsePattern(entry);
       const where = [...new Set(ids.map(id => permission(id).serviceId))].map(serviceId => `${serviceId} ${ids.filter(id => permission(id).serviceId === serviceId).length}`).join(', ');
       const counted = ids.length === 1 ? '1 permission' : `${ids.length} permissions`;
+      const narrowed = blanket && (effects || ordinary);
+      const scope = prefix.length ? `under ${prefix.join('.')}` : 'across services';
+      const condition = effects ? ` if every effect ${gain ? 'is' : 'was'} ${effects.join(' or ')}` : '';
+      const restriction = ordinary ? ' Ordinary permissions only. Sensitive permissions are excluded.' : '';
+      const future = narrowed
+        ? ` It ${gain ? 'will also cover' : 'would also have covered'} eligible permissions added later ${scope}${condition}.${restriction}`
+        : '';
+      const today = ids.length ? `covers ${counted} today (${where})` : 'covers nothing today';
+      const removed = ids.length || !narrowed
+        ? `the role no longer covers ${counted}${where ? ` (${where})` : ''} through it`
+        : 'the pattern covers nothing today';
+      const later = !blanket || narrowed ? '' : prefix.length
+        ? ` It will also cover every permission added under ${prefix.join('.')} later.`
+        : ' It will also cover every permission a role can hold that is added later.';
+      const loss = blanket && !narrowed ? ', or anything added under it later' : '';
+      const text = gain
+        ? `Adds ${label}: ${today}.${later}${future}`
+        : `Removes ${label}: ${removed}${loss}.${future}`;
       return { ...(typeof entry === 'string' ? { pattern: entry } : entry), label, future: blanket,
-        covers: { total: ids.length, sensitive: ids.filter(id => permission(id).sensitive).length, services: [] },
-        text: gain ? `Adds ${label}: covers ${counted} today (${where}).${blanket ? ` It will also cover every permission added under ${parsePattern(entry).prefix.join('.')} later.` : ''}`
-          : `Removes ${label}: the role no longer covers ${counted} (${where}) through it, or anything added under it later.` };
+        covers: { total: ids.length, sensitive: ids.filter(id => permission(id).sensitive).length, services: [] }, text };
     });
     const futures = (from, to) => (from?.selectors ?? []).filter(row => row.includeFuture && !(to?.selectors ?? []).some(other => other.includeFuture && key(other) === key(row)))
       .map(row => ({ path: [after.id], ...row, actions: selectedBy(row) }));
@@ -732,15 +761,16 @@ const GROUPS = [
 ];
 const groupOf = serviceId => GROUPS.find(group => group.services.includes(serviceId))?.id ?? 'core';
 /** What `permission-tree` answers for the invented household. */
-export function permissionTreeFixture({ reasons = {} } = {}) {
+export function permissionTreeFixture({ reasons = {}, browserLabels = false } = {}) {
   const rows = permissions.map(row => {
     const needing = operations.filter(operation => operation.action === row.id && !operation.invalid);
     const count = list => new Set(list.flat().map(entry => entry.id)).size;
     return { id: row.id, group: groupOf(row.serviceId), serviceId: row.serviceId, effects: row.effects, scope: row.scope, sensitive: row.sensitive,
+      ...(browserLabels && row.id === 'media.items.read' ? { label: 'Read media items' } : {}),
       defaultRoles: row.defaultRoles, operations: needing.length,
       holders: { people: reasons.people ? null : peopleHolding(row.id).length, screens: reasons.screens ? null : count(needing.map(screensCalling)), services: count(needing.map(servicesCalling)) } };
   }).sort((a, b) => a.id.localeCompare(b.id));
-  return { groups: GROUPS.map(({ services: _services, ...group }) => ({ ...group, permissions: rows.filter(row => row.group === group.id).length })), permissions: rows, reasons };
+  return { policyRevision: revision, groups: GROUPS.map(({ services: _services, ...group }) => ({ ...group, permissions: rows.filter(row => row.group === group.id).length })), permissions: rows, reasons };
 }
 
 /** What `operation-tree` answers: the outline of a channel, or with `rows` the operations of one service. */
@@ -808,4 +838,84 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
   if (parts[0] === 'history') return older ? { status: 404, body: { code: 'not_found' } } : found(historyFixture({ kind: url.searchParams.get('kind'), id: url.searchParams.get('id') }));
   if (parts[0] === 'system') return found(systemFixture());
   return found(entity(parts[0], parts.slice(1).join('/')));
+}
+
+/** A small, fixed set of projections for the map. Coverage answers are examples
+ * supplied by the fixture, independent of the roles and of the other reads. */
+export function actionFixture() {
+  const revision = 7;
+  const shared = { id: 'services', label: 'Shared services', kind: 'shared' };
+  const core = { id: 'core', label: 'Station core', kind: 'shared' };
+  const nfc = { serviceId: 'nfc', group: shared.id };
+  const owner = { id: 'owner', how: 'default', pattern: '*' };
+  const personal = { serviceId: 'notes', group: core.id, scope: 'person', roles: [] };
+  const permissions = [
+    { ...nfc, id: 'nfc.tags.map', label: 'Map a tag on a phone', limited: 1, extra: 2,
+      roles: [owner, { id: 'mentor', how: 'inherited', from: 'reader', pattern: 'nfc.*' }],
+      conditions: { callerKinds: ['device', 'account'], proof: ['device', 'session'], relationship: 'device-owner' } },
+    { ...nfc, id: 'nfc.tags.read', label: 'See what a tag does', roles: [owner] },
+    { ...nfc, id: 'nfc.tags.remove', label: 'Remove a tag', roles: [owner], exceptions: { allow: 0, deny: 1 } },
+    { ...personal, id: 'notes.mine', label: 'Read private notes',
+      conditions: { callerKinds: ['account'], relationship: 'subject', authority: 'admin', proof: ['session'] } },
+    { ...personal, id: 'notes.receive', label: 'Receive a note',
+      conditions: { callerKinds: ['service'], proof: ['service'] } },
+    { ...personal, id: 'notes.secret', label: 'See a secret', roles: null, limited: null, exceptions: null },
+  ].map(row => ({ scope: 'household', extra: 0, limited: 0, exceptions: { allow: 0, deny: 0 },
+    conditions: { callerKinds: ['account'], proof: ['session'] }, ...row }));
+  const variant = 'tags/one%2F~wide';
+  const entries = [
+    { id: variant, operation: 'POST /api/v1/tags/:id', action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] },
+    { id: 'tags~small', operation: 'POST /api/v1/tags/:id', action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] },
+    { id: 'tags.read', operation: 'GET /api/v1/tags/:id', action: 'nfc.tags.read' },
+    { id: 'tags.cli', operation: 'tags list', channel: 'cli', action: 'nfc.tags.read' },
+    { id: 'tags.job', operation: 'tags.sync', channel: 'job', action: 'nfc.tags.read' },
+    { id: 'tags.ws', operation: 'tags:updated', channel: 'ws', action: 'nfc.tags.read' },
+    { id: 'tags.page', operation: '/tags', name: 'Tags', channel: 'spa', action: 'nfc.tags.map' },
+    { id: 'tags.open', operation: '/free', name: 'Welcome', channel: 'spa', access: 'public', action: 'nfc.tags.map' },
+    { id: 'tags.closed', operation: '/closed', name: 'Closed', channel: 'spa', access: 'refused', action: 'nfc.tags.map' },
+    { id: 'tags.self', operation: 'GET /api/v1/self', unchecked: true, action: null },
+  ].map(row => ({ ...nfc, area: nfc.serviceId, channel: 'http', access: 'protected', ...row }));
+  const tree = { policyRevision: revision, groups: [{ ...core, permissions: 3 }, { ...shared, permissions: 3 }], permissions };
+  const model = { ...fixtureModel, policyRevision: revision, policySaved: true,
+    counts: { permissions: 6, apis: 7, views: 3, roles: 4, people: 1, screens: 1, services: 1 }, invalid: 0,
+    index: { roles: ['owner', 'mentor', 'reader', 'empty'].map(id => ({ id })),
+      people: [{ id: 'lee' }], screens: [{ id: 'hall', label: 'Hall' }], services: [{ id: 'mail', label: 'Mail' }] } };
+  const coverage = ({ kind = 'person', id = 'lee', target = null } = {}) => {
+    const statuses = [
+      target ? { status: target.id === 'a' ? 'covered' : 'not_covered' }
+        : { status: 'depends', limits: [{ kind: 'target', type: 'device', only: [{ id: 'a', label: 'Phone A' }] }] },
+      { status: 'covered' }, { status: 'not_covered', reason: 'explicit_denial' }, { status: 'not_covered' },
+      { status: 'depends', limits: [{ kind: 'proof', anyOf: ['service', 'session'] }] },
+      { status: 'unknown', reason: 'policy_unavailable' },
+    ];
+    return { kind, id, target: target && { ...target, verified: true }, policyRevision: revision,
+      permissions: permissions.map((row, index) => ({ id: row.id, ...statuses[index] })),
+      operations: [{ id: variant, status: 'not_covered', missing: ['nfc.tags.read'] }] };
+  };
+  const read = path => {
+    const url = new URL(path, 'http://station.invalid');
+    const params = Object.fromEntries(url.searchParams);
+    const [resource, kind, id] = url.pathname.split('/').slice(5).map(decodeURIComponent);
+    if (resource === 'model') return model;
+    if (resource === 'permission-tree') return tree;
+    if (resource === 'operation-tree') {
+      const items = entries.filter(row => row.channel === params.channel && (!params.group || row.group === params.group));
+      if (params.rows) return { total: items.length, items };
+      const groups = tree.groups.flatMap(group => {
+        const rows = items.filter(row => row.group === group.id);
+        if (!rows.length) return [];
+        const services = [...new Set(rows.map(row => row.area))].map(id => ({
+          id, operations: rows.filter(row => row.area === id).length,
+        }));
+        return [{ ...group, operations: rows.length, services }];
+      });
+      return { total: items.length, groups };
+    }
+    if (resource === 'coverage') return coverage({ kind, id, target: params.targetId ? { type: params.targetType, id: params.targetId } : null });
+    if (resource === 'permissions') return { ...permissions.find(row => row.id === kind), holders: { people: [], screens: [], services: [] } };
+    if (resource === 'operations') return { ...entries.find(row => row.id === kind), callers: { people: [], screens: [], services: [] } };
+    if (url.pathname === '/api/v1/admin/household') return { members: [{ username: 'lee', display_name: 'Lee' }] };
+    return answer(path).body;
+  };
+  return { tree, model, entries, coverage, variant, read };
 }

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AuthGate from '../modules/Auth/AuthGate.jsx';
 import { SetupCheck } from '../modules/Auth/PublicAuthContext.jsx';
 import AdminApp from './AdminApp.jsx';
+import { answer as accessAnswer, currentModel } from '../modules/Admin/Access/accessFixtures.js';
 
 // The real Admin, its own nested gate and its real pages. Only the server is made up, and it
 // answers the sign-in check when the test says so.
@@ -26,11 +27,16 @@ beforeEach(() => {
   checks = []; asked = []; review = null;
   members = { household: { name: 'Home' }, members: [{ username: 'one', display_name: 'First Name', type: 'family_member' }] };
   vi.stubGlobal('fetch', vi.fn((url, { method = 'GET' } = {}) => {
-    const path = new URL(String(url), 'http://station.test').pathname;
+    const { pathname: path, search } = new URL(String(url), 'http://station.test');
     if (path === '/api/v1/auth/context') return new Promise(resolve => { checks.push(body => resolve(Response.json(body))); });
     asked.push(`${method} ${path}`);
     if (path === '/api/v1/admin/household') return members ? Promise.resolve(Response.json(members)) : new Promise(() => {});
     if (path === '/api/v1/admin/household/members/one') return Promise.resolve(Response.json({ member: members.members[0] }));
+    if (path.startsWith('/api/v1/admin/access')) {
+      if (path.endsWith('/model')) return Promise.resolve(Response.json(currentModel()));
+      const result = accessAnswer(path.slice(1) + search);
+      return Promise.resolve(Response.json(result.body ?? {}, { status: result.status }));
+    }
     if (path.endsWith('/review')) return review ? Promise.resolve(review).then(body => Response.json(body)) : new Promise(() => {});
     return Promise.resolve(Response.json({}));
   }));
@@ -212,7 +218,6 @@ it.each(['?tab=2', '#people'])('a change of only %s starts no check and no hold'
 it.each([
   ['/admin', '/admin/content/lists/menus'],
   ['/admin/household/access', '/admin/access'],
-  ['/admin/access/new-role', '/admin/access/roles/new'],
   ['/admin/no-such-page', '/admin/content/lists/menus'],
 ])('a redirect at %s lands on %s after the hold, once', async (from, to) => {
   await openMembers();
@@ -226,6 +231,29 @@ it.each([
   expect(address).toBe(to);
   expect(checks).toHaveLength(3);
   expect(page().hasAttribute('inert')).toBe(false);
+});
+
+it.each(['/admin/access/new-role', '/admin/access/roles/new'])('holds %s for one check and opens its role draft in place', async path => {
+  await openMembers();
+  const old = page();
+  const url = path + '?give=school';
+  const reads = () => asked.filter(call => call.includes('/api/v1/admin/access'));
+  await move(url);
+  expect(address).toBe(url);
+  expect(checks).toHaveLength(2);
+  expect(page()).toBe(old);
+  expect(old.hasAttribute('inert')).toBe(true);
+  expect(screen.getByText('First Name')).toBeTruthy();
+  expect(reads()).toEqual([]);
+  await answer(allowed());
+  expect(await screen.findByRole('textbox', { name: 'Name' })).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('school.*')).toBeTruthy();
+  expect(reads().filter(call => call === 'GET /api/v1/admin/access/model')).toHaveLength(1);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(address).toBe(url);
+  expect(checks).toHaveLength(2);
+  expect(page().hasAttribute('inert')).toBe(false);
+  expect(screen.queryByText('First Name')).toBeNull();
 });
 
 it('a page with unsaved changes still asks, and staying leaves no hold behind', async () => {

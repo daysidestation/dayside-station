@@ -8,44 +8,45 @@ vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Res
 import { DESTINATIONS, destinationOf } from './AccessLayout.jsx';
 import { fixtureModel } from './accessFixtures.js';
 import { fixtureResource, inAccess } from './accessTestKit.jsx';
-import { linkTo } from './accessLinks.js';
+import { isActionsPath, linkTo } from './accessLinks.js';
 import { BreadcrumbLabelsProvider, useBreadcrumbLabels } from '../shared/breadcrumbLabels.jsx';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); resource.mockReset(); });
 const open = (at, overrides) => {
-  resource.mockImplementation(fixtureResource(overrides));
+  resource.mockImplementation(fixtureResource({ 'api/v1/admin/access/model': { ...fixtureModel, policyRevision: 4 }, ...overrides }));
   return render(inAccess(at));
 };
 const bar = () => within(screen.getByRole('navigation', { name: 'Access' }));
 const address = () => screen.getByTestId('address').textContent;
-const TEN = ['Overview', 'People', 'Screens', 'Services', 'Roles', 'Permissions', 'APIs', 'Views', 'Warnings', 'History'];
-const EVERY_PAGE = ['/admin/access', '/admin/access/people', '/admin/access/roles', '/admin/access/permissions', '/admin/access/apis', '/admin/access/warnings',
+const PLACES = ['Overview', 'People', 'Screens', 'Services', 'Actions', 'Warnings', 'History'];
+const EVERY_PAGE = ['/admin/access', '/admin/access/actions', '/admin/access/people', '/admin/access/roles', '/admin/access/permissions', '/admin/access/apis', '/admin/access/warnings',
   '/admin/access/history', '/admin/access/roles/new', '/admin/access/person/teen-one', '/admin/access/role/reader', '/admin/access/permission/media.queue.write',
   '/admin/access/operation/media.queue.post', '/admin/access/nothing/here'];
 
-it('has ten places, each a real address, in the order who, what, what happened', () => {
+it('has seven places, each a real address, in the order who, what, what happened', () => {
   open('/admin/access');
   const links = bar().getAllByRole('link');
-  expect(links.map(link => link.textContent)).toEqual(TEN);
+  expect(links.map(link => link.textContent)).toEqual(PLACES);
   expect(links.map(link => link.getAttribute('href'))).toEqual(['/admin/access', '/admin/access/people', '/admin/access/screens', '/admin/access/services',
-    '/admin/access/roles', '/admin/access/permissions', '/admin/access/apis', '/admin/access/views', '/admin/access/warnings', '/admin/access/history']);
-  expect(DESTINATIONS.map(run => run.length)).toEqual([1, 3, 4, 2]);
+    '/admin/access/actions', '/admin/access/warnings', '/admin/access/history']);
+  expect(DESTINATIONS.map(run => run.length)).toEqual([1, 3, 1, 2]);
 });
 
 it.each(EVERY_PAGE)('shows the bar, the search, the mode and the way to History on %s', at => {
   open(at);
-  expect(bar().getAllByRole('link')).toHaveLength(10);
+  expect(bar().getAllByRole('link')).toHaveLength(7);
   expect(bar().getByRole('link', { name: 'History' })).toBeTruthy();
-  expect(screen.getByRole('searchbox', { name: 'Search access' })).toBeTruthy();
+  if (isActionsPath(at)) expect(screen.queryByRole('searchbox', { name: 'Search access' })).toBeNull();
+  else expect(screen.getByRole('searchbox', { name: 'Search access' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Mode: Warn' }).textContent).toBe('Warn');
-  // One control holds the same ten places where the words do not fit.
-  expect(within(screen.getByRole('combobox', { name: 'Access page' })).getAllByRole('option').filter(option => option.value).map(option => option.textContent.replace('Access: ', ''))).toEqual(TEN);
+  // One control holds the same seven places where the words do not fit.
+  expect(within(screen.getByRole('combobox', { name: 'Access page' })).getAllByRole('option').filter(option => option.value).map(option => option.textContent.replace('Access: ', ''))).toEqual(PLACES);
 });
 
 it.each([
-  ['/admin/access', 'Overview'], ['/admin/access/people', 'People'], ['/admin/access/person/teen-one', 'People'], ['/admin/access/screen/screen-a', 'Screens'],
-  ['/admin/access/service/relay-one', 'Services'], ['/admin/access/role/reader', 'Roles'], ['/admin/access/roles/new', 'Roles'],
-  ['/admin/access/permission/media.queue.write', 'Permissions'], ['/admin/access/operation/media.queue.post', 'APIs'],
+  ['/admin/access', 'Overview'], ['/admin/access/actions', 'Actions'], ['/admin/access/people', 'People'], ['/admin/access/person/teen-one', 'People'], ['/admin/access/screen/screen-a', 'Screens'],
+  ['/admin/access/service/relay-one', 'Services'], ['/admin/access/role/reader', 'Actions'], ['/admin/access/roles/new', 'Actions'],
+  ['/admin/access/permission/media.queue.write', 'Actions'], ['/admin/access/operation/media.queue.post', 'Actions'],
   ['/admin/access/warnings', 'Warnings'], ['/admin/access/history', 'History'],
 ])('marks the place %s belongs to: %s', (at, place) => {
   open(at);
@@ -82,9 +83,9 @@ it.each([
   ['/admin/access?kind=operation&channel=ws', '/admin/access/apis?type=live'],
   ['/admin/access?kind=view', '/admin/access/views'],
   ['/admin/access#access-not-checked', '/admin/access/warnings#not-covered'],
-  ['/admin/access/new-role', '/admin/access/roles/new'],
+  ['/admin/access/new-role', '/admin/access/new-role'],
   ['/admin/access/person', '/admin/access/people'],
-  ['/admin/access/operation', '/admin/access/apis'],
+  ['/admin/access/operation', '/admin/access/operation'],
 ])('still answers the older address %s, at %s', (at, to) => {
   open(at);
   expect(address()).toBe(to);
@@ -117,7 +118,7 @@ it('opens with the search an older Overview address carried, and says so when no
 });
 
 it('puts the pressed “/” in the search, and not while something is being typed elsewhere', () => {
-  open('/admin/access/roles');
+  open('/admin/access/history');
   fireEvent.keyDown(document.body, { key: '/' });
   expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search access' }));
 });
@@ -129,7 +130,8 @@ it('keeps the kind in the breadcrumb of an entity, as the list it belongs to', a
   const labels = new Map(JSON.parse(screen.getByTestId('crumbs').textContent));
   // The header links each crumb to its own path; the kind's path opens the list of that kind.
   expect(labels.get('/admin/access/person')).toBe('People');
-  expect(labels.get('/admin/access/role')).toBe('Roles');
-  expect(labels.get('/admin/access/operation')).toBe('APIs');
+  for (const section of ['actions', 'roles', 'role', 'new-role', 'permissions', 'permission', 'apis', 'operation', 'views']) {
+    expect(labels.get('/admin/access/' + section)).toBe('Actions');
+  }
   expect([...labels.values()]).not.toContain(null);
 });

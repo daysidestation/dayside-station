@@ -77,6 +77,7 @@ test('Media Home item menu owns Escape before Back and returns focus from Qualit
 
   await opener.click();
   await expect(page).not.toHaveURL(/view=detail/);
+  await menu.getByRole('menuitem', { name: /^More \(/ }).click();
   await menu.getByRole('menuitem', { name: 'Quality…', exact: true }).click();
   const quality = page.getByRole('dialog', { name: 'Playback quality' });
   await expect(menu).toBeHidden();
@@ -86,7 +87,8 @@ test('Media Home item menu owns Escape before Back and returns focus from Qualit
   await expect(opener).toBeFocused();
 
   await opener.press('Enter');
-  await menu.getByRole('menuitem', { name: 'Details', exact: true }).click();
+  await menu.getByRole('menuitem', { name: /^More \(/ }).click();
+  await menu.getByRole('menuitem', { name: 'Open detail', exact: true }).click();
   await expect(page).toHaveURL(/view=detail/);
   await expect(page.getByRole('heading', { name: 'Item menu fixture film' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -105,7 +107,7 @@ test('Media Home Play next shares native short presses and an exclusive long pre
   const name = 'More actions for Item menu fixture film';
   const opener = page.getByRole('button', { name });
   const menu = page.getByRole('menu', { name });
-  const next = menu.getByRole('menuitem', { name: 'Play next', exact: true });
+  const next = menu.getByRole('menuitem', { name: 'Play Next', exact: true });
   const front = menu.getByRole('menuitem', { name: 'At the very front', exact: true });
   const count = page.getByTestId('mini-queue-count');
   const openNext = async () => {

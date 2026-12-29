@@ -76,6 +76,21 @@ it('links the extra read without suggesting a device request is inside Admin', (
   expect(needs.queryByText(/inside the administration area/i)).toBeNull();
 });
 
+it('explains a conditional read on the operation and when following the reverse link', () => {
+  const path = 'api/v1/admin/access/operations/media.queue.post';
+  const entry = { ...answer(path).body, alsoNeeds: ['media.queue.read'], additionalActionConditions: { 'media.queue.read': 'tag_lookup' } };
+  open(<OperationPage />, 'operation', entry.id, { [path]: entry });
+  const needs = within(screen.getByRole('region', { name: 'Needs' }));
+  expect(needs.getByRole('link', { name: 'media.queue.read' }).closest('li').textContent).toContain('Looking up a tag first also needs');
+  cleanup();
+  const permission = 'api/v1/admin/access/permissions/media.queue.read';
+  const data = answer(permission).body;
+  open(<PermissionPage />, 'permission', data.id, { [permission]: { ...data, alsoNeededFor: [entry] } });
+  const back = screen.getByRole('link', { name: entry.operation });
+  expect(back.getAttribute('href')).toBe(linkTo({ kind: 'operation', id: entry.id }));
+  expect(back.closest('li').textContent).toContain('Looking up a tag first');
+});
+
 it('distinguishes the Admin entry rule from a read permission on the same operation', () => {
   const path = 'api/v1/admin/access/operations/media.queue.post';
   const entry = { ...answer(path).body, operation: 'POST /api/v1/admin/household/nfc', action: 'nfc.household.map',

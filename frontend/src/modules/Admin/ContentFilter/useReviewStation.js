@@ -586,8 +586,8 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
   }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Bleep level for this film: film ?? household ?? 0.25. The key moves a pending value at once
-  // (shown in the key bar); one debounced write saves it, then the player re-reads its profile and
-  // the cue replays so the reviewer hears the change.
+  // (shown in the key bar); one debounced write saves it, then the player re-reads its profile
+  // and the new level plays from where the film is.
   const [pendingLevel, setPendingLevel] = useState(null);
   const [pendingHousehold, setPendingHousehold] = useState(null);
   const [previewRecovery, setPreviewRecovery] = useState(null);

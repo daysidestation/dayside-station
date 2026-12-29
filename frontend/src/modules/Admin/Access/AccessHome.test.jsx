@@ -61,8 +61,9 @@ it('says the mode, what needs attention, the last few changes and how many there
   expect(recent.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history');
   // How many there are of each kind, each count the way into its list.
   const kinds = within(screen.getByRole('navigation', { name: 'In this household' })).getAllByRole('link');
-  expect(kinds.map(link => link.getAttribute('href'))).toEqual(['people', 'screens', 'services', 'roles', 'permissions', 'apis', 'views'].map(name => `/admin/access/${name}`));
+  expect(kinds.map(link => link.getAttribute('href'))).toEqual(['people', 'screens', 'services', 'actions'].map(name => `/admin/access/${name}`));
   expect(kinds[0].textContent).toBe(`People${fixtureModel.counts.people}`);
+  expect(kinds[3].textContent).toBe(`Actions${fixtureModel.counts.permissions}`);
   // Nothing is set apart as a note, and the mode is said once.
   expect(screen.queryByRole('note')).toBeNull();
   expect(container.querySelector('dl')).toBeNull();
@@ -200,10 +201,19 @@ it.each([[403, /Only an administrator/], [401, /Sign in/], [503, /Access details
   expect(screen.queryByRole('link', { name: 'Access overview' }) === null).toBe(status !== 503);
 });
 
-it('leaves out a count the server did not give, and the kinds altogether when it gave none', () => {
-  expect(kindCounts({ counts: { people: 3, roles: null }, index: { screens: [{}, {}] } }).map(row => [row.kind, row.value])).toEqual([['person', 3], ['screen', 2]]);
+it.each([undefined, null, 0])('keeps the Actions link and only shows a reported permission count (%s)', permissions => {
+  open(model({ counts: { ...fixtureModel.counts, permissions } }));
+  const kinds = within(screen.getByRole('navigation', { name: 'In this household' }));
+  const link = kinds.getByRole('link', { name: /^Actions/ });
+  expect(link.getAttribute('href')).toBe('/admin/access/actions');
+  expect(link.textContent).toBe(`Actions${permissions ?? ''}`);
+});
+
+it('leaves the Actions destination reachable even when no counts are available', () => {
+  expect(kindCounts({ counts: { people: 3, roles: null }, index: { screens: [{}, {}] } }).map(row => [row.kind, row.value])).toEqual([['person', 3], ['screen', 2], ['actions', undefined]]);
   open(model({ counts: {}, index: {} }));
-  expect(screen.queryByRole('navigation', { name: 'In this household' })).toBeNull();
+  const kinds = within(screen.getByRole('navigation', { name: 'In this household' }));
+  expect(kinds.getAllByRole('link').map(link => link.textContent)).toEqual(['Actions']);
 });
 
 // A label with its value, wherever the page sets the two side by side: a row of a list or a table, a term with its figure.

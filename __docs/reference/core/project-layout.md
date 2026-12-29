@@ -82,10 +82,15 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
 
 ## Register an application or feature
 
-1. Add a literal default export in `__app_modules/<category>/<app>/manifest.mjs`.
-   Use `frontend/src/composition/manifest.mjs` for shell entries. Declare the owner,
-   experiences and features. A feature-only owner can leave `experiences` empty.
-   Reference public exports by file and name. Keep household settings in configuration.
+1. Add `__app_modules/<category>/<app>/manifest.yaml`. Shell entries live in
+   `frontend/src/composition/manifest.yaml` and shared backend features belong in
+   `__backend/src/5_composition/manifest.yaml`. Use one YAML document with unique
+   keys, no aliases or tags and no parallel `manifest.mjs` or `manifest.yml`.
+   Declare `owner`, `experiences` and `features`. Use `[]` for an empty list.
+   Keep household settings in configuration. Use `id` for the machine name,
+   `label` for display and `entry.file` and `entry.exported` for public exports.
+   Give standalone StationApps `kind: station`, a home route, an icon, a description
+   and a `stationOrder` for the launcher. The existing `order` controls route order.
 2. Give each experience a stable ID and feature ID, or `null` for an always available
    experience. Declare launch and widget presentations together when they share an ID.
    Enable `launch.appContainer` only for public screen apps. Set `launch.order` for
