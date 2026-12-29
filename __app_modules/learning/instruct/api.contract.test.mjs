@@ -352,6 +352,21 @@ it('gates the installed enrollment commands and projects one released assignment
   expect(JSON.stringify(released)).not.toContain('private');
   expect(released).toMatchObject([{ assignmentId: first.key, state: 'launched', rows: [{}, { selection: 0 }] },
     { assignmentId: second.key, effectiveDate: edit.move, state: 'ready' }]);
+  // The editor sends slotId first. The API projects planId first. Reading
+  // back the absence must preserve the choice across those representations.
+  const alex = await post('enroll', { ...input, participantId: 'alex' });
+  const [{ key }] = await assignments('alex');
+  const cell = { slotId: 'color', planId: ref.id, kind: 'once', input: 0 };
+  const change = { runId: alex.runId, key, scope: 'one' };
+  await post('edit', { ...change, expectedRevision: 1, edit: { key, absent: true, cells: [cell] } });
+  const saved = (await list()).runs.find(run => run.runId === alex.runId);
+  const [absence] = saved.term.exceptions;
+  expect(absence.cells).toEqual([cell]);
+  const restore = { ...change, expectedRevision: saved.revision, edit: { ...absence, absent: false } };
+  await requestPost(base + '/edit', { ...restore, edit: { ...restore.edit,
+    cells: [{ ...cell, kind: 'carry' }] } }).expect(409);
+  await post('edit', restore);
+  expect(await assignments('alex')).toMatchObject([{ key, rows: [{}, { reason: 'once', selection: 0 }] }]);
   revoke('instruct.assignments.read', 'admin');
   await as('admin').get(work + '?participantId=sam').expect(403);
 });

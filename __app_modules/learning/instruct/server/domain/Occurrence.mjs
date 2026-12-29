@@ -166,6 +166,15 @@ export function adjust(run, { key, slotId, input }, actorId, now) {
   return { ...run, adjustments: [...run.adjustments, { key, slotId, input, config, actorId, at: now }] };
 }
 
+function sameChoices(original = [], proposed = []) {
+  if (!Array.isArray(proposed) || proposed.length !== original.length) return false;
+  const bySlot = new Map(proposed.map(cell => [cell?.slotId, cell]));
+  return original.every(({ planId, slotId, kind, input }) => {
+    const cell = bySlot.get(slotId);
+    return cell?.planId === planId && cell.kind === kind && cell.input === input;
+  });
+}
+
 // A missed lesson keeps the requirement that was current when absence was
 // recorded. A make-up changes its window without allocating another assignment.
 export function editRun(run, { key, scope, edit }, now) {
@@ -197,7 +206,7 @@ export function editRun(run, { key, scope, edit }, now) {
       invariant(edit.move === original.move && !edit.absent && !edit.skipped, 'Keep the original make-up date.');
       if (item.absent) {
         // Restore is a distinct operation. It cannot also change a choice.
-        invariant(JSON.stringify(edit.cells ?? []) === JSON.stringify(original.cells ?? []), 'Restore the missed lesson first.');
+        invariant(sameChoices(original.cells, edit.cells), 'Restore the missed lesson first.');
         delete next.missed[key];
       }
     }
