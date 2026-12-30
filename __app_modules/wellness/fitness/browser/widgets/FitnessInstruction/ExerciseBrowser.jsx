@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types';
 import getLogger from '@/lib/logging/Logger.js';
 import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import ExerciseDetail from "./ExerciseDetail.jsx";
 import "./ExerciseBrowser.scss";
 
@@ -242,6 +243,20 @@ ExerciseCard.propTypes = {
   onAdd: PropTypes.func.isRequired
 };
 
+/** The first cards of the library, in the grid the cards use. */
+function ExerciseGridShape() {
+  return (
+    <div className="exercise-browser__grid" data-testid="exercise-browser-loading" aria-busy="true">
+      {Array.from({ length: 12 }, (_, i) => (
+        <div key={i} className="exercise-browser__card" aria-hidden="true">
+          <div className="exercise-browser__thumb"><Skeleton height="100%" radius={0} /></div>
+          <div className="exercise-browser__card-name"><SkeletonText width="75%" /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function ExerciseBrowser({ onStartBuild = null, starterWorkouts = [], onStartStarterWorkout, workoutError }) {
   const logger = useMemo(() => getLogger().child({ component: 'exercise-browser' }), []);
 
@@ -465,6 +480,7 @@ export default function ExerciseBrowser({ onStartBuild = null, starterWorkouts =
           <span className="exercise-browser__count" data-testid="exercise-browser-count">
             {libraryMissing
               ? 'Library not built'
+              : loading && exercises.length === 0 ? <SkeletonText width="14ch" />
               : `Showing ${visible.length} of ${total}`}
           </span>
         </div>
@@ -566,9 +582,7 @@ export default function ExerciseBrowser({ onStartBuild = null, starterWorkouts =
               <p className="exercise-browser__notice-body">{error}</p>
             </section>
           ) : loading && exercises.length === 0 ? (
-            <section className="exercise-browser__notice" data-testid="exercise-browser-loading">
-              <div className="exercise-browser__notice-title">Loading exercises…</div>
-            </section>
+            <ExerciseGridShape />
           ) : exercises.length === 0 ? (
             <section className="exercise-browser__notice" data-testid="exercise-browser-empty">
               <div className="exercise-browser__notice-title">No exercises match these filters</div>

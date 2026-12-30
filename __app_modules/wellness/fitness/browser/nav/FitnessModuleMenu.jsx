@@ -1,3 +1,4 @@
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { getModuleManifest } from "../index.js";
@@ -123,12 +124,10 @@ const FitnessModuleMenu = ({ activeModuleMenuId, onModuleSelect, onBack: _onBack
       .filter(item => !(captureDisabled && item.id === 'camera_view'));
   }, [menuConfig, captureDisabled]);
 
-  if (loading) return <div className="fitness-module-menu loading">Loading modules...</div>;
-
   return (
     <div className="fitness-module-menu">
       <div className="module-menu-header">
-        <h2>{menuConfig?.name || 'Fitness Modules'}</h2>
+        <h2>{loading ? <SkeletonText width="8ch" /> : menuConfig?.name || 'Fitness Modules'}</h2>
         <button onClick={() => setShowSettings(true)} className="settings-btn" aria-label="Settings"><UiIcon name="settings" size={28} /></button>
       </div>
 
@@ -143,7 +142,14 @@ const FitnessModuleMenu = ({ activeModuleMenuId, onModuleSelect, onBack: _onBack
         </div>
       )}
 
-      <div className="module-grid">
+      <div className="module-grid" aria-busy={loading || undefined}>
+        {loading && Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="module-card" aria-hidden="true">
+            <div className="module-icon">{'\u00a0'}</div>
+            <div className="module-name"><SkeletonText width="60%" /></div>
+            <div className="module-description"><SkeletonText width="90%" /><SkeletonText width="70%" /></div>
+          </div>
+        ))}
         {availableModules.map(mod => {
           const locked = isLocked(mod.id);
           return (

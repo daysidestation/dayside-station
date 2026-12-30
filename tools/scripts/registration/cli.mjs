@@ -73,7 +73,7 @@ function entryExports(records, read) {
           const localLaunch = entry === app.launch?.entry && !app.launch.appContainer &&
             app.launch.modes.length === 1 && app.launch.modes[0] === 'fitness';
           if (manifest.owner !== 'fitness' || !app.id.startsWith('fitness:') ||
-              (!localLaunch && entry !== app.widget?.entry && entry !== app.widget?.placeholder))
+              (!localLaunch && entry !== app.widget?.entry && entry !== app.widget?.placeholder && entry !== app.launch?.placeholder))
             throw new Error(path + ' unapproved entry for Fitness facade');
         } else if (!adapter && (!PUBLIC_OWNER_ENTRIES.has(target) || !/\/(browser|portable)\//.test(target))) continue;
         if (allowed.has(target)) continue;

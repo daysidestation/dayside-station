@@ -1,57 +1,56 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import React from 'react';
+import React, { useState, useLayoutEffect, useRef } from 'react';
 import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
 import moment from 'moment';
 import { StateMessage } from '../../lib/ui/states.jsx';
+import { ForecastShape } from './shapes.jsx';
 import { useWeatherNotice } from './useWeatherNotice.js';
 import { useScreenData } from "../../../../__capabilities/screen-host/browser/data.mjs";
+
+const EVERY_HOURS = 5;
+
+/** The next 36 hours, one bar for every five of them. */
+function nextHours(hourly = []) {
+  const now = moment();
+  const end = moment(now).add(36, 'hours');
+  const shown = hourly
+    .filter(({ time }) => moment(time).isAfter(now) && moment(time).isBefore(end))
+    .filter((_, i) => i % EVERY_HOURS === 0);
+  return {
+    temps: shown.map(({ temp, precip, time }) => ({ temp: Math.round(temp * 9 / 5 + 32), precip, day: moment(time).format('ddd') })),
+    times: shown.map(({ time }) => moment(time).format('ha')),
+  };
+}
 
 export default function WeatherForecast({ weatherData: weatherDataProp }) {
   const screenData = useScreenData('weather');
   const weatherData = weatherDataProp || screenData;
-  const [temps, setTemps] = useState([]);
-  const [times, setTimes] = useState([]);
   const [chartHeight, setChartHeight] = useState(0);
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const notice = useWeatherNotice(weatherData, !!weatherData?.hourly?.length);
 
-  const celciusToFahrenheit = (temp) => Math.round(temp * 9/5 + 32);
+  // Read during render, so the first frame with an answer already shows it.
+  const { temps, times } = nextHours(weatherData?.hourly);
+  const drawn = temps.length > 0;
 
-  const processWeatherData = useCallback((data) => {
-    if (!data?.hourly) return;
-
-    const list = data.hourly || [];
-    const endTime = moment().add(36, 'hours');
-    const isFuture = ({time}) => moment(time).isAfter(moment()) && moment(time).isBefore(endTime);
-    const futureList = list.filter(isFuture);
-    const temps = futureList.map((item) => ({temp: celciusToFahrenheit(item.temp), precip:item.precip, day: moment(item.time).format('ddd')}));
-    const times = futureList.map((item) => item.time).map((time) => moment(time).format('ha')) || [];
-
-    const n = 5;
-    setTemps(temps.filter((_, i) => i % n === 0));
-    setTimes(times.filter((_, i) => i % n === 0));
-  }, []);
-
-  useEffect(() => {
-    if (weatherData) processWeatherData(weatherData);
-  }, [weatherData, processWeatherData]);
-
-  useEffect(() => {
+  // Measured before the first paint, so the chart is drawn once at its real height.
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       const h = el.offsetHeight;
       if (h > 0) {
         setChartHeight(h);
         const chart = chartRef.current?.chart;
         if (chart) chart.setSize(el.offsetWidth, h, false);
       }
-    });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [drawn]);
 
   if (notice) return <StateMessage role="status" title={notice} />;
   const lastHour = weatherData?.hourly?.at(-1)?.time;
@@ -59,22 +58,9 @@ export default function WeatherForecast({ weatherData: weatherDataProp }) {
     return <StateMessage role="status" title="No forecast for today" detail="The last one saved has run out." />;
   }
 
-  if (!weatherData || temps.length === 0) {
-    return (
-      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', padding: '0 10px' }}>
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="skeleton rect" style={{ width: '10%', height: `${Math.random() * 50 + 30}%` }} />
-        ))}
-      </div>
-    );
-  }
+  if (!drawn) return <ForecastShape />;
 
   const minTemp = Math.min(...temps.map(({temp}) => temp));
-  const midnightIndices = times.map((t, i) => t === '12am' ? i : -1).filter(i => i >= 0);
-  midnightIndices.map(i => ({
-    value: i - 0.5, color: '#ffffff55', width: 2, zIndex: 5,
-    dashStyle: 'Solid'
-  }));
 
   // Responsive sizing
   const h = chartHeight || 80;

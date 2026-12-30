@@ -1,3 +1,4 @@
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useEffect, useState } from 'react';
 import { useFingerprintManager } from "./useFingerprintManager.js";
 import { EnrollModal } from "./EnrollModal.jsx";
@@ -25,8 +26,24 @@ function makeToken() {
   return `fp-${Math.floor(performance.now())}-${Math.floor(Math.random() * 1e6)}`;
 }
 
+/** People with their two hands, before the reader has graded every print. */
+function RosterShape() {
+  return [1, 2, 3, 4].map(n => (
+    <li key={n} className="fp-card" aria-hidden="true">
+      <div className="fp-card__id">
+        <div className="fp-card__avatar"><Skeleton circle style={{ width: '46px', height: '46px' }} /></div>
+        <div className="fp-card__meta">
+          <span className="fp-card__name"><SkeletonText width="8ch" /></span>
+          <span className="fp-card__count"><SkeletonText width="12ch" /></span>
+        </div>
+      </div>
+      <FingerprintHands size="md" enrolled={[]} />
+    </li>
+  ));
+}
+
 export default function FingerprintManagerContainer({ onClose }) {
-  const { users, refresh, enroll, remove } = useFingerprintManager();
+  const { users, loading, refresh, enroll, remove } = useFingerprintManager();
   const { registerUnlock, clearUnlock, unlockState, unlockedUser } = useIdentity();
   const [unlocked, setUnlocked] = useState(false);
   const [gateOpen, setGateOpen] = useState(true);
@@ -130,7 +147,8 @@ export default function FingerprintManagerContainer({ onClose }) {
         </p>
       </header>
 
-      <ul className="fp-roster">
+      <ul className="fp-roster" aria-busy={loading || undefined}>
+        {loading && users.length === 0 && <RosterShape />}
         {users.map((u) => {
           const enrolled = u.fingerprints.map((f) => f.finger);
           const count = enrolled.length;

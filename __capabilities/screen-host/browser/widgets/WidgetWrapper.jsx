@@ -3,6 +3,7 @@ import { WidgetPlacement } from '../runtime/Placement.jsx';
 import { usePresentation } from '../runtime/Presentation.jsx';
 import { getActionBus } from '../input/ActionBus.js';
 import { getDataManager } from '../data/DataManager.js';
+import { FallbackPlaceholder } from '../../../../frontend/src/lib/ui/DataSlot.jsx';
 import { getWidgetRegistry } from './registry.js';
 
 /**
@@ -92,10 +93,13 @@ function LoadedWidget({name, config, position, registry, metadata}) {
     'data-rowspan': position.rowspan
   };
 
+  const Shape = metadata?.placeholder;
+  const shape = Shape ? <Shape /> : <FallbackPlaceholder name={name} />;
+
   if (loading) {
     return (
       <div className="screen-widget screen-widget--loading" {...positionAttrs}>
-        Loading {name}...
+        {shape}
       </div>
     );
   }
@@ -118,7 +122,7 @@ function LoadedWidget({name, config, position, registry, metadata}) {
 
   return (
     <div className={`screen-widget screen-widget--${name}`} {...positionAttrs}>
-      <Suspense fallback={<div>Loading...</div>}>
+      <Suspense fallback={shape}>
         <WidgetComponent
           data={data}
           config={config}

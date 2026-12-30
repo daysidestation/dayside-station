@@ -1,7 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { StateMessage } from "../../../../../frontend/src/lib/ui/states.jsx";
+import { SkeletonText } from "../../../../../frontend/src/lib/ui/Skeleton.jsx";
 import "./EntropyPanel.scss";
+
+const LIKELY_ITEMS = 9;
+
+/** A square grid of tiles, each an icon over its number of days. */
+export function EntropyShape() {
+  return (
+    <div className="entropy-panel" aria-hidden="true">
+      <div className="entropy-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+        {Array.from({ length: LIKELY_ITEMS }, (_, i) => (
+          <div key={i} className="entropy-item entropy-item--pending">
+            <div className="item-icon"><SkeletonText /></div>
+            <div className="item-value"><SkeletonText /></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const EntropyPanel = () => {
   const [report, setReport] = useState(null);
@@ -25,22 +44,7 @@ const EntropyPanel = () => {
     return () => clearInterval(interval);
   }, []);
 
-  if (loading) {
-    const defaultCols = 3;
-    const defaultItems = 9;
-    return (
-      <div className="entropy-panel">
-        <div className="entropy-grid" style={{ gridTemplateColumns: `repeat(${defaultCols}, 1fr)` }}>
-          {Array.from({ length: defaultItems }).map((_, i) => (
-            <div key={i} className="entropy-item skeleton">
-              <div className="item-icon" />
-              <div className="item-value" />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <EntropyShape />;
 
   if (!report) {
     return (

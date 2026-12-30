@@ -1,2 +1,1 @@
-export { default } from "./CameraOverlay.jsx";
-export * from "./CameraOverlay.jsx";
+export { default, CameraShape } from "./CameraOverlay.jsx";

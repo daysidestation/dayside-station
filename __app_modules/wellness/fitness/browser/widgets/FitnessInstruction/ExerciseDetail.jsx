@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import PropTypes from 'prop-types';
 import getLogger from '@/lib/logging/Logger.js';
 import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
@@ -204,7 +205,7 @@ export default function ExerciseDetail({
       </header>
 
       {loading ? (
-        <div className="exercise-detail__notice" data-testid="exercise-detail-loading">Loading…</div>
+        <ExerciseDetailShape />
       ) : error ? (
         <div className="exercise-detail__notice" data-testid="exercise-detail-error">
           Could not load this exercise. {error}
@@ -322,6 +323,21 @@ export default function ExerciseDetail({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The animation beside its labels and steps. */
+function ExerciseDetailShape() {
+  return (
+    <div className="exercise-detail__body" data-testid="exercise-detail-loading" aria-busy="true">
+      <div className="exercise-detail__media"><Skeleton style={{ aspectRatio: 1 }} radius="md" /></div>
+      <div className="exercise-detail__info">
+        <div className="exercise-detail__facets"><SkeletonText width="60%" /></div>
+        <ol className="exercise-detail__steps">
+          {['90%', '75%', '85%', '60%'].map((width) => <li className="exercise-detail__step" key={width}><SkeletonText width={width} /></li>)}
+        </ol>
+      </div>
     </div>
   );
 }

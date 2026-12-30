@@ -5,6 +5,9 @@ experiences:
     feature: null
     launch:
       data: self
+      placeholder:
+        file: ./browser/controllers/ControllersShape.jsx
+        exported: ControllersShape
       key: controllers
       order: 14
       browserOrder: 15

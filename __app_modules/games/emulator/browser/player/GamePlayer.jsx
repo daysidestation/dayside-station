@@ -47,9 +47,10 @@ function HostedConsole({ useBluetooth, ...props }) {
  * @param {{system:string, game:string|null}|null} [props.directLaunch]  launch once, past admission
  * @param {Function} [props.onMount]  called once the library has loaded (or failed)
  * @param {Function} [props.registerCloseGuard]  receives the running game's save barrier
+ * @param {React.ComponentType} [props.placeholder]  the browse UI's shape, shown until the library is read
  * @param {Function} [props.renderShell]  ({ library, viewer, onSelectGame, inputEnabled, onExit }) => the browse UI
  */
-export default function GamePlayer({ host: hostProp, directLaunch = null, onMount, registerCloseGuard, renderShell = null }) {
+export default function GamePlayer({ host: hostProp, directLaunch = null, onMount, registerCloseGuard, placeholder: Placeholder = null, renderShell = null }) {
   const host = useMemo(() => resolveGameHost(hostProp), [hostProp]);
   const { logger, logNamespace: ns, identity, admission, createGate, useBluetooth, chrome } = host;
   // The host's optional session hooks (paid play): read through a ref so a
@@ -641,6 +642,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   ), [hostTimer, arcadeGameBudget.visible, arcadeGameBudget.ms, arcadeGameBudget.urgency, arcadeGameBudget.stale, arcadeGameBudget.label]);
 
   if (error) return <div className="fitness-emulator__error">Video games are not available right now. Check that this server has a games folder set up, then open the page again.</div>;
+  if (!library && Placeholder) return <Placeholder />;
   if (!library) return <div className="fitness-emulator__loading">Loading…</div>;
 
   // The game menu's Player section — only for save games. Load/claim close the

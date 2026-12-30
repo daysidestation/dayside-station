@@ -8,6 +8,7 @@ import { useGamepadActivity, isControllerKey, isLit } from './useGamepadActivity
 import { getActionBus } from '../../../../../frontend/src/lib/input/ActionBus.js';
 import { attributePads } from './liveInput.js';
 import PadDiagram from './PadDiagram.jsx';
+import { ControllerRowsShape } from './ControllersShape.jsx';
 import './ControllerManager.scss';
 
 const FLOW_TITLE = { fix: 'Fixing', repair: 'Re-pairing', pair: 'Pairing', connect: 'Connecting' };
@@ -193,6 +194,7 @@ export default function ControllerManager({ deviceId, onClose, client }) {
           </div>
         </li>;
       })}
+      {deviceId && !state && !readError && <ControllerRowsShape />}
       {state && controllers.length === 0 && <li className="ctl-manager__empty">
         No game controllers yet. Put a controller in pairing mode, then choose <b>Find new controllers</b>.
       </li>}
