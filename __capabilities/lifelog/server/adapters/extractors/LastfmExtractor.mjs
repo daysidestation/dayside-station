@@ -12,6 +12,7 @@
 
 import moment from 'moment-timezone';
 import { ILifelogExtractor, ExtractorCategory } from "../../application/ports/ILifelogExtractor.mjs";
+import { rowsOfDay } from './rowsOfDay.mjs';
 
 // User's local timezone
 const USER_TIMEZONE = 'America/Denver';
@@ -43,15 +44,7 @@ export class LastfmExtractor extends ILifelogExtractor {
     if (!Array.isArray(data)) return null;
 
     // Filter scrobbles by local date (convert Unix timestamp to user timezone)
-    const items = data
-      .filter((scrobble) => {
-        // Convert Unix timestamp to user's local date
-        const scrobbleDate = moment
-          .unix(scrobble.timestamp)
-          .tz(USER_TIMEZONE)
-          .format('YYYY-MM-DD');
-        return scrobbleDate === date;
-      })
+    const items = rowsOfDay(data, date, (scrobble) => moment.unix(scrobble.timestamp).tz(USER_TIMEZONE).format('YYYY-MM-DD'))
       .map((scrobble) => ({
         time: moment.unix(scrobble.timestamp).tz(USER_TIMEZONE).format('h:mm A'),
         artist: scrobble.artist,
