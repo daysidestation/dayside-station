@@ -1,5 +1,6 @@
 // @vitest-environment node
 // The Director: in the demo household only, for administrators only, one start at a time.
+import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
 import express from 'express';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,8 +39,13 @@ it('answers an administrator with the grants as declared, and nobody else', asyn
   const area = await backendArea({ paths: [at], count: 6, mount: app => {
     app.use(at, router(), createDemoResetRouter({ demoReset }));
   } });
+  const resetId = 'admin.director.reset.post';
+  observeOutcome(resetId, 'invalid-context', await confirm(area.as(null).post(at + '/reset')).expect(401));
+  observeOutcome(resetId, 'denied', await confirm(area.as('admin').post(at + '/reset')).expect(403));
+  expect(reset).not.toHaveBeenCalled();
   await area.guard('admin.director.write', client => confirm(client.post(at + '/reset')), { account: 'admin', spies: [reset], without: ['admin.director.read'] });
-  await area.allowed('admin', 'post', at + '/reset', { build: confirm, status: 202 });
+  const accepted = await area.allowed('admin', 'post', at + '/reset', { build: confirm, status: 202 });
+  expect(observeOutcome(resetId, 'positive', accepted).body).toEqual({ restarting: true });
   expect(reset).toHaveBeenCalledTimes(1);
   await area.guard('admin.director.read', client => client.get(at + '/moments'), { account: 'admin', spies: [moments.list], without: ['admin.director.write'] });
   await area.guard('admin.director.write', client => start()(client.post(at + '/start')), { account: 'admin', spies: [moments.start], without: ['admin.director.read'] });

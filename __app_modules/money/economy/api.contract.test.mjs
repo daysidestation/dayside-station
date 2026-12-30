@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { settlementPlan } from './server/application/settlementPlan.mjs';
 import express from 'express';
 import request from 'supertest';
@@ -16,6 +17,7 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { verifyRegisteredOwnerContract } from '../../../tests/_lib/api-contract/verifyOwnerContract.mjs';
 import { createRewardEvents } from './server/application/rewardEvents.mjs';
+import { createEconomyRouter } from './server/api/economy.mjs';
 import { createEconomyApi } from './server/composition/economyApi.mjs';
 import { createEarningsRouter } from './server/api/earnings.mjs';
 import { EarningsPreviewService } from './server/application/EarningsPreviewService.mjs';
@@ -35,7 +37,7 @@ const admin = '/api/v1/admin/economy';
 const earnings = '/api/v1/earnings';
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function fixture({ weekly = false, teacher = false, journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
+async function fixture({ withoutReviews = false, weekly = false, teacher = false, journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'economy-contract-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'config.yml');
@@ -121,7 +123,11 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
         grants: sharedScreen.sharedScreenGrants('panel', [{ id: 'school', act: false }, { id: 'fitness', act: false }]) };
       const station = roomAccess({ sharedScreen, registry: { verifyStation: () => panel }, installationHousehold: 'home', scopedAuth: runtime });
       app.use('/api/v1', (req, res, next) => req.authIdentity ? next() : station(req, res, next));
-      app.use(economy, api.router);
+      if (withoutReviews) {
+        const router = createEconomyRouter({ economyService: api.economyService, bankService: api.bankService, logger });
+        router.use('/market', rt.router);
+        app.use(economy, router);
+      } else app.use(economy, api.router);
       app.use(admin, rt.adminRouter);
       app.use(earnings, createEarningsRouter({ earningsPreview: preview, earnRules: api.earnRulesService, workoutEarnings, rewardsBoard, logger }));
       return app;
@@ -138,7 +144,7 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
   expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
     .toEqual(['earnings.rules.read', 'economy.market.status.read']);
   const call = request(capture.result);
-  const invoke = async (method, path, template = path.split('?')[0], body, status = 200) => {
+  const invoke = async (method, path, template = path.split('?')[0], body, status = 200, scenario) => {
     const req = call[method](path);
     if (body !== undefined) req.send(body);
     const res = await req.expect(status);
@@ -153,6 +159,10 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
       const schema = op.responses[status].content['application/json'].schema;
       expect(validateApiPayload(schema, res.body, document), method + ' ' + path).toEqual([]);
       expect(validateApiPayload(schema, false, document)).not.toEqual([]);
+    }
+    if (scenario) {
+      if (method === 'head') expect(res.text).toBeUndefined();
+      observeOutcome(op.operationId, scenario, res);
     }
     return res.body;
   };
@@ -799,21 +809,42 @@ it('shares the disputed result across the signed peer and parent routes', async 
     earningsFor: async () => ({ rules: { rules: [{ id: 'reflex', kind: line.kind, requiresApproval: true }] } }) } });
   f.rt.bindAdmin({ earningsPreview: { roster: async () => ({ learners: [{ learnerId: 'other', lines: [line] }] }) } });
   const path = economy + '/reviews';
-  await f.invoke('head', path + '?context=fitness');
+  const list = async (client, scenario, status) => {
+    const url = path + '?context=fitness';
+    await client.invoke('head', url, path, undefined, status, scenario);
+    return client.invoke('get', url, path, undefined, status, scenario);
+  };
   expect(await f.invoke('get', path + '?context=piano')).toEqual({ reviews: [] });
-  const { reviews: [{ id }] } = await f.invoke('get', path + '?context=fitness');
-  const decide = (context, status) => f.invoke('post', path + '/' + id, path + '/{id}', { context, action: 'challenge' }, status);
-  await decide('piano', 409);
-  f.actor('other');
-  await decide('fitness', 403);
+  const { reviews } = await list(f, 'positive', 200);
+  expect(reviews).toMatchObject([{ learner: 'other', score: 17 }]);
+  const [{ id }] = reviews;
+  const decide = (client, context, status, scenario) => client.invoke('post', path + '/' + id, path + '/{id}',
+    { context, action: 'challenge' }, status, scenario);
+  const resolve = (status, scenario) => f.invoke('post', admin + '/waiting/results/' + id + '/deadlock',
+    admin + '/waiting/results/{id}/deadlock', { participants: ['other', 'kid'] }, status, scenario);
+  f.actor(null);
+  await list(f, 'invalid-context', 401);
+  await decide(f, 'fitness', 401, 'invalid-context');
+  await resolve(401, 'invalid-context');
   f.actor('kid');
-  expect(await decide('fitness', 200)).toEqual({ state: 'disputed' });
+  f.membership(false);
+  await list(f, 'denied', 403);
+  f.membership(true);
+  await decide(f, 'piano', 409);
+  f.actor('other');
+  await decide(f, 'fitness', 403, 'denied');
+  f.actor('kid');
+  expect(await decide(f, 'fitness', 200, 'positive')).toEqual({ state: 'disputed' });
   review.state = 'disputed';
-  const resolve = status => f.invoke('post', admin + '/waiting/results/' + id + '/deadlock',
-    admin + '/waiting/results/{id}/deadlock', { participants: ['other', 'kid'] }, status);
-  await resolve(403);
+  await resolve(403, 'denied');
   f.actor('parent');
-  expect(await resolve(200)).toMatchObject({ state: 'disqualified' });
+  vi.spyOn(f.rt.reviews, 'deadlock').mockRejectedValueOnce(Object.assign(new Error('Unavailable'), { code: 'ADMIN_UNAVAILABLE' }));
+  expect(await resolve(503, 'unavailable')).toMatchObject({ code: 'ADMIN_UNAVAILABLE' });
+  expect(await resolve(200, 'positive')).toMatchObject({ state: 'disqualified' });
+
+  const offline = await fixture({ withoutReviews: true });
+  await list(offline, 'unavailable', 503);
+  await decide(offline, 'fitness', 503, 'unavailable');
 });
 
 it('confirms each child review step with the matching fingerprint through the Bank', async () => {

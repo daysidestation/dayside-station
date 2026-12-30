@@ -227,6 +227,170 @@
         "invalid-context": "missing proof, HTTP 403 without cache writes",
         "denied": "withdrawn proxy grant, HTTP 403 without cache writes"
       }
+    },
+    {
+      "id": "admin.director.reset.post",
+      "file": "tests/isolated/composition/backendContract.director.test.mjs",
+      "fullName": "answers an administrator with the grants as declared, and nobody else",
+      "assembly": "backendArea with demo reset router",
+      "cases": {
+        "positive": [
+          202
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "administrator with write permission requests one reset",
+        "denied": "administrator without write permission",
+        "invalid-context": "no signed-in account"
+      }
+    },
+    {
+      "id": "notes.picture",
+      "dimensions": [
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "tests/isolated/composition/backendContract.household.test.mjs",
+      "fullName": "opens notes only to the person they belong to",
+      "assembly": "backendArea with configured and unconfigured Notes",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "owner reads a PNG or its headers",
+        "denied": "another account with its own history grant",
+        "invalid-context": "no signed-in account",
+        "unavailable": "Notes is unconfigured"
+      }
+    },
+    {
+      "id": "notes.picture.create.post",
+      "file": "tests/isolated/composition/backendContract.household.test.mjs",
+      "fullName": "opens notes only to the person they belong to",
+      "assembly": "backendArea with configured and unconfigured Notes",
+      "cases": {
+        "positive": [
+          201
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "owner saves a PNG",
+        "denied": "another account with its own write grant",
+        "invalid-context": "no signed-in account",
+        "unavailable": "Notes is unconfigured"
+      }
+    },
+    {
+      "id": "economy.reviews",
+      "dimensions": [
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "__app_modules/money/economy/api.contract.test.mjs",
+      "fullName": "shares the disputed result across the signed peer and parent routes",
+      "assembly": "economy fixture with enforced router policies",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "signed peer lists fitness results or requests headers",
+        "denied": "account without active membership",
+        "invalid-context": "no signed-in account",
+        "unavailable": "review service absent"
+      }
+    },
+    {
+      "id": "economy.reviews.by-id.post",
+      "file": "__app_modules/money/economy/api.contract.test.mjs",
+      "fullName": "shares the disputed result across the signed peer and parent routes",
+      "assembly": "economy fixture with enforced router policies",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "peer disputes a fitness result",
+        "denied": "learner challenges their own result",
+        "invalid-context": "no signed-in account",
+        "unavailable": "review service absent"
+      }
+    },
+    {
+      "id": "admin.economy.waiting.results.by-id.deadlock.post",
+      "file": "__app_modules/money/economy/api.contract.test.mjs",
+      "fullName": "shares the disputed result across the signed peer and parent routes",
+      "assembly": "economy fixture with enforced router policies",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "parent disqualifies the disputed participants",
+        "denied": "child attempts a parent decision",
+        "invalid-context": "no signed-in account",
+        "unavailable": "review service reports ADMIN_UNAVAILABLE"
+      }
     }
   ],
   "exceptions": [],
@@ -241,6 +405,7 @@
     "admin.art.works.head/member",
     "admin.director.moments.get/member",
     "admin.director.moments.head/member",
+    "admin.director.reset.post/member",
     "admin.director.start.post/member",
     "admin.director.status.get/member",
     "admin.director.status.head/member",
@@ -288,6 +453,7 @@
     "admin.economy.waiting.family-time.post/member",
     "admin.economy.waiting.free-grant.post/member",
     "admin.economy.waiting.redeem.post/member",
+    "admin.economy.waiting.results.by-id.deadlock.post/member",
     "admin.economy.waiting.switches.post/member",
     "admin.economy.weekly-draw.get/member",
     "admin.economy.weekly-draw.head/member",

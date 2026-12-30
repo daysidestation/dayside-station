@@ -1,6 +1,7 @@
 // @vitest-environment node
 // AI, tracked habits, content items, launches, artwork packs, personal notes and
 // scans, and the callers that prove themselves without a signed-in session.
+import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -220,10 +221,27 @@ it('opens notes only to the person they belong to', async () => {
   await allowed('member', 'post', base + '/page', { build: send({ url: 'https://example.org/bees' }) });
   await allowed('member', 'post', base + '/page', { build: send({ url: 'https://example.org/gone' }), status: 422 });
   const shown = base + '/pictures/{id}', shownAt = `${base}/pictures/${id}`;
-  await allowed('member', 'post', base + '/pictures', { build: send({ id, data: picture.toString('base64') }), status: 201 });
+  const upload = send({ id, data: picture.toString('base64') });
+  async function pictures(call, account, scenario, status) {
+    const saved = await call(account, 'post', base + '/pictures', { build: upload, status: status ?? 201 });
+    observeOutcome('notes.picture.create.post', scenario, saved);
+    const read = await call(account, 'get', shown, { at: shownAt, head: false, status: status ?? 200 });
+    observeOutcome('notes.picture.get', scenario, read);
+    const headers = await call(account, 'head', shown, { at: shownAt, status: status ?? 200 });
+    observeOutcome('notes.picture.head', scenario, headers);
+    expect(headers.text).toBeUndefined();
+    if (scenario === 'positive') {
+      expect(saved.body).toEqual({ id, type: 'image/png' });
+      expect(read.body).toEqual(picture);
+      expect(headers.type).toBe('image/png');
+    }
+  }
+  fetch.mockClear();
+  await pictures(allowed, null, 'invalid-context', 401);
+  expect(fetch).not.toHaveBeenCalled();
+  await pictures(allowed, 'member', 'positive');
   await allowed('member', 'post', base + '/pictures', { build: send({ id: 'no', data: picture.toString('base64') }), status: 400 });
   await allowed('member', 'post', base + '/pictures', { build: send({ id, data: 'PHN2Zy8+' }), status: 415 });
-  await allowed('member', 'get', shown, { at: shownAt });
   await allowed('member', 'get', shown, { at: base + '/pictures/no', status: 400 });
   await allowed('member', 'delete', one, { at });
   // Another person's grant covers their own notes, never this account's.
@@ -231,8 +249,7 @@ it('opens notes only to the person they belong to', async () => {
   fetch.mockClear();
   await allowed('other', 'get', one, { at, status: 403 });
   await allowed('other', 'delete', one, { at, status: 403 });
-  await allowed('other', 'get', shown, { at: shownAt, status: 403 });
-  await allowed('other', 'post', base + '/pictures', { build: send({ id, data: picture.toString('base64') }), status: 403 });
+  await pictures(allowed, 'other', 'denied', 403);
   expect(fetch).not.toHaveBeenCalled();
   for (const status of [404, 502]) {
     failure = status;
@@ -242,6 +259,8 @@ it('opens notes only to the person they belong to', async () => {
   complete();
   const unset = await backendArea({ paths: [base], count: 14, mount: app => app.use(base, createNotesRouter({ notesFor: createNotes({ dataService: { user: { readStrict: () => null } }, env: {}, getHouseholdAuth: () => ({}) }).notesFor })) });
   unset.grant('notes.history');
+  unset.grant('notes.write');
+  await pictures(unset.allowed, 'member', 'unavailable', 503);
   await unset.allowed('member', 'get', base, { status: 503 });
 });
 
