@@ -15,7 +15,7 @@ import { chapterTarget } from '../../../../../__capabilities/playback/browser/ch
 import { adjustableNonMusic } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 import { supportsPlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { useSessionTimeline } from '../controller/useSessionTimeline.js';
-import Skeleton from '@/lib/ui/Skeleton.jsx';
+import Skeleton, { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Menu, Tooltip } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -731,17 +731,19 @@ export function TransportBar({
 }
 
 /** The bar before it is known what plays: the round controls, then the sound and the rest. */
-export function TransportShape() {
+/** `idle`: of a screen that had nothing lined up. */
+export function TransportShape({ idle = false }) {
   const round = (key, primary = false) => (
     <span key={key} className={`np-icon-btn np-icon-btn--shape${primary ? ' np-icon-btn--primary' : ''}`}><Skeleton circle height="100%" /></span>
   );
   return (
     <div className="np-transport" aria-hidden="true">
       <div className="np-bar np-bar--idle">
-        <div className="np-bar-centre">{round(0)}{round(1)}{round(2, true)}{round(3)}{round(4)}</div>
+        {idle ? <div className="np-bar-centre np-bar-nothing"><SkeletonText width="9.25rem" /><Skeleton height="2.75rem" width="9.75rem" radius="sm" /></div>
+          : <div className="np-bar-centre">{round(0)}{round(1)}{round(2, true)}{round(3)}{round(4)}</div>}
         <div className="np-bar-end">
           <span className="np-volume-group np-volume-group--slider"><Skeleton height=".375rem" width="8em" radius="sm" /></span>
-          {round(5)}{round(6)}
+          {round(5)}{!idle && round(6)}
         </div>
       </div>
     </div>

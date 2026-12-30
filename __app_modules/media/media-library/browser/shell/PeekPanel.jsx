@@ -109,7 +109,7 @@ export function PeekIdleShape() {
           <PeekLastLineShape />
         </div>
       </div>
-      <TransportShape />
+      <TransportShape idle />
     </div>
   );
 }

@@ -132,7 +132,7 @@ for (const width of [360, 1440]) {
       await expect(page.getByTestId('peek-loading')).toBeVisible();
       await probe.settle();
       await probe.shoot('1-shape');
-      const marks = ['.peek-title', '.np-art', '.np-icon-btn--primary', ...(width > 767 ? ['.played-earlier-title', '.played-earlier-row:nth-child(4)'] : [])];
+      const marks = ['.peek-title', '.np-art', '.np-bar-nothing', ...(width > 767 ? ['.played-earlier-title', '.played-earlier-row:nth-child(4)'] : [])];
       const held = await probe.places(marks);
       await probe.connected();
       probe.report('den', { sessionId: 'den', state: 'idle', position: 0, currentItem: null, queue: { items: [], currentIndex: 0, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', volume: 50, playbackRate: 1 } });
