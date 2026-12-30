@@ -29,7 +29,7 @@ import { YamlMenuMemoryRepository } from '../../../__backend/src/1_adapters/pers
 import { FilesystemScreensRepository } from '../../../__capabilities/screen-host/server/adapters/persistence/FilesystemScreensRepository.mjs';
 import { ScreensQueryService } from '../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
 
-const WIDGETS = fileURLToPath(new URL('../../../frontend/src/composition/screens/widgets/builtins.js', import.meta.url));
+const WIDGETS = fileURLToPath(new URL('../../../frontend/src/composition/generated/widgets.mjs', import.meta.url));
 const logger = { info() {}, warn() {}, error() {}, debug() {}, child() { return this; } };
 let home;
 let service;
@@ -63,7 +63,7 @@ describe('demo screens', () => {
       expect(outcome).toBe('found');
       const widgets = widgetsIn(screen.layout);
       expect(widgets.length).toBeGreaterThanOrEqual(3);
-      for (const { widget } of widgets) expect(known, widget).toContain(`registry.register('${widget}'`);
+      for (const { widget } of widgets) expect(known, widget).toContain(`["${widget}", Widget`);
     }
   });
 
