@@ -35,7 +35,6 @@ test.beforeAll(async () => {
       const screen = location.pathname === '/den-tv'
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
       const gym = location.pathname === '/gym'
-      if (gym) window.__DAYSIDE_DEVICE_ID = 'gym'
       function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
       createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor deviceId="gym" /></main> : screen ? <Screen />
         : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, books }} /></MemoryRouter>}</MantineProvider>)
