@@ -22,6 +22,7 @@ import { parseArgs } from 'node:util';
 import { createRecordingGrantFile } from '../../__app_modules/wellness/recording/server/adapters/RecordingGrantFile.mjs';
 import { createRecordingGrantStore } from '../../__app_modules/wellness/recording/server/application/RecordingGrantStore.mjs';
 import { DEMO_MOMENT_FILE as MOMENT, saveDemoStart } from '../../__backend/src/0_system/utils/demoStart.mjs';
+import { demoHouseholdId } from '../../__backend/src/0_system/config/demoHousehold.mjs';
 import { createConfigService } from '../../__backend/src/0_system/config/index.mjs';
 import { createSecretsProvider } from '../../__backend/src/1_adapters/secrets/createSecretsProvider.mjs';
 import { PEOPLE } from './demo/household/people.mjs';
@@ -150,6 +151,10 @@ export async function refresh({ dataDir, mediaDir, serverRunning, now, seed }, s
   if (!lock) return;
   try {
     if (isPending(demo)) return;
+    const expected = process.env.DEMO_EXPECTED_HOUSEHOLD_ID;
+    if (expected !== undefined && demoHouseholdId(demo.dataDir) !== expected) {
+      throw new Refusal('The demo household generation does not match the studio pin.');
+    }
     const file = path.join(demo.dataDir, MOMENT);
     const story = fs.existsSync(file) ? readYaml(file).start : null;
     if (story === 'new-household') return;
