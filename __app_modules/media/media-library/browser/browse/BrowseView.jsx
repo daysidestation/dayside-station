@@ -93,6 +93,8 @@ import { knownShelf, openedShelf, useShelfRows, useShelfSummaries, useShelvesRea
 import { browseListUrl, sectionOfPath } from "./browsePath.js";
 import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot, Refused } from '../shared/ReadSlot.jsx';
+import { cannotSee, refusalOf } from '../shared/refusal.js';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { LibraryGroups, LibraryGroupsShape, OtherSourcesLink, ShelfCountShape, SourceGroups, OTHER_SOURCES_FOCUS_ID } from "./ShelfIndex.jsx";
 import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
@@ -763,7 +765,7 @@ function BrowsePage({
                   subtitle={(isSourceRow ? null : rowExtrasFor({ ...row, id }).playingOn?.onLine)
                     // A shelf: its count, then its first titles.
                     ?? (shelf && !summary ? <ShelfCountShape at={at} /> : null)
-                    ?? (summary?.failed ? <><span className="browse-row-count" /><span className="browse-row-samples browse-row-unread">Couldn’t read this shelf</span></> : null)
+                    ?? (summary?.failed ? <><span className="browse-row-count" /><span className="browse-row-samples browse-row-unread">{cannotSee(refusalOf(summary), 'this shelf') ?? 'Couldn’t read this shelf'}</span></> : null)
                     ?? (shelf && (count || samples || lead) ? (
                       <>
                         {count}
@@ -923,8 +925,9 @@ function BrowsePage({
         </div>
       )}
 
+      {/* A refused shelf page keeps its Retry (its panels are withdrawn and asked again); any other list says why it is refused. */}
       {(loading || error) && (
-        <DataSlot componentId="BrowsePage" regionId="content" name="this list" data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
+        <ReadSlot error={shelf ? null : error} componentId="BrowsePage" regionId="content" name="this list" data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
           placeholder={isLibrariesPage || isSources ? LibraryGroupsShape : ListHere}
           onAnimationStart={event => {
             if (shelf && event.animationName === 'ds-slot-appear' && event.target.parentElement === event.currentTarget) setAppeared(true);
@@ -1039,7 +1042,8 @@ function BrowsePage({
           </div>
         );
       })()}
-      {appendError && (
+      {refusalOf(appendError) && <div className="browse-incomplete" role="alert"><Refused refusal={refusalOf(appendError)} name="more titles" /></div>}
+      {appendError && !refusalOf(appendError) && (
         <StateMessage state="error" role="alert" detail="More titles couldn't be loaded.">
           <Button ref={retryButtonRef} density="compact" variant="secondary"
             aria-disabled={loadingMore || undefined} aria-busy={loadingMore || undefined}

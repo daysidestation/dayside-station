@@ -497,6 +497,12 @@ describe('HistoryView', () => {
     expect(await screen.findByTestId('history-empty')).toHaveTextContent('Things played on any device will show up here.');
   });
 
+  it.each([[401, /^Sign in to see historySign in$/], [403, /^This browser can’t see history$/]])('a refused read (%s) is not a failed one', async (status, said) => {
+    historyAnswer = () => Promise.reject(Object.assign(new Error('no'), { status }));
+    renderView();
+    expect(within(await screen.findByTestId('history-error')).getByRole('alert')).toHaveTextContent(said);
+  });
+
   it('a failed read keeps the space with Retry, and Retry reads again', async () => {
     historyAnswer = () => Promise.reject(new Error('HTTP 500: boom'));
     renderView();

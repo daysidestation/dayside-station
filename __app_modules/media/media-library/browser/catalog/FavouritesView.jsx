@@ -33,7 +33,7 @@ export function FavouritesView() {
   useEffect(() => { nameEntry?.(TITLE); }, [nameEntry]);
   const saved = rowItems(suggestions.data, 'favourites');
   const slot = {
-    name: TITLE, onRetry: suggestions.reload, refreshFailed: Boolean(suggestions.error) && !suggestions.revalidating,
+    name: TITLE, error: suggestions.error, onRetry: suggestions.reload, refreshFailed: Boolean(suggestions.error) && !suggestions.revalidating,
     outcome: dataOutcome({ ...suggestions, isEmpty: () => saved.length === 0 }),
   };
   const grid = {

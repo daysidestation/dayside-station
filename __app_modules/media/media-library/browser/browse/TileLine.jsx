@@ -14,7 +14,7 @@ import { IconChevronLeft } from '@tabler/icons-react';
 import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useEnded } from "../shared/waits.jsx";
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { TileShape } from "./HomeTile.jsx";
 import { rememberSection, sectionShape } from "./sectionShapes.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -150,7 +150,7 @@ export function TileGridShape({ id }) {
  * @param {(string|null)[]|null} [props.labels] - a group name per tile (the lead's is unused): the rows are headed by
  *   each new name ("Today", "Yesterday")
  * @param {number} [props.waiting] - items still asked for: their places are kept after the rows
- * @param {{name: string, outcome: string, onRetry: Function, refreshFailed?: boolean}} [props.slot] - how far its read is
+ * @param {{name: string, outcome: string, error?: Error, onRetry: Function, refreshFailed?: boolean}} [props.slot] - how far its read is
  */
 export function TileGrid({ id, title, tiles, onBack = null, backTo = null, action = null, empty = null, labels = null, waiting = 0, slot = { name: 'this section', outcome: tiles.length ? 'loaded' : 'empty' } }) {
   const [lead, ...rest] = tiles;
@@ -182,12 +182,12 @@ export function TileGrid({ id, title, tiles, onBack = null, backTo = null, actio
         </Title>
         <div className="home-row-head-actions">{action}</div>
       </div>
-      <DataSlot componentId="TileLine.TileGrid" regionId="content" {...slot} outcome={outcome} onRetry={retry} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${outcome}`}>
+      <ReadSlot componentId="TileLine.TileGrid" regionId="content" {...slot} outcome={outcome} onRetry={retry} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${outcome}`}>
         <div className={`home-grid${rows.length ? '' : ' home-grid--single'}`} aria-busy={waiting > 0 || undefined}>
           <div className="home-grid-lead">{lead ?? (waiting > 0 ? <TileShape lead /> : null)}</div>
           {rows.length > 0 && <CoverArtSet className="home-grid-rows" items={itemsOf(rest)}>{rows}</CoverArtSet>}
         </div>
-      </DataSlot>
+      </ReadSlot>
     </section>
   );
 }

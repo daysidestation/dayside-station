@@ -2230,19 +2230,19 @@ the work in the legend.
 
 | Surface | Art shape | Presence | Length | Count | Outcome | Kind | Input | Target ability | Viewer |
 |---|---|---|---|---|---|---|---|---|---|
-| Today · Up next | ok | ok | ok | ok | ok | C3 | ok | ok | E4 |
-| Today · Usual for today | ok | ok | ok | C2 | ok | ok | ok | ok | E4 |
-| Today · Something for now | ok | A3 | ok | ok | ok | C3 | ok | ok | E4 |
-| Favourites | ok | A3 | ok | ok | A2 | C3 | ok | ok | E4 |
-| Today · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | ok | E4 |
-| Catalog | n/a | ok | ok | ok | ok | n/a | ok | n/a | E4 |
-| Catalog · library listing | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
-| Catalog · Recently added | ok | ok | ok | ok | A2 | ok | ok | ok | E4 |
+| Today · Up next | ok | ok | ok | ok | ok | C3 | ok | ok | ok |
+| Today · Usual for today | ok | ok | ok | C2 | ok | ok | ok | ok | ok |
+| Today · Something for now | ok | A3 | ok | ok | ok | C3 | ok | ok | ok |
+| Favourites | ok | A3 | ok | ok | A2 | C3 | ok | ok | ok |
+| Today · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | ok | ok |
+| Catalog | n/a | ok | ok | ok | ok | n/a | ok | n/a | ok |
+| Catalog · library listing | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| Catalog · Recently added | ok | ok | ok | ok | A2 | ok | ok | ok | ok |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
 | Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | ok | ok |
 | Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | ok | ok |
 | Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | ok | ok |
-| History | ok | ok | ok | C2 | ok | C3 | ok | ok | E4 |
+| History | ok | ok | ok | C2 | ok | C3 | ok | ok | ok |
 | Devices list | ok | ok | ok | ok | ok | ok | ok | ok | ok |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | ok |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | ok |
@@ -2279,7 +2279,6 @@ name does not already say it, by whole words ("Office TV" in Office is just
 | C3 | The verb and the progress unit come from the kind of item (play, listen, read, view). |
 | D2 | A target that cannot take the item, or no longer exists, is never offered or used without saying so. |
 | D3 | Row actions are reachable by touch, keyboard and D-pad, never by hover alone. |
-| E4 | Content surfaces, pickers, the Remote and Screens tell "signed out" and "not permitted" from "failed", and say what a child sees. (New: no earlier piece of work covers the viewer outside Devices.) |
 | H3 | Accessibility and physical touchpoints pass (D-pad, keypad, hardware volume, reader settings). |
 
 ### Evidence, surface by surface
@@ -2295,7 +2294,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind, C3: the lead's words are "Play" for every kind (`playWordsFor` in `browse/useHomeTiles.jsx`) and the meta line counts time (`tileMeta`).
 - Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
 - Target ability: ▶ goes where `destinationFor` says, and and asks when a remembered aim cannot take the item (`habits/playDestination.js`).
-- Viewer, E4: none.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Today · Usual for today** (`today/OccasionTiles.jsx`)
 - Art shape: an `CoverArtSet`, each cover the first its list has.
@@ -2306,7 +2305,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind: `occasion.mode` chooses Play or Pick and its line.
 - Input: one visible button per row.
 - Target ability: Play asks where, with the reason, when the usual device is not among the devices or cannot take the list.
-- Viewer, E4: none.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Today · Something for now** (`today/PicksLine.jsx`)
 - Art shape; Presence, A3; Length; Input: the same tile as Up next.
@@ -2314,7 +2313,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: as Up next.
 - Kind, C3: "Play" and Surprise me for any kind (`surprise` in `today/TodayView.jsx`).
 - Target ability: as Up next; Surprise me also plays to the aim.
-- Viewer, E4: none.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Favourites** (`catalog/FavouritesView.jsx`)
 - The same page as a section opened whole, below; empty says how a favourite is made and offers what has been playing.
@@ -2322,7 +2321,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Today · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
 - Art shape: as Up next; the page's column widths follow the lead's shape (`today/Today.scss`).
-- Presence, A3; Length (three lines on a phone, `Today.scss:770`); Input; Target ability; Kind (C3); Viewer (E4): the same tile.
+- Presence, A3; Length (three lines on a phone, `Today.scss:770`); Input; Target ability; Kind (C3): the same tile. Viewer: as Up next.
 - Count, C2: empty has its own words (`today/TodayView.jsx`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
 - Outcome: its own shape while loading and after a failure with Retry (`TileGridShape`); only a confirmed empty answer has the empty words.
 
@@ -2334,7 +2333,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: loading holds the page itself (`CatalogShape`): headings, rows and counts by the classes of the real ones. A failure keeps that space with Retry, and Favourites stays under it.
 - Later visits: the browser keeps the last answer (`browse/shelfSummaries.js`, `localStorage`) and draws it at once while it reads again. A failed refresh leaves it with "Couldn't refresh the catalog" and Retry; it belongs to the person who was signed in, so a sign-out, another person, or a 401 or 403 removes it before anything is drawn.
 - Input: each row is a button; nothing plays and nothing is sent.
-- Viewer: a person with content limits gets no count, and no name of a shelf with nothing they may see (library.md).
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`). A person with content limits gets no count, and no name of a shelf with nothing they may see (library.md).
 
 **Catalog · library listing** (`browse/BrowseView.jsx`)
 - Art shape: each grid or list is an `CoverArtSet`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
@@ -2344,10 +2343,10 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: its own shape while loading and after a failure with Retry (`ListingShape`), empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
 - Kind: something to read has no ▶; its menu names up to three screens ("Read on Den TV"), then "Another screen…".
 - Input: ▶ and ⋮ appear under a pointer or focus; on touch a cover keeps its ⋮, a list row shows them only with focus, and a long press opens the menu.
-- Target ability: as the header. Viewer, E4: as the Catalog.
+- Target ability: as the header. Viewer: signed out, not permitted and failed are said apart, for the list, a shelf's row and the titles that follow.
 
 **Catalog · Recently added** (`browse/BrowseView.jsx:522-527,840-855`)
-- The same rows as the listing: Art shape, Presence, Length, Kind, Input, Target ability, Viewer (E4).
+- The same rows as the listing: Art shape, Presence, Length, Kind, Input, Target ability, Viewer.
 - Count: none, no section; one row of covers, or six names.
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
@@ -2391,7 +2390,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind, C3: goes on or again with the verb of its kind (`againLabels`); how far it got counts time.
 - Input: rows and ⋯ are buttons; the layout follows two width queries (`:438-439`).
 - Target ability: Play again follows the aim.
-- Viewer, E4: the household's history, whoever looks.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`); plays of what a person may not see are left out by the server.
 
 **Devices list** (`shell/FleetView.jsx`)
 - Art shape: what is on across the devices is one `CoverArtSet` (`activityPicture`, `fleet/ActivityView.jsx`), each picture whole.

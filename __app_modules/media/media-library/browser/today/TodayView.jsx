@@ -174,7 +174,7 @@ export function TodayView({ section = null }) {
     const resource = section === 'picks' ? picks : suggestions;
     const known = section === 'picks' ? pickItems : carryItems;
     const slot = {
-      name: SECTION_TITLES[section], onRetry: resource.reload, refreshFailed: Boolean(resource.error) && !resource.revalidating,
+      name: SECTION_TITLES[section], error: resource.error, onRetry: resource.reload, refreshFailed: Boolean(resource.error) && !resource.revalidating,
       outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 && !(section === 'carry-on' && carryWaiting) }),
     };
     let body;

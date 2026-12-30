@@ -9,7 +9,7 @@ import {
   IconBook2, IconBookmark, IconBooks, IconCalendarEvent, IconChevronRight, IconDeviceTv, IconHeadphones, IconHeart, IconMicrophone,
   IconMovie, IconMusic, IconPhoto, IconPlaylist, IconSchool, IconStack2, IconStretching, IconVideo,
 } from '@tabler/icons-react';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
@@ -117,7 +117,7 @@ function Page({ focusedId }) {
     <div className="catalog-view" data-testid="catalog-view" ref={root}>
       <h1 className="catalog-view__title">{AREA_LABEL.catalog}</h1>
       <h2 className="catalog-view__all">Everything we have</h2>
-      <DataSlot componentId="CatalogView.Page" regionId="Catalog" name="the catalog" data-testid="catalog-list" placeholder={CatalogShape} onRetry={overview.reload} refreshFailed={overview.refreshFailed}
+      <ReadSlot componentId="CatalogView.Page" regionId="Catalog" name="the catalog" refusal={overview.refusal} data-testid="catalog-list" placeholder={CatalogShape} onRetry={overview.reload} refreshFailed={overview.refreshFailed}
         outcome={dataOutcome({ data: groups, loading: !overview.settled, error: overview.error })}>
         <Rows>
           {(groups ?? []).map(({ title, shelves }) => (
@@ -129,7 +129,7 @@ function Page({ focusedId }) {
             </section>
           ))}
         </Rows>
-      </DataSlot>
+      </ReadSlot>
       {/* The household's own list needs none of the shelves: it stays when they cannot be read. */}
       {overview.error && <div className="catalog-alone"><ShelfRow shelf={FAVOURITES} onOpen={open} onReach={reach} /></div>}
       <PlainButton className="catalog-row catalog-row--other" data-testid="catalog-other-sources" data-catalog-key={OTHER_SOURCES}

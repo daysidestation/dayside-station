@@ -115,6 +115,16 @@ describe('Browse index pages', () => {
     expect(within(empty).queryByTestId('browse-open-app:')).toBeNull();
   });
 
+  it.each([[401, 'Sign in to see this shelf'], [403, 'This browser can’t see this shelf']])('a source that was refused (%s) says why on its row', async (status, said) => {
+    DaysideAPI.mockImplementation(async (url) => {
+      if (url === 'api/v1/list/app?take=3') throw Object.assign(new Error('no'), { status });
+      return ANSWERS[url];
+    });
+    show({ path: 'sources' });
+    const app = await screen.findByTestId('browse-row-app:');
+    await waitFor(() => expect(app).toHaveTextContent(said));
+  });
+
   it('a source that could not be read keeps its row, says so, and still opens', async () => {
     DaysideAPI.mockImplementation(async (url) => {
       if (url === 'api/v1/list/app?take=3') throw new Error('500');

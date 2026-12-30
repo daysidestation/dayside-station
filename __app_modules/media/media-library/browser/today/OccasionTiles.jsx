@@ -18,6 +18,7 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
+import { cannotSee, refusalOf } from "../shared/refusal.js";
 import { inTime } from "../shared/waits.jsx";
 import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
@@ -109,7 +110,8 @@ export function useOccasionOffers(occasions, deviceId = null) {
     Promise.all(list.map((occasion) => inTime(resolvePreview(occasion))
       .then((preview) => [occasion.id, preview.items.length ? preview : null])
       .catch((failed) => {
-        error = failed;
+        // One that Retry could still bring is the one to tell of.
+        if (!error || refusalOf(error)) error = failed;
         mediaLog.homeOccasionUnresolved({ id: occasion.id, target: occasion.target, error: failed?.message ?? String(failed) });
         return [occasion.id, null];
       }))).then((answers) => {
@@ -165,7 +167,7 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
     // Its usual device is not there now, or takes no such thing: ask where, and say why.
     if (fleetId && fleet && !(place && canPlayOn(place, itemKind(item), deviceWords(place, fleet.registry?.byId)))) {
       const why = place ? unableWords({ unable: [place] }, itemKind(item))
-        : fleet.error || fleet.unread?.list ? 'Your devices could not be read' : `${device ?? 'Its usual device'} is not among the devices now`;
+        : fleet.error || fleet.unread?.list ? cannotSee(refusalOf(fleet.error), 'your devices') ?? 'Your devices could not be read' : `${device ?? 'Its usual device'} is not among the devices now`;
       run('playOn', item, { entryPoint, launchedFrom, why });
       return;
     }
