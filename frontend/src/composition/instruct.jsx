@@ -75,9 +75,9 @@ const api = {
   person: (participantId, studyDay, signal) => read('people?' + new URLSearchParams({ participantId, studyDay }), signal),
 };
 
-// The administrator sign-in names no learner, so the server opens no guided lesson
-// room, clip or consent on it. A call to a piano needs none. Those controls are left out instead of failing.
-const parentApi = { ...api, live: false, relationships: undefined, revoke: undefined, consent: undefined, findClips: undefined };
+// The administrator sign-in names no learner, so the server offers no handoff to a learner's screen, clip or
+// consent on it. Those controls are left out instead of failing.
+const parentApi = { ...api, handoff: false, relationships: undefined, revoke: undefined, consent: undefined, findClips: undefined };
 
 export default function Instruct() {
   const session = useContext(AccessSessionContext);

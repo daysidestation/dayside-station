@@ -36,7 +36,7 @@ test.beforeAll(async () => {
       createRoot(document.getElementById('app')).render(tablet
         ? <PianoMidiProvider><div className="piano-app" style={{ position: 'relative', height: '100vh', background: '#111', color: '#fff' }}>
             <PianoLessonCall deviceId="den-tablet"><Heard /></PianoLessonCall></div></PianoMidiProvider>
-        : <MantineProvider><MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ live: false, calls: { ...calls, Tutor: PianoTutor,
+        : <MantineProvider><MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls: { ...calls, Tutor: PianoTutor,
             pianos: async () => ({ pianos: [{ id: 'den-tablet', name: 'Den Piano', location: 'Den', answer: 'ask', busy: false }] }) } }} /></MemoryRouter></MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),

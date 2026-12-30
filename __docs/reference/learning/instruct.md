@@ -124,11 +124,14 @@ What opens depends on how the station signs people in:
 | Neither | School's instructor tools only |
 
 The parent side is Courses, People, Today, Tools, Library, Schedule, enrollment,
-review and calls to a piano. Each request checks the session, the administrator role and the policy again,
-and each change is audited. Guided lessons, lesson launch, clips, consent and restricted
-instructors stay closed, because they need each learner's or instructor's own sign-in.
-Lessons can be planned and enrolled, but not started. No live connection is registered,
-and other apps show no **My assignments** button. The permissions are listed in
+review, lessons directed in person and calls to a piano. Each request checks the session, the administrator role and the policy again,
+and each change is audited. The administrator can also
+prepare, start and direct a lesson in **Lessons**, with the learner beside them. The
+lesson connection checks the session, the role and the policy with every message, and
+one record per ten minutes says who directed. Clips, consent, restricted instructors,
+media inside a lesson, and a lesson on the learner's own screen stay closed, because
+they need each person's own sign-in. Other apps show no **My assignments** button, and
+a lesson offers no handoff. The permissions are listed in
 [`householdInstruct.mjs`](../../../__backend/src/5_composition/access/householdInstruct.mjs).
 
 Without scoped sign-in, the old Teacher addresses still open School's instructor tools

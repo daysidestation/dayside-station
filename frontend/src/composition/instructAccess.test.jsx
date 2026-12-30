@@ -82,7 +82,7 @@ it('does not open Instruct for a signed-in person the server does not name', asy
   expect(screen.queryByText('Instruct page')).toBeNull();
 });
 
-it('opens Instruct for the household administrator with a piano to call and no guided room', async () => {
+it('opens Instruct for the household administrator with a piano to call and a lesson to prepare', async () => {
   mount('/instruct', administrator, 'instruct', <Instruct />);
   expect(await screen.findByRole('link', { name: 'Courses' })).toBeTruthy();
   for (const name of ['Today', 'Lessons', 'People', 'Tools']) expect(screen.getByRole('link', { name })).toBeTruthy();
@@ -91,11 +91,13 @@ it('opens Instruct for the household administrator with a piano to call and no g
   cleanup();
   const plain = fetch.getMockImplementation();
   fetch.mockImplementation(async url => (String(url).endsWith('/instruct/calls')
-    ? Response.json({ pianos: [{ id: 'den', name: 'Den Piano', location: 'Den', answer: 'ask', busy: false }] }) : plain(url)));
+    ? Response.json({ pianos: [{ id: 'den', name: 'Den Piano', location: 'Den', answer: 'ask', busy: false }] })
+    : String(url).endsWith('/instruct/sessions') ? (asked.push(String(url)), Response.json({ sessions: [] })) : plain(url)));
   mount('/instruct?view=live', administrator, 'instruct', <Instruct />);
   expect(await screen.findByText('Den Piano', {}, { timeout: 10_000 })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Call' })).toBeTruthy();
-  expect(asked.filter(path => /sessions/.test(path))).toEqual([]);
+  expect(await screen.findByRole('button', { name: 'Prepare lesson' })).toBeTruthy();
+  expect(asked.filter(path => /relationships|auth\/me/.test(path))).toEqual([]);
 });
 
 it('keeps the School workspace inside Instruct for the administrator', async () => {
