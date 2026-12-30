@@ -56,11 +56,13 @@ export function deviceStatus(device, { name, state, now = null, entry = null, ac
   const offline = entry?.offline === true || state === 'off';
   // It said so itself, which outweighs what was read of it before.
   const off = offline && !now?.sure && !device.isLocal;
-  const heardAt = entry?.receivedAt ?? entry?.lastSeenAt ?? activity?.lastContactAt ?? registered?.heardAt;
+  // `heardAt` is on this page's clock, `lastContactAt` on the house's (from a server that gives no age).
+  const contactAt = activity?.heardAt ?? activity?.lastContactAt;
+  const heardAt = entry?.receivedAt ?? entry?.lastSeenAt ?? contactAt ?? registered?.heardAt;
   const lately = (at) => at != null && silenceMs({ receivedAt: at }) < BROWSER_UNCERTAIN_AFTER_MS;
   // It has given no state of its own, and it answers: a device that is there.
-  const answers = state === 'unknown' && (activity?.lastContactAt != null
-    ? !activity.stale && activity.status?.reachable !== false && lately(activity.lastContactAt)
+  const answers = state === 'unknown' && (contactAt != null
+    ? !activity.stale && activity.status?.reachable !== false && lately(contactAt)
     // The house says who is online as of its last answer here. Its own clock has no part in it.
     : registered?.online === true);
   const needsApp = deviceKind(device) === 'phone' && !device.isLocal && !now?.sure && statesKnown !== false

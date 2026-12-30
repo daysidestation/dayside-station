@@ -16,6 +16,12 @@ describe('statusLine', () => {
     expect(of(1000)).toMatchObject({ text: 'On', is: 'on' });
     expect(of(20 * 60_000)).toMatchObject({ text: 'Not sure, last heard 20 min ago', is: 'unsure' });
   });
+  it('goes by the age the house gives, and by its time only without one', () => {
+    const of = (over) => deviceStatus({ id: 'tv' }, { name: 'TV', state: 'unknown', activity: { status: {}, activities: [], ...over } });
+    const hour = 3_600_000;
+    expect(of({ lastContactAt: Date.now() - 5 * hour, heardAt: Date.now() - 1000 })).toMatchObject({ text: 'On', is: 'on' });
+    expect(of({ lastContactAt: Date.now() + 5 * hour, heardAt: Date.now() - 20 * 60_000 })).toMatchObject({ text: 'Not sure, last heard 20 min ago', is: 'unsure' });
+  });
   it('names the day once a device has been silent for one', () => {
     const threeDays = 3 * 86_400_000;
     const day = new Date(Date.now() - threeDays).toLocaleDateString([], { weekday: 'long' });

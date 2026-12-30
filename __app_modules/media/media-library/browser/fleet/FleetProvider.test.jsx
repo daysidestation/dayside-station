@@ -298,6 +298,17 @@ describe('the connection, and whether the screens have answered', () => {
     expect(fleet.devices.map(({ id }) => id)).not.toContain('tv-1');
   });
 
+  it('dates what the house last heard on this page\'s own clock, whatever the house\'s clock says', async () => {
+    const page = { version: 1, deviceId: 'tv-1', revision: 1, activities: [], status: { reachable: true } };
+    const hours = 3_600_000;
+    let said = { lastContactAt: Date.now() - 5 * hours, lastContactAgoMs: 4000 };
+    await start({ reads: async () => ({ ok: true, status: 200, json: async () => ({ ...page, ...said }) }) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    const frame = fleet.activities.get('tv-1');
+    expect(frame.lastContactAt).toBe(said.lastContactAt);
+    expect(Math.abs(Date.now() - 4000 - frame.heardAt)).toBeLessThan(3500);
+  });
+
   it('keeps a removed device while something is on, marked, and drops it when that ends', async () => {
     await start({ registry: null });
     await act(async () => finishRegistry({ screens: [], retired: [{ id: 'fleet:tv-1', name: 'Old TV', retiredAt: '2030-01-01T00:00:00Z' }] }));

@@ -307,6 +307,8 @@ async function readActivities(deviceId, since, signal, known) {
   const { rows: activities, last: page } = await reader.rows('detail', revision);
   const snapshot = readSnapshot({ ...page, activities });
   if (Number.isSafeInteger(page.lastContactAt)) snapshot.lastContactAt = page.lastContactAt;
+  // Dated on this page's clock: the house's own may differ. An older server gives no age.
+  if (Number.isSafeInteger(page.lastContactAgoMs)) snapshot.heardAt = Date.now() - page.lastContactAgoMs;
   return snapshot;
 }
 
