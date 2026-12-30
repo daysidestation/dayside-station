@@ -2090,7 +2090,10 @@ Log events: `media.displays.built`, `.arranged` (info); `media.displays.incomple
 `.warm_failed` (warn).
 
 **The page** (`browser/browse/DisplaysView.jsx`, `DisplayView.jsx`). Tab and display names all
-come from the server. A cover opens the title's page and never plays.
+come from the server. Select a cover to inspect a title or browse a collection, including a local folder.
+The separate play button on supported audio and video titles uses the same destination and saved positions
+as Play on the detail page. Arrange previews omit this button. Missing or broken artwork gets an illustrated
+title card in the browser, leaving the original file and its metadata untouched.
 
 | Part | How |
 |---|---|
