@@ -7,6 +7,7 @@ import { build } from '../../../tools/device/build.mjs'
 import { expect, it } from 'vitest'
 import { extensionManifest, numbered } from '../../../tools/device/adapters/chromium.mjs'
 import { chromiumPackage } from '../../../__platforms/chromium/shell/package.mjs'
+import { DISPATCH_KEY } from '../../../shared/contracts/devices/dispatchExtension.mjs'
 import { discover } from '../../../tools/device/discover.mjs'
 import { resolve } from '../../../tools/device/resolve.mjs'
 
@@ -89,7 +90,7 @@ const compose = profiles => extensionManifest(resolve({ id: 'browser', platform:
 
 it.each(every)('gives %s alone the same extension, plus only the access it names', profile => {
   const { optional_permissions, content_scripts, ...shell } = compose([profile])
-  expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', version: '0.0.2',
+  expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', key: DISPATCH_KEY, version: '0.0.2',
     description: expect.any(String), permissions: ['activeTab', 'alarms', 'contextMenus', ...(profile.startsWith('share/') ? ['scripting'] : []), 'storage'],
     optional_host_permissions: ['https://*/*', 'http://*/*'], incognito: 'not_allowed',
     icons, action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },

@@ -346,6 +346,14 @@ in `crossSiteGuard.mjs`; a plain `<img>` sends no `Origin`, so only an
 exemption works for it. Plain-http LAN pages (`http://<lan-ip>:<port>`) are
 not affected, since browsers send `Sec-Fetch-*` only to secure origins.
 
+**Where screens pair** (`/api/v1/device/station/*`) `stationIngress` asks for more: TLS, and an `Origin` that is absent or
+the station's own. One other origin is let in, for `pair`, `challenge` and `session` only: Dayside Dispatch's
+`chrome-extension://<id>`, compared whole, with the id worked out from the key in its build
+(`shared/contracts/devices/dispatchExtension.mjs`). A web page cannot send that origin. Dispatch still proves itself with
+its own key, sends no cookie, is given none, and gets no CORS headers. Requests without an `Origin` already reach these
+steps, so nothing outside a browser gains anything. There is no limit per address here; 64 open codes and 4,096 open
+challenges are kept at most, whoever asked. `tests/isolated/api/access/dispatchPairing.test.mjs`
+
 Each refusal logs `security.cross-site-refused` (warn, sampled at 20 a minute)
 with `method`, `path`, `origin`, `secFetchSite`, `secFetchMode`,
 `secFetchDest` and `reason` (`sec-fetch-site`, `origin-null`,
