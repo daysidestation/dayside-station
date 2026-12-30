@@ -38,7 +38,6 @@ import { createRemoteSessionController } from "../peek/RemoteSessionController.j
 import { PeekContext } from "../peek/PeekContext.js";
 import { ScreenHandle } from "./ScreenHandle.jsx";
 import { FleetView } from "./FleetView.jsx";
-import { PlayingNow } from "../browse/PlayingNow.jsx";
 import { handleStops } from "./handleStop.js";
 
 const T0 = Date.parse('2026-12-02T12:00:00.000Z');
@@ -124,28 +123,21 @@ describe('one play/pause intent on every surface (Review Focus 1)', () => {
 });
 
 describe('Stop', () => {
-  const entries = [{ deviceId: 'office', contentId: 'plex:1', title: 'Bluey' }];
-  const mountRow = () => render(
-    <Providers><PlayingNow entries={entries} nameFor={() => 'Office'} run={() => {}} favourites={new Set()} /></Providers>,
-  );
-
-  it('hides the row at once and says "Office didn\'t stop" on contradiction', async () => {
-    mountRow();
-    expect(screen.getByTestId('home-now-office')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('home-now-office-stop'));
-    expect(screen.queryByTestId('home-now-office')).toBeNull();
+  it('takes effect on the card at once and says "Office didn\'t stop" on contradiction', async () => {
+    render(<Providers><FleetView /></Providers>);
+    fireEvent.click(screen.getByTestId('fleet-stop-office'));
+    expect(screen.queryByTestId('fleet-stop-office')).toBeNull();
     expect(actions()).toEqual(['stop']);
-
     await act(async () => { ackRouter.resolve({ commandId: 'cmd-1', ok: true, appliedAt: iso(T0 + 5) }); });
     // The screen keeps playing past one heartbeat after the ack.
     await act(async () => { vi.advanceTimersByTime(4_100); report('playing', T0 + 4_200); });
-    expect(screen.getByTestId('home-now-office')).toBeInTheDocument();
-    expect(screen.getByTestId('home-now-office-intent')).toHaveTextContent("Office didn't stop");
+    expect(screen.getByTestId('fleet-stop-office')).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-intent-office')).toHaveTextContent("Office didn't stop");
   });
 
   it('closes once the screen reports it stopped', async () => {
-    mountRow();
-    fireEvent.click(screen.getByTestId('home-now-office-stop'));
+    render(<Providers><FleetView /></Providers>);
+    fireEvent.click(screen.getByTestId('fleet-stop-office'));
     await act(async () => { ackRouter.resolve({ commandId: 'cmd-1', ok: true, appliedAt: iso(T0 + 5) }); });
     await act(async () => { vi.advanceTimersByTime(600); world.store.receive({ deviceId: 'office', snapshot: { sessionId: 's1', state: 'idle', currentItem: null }, ts: iso(T0 + 600) }); });
     expect(intents.view('office', 'stop')).toMatchObject({ state: 'idle', value: true });

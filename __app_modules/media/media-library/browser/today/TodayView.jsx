@@ -1,18 +1,14 @@
-// browse/HomeView.jsx
-// The start page, laid out by job (__docs/reference/media/media-app.md, "Jobs
-// to be done" and "The start page and the household's memory"), most urgent
-// first: Playing now (dense rows, only when something is on), Carry on (its
-// first item large with the page's one filled button, the rest as rows; absent
-// when empty), Occasions (OccasionTiles.jsx: the household's occasions for
-// now as a list, the likeliest first; with a retry on failure), Something for
-// now (today's picks as rows, Surprise me). With nothing in any of them the page
-// leads to the Catalog, where everything is by kind and the favourites are.
+// today/TodayView.jsx
+// Today (__docs/reference/media/media-app.md, "The start page, section by section"):
+// Up next (its first item leads with the page's one filled button), Usual for today
+// (OccasionTiles.jsx), Something for now (PicksLine.jsx). A section with nothing in it is
+// absent, and the others take its room: Today.scss lays out one, two or three of them.
+// With nothing in any of them the page leads to the Catalog.
 //
-// On a wide screen the jobs sit side by side (Carry on, Something for now,
-// then Occasions), so the whole page is in sight without scrolling;
-// on a phone they follow each other in job order (Home.scss).
+// The page waits for its sections together and never puts one above what is already
+// drawn (placement.js).
 //
-// No sideways scrolling: a section is a short list (TileLine.jsx) of at most
+// No sideways scrolling: a section is a short list (browse/TileLine.jsx) of at most
 // SECTION_LIMIT items, then "See all (k)", which opens the section whole (this
 // view with `section`, a page with its own address: lib/routes.js).
 //
@@ -24,45 +20,48 @@ import { Title } from '@mantine/core';
 import { Button } from '@/lib/ui/Button.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
-import { browserPreference } from "../../../../../frontend/src/lib/browserPreference.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
-import { SectionSlot } from '../shared/SectionSlot.jsx';
+import { SectionHead, SectionSlot } from '../shared/SectionSlot.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
 import { SECTION_PAGE } from "../lib/routes.js";
-import { useFilledRows } from "./useFilledRows.js";
-import { CARRY_DAYS, rowItems, tileDay, useHomeTiles } from "./useHomeTiles.jsx";
-import { TileLine, TileGrid, TileLineShape } from "./TileLine.jsx";
-import { PicksLine } from "./PicksLine.jsx";
-import { OccasionTiles, OccasionsShape, occasionsPath } from "./OccasionTiles.jsx";
-import { PlayingNow, PlayingNowShape } from "./PlayingNow.jsx";
+import { useFilledRows } from "../browse/useFilledRows.js";
+import { CARRY_DAYS, rowItems, tileDay, useHomeTiles } from "../browse/useHomeTiles.jsx";
+import { TileLine, TileGrid, TileLineShape } from "../browse/TileLine.jsx";
+import { PICKS_NOTE, PicksLine } from "./PicksLine.jsx";
+import { OccasionTiles, OccasionsShape, occasionsPath, useOccasionOffers } from "./OccasionTiles.jsx";
+import { HOLD_MS, expectedSections, placeSections, rememberSections } from "./placement.js";
 import { HOUSEHOLD_PATHS, suggestionsPath } from "../household/householdApi.js";
 import { toItem } from "../household/householdModel.js";
 import { householdResourceLogger } from "../household/useHousehold.js";
 import { useRetryDegradedResource } from "../household/useRetryDegradedResource.js";
-import "./Home.scss";
+import "./Today.scss";
 
 // The most items a section shows on the start page: its lead and four rows.
 // The rest is under See all.
 export const SECTION_LIMIT = Object.freeze({ 'carry-on': 5, picks: 5 });
+// The only section of the page takes the room the others leave.
+const ALONE_LIMIT = 9;
 
-const CarryOnShape = () => <TileLineShape id="carry-on" lead="landscape" rows={SECTION_LIMIT['carry-on'] - 1} />;
-const PicksShape = () => <TileLineShape id="picks" rows={SECTION_LIMIT.picks} />;
-
-// The page, by job (media-app.md "The start page, section by section"):
-// what is on, what to carry on, the occasions we are about to start (job 3),
-// something for now. A section with nothing to say is absent.
-export const SECTION_ORDER = Object.freeze(['now-on', 'carry-on', 'occasions', 'picks']);
+// The sections in the order of the page: what is next, what is usual, what might suit now.
+export const SECTION_ORDER = Object.freeze(['carry-on', 'occasions', 'picks']);
 
 // Sections that open whole under See all.
 const EXPANDABLE = new Set(['carry-on', 'picks']);
-const SECTION_TITLES = Object.freeze({ 'carry-on': 'Carry on', picks: 'Something for now' });
-
-// Whether something was playing elsewhere the last time this browser was told. Usually nothing is,
-// so room for Playing now is held only after a visit that had it.
-const hadNowOn = browserPreference('media.home.now-on', false, saved => saved === '1');
+const SECTION_TITLES = Object.freeze({ 'carry-on': 'Up next', occasions: 'Usual for today', picks: 'Something for now' });
+const SECTION_SHAPES = Object.freeze({
+  'carry-on': () => <TileLineShape id="carry-on" lead="landscape" rows={SECTION_LIMIT['carry-on'] - 1} lines={2} />,
+  occasions: OccasionsShape,
+  picks: () => <TileLineShape id="picks" rows={SECTION_LIMIT.picks} />,
+});
+// What a section says that had something, or was waited for, and now has nothing.
+const NOTHING_LEFT = Object.freeze({
+  'carry-on': 'Nothing up next.', occasions: 'Nothing usual for today.', picks: 'No picks today.',
+});
+// A read that is still going, whatever is known already: the page draws its sections together.
+const WAITING = Object.freeze({ data: null, loading: true, error: null, reload: () => {} });
 
 export const PICKS_PATH = 'api/v1/media/picks';
 
@@ -70,7 +69,7 @@ export const PICKS_PATH = 'api/v1/media/picks';
  * The start page, or one of its sections opened whole (`section`, from See all).
  * @param {{section?: 'carry-on'|'picks'|null}} props
  */
-export function HomeView({ section = null }) {
+export function TodayView({ section = null }) {
   // Read each render: the app may adopt its browser id after first paint.
   const deviceId = getDeviceId();
   const suggestions = useApiResource(suggestionsPath(deviceId), { swr: true, label: 'media-suggestions', logger: householdResourceLogger });
@@ -78,24 +77,21 @@ export function HomeView({ section = null }) {
   const picks = useApiResource(PICKS_PATH, { swr: true, label: 'media-picks', logger: householdResourceLogger });
   const carryPending = useRetryDegradedResource(suggestions, deviceId);
   useRetryDegradedResource(carryOn, deviceId);
-  const { tileFor, tilesFor, carryById, run, startedHere, overlays, nameFor, favourites, destinationFor } = useHomeTiles({ carryOn: carryOn.data, section });
+  const { tileFor, tilesFor, carryById, run, startedHere, overlays, nameFor, destinationFor } = useHomeTiles({ carryOn: carryOn.data, section });
   // Occasions rank the screen this browser plays to (a film's destination) as well as its own.
   const aimId = destinationFor({ type: 'movie' })?.targetIds?.[0] ?? null;
   const occasionsTarget = aimId ? (aimId.includes(':') ? aimId : `fleet:${aimId}`) : null;
   const occasions = useApiResource(occasionsPath(), { enabled: !section, swr: true, label: 'media-occasions', logger: householdResourceLogger });
   // A late destination changes priority locally without restarting either read.
   const occasionItems = useMemo(() => {
-    const items = occasions.data?.occasions;
-    if (!Array.isArray(items)) return [];
-    if (!occasionsTarget) return items;
+    const items = occasions.data ? occasions.data.occasions ?? [] : null;
+    if (!Array.isArray(items) || !occasionsTarget) return items;
     return [...items].sort((a, b) => Number(b?.usualScreen === occasionsTarget) - Number(a?.usualScreen === occasionsTarget));
   }, [occasions.data, occasionsTarget]);
+  const offers = useOccasionOffers(occasionItems, deviceId);
   const { push, pop, goToArea, backDestination, nameEntry } = useNav();
   useEffect(() => { if (section) nameEntry?.(SECTION_TITLES[section]); }, [nameEntry, section]);
 
-  const nowOn = useMemo(() => (carryOn.data?.nowOn ?? []).filter(entry => entry?.deviceId && entry.deviceId !== deviceId), [carryOn.data, deviceId]);
-  const [expectNowOn] = useState(() => hadNowOn.read());
-  useEffect(() => { if (carryOn.data) hadNowOn.write(nowOn.length ? '1' : '0'); }, [carryOn.data, nowOn.length]);
   // Rows the server cannot name yet keep a place until the one more read has answered.
   const carryWaiting = carryPending ? suggestions.data?.unresolved ?? 0 : 0;
   const carryItems = useFilledRows(rowItems(suggestions.data, 'carry-on'), carryWaiting, (row) => row.playedOn === deviceId || startedHere(row.id));
@@ -109,23 +105,43 @@ export function HomeView({ section = null }) {
     mediaLog.homeShown({
       deviceId,
       sections: [
-        nowOn.length ? 'now-on' : null, carryItems.length ? 'carry-on' : null, pickItems.length ? 'picks' : null,
+        carryItems.length ? 'carry-on' : null, pickItems.length ? 'picks' : null,
       ].filter(Boolean),
-      nowOn: nowOn.length, carryOn: carryItems.length, picks: pickItems.length,
+      carryOn: carryItems.length, picks: pickItems.length,
     });
-  }, [section, suggestions.data, shownKey, deviceId, nowOn.length, carryItems.length, pickItems.length]);
+  }, [section, suggestions.data, shownKey, deviceId, carryItems.length, pickItems.length]);
   useEffect(() => {
     for (const [name, resource] of [['suggestions', suggestions], ['carry-on', carryOn]]) {
       if (resource.error) mediaLog.householdLoadFailed({ section: name, error: resource.error.message });
     }
   }, [suggestions.error, carryOn.error]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    // Occasions are left out quietly when their read fails; the log keeps why.
     if (occasions.error) mediaLog.homeOccasionsFailed({ status: occasions.error.status ?? null, error: occasions.error.message });
   }, [occasions.error]);
   useEffect(() => {
     if (picks.error) mediaLog.homePicksFailed({ status: picks.error.status ?? null, error: picks.error.message });
   }, [picks.error]);
+
+  const [timeUp, setTimeUp] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setTimeUp(true), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const parts = {
+    'carry-on': { resource: suggestions, items: carryWaiting ? [...carryItems, null] : carryItems },
+    occasions: { resource: { ...occasions, data: offers }, items: offers ?? [] },
+    picks: { resource: picks, items: pickItems },
+  };
+  const [placed, setPlaced] = useState(null);
+  const next = placeSections(placed, SECTION_ORDER.map((id) => {
+    const { resource, items } = parts[id];
+    const outcome = dataOutcome({ ...resource, isEmpty: () => items.length === 0 });
+    return { id, settled: outcome !== 'loading', shows: outcome === 'loaded' || outcome === 'failed' };
+  }), timeUp);
+  if (next !== placed) setPlaced(next);
+  const drawn = !section && next ? next.filter((id) => parts[id].items.length).join() : '';
+  useEffect(() => { if (drawn) rememberSections(drawn.split(',')); }, [drawn]);
+  const [expected] = useState(() => expectedSections(SECTION_ORDER));
 
   const seeAll = (id) => () => push(SECTION_PAGE[id].view, SECTION_PAGE[id].params);
   const surprise = (item, position) => {
@@ -173,7 +189,7 @@ export function HomeView({ section = null }) {
         <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} waiting={section === 'carry-on' ? carryWaiting : 0} onBack={back} backTo={backDestination} slot={slot}
           empty={(
             <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
-              title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}
+              title={section === 'carry-on' ? 'Nothing up next' : 'No picks today'}
               detail={section === 'carry-on' ? 'Something stopped partway will be kept here.' : 'Today’s picks come from what the library holds.'}>
               <Button density="compact" variant="secondary" onClick={() => goToArea('catalog')}>Browse the catalog</Button>
             </StateMessage>
@@ -188,44 +204,37 @@ export function HomeView({ section = null }) {
     );
   }
 
-  // ── The start page ───────────────────────────────────────────────────────
+  // ── The page ───────────────────────────────────────────────────────
 
-  const carryOnSection = (
-    <SectionSlot name="Carry on" resource={suggestions} items={carryWaiting ? [...carryItems, null] : carryItems} placeholder={CarryOnShape}
-      className="home-area--carry" data-testid="home-carry-on-region">
-      <TileLine id="carry-on" title="Carry on" limit={SECTION_LIMIT['carry-on']}
-        waiting={carryWaiting}
+  // An empty house. A read that failed says so itself.
+  const nothing = SECTION_ORDER.every((id) => parts[id].resource.data && !parts[id].items.length);
+  const shown = nothing ? [] : next ?? expected;
+  const limitOf = (id) => (shown.length === 1 ? ALONE_LIMIT : SECTION_LIMIT[id]);
+
+  const drawSection = {
+    'carry-on': () => (
+      <TileLine id="carry-on" title={SECTION_TITLES['carry-on']} limit={limitOf('carry-on')} waiting={carryWaiting}
         tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
-    </SectionSlot>
-  );
-  const occasionsSection = (
-    <SectionSlot name="Occasions" resource={occasions} items={occasionItems} placeholder={OccasionsShape} className="home-area--occasions">
-      <OccasionTiles occasions={occasionItems} nameFor={nameFor} run={run} deviceId={deviceId} />
-    </SectionSlot>
-  );
-  const picksSection = (
-    <SectionSlot name="Something for now" resource={picks} items={pickItems} placeholder={PicksShape}
-      className="home-area--picks" data-testid="home-picks-region">
-      <PicksLine items={pickItems} limit={SECTION_LIMIT.picks} onSurprise={surprise} onSeeAll={seeAll('picks')}
+    ),
+    occasions: () => <OccasionTiles offers={offers} nameFor={nameFor} run={run} />,
+    picks: () => (
+      <PicksLine items={pickItems} limit={limitOf('picks')} onSurprise={surprise} onSeeAll={seeAll('picks')}
         tileFor={(item, position) => tileFor('picks', item, null, position)} />
-    </SectionSlot>
-  );
-  // An empty house: nothing to carry on, to pick or to start. A read that failed says so itself.
-  const nothing = [suggestions, carryOn, picks, occasions].every((resource) => resource.data)
-    && !nowOn.length && !carryItems.length && !pickItems.length && !occasionItems.length;
+    ),
+  };
 
-  const playing = <PlayingNow entries={nowOn} nameFor={nameFor} run={run} favourites={favourites} localId={deviceId} />;
   return (
     <div data-testid="home-view" className="home-page">
       <Title order={1} className="home-title">{AREA_LABEL.today}</Title>
-      <div className="home-view home-view--start">
-        <SectionSlot name="Playing now" resource={carryOn} items={nowOn} placeholder={PlayingNowShape} className="home-area--now" reserve={expectNowOn}
-          empty={playing}>
-          {playing}
-        </SectionSlot>
-        {carryOnSection}
-        {occasionsSection}
-        {picksSection}
+      <div className="home-view home-view--start" data-sections={shown.length || undefined}>
+        {shown.map((id) => (
+          <SectionSlot key={next ? id : `${id} waiting`} name={SECTION_TITLES[id]} resource={next ? parts[id].resource : WAITING}
+            items={parts[id].items} placeholder={SECTION_SHAPES[id]} header={<SectionHead title={SECTION_TITLES[id]} note={id === 'picks' ? PICKS_NOTE : null} />}
+            data-testid={`home-${id}-region`}
+            empty={<div className="home-row"><SectionHead title={SECTION_TITLES[id]} /><p className="home-row-note">{NOTHING_LEFT[id]}</p></div>}>
+            {drawSection[id]()}
+          </SectionSlot>
+        ))}
         {nothing && (
           <StateMessage state="empty" data-testid="home-nothing" title="Nothing here yet" detail="What you play is kept here, to carry on with.">
             <Button density="compact" variant="secondary" onClick={() => goToArea('catalog')}>Browse the catalog</Button>
@@ -237,4 +246,4 @@ export function HomeView({ section = null }) {
   );
 }
 
-export default HomeView;
+export default TodayView;

@@ -1,7 +1,7 @@
 // frontend/src/modules/Media/shell/Canvas.jsx
 import React, { useLayoutEffect, useRef } from 'react';
 import { useNav } from "./NavProvider.jsx";
-import { HomeView } from "../browse/HomeView.jsx";
+import { TodayView } from "../today/TodayView.jsx";
 import { SECTION_PAGE } from "../lib/routes.js";
 import { HistoryView } from "../browse/HistoryView.jsx";
 import { BrowseView } from "../browse/BrowseView.jsx";
@@ -29,9 +29,9 @@ const isCatalogTop = ({ shelf, path }) => !shelf && !path?.replaceAll('/', '');
 
 function renderView(view, params, destinationControlRef) {
   switch (view) {
-    case 'today': return <HomeView />;
+    case 'today': return <TodayView />;
     case 'history': return <HistoryView />;
-    case 'today-section': return <HomeView key={params.section} section={SECTION_AT[params.section] ?? null} />;
+    case 'today-section': return <TodayView key={params.section} section={SECTION_AT[params.section] ?? null} />;
     case 'favourites': return <FavouritesView />;
     case 'displays': return <DisplaysView tab={params.tab ?? null} />;
     case 'display': return <DisplayView key={params.display} display={params.display} />;

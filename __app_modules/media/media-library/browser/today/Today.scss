@@ -1,6 +1,6 @@
-// browse/Home.scss
-// The start page by job (media-app.md "Layout rules that follow") and its
-// items. Layout only; colours and radii come from the --media-* / --ds-*
+// today/Today.scss
+// Today (media-app.md "Layout rules that follow"), its items, and a section or the
+// favourites opened whole. Layout only; colours and radii come from the --media-* / --ds-*
 // tokens. Three text tones: --media-text for names, --media-muted for support
 // and links, --home-quiet for details (4.5:1 on the page); --home-dim is for
 // signs and quiet controls, never for words.
@@ -33,33 +33,79 @@
   &:empty:not([data-reserved]) { display: none; }
 }
 
-// Wide: the jobs side by side. A picture list fills its column from the top
-// (under Playing now, when that is there) to the page's last row; the side
-// column has Occasions and the spare height falls under it (the last row is
-// the flexible one).
-@mixin home-list-column($column) {
-  grid-column: $column;
-  grid-row: 1 / -1;
-}
+// The sections stand beside each other and share the width between them, however many there
+// are (`data-sections`): two fill two columns, one has the page to itself. Three stand in
+// three where each keeps room for its words, else the last two stand under each other
+// beside the first. Inside, each lays itself out by the width it was given.
+.home-page { container: today / inline-size; }
 
 .home-view--start {
-  @media (min-width: 1100px) {
-    column-gap: 48px;
-    grid-auto-flow: row dense;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    > .home-area--now:is(:not(:empty), [data-reserved]) { grid-column: 1 / -1; }
-    > .home-area--carry, > .home-area--picks { grid-column: 1; }
-    > .home-area--occasions { grid-column: 2; align-self: start; }
+  column-gap: 48px;
+  > [data-job] { container: today-section / inline-size; }
 
+  @container today (min-width: 820px) {
+    &[data-sections='2'], &[data-sections='3'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    &[data-sections='3'] {
+      grid-template-rows: auto 1fr;
+      > [data-job]:first-child { grid-row: 1 / -1; }
+    }
   }
 
-  @media (min-width: 1280px) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 392px);
-      grid-template-rows: repeat(3, auto) 1fr;
-      > .home-area--carry { @include home-list-column(1); }
-      > .home-area--picks { @include home-list-column(2); }
-      > .home-area--occasions { grid-column: 3; }
-      &:has(> .home-area--now:is(:not(:empty), [data-reserved])) { > .home-area--carry, > .home-area--picks { grid-row: 2 / -1; } }
+  @container today (min-width: 1160px) {
+    &[data-sections='3'] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: auto;
+      > [data-job]:first-child { grid-row: auto; }
+    }
+  }
+
+  .home-row .home-row-title { font-size: 1.0625rem; color: var(--media-muted); }
+
+  // What leads: a still across the top of a narrow column, a poster or a cover beside its
+  // words; with more room the still too, and with the page to itself its rows beside it.
+  .home-tile--as-lead {
+    --art-size: 225px;
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr);
+    .home-tile-head { flex-wrap: wrap; row-gap: 10px; }
+    .home-tile-head .home-tile-body { flex: 1 0 100%; margin-right: 0; }
+    &.home-tile--tall, &.home-tile--square { --art-size: 150px; max-width: none; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 16px; }
+    &.home-tile--tall { --art-size: 210px; }
+    // Large text on a phone: the picture gives way, so the button still says what it does.
+    @container today-section (max-width: 14rem) {
+      &.home-tile--tall { --art-size: 144px; }
+      &.home-tile--square { --art-size: 96px; }
+    }
+    @container today-section (min-width: 520px) {
+      --art-size: 158px;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 20px;
+    }
+    @container today-section (min-width: 960px) {
+      --art-size: 236px;
+      grid-template-columns: minmax(0, 1fr);
+      &.home-tile--tall { --art-size: 270px; }
+      &.home-tile--square { --art-size: 236px; }
+      .home-tile-title { font-size: 1.375rem; }
+    }
+  }
+
+  .home-line-rows, .occasion-line {
+    @container today-section (min-width: 700px) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 48px;
+    }
+  }
+
+  .home-line:has(.home-tile--as-lead):has(.home-line-rows) {
+    @container today-section (min-width: 960px) {
+      display: grid;
+      grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+      column-gap: 48px;
+      align-items: start;
+      .home-line-rows:not(:has(> .home-line-cell:nth-child(5):not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
+    }
   }
 }
 
@@ -95,10 +141,12 @@
     margin: 0;
   }
 
-  .home-row-title--sub { font-size: 1rem; }
   .home-row-title--page { font-size: 1.5rem; display: flex; align-items: baseline; gap: var(--mantine-spacing-sm); }
   .home-row-count { font-size: 1rem; font-weight: 400; color: var(--media-muted); }
 }
+
+// Who chose a section's items, or that it has none left.
+.home-row-note { margin: -8px 0 0; font-size: 0.8125rem; line-height: 1.35; color: var(--media-muted); }
 
 // A quiet link in words: See all, Surprise me, the way back.
 .home-link {
@@ -136,17 +184,6 @@
   min-width: 0;
   max-width: 100%;
   &[hidden] { display: none; }
-}
-
-// Between a phone and the wide layout the lead sits beside its rows, so it is
-// never a page-wide picture.
-@media (min-width: 600px) and (max-width: 1099px) {
-  .home-line:has(.home-tile--as-lead) {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    column-gap: 24px;
-    align-items: start;
-  }
 }
 
 // A section opened whole (See all): the lead at the start, the rest as rows
@@ -302,107 +339,6 @@
   min-width: 0;
 }
 .home-empty-state { max-width: 420px; align-items: flex-start; }
-
-// Playing now: one dense row per screen, no box, never wider than its words
-// need; two rows sit side by side when the page has the room.
-.home-now-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 640px));
-  gap: var(--mantine-spacing-sm) 48px;
-}
-
-// Phone: picture, words, and ⋯ on one line; the steering buttons, when a
-// screen has any, on a line of their own under them.
-.home-now-row {
-  display: grid;
-  --art-size: 64px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "picture body more"
-    "actions actions actions";
-  align-items: center;
-  column-gap: var(--mantine-spacing-sm);
-  min-width: 0;
-  .home-now-actions:has(.mantine-Button-root) { margin-top: var(--mantine-spacing-xs); }
-
-  @include tablet-up {
-    // The buttons sit under the words, never beside them: beside, four of
-    // them took the row and left the title a column a few letters wide.
-    --art-size: 96px;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "picture body more"
-      "picture actions actions";
-    column-gap: var(--mantine-spacing-md);
-  }
-}
-
-.home-now-actions:not(:has(.mantine-Button-root)) { grid-area: more; }
-
-.home-now-picture { grid-area: picture; }
-
-.home-now-body {
-  grid-area: body;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-// The title wraps to two lines; it is never a single-line ellipsis.
-.home-now-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--media-text);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.home-now-line {
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  color: var(--media-muted);
-  overflow-wrap: anywhere;
-}
-
-.home-now-line--starting { color: var(--media-text); }
-// A pause, resume or stop on that screen that is pending or did not happen (peek/intent.js).
-.home-now-line--intent { color: var(--media-text); }
-
-.home-now-progress {
-  display: flex;
-  // Large text: the time left goes under the bar.
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--mantine-spacing-xs);
-  min-width: 0;
-  .home-now-bar { flex: 1 1 48px; min-width: 48px; max-width: 320px; }
-}
-
-.home-now-left {
-  font-size: 0.75rem;
-  color: var(--media-muted);
-  white-space: nowrap;
-}
-
-.home-now-actions {
-  grid-area: actions;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  .mantine-Button-root { min-height: 44px; }
-  .mantine-ActionIcon-root { color: var(--home-dim); }
-}
 
 // One item: a row (picture at the start, words beside it, ▶ and ⋯ at the end)
 // or a section's lead (a large picture, then its words and the filled button).
@@ -646,47 +582,43 @@
   }
 }
 
-// Occasions (job 3): a list, one line each, no boxes. The action is words at
-// the line's end.
+// Usual for today (job 3): a row each like the ones beside it, with its one action at the end.
 .occasion-line {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 12px;
 }
 
 .occasion-tile {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--mantine-spacing-md);
-  padding: 8px 0;
-  border-top: 1px solid var(--media-line);
+  column-gap: 12px;
   min-width: 0;
-  &:first-child { border-top: 0; padding-top: 0; }
 
   .occasion-tile-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .occasion-tile-head { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
-  .occasion-tile-name { margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.3; color: var(--media-text); }
-  .occasion-tile-screen { font-size: 0.8125rem; color: var(--home-quiet); }
+  .occasion-tile-name { margin: 0; font-family: inherit; font-size: 0.9375rem; font-weight: 500; line-height: 1.3; color: var(--media-text); overflow-wrap: anywhere; }
   .occasion-tile-fact { display: inline-block; max-width: 100%; white-space: pre-wrap; }
   .occasion-tile-line { font-size: 0.8125rem; line-height: 1.35; color: var(--home-quiet); overflow-wrap: anywhere; }
 }
-
-.occasion-tile--large .occasion-tile-name { font-size: 1.0625rem; }
 
 .occasion-tile-action {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 10px;
+  min-width: 44px;
   min-height: 44px;
-  padding-left: 8px;
-  font-size: 0.875rem;
-  white-space: nowrap;
-  &:hover, &:focus-visible { text-decoration: underline; }
+  max-width: 128px;
+  padding-right: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: left;
+  color: var(--media-muted);
+  svg { flex: none; color: var(--home-dim); }
+  &:hover, &:focus-visible { color: var(--media-text); svg { color: var(--media-text); } }
+  .occasion-tile-where strong { display: block; font-weight: 500; color: var(--media-text); overflow-wrap: anywhere; }
 }
-.occasion-tile-action--start { color: var(--media-accent); font-weight: 600; }
-// A Pick line's end is the sign for a list that opens, in a 44px target.
-.occasion-tile-action--pick { min-width: 44px; color: var(--home-dim); &:hover, &:focus-visible { color: var(--media-text); } }

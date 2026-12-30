@@ -1,9 +1,7 @@
-// The start page laid out by job (media-app.md "The start page, section by
-// section"): Playing now (dense rows, only when something is on; an app play
-// named as its activity with no controls), Carry on (first card larger,
-// absent when empty), Something for now (picks with reasons, Surprise me),
-// and no more: no New, no "Usually at this time", no Recent row, no Favourites
-// (catalog/FavouritesView.jsx). With nothing at all the page leads to the Catalog.
+// Today (media-app.md "The start page, section by section"): Up next (its first item leads
+// with the page's one filled button), Usual for today, Something for now. A section with
+// nothing in it is absent; what is on now is the Devices page's to say. With nothing at all
+// the page leads to the Catalog.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen, within, fireEvent, waitFor } from '@testing-library/react';
@@ -35,8 +33,8 @@ vi.mock("../logging/mediaLog.js", () => {
   return { default: stub, mediaLog: stub };
 });
 
-import { HomeView, SECTION_ORDER, SECTION_LIMIT } from "./HomeView.jsx";
-import { tileMeta, tileContext, tileWhen } from "./useHomeTiles.jsx";
+import { TodayView, SECTION_ORDER, SECTION_LIMIT } from "./TodayView.jsx";
+import { tileMeta, tileContext, tileWhen } from "../browse/useHomeTiles.jsx";
 import { FavouritesView } from "../catalog/FavouritesView.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { createFleetStore } from "../fleet/fleetStore.js";
@@ -84,7 +82,7 @@ function routes(overrides = {}) {
       { id: 'favourites', title: 'Favourites', items: [
         { id: 'plex:100', kind: 'collection', type: 'show', title: 'Bluey', thumbnail: '/b.jpg', continue: { contentId: 'plex:105', title: 'Bingo' } },
       ] },
-      { id: 'carry-on', title: 'Carry on', items: [
+      { id: 'carry-on', title: 'Up next', items: [
         { id: 'plex:1', kind: 'item', type: 'movie', title: 'Arrival', reason: 'unfinished', percent: 25, playhead: 1800, duration: 3840, playedOn: 'fleet:livingroom-tv' },
         { id: 'plex:2', kind: 'item', type: 'movie', title: 'Two Spots', reason: 'unfinished', percent: 10, playhead: 720, duration: 7200 },
       ] },
@@ -125,7 +123,7 @@ const fleetStore = {
   subscribeAll: () => () => {},
 };
 
-function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES, outcomes = null, launcher = null, section = null, View = HomeView } = {}) {
+function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES, outcomes = null, launcher = null, section = null, View = TodayView } = {}) {
   return render(
     <MantineProvider>
       <SearchLauncherContext.Provider value={launcher}>
@@ -155,44 +153,69 @@ beforeEach(() => {
   routes();
 });
 
-describe('HomeView: sections by job', () => {
-  it('reserves each job in order on the first render', () => {
+describe('TodayView: sections by job', () => {
+  const EVENING = { builtAt: '2026-12-01T03:20:00.000Z', occasions: [
+    { id: 'agenda:evening', name: 'Family Evening', target: 'agenda:evening', kind: 'agenda', mode: 'pick', usualScreen: 'fleet:livingroom-tv' },
+  ] };
+  const withEvening = { 'api/v1/media/occasions': EVENING, 'api/v1/list/agenda/evening': { items: [{ id: 'a' }] } };
+
+  it('draws every section in its place, under its heading, before anything has answered', () => {
     renderHome();
     expect([...document.querySelectorAll('[data-job][aria-busy="true"]')].map(el => el.dataset.job))
-      .toEqual(['Playing now', 'Carry on', 'Occasions', 'Something for now']);
+      .toEqual(['Up next', 'Usual for today', 'Something for now']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Up next', 'Usual for today', 'Something for now']);
   });
 
-  it('puts Occasions between Carry on and Something for now, and offers a retry when the read fails', async () => {
-    routes({
-      'api/v1/media/occasions': { builtAt: '2026-12-01T03:20:00.000Z', occasions: [
-        { id: 'agenda:evening', name: 'Family Evening', target: 'agenda:evening', kind: 'agenda', mode: 'pick', usualScreen: 'fleet:livingroom-tv' },
-      ] },
-      'api/v1/list/agenda/evening': { items: [{ id: 'a' }] },
-    });
+  it('Up next, Usual for today, Something for now; a retry where a read failed', async () => {
+    routes(withEvening);
     const { unmount } = renderHome();
     await screen.findByTestId('home-occasion-agenda:evening');
-    await screen.findByTestId('home-row-picks');
-    const ids = [...document.querySelectorAll('[data-testid^="home-row-"]')].map(n => n.dataset.testid);
-    expect(ids.indexOf('home-row-occasions')).toBe(ids.indexOf('home-row-carry-on') + 1);
-    expect(ids.indexOf('home-row-picks')).toBe(ids.indexOf('home-row-occasions') + 1);
+    expect(sectionIds()).toEqual(['home-row-carry-on', 'home-row-occasions', 'home-row-picks']);
+    expect(screen.getByTestId('home-row-picks')).toHaveTextContent('Picked by the app');
     unmount();
 
     resetApiResourceCache();
     routes(); // no occasions route: the read fails
     renderHome();
     await screen.findByTestId('home-row-picks');
-    await waitFor(() => expect(readCount('api/v1/media/occasions')).toBeGreaterThan(0));
     expect(screen.queryByTestId('home-row-occasions')).toBeNull();
-    expect(await screen.findByText(/couldn.t load occasions/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn.t load usual for today/i)).toBeInTheDocument();
   });
 
-  it('renders the sections in job order: Playing now, Carry on, Something for now', async () => {
+  it('a section with nothing in it is absent, and the page knows how many stand beside each other', async () => {
+    routes({ 'api/v1/media/occasions': { occasions: [] }, [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g', rows: [] } });
+    renderHome();
+    await screen.findByTestId('home-row-picks');
+    expect([...document.querySelectorAll('[data-job]')].map(el => el.dataset.job)).toEqual(['Something for now']);
+    expect(document.querySelector('.home-view--start')).toHaveAttribute('data-sections', '1');
+  });
+
+  it('nothing is drawn above what is already there: a late section comes after the others', async () => {
+    vi.useFakeTimers();
+    try {
+      routes(withEvening);
+      const respond = apiMock.getMockImplementation();
+      const late = Promise.withResolvers();
+      apiMock.mockImplementation((path, ...args) => (path === SUGGESTIONS ? late.promise : respond(path, ...args)));
+      await act(async () => { renderHome(); });
+      expect(sectionIds()).toEqual([]);
+      await act(() => vi.advanceTimersByTimeAsync(1500));
+      const jobs = () => [...document.querySelectorAll('[data-job]')].map(el => el.dataset.job);
+      expect(jobs()).toEqual(['Usual for today', 'Something for now', 'Up next']);
+      expect(sectionIds()).toEqual(['home-row-occasions', 'home-row-picks']);
+      await act(async () => { late.resolve(await respond(SUGGESTIONS)); });
+      expect(jobs()).toEqual(['Usual for today', 'Something for now', 'Up next']);
+      expect(sectionIds()).toEqual(['home-row-occasions', 'home-row-picks', 'home-row-carry-on']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says nothing of what is on now: that is on Devices', async () => {
     renderHome();
     await screen.findByTestId('home-row-carry-on');
-    await screen.findByTestId('home-row-picks');
-    expect(sectionIds()).toEqual(['home-row-now-on', 'home-row-carry-on', 'home-row-picks']);
-    // Occasions has its slot, between Carry on and Something for now.
-    expect(SECTION_ORDER).toEqual(['now-on', 'carry-on', 'occasions', 'picks']);
+    expect(screen.queryByText('Playing Thing')).toBeNull();
+    expect(screen.queryByText('Playing now')).toBeNull();
   });
 
   it('has no New, no "Usually at this time" and no Recent row, and never reads the recent list', async () => {
@@ -230,100 +253,41 @@ describe('HomeView: sections by job', () => {
   });
 });
 
-describe('HomeView: Playing now', () => {
-  it('a dense row per screen: picture, title, screen with who started it, faces, progress with time left, then the controls', async () => {
-    renderHome();
-    const row = await screen.findByTestId('home-now-livingroom-tv');
-    expect(row).toHaveTextContent('Playing Thing');
-    await waitFor(() => expect(within(row).getByTestId('home-now-livingroom-tv-where')).toHaveTextContent(/Living Room TV · started by Evening routine/));
-    expect(within(row).getByTestId('home-now-livingroom-tv-left')).toHaveTextContent('40 min left');
-    expect(within(row).getByRole('progressbar')).toBeInTheDocument();
-    // Who is in the room: a photo from the household's user images, never a letter circle.
-    await waitFor(() => expect(row.querySelector('img[src="/static/img/users/test-kid"]')).not.toBeNull());
-    expect(row).toHaveTextContent('Kid');
-    for (const name of [/Pause/, /Stop/, /Remote/, /Move here/]) expect(within(row).getByRole('button', { name })).toBeInTheDocument();
-    fireEvent.click(within(row).getByRole('button', { name: /Remote/ }));
-    expect(push).toHaveBeenCalledWith('device', { deviceId: 'livingroom-tv' });
+describe('TodayView: Up next', () => {
+  const upNext = (items, carry = items) => ({
+    [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'gu', empty: false, rows: [{ id: 'carry-on', title: 'Up next', items }] },
+    [CARRY]: { nowPlayingKnown: true, nowOn: [], items: carry.map(({ id, ...item }) => ({ contentId: id, ...item })) },
   });
+  const lines = (id) => [...screen.getByTestId(`home-tile-carry-on-${id}`).querySelectorAll('.home-tile-line')].map((l) => l.textContent);
+  const at = (daysAgo, clock) => {
+    const day = new Date(); day.setDate(day.getDate() - daysAgo);
+    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')} ${clock}`;
+  };
 
-  it('a paused screen offers Resume', async () => {
-    fleetEntries['livingroom-tv'].snapshot.state = 'paused';
-    renderHome();
-    const row = await screen.findByTestId('home-now-livingroom-tv');
-    expect(within(row).getByRole('button', { name: /Resume/ })).toBeInTheDocument();
-  });
-
-  it('is absent when nothing is on', async () => {
-    routes({ [CARRY]: { nowPlayingKnown: true, items: [], nowOn: [] } });
-    renderHome();
-    await screen.findByTestId('home-row-carry-on');
-    expect(screen.queryByTestId('home-row-now-on')).toBeNull();
-  });
-
-  it('an app play is named as its activity and shows no controls', async () => {
-    routes({ [CARRY]: { nowPlayingKnown: true, items: [], nowOn: [
-      { contentId: 'plex:lesson', title: 'Lesson 4 video', deviceId: 'fleet:piano-tablet', state: 'playing' },
-    ] } });
-    fleetEntries = { 'piano-tablet': { snapshot: { state: 'playing', currentItem: { contentId: 'plex:lesson' }, meta: { playbackOwner: { ownerInstanceId: 'p' } } } } };
-    renderHome();
-    const row = await screen.findByTestId('home-now-piano-tablet');
-    expect(row).toHaveAttribute('data-app', 'true');
-    expect(within(row).getByTestId('home-now-piano-tablet-title')).toHaveTextContent('Piano lesson');
-    await waitFor(() => expect(row).toHaveTextContent('Piano Tablet · Lesson 4 video'));
-    expect(within(row).queryAllByRole('button')).toHaveLength(0);
-  });
-
-  it('a play the started-by context says an app made is an app play too', async () => {
-    routes({ [CARRY]: { nowPlayingKnown: true, items: [], nowOn: [
-      { contentId: 'plex:ride', title: 'Ride 12', deviceId: 'fleet:livingroom-tv', state: 'playing' },
-    ] } });
-    startedByMock.mockImplementation(() => ({ items: [{ deviceId: 'fleet:livingroom-tv', startedBy: null, surface: 'fitness', audiencePeople: [] }] }));
-    fleetEntries['livingroom-tv'].snapshot.currentItem.contentId = 'plex:ride';
-    renderHome();
-    const row = await screen.findByTestId('home-now-livingroom-tv');
-    await waitFor(() => expect(within(row).getByTestId('home-now-livingroom-tv-title')).toHaveTextContent('Workout'));
-    expect(within(row).queryAllByRole('button')).toHaveLength(0);
-  });
-
-  it('a speaker that is starting reads "Starting on …" as the cast code says it', async () => {
-    routes({ [CARRY]: { nowPlayingKnown: true, items: [], nowOn: [] } });
-    const outcomes = new Map([['a1', { kind: 'play', distance: 'far', status: 'running', targetId: 'kitchen-speaker', item: { contentId: 'plex:song', title: 'Song' } }]]);
-    renderHome({ outcomes });
-    const row = await screen.findByTestId('home-now-kitchen-speaker');
-    expect(within(row).getByTestId('home-now-kitchen-speaker-starting')).toHaveTextContent('Starting on Kitchen speaker…');
-    expect(within(row).queryByRole('button', { name: /Pause|Stop|Remote|Move here/ })).toBeNull();
-  });
-
-  it('offers Move here only after a live playback owner arrives for the screen', async () => {
-    const store = createFleetStore();
-    renderHome({ store });
-    const row = await screen.findByTestId('home-now-livingroom-tv');
-    expect(within(row).queryByRole('button', { name: /Move here/ })).toBeNull();
-    act(() => store.receive({
-      deviceId: 'livingroom-tv', ts: new Date().toISOString(),
-      snapshot: { state: 'playing', currentItem: { contentId: 'plex:9' }, meta: { playbackOwner: { ownerInstanceId: 'tv', playbackRevision: 1 } } },
-    }));
-    expect(within(row).getByRole('button', { name: /Move here/ })).toBeInTheDocument();
-  });
-
-  it('never shows a machine browser name: an unnamed browser is "a browser"', async () => {
-    routes({ [CARRY]: { nowPlayingKnown: true, items: [], nowOn: [{ contentId: 'plex:9', title: 'Playing Thing', deviceId: 'browser:kid', state: 'playing' }] } });
-    renderHome({ registry: { ...SCREENS, screens: [{ id: 'browser:kid', name: 'Browser 4778f429', aliases: [] }] } });
-    const row = await screen.findByTestId('home-now-browser:kid');
-    await waitFor(() => expect(row).toHaveTextContent('a browser'));
-    expect(document.body.textContent).not.toMatch(/Browser [0-9a-f]{8}/);
-  });
-});
-
-describe('HomeView: Carry on', () => {
-  it('the first card is larger; each says where it stopped, both spots when screens differ', async () => {
+  it('the first item leads with a filled button that names where it will play; both spots when devices differ', async () => {
     renderHome();
     const arrival = await screen.findByTestId('home-tile-carry-on-plex:1');
-    expect(arrival).toHaveClass('home-tile--large');
-    expect(screen.getByTestId('home-tile-carry-on-plex:2')).not.toHaveClass('home-tile--large');
-    await waitFor(() => expect(within(arrival).getByTestId('home-tile-carry-on-plex:1-line-0')).toHaveTextContent('34 min left · Living Room TV'));
-    const two = screen.getByTestId('home-tile-carry-on-plex:2');
-    await waitFor(() => expect(two.querySelectorAll('.home-tile-line')).toHaveLength(2));
+    expect(arrival).toHaveAttribute('data-layout', 'lead');
+    expect(within(arrival).getByTestId('home-tile-carry-on-plex:1-play')).toHaveTextContent(/^Play .*here|in this browser/);
+    expect(screen.getByTestId('home-tile-carry-on-plex:2')).toHaveAttribute('data-layout', 'row');
+    await waitFor(() => expect(lines('plex:1')[0]).toBe('34 min left'));
+    expect(lines('plex:1')[1]).toMatch(/^Living Room TV/);
+    await waitFor(() => expect(lines('plex:2')).toHaveLength(2));
+  });
+
+  it('an episode goes by its show and says its number, what is left, and where and when it was on', async () => {
+    const episode = (id, more) => ({ id, kind: 'item', type: 'episode', grandparentTitle: 'Harbour Lights', parentTitle: 'Season 2', ...more });
+    routes(upNext([
+      episode('plex:e4', { title: 'Low Tide', parentIndex: 2, itemIndex: 4, reason: 'unfinished', playhead: 1200, duration: 1800, lastPlayed: at(1, '20:20:00'), playedOn: { deviceId: 'fleet:livingroom-tv' } }),
+      episode('plex:e6', { title: 'The Gate', grandparentTitle: 'The Garden', parentIndex: 1, itemIndex: 6, reason: 'next-episode', afterPlayedAt: at(1, '14:00:00'), playedOn: { deviceId: 'fleet:piano-tablet' } }),
+    ]));
+    renderHome();
+    await screen.findByTestId('home-tile-carry-on-plex:e4');
+    await waitFor(() => expect(lines('plex:e4')).toEqual(['S2 E4 · 10 min left', 'Living Room TV, last night']));
+    expect(lines('plex:e6')).toEqual(['S1 E6 · Next episode', 'Piano Tablet, yesterday']);
+    expect(screen.getByTestId('home-tile-carry-on-plex:e4').querySelector('.home-tile-title')).toHaveTextContent('Harbour Lights: Low Tide');
+    // Its show is in its name, so nothing over it says it again.
+    expect(screen.queryByTestId('home-tile-carry-on-plex:e4-context')).toBeNull();
   });
 
   it('is absent when the server offers nothing to carry on', async () => {
@@ -370,7 +334,7 @@ describe('HomeView: Carry on', () => {
 
   it('shows a date-named item as "<source> · <date>", never the bare date', async () => {
     routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g2', empty: false, rows: [
-      { id: 'carry-on', title: 'Carry on', items: [
+      { id: 'carry-on', title: 'Up next', items: [
         { id: 'plex:77', kind: 'item', type: 'video', title: '20261005', parentTitle: 'Aljazeera', reason: 'unfinished', percent: 30, playhead: 100, duration: 600 },
       ] },
     ] } });
@@ -382,7 +346,7 @@ describe('HomeView: Carry on', () => {
 
   it('never merges same-named episodes of two shows: each keeps its own resume tile', async () => {
     routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g4', empty: false, rows: [
-      { id: 'carry-on', title: 'Carry on', items: [
+      { id: 'carry-on', title: 'Up next', items: [
         { id: 'plex:71', kind: 'item', type: 'episode', title: 'Pilot', grandparentTitle: 'Show A', reason: 'unfinished', percent: 30, playhead: 100, duration: 1600 },
         { id: 'plex:72', kind: 'item', type: 'episode', title: 'Pilot', grandparentTitle: 'Show B', reason: 'unfinished', percent: 40, playhead: 200, duration: 1600 },
       ] },
@@ -398,16 +362,15 @@ describe('HomeView: Carry on', () => {
     const grid = await screen.findByTestId('home-grid-carry-on');
     expect(within(grid).getByTestId('home-tile-carry-on-plex:1')).toBeInTheDocument();
     expect(within(grid).getByTestId('home-tile-carry-on-plex:2')).toBeInTheDocument();
-    expect(screen.queryByTestId('home-row-now-on')).toBeNull();
   });
 });
 
-describe('HomeView: Something for now', () => {
+describe('TodayView: Something for now', () => {
   it('each pick states its reason in one line', async () => {
     renderHome();
     const tile = await screen.findByTestId('home-tile-picks-plex:700');
-    expect(within(tile).getByTestId('home-tile-picks-plex:700-line-0')).toHaveTextContent('Not watched yet');
-    expect(screen.getByTestId('home-tile-picks-plex:701')).toHaveTextContent('A favourite, last played 70 days ago');
+    expect(within(tile).getByTestId('home-tile-picks-plex:700-line-0')).toHaveTextContent('Film · Not watched yet');
+    expect(screen.getByTestId('home-tile-picks-plex:701')).toHaveTextContent('Film · A favourite, last played 70 days ago');
   });
 
   it('Surprise me plays one of the picks, and another when pressed again', async () => {
@@ -428,8 +391,8 @@ describe('HomeView: Something for now', () => {
       : respond(path, ...args)));
     localStorage.removeItem('media.home.shapes');
     renderHome();
-    const error = await screen.findByTestId('home-picks-region');
-    await waitFor(() => expect(error).toHaveTextContent('Couldn’t load Something for now'));
+    await screen.findByText(/Couldn’t load Something for now/);
+    const error = screen.getByTestId('home-picks-region');
     expect(within(error).getByRole('heading', { name: 'Something for now' })).toBeInTheDocument();
     expect(error.querySelectorAll('.home-tile--as-row')).toHaveLength(5);
     expect(error).not.toHaveTextContent('500');
@@ -448,7 +411,7 @@ describe('HomeView: Something for now', () => {
   });
 });
 
-describe('HomeView: partial answers', () => {
+describe('TodayView: partial answers', () => {
   it('reloads once, about 10 s later, when the server says its answer was degraded', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -466,7 +429,7 @@ describe('HomeView: partial answers', () => {
   });
 
   const partly = (ids, unresolved, generatedAt) => ({ deviceId: 'browser:me', generatedAt, degraded: unresolved > 0, unresolved, rows: ids.length ? [
-    { id: 'carry-on', title: 'Carry on', items: ids.map(id => ({ id, kind: 'item', type: 'movie', title: `Film ${id}`, reason: 'unfinished', playhead: 1800, duration: 7200 })) },
+    { id: 'carry-on', title: 'Up next', items: ids.map(id => ({ id, kind: 'item', type: 'movie', title: `Film ${id}`, reason: 'unfinished', playhead: 1800, duration: 7200 })) },
   ] : [] });
   const drawn = () => [...document.querySelectorAll('[data-testid="home-line-carry-on"] .home-line-cell:not([hidden])')]
     .map(cell => cell.querySelector('.home-tile-title').getAttribute('title') ?? 'place');
@@ -628,12 +591,13 @@ describe('HomeView: partial answers', () => {
 describe('tileMeta', () => {
   it('a pick says its reason; a collapsed group keeps the leader\'s meta and appends the edition count', () => {
     expect(tileMeta('picks', { reason: { code: 'added', text: 'Added this week' } }, null, () => null)).toBe('Added this week');
+    expect(tileMeta('picks', { type: 'album', reason: { code: 'added', text: 'Added this week' } }, null, () => null)).toBe('Album · Added this week');
     expect(tileMeta('favourites', { continue: { title: 'Ch 2' } }, null, () => null, { editionCount: 4 })).toBe('Next: Ch 2 · 4 editions');
     expect(tileMeta('favourites', {}, null, () => null, { editionCount: 3 })).toBe('3 editions');
   });
 });
 
-describe('HomeView: the lead, the rows and what a part belongs to', () => {
+describe('TodayView: the lead, the rows and what a part belongs to', () => {
   it('the lead has the filled button that says where it plays; a row has a plain ▶', async () => {
     renderHome();
     const lead = await screen.findByTestId('home-tile-carry-on-plex:1');
@@ -646,7 +610,7 @@ describe('HomeView: the lead, the rows and what a part belongs to', () => {
 
   it('an episode says its show over its title', async () => {
     routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g7', empty: false, rows: [
-      { id: 'carry-on', title: 'Carry on', items: [
+      { id: 'carry-on', title: 'Up next', items: [
         { id: 'plex:81', kind: 'item', type: 'episode', title: 'Keepy Uppy', reason: 'next-episode', parentTitle: 'Season 1', grandparentTitle: 'Bluey' },
       ] },
     ] } });
@@ -656,13 +620,24 @@ describe('HomeView: the lead, the rows and what a part belongs to', () => {
 
   it('a section shows its lead and four rows, then See all for the rest', async () => {
     const items = Array.from({ length: 8 }, (_, i) => ({ id: `plex:9${i}`, kind: 'item', type: 'movie', title: `Film ${i}`, reason: 'unfinished' }));
-    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g8', empty: false, rows: [{ id: 'carry-on', title: 'Carry on', items }] } });
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g8', empty: false, rows: [{ id: 'carry-on', title: 'Up next', items }] } });
     renderHome();
     await screen.findByTestId('home-tile-carry-on-plex:90');
     expect(SECTION_LIMIT['carry-on']).toBe(5);
     expect(screen.getByTestId('home-line-carry-on')).toHaveAttribute('data-shown', '5');
     fireEvent.click(screen.getByTestId('home-see-all-carry-on'));
     expect(push).toHaveBeenCalledWith('today-section', { section: 'up-next' });
+  });
+
+  it('the only section of the page takes the room of the others', async () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({ id: `plex:9${i}`, kind: 'item', type: 'movie', title: `Film ${i}`, reason: 'unfinished' }));
+    routes({
+      [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g8', empty: false, rows: [{ id: 'carry-on', title: 'Up next', items }] },
+      [PICKS]: { items: [] }, 'api/v1/media/occasions': { occasions: [] },
+    });
+    renderHome();
+    expect(await screen.findByTestId('home-line-carry-on')).toHaveAttribute('data-shown', '9');
+    expect(screen.getByTestId('home-see-all-carry-on')).toHaveTextContent('See all (3)');
   });
 
   it('tileContext and tileWhen', () => {
@@ -676,10 +651,10 @@ describe('HomeView: the lead, the rows and what a part belongs to', () => {
   });
 });
 
-describe('HomeView: covers shown together share one frame', () => {
+describe('TodayView: covers shown together share one frame', () => {
   it('a film, an album and an episode in Carry on declare a mixed set, all in one square frame', async () => {
     const item = (id, type, shape) => ({ id, kind: 'item', type, title: id, reason: 'unfinished', thumbnail: `/${id}.jpg`, art: { url: `/${id}.jpg`, shape } });
-    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g10', empty: false, rows: [{ id: 'carry-on', title: 'Carry on', items: [
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g10', empty: false, rows: [{ id: 'carry-on', title: 'Up next', items: [
       item('plex:lead', 'movie', 'tall'), item('plex:film', 'movie', 'tall'), item('plex:album', 'album', 'square'), item('plex:ep', 'episode', 'landscape'),
     ] }] } });
     renderHome();
@@ -692,9 +667,9 @@ describe('HomeView: covers shown together share one frame', () => {
   });
 });
 
-describe('HomeView: something with no name', () => {
+describe('TodayView: something with no name', () => {
   const nameless = (id, more = {}) => ({ id, kind: 'item', type: 'movie', title: null, reason: 'unfinished', playhead: 60, duration: 600, ...more });
-  const offering = (items) => ({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g2', empty: false, rows: [{ id: 'carry-on', title: 'Carry on', items }] } });
+  const offering = (items) => ({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g2', empty: false, rows: [{ id: 'carry-on', title: 'Up next', items }] } });
   const names = () => within(screen.getByTestId('home-row-carry-on')).getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'));
 
   it('goes by its series where that has a name', async () => {
@@ -705,7 +680,7 @@ describe('HomeView: something with no name', () => {
   });
 });
 
-describe('HomeView: a section opened whole', () => {
+describe('TodayView: a section opened whole', () => {
   it('has the way back to the start page', async () => {
     renderHome({ section: 'carry-on' });
     fireEvent.click(await screen.findByTestId('home-section-back'));
@@ -718,30 +693,17 @@ describe('HomeView: a section opened whole', () => {
     expect(screen.getByTestId('home-surprise')).toBeInTheDocument();
   });
 
-  it('an opened pick says its kind over its name; on the start page it does not', async () => {
-    const opened = renderHome({ section: 'picks' });
-    await screen.findByTestId('home-grid-picks');
-    const kinds = screen.getAllByTestId(/^home-tile-picks-.*-context$/);
-    expect(kinds.length).toBeGreaterThan(0);
-    for (const kind of kinds) expect(kind.textContent).toMatch(/^(Film|TV Show|Album|Song|Episode|Book|Playlist|Collection)$/);
-    opened.unmount();
-    renderHome();
-    await screen.findByTestId('home-view');
-    await screen.findByTestId('home-row-picks');
-    expect(screen.queryAllByTestId(/^home-tile-picks-.*-context$/)).toHaveLength(0);
-  });
-
-  it('Carry on with nothing in it says so', async () => {
+  it('Up next with nothing in it says so', async () => {
     routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g10', empty: true, rows: [] } });
     renderHome({ section: 'carry-on' });
-    expect(await screen.findByTestId('home-section-empty')).toHaveTextContent('Nothing to carry on');
+    expect(await screen.findByTestId('home-section-empty')).toHaveTextContent('Nothing up next');
   });
 });
 
 describe('FavouritesView', () => {
   it('with nothing saved says how one is made and offers what has been playing, one step from a favourite', async () => {
     routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g9', empty: false, rows: [
-      { id: 'carry-on', title: 'Carry on', items: [
+      { id: 'carry-on', title: 'Up next', items: [
         { id: 'plex:1', kind: 'item', type: 'movie', title: 'Arrival', reason: 'unfinished', percent: 25, playhead: 1800, duration: 3840 },
       ] },
     ] } });

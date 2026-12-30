@@ -183,8 +183,8 @@ export function HomeTile({
   );
 }
 
-/** The place of one item before it is known: a row in its list's frame, or a section's lead in `frame`. */
-export function TileShape({ lead = false, frame = 'landscape', context = false, at = 0 }) {
+/** The place of one item before it is known: a row in its list's frame, or a section's lead in `frame`, with `lines` under its name. */
+export function TileShape({ lead = false, frame = 'landscape', context = false, lines = 1, at = 0 }) {
   return (
     <div className={`home-tile ${lead ? `home-tile--large home-tile--${frame} home-tile--as-lead` : 'home-tile--normal home-tile--as-row'}`} aria-hidden="true">
       <span className="home-tile-picture"><ArtShape alone={lead} frame={lead ? frame : null} /></span>
@@ -192,7 +192,7 @@ export function TileShape({ lead = false, frame = 'landscape', context = false, 
         <div className="home-tile-body">
           {context && <span className="home-tile-context"><SkeletonText width="4em" /></span>}
           <span className="home-tile-title"><SkeletonText width={['70%', '55%', '80%', '60%'][at % 4]} /></span>
-          <span className="home-tile-line"><SkeletonText width={['45%', '60%', '40%'][at % 3]} /></span>
+          {Array.from({ length: lines }, (_, i) => <span key={i} className="home-tile-line"><SkeletonText width={['45%', '60%', '40%'][(at + i) % 3]} /></span>)}
         </div>
         {lead && <Skeleton height="44px" width="8em" radius="sm" />}
       </div>

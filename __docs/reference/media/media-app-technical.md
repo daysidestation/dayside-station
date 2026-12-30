@@ -1500,8 +1500,7 @@ that app's activity.
 | `GET /screens/:id/started-by` | the object above |
 | `GET /started-by` | `{ items: [ … ] }` for every screen playing now |
 
-**Client.** The start page's Playing now rows (§2.10) read `GET /started-by`
-the same way. The house view reads `GET /started-by` when it opens, whenever what
+**Client.** The house view reads `GET /started-by` when it opens, whenever what
 plays on any row changes, and every 60 s, and shows
 `houseCopy.startedByText` — "Started by <name>, <h:mm>" (weekday added when not
 today) — on rows that are active. In the screen controls header, `StartedByLine`
@@ -1557,7 +1556,7 @@ Every item here, in the picks (2.9a), the occasions (2.9b), the household lists,
 earlier and played here (2.8), and the queue has `art: {url, shape}`. See "`art`" in
 `content-playback.md` for the table it comes from.
 
-**Exists.** The start page's Favourites and Carry on, built server-side
+**Exists.** The start page's Favourites and Up next (row id `carry-on`), built server-side
 (RQ-FIND-16, FIND.7a). Service:
 `__app_modules/media/media-library/server/application/MediaSuggestionsService.mjs`; rules:
 `__app_modules/media/media-library/server/domain/mediaSuggestions.mjs`. Being new
@@ -1571,7 +1570,7 @@ anything but a screen id `^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$` is
 ```json
 { "deviceId": "fleet:livingroom-tv", "generatedAt": "2026-10-03T08:29:34.859Z", "empty": false,
   "rows": [
-    { "id": "carry-on", "title": "Carry on", "items": [ { "id": "plex:10007", "kind": "item", "type": "movie", "title": "…", "thumbnail": "…", "reason": "unfinished", "percent": 40, "playhead": 720, "duration": 1800, "playedOn": "fleet:livingroom-tv", "parentId": null, "grandparentId": null } ] },
+    { "id": "carry-on", "title": "Up next", "items": [ { "id": "plex:10007", "kind": "item", "type": "movie", "title": "…", "thumbnail": "…", "reason": "unfinished", "percent": 40, "playhead": 720, "duration": 1800, "playedOn": "fleet:livingroom-tv", "parentId": null, "grandparentId": null } ] },
     { "id": "favourites", "title": "Favourites", "items": [ { "id": "plex:10005", "kind": "collection", "type": "show", "title": "Bluey", "thumbnail": "…" } ] } ] }
 ```
 
@@ -1579,7 +1578,7 @@ Rows, in order, empty rows hidden:
 
 | Row | From |
 |---|---|
-| Carry on | `GET /household/carry-on` items, ranked for the asking screen |
+| Up next (`carry-on`) | `GET /household/carry-on` items, ranked for the asking screen |
 | Favourites | `GET /household/favourites` (read on every request) |
 
 Rules: **≤ 12 per row, ≤ 24 in all** (the page shows the whole tiles that fit
@@ -1670,7 +1669,7 @@ composition contract `media.routine-loads-reach-history-and-ledger-origin`.
 
 ### 2.9b Occasions (job 3)
 
-**Exists** (2026-12-01). The start page's Occasions: the household's own
+**Exists** (2026-12-01). The start page's Usual for today: the household's own
 lists and play patterns, classed once a day with one typed decision each, at
 most **6** shown. Rules (pure):
 `__app_modules/media/media-library/server/domain/occasions.mjs`; service:
@@ -1773,18 +1772,18 @@ target screen +1), then by days; at most 6. Before the first rebuild it is
 `{builtAt: null, occasions: []}`. The store keeps the parsed file per
 household and reads it again only when its modification time changes.
 
-**Client** (`browse/OccasionTiles.jsx`, read by `HomeView`): each tile resolves
-its list first, Start through `GET /api/v1/queue/<source>/<id>`
+**Client** (`today/OccasionTiles.jsx`, read by `TodayView`): `useOccasionOffers` resolves
+each list first, Play through `GET /api/v1/queue/<source>/<id>`
 ("Next: <first title> · N items · M min"), Pick through
 `GET /api/v1/list/<source>/<id>` ("Pick from N"; an Agenda series reads
 "This week's list"; a week that is not published, answering a `notice` and
 only the link to the published weeks, has nothing to pick); a list that fails
-or holds nothing has no tile, and the
-section is drawn once every list has answered, the first tile larger. **Start**
+or holds nothing has no row, and the
+section is drawn once every list has answered. **Play**
 is `run('playNow', {id: target, type: kind, itemType: 'container'},
 {targetIds: [usual fleet screen] (a `browser:` id is refused), launchedFrom: {kind, id: target, name},
 entryPoint: {point: 'home', section: 'occasions', position}})`; **Pick** is
-`run('open', …)`. An empty or failed read draws nothing.
+`run('open', …)`. An empty read draws nothing, a failed one its heading and Retry.
 
 Log events: backend `media.occasions.rebuilt` (info: `candidates, living,
 seasonal, dormant, uncertain, calls, ms, model`), `media.occasions.decided`
@@ -1801,7 +1800,7 @@ calls made, the error), `.rebuild-skipped` (no gateway), `.fresh` (debug),
 `server/adapters/persistence/YamlOccasionsStore.test.mjs`,
 `server/adapters/occasions/ContentListsOccasionSource.test.mjs`,
 `server/composition/occasions-job.test.mjs`, `server/api/media.occasions.test.mjs`,
-`browser/browse/OccasionTiles.test.jsx`, `browser/browse/HomeView.test.jsx`.
+`browser/today/OccasionTiles.test.jsx`, `browser/today/TodayView.test.jsx`.
 
 
 ### 2.9c On display: the rules and the titles
@@ -2093,9 +2092,8 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
 
 - **Reads** go through `useApiResource` with `swr: true`: `suggestions?deviceId=<getDeviceId()>`
   (read on every render, since the app may adopt its browser id after first paint),
-  `household/carry-on?limit=12` (12, not 20: each entry costs a catalog lookup on a cold start;
-  its `nowOn` feeds Playing now), `picks`, `media/config` (search scopes → Find's areas),
-  `started-by` (Playing now: who or what started each play, the audience and the app surface),
+  `household/carry-on?limit=12` (12, not 20: each entry costs a catalog lookup on a cold start),
+  `picks`, `media/config` (search scopes → Find's areas),
   `household/favourites`, `screens`,
   `screens/<id>/played-earlier?limit=20` (Show more raises `limit` by 20, ≤ 200; refreshed when
   that screen moves on to another item, at most once a minute). A local queue panel asks for this
@@ -2125,16 +2123,6 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
   outcome; on another screen it calls that screen's `transport.restartCurrent()` and records a
   `startOver` confirmation naming that screen. Household writes and Move here keep their running
   row until they resolve (a failure is never dropped unseen).
-- **Playing now** rows (`browse/PlayingNow.jsx`) offer Pause/Resume and Stop while that screen's
-  live snapshot is on the item (through its SessionController transport, `usePlayingOn`; Stop asks
-  "Keep the music?" for a slideshow with music behind), Remote when the fleet store holds that
-  screen's live session, and Move here only with `meta.playbackOwner` (keyed by its fleet/peek id);
-  otherwise the row and its ⋯ verbs only. A screen that is another app's (`appScreen`) or whose
-  started-by `surface` is `piano`, `fitness` or `school` is named as that activity ("Piano lesson",
-  "Workout", "School lesson") with no controls. A screen a start is still on its way to reads
-  "Starting on <screen>…" (`useStartingOn().startingList`, the dispatch records) until it reports. Browsers are keyed in fleet by `browser:<clientId>` while their requests (and
-  so `nowOn`) carried the separate `ds_device_id` token until the app adopts its clientId as the
-  request id; such a card shows no steering verbs rather than ones that cannot work.
 - **Move here** (one at a time per screen) adopts the fleet `device-state` snapshot of that screen through
   `lifecycle.adoptSnapshot` and waits up to 20 s for native playback from that local visit and queue entry.
   That evidence includes the rendered position for seekable media. `movePlayback.executeMove` checks
@@ -2148,8 +2136,7 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
 Log events (frontend, `mediaLog`): `home.shown` (`sections`, counts), `home.tile-untitled`
 (warn: a tile came without a name), `home.see-all`
 (`section`, `shown`, `hidden`), `home.line-fit` (debug), `home.find-opened` (`area`, `kind`),
-`home.surprise` (`contentId`, `reason`), `home.playing-now-command`
-(`deviceId`, `action`), `home.picks-failed` (and the section shows "Couldn't load picks for
+`home.surprise` (`contentId`, `reason`), `home.picks-failed` (and the section shows "Couldn't load picks for
 now." with Try again), `household.load-failed`,
 `household.favourite-toggled`, `household.removed`, `household.restored`,
 `household.watched-marked`, `household.action-failed`, `play.spot-choice-shown`,
@@ -5140,7 +5127,7 @@ rules:
 **Arrival order.** The fixed delays give one order of answers. The
 reversed sets mirror the data reads (`latencyFor`): the search
 scopes and the screens, first in the planned order, arrive last, and recently
-added and Occasions arrive first. The page's start, its pictures and its socket
+added and the occasions arrive first. The page's start, its pictures and its socket
 keep their time. Each screen's activities arrive after the screens' states in
 that order, which is when a page that did not wait for them would move the
 screen in use. So each done-rule page is measured with a given answer early

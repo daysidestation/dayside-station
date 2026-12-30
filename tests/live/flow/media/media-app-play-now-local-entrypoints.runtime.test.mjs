@@ -41,19 +41,6 @@ const entries = [
     // device plays it here (the action opens the list; the row is the play).
     return { content, action: page.getByTestId('detail-play-choose'), then: page.getByTestId('detail-play-choose-list-row-local') };
   }],
-  ['Home Playing now', async (page, nav) => {
-    // Arrival is on the receiver, so Home lists it as that screen's Playing
-    // now row (carry-on's nowOn, answered by the seeded household backend of
-    // the acceptance server); the tap, aim and playback below stay real.
-    // Leave and re-enter Home so it reads the list afresh.
-    await page.getByTestId(nav('catalog')).click();
-    await page.getByTestId(nav('today')).click();
-    const content = page.getByTestId('home-now-acceptance-media');
-    await expect(content).toContainText('Arrival', { timeout: 10000 });
-    // A fresh start here is the row's ⋯ Play Now (its Pause steers the receiver).
-    await content.getByRole('button', { name: /More actions for/ }).click();
-    return { content, action: page.getByTestId('home-now-acceptance-media-verb-playNow') };
-  }],
 ];
 
 const receiverState = page => page.evaluate(async () => {

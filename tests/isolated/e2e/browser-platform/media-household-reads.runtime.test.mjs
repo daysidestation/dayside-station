@@ -237,7 +237,7 @@ test('Media Home and the open cast picker share screen names and rooms', async (
       } } });
     }
     if (pathname === '/api/v1/media/suggestions') {
-      return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Carry on', items: [item] }] } });
+      return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Up next', items: [item] }] } });
     }
     if (pathname === '/api/v1/media/household/carry-on') return route.fulfill({ json: { items: [item] } });
     if (pathname === '/api/v1/media/screens') {

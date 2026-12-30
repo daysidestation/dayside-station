@@ -54,7 +54,7 @@ async function searchFor(page, text, id) {
 const trayRow = (page, text) => page.locator('[data-testid^="dispatch-row-"]').filter({ hasText: text });
 
 // ---------------------------------------------------------------------------
-test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from search, browsing, details, a Carry on tile and a pick, and each confirmation names the item and the screen', async ({ browser, request }) => {
+test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from search, browsing, details, an Up next tile and a pick, and each confirmation names the item and the screen', async ({ browser, request }) => {
   const { page, done } = await setup(browser, request);
   const playedHere = async () => (await page.locator('video').count()) === 0;
   const expectPlayedAtAim = async (id, title) => {
@@ -77,7 +77,7 @@ test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from se
   await page.getByTestId('detail-play-now').click();
   await expectPlayedAtAim(ITEM.HOSPITAL, 'Hospital');
 
-  // Home: a Carry on tile and one of the day's picks.
+  // Home: an Up next tile and one of the day's picks.
   await gotoMedia(page, '/library');
   await expect(page.getByTestId('home-row-carry-on')).toBeVisible({ timeout: 60000 });
   await revealTile(page, 'carry-on', `home-tile-carry-on-${ITEM.ARRIVAL}`);
@@ -169,7 +169,7 @@ test('[PLAY.2a/AC1][PLAY.2a/AC2][PLAY.2a/AC3][PLAY.3a/AC1][PLAY.3a/AC2][PLAY.3a/
   await openDetailMore(page);
   await expect(page.getByTestId('detail-shuffle')).toBeVisible();
   // The album becomes a favourite, so it has a tile on Favourites (the seed's
-  // favourite show is in progress and lives in Carry on instead).
+  // favourite show is in progress and lives in Up next instead).
   await page.getByTestId('detail-favourite').click();
   await gotoMedia(page, '/library/favourites');
   const albumTile = page.getByTestId(`home-tile-favourites-${ALBUM}`);

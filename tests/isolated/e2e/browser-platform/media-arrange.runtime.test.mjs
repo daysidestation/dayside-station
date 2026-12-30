@@ -120,7 +120,7 @@ test('on a phone Back of a display opened by its address is the list with its ta
   await expect(page.getByTestId('arrange-back')).toHaveText('One');
   await page.getByTestId('arrange-back').click();
   await expect(standing(page)).toHaveCount(3);
-  await expect(page).toHaveURL(/tab=one/);
+  await expect(page).toHaveURL(/\/on-display\/arrange\/one$/);
   await page.getByTestId('arrange-back').click();
   await expect(page.getByTestId('displays-view')).toBeVisible();
 });
@@ -151,7 +151,7 @@ test('a change stands through a reload, and Back leaves in one step however many
   // The notice stays until it is answered, and what it lies over can be scrolled clear of it.
   await page.getByTestId('media-canvas').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await page.getByRole('button', { name: /^Four/ }).click();
-  await expect(page).toHaveURL(/tab=four/);
+  await expect(page).toHaveURL(/\/on-display\/arrange\/four$/);
   await page.reload();
   await expect(tabs(page)).toHaveText(['Two', 'One', 'Three', 'Four']);
   await page.getByTestId('arrange-back').click();

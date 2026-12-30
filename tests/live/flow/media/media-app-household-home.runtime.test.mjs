@@ -21,7 +21,7 @@ test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 // nothing about the household rules is faked in this file: removed ids hidden,
 // favourites, Undo, spots, next episodes and the day's picks are the
 // backend's own answers to the seed. The start page is laid out by job
-// (2026-12-01): Playing now, Carry on, Something for now
+// Up next, Usual for today, Something for now
 // (Favourites has a page of its own); each section is one line of whole tiles and
 // See all opens the rest, so a tile past the line is in the DOM but hidden
 // until its section is opened whole (revealTile). Each test starts from the seed again, and
@@ -121,8 +121,8 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         .toEqual(['home-row-carry-on', 'home-row-picks']);
       // No New, no "Usually at this time", no Recent row; History is a link.
       for (const gone of ['home-row-time-of-day', 'home-row-new', 'home-row-recent']) await expect(page.getByTestId(gone)).toHaveCount(0);
-      // Carry on's first card is the largest thing in it.
-      await expect(page.getByTestId('home-row-carry-on').locator('.home-tile').first()).toHaveClass(/home-tile--large/);
+      // Up next's first item leads it.
+      await expect(page.getByTestId('home-row-carry-on').locator('.home-tile').first()).toHaveAttribute('data-layout', 'lead');
       // A pick says why it is offered.
       await expect(page.getByTestId('home-tile-picks-plex:675677')).toContainText('Added this week');
       await expect(page.getByTestId(`home-tile-carry-on-${SEED.KEEPY}`)).toContainText('Keepy Uppy');
@@ -134,7 +134,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
       await expect(page.getByTestId(`home-tile-carry-on-${HOSPITAL}`)).toHaveCount(0);
       await expect(page.getByTestId(`home-tile-carry-on-${FAITH}`)).toHaveCount(0);
       await expect(page.locator(`[data-testid$="-${ANATOMY}"]`)).toHaveCount(0);
-      // Carry on: where it stopped, the next episode, and both spots when screens differ.
+      // Up next: where it stopped, the next episode, and both spots when screens differ.
       const arrival = page.getByTestId(`home-tile-carry-on-${ARRIVAL}`);
       await expect(arrival).toContainText('1 h 26 min left');
       await expect(arrival).toContainText('Acceptance receiver');
@@ -155,7 +155,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         await expect(seeAll).toHaveText(`See all (${hidden})`);
       }
       await shot(page, `home-${size}`);
-      // Bluey is a favourite the household is partway through, so it is Carry on's
+      // Bluey is a favourite the household is partway through, so it is in Up next
       // (its next episode), not repeated on Favourites.
       await openFavourites(page);
       await expect(page.getByTestId(`home-tile-favourites-${RED_COAST}`)).toHaveCount(1);
@@ -438,24 +438,22 @@ test.describe('Now on another screen (FIND.10a/AC3)', () => {
       return r.ok ? r.json() : null;
     }))?.snapshot?.state ?? null, { timeout: 90000 }).toBe('playing');
     // The household now reports it playing there (the real now-playing reader sees the receiver's published state).
-    await openHome(sender);
-    const card = sender.getByTestId('home-now-acceptance-media');
-    await expect(card).toContainText('Arrival');
-    await expect(card.getByTestId('home-now-acceptance-media-where')).toContainText('Acceptance receiver');
-    await expect(card.getByRole('button', { name: /More actions for Arrival/ })).toBeVisible();
+    // Devices says what is on; Today does not offer it again.
+    await sender.goto('/library/devices', { waitUntil: 'domcontentloaded' });
+    const card = sender.getByTestId('fleet-card-acceptance-media');
+    await expect(card).toContainText('Arrival', { timeout: 30000 });
+    await expect(card).toContainText('Acceptance receiver');
     await expect(card.getByRole('button', { name: /Pause|Resume/ })).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Stop' })).toBeVisible();
+    await expect(card.getByRole('button', { name: /Stop/ }).first()).toBeVisible();
+    await openHome(sender);
     await expect(sender.getByTestId(`home-tile-carry-on-${ARRIVAL}`)).toHaveCount(0);
     // The server's own suggestions leave out anything playing on any screen (FIND.7a/AC3).
     const self = await sender.evaluate(() => (window.localStorage.getItem('media-app.client-id')));
     const suggested = await household(sender, `/suggestions?deviceId=${encodeURIComponent(`browser:${self}`)}`);
     expect(JSON.stringify(suggested.rows.flatMap(r => r.items.map(i => i.id)))).not.toContain(ARRIVAL);
     await shot(sender, 'now-on-laptop');
-    await card.getByRole('button', { name: 'Remote' }).click();
-    await expect(sender.getByTestId('peek-panel')).toBeVisible({ timeout: 30000 });
-    await sender.goBack();
-    await expect(card).toBeVisible({ timeout: 30000 });
-    await card.getByRole('button', { name: 'Move here' }).click();
+    await sender.goto('/library/devices', { waitUntil: 'domcontentloaded' });
+    await sender.getByTestId('fleet-takeover-acceptance-media').click();
     // The move reports itself until it is done, then confirms.
     await expect(sender.locator('[data-testid^="dispatch-row-"]').filter({ hasText: /Moving Arrival here|Moved Arrival here/ })).toBeVisible({ timeout: 10000 });
     await expect(sender.locator('[data-testid^="dispatch-row-"]').filter({ hasText: 'Moved Arrival here' })).toBeVisible({ timeout: 60000 });

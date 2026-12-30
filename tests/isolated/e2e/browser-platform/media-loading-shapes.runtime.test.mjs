@@ -13,7 +13,7 @@ const songs = Array.from({ length: 9 }, (_, i) => ({ id: `plex:${20 + i}`, title
 const album = { title: 'Sample album', type: 'album', itemType: 'container', thumbnail: cover, art: { url: cover, shape: 'square' }, metadata: { type: 'album', year: 2001 } };
 
 // Today as an earlier visit drew it: films, with their posters.
-const posters = (rows, lead = 'tall', context = false) => ({ lead, rows, frame: 'tall', context });
+const posters = (rows, lead = 'tall', context = false) => ({ lead, rows, frame: 'tall', context, lines: 1 });
 const visited = { 'media.home.shapes': JSON.stringify({ 'carry-on': posters(4), picks: posters(5, null), 'picks/all': posters(6, 'tall', true) }) };
 
 for (const width of [360, 1440]) {
@@ -174,13 +174,13 @@ for (const width of [360, 1440]) {
           return undefined;
         },
       });
-      await expect(page.locator('[data-job="Carry on"][data-outcome="loading"]')).toBeVisible();
+      await expect(page.locator('[data-job="Up next"][data-outcome="loading"]')).toBeVisible();
       await probe.settle();
       await probe.shoot('1-shape');
       const films = Array.from({ length: 8 }, (_, i) => ({ id: `plex:${50 + i}`, kind: 'item', type: 'movie', title: `Sample film ${i + 1}`, thumbnail: poster, art: { url: poster, shape: 'tall' }, playhead: 600, duration: 3000, percent: 20, reason: 'unfinished' }));
-      const marks = ['.home-area--carry .home-row-title', '.home-area--carry .home-line-rows > :nth-child(3)', '.home-area--picks .home-row-title', '.home-area--picks .home-line-cell:nth-child(4)', '.home-area--occasions .home-row-title'];
+      const marks = ['[data-testid="home-carry-on-region"] .home-row-title', '[data-testid="home-carry-on-region"] .home-line-rows > :nth-child(3)', '[data-testid="home-picks-region"] .home-row-title', '[data-testid="home-picks-region"] .home-line-cell:nth-child(4)', '[data-testid="home-occasions-region"] .home-row-title'];
       const at = await probe.places(marks);
-      held.suggestions.resolve({ rows: [{ id: 'carry-on', title: 'Carry on', items: films }] });
+      held.suggestions.resolve({ rows: [{ id: 'carry-on', title: 'Up next', items: films }] });
       await expect(page.getByTestId('home-row-carry-on')).toBeVisible();
       await probe.settle();
       probe.expectStill(at, await probe.places(marks));

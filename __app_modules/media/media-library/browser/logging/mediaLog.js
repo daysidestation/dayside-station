@@ -183,13 +183,12 @@ export const mediaLog = {
   // A tile's editions opened.
   tileEditionOpened:      info('home.tile-edition-opened'),
   // Start page by job (2026-12-01): a line's See all, the line's fit when it
-  // changes, a Find area, Surprise me, the History link, a Playing now control.
+  // changes, Surprise me.
   homeSeeAll:             info('home.see-all'),
   homeLineFit:            debug('home.line-fit'),
   homeTileUntitled:       warn('home.tile-untitled'),
   catalogOpened:          info('catalog.opened'),
   homeSurprise:           info('home.surprise'),
-  homePlayingNowCommand:  info('home.playing-now-command'),
   homePicksFailed:        warn('home.picks-failed'),
   // Occasions (job 3): the section drawn, a Start or a Pick pressed, a list
   // that did not resolve (its tile is left out), the read failing (the

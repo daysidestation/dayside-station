@@ -350,7 +350,7 @@ test('[FIND.8a/AC1] details open in one step from search, browsing and the start
   await openRowMenuAll(page, ARRIVAL);
   await page.getByTestId(`result-action-detail-${ARRIVAL}`).click();
   await detailOpen(ARRIVAL);
-  // The start page: a Carry on tile and one of the day's picks (the seed's
+  // The start page: an Up next tile and one of the day's picks (the seed's
   // added-this-week item).
   await goArea(page, vp, 'today');
   await expect(page.getByTestId('home-row-carry-on')).toBeVisible({ timeout: 30000 });

@@ -31,7 +31,7 @@ async function installItemMenuFixtures(page, baseURL) {
     if (path === '/api/v1/media/screens') return route.fulfill({ json: { screens: [
       { id: 'fleet:lounge', name: 'Lounge TV' }, { id: 'browser:tablet', name: 'Kitchen Tablet' },
     ] } });
-    if (path === '/api/v1/media/suggestions') return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Carry on', items: [item] }] } });
+    if (path === '/api/v1/media/suggestions') return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Up next', items: [item] }] } });
     if (path === '/api/v1/media/household/carry-on') return route.fulfill({ json: { items: [item] } });
     if (path === '/api/v1/info/plex/123') return route.fulfill({ json: item });
     if (path.includes('/play/')) playRequests.push(path);

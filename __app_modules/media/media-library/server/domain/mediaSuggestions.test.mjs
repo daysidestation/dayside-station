@@ -11,7 +11,7 @@ describe('assembleSuggestions', () => {
     });
     expect(empty).toBe(false);
     expect(rows.map((r) => [r.id, r.title, r.items.map((i) => i.id)])).toEqual([
-      ['carry-on', 'Carry on', ['plex:c']],
+      ['carry-on', 'Up next', ['plex:c']],
       ['favourites', 'Favourites', ['plex:a']],
     ]);
   });

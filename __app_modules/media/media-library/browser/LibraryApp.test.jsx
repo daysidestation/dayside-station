@@ -21,7 +21,7 @@ vi.mock("../../../../frontend/src/lib/api.mjs", () => ({
 
 import LibraryApp from "./LibraryApp.jsx";
 import { createLocalSessionController } from "./session/LocalSessionController.js";
-import { writePersistedSession } from "./session/persistence.js";
+import { readPersistedSession, writePersistedSession } from "./session/persistence.js";
 
 describe('LibraryApp', () => {
   beforeEach(() => {
@@ -70,6 +70,28 @@ describe('LibraryApp', () => {
     expect(screen.queryByTestId('media-mini-player')?.contains(undo) ?? false).toBe(false);
     expect(undo).toBeEnabled();
     expect(screen.getByTestId('media-outcome-announcer')).toHaveTextContent('Cleared the queue here');
+  });
+
+  it('opening something to read leaves what plays here playing, and its bar is there after Back', async () => {
+    window.history.replaceState(null, '', '/library');
+    const controller = createLocalSessionController({ clientId: 'reading' });
+    controller.queue.playNow({ contentId: 'plex:song', title: 'Song', format: 'audio' });
+    writePersistedSession(controller.getSnapshot());
+    render(<LibraryApp />);
+    const go = async (move) => act(async () => { move(); window.dispatchEvent(new PopStateEvent('popstate')); });
+    const button = () => screen.getByTestId('media-mini-player').querySelector('[aria-label^="Pause"], [aria-label^="Play"], [aria-label^="Resume"]');
+    const bar = () => button().getAttribute('aria-label');
+    if (!screen.queryByTestId('player-stub')) await act(async () => { fireEvent.click(button()); });
+    const player = screen.getByTestId('player-stub');
+    const before = bar();
+    await go(() => window.history.pushState(null, '', '/library/read/komga/1'));
+    // The same player goes on: neither stopped nor started again.
+    expect(screen.getByTestId('player-stub')).toBe(player);
+    expect(readPersistedSession().snapshot.currentItem.contentId).toBe('plex:song');
+    await go(() => window.history.replaceState(null, '', '/library'));
+    expect(screen.getByTestId('home-view')).toBeInTheDocument();
+    expect(screen.getByTestId('player-stub')).toBe(player);
+    expect(bar()).toBe(before);
   });
 
   it('renders the shell inside the provider stack', () => {

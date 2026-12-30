@@ -1,0 +1,201 @@
+// today/OccasionTiles.jsx
+// Usual for today (job 3; media-app.md "The start page, section by section"): the
+// household's occasions for now, worked out nightly on the server (GET
+// api/v1/media/occasions), the likeliest first. They are habits, not plans, so none has a
+// clock time. Each is a row: a cover from what it would play, its name, what it holds, and
+// its one action at the end. A programme or a watchlist plays on its usual device ("Next:
+// Genesis 12 · 3 items · 22 min", ▶ Play on Office TV); a menu or a weekly list opens
+// ("Living Room TV · Pick from 33").
+//
+// An occasion is offered only once its list resolves to at least one item, and the section
+// is drawn when every list has answered.
+import { contentIdPath } from '../../../../../frontend/src/lib/contentIdPath.js';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Title } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
+import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import mediaLog from "../logging/mediaLog.js";
+import { inTime } from "../shared/waits.jsx";
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { artUrlOf } from "../browse/artShape.js";
+
+export const OCCASIONS_PATH = 'api/v1/media/occasions';
+
+/** The occasions read for this screen and the one it plays to. */
+export function occasionsPath(target = null) {
+  return target ? `${OCCASIONS_PATH}?target=${encodeURIComponent(target)}` : OCCASIONS_PATH;
+}
+
+/**
+ * A ledger screen id → the fleet id a dispatch targets (`fleet:office-tv` →
+ * `office-tv`). Only fleet screens: a `browser:` id (or anything else) is
+ * refused, since an occasion is never started on someone's browser.
+ */
+export function dispatchIdOf(screenId) {
+  const id = String(screenId ?? '');
+  if (id.startsWith('fleet:')) return id.slice('fleet:'.length) || null;
+  if (id.startsWith('screen:')) return id.slice('screen:'.length) || null;
+  return null;
+}
+
+// A length someone can picture: minutes up to three hours, then hours.
+function minutes(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const mins = Math.max(1, Math.round(seconds / 60));
+  return mins > 180 ? `${Math.round(mins / 60)} h` : `${mins} min`;
+}
+
+/** What starting it would do, in one line, from its resolved queue or list. */
+export function occasionLine(occasion, preview) {
+  if (!preview) return null;
+  if (occasion.mode === 'start') {
+    const first = preview.items[0];
+    const total = Number.isFinite(preview.totalDuration) ? preview.totalDuration
+      : preview.items.reduce((sum, item) => sum + (Number.isFinite(item?.duration) ? item.duration : 0), 0);
+    return [first?.title ? `Next: ${first.title}` : null,
+      `${preview.items.length} item${preview.items.length === 1 ? '' : 's'}`, minutes(total)].filter(Boolean).join(' · ');
+  }
+  if (occasion.kind === 'agenda') return "This week's list";
+  return `Pick from ${preview.items.length}`;
+}
+
+async function resolvePreview(occasion) {
+  const path = contentIdPath(occasion.target);
+  if (occasion.mode === 'start') {
+    const body = await DaysideAPI(`api/v1/queue/${path}`);
+    return { title: null, items: Array.isArray(body?.items) ? body.items : [], totalDuration: body?.totalDuration ?? null };
+  }
+  const body = await DaysideAPI(`api/v1/list/${path}`);
+  let items = Array.isArray(body?.items) ? body.items : [];
+  if (occasion.kind === 'agenda') {
+    // A week that is not published answers a notice and only the link to the
+    // published weeks: nothing to pick from this week.
+    if (body?.notice) return { title: null, items: [], totalDuration: null };
+    items = items.filter((item) => !String(item?.id ?? item?.contentId ?? '').endsWith('/weeks'));
+  }
+  return { title: body?.title ?? null, items, totalDuration: null };
+}
+
+/**
+ * The occasions that can be offered: those whose list holds something, each with it
+ * (`{occasion, preview}`), in the order given. null until every list has answered; a new
+ * set of occasions keeps the last answer until its own is there.
+ * @param {Object[]|null} occasions - null while they are not known
+ */
+export function useOccasionOffers(occasions, deviceId = null) {
+  const list = useMemo(() => (occasions ? occasions.filter((o) => o?.id && o?.target) : null), [occasions]);
+  const [previews, setPreviews] = useState(null);
+  const key = list?.map((o) => `${o.id}|${o.mode}|${o.target}`).sort().join(',') ?? null;
+  useEffect(() => {
+    if (!list?.length) return undefined;
+    let live = true;
+    Promise.all(list.map((occasion) => inTime(resolvePreview(occasion))
+      .then((preview) => [occasion.id, preview.items.length ? preview : null])
+      .catch((error) => {
+        mediaLog.homeOccasionUnresolved({ id: occasion.id, target: occasion.target, error: error?.message ?? String(error) });
+        return [occasion.id, null];
+      }))).then((answers) => {
+      if (!live) return;
+      const ids = answers.filter(([, preview]) => preview).map(([id]) => id);
+      mediaLog.homeOccasionsShown({ deviceId, offered: list.length, shown: ids.length, ids });
+      setPreviews(new Map(answers));
+    });
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!list) return null;
+  if (!list.length) return [];
+  return previews && list.map((occasion) => ({ occasion, preview: previews.get(occasion.id) })).filter((offer) => offer.preview);
+}
+
+// The line's facts break only between facts ("… · 4 items · 56 min").
+function facts(line) {
+  if (typeof line !== 'string' || !line.includes(' · ')) return line;
+  const parts = line.split(' · ');
+  return parts.map((part, i) => (
+    <span key={i} className="occasion-tile-fact">{part}{i < parts.length - 1 ? ' · ' : ''}</span>
+  ));
+}
+
+const kindOf = (occasion) => (occasion.kind && occasion.kind !== 'history' ? occasion.kind : undefined);
+
+/** The occasion with a cover: the first its list has. */
+const covered = ({ occasion, preview }) => {
+  const first = preview.items.find(artUrlOf);
+  return { id: occasion.target, type: kindOf(occasion), thumbnail: artUrlOf(first), art: first?.art };
+};
+
+function OccasionTile({ offer, position, nameFor, run }) {
+  const { occasion, preview } = offer;
+  const name = occasion.name ?? preview.title ?? 'Occasion';
+  const device = occasion.usualScreen ? (nameFor?.(occasion.usualScreen) ?? null) : null;
+  const kind = kindOf(occasion);
+  const item = { id: occasion.target, title: name, type: kind, itemType: 'container' };
+  const entryPoint = { point: 'home', section: 'occasions', position };
+  const start = () => {
+    const fleetId = dispatchIdOf(occasion.usualScreen);
+    const targetIds = fleetId ? [fleetId] : undefined;
+    mediaLog.homeOccasionStarted({ id: occasion.id, target: occasion.target, screen: occasion.usualScreen, position });
+    run('playNow', item, { entryPoint, targetIds, launchedFrom: { kind: kind ?? 'list', id: occasion.target, name } });
+  };
+  const pick = () => {
+    mediaLog.homeOccasionPicked({ id: occasion.id, target: occasion.target, position });
+    run('open', item, { via: 'occasion' });
+  };
+  const isStart = occasion.mode === 'start';
+  const line = occasionLine(occasion, preview);
+  return (
+    <li className="occasion-tile" data-testid={`home-occasion-${occasion.id}`}>
+      <ArtFrame item={covered(offer)} />
+      <div className="occasion-tile-words">
+        <Title order={3} className="occasion-tile-name">{name}</Title>
+        <span className="occasion-tile-line">{facts(isStart || !device ? line : `${device} · ${line}`)}</span>
+      </div>
+      <PlainButton
+        className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
+        aria-label={isStart ? `Play ${name}${device ? ` on ${device}` : ''}` : `Pick from ${name}`}
+        onClick={isStart ? start : pick}
+      >
+        {isStart ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconChevronRight size={18} stroke={1.6} aria-hidden />}
+        {isStart && <span className="occasion-tile-where">{device ? <>Play on<strong>{device}</strong></> : 'Play'}</span>}
+      </PlainButton>
+    </li>
+  );
+}
+
+/** The occasions before they are known. */
+export function OccasionsShape() {
+  return (
+    <ArtCollection as="ul" className="occasion-line" items={[]} aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <li key={i} className="occasion-tile">
+          <ArtShape />
+          <div className="occasion-tile-words">
+            <span className="occasion-tile-name"><SkeletonText width="9em" /></span>
+            <span className="occasion-tile-line"><SkeletonText width="14em" /></span>
+          </div>
+        </li>
+      ))}
+    </ArtCollection>
+  );
+}
+
+/**
+ * @param {{offers: {occasion: Object, preview: Object}[], nameFor?: (deviceId: string) => string|null, run: Function}} props
+ */
+export function OccasionTiles({ offers, nameFor = null, run }) {
+  return (
+    <section className="home-row home-row--occasions" data-testid="home-row-occasions" aria-labelledby="home-occasions-title">
+      <div className="home-row-head"><Title order={2} className="home-row-title" id="home-occasions-title">Usual for today</Title></div>
+      <ArtCollection as="ul" className="occasion-line" items={offers.map(covered)}>
+        {offers.map((offer, position) => (
+          <OccasionTile key={offer.occasion.id} offer={offer} position={position} nameFor={nameFor} run={run} />
+        ))}
+      </ArtCollection>
+    </section>
+  );
+}
+
+export default OccasionTiles;

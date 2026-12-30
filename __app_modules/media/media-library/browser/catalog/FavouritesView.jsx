@@ -11,14 +11,14 @@ import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { TileGrid } from "../browse/TileLine.jsx";
-import { PICKS_PATH } from "../browse/HomeView.jsx";
+import { PICKS_PATH } from "../today/TodayView.jsx";
 import { rowItems, useHomeTiles } from "../browse/useHomeTiles.jsx";
 import { tileName } from "../browse/tilePresentation.js";
 import { HOUSEHOLD_PATHS, suggestionsPath } from "../household/householdApi.js";
 import { toItem } from "../household/householdModel.js";
 import { householdResourceLogger } from "../household/useHousehold.js";
 import { useRetryDegradedResource } from "../household/useRetryDegradedResource.js";
-import "../browse/Home.scss";
+import "../today/Today.scss";
 
 const TITLE = 'Favourites';
 

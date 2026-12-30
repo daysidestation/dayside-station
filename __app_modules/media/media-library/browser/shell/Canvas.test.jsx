@@ -6,7 +6,7 @@ import { MantineProvider } from '@mantine/core';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const { page } = vi.hoisted(() => ({ page: (name) => () => <div data-testid={`page-${name}`} /> }));
-vi.mock("../browse/HomeView.jsx", () => ({ HomeView: page('home') }));
+vi.mock("../today/TodayView.jsx", () => ({ TodayView: page('home') }));
 vi.mock("../browse/HistoryView.jsx", () => ({ HistoryView: page('history') }));
 vi.mock("../browse/BrowseView.jsx", () => ({ BrowseView: page('browse') }));
 vi.mock("../browse/DetailView.jsx", () => ({ DetailView: page('detail') }));

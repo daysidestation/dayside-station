@@ -35,11 +35,13 @@ const isLead = (tile) => tile?.props?.layout === 'lead';
 const placesFor = (count, draw) => Array.from({ length: count }, (_, i) => draw(i));
 const itemsOf = (tiles) => tiles.map((tile) => tile?.props?.item ?? null);
 
+const linesOf = (tile) => (Array.isArray(tile?.props?.meta) ? tile.props.meta.length : 1);
+
 /** Keeps how the section was drawn, for the shape of the next visit. */
 function useRememberSection(id, lead, rows) {
   const drawn = lead || rows.length > 0;
   useEffect(() => {
-    if (drawn) rememberSection(id, { lead: lead?.props?.item ?? null, rows: itemsOf(rows), context: rows.some((tile) => Boolean(tile?.props?.context)) });
+    if (drawn) rememberSection(id, { lead: lead?.props?.item ?? null, rows: itemsOf(rows), context: rows.some((tile) => Boolean(tile?.props?.context)), lines: Math.max(1, ...rows.map(linesOf)) });
   });
 }
 
@@ -51,10 +53,10 @@ function useRememberSection(id, lead, rows) {
  * @param {number|null} [props.limit] - the most items shown here (null = all)
  * @param {(hidden: number) => void} [props.onSeeAll] - opens the section whole
  * @param {React.ReactNode} [props.action] - a control at the heading's right (e.g. Surprise me)
- * @param {2|3} [props.level] - heading level (3 inside another section)
+ * @param {string|null} [props.note] - a muted line under the heading: who chose these
  * @param {number} [props.waiting] - items still asked for: their places are kept after the rows, within `limit`
  */
-export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, action = null, level = 2, waiting = 0 }) {
+export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, action = null, note = null, waiting = 0 }) {
   const total = tiles.length;
   const shown = shownCount(total, limit);
   const hidden = total - shown;
@@ -77,7 +79,7 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
   return (
     <section className={`home-row home-row--${id}`} data-testid={`home-row-${id}`} aria-labelledby={titleId}>
       <div className="home-row-head">
-        <Title order={level} className={`home-row-title${level === 3 ? ' home-row-title--sub' : ''}`} id={titleId}>{title}</Title>
+        <Title order={2} className="home-row-title" id={titleId}>{title}</Title>
         <div className="home-row-head-actions">
           {action}
           {hidden > 0 && onSeeAll && (
@@ -88,6 +90,7 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
           )}
         </div>
       </div>
+      {note && <p className="home-row-note">{note}</p>}
       <div className="home-line" data-testid={`home-line-${id}`} data-shown={shown} aria-busy={places > 0 || undefined}>
         {from === 1 && cell(tiles[0], 0)}
         {leadWaits && <div className="home-line-cell"><TileShape lead /></div>}
@@ -105,15 +108,15 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
 
 /**
  * A section's items before they are known, as this browser last drew them; else
- * `lead` (the frame of its lead, null for none) and `rows` under it.
+ * `lead` (the frame of its lead, null for none) and `rows` under it, each with `lines` under its name.
  */
-export function TileLineShape({ id, lead = null, rows }) {
-  const shape = sectionShape(id, { lead, rows, frame: 'square' });
+export function TileLineShape({ id, lead = null, rows, lines = 1 }) {
+  const shape = sectionShape(id, { lead, rows, frame: 'square', lines });
   return (
     <div className="home-line" aria-hidden="true">
-      {shape.lead && <div className="home-line-cell"><TileShape lead frame={shape.lead} context={shape.context} /></div>}
+      {shape.lead && <div className="home-line-cell"><TileShape lead frame={shape.lead} context={shape.context} lines={shape.lines} /></div>}
       <ArtCollection className="home-line-rows" items={[]} frame={shape.frame}>
-        {Array.from({ length: shape.rows }, (_, i) => <div key={i} className="home-line-cell"><TileShape at={i} context={shape.context} /></div>)}
+        {Array.from({ length: shape.rows }, (_, i) => <div key={i} className="home-line-cell"><TileShape at={i} context={shape.context} lines={shape.lines} /></div>)}
       </ArtCollection>
     </div>
   );
@@ -126,9 +129,9 @@ export function TileGridShape({ id }) {
   const shape = sectionShape(`${id}/all`, { lead: 'landscape', rows: 6, frame: 'square' });
   return (
     <div className={`home-grid${shape.rows ? '' : ' home-grid--single'}`} aria-hidden="true">
-      <div className="home-grid-lead"><TileShape lead frame={shape.lead} context={shape.context} /></div>
+      <div className="home-grid-lead"><TileShape lead frame={shape.lead} context={shape.context} lines={shape.lines} /></div>
       <ArtCollection className="home-grid-rows" items={[]} frame={shape.frame}>
-        {Array.from({ length: Math.min(GRID_ROWS, shape.rows) }, (_, i) => <TileShape key={i} at={i} context={shape.context} />)}
+        {Array.from({ length: Math.min(GRID_ROWS, shape.rows) }, (_, i) => <TileShape key={i} at={i} context={shape.context} lines={shape.lines} />)}
       </ArtCollection>
     </div>
   );

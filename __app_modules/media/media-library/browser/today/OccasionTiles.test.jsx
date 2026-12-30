@@ -1,7 +1,5 @@
-// Occasions on the start page (job 3): named tiles, the likeliest first and
-// larger; Start sends the list to its usual screen as the play's launchedFrom;
-// Pick opens the list; no tile until its list resolves; nothing at all when
-// nothing resolves.
+// Usual for today (job 3): named rows, the likeliest first; Play sends the list to its usual
+// device as the play's launchedFrom; Pick opens the list; no row until its list resolves.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -14,7 +12,7 @@ vi.mock("../logging/mediaLog.js", () => {
   return { default: stub, mediaLog: stub };
 });
 
-import { OccasionTiles, occasionLine, dispatchIdOf, occasionsPath } from "./OccasionTiles.jsx";
+import { OccasionTiles, useOccasionOffers, occasionLine, dispatchIdOf, occasionsPath } from "./OccasionTiles.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { READ_WAIT_MS } from "../fleet/useConnection.js";
 
@@ -29,8 +27,13 @@ const DATA = {
 };
 
 const names = { 'fleet:living-tv': 'Living Room TV', 'fleet:office-tv': 'Office TV' };
+function Tiles({ occasions, run }) {
+  const offers = useOccasionOffers(occasions, 'browser:me');
+  if (!offers) return <p>waiting</p>;
+  return offers.length ? <OccasionTiles offers={offers} run={run} nameFor={(id) => names[id] ?? null} /> : <p>none</p>;
+}
 function renderTiles(occasions, run = vi.fn()) {
-  render(<MantineProvider><OccasionTiles occasions={occasions} run={run} nameFor={(id) => names[id] ?? null} deviceId="browser:me" /></MantineProvider>);
+  render(<MantineProvider><Tiles occasions={occasions} run={run} /></MantineProvider>);
   return run;
 }
 
@@ -40,22 +43,22 @@ beforeEach(() => {
 });
 
 describe('OccasionTiles', () => {
-  it('draws the resolved occasions in order, the first one larger, each with its screen and what it would do', async () => {
-    renderTiles([EVENING, MORNINGS]);
+  it('draws the resolved occasions in order, each with its usual device and what it would do, and no clock time', async () => {
+    renderTiles([{ ...EVENING, usualHour: 19 }, MORNINGS]);
     const first = await screen.findByTestId('home-occasion-agenda:evening');
     const second = screen.getByTestId('home-occasion-program:mornings');
-    expect(first.dataset.size).toBe('large');
-    expect(second.dataset.size).toBe('normal');
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(first.textContent).toContain('Living Room TV');
     expect(first.textContent).toContain("This week's list");
     expect(second.textContent).toContain('Next: Genesis 12 · 3 items · 22 min');
-    // Logged from a passive effect, which can run just after the tiles appear.
-    await waitFor(() => expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ offered: 2, shown: 2 })));
+    expect(second.textContent).toContain('Play onOffice TV');
+    expect(document.body.textContent).not.toMatch(/\d:\d\d|\d ?[ap]m/i);
+    expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ offered: 2, shown: 2 }));
   });
 
-  it('Start sends the list to its usual screen with the list as launchedFrom', async () => {
+  it('Play sends the list to its usual screen with the list as launchedFrom', async () => {
     const run = renderTiles([MORNINGS]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Start Mornings on Office TV' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Play Mornings on Office TV' }));
     expect(run).toHaveBeenCalledWith('playNow',
       expect.objectContaining({ id: 'program:mornings', type: 'program', itemType: 'container' }),
       expect.objectContaining({
@@ -71,10 +74,9 @@ describe('OccasionTiles', () => {
     expect(run).toHaveBeenCalledWith('open', expect.objectContaining({ id: 'agenda:evening' }), { via: 'occasion' });
   });
 
-  it('shows no tile for a list that does not resolve or holds nothing, and the next one becomes the large one', async () => {
+  it('shows no tile for a list that does not resolve or holds nothing', async () => {
     renderTiles([{ ...MORNINGS, id: 'program:gone', target: 'program:gone' }, FILMS, EVENING]);
-    const evening = await screen.findByTestId('home-occasion-agenda:evening');
-    expect(evening.dataset.size).toBe('large');
+    await screen.findByTestId('home-occasion-agenda:evening');
     expect(screen.queryByTestId('home-occasion-program:gone')).toBeNull();
     expect(screen.queryByTestId('home-occasion-menu:films')).toBeNull();
     expect(mediaLog.homeOccasionUnresolved).toHaveBeenCalledWith(expect.objectContaining({ id: 'program:gone' }));
@@ -93,16 +95,16 @@ describe('OccasionTiles', () => {
     expect(screen.queryByTestId('home-occasion-agenda:navonly')).toBeNull();
   });
 
-  it('never sends Start to a browser', async () => {
+  it('never sends it to a browser', async () => {
     const run = renderTiles([{ ...MORNINGS, usualScreen: 'browser:laptop' }]);
-    fireEvent.click(await screen.findByRole('button', { name: /Start Mornings/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Play Mornings/ }));
     expect(run.mock.calls[0][2].targetIds).toBeUndefined();
   });
 
-  it('draws nothing at all when no list resolves', async () => {
+  it('offers nothing when no list resolves', async () => {
     renderTiles([FILMS]);
     await waitFor(() => expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ shown: 0 })));
-    expect(screen.queryByTestId('home-row-occasions')).toBeNull();
+    expect(screen.getByText('none')).toBeInTheDocument();
   });
 });
 
@@ -111,10 +113,10 @@ it('a list that never answers is left out like one that failed', async () => {
   try {
     apiMock.mockImplementation(() => new Promise(() => {}));
     renderTiles([FILMS]);
-    expect(screen.getByTestId('home-row-occasions')).toBeInTheDocument();
+    expect(screen.getByText('waiting')).toBeInTheDocument();
     await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
     await act(async () => {});
-    expect(screen.queryByTestId('home-row-occasions')).toBeNull();
+    expect(screen.getByText('none')).toBeInTheDocument();
   } finally { vi.useRealTimers(); }
 });
 
