@@ -33,7 +33,7 @@
 // path `sources`): a table by what they are for, ending with the names of the
 // ones that hold nothing. A source whose rows are libraries lists them by
 // kind too. See shelfModel.js.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Text, Stack, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -76,8 +76,10 @@ import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isReadingSource, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, summaryUrl, wholeShelf } from "./shelfModel.js";
 import { readingOf } from "../lib/reading.js";
 import { rowHoldProps } from "./rowHold.js";
-import { forgetShelves, keepShelves, knownShelf, putShelf, recallShelves, useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
+import { claimShelves, forgetShelves, keepShelves, knownShelf, putShelf, useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
 import { browseListUrl } from "./browsePath.js";
+import { PublicAuthContext } from '../../../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
+import { AccessSessionContext } from '../../../../../frontend/src/modules/Auth/useAccessSession.js';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { CatalogLibrariesShape, CatalogShape, LibraryGroups, LibraryGroupsShape, OtherSourcesLink, ShelfCountShape, SourceGroups, OTHER_SOURCES_FOCUS_ID } from "./ShelfIndex.jsx";
@@ -211,7 +213,21 @@ function findScrollHost(node) {
   return null;
 }
 
-export function BrowseView({
+/** Who is reading, as the page's sign-in check confirmed it; null when it has not. */
+function useReader() {
+  const account = useContext(PublicAuthContext)?.owner ?? null;
+  const personId = useContext(AccessSessionContext)?.personId ?? null;
+  return account === null && personId === null ? null : JSON.stringify([account, personId]);
+}
+
+/** A page of the Catalog. Another reader gets a page of their own, with nothing of the last one's in it. */
+export function BrowseView(props) {
+  const reader = useReader();
+  claimShelves(reader);
+  return <BrowsePage key={reader ?? 'unknown'} {...props} />;
+}
+
+function BrowsePage({
   path, label, modifiers, containerItem = null, take = 50,
   breadcrumbs = [], scrollTop = 0, focusedId = null, loadedCount = 0,
 }) {
@@ -243,7 +259,6 @@ export function BrowseView({
   // The Catalog as this browser last saw it is drawn at once and read again behind it.
   const known = useMemo(() => {
     if (!isRoot) return null;
-    recallShelves();
     const shelf = knownShelf(ROOT_URL);
     return shelf?.items.length ? shelf : null;
   }, [isRoot]);

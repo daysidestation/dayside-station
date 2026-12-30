@@ -4,13 +4,15 @@
 // that leads to their own page; that page ends with the sources that list nothing.
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { BrowseView } from "./BrowseView.jsx";
 import { NavProvider } from "../shell/NavProvider.jsx";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { resetShelfSummaries } from "./shelfSummaries.js";
+import { PublicAuthContext } from '../../../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
+import { notifySessionChange } from '../../../../../frontend/src/lib/auth.js';
 
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 vi.mock("../search/useContentDispatch.js", () => ({
@@ -36,11 +38,14 @@ const ANSWERS = {
   'api/v1/list/plex/library/sections/8/all?take=3': { items: [{ title: 'Adolescence' }], total: 247 },
 };
 
-const show = (props) => render(
-  <MantineProvider><CastTargetProvider><NavProvider>
-    <div data-testid="scroll-host"><BrowseView {...props} /></div>
-  </NavProvider></CastTargetProvider></MantineProvider>,
+const page = (props, person) => (
+  <PublicAuthContext.Provider value={{ data: {}, owner: person && JSON.stringify(['home', person]) }}>
+    <MantineProvider><CastTargetProvider><NavProvider>
+      <div data-testid="scroll-host"><BrowseView {...props} /></div>
+    </NavProvider></CastTargetProvider></MantineProvider>
+  </PublicAuthContext.Provider>
 );
+const show = (props, person = 'person-1') => render(page(props, person));
 
 beforeEach(() => {
   resetShelfSummaries();
@@ -324,6 +329,37 @@ describe('the Catalog while it waits', () => {
       show({ path: '' });
       expect(await screen.findByTestId('browse-stale')).toHaveTextContent('Couldn’t refresh the catalog');
       expect(screen.getByTestId('browse-open-plex:library/sections/6/all')).toHaveTextContent('Abe, About Time');
+    });
+
+    const MOVIES = 'browse-open-plex:library/sections/6/all';
+    const KEPT = () => localStorage.getItem('media-app.catalog-shelves');
+
+    it.each([['another person', 'person-2'], ['a page that has not confirmed who it is for', undefined]])('is not drawn for %s', (_who, person) => {
+      serve({ [ROOT]: later().promise });
+      render(page({ path: '' }, person));
+      expect(screen.queryByTestId(MOVIES)).toBeNull();
+      expect(screen.getByTestId('browse-view-loading')).toBeInTheDocument();
+      if (person) expect(KEPT()).toBeNull();
+    });
+
+    it('leaves an open page when the person changes, with an answer still on its way to the last one', async () => {
+      const old = later();
+      serve({ 'api/v1/list/plex/library/sections/6/all?take=3': old.promise });
+      const { rerender } = show({ path: '' });
+      await screen.findByTestId(MOVIES);
+      serve({ [ROOT]: later().promise });
+      rerender(page({ path: '' }, 'person-2'));
+      expect(screen.queryByTestId(MOVIES)).toBeNull();
+      await act(async () => old.resolve({ items: [{ title: 'Private title' }], total: 1 }));
+      expect(KEPT()).toBeNull();
+      expect(screen.queryByText(/Private title/)).toBeNull();
+    });
+
+    it('is dropped at a sign-out', async () => {
+      show({ path: '' });
+      await screen.findByTestId(MOVIES);
+      act(() => notifySessionChange());
+      expect(KEPT()).toBeNull();
     });
 
     it('is not shown to someone who may no longer read it', async () => {
