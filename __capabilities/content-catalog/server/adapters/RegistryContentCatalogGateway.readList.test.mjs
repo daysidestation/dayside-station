@@ -36,10 +36,10 @@ describe('readList: a list that is empty, gone or could not be read', () => {
     expect(await new RegistryContentCatalogGateway({ registry, logger }).readList({ source: 'menu', localId: 'a' }, 'menu:a')).toEqual({ children: ['menu:a'] });
   });
 
-  it('Komga tells an issue that is gone from no answer', async () => {
+  it.each([['komga', KomgaAdapter], ['abs', AudiobookshelfAdapter]])('%s tells an item that is gone from no answer', async (source, Adapter) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const at = { source: 'komga', localId: 'abc' };
-    expect(await failing(KomgaAdapter, 404).gateway.findItem(at, 'komga:abc')).toEqual({ item: null, presence: 'missing' });
-    expect(await failing(KomgaAdapter).gateway.findItem(at, 'komga:abc')).toEqual({ item: null, presence: 'unreachable' });
+    const at = { source, localId: 'abc' };
+    expect(await failing(Adapter, 404).gateway.findItem(at, `${source}:abc`)).toEqual({ item: null, presence: 'missing' });
+    expect(await failing(Adapter).gateway.findItem(at, `${source}:abc`)).toEqual({ item: null, presence: 'unreachable' });
   });
 });

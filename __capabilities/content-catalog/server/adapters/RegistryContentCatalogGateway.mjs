@@ -194,14 +194,16 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
    * (it answers null only for an item it does not have, and throws when it
    * cannot be reached; it is asked with `{ strict: true }`). Any other failure,
    * or null from a source that cannot tell the two apart, is unreachable.
+   * `options` go to the source as getItem's do.
    */
-  async findItem(resolution, contentRef = null) {
+  async findItem(resolution, contentRef = null, options = undefined) {
     const source = this.#source(resolution);
     if (typeof source?.getItem !== 'function') return { item: null, presence: 'unreachable' };
     const ref = contentRef ?? resolution.localId;
     const reportsMissing = source.reportsMissing === true;
     try {
-      const item = await (reportsMissing ? source.getItem(ref, { strict: true }) : source.getItem(ref));
+      const item = await (reportsMissing ? source.getItem(ref, { ...options, strict: true })
+        : options === undefined ? source.getItem(ref) : source.getItem(ref, options));
       if (item) return { item, presence: 'found' };
       return { item: null, presence: reportsMissing ? 'missing' : 'unreachable' };
     } catch (error) {

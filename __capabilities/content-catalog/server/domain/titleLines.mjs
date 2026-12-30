@@ -5,7 +5,8 @@
  *   { type: titles, ids: [...] }                     these, in this order
  *   { type: list, id }                               everything a container holds
  *   { type: newest, ids: [...] }                     the last title of each container
- *   { type: films, library, notPlayedFor?, ratings? } films of one library
+ *   { type: films, library, ratings?, notPlayedFor? | newest? }  films of one library: last played
+ *                                                    more than some days ago, or the last few added
  *
  * @module content-catalog/domain/titleLines
  */

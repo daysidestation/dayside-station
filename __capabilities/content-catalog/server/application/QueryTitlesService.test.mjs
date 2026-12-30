@@ -28,17 +28,16 @@ function setup({ items, lists = {}, pages = {}, described = {}, found = {}, film
       const all = pages[id];
       return all ? { items: all.slice(skip, skip + take), total: all.length } : null;
     }),
-    findItem: vi.fn(async (_, id) => found[id] ?? { item: null, presence: 'missing' }),
+    findItem: vi.fn(async (_, id) => found[id] ?? (described[id] ? { item: described[id], presence: 'found' } : { item: null, presence: 'missing' })),
   };
-  const describeMany = vi.fn(async (wanted) => new Map(wanted.map((id) => [id, described[id] ?? null])));
   const logger = { warn: vi.fn(), debug: vi.fn() };
   const service = new QueryTitlesService({
     savedQueries: { getQuery: (name) => (name === 'sample' ? { title: 'Sample', items } : null) },
-    contentCatalog, describeMany, films, deadline, logger, limits,
+    contentCatalog, films, deadline, logger, limits,
   });
-  return { service, contentCatalog, describeMany, logger };
+  return { service, contentCatalog, logger };
 }
-const poster = (id, title = `Described ${id}`) => ({ title, type: 'movie', parentTitle: null, art: { url: `/${id}.jpg`, shape: 'tall' } });
+const poster = (id, title = `Described ${id}`) => ({ id, title, thumbnail: `/${id}.jpg`, metadata: { type: 'movie' } });
 
 describe('QueryTitlesService: the lines', () => {
   it('answers null for a query that does not exist', async () => {
@@ -52,24 +51,24 @@ describe('QueryTitlesService: the lines', () => {
     expect(await service.titlesOf('sample')).toEqual({
       title: 'Sample',
       titles: [
-        { id: 'films:2', title: 'Described films:2', type: 'movie', parentTitle: null, art: { url: '/films:2.jpg', shape: 'tall' } },
-        { id: 'films:1', title: 'Described films:1', type: 'movie', parentTitle: null, art: { url: '/films:1.jpg', shape: 'tall' } },
+        { id: 'films:2', title: 'Described films:2', type: 'movie', parentTitle: null, art: { url: '/films:2.jpg', shape: 'tall' }, facts: {} },
+        { id: 'films:1', title: 'Described films:1', type: 'movie', parentTitle: null, art: { url: '/films:1.jpg', shape: 'tall' }, facts: {} },
       ],
       lines: [{ type: 'titles', count: 2 }], missing: [], failed: [],
     });
   });
 
   it('list: everything in it, with the picture and shape the source gives, and no lookup per title', async () => {
-    const { service, describeMany } = setup({
+    const { service, contentCatalog } = setup({
       items: [{ type: 'list', id: 'music:9' }],
       lists: { 'music:9': [row('music:1', { type: 'album', parentTitle: 'A Band' }), { ...row('music:2', { type: 'album' }), thumbnail: null }] },
     });
     const answer = await service.titlesOf('sample');
     expect(answer.titles).toEqual([
-      { id: 'music:1', title: 'Title music:1', type: 'album', parentTitle: 'A Band', art: { url: '/music:1.jpg', shape: 'square' } },
-      { id: 'music:2', title: 'Title music:2', type: 'album', parentTitle: null, art: { url: null, shape: 'square' } },
+      { id: 'music:1', title: 'Title music:1', type: 'album', parentTitle: 'A Band', art: { url: '/music:1.jpg', shape: 'square' }, facts: {} },
+      { id: 'music:2', title: 'Title music:2', type: 'album', parentTitle: null, art: { url: null, shape: 'square' }, facts: {} },
     ]);
-    expect(describeMany).not.toHaveBeenCalled();
+    expect(contentCatalog.findItem).not.toHaveBeenCalled();
   });
 
   it('list: a menu\'s entries have no picture, so each is described by id and keeps the menu\'s name', async () => {
@@ -80,8 +79,8 @@ describe('QueryTitlesService: the lines', () => {
     });
     const answer = await service.titlesOf('sample');
     expect(answer.titles).toEqual([
-      { id: 'films:1', title: 'Our name for it', type: 'movie', parentTitle: null, art: { url: '/films:1.jpg', shape: 'tall' } },
-      { id: 'app:clock', title: 'Clock', type: null, parentTitle: null, art: { url: null, shape: 'square' } },
+      { id: 'films:1', title: 'Our name for it', type: 'movie', parentTitle: null, art: { url: '/films:1.jpg', shape: 'tall' }, facts: {} },
+      { id: 'app:clock', title: 'Clock', type: null, parentTitle: null, art: { url: null, shape: 'square' }, facts: {} },
     ]);
     expect(answer.failed).toEqual([]);
   });
@@ -93,7 +92,7 @@ describe('QueryTitlesService: the lines', () => {
       described: { 'films:1': poster('films:1') },
     });
     expect((await service.titlesOf('sample')).titles).toEqual([
-      { id: 'films:1', title: 'Our name', type: 'movie', parentTitle: null, art: { url: '/ours.jpg', shape: 'tall' } },
+      { id: 'films:1', title: 'Our name', type: 'movie', parentTitle: null, art: { url: '/ours.jpg', shape: 'tall' }, facts: {} },
     ]);
   });
 
@@ -117,11 +116,37 @@ describe('QueryTitlesService: the lines', () => {
     expect(ids(await service.titlesOf('sample'))).toEqual(['shows:3']);
   });
 
+  it('keeps the facts a content limit asks for, from the row or from the item its source describes', async () => {
+    const { service, contentCatalog } = setup({
+      items: [{ type: 'list', id: 'comics:series:a' }, { type: 'list', id: 'menu:sample' }],
+      lists: {
+        'comics:series:a': [row('comics:1', { type: 'issue', libraryId: 'lib-1', seriesId: 'a', parentId: 'comics:series:a', pageCount: 9 })],
+        'menu:sample': [{ id: 'films:1', title: 'Our name', metadata: { libraryId: 'menus' } }],
+      },
+      described: { 'films:1': { ...poster('films:1'), metadata: { type: 'movie', librarySectionID: 6, contentRating: 'PG', labels: ['kids'], people: [{ name: 'Ada', role: 'x' }] } } },
+    });
+    const { titles } = await service.titlesOf('sample');
+    expect(titles.map(({ facts }) => facts)).toEqual([
+      { libraryId: 'lib-1', seriesId: 'a', parentId: 'comics:series:a' },
+      { librarySectionID: 6, contentRating: 'PG', labels: ['kids'], people: ['Ada'] },
+    ]);
+    expect(contentCatalog.findItem).toHaveBeenCalledWith(expect.anything(), 'films:1', { contents: false });
+  });
+
   it('films: passes the rule on and takes what comes', async () => {
     const read = vi.fn(async () => ({ items: [row('films:1')] }));
     const { service } = setup({ items: [{ type: 'films', library: 6, notPlayedFor: 365, ratings: ['G'] }], films: { source: 'films', read } });
     expect(ids(await service.titlesOf('sample'))).toEqual(['films:1']);
-    expect(read).toHaveBeenCalledWith({ libraryId: 6, notPlayedFor: 365, ratings: ['G'] });
+    expect(read).toHaveBeenCalledWith({ libraryId: 6, notPlayedFor: 365, ratings: ['G'], newest: null });
+  });
+
+  it('films: the newest, which no film can be together with not played for', async () => {
+    const read = vi.fn(async () => ({ items: [row('films:1')] }));
+    const { service } = setup({
+      items: [{ type: 'films', library: 6, newest: 24 }, { type: 'films', library: 6, newest: 24, notPlayedFor: 365 }], films: { source: 'films', read },
+    });
+    expect((await service.titlesOf('sample')).failed).toEqual([{ type: 'films', id: null, source: null, reason: 'unsupported' }]);
+    expect(read.mock.calls).toEqual([[{ libraryId: 6, notPlayedFor: null, ratings: null, newest: 24 }]]);
   });
 
   it('lines together: in the order of the lines, each title once, each line counted whole', async () => {
@@ -169,7 +194,7 @@ describe('QueryTitlesService: what could not be read', () => {
     });
     const answer = await service.titlesOf('sample');
     expect(answer.titles).toEqual([
-      { id: 'films:late', title: 'Title films:late', type: 'movie', parentTitle: null, art: { url: '/films:late.jpg', shape: 'tall' } },
+      { id: 'films:late', title: 'Title films:late', type: 'movie', parentTitle: null, art: { url: '/films:late.jpg', shape: 'tall' }, facts: {} },
     ]);
     expect(answer.missing).toEqual(['films:gone']);
     expect(answer.failed).toEqual([{ type: 'titles', id: 'comics:1', source: 'comics', reason: 'unreachable' }]);
@@ -182,7 +207,7 @@ describe('QueryTitlesService: what could not be read', () => {
       found: { 'films:1': { item: null, presence: 'unreachable' } },
     });
     const answer = await service.titlesOf('sample');
-    expect(answer.titles).toEqual([{ id: 'films:1', title: 'Our name', type: null, parentTitle: null, art: { url: null, shape: 'square' } }]);
+    expect(answer.titles).toEqual([{ id: 'films:1', title: 'Our name', type: null, parentTitle: null, art: { url: null, shape: 'square' }, facts: {} }]);
     expect(answer.missing).toEqual(['films:2']);
     expect(answer.failed).toEqual([{ type: 'list', id: 'films:1', source: 'films', reason: 'unreachable' }]);
   });

@@ -1794,7 +1794,8 @@ handed one page's displays, their titles and the local date.
 | Rule | How |
 |---|---|
 | Up or not | `up: {from, to}` in `seasonCalendar` anchors (`11-15`, `epiphany`), both days included, across New Year too; without it, always. A display whose dates cannot be read is left out and named in `problems` |
-| Page order | displays with dates first, soonest to end at the top; the rest in the order given |
+| Tabs up | `tabsUp`: not hidden, up on the date, and with a display that is up, in the order given. Without `tabs`, one tab with every display. An id that does not exist is named in `problems` |
+| Page order | the order given |
 | Order on a shelf | `pins`, held by the query or not; then the rest without `leaveOut`. A pin wins over `leaveOut` |
 | `turn` | `never` keeps the query's order; `daily` and `weekly` (from Monday) reorder it. Each title's place comes from the display, the period and its own id, so every screen agrees, and a title that comes or goes during the week moves no other |
 | Facing out | at most **12** a shelf; a title faces out once per page, on the upper shelf. On another tab it can face out again |
@@ -1813,7 +1814,7 @@ for ids alone, such as pins.
 
 ```json
 { "title": "Sample shelf",
-  "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ],
+  "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" }, "facts": { "librarySectionID": 6 } } ],
   "lines": [ { "type": "list", "count": 30 } ],
   "missing": [],
   "failed": [ { "type": "newest", "id": "komga:series:a", "source": "komga", "reason": "timeout" } ] }
@@ -1823,8 +1824,10 @@ for ids alone, such as pins.
   `unsupported` for a line it does not know. The other lines still answer.
 - `missing` holds ids their source says it does not have. An empty list is in
   neither.
-- A list entry with no type (a menu's) is described by id through
-  `describeMany`; it keeps the menu's own name and picture.
+- A list entry with no type (a menu's) is looked up by id with the gateway's
+  `findItem`; it keeps the menu's own name and picture.
+- `facts` are what a content limit may ask of the title (`domain/limitFacts.mjs`):
+  library, series, parents, rating, labels, people. They stay on the server.
 - Limits: **8 s** a build, **5 s** a read, **4** reads at once per source. A slow
   source holds up no other.
 - Lists are read with the gateway's `readList`, which throws when a source cannot

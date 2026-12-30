@@ -15,6 +15,7 @@
  */
 import { lineTypeOf } from '../domain/titleLines.mjs';
 import { withArt } from '../domain/media/mediaArt.mjs';
+import { limitFactsOf } from '../domain/limitFacts.mjs';
 
 const BUILD_MS = 8000;
 const READ_MS = 5000;
@@ -30,17 +31,21 @@ function rowsOf(list) {
   return Array.isArray(list?.items) ? list.items : [];
 }
 
-/** A row or described item as a title. `own`: what the row itself says, which wins where it says it. */
-function titleOf(id, own, described = null) {
+const typeOf = (item) => item?.metadata?.type ?? item?.type ?? null;
+const parentTitleOf = (item) => item?.metadata?.parentTitle ?? item?.parentTitle ?? null;
+
+/** A title, from a list's row, from the item its source describes, or from both: the row's own words win. */
+function titleOf(id, own, item = null) {
   const art = withArt(own ?? {}).art;
+  const its = item ? withArt(item).art : null;
   // A menu's own picture of an item stands in the frame of what the item is.
-  const framed = art.url && described?.art?.shape && !own?.metadata?.type ? { url: art.url, shape: described.art.shape } : art;
   return {
     id,
-    title: own?.title ?? described?.title ?? null,
-    type: described?.type ?? own?.metadata?.type ?? own?.type ?? null,
-    parentTitle: own?.metadata?.parentTitle ?? own?.parentTitle ?? described?.parentTitle ?? null,
-    art: art.url ? framed : described?.art ?? art,
+    title: own?.title ?? item?.title ?? null,
+    type: typeOf(item) ?? typeOf(own),
+    parentTitle: parentTitleOf(own) ?? parentTitleOf(item),
+    art: { url: art.url ?? its?.url ?? null, shape: its?.shape ?? art.shape },
+    facts: limitFactsOf(item ?? own),
   };
 }
 
@@ -48,7 +53,6 @@ export class QueryTitlesService {
   #savedQueries;
   #catalog;
   #films;
-  #describeMany;
   #deadline;
   #clock;
   #logger;
@@ -60,9 +64,7 @@ export class QueryTitlesService {
    * @param {Object} deps
    * @param {{getQuery: (name: string) => Object|null}} deps.savedQueries - SavedQueryService
    * @param {import('./ports/IContentCatalogGateway.mjs').IContentCatalogGateway} deps.contentCatalog
-   * @param {(ids: string[]) => Promise<Map<string, Object|null>>} deps.describeMany - display fields by
-   *   content id (`title`, `type`, `parentTitle`, `art`), null for one it could not describe
-   * @param {{source: string, read: (filter: {libraryId, notPlayedFor, ratings}) => Promise<{items: Object[]}>}|null} [deps.films]
+   * @param {{source: string, read: (filter: {libraryId, notPlayedFor, ratings, newest}) => Promise<{items: Object[]}>}|null} [deps.films]
    *   the source of `films` lines; `read` throws when it cannot be read
    * @param {{run: Function}} deps.deadline - promise-deadline port
    * @param {() => number} [deps.clock]
@@ -70,16 +72,14 @@ export class QueryTitlesService {
    * @param {{buildMs?: number, readMs?: number, readsPerSource?: number}} [deps.limits]
    */
   constructor({
-    savedQueries, contentCatalog, describeMany, films = null, deadline,
+    savedQueries, contentCatalog, films = null, deadline,
     clock = () => Date.now(), logger = console, limits = {},
   }) {
     if (typeof savedQueries?.getQuery !== 'function') throw new TypeError('QueryTitlesService requires savedQueries');
     if (!contentCatalog) throw new TypeError('QueryTitlesService requires contentCatalog');
-    if (typeof describeMany !== 'function') throw new TypeError('QueryTitlesService requires describeMany');
     if (typeof deadline?.run !== 'function') throw new TypeError('QueryTitlesService requires deadline');
     this.#savedQueries = savedQueries;
     this.#catalog = contentCatalog;
-    this.#describeMany = describeMany;
     this.#films = films;
     this.#deadline = deadline;
     this.#clock = clock;
@@ -92,11 +92,12 @@ export class QueryTitlesService {
    * @param {string} name
    * @returns {Promise<{
    *   title: string,
-   *   titles: Array<{id: string, title: string|null, type: string|null, parentTitle: string|null, art: {url: string|null, shape: string}}>,
+   *   titles: Array<{id: string, title: string|null, type: string|null, parentTitle: string|null, art: {url: string|null, shape: string}, facts: Object}>,
    *   lines: Array<{type: string, count: number}>,
    *   missing: string[],
    *   failed: Array<{type: string, id: string|null, source: string|null, reason: 'timeout'|'unreachable'|'unsupported'}>,
-   * }|null>} `lines`: what each line brought, before titles on two lines are counted once
+   * }|null>} `lines`: what each line brought, before titles on two lines are counted once.
+   *   `facts`: what a content limit may ask of the title (domain/limitFacts.mjs), for the server alone
    */
   async titlesOf(name) {
     const query = this.#savedQueries.getQuery(name);
@@ -139,9 +140,9 @@ export class QueryTitlesService {
       part.titles = (await Promise.all(idsOf(line.id).map((id) => this.#held(id, part, () => this.#list(id))))).flat();
     } else if (type === 'newest') {
       part.titles = (await Promise.all(idsOf(line.ids).map((id) => this.#held(id, part, () => this.#newest(id))))).flat();
-    } else if (type === 'films' && this.#films) {
+    } else if (type === 'films' && this.#films && !(line.newest && line.notPlayedFor)) {
       const { source, read } = this.#films;
-      const filter = { libraryId: line.library, notPlayedFor: line.notPlayedFor ?? null, ratings: line.ratings ?? null };
+      const filter = { libraryId: line.library, notPlayedFor: line.notPlayedFor ?? null, ratings: line.ratings ?? null, newest: line.newest ?? null };
       const found = await this.#attempt(part, source, null, () => read(filter));
       part.titles = this.#rows(found).map((row) => titleOf(row.id, row));
     } else {
@@ -191,19 +192,15 @@ export class QueryTitlesService {
    * be read. Null for an item its source does not have.
    */
   async #described(id, row, part) {
-    const source = sourceOf(id);
-    const found = await this.#attempt(part, source, id, async () => (await this.#describeMany([id])).get(id) ?? null);
-    if (found) return titleOf(id, row, found);
-    if (found === null) {
-      // Not described: gone, or its source did not answer?
-      const resolution = this.#resolve(id);
-      const looked = resolution ? await this.#attempt(part, source, id, () => this.#catalog.findItem(resolution, id)) : null;
-      if (looked?.presence === 'found') return titleOf(id, row ?? looked.item, titleOf(id, looked.item));
-      // An entry that opens an app or a screen names no source: the list's own words are all there is.
-      if (!resolution && row) return titleOf(id, row);
-      if (!resolution || looked?.presence === 'missing') { part.missing.push(id); return null; }
-      if (looked) part.failed.push({ type: part.type, id, source, reason: 'unreachable' });
-    }
+    const resolution = this.#resolve(id);
+    // An entry that opens an app or a screen names no source: the list's own words are all there is.
+    if (!resolution && row) return titleOf(id, row);
+    const looked = resolution
+      ? await this.#attempt(part, sourceOf(id), id, () => this.#catalog.findItem(resolution, id, { contents: false }))
+      : { presence: 'missing' };
+    if (looked?.presence === 'found') return titleOf(id, row, looked.item);
+    if (looked?.presence === 'missing') { part.missing.push(id); return null; }
+    if (looked) part.failed.push({ type: part.type, id, source: sourceOf(id), reason: 'unreachable' });
     return row ? titleOf(id, row) : null;
   }
 

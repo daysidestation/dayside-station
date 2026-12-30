@@ -34,6 +34,8 @@ function takingTurns(lists) {
 }
 
 export class AudiobookshelfAdapter {
+  /** getItem(id, { strict: true }) answers null only for an item the server does not have. */
+  reportsMissing = true;
   /** getList(id, { strict: true }) throws where it otherwise answers [] for a failure. */
   reportsListFailure = true;
   #client;
@@ -179,7 +181,7 @@ export class AudiobookshelfAdapter {
    * @param {string} id - Compound ID (abs:item-123 or abs:author:xyz)
    * @returns {Promise<ReadableItem|PlayableItem|ListableItem|null>}
    */
-  async getItem(id) {
+  async getItem(id, { strict = false } = {}) {
     try {
       const localId = this.#stripPrefix(id);
 
@@ -212,6 +214,7 @@ export class AudiobookshelfAdapter {
       return null;
     } catch (err) {
       console.error('[AudiobookshelfAdapter] getItem error:', err.message);
+      if (strict) throw err;
       return null;
     }
   }
@@ -805,6 +808,8 @@ export class AudiobookshelfAdapter {
       metadata: {
         category: ContentCategory.WORK,
         type: ebook ? 'ebook' : 'audiobook',
+        // Which library holds it, for a role's content limits.
+        ...(item.libraryId ? { libraryId: item.libraryId } : {}),
         ...(ebook ? { contentFormat: 'readable_flow', fileFormat: (media.ebookFormat || media.ebookFile?.ebookFormat || 'epub').toLowerCase() } : {}),
         author: metadata.authorName || metadata.author,
         duration: media.duration,

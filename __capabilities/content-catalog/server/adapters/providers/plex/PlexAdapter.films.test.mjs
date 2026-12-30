@@ -43,6 +43,16 @@ describe('PlexAdapter.getFilms', () => {
     expect([...asked().searchParams.keys()].some((key) => /lastViewedAt|contentRating|viewCount/.test(key))).toBe(false);
   });
 
+  it('newest: that many of the last added, with the ratings', async () => {
+    const { plex, asked, logger } = adapter([film(1), film(2)]);
+    plex.client.getContainer.mockImplementation(async () => ({ MediaContainer: { totalSize: 900, Metadata: [film(1), film(2)] } }));
+    expect((await plex.getFilms({ libraryId: 6, newest: 2, ratings: ['PG'] })).items).toHaveLength(2);
+    expect(Object.fromEntries(asked().searchParams)).toMatchObject({ sort: 'addedAt:desc', contentRating: 'PG', 'X-Plex-Container-Size': '2' });
+    expect(logger.warn).not.toHaveBeenCalled();
+    await expect(plex.getFilms({ libraryId: 6, newest: 0 })).rejects.toThrow(/newest/);
+    await expect(plex.getFilms({ libraryId: 6, newest: 2, notPlayedFor: 365 })).rejects.toThrow(/together/);
+  });
+
   it('throws when Plex cannot be read, and for a library or a rule it cannot use', async () => {
     await expect(adapter(new Error('down')).plex.getFilms({ libraryId: 6 })).rejects.toThrow('down');
     await expect(adapter([]).plex.getFilms({ libraryId: '6/x' })).rejects.toThrow(/library/);

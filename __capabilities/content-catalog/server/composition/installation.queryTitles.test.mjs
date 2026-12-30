@@ -19,23 +19,23 @@ describe('query titles, composed', () => {
       'title: Evening', 'items:', '  - { input: "plex:11", label: A film we like, action: Play }', '',
     ].join('\n'));
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
-    const answer = { data: { MediaContainer: { totalSize: 1, Metadata: [{ ratingKey: '12', type: 'movie', title: 'Sample film', thumb: '/t/12', contentRating: 'G' }] } } };
-    const httpClient = { get: vi.fn(async () => answer), request: vi.fn(async () => answer) };
+    const film = (key, title) => ({ data: { MediaContainer: { totalSize: 1, librarySectionID: 6, Metadata: [{ ratingKey: key, type: 'movie', title, thumb: `/t/${key}`, contentRating: 'G' }] } } });
+    const answer = async (asked) => (JSON.stringify(asked).includes('/metadata/11') ? film('11', 'Its own name') : film('12', 'Sample film'));
+    const httpClient = { get: vi.fn(answer), request: vi.fn(answer) };
     const { registry, savedQueryService } = createCatalogSources({ listDataPath: dir, plex: { host: 'http://plex.test', token: 't' } }, { httpClient, logger });
     const queryTitles = createQueryTitles({
       registry, savedQueryService, contentCatalog: new RegistryContentCatalogGateway({ registry, logger }), logger,
-      describeMany: async (ids) => new Map(ids.map((id) => [id, { title: 'Its own name', type: 'movie', art: { url: '/t/11', shape: 'tall' } }])),
     });
     const { titles, failed } = await queryTitles.titlesOf('sample');
     expect(failed).toEqual([]);
     expect(titles.map(({ id, title, art }) => [id, title, art])).toEqual([
-      ['plex:11', 'A film we like', { url: '/t/11', shape: 'tall' }],
+      ['plex:11', 'A film we like', { url: '/api/v1/proxy/plex/t/11', shape: 'tall' }],
       ['plex:12', 'Sample film', { url: '/api/v1/proxy/plex/t/12', shape: 'tall' }],
     ]);
   });
 
   it('is null where there are no saved queries', () => {
     const { registry, savedQueryService } = createCatalogSources({});
-    expect(createQueryTitles({ registry, savedQueryService, contentCatalog: {}, describeMany: async () => new Map() })).toBeNull();
+    expect(createQueryTitles({ registry, savedQueryService, contentCatalog: {} })).toBeNull();
   });
 });

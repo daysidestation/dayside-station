@@ -359,7 +359,7 @@ Four more types, under `items:`, answer with titles and their covers instead of 
 | `titles` | The titles of `ids:`, in that order |
 | `list` | Everything in the container `id:`: a collection, a series, a menu |
 | `newest` | The last title of each container of `ids:`, which for a magazine is its newest issue |
-| `films` | Films of the Plex `library:`, each filter optional: last played more than `notPlayedFor:` days ago, rated one of `ratings:` |
+| `films` | Films of the Plex `library:`, each option by choice: rated one of `ratings:`, and either last played more than `notPlayedFor:` days ago or the last `newest:` added |
 
 ```yaml
 # data/content/lists/queries/sample-shelf.yml

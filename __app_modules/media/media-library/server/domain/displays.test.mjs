@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  FACING_OUT_MAX, upPeriod, pageOrder, turnPeriod, noteOf, pinsToDescribe, shelfOrder, arrangePage,
+  FACING_OUT_MAX, upPeriod, pageOrder, tabsUp, turnPeriod, noteOf, pinsToDescribe, shelfOrder, arrangePage,
 } from './displays.mjs';
 
 const title = (id) => ({ id, title: `Title ${id}`, art: { url: `/${id}.jpg`, shape: 'tall' } });
@@ -45,19 +45,14 @@ describe('pageOrder', () => {
   const other = { id: 'other' };
   const advent = { id: 'advent', up: { from: '12-01', to: 'christmas' } };
 
-  it('puts displays with dates first, the soonest to end at the top, then the order given', () => {
+  it('keeps the order the household gave, dates or not', () => {
     const { displays, problems } = pageOrder([house, winter, other, advent], '2026-12-10');
-    expect(ids(displays)).toEqual(['advent', 'winter', 'house', 'other']);
+    expect(ids(displays)).toEqual(['house', 'winter', 'other', 'advent']);
     expect(problems).toEqual([]);
   });
 
   it('leaves out what is not up', () => {
     expect(ids(pageOrder([winter, house], '2026-07-01').displays)).toEqual(['house']);
-  });
-
-  it('two that end on the same day keep the order given', () => {
-    const late = { ...winter, id: 'late' };
-    expect(ids(pageOrder([late, winter], '2026-12-10').displays)).toEqual(['late', 'winter']);
   });
 
   it('a display listed twice counts once', () => {
@@ -69,6 +64,45 @@ describe('pageOrder', () => {
     const { displays, problems } = pageOrder([broken, house], '2026-12-10');
     expect(ids(displays)).toEqual(['house']);
     expect(problems).toEqual([{ id: 'broken', message: expect.stringContaining('someday') }]);
+  });
+});
+
+describe('tabsUp', () => {
+  const house = { id: 'house' };
+  const displays = [house, winter];
+  const up = (tabs, date = '2026-12-10') => tabsUp({ tabs, displays, date });
+  const shape = ({ tabs }) => tabs.map((tab) => [tab.id, tab.name, ids(tab.displays)]);
+
+  it('answers the tabs and their displays in the order given, a display on as many as name it', () => {
+    const answer = up([{ id: 'a', name: 'First', displays: ['winter', 'house'] }, { id: 'b', displays: ['house', 'house'] }]);
+    expect(shape(answer)).toEqual([['a', 'First', ['winter', 'house']], ['b', 'b', ['house']]]);
+    expect(answer.tabs[0].displays[0]).toBe(winter);
+    expect(answer.problems).toEqual([]);
+  });
+
+  it('leaves out a tab that is hidden, out of its dates, or has no display up', () => {
+    const tabs = [
+      { id: 'hidden', hidden: true, displays: ['house'] },
+      { id: 'dated', up: { from: '11-15', to: 'epiphany' }, displays: ['house'] },
+      { id: 'winter', displays: ['winter'] }, { id: 'empty', displays: [] }, { id: 'none' }, { id: 'house', displays: ['winter', 'house'] },
+    ];
+    expect(shape(up(tabs, '2027-01-06'))).toEqual([['dated', 'dated', ['house']], ['winter', 'winter', ['winter']], ['house', 'house', ['winter', 'house']]]);
+    expect(shape(up(tabs, '2027-01-07'))).toEqual([['house', 'house', ['house']]]);
+  });
+
+  it('without tabs, one tab with every display; with none listed, none', () => {
+    expect(shape(up(undefined))).toEqual([['all', 'On display', ['house', 'winter']]]);
+    expect(shape(up(null, '2026-07-01'))).toEqual([['all', 'On display', ['house']]]);
+    expect(shape(up([]))).toEqual([]);
+    expect(tabsUp({ displays: [], date: '2026-12-10' })).toEqual({ tabs: [], problems: [] });
+  });
+
+  it('names an id that does not exist and dates that cannot be read, and keeps the rest', () => {
+    const answer = up([{ id: 'a', displays: ['gone', 'house'] }, { id: 'b', up: { from: 'someday', to: '12-31' }, displays: ['house'] }]);
+    expect(shape(answer)).toEqual([['a', 'a', ['house']]]);
+    expect(answer.problems).toEqual([
+      { id: 'a', message: expect.stringContaining('gone') }, { id: 'b', message: expect.stringContaining('someday') },
+    ]);
   });
 });
 

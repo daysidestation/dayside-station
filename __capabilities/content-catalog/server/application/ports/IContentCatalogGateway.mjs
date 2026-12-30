@@ -73,7 +73,7 @@ export class IContentCatalogGateway {
    * `{ contentId, source, title, capabilities }`. Empty when there are none.
    */
   async findAlternates() { return []; }
-  /** `{ item, presence }`, presence one of found | missing | unreachable. */
+  /** `{ item, presence }`, presence one of found | missing | unreachable. Takes getItem's options. */
   async findItem() { return { item: null, presence: 'unreachable' }; }
   async getMetadata() { return null; }
   async getThumbnailUrl() { return null; }

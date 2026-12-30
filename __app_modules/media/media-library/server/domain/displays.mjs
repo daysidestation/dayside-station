@@ -2,8 +2,8 @@
  * On display — pure rules for shelves of titles facing out.
  *
  * A **display** is a query plus how its titles are shown. A **tab** is a named,
- * ordered list of displays, and one tab is one page: these rules take the
- * displays of a page and know nothing of tabs, files or sources.
+ * ordered list of displays, and one tab is one page. The rules know nothing of
+ * files, sources or who is asking.
  *
  *   {
  *     id, name,
@@ -13,6 +13,7 @@
  *     pins: [id],      face out first, in this order, whether or not the query holds them
  *     leaveOut: [id],  never shown, unless pinned
  *   }
+ *   tab: { id, name, up, hidden, displays: [display id] }
  *
  * Dates are `YYYY-MM-DD` and always come from the caller. The turn is worked out
  * from the date and the title's id, so every screen shows the same titles.
@@ -60,8 +61,7 @@ export function upPeriod(display, date) {
 }
 
 /**
- * The displays up on a date, in page order: those with dates first, soonest to
- * end at the top; then the rest in the order given.
+ * The displays up on a date, in the order given, each once.
  * @param {Object[]} displays - a page's displays, in its own order
  * @returns {{displays: Object[], problems: Array<{id: string, message: string}>}}
  *   `problems`: displays left out because their dates cannot be read
@@ -69,18 +69,46 @@ export function upPeriod(display, date) {
 export function pageOrder(displays, date) {
   dayOf(date);
   const problems = [];
-  const dated = [];
-  const always = [];
-  for (const display of uniqueById(displays)) {
+  const up = uniqueById(displays).filter((display) => {
     try {
-      const { up, until } = upPeriod(display, date);
-      if (up) (until ? dated : always).push({ display, until });
+      return upPeriod(display, date).up;
     } catch (error) {
       problems.push({ id: display.id, message: error.message });
+      return false;
     }
+  });
+  return { displays: up, problems };
+}
+
+/** The one tab of a household that names none: it holds every display. */
+const ONLY_TAB = Object.freeze({ id: 'all', name: 'On display' });
+
+/**
+ * The tabs of a date, in the order given: not hidden, up, and with a display that
+ * is up. Without `tabs`, one tab with every display.
+ * @param {{tabs?: Object[]|null, displays: Object[], date: string}} input
+ * @returns {{tabs: Array<{id: string, name: string, displays: Object[]}>, problems: Array<{id: string, message: string}>}}
+ *   `displays`: the tab's displays that are up, whole, in its order
+ */
+export function tabsUp({ tabs = null, displays, date }) {
+  const { displays: up, problems } = pageOrder(displays, date);
+  const known = new Set((displays ?? []).map((display) => display?.id));
+  const wanted = Array.isArray(tabs) ? uniqueById(tabs) : [{ ...ONLY_TAB, displays: [...known] }];
+  const out = [];
+  for (const tab of wanted) {
+    const ids = [...new Set(Array.isArray(tab.displays) ? tab.displays : [])];
+    for (const id of ids) if (!known.has(id)) problems.push({ id: tab.id, message: `displays: there is no display "${id}"` });
+    if (tab.hidden === true) continue;
+    try {
+      if (!upPeriod(tab, date).up) continue;
+    } catch (error) {
+      problems.push({ id: tab.id, message: error.message });
+      continue;
+    }
+    const held = ids.map((id) => up.find((display) => display.id === id)).filter(Boolean);
+    if (held.length) out.push({ id: tab.id, name: tab.name ?? tab.id, displays: held });
   }
-  dated.sort((a, b) => a.until.localeCompare(b.until));
-  return { displays: [...dated, ...always].map(({ display }) => display), problems };
+  return { tabs: out, problems };
 }
 
 /**

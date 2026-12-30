@@ -164,16 +164,14 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
  * @param {Object} deps.registry - the content source registry
  * @param {Object|null} deps.savedQueryService
  * @param {Object} deps.contentCatalog
- * @param {(ids: string[]) => Promise<Map<string, Object|null>>} deps.describeMany - HouseholdMediaMemoryService.describeMany
  * @param {Object} [deps.logger]
  */
-export function createQueryTitles({ registry, savedQueryService, contentCatalog, describeMany, logger = console }) {
+export function createQueryTitles({ registry, savedQueryService, contentCatalog, logger = console }) {
   if (!savedQueryService) return null;
   const plex = registry.get('plex');
   return new QueryTitlesService({
     savedQueries: savedQueryService,
     contentCatalog,
-    describeMany,
     films: plex ? { source: 'plex', read: (rule) => plex.getFilms(rule) } : null,
     deadline: new NodePromiseDeadline(),
     logger: logger.child?.({ module: 'query-titles' }) ?? logger,
