@@ -111,6 +111,21 @@ describe('a play sent to a hub speaker', () => {
     expect(stateLine()).not.toBe("Didn't connect");
   });
 
+  it('keeps the title that was tapped until its own music plays, though a song played before', async () => {
+    DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
+    const store = mount();
+    const plays = (id, title, position) => act(() => store.receive({ deviceId: 'speaker-grey', snapshot: { state: 'playing', position, currentItem: { contentId: id, title, queueItemId: `hub:1:${id}` }, queue: { items: [{ contentId: id }] } } }));
+    plays('plex:300003', 'The old song', 60);
+    await send();
+    const title = () => screen.getByTestId('screen-handle-title').textContent;
+    plays('plex:300003', 'The old song', 63);
+    expect(title()).toContain('Test playlist');
+    expect(stateLine()).toMatch(/^Starting/);
+    plays('plex:200002', 'A track', 0);
+    expect(title()).toContain('A track');
+    expect(screen.getByTestId('screen-handle')).toHaveAttribute('data-status', 'playing');
+  });
+
   it('a speaker that connects after "Didn\'t connect" clears it', async () => {
     DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
     const store = mount();

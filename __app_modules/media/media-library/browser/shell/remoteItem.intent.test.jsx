@@ -107,7 +107,7 @@ describe('What a listener hears of the bar', () => {
   const said = [];
   const listen = () => { const now = screen.getByTestId('screen-handle-told').textContent; if (said.at(-1) !== now) said.push(now); };
 
-  it('a new title is said once, whether asked for here or come to by itself; then the state again', async () => {
+  it('a title asked for here is said once; one that comes by itself is only shown', async () => {
     said.length = 0;
     render(<Providers><ScreenHandle /></Providers>);
     listen();
@@ -127,12 +127,16 @@ describe('What a listener hears of the bar', () => {
     listen();
     report({ index: 2 }, T0 + 7000);
     listen();
-    expect(said).toEqual(['Playing', 'Playing Two on Office', 'Playing Three on Office', 'Paused', 'Playing']);
+    expect(said).toEqual(['Playing', 'Playing Two on Office', '', 'Paused', 'Playing']);
+    expect(screen.getByTestId('screen-handle-title')).toHaveTextContent('Three');
   });
 
-  it('a title that comes while it is paused is said too', () => {
+  it('a title asked for while it is paused is said too', async () => {
     world.store.receive({ deviceId: 'office', snapshot: snap({ state: 'paused' }), ts: iso(T0) });
     render(<Providers><ScreenHandle /></Providers>);
+    fireEvent.click(screen.getByTestId('screen-handle-next'));
+    await flush();
+    await ack('cmd-1', T0 + 100);
     report({ index: 1, state: 'paused' }, T0 + 1000);
     expect(screen.getByTestId('screen-handle-told')).toHaveTextContent('Two on Office: Paused');
   });
@@ -237,6 +241,17 @@ describe('One owner of the item cue in Peek (cues announced once per gap)', () =
 });
 
 describe('Stop ends an open Next or queue edit quietly', () => {
+  it('a Next that another person\'s Next carried past says what plays, not that it stayed', async () => {
+    render(<Providers><ScreenHandle /></Providers>);
+    fireEvent.click(screen.getByTestId('screen-handle-next'));
+    await flush();
+    await ack('cmd-1', T0 + 80);
+    report({ index: 2 }, T0 + 600);
+    act(() => { vi.advanceTimersByTime(7000); });
+    report({ index: 2 }, T0 + 7000);
+    expect(screen.getByTestId('screen-handle-state')).toHaveTextContent('Office went on to Three');
+  });
+
   it('Next and a queue edit, then Stop before the report: no "stayed on" words once the screen stops', async () => {
     render(<Providers><PeekPanel deviceId="office" /></Providers>);
     ctl.transport.skipNext();

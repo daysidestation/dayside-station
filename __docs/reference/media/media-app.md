@@ -1571,8 +1571,10 @@ the upstairs bulb) goes to the hub's play command, not through a screen's
 wake and load ([technical §2.3](media-app-technical.md#get-apiv1deviceidload)).
 The backend answers as soon as the hub takes it, but a speaker that is off can
 take 12–60 s to page, switch its light on and start, so the same bar reads
-**Starting on <speaker>…** (no wake step named) until that speaker's own state
-reads playing, then its session as for a screen. Not playing within 120 s, it
+**Starting on <speaker>…** (no wake step named) until that speaker
+plays what was sent, then its session as for a screen. The song it played before
+does not count, nor does that list going on to its next (`isAnotherPlay`,
+`shared/contracts/media/hubSpeaker.mjs`, the same rule as the server's watch). Not playing within 120 s, it
 reads **Didn't connect**, with Retry and Play here; nothing retries on its own,
 and the speaker playing later clears it. For a list of unknown kind its queue is
 read once the hub has taken it; with nothing in it that a speaker can play the bar
@@ -3739,8 +3741,8 @@ NF-A11Y, NF-DEV):
   line about that device then only shows it (`shell/spokenFor.js`). Devices says
   the changes of the others ("Den TV: paused"), whoever made them
   (`fleet/ChangesSaid.jsx`); the same words a second time are said a second
-  time. A new title is a change ("Playing Two on Den TV", said when the device
-  reports it). The steps of a start are the tray's to say, so the bar only shows
+  time. A title asked for on this page is said when the device reports it
+  ("Playing Two on Den TV"); one that comes by itself is shown and not said. The steps of a start are the tray's to say, so the bar only shows
   them. That a change is on its way is shown, not said.
 - **Reasons in words.** Why something could not be done is a sentence, never a
   code, a status or an address (`wordsOfReason`, `cast/castCopy.js`). Nobody

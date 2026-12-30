@@ -26,6 +26,7 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { executeItemAction, createOperationId } from "../actions/itemAction.js";
+import { whatPlayed } from "../../../../../shared/contracts/media/hubSpeaker.mjs";
 import { isHubSpeaker, speakerStartResolution, speakerStartDueAt, SPEAKER_DID_NOT_CONNECT, SPEAKER_NOTHING_TO_PLAY, SPEAKER_REPORTED_PLAYING } from "./speakerStart.js";
 
 export const DispatchContext = createContext(null);
@@ -293,6 +294,7 @@ export function DispatchProvider({ children }) {
         command: { targetIds: [targetId], play, queue, document, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction },
         snapshot: retrySnapshot,
         undo,
+        ...(isHubSpeaker(deviceId) ? { playedBefore: whatPlayed(fleetStore?.getEntry?.(deviceId)?.snapshot) } : {}),
         ...(startOver ? { startOver: true, resumedFrom } : {}),
       });
       mediaLog.dispatchInitiated({ dispatchId, deviceId, contentId, mode });
@@ -331,7 +333,7 @@ export function DispatchProvider({ children }) {
 
     dedupCacheRef.current.set(key, { ts: Date.now(), dispatchIds });
     return dispatchIds;
-  }, [peek, getQualityOverrides, retainHomelineAttempt]);
+  }, [peek, getQualityOverrides, retainHomelineAttempt, fleetStore]);
 
   const retry = useCallback((attemptId) => {
     const record = recordsRef.current.get(attemptId);

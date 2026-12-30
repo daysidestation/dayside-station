@@ -94,7 +94,7 @@ const LOCAL_VERB = {
 };
 const LOCAL_FAILED_VERB = {
   play: 'play', shuffle: 'shuffle', add: 'add', playNext: 'add', playFirst: 'add',
-  remove: 'remove', clear: 'clear the queue for', undo: 'put back',
+  remove: 'remove', clear: 'clear', undo: 'put back',
   control: 'change', lineUp: 'line up', move: 'move',
 };
 

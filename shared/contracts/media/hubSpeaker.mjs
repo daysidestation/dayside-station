@@ -13,6 +13,8 @@
  * A skip's own `message` (a sentence naming the speaker) wins over these.
  */
 
+import { reportedPosition } from './shapes.mjs';
+
 export const HUB_SPEAKER_ID_PREFIX = 'speaker-';
 
 const REFUSAL_TEXT = Object.freeze({
@@ -60,4 +62,41 @@ export function hubPlayableContentId(contentId) {
   if (typeof contentId !== 'string') return null;
   const m = /^(?:plex:)?(\d+)$/.exec(contentId.trim());
   return m ? `plex:${m[1]}` : null;
+}
+
+/** A snapshot's queue item ids, normalized (bare and `plex:` ids are one item). */
+const queueIds = (snapshot) => (Array.isArray(snapshot?.queue?.items)
+  ? snapshot.queue.items.map((item) => hubPlayableContentId(item?.contentId) ?? item?.contentId ?? null).filter(Boolean)
+  : []);
+
+/** What a speaker was doing before a play was sent to it, or null when it was idle or not known. */
+export function whatPlayed(snapshot) {
+  if (!snapshot || snapshot.state === 'idle') return null;
+  const ids = queueIds(snapshot);
+  const current = hubPlayableContentId(snapshot.currentItem?.contentId) ?? snapshot.currentItem?.contentId ?? null;
+  return {
+    head: ids[0] ?? null,
+    ids,
+    current,
+    // A real track of the old queue; a playlist ref or lane fallback is not one.
+    track: current && ids.includes(current) ? current : null,
+    position: reportedPosition(snapshot),
+  };
+}
+
+/** The speaker lists another queue than `before` (whatPlayed), or plays the same item from an earlier place. */
+export function isAnotherPlay(before, snapshot) {
+  if (!before) return true;
+  const current = hubPlayableContentId(snapshot.currentItem?.contentId) ?? snapshot.currentItem?.contentId ?? null;
+  const head = queueIds(snapshot)[0] ?? null;
+  // The queue HEAD is compared, not the whole queue: a playlist that is still
+  // downloading only grows at its end. With no head before (an empty or
+  // failed queue read), the old current item stands in for it.
+  if (before.head !== null) {
+    if (head !== null && head !== before.head) return true;
+  } else if (head !== null && before.current && !before.current.startsWith('playback-hub:') && head !== before.current) {
+    return true;
+  }
+  return current === before.current && before.position !== null
+    && reportedPosition(snapshot) !== null && snapshot.position < before.position;
 }

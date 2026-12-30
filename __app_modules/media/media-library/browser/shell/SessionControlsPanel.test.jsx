@@ -77,12 +77,12 @@ function remoteSetup(controls, snapshotExtra = {}) {
   return { ctl, http, ackRouter, publish };
 }
 
-function Providers({ local, remote, outcomes, children }) {
+function Providers({ local, remote, outcomes, ownIds = [], children }) {
   return (
     <MantineProvider>
       <DispatchContext.Provider value={outcomes}>
         <FleetContext.Provider value={noHouse}><LocalSessionContext.Provider value={{ controller: local }}>
-          <PeekContext.Provider value={{ getController: () => remote ?? null }}>
+          <PeekContext.Provider value={{ getController: () => remote ?? null, isOwnOrigin: (id) => ownIds.includes(id) }}>
             {children}
           </PeekContext.Provider>
         </LocalSessionContext.Provider></FleetContext.Provider>
@@ -239,6 +239,14 @@ describe('SessionControlsPanel — another screen (same controls, same layout)',
     await waitFor(() => expect(outcomes.recordLocal).toHaveBeenCalledWith(expect.objectContaining({
       kind: 'undo', phase: 'confirmed', targetId: 'tv', item: { title: 'what was playing' },
     })));
+  });
+
+  it('a note of a change made here says so, not "another device"', () => {
+    const local = localSetup();
+    const note = (id, from) => ({ id, kind: 'paused', label: 'Paused by another device', count: 1, at: new Date().toISOString(), origin: { kind: 'device', id: from }, putBack: null });
+    const { ctl } = remoteSetup({ ...baseControls, notes: [note('n1', 'browser:me'), note('n0', 'browser:you')] });
+    render(<Providers local={local} remote={ctl} outcomes={outcomes} ownIds={['browser:me']}><Controls target={{ deviceId: 'tv' }} targetName="Den TV" /></Providers>);
+    expect(screen.getAllByTestId('remote-note-label').map((n) => n.textContent)).toEqual(['Paused from here', 'Paused by another device']);
   });
 
   it('a screen that has not said what it can do shows its controls off, and says why where they are', () => {

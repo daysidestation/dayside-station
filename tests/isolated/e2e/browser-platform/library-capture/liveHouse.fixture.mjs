@@ -52,11 +52,13 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     notes: [], restore: null,
   }]));
 
+  /** The one playing: in the queue, or the one that plays on after the queue was cleared. */
+  const currentOf = (screen) => screen.items[screen.index] ?? screen.loose ?? null;
   const positionOf = (screen) => (screen.state === 'playing' ? screen.position + ((Date.now() - screen.at) / 1000) * screen.rate : screen.position);
   const frameOf = (id) => {
     const screen = screens.get(id);
     const ts = new Date().toISOString();
-    const current = screen.items[screen.index] ?? null;
+    const current = currentOf(screen);
     return {
       topic: `device-state:${id}`, deviceId: id, ts,
       snapshot: {
@@ -91,12 +93,13 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   const hold = (screen) => { screen.position = positionOf(screen); screen.at = Date.now(); };
   const show = (screen, index, position = 0) => {
     screen.index = index;
+    screen.loose = null;
     screen.position = position;
     screen.at = Date.now();
     screen.playbackRevision += 1;
   };
   const stop = (screen) => {
-    Object.assign(screen, { state: 'idle', items: [], index: -1, position: 0, sessionId: null });
+    Object.assign(screen, { state: 'idle', items: [], index: -1, loose: null, position: 0, sessionId: null });
     screen.playbackRevision += 1;
   };
   const begin = (screen, items, { index = 0, position = 0, state = 'playing' } = {}) => {
@@ -110,7 +113,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   after(reportMs, report);
   const watch = () => {
     for (const [id, screen] of screens) {
-      const item = screen.items[screen.index];
+      const item = currentOf(screen);
       if (screen.state === 'playing' && item && positionOf(screen) >= item.duration - ENDS) { next(screen); publish(id); }
     }
     after(200, watch);
@@ -129,7 +132,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   };
   const takeItem = (screen, { kind, item, collectionItems }) => {
     const items = collectionItems?.length ? collectionItems : [item];
-    if (kind === 'playNow' || kind === 'shuffle' || screen.index < 0) begin(screen, items, { position: item?.seconds ?? 0 });
+    if (kind === 'playNow' || kind === 'shuffle' || !currentOf(screen)) begin(screen, items, { position: item?.seconds ?? 0 });
     else {
       const at = kind === 'add' ? screen.items.length : screen.index + 1;
       screen.items = screen.items.toSpliced(at, 0, ...items.map(queued));
@@ -148,14 +151,14 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
       if (at < screen.index) screen.index -= 1;
       screen.queueRevision += 1;
     },
-    clear: (screen) => { screen.items = screen.items.slice(0, screen.index + 1); screen.queueRevision += 1; },
-    'item-action': takeItem,
+    clear: (screen) => { Object.assign(screen, { loose: currentOf(screen), items: [], index: -1 }); screen.queueRevision += 1; },
+    'item-action': (screen, body) => (['remove', 'clear'].includes(body.kind) ? QUEUE[body.kind](screen, body) : takeItem(screen, body)),
   };
   const SETTINGS = { volume: (screen, body) => { screen.volume = body.level; }, shuffle: (screen, body) => { screen.shuffle = body.enabled; }, repeat: (screen, body) => { screen.repeat = body.mode; } };
 
   /** What a command did to what somebody was playing, kept on the device for its pages to say, as a real screen keeps it. */
   function noteOf(screen, kind, origin) {
-    if (!kind || screen.index < 0 || (kind === 'paused' && screen.state === 'paused')) return;
+    if (!kind || !currentOf(screen) || (kind === 'paused' && screen.state === 'paused')) return;
     const at = new Date().toISOString();
     const note = { id: `note-${randomUUID().slice(0, 8)}`, kind, origin: origin ?? null, count: 1, at, label: `${VERBS[kind]} by ${whoOf(origin)}` };
     screen.notes = [note, ...screen.notes].slice(0, 5);

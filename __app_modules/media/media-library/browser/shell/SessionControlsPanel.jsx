@@ -25,6 +25,7 @@ import { useSessionController } from "../controller/useSessionController.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { ADD_ONLY_COPY } from "../controller/addOnlyCopy.js";
+import { PeekContext } from "../peek/PeekContext.js";
 import { useIntent } from "../peek/useIntent.js";
 import { showsIntent, intentCue, intentWords, INTENT_SEND_DROPPED, INTENT_DROPPED_WORDS } from "../peek/intent.js";
 import { PUT_BACK_PREFIX, PUT_BACK_REASONS } from "../peek/intentControls.js";
@@ -130,6 +131,9 @@ export function useSessionControlRun(target, targetName = null) {
  * back with words, and the outcome tray says why (M25).
  */
 function NoteRow({ note, now, remoteId, onPutBack }) {
+  // The device names who changed it; this device knows its own changes better.
+  const peek = useContext(PeekContext);
+  const own = !!note.origin?.id && peek?.isOwnOrigin?.(note.origin.id) === true;
   const intent = useIntent(remoteId, `${PUT_BACK_PREFIX}${note.id}`);
   const until = Date.parse(note.putBack?.availableUntil ?? '');
   const offered = Number.isFinite(until) && until > now;
@@ -139,7 +143,7 @@ function NoteRow({ note, now, remoteId, onPutBack }) {
   return (
     <li className="session-controls-note" data-testid={`screen-note-${note.id}`} data-intent={intentAttr(intent)}>
       <Text size="sm" className="session-controls-note-label">
-        <span data-testid="remote-note-label">{note.label}</span>
+        <span data-testid="remote-note-label">{own ? note.label.replace(/ by .+$/, ' from here') : note.label}</span>
         {note.count > 1 ? ` (${note.count}×)` : ''}
         <span className="session-controls-note-age"> · {noteAge(note.at, now)}</span>
       </Text>
