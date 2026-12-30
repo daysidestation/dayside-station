@@ -99,7 +99,14 @@ export function createProxyRouter(config = {}) {
 
   router.get('/media/stream/*splat', asyncHandler(async (req, res) => {
     const stream = req.query.stream === 'audio' ? 'audio' : undefined;
-    const result = await proxyMediaService.getContentMedia(splatPath(req), stream ? { stream } : undefined);
+    const ref = splatPath(req);
+    const page = !stream && /\.cbz$/i.test(ref) && typeof req.query.page === 'string' && /^[1-9]\d*$/.test(req.query.page)
+      ? { page: Number(req.query.page), thumbnail: req.query.thumbnail === '1' } : undefined;
+    const result = await proxyMediaService.getContentMedia(ref, stream ? { stream } : page);
+    if (result.kind === 'page') {
+      res.set({ 'Content-Type': result.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.send(result.body);
+    }
     if (stream) return sendAudio(req, res, result);
     if (result.kind === 'unconfigured') {
       return res.status(404).json({ error: 'Media adapter not configured' });
