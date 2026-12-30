@@ -18,6 +18,7 @@ import { playbackRateLabel } from "../shell/stateCopy.js";
 import { addResultFromSnapshot } from "../session/queueOps.js";
 import mediaLog from "../logging/mediaLog.js";
 import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '@shared-contracts/media/playbackQuality.mjs';
+import { reportedPosition } from '@shared-contracts/media/shapes.mjs';
 import { hasNativePlaybackRenderer } from '@shared-contracts/media/playback-owner.mjs';
 import { lockedControls } from "../controller/lockedControls.js";
 
@@ -138,12 +139,17 @@ export function createRemoteSessionController({
     // and volume belong to the screen, not the item, and stay (Review Focus 4).
     const current = itemOf(snap);
     const itemKey = current ? `${current.queueItemId ?? ''}|${current.contentId ?? ''}` : null;
-    if (lastItemKey !== undefined && itemKey !== lastItemKey) {
+    const newItem = lastItemKey !== undefined && itemKey !== lastItemKey;
+    if (newItem) {
       held = null;
       for (const control of ITEM_SCOPED_CONTROLS) store.reset(deviceId, control);
     }
     lastItemKey = itemKey;
-    if (typeof snap.position !== 'number' || !Number.isFinite(snap.position)) return;
+    if (reportedPosition(snap) === null) {
+      // Not said: the clock counts on from the last report, or waits at the start of a new item.
+      if (newItem) { clock.report({ position: 0, at, playing: false }); publishPosition(at); }
+      return;
+    }
     const rate = rateOf(snap);
     const playing = snap.state === PLAYING;
     if (held) held = { position: clockAt(held, at), at, rate, playing };

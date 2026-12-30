@@ -6,7 +6,6 @@
 
 @use "../theme/ink" as *;
 @use "../theme/motion" as *;
-@use "../theme/header-room" as *;
 
 // ---- Scope chips: filters of the search ------------------------------------
 .media-scope-chips {
@@ -400,12 +399,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-}
-
-// Narrower docks: the control gives way before the search box does.
-@container (max-width: #{$header-wide}) {
-  .media-dock > .media-destination-group,
-  .media-dock .media-destination-anchor > .media-destination-group { max-width: 13rem; }
 }
 
 // The phone's full-screen search: one line under the filters, without an edge

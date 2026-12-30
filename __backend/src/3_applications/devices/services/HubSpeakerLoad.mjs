@@ -75,6 +75,7 @@
  * @module applications/devices/services
  */
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
+import { reportedPosition } from '#shared-contracts/media/shapes.mjs';
 import { normalizeCastIntent } from '#shared-contracts/media/castIntent.mjs';
 import {
   HUB_SPEAKER_ID_PREFIX, speakerRefusalCode, speakerRefusalText, hubPlayableContentId,
@@ -195,7 +196,7 @@ export function speakerHandoffRequest(snapshot) {
   const shuffle = snapshot?.config?.shuffle === true;
   // The session's own spot and repeat travel with it, read the way a cast
   // query's are (normalizeCastIntent); the offset only means something with a start item.
-  const intent = normalizeCastIntent({ startSeconds: start ? snapshot?.position : undefined, repeat: snapshot?.config?.repeat });
+  const intent = normalizeCastIntent({ startSeconds: start ? reportedPosition(snapshot) ?? undefined : undefined, repeat: snapshot?.config?.repeat });
   return {
     contentId, kind: 'handoff',
     ...(start ? { start } : {}),
@@ -517,7 +518,7 @@ export class HubSpeakerLoad {
         current,
         // A real track of the old queue; a playlist ref or lane fallback is not one.
         track: current && ids.includes(current) ? current : null,
-        position: Number.isFinite(baseline.position) ? baseline.position : null,
+        position: reportedPosition(baseline),
       };
     })();
     /**
@@ -538,7 +539,7 @@ export class HubSpeakerLoad {
       }
       if (before.track && current !== before.track) return true;
       return current === before.current && before.position !== null
-        && Number.isFinite(snapshot.position) && snapshot.position < before.position;
+        && reportedPosition(snapshot) !== null && snapshot.position < before.position;
     };
     const watch = {
       dispatchId,

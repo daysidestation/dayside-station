@@ -3,8 +3,10 @@
 // carried forward by the time since it was heard while it plays (at its
 // playback rate), never past the item's end. Used to line screens up
 // (PLACE.4a/AC5) and to move one screen's playback to another (PLACE.9a).
+import { reportedPosition } from '@shared-contracts/media/shapes.mjs';
+
 export function reportedSpot(snapshot, receivedAt, now = Date.now()) {
-  if (!snapshot || !Number.isFinite(snapshot.position)) return null;
+  if (reportedPosition(snapshot) === null) return null;
   if (snapshot.state !== 'playing') return snapshot.position;
   const heard = Date.parse(receivedAt ?? '');
   const elapsed = Number.isFinite(heard) ? Math.max(0, (now - heard) / 1000) : 0;

@@ -190,8 +190,9 @@ describe('mapLaneToSnapshot', () => {
     expect(idle.deviceId).toBe('speaker-white');
     expect(idle.snapshot.state).toBe('idle');
     expect(idle.snapshot.currentItem).toBeNull();
-    // null volume defaults to 50 to satisfy the contract
-    expect(idle.snapshot.config.volume).toBe(50);
+    // Not read: the number the contract asks for says that it is not known.
+    expect(idle.snapshot.config).toMatchObject({ volume: 50, volumeKnown: false });
+    expect(mapLaneToSnapshot(playingLane('red'), nowIso).snapshot.config).not.toHaveProperty('volumeKnown');
     expect(validateSessionSnapshot(idle.snapshot).valid).toBe(true);
   });
 

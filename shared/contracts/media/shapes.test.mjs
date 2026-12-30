@@ -6,6 +6,8 @@ import {
   validatePlayableItem,
   createEmptyQueueSnapshot,
   createIdleSessionSnapshot,
+  reportedPosition,
+  reportedVolume,
 } from './shapes.mjs';
 
 describe('shape validators', () => {
@@ -43,6 +45,27 @@ describe('shape validators', () => {
     const snap = createIdleSessionSnapshot({ sessionId: 's1', ownerId: 'tv-1' });
     snap.config.volume = 150;
     expect(validateSessionSnapshot(snap).valid).toBe(false);
+  });
+
+  it('carries a volume nobody has read as a number older readers accept, marked not known', () => {
+    const snap = createIdleSessionSnapshot({ sessionId: 's1', ownerId: 'tv-1' });
+    expect(reportedVolume(snap.config)).toBe(50);
+    snap.config.volumeKnown = false;
+    expect(validateSessionSnapshot(snap).valid).toBe(true);
+    expect(reportedVolume(snap.config)).toBeNull();
+    for (const config of [undefined, null, {}, { volume: null }, { volume: '40' }]) expect(reportedVolume(config)).toBeNull();
+    expect(reportedVolume({ volume: 0, volumeKnown: true })).toBe(0);
+    snap.config.volumeKnown = 'no';
+    expect(validateSessionSnapshot(snap).valid).toBe(false);
+  });
+
+  it('marks a position that was not read, so nobody resumes from the beginning', () => {
+    const snap = { ...createIdleSessionSnapshot({ sessionId: 's1', ownerId: 'tv-1' }), position: 0, positionKnown: false };
+    expect(validateSessionSnapshot(snap).valid).toBe(true);
+    expect(reportedPosition(snap)).toBeNull();
+    expect(reportedPosition({ position: 0 })).toBe(0);
+    for (const none of [null, {}, { position: null }]) expect(reportedPosition(none)).toBeNull();
+    expect(validateSessionSnapshot({ ...snap, positionKnown: 1 }).valid).toBe(false);
   });
 
   it('validates an empty queue snapshot', () => {

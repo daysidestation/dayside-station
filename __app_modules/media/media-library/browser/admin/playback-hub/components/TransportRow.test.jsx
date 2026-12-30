@@ -182,11 +182,21 @@ describe('TransportRow', () => {
     expect(playNow).not.toBeDisabled();
   });
 
-  it('handles missing status by using slot.volume.default for slider value', () => {
+  it('a volume that is not known is not drawn as the usual one, and cannot be changed', () => {
     renderTransport({ slot: mkSlot(), status: undefined, mutations });
-    const slider = screen.getByRole('slider');
-    // aria-valuenow reflects current value
-    expect(slider.getAttribute('aria-valuenow')).toBe('50');
+    const slider = screen.getByRole('slider', { name: 'Volume not known yet' });
+    expect(slider.getAttribute('aria-valuenow')).not.toBe('50');
+    // The slider needs some value; what is read out is this instead.
+    expect(slider).toHaveAttribute('aria-valuetext', 'Not known yet');
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(slider.getAttribute('aria-valuenow')).not.toBe('50');
+  });
+
+  it('a known volume is read out as its number again', () => {
+    const first = renderTransport({ slot: mkSlot(), status: undefined, mutations });
+    first.unmount();
+    renderTransport({ slot: mkSlot(), status: mkStatus(), mutations });
+    expect(screen.getByRole('slider', { name: 'Volume' })).not.toHaveAttribute('aria-valuetext');
   });
 
   it('calls predict({ paused }) when pause clicked', () => {

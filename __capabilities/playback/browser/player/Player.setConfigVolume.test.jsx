@@ -35,4 +35,26 @@ describe('Player set-config volume', () => {
     await act(async () => { ref.current.setVolume(0.3); });
     expect(ref.current.getVolume()).toBe(0.3);
   });
+
+  it.each([
+    ['takes the volume of what moves here', 'plex:2', { volume: 20 }, 0.2],
+    // Its own for an item it has not played before is full: the screen's master sets how loud that is.
+    ['keeps its own when that volume was never read', 'plex:3', { volume: 50, volumeKnown: false }, 1],
+  ])('%s', async (_name, contentId, volume, expected) => {
+    const ref = createRef();
+    render(<Player ref={ref} queue={[{ contentId: 'plex:1' }]} />);
+    await waitFor(() => expect(screen.getByTestId('single-player').dataset.contentId).toBe('plex:1'));
+    await act(async () => { ref.current.setVolume(0.3); });
+    const item = { queueItemId: `entry-${contentId}`, contentId, format: 'video', title: 'Two' };
+    await act(async () => {
+      expect(ref.current.adoptSessionSnapshot({
+        sessionId: 'moved', state: 'playing', currentItem: item, position: 12,
+        queue: { items: [item], currentIndex: 0, upNextCount: 0 },
+        config: { shuffle: false, repeat: 'off', shader: null, playbackRate: 1, ...volume },
+        meta: { ownerId: 'den', updatedAt: '2026-01-01T00:00:00.000Z' },
+      })).toEqual({ ok: true });
+    });
+    await waitFor(() => expect(screen.getByTestId('single-player').dataset.contentId).toBe(contentId));
+    expect(ref.current.getVolume()).toBe(expected);
+  });
 });

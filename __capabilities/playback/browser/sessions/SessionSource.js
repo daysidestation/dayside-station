@@ -67,6 +67,8 @@ const DEFAULT_CONFIG = Object.freeze({
   playbackRate: 1.0,
 });
 
+const masterVolume = () => Math.round(getMasterVolume() * 100);
+
 function normalizeConfig(cfg) {
   if (!cfg || typeof cfg !== 'object') return { ...DEFAULT_CONFIG };
   const out = { ...DEFAULT_CONFIG };
@@ -146,7 +148,8 @@ export function createSessionSource({
   function getSnapshot() {
     // If neither source is present, return an idle snapshot.
     if (!player && !queueController) {
-      return createIdleSessionSnapshot({ sessionId: sid, ownerId });
+      const idle = createIdleSessionSnapshot({ sessionId: sid, ownerId });
+      return { ...idle, config: { ...idle.config, volume: masterVolume() } };
     }
 
     // New owner ports produce one immutable capture. Legacy queue controllers
@@ -173,7 +176,7 @@ export function createSessionSource({
     const cfg = ownerCapture?.config ?? (typeof player?.getConfig === 'function' ? player.getConfig() : null);
     // A screen's volume is its master (the keypad, the toast, a remote's volume keys),
     // never the player's per-item level and never the OS mixer.
-    const config = { ...normalizeConfig(cfg), volume: Math.round(getMasterVolume() * 100) };
+    const config = { ...normalizeConfig(cfg), volume: masterVolume() };
     const playbackOwner = ownerCapture?.identity ?? null;
 
     return {
