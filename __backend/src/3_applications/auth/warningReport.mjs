@@ -42,7 +42,8 @@ function triage({ reason, route, permission, operationId, callerKind, screenArea
   const review = nextStep => ({ classification: 'real_refusal', nextStep });
   const missing = nextStep => ({ classification: 'identity_missing', nextStep });
   const declaration = nextStep => ({ classification: 'wrong_declaration', nextStep });
-  if (reason === 'no_rule_for_route') return declaration('Check the route and declare its permission in the API contract.');
+  if (reason === 'device_review_pending') return declaration('Check the enrolled phones and complete the NFC contract review.');
+  if (reason === 'no_rule_for_route') return declaration('Check whether the rule is active before declaring a new one in the API contract.');
   if (reason === 'no_permission_for_topic') return declaration('Check the topic name and its entry in the live topic table.');
   if (reason === 'rules_unavailable') return review('Check why the access rules were unavailable before changing any permissions.');
   if (reason === 'assignment_role_unavailable') return review('Check the requested role and whether any of its permissions are assignable on the installed routes.');
@@ -262,11 +263,12 @@ export function reportLines(report, { since }) {
   for (const caller of report.callers) {
     lines.push('', `${who(caller)}: ${plural(caller.count, 'request')}, ${plural(caller.kinds, 'kind')}`);
     for (const kind of report.kinds.filter(row => row.callerKind === caller.callerKind && row.callerId === caller.callerId)) {
+      const review = kind.reason === 'device_review_pending' ? 'The device contract is waiting for its review. ' : '';
       lines.push(`  ${String(kind.count).padStart(6)}  ${kind.route}`,
         `          ${kind.reason}${kind.permission ? ' · ' + kind.permission : ''}${kind.operationId ? ' · ' + kind.operationId : ''}`
           + `${kind.roles ? ' · roles ' + kind.roles : ''}${kind.screenArea ? ' · area ' + kind.screenArea : ''}`
           + `${kind.claimedDevices.length ? ' · claims ' + kind.claimedDevices.join(', ') : ''}${kind.apps.length ? ' · from ' + kind.apps.join(', ') : ''}`,
-        `          ${kind.classification} · ${kind.nextStep}`,
+        `          ${kind.classification} · ${review}${kind.nextStep}`,
         `          first ${kind.firstSeen} · last ${kind.lastSeen}${kind.policyRevision === null ? '' : ' · policy revision ' + kind.policyRevision}`);
     }
   }

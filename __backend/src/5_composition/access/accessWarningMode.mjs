@@ -314,8 +314,8 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     const selected = runtime.nativeWarningFor?.(rule, about.route)?.select(copy);
     // One address can carry several operations. Name the one this request asked for.
     if (selected) Object.assign(about, { permission: selected.entry.action, operationId: operationIdFor(selected.entry) });
-    // No contract will cover this route, so enforcement refuses it whoever asks.
-    if (runtime.withoutContract?.(row.mountedOperation ?? row.operation)) return { ...about, effect: 'refuse', reason: 'no_rule_for_route' };
+    // Only the device declaration check can positively identify a pending review.
+    if (runtime.withoutContract?.(about.route)) return { ...about, effect: 'refuse', reason: 'device_review_pending' };
     // Public platform handlers outside the API (such as build metadata) run before
     // the service and screen middleware mounted at /api/v1.
     if (!rule && publicPlatform(row.inheritedPolicy) && !/^\/api\/v1(?:[/?]|$)/i.test(req.originalUrl)) {
