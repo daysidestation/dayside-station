@@ -42,6 +42,8 @@ public final class AudioRouteGuard {
          */
         boolean raiseA2dpMusicVolume();
         void setSynthGate(boolean open);
+        /** AudioManager.getMode(): 0 normal, 2 and 3 phone-call sound, which leaves the A2DP speaker. -1 unknown. */
+        int audioMode();
     }
 
     private final Ops ops;
@@ -176,6 +178,7 @@ public final class AudioRouteGuard {
             o.put("musicIndex", musicIndex);
             o.put("musicMax", musicMax);
             o.put("a2dpRaises", a2dpRaises);
+            o.put("audioMode", ops.audioMode());
             if (lastA2dpRaiseMs > 0) {
                 o.put("lastA2dpRaiseMs", lastA2dpRaiseMs);
                 o.put("lastA2dpRaiseFrom", lastA2dpRaiseFrom);

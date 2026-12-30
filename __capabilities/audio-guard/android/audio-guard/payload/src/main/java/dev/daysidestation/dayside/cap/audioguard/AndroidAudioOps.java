@@ -90,6 +90,8 @@ public final class AndroidAudioOps implements AudioRouteGuard.Ops {
         if (g != null) g.setOpen(open);
     }
 
+    @Override public int audioMode() { return am == null ? -1 : am.getMode(); }
+
     private boolean hasType(int type) {
         if (am == null) return false;
         for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
