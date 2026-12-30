@@ -4,7 +4,6 @@
 // read by a person on a couch, not a developer in a log.
 
 import { isHubSpeaker } from "./speakerStart.js";
-import { reportedPosition } from "../../../../../shared/contracts/media/reported.mjs";
 import { isReadFormat } from "../../../../../shared/contracts/media/reading.mjs";
 import { speakerRefusalText } from "../../../../../shared/contracts/media/hubSpeaker.mjs";
 
@@ -72,45 +71,9 @@ export function deviceKindNoun(kind) {
   return kind === 'tv' ? 'TV' : kind === 'speaker' ? 'speaker' : kind === 'phone' ? 'phone' : 'screen';
 }
 
-function fmtRemaining(position, duration) {
-  if (!(duration > 0) || position === null) return null;
-  const left = Math.max(0, Math.floor(duration - position));
-  const m = Math.floor(left / 60);
-  const s = String(left % 60).padStart(2, '0');
-  return `${m}:${s}`;
-}
-
 /** Pages or a photo: it stands there, and nothing about it plays. */
 const isLookedAt = (item) => item?.format === 'image' || isReadFormat(item?.format);
 const BUSY_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
-
-/**
- * One-line live status for a device tile, from a fleet entry.
- * Returns null when the device has never published state (degrade to
- * showing nothing rather than guessing).
- * @returns {{text: string, tone: 'active'|'idle'|'off'}|null}
- */
-export function deviceStatusLine(entry) {
-  if (!entry || !entry.snapshot) return null;
-  if (entry.offline) return { text: 'Off', tone: 'off' };
-  const snap = entry.snapshot;
-  const item = snap.currentItem;
-  const title = item?.title ?? null;
-  if (snap.state === 'paused' && title) {
-    return { text: `Paused: ${title}`, tone: 'active' };
-  }
-  if (BUSY_STATES.has(snap.state) && title) {
-    const remaining = fmtRemaining(reportedPosition(snap), item?.duration);
-    return {
-      text: `Playing: ${title}${remaining ? ` — ${remaining} left` : ''}`,
-      tone: 'active',
-    };
-  }
-  if (snap.state === 'off' || snap.state === 'standby') {
-    return { text: 'Off', tone: 'off' };
-  }
-  return { text: 'Idle', tone: 'idle' };
-}
 
 /**
  * The picker row's status word, the same shape on every row: "Asleep",
@@ -231,4 +194,4 @@ export function failureReason(d, phase, kind) {
   return typeof d?.error === 'string' && d.error && d.error !== 'unknown' ? d.error : null;
 }
 
-export default { pickerRowState, notSentReason, failureReason, friendlyStepLabel, friendlyStepPhrase, deviceKind, deviceKindNoun, deviceStatusLine, pickerStatus, describeBusy };
+export default { pickerRowState, notSentReason, failureReason, friendlyStepLabel, friendlyStepPhrase, deviceKind, deviceKindNoun, pickerStatus, describeBusy };
