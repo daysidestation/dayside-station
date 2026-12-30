@@ -5,10 +5,8 @@ import { useMediaDevices } from "../../../../frontend/src/modules/Input/hooks/us
 import { useWebcamStream } from "../../../../frontend/src/modules/Input/hooks/useWebcamStream.js";
 import { useAudioProbe } from "../../../../frontend/src/modules/Input/hooks/useAudioProbe.js";
 import { useNativeAudioBridge } from "../../../../frontend/src/modules/Input/hooks/useNativeAudioBridge.js";
-import { useWebRTCPeer } from "../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js";
-import { useCallSignaling } from "./call/useCallSignaling.js";
+import { useCallSignaling, useMediaHealth, useWebRTCPeer } from '../../../../__capabilities/calling/browser/public.mjs';
 import { createMuteStateKeeper } from "./call/muteSeq.js";
-import { useMediaHealth } from "../../../../frontend/src/modules/Input/hooks/useMediaHealth.js";
 import getLogger from "../../../../frontend/src/lib/logging/Logger.js";
 import "./VideoCall.scss";
 

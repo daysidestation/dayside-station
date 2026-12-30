@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import getLogger from '../../../lib/logging/Logger.js';
+import getLogger from '../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
 function logger() {
@@ -11,10 +11,14 @@ function logger() {
 // server is asked for anything: a STUN lookup would tell one the house's address.
 const LOCAL_ONLY = { iceServers: [] };
 
-export const useWebRTCPeer = (localStream) => {
+/** `data`: also carry small messages, in order. Both ends must ask for it. */
+export const useWebRTCPeer = (localStream, { data = false } = {}) => {
   const pcRef = useRef(null);
   const [remoteStream, setRemoteStream] = useState(null);
   const [connectionState, setConnectionState] = useState('new');
+  const [dataOpen, setDataOpen] = useState(false);
+  const dataRef = useRef(null);
+  const dataCallbackRef = useRef(null);
   const iceCandidateCallbackRef = useRef(null);
   const pendingCandidatesRef = useRef([]);
   const revisionRef = useRef(0);
@@ -27,6 +31,22 @@ export const useWebRTCPeer = (localStream) => {
 
     const pc = new RTCPeerConnection(LOCAL_ONLY);
     pcRef.current = pc;
+
+    if (data) {
+      setDataOpen(false);
+      // Agreed in advance, so neither end waits to be told about it.
+      const channel = pc.createDataChannel('messages', { negotiated: true, id: 1 });
+      dataRef.current = channel;
+      const reflect = () => { if (dataRef.current === channel) setDataOpen(channel.readyState === 'open'); };
+      channel.onopen = reflect;
+      channel.onclose = reflect;
+      channel.onmessage = ({ data: raw }) => {
+        if (dataRef.current !== channel) return;
+        let message;
+        try { message = JSON.parse(raw); } catch { return; }
+        dataCallbackRef.current?.(message);
+      };
+    }
 
     if (localStream) {
       const tracks = localStream.getTracks();
@@ -79,7 +99,7 @@ export const useWebRTCPeer = (localStream) => {
     };
 
     return pc;
-  }, [localStream]);
+  }, [data, localStream]);
 
   const createOffer = useCallback(async ({ revision = revisionRef.current, iceRestart = false, channels = [] } = {}) => {
     revisionRef.current = revision;
@@ -175,6 +195,15 @@ export const useWebRTCPeer = (localStream) => {
     iceCandidateCallbackRef.current = callback;
   }, []);
 
+  const onData = useCallback((callback) => { dataCallbackRef.current = callback; }, []);
+
+  /** False when the line is down: nothing is kept for later. */
+  const sendData = useCallback((message) => {
+    if (dataRef.current?.readyState !== 'open') return false;
+    dataRef.current.send(JSON.stringify(message));
+    return true;
+  }, []);
+
   const reset = useCallback(() => {
     if (pcRef.current) {
       // Info, not debug: a close while an offer is still being built is
@@ -186,6 +215,8 @@ export const useWebRTCPeer = (localStream) => {
       pcRef.current.close();
       pcRef.current = null;
     }
+    dataRef.current = null;
+    setDataOpen(false);
     pendingCandidatesRef.current = [];
     setRemoteStream(null);
     setConnectionState('new');
@@ -271,5 +302,8 @@ export const useWebRTCPeer = (localStream) => {
     restartIce,
     rebuild,
     revisionRef,
-  }), [remoteStream, connectionState, createOffer, handleOffer, handleAnswer, addIceCandidate, onIceCandidate, reset, restartIce, rebuild]);
+    dataOpen,
+    onData,
+    sendData,
+  }), [remoteStream, connectionState, dataOpen, onData, sendData, createOffer, handleOffer, handleAnswer, addIceCandidate, onIceCandidate, reset, restartIce, rebuild]);
 };

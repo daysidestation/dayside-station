@@ -9,7 +9,8 @@ import { build as bundle } from 'esbuild'
 import { sassPlugin } from './sassText.mjs'
 import express from 'express'
 import { WebSocketServer } from 'ws'
-import { CallLeaseService } from '../../../__app_modules/household/homeline/server/application/CallLeaseService.mjs'
+import { homelineCallKinds } from '../../../__app_modules/household/homeline/server/composition.mjs'
+import { CallLeaseService } from '../../../__capabilities/calling/server/application/CallLeaseService.mjs'
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 
 let server, origin, browser, startStation, lease, opened, refuseWake, inCharge
@@ -90,6 +91,7 @@ test.beforeEach(async () => {
   })
   const device = { getState: async () => ({ power: { state: 'on' } }) }
   startStation = () => { lease = new CallLeaseService({
+    kinds: homelineCallKinds,
     deviceService: { get: id => (id === 'den-tv' ? device : null) },
     wakeAndLoadService: { execute: async (id, query) => {
       if (refuseWake) return { ok: false, error: 'Screen not connected' }

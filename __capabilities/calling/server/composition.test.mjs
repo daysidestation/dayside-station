@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHomelineLease } from './composition.mjs';
+import { createCallLease } from './composition.mjs';
 
 const flush = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
 
-describe('createHomelineLease', () => {
+describe('createCallLease', () => {
   it('restores a volume hold the previous process left behind', async () => {
     const tv = { level: 5, writes: [] };
     const volumeService = {
@@ -17,7 +17,7 @@ describe('createHomelineLease', () => {
       remove: ({ deviceId, callId }) => { if (stored.get(deviceId)?.callId === callId) stored.delete(deviceId); },
     };
     const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
-    createHomelineLease({ deviceService: { get: () => null }, wakeAndLoadService: null, volumeService, volumeHoldStore,
+    createCallLease({ deviceService: { get: () => null }, wakeAndLoadService: null, volumeService, volumeHoldStore,
       logger, clock: { now: () => 1_000 }, scheduler: { after: () => () => {}, wait: async () => {} } });
     await flush();
     expect(tv.writes).toEqual([14]);

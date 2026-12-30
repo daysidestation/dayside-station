@@ -3,9 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { callReducer, initialCallState, isAttemptActive } from "./callMachine.js";
-import { useCallSignaling } from "./useCallSignaling.js";
-import { useWebRTCPeer } from '../../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js';
-import { useMediaHealth } from "../../../../../frontend/src/modules/Input/hooks/useMediaHealth.js";
+import { useCallSignaling, useMediaHealth } from '../../../../../__capabilities/calling/browser/public.mjs';
 
 export function useCallActivity({value,media},hangUp) {
   const phase = ({
@@ -334,38 +332,4 @@ export function useCallController({ peer, mediaStatus, retryLocalMedia, remoteVi
 
   return useMemo(() => ({ state, start, resume, end, dismiss, retryMedia, dispatch, sendMuteState }),
     [dismiss, end, resume, retryMedia, sendMuteState, start, state]);
-}
-
-// An accepted two-browser call uses Home Line's local-only peer without
-// activating the TV reservation, wake, device presence or retry machinery.
-export function useConversationPeer() {
-  const peer = useWebRTCPeer(null);
-  const current = useRef(peer);
-  current.current = peer;
-  const control = useMemo(() => ({
-    start(send, directions) {
-      const early = [];
-      let ready = false;
-      const channels = directions.map((direction, index) => ({ kind: index === 0 ? 'audio' : 'video', direction }));
-      const ice = ({ candidate, sdpMid, sdpMLineIndex }) => send({ type: 'ice', candidate, sdpMid, sdpMLineIndex });
-      current.current.onIceCandidate(candidate => ready ? ice(candidate) : early.push(candidate));
-      return async ({ type, sdp, candidate, sdpMid, sdpMLineIndex }) => {
-        const rtc = current.current;
-        if (type === 'answer') return rtc.handleAnswer({ type, sdp });
-        if (type === 'ice') return rtc.addIceCandidate({ candidate, sdpMid, sdpMLineIndex });
-        const description = type === 'offer' ? await rtc.handleOffer({ type, sdp }, { channels }) : await rtc.createOffer({ channels });
-        if (!description) return;
-        send({ type: description.type, sdp: description.sdp });
-        ready = true;
-        early.forEach(ice);
-      };
-    },
-    channel(index) { return current.current.pcRef.current?.getTransceivers()[index]; },
-    connected() { return current.current.pcRef.current?.connectionState === 'connected'; },
-    reset() {
-      current.current.onIceCandidate(null);
-      current.current.reset();
-    },
-  }), []);
-  return { control, connection: peer.connectionState };
 }
